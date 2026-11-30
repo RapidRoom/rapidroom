@@ -306,7 +306,9 @@ pub(crate) fn try_load_embedded_raw_preview(
     target_res: u32,
 ) -> Option<DynamicImage> {
     let mmap = read_file_mapped(source_path).ok()?;
+    let min_size = (target_res as f32 * 0.95) as u32;
     image_loader::safe_embedded_preview(&mmap, &source_path.to_string_lossy(), Some(target_res))
+        .filter(|preview| preview.width().max(preview.height()) >= min_size)
 }
 
 #[cfg(test)]
