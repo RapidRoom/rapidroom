@@ -1971,7 +1971,6 @@ pub async fn load_image(
 
     let metadata: ImageMetadata =
         crate::metadata::sidecar::load_sidecar_with_camera_crop(&sidecar_path, &source_path);
-    let metadata: ImageMetadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
 
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let baseline_options = BaselineOptions::from_settings(&settings);
