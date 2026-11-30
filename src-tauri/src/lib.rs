@@ -901,7 +901,6 @@ pub fn run() {
             library::file_ops::preview_rename_files,
             library::file_ops::get_last_rename,
             library::file_ops::undo_last_rename,
-            library::file_ops::generate_export_filename,
             library::file_ops::duplicate_file,
             library::file_ops::show_in_finder,
             library::file_ops::instagram_export_folder,

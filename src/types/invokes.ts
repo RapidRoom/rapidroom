@@ -40,7 +40,6 @@ export enum Invokes {
   GenerateAiTextMask = 'generate_ai_text_mask',
   GenerateAiFaceMask = 'generate_ai_face_mask',
   GenerateAiSubjectMask = 'generate_ai_subject_mask',
-  GenerateExportFilename = 'generate_export_filename',
   GeneratePreviewForPath = 'generate_preview_for_path',
   GenerateMaskOverlay = 'generate_mask_overlay',
   GeneratePresetPreview = 'generate_preset_preview',

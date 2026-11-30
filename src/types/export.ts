@@ -133,7 +133,6 @@ export enum ConflictAction {
 
 export interface ExportSettings {
   instagram?: { ratio: InstagramRatio; framesByPath: Record<string, InstagramFrame> } | null;
-  overwriteExisting?: boolean;
   filenameTemplate: string | null;
   jpegQuality: number;
   tiffBitDepth: TiffBitDepth;

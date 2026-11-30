@@ -658,6 +658,13 @@ pub(crate) async fn export_images_impl(
 
                 let extension = output_format.to_lowercase();
 
+                if export_settings.instagram.is_some() {
+                    if !matches!(extension.as_str(), "jpg" | "jpeg") {
+                        return Err("Instagram recipes require JPEG output".to_owned());
+                    }
+                    configure_instagram_output(&mut export_settings);
+                }
+
                 let on_conflict = export_settings.on_conflict.unwrap_or(
                     if is_explicit_file_path && total_paths == 1 {
                         ConflictAction::Overwrite
@@ -665,38 +672,66 @@ pub(crate) async fn export_images_impl(
                         ConflictAction::CreateUnique
                     },
                 );
-                let export_original = export_settings.export_original.is_some();
+                export_settings.on_conflict = Some(on_conflict);
+                let export_original =
+                    export_settings.export_original.is_some() && extension != "cube";
                 path_turn.wait();
                 {
                     let mut used = used_paths_clone.lock().unwrap();
-                    let parent_dir = output_path
-                        .parent()
-                        .unwrap_or(std::path::Path::new(""))
-                        .to_path_buf();
-                    let stem = output_path
-                        .file_stem()
-                        .map(|stem| stem.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| new_stem.clone());
-                    let output_extension = output_path
-                        .extension()
-                        .map(|ext| ext.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| extension.clone());
-                    let mut counter = 1;
-                    let avoid_existing = on_conflict == ConflictAction::CreateUnique;
-                    let is_taken =
-                        |path: &PathBuf| used.contains(path) || (avoid_existing && path.exists());
+                    if is_explicit_file_path && total_paths == 1 {
+                        if export_destination_is_source(&output_path, &source_paths)
+                            || (export_original
+                                && export_destination_is_source(
+                                    &original_output_path(&output_path),
+                                    &source_paths,
+                                ))
+                        {
+                            return Err(
+                                "Export destination is a source photo. Choose another name.".into(),
+                            );
+                        }
+                        if export_original {
+                            used.insert(export_destination_identity(&original_output_path(
+                                &output_path,
+                            )));
+                        }
+                        used.insert(export_destination_identity(&output_path));
+                    } else {
+                        let parent_dir = output_path
+                            .parent()
+                            .unwrap_or(std::path::Path::new(""))
+                            .to_path_buf();
+                        let stem = output_path
+                            .file_stem()
+                            .map(|stem| stem.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| new_stem.clone());
+                        let output_extension = output_path
+                            .extension()
+                            .map(|ext| ext.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| extension.clone());
+                        let mut counter = 1;
+                        let avoid_existing = on_conflict == ConflictAction::CreateUnique;
+                        let is_taken = |path: &PathBuf| {
+                            used.contains(&export_destination_identity(path))
+                                || (avoid_existing && path.exists())
+                                || export_destination_is_source(path, &source_paths)
+                                || path.is_dir()
+                        };
 
-                    while is_taken(&output_path)
-                        || (export_original && is_taken(&original_output_path(&output_path)))
-                    {
-                        output_path =
-                            parent_dir.join(format!("{}_{}.{}", stem, counter, output_extension));
-                        counter += 1;
+                        while is_taken(&output_path)
+                            || (export_original && is_taken(&original_output_path(&output_path)))
+                        {
+                            output_path =
+                                parent_dir.join(format!("{}_{}.{}", stem, counter, output_extension));
+                            counter += 1;
+                        }
+                        if export_original {
+                            used.insert(export_destination_identity(&original_output_path(
+                                &output_path,
+                            )));
+                        }
+                        used.insert(export_destination_identity(&output_path));
                     }
-                    if export_original {
-                        used.insert(original_output_path(&output_path));
-                    }
-                    used.insert(output_path.clone());
                 }
                 drop(path_turn);
                 let outputs_exist = output_path.exists()
@@ -726,8 +761,27 @@ pub(crate) async fn export_images_impl(
                 }
 
                 let is_raw = is_raw_file(&source_path_str);
+                let uses_fresh_sidecar = match &adjustments_mode {
+                    ExportAdjustmentsMode::UseSidecars {
+                        active_adjustments, ..
+                    } => !is_current_edit || active_adjustments.is_none(),
+                    ExportAdjustmentsMode::GlobalOverride(_) => false,
+                };
                 let load_adjustments = || -> Result<_, String> {
-                    let sidecar = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+                    let sidecar = if uses_fresh_sidecar {
+                        let lens_db = crate::adjustments::lens_correction::database();
+                        crate::library::sidecars::load_sidecar_with_raw_defaults(
+                            &sidecar_path,
+                            &source_path,
+                            &settings,
+                            lens_db,
+                        )
+                    } else {
+                        crate::metadata::sidecar::load_sidecar_with_camera_crop(
+                            &sidecar_path,
+                            &source_path,
+                        )
+                    };
                     let mut js_adjustments = match &adjustments_mode {
                         ExportAdjustmentsMode::UseSidecars {
                             active_adjustments, ..
@@ -812,14 +866,6 @@ pub(crate) async fn export_images_impl(
                                 .and_then(|v| serde_json::from_value(v["instagram"].clone()).ok())
                         })
                 });
-                if export_settings.instagram.is_some()
-                    && !matches!(output_format.to_lowercase().as_str(), "jpg" | "jpeg")
-                {
-                    return Err("Instagram recipes require JPEG output".to_owned());
-                }
-                if export_settings.instagram.is_some() {
-                    configure_instagram_output(&mut export_settings);
-                }
 
                 let export_xmp =
                     crate::metadata::export_metadata::ExportXmp::from_metadata(&sidecar);
@@ -851,10 +897,7 @@ pub(crate) async fn export_images_impl(
                         write_export_bytes(
                             &output_path,
                             &cube_bytes,
-                            matches!(
-                                on_conflict,
-                                ConflictAction::Overwrite | ConflictAction::OverwriteIfChanged
-                            ),
+                            export_settings.allows_overwrite(),
                         )
                         .map_err(|e| e.to_string())?;
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
@@ -960,6 +1003,14 @@ pub(crate) async fn export_images_impl(
                         .extension()
                         .and_then(|extension| extension.to_str())
                         .unwrap_or(output_format.as_str());
+
+                    if export_settings.instagram.is_some()
+                        && !matches!(actual_output_format.to_lowercase().as_str(), "jpg" | "jpeg")
+                    {
+                        return Err(
+                            "Instagram recipes require a .jpg or .jpeg destination".to_owned()
+                        );
+                    }
 
                     let final_image = process_image_for_export(
                         &source_path_str,
@@ -1294,7 +1345,6 @@ fn headless_export_settings(
                 on_conflict: None,
                 export_original: None,
                 output_sharpening: None,
-                overwrite_existing: false,
             },
             None,
         ),
@@ -1729,7 +1779,7 @@ mod export_collision_tests {
             "filenameTemplate":null,"watermark":null
         }))
         .unwrap();
-        assert!(!settings.overwrite_existing);
+        assert!(!settings.allows_overwrite());
     }
 
     #[cfg(unix)]

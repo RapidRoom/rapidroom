@@ -2,6 +2,14 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { mockCommand, resetTauriMock } from './tauriMock';
 import { Invokes } from '../types/invokes';
 
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 vi.mock('@tauri-apps/api/core', async (importOriginal) => {
   const mock = await import('./tauriMock');
   return {

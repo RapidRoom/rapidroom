@@ -263,7 +263,6 @@ async fn render_tiff(
         subfolder: None,
         dpi: None,
         output_sharpening: None,
-        overwrite_existing: false,
         on_conflict: None,
         export_original: None,
     };

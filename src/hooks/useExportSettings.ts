@@ -20,6 +20,10 @@ type SessionSettings = Omit<ExportPreset, 'id' | 'name'>;
 
 let sessionSettings: SessionSettings | null = null;
 
+export function resetExportSessionSettings() {
+  sessionSettings = null;
+}
+
 export function useExportSettings() {
   const [instagramRatio, setInstagramRatio] = useState<InstagramRatio | null>(null);
   const [restored] = useState(() => sessionSettings);

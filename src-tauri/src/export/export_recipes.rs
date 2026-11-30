@@ -360,7 +360,6 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         subfolder: preset.subfolder.clone(),
         on_conflict: preset.on_conflict,
         output_sharpening: preset.output_sharpening,
-        overwrite_existing: false,
         export_original: preset
             .export_original
             .unwrap_or(false)
