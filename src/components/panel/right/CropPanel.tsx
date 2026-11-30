@@ -51,7 +51,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { useUIStore } from '../../../store/useUIStore';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { useLensCorrectionResolution, type LensCorrectionSource } from '../../../hooks/useLensCorrectionResolution';
 
 const BASE_RATIO = 1.618;
 const RATIO_TOLERANCE = 0.01;
@@ -144,20 +143,6 @@ export default function CropPanel() {
 
   const isTransformExpanded = cropSectionsState.transform;
   const isLensExpanded = cropSectionsState.lens;
-  // TODO(piece C): Re-enable component status when the backend supports it again.
-  const showLensResolution = false;
-  const { resolution: lensResolution, failed: lensResolutionFailed } = useLensCorrectionResolution(
-    selectedImage?.path,
-    adjustments,
-    isLensExpanded && showLensResolution,
-  );
-  const sourceName = (source: LensCorrectionSource) =>
-    source === 'lensfun'
-      ? 'Lensfun'
-      : source === 'camera_data'
-        ? t('modals.lensCorrection.sourceCameraData')
-        : t('modals.lensCorrection.sourceExistingRecipe');
-
   const toggleSection = (section: 'transform' | 'lens') => {
     setUI((state) => ({
       cropSectionsState: {
@@ -309,14 +294,25 @@ export default function CropPanel() {
     setLensInfo(undefined);
     invoke<LensCorrectionInfo | null>('get_lens_correction_info', {
       path: selectedImage.path,
-      selection: { lensCorrectionMode: lensMode, lensMaker: adjustments.lensMaker, lensModel: adjustments.lensModel },
+      selection: {
+        lensCorrectionMode: lensMode,
+        lensMaker: adjustments.lensMaker,
+        lensModel: adjustments.lensModel,
+        cameraLensCorrectionVersion: adjustments.cameraLensCorrectionVersion,
+      },
     })
       .then((info) => active && setLensInfo(info))
       .catch(() => active && setLensInfo(null));
     return () => {
       active = false;
     };
-  }, [selectedImage?.path, lensMode, adjustments.lensMaker, adjustments.lensModel]);
+  }, [
+    selectedImage?.path,
+    lensMode,
+    adjustments.lensMaker,
+    adjustments.lensModel,
+    adjustments.cameraLensCorrectionVersion,
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -714,6 +710,7 @@ export default function CropPanel() {
       setAdjustments((prev) => ({
         ...prev,
         lensCorrectionMode: mode,
+        ...(mode === 'auto' ? { cameraLensCorrectionVersion: 1 as const } : {}),
       }));
     },
     [setAdjustments],
@@ -1434,38 +1431,6 @@ export default function CropPanel() {
                               />
                             )}
                           </>
-                        )}
-
-                        {showLensResolution && lensMode === 'auto' && (
-                          <div role="status" className="text-xs text-text-secondary space-y-1">
-                            {lensResolution
-                              ? (
-                                  [
-                                    ['distortion', 'distortion'],
-                                    ['tca', 'chromaticAberration'],
-                                    ['vignetting', 'vignetting'],
-                                  ] as const
-                                ).map(([component, label]) => {
-                                  const status = lensResolution.components[component];
-                                  return (
-                                    <div key={component}>
-                                      {t(`modals.lensCorrection.${label}`)}:{' '}
-                                      {status.applied_source
-                                        ? t('modals.lensCorrection.sourceApplied', {
-                                            source: sourceName(status.applied_source),
-                                          })
-                                        : status.available_source
-                                          ? t('modals.lensCorrection.sourceAvailable', {
-                                              source: sourceName(status.available_source),
-                                            })
-                                          : t('modals.lensCorrection.sourceNoData')}
-                                    </div>
-                                  );
-                                })
-                              : lensResolutionFailed
-                                ? t('modals.lensCorrection.sourceUnavailable')
-                                : t('modals.lensCorrection.sourceChecking')}
-                          </div>
                         )}
 
                         <div className="flex flex-col gap-3 mt-2">

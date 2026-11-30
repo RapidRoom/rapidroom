@@ -4854,8 +4854,7 @@ pub(crate) fn apply_default_raw_lens_policy(
         return;
     }
     if metadata.exif.is_none() {
-        metadata.exif =
-            crate::exif_processing::load_sidecar_with_exif(sidecar_path, source_path).exif;
+        metadata.exif = crate::exif_processing::read_exif_for_query(sidecar_path, source_path);
     }
     if !metadata.adjustments.is_object() {
         metadata.adjustments = default_adjustments();
@@ -4927,19 +4926,9 @@ fn clear_lens_identity(adjustments: &mut Value) {
 }
 
 fn auto_resolution_matched(adjustments: &Value) -> bool {
-    if adjustments["lensMaker"]
+    adjustments["lensMaker"]
         .as_str()
         .is_some_and(|maker| !maker.is_empty())
-    {
-        return true;
-    }
-    adjustments["lensDistortionParams"]["resolution"]["components"]
-        .as_object()
-        .is_some_and(|components| {
-            components
-                .values()
-                .any(|component| !component["available_source"].is_null())
-        })
 }
 
 /// Resolve Auto at import time when the sidecar has no stored profile.
@@ -4965,7 +4954,11 @@ fn resolve_unresolved_auto_lens(
     let mut resolved = metadata.adjustments.clone();
     resolved["cameraLensCorrectionVersion"] = serde_json::json!(1);
     resolve_lens_params_in_adjustments(&mut resolved, &metadata.exif, lens_db, source_path);
-    if auto_resolution_matched(&resolved) {
+    if auto_resolution_matched(&resolved)
+        || metadata.exif.as_ref().is_some_and(|exif| {
+            crate::rapidroom_lens::validated_distortion(source_path, exif).is_some()
+        })
+    {
         metadata.adjustments = resolved;
     }
 }
@@ -4982,8 +4975,7 @@ pub(crate) fn apply_raw_defaults_and_resolve_auto_lens(
         && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
     {
         if metadata.exif.is_none() {
-            metadata.exif =
-                crate::exif_processing::load_sidecar_with_exif(sidecar_path, source_path).exif;
+            metadata.exif = crate::exif_processing::read_exif_for_query(sidecar_path, source_path);
         }
         resolve_lens_params_in_adjustments(
             &mut metadata.adjustments,
@@ -5059,7 +5051,22 @@ pub async fn get_default_raw_lens_adjustments(
             ImageMetadata::default()
         };
         if let Some(patch) = metadata.adjustments.as_object_mut() {
-            patch.retain(|key, _| key.starts_with("lens") || key == "cameraLensCorrectionVersion");
+            // Send the reset path the same selection and controls as the renderer.
+            patch.retain(|key, _| {
+                matches!(
+                    key.as_str(),
+                    "lensCorrectionMode"
+                        | "lensMaker"
+                        | "lensModel"
+                        | "lensDistortionEnabled"
+                        | "lensTcaEnabled"
+                        | "lensVignetteEnabled"
+                        | "lensDistortionAmount"
+                        | "lensTcaAmount"
+                        | "lensVignetteAmount"
+                        | "cameraLensCorrectionVersion"
+                )
+            });
             metadata.adjustments
         } else {
             serde_json::json!({})
@@ -9232,61 +9239,39 @@ mod lens_params_tests {
     }
 
     #[test]
-    fn polynomial_tca_saved_marker_survives_the_real_sidecar_resolver() {
+    fn lensfun_resolver_uses_all_polynomial_tca_terms() {
         let db: LensDatabase = quick_xml::de::from_str(include_str!(
             "../../rapidroom/validation/lensfun-tca/fixture.xml"
         ))
         .unwrap();
-        let base = serde_json::json!({"lensCorrectionMode":"manual","lensMaker":"RapidRoom test fixture","lensModel":"Polynomial TCA reference (synthetic)"});
-        let exif = Some(HashMap::from([(
-            "FocalLength".to_string(),
-            "35 mm".to_string(),
-        )]));
-        let mut fresh = base.clone();
-        resolve_lens_params_in_adjustments(&mut fresh, &exif, Some(&db), Path::new("test.ARW"));
-        assert!(fresh["lensDistortionParams"]["tca_poly3"].is_object());
-        let snapshot = fresh.clone();
-        resolve_lens_params_in_adjustments(&mut fresh, &exif, Some(&db), Path::new("test.ARW"));
-        assert_eq!(fresh, snapshot);
-        let mut unresolved = base.clone();
-        unresolved["lensDistortionParams"] = serde_json::Value::Null;
-        resolve_lens_params_in_adjustments(
-            &mut unresolved,
+        let exif = HashMap::from([("FocalLength".to_owned(), "35 mm".to_owned())]);
+        let profile = crate::lens_correction::profile_from_exif(
+            &db,
             &exif,
-            Some(&db),
-            Path::new("test.ARW"),
+            Some((
+                "RapidRoom test fixture".into(),
+                "Polynomial TCA reference (synthetic)".into(),
+            )),
+        )
+        .unwrap();
+        assert_eq!(
+            profile.tca,
+            Some([1.0003_f32, 0.9999, -0.00008, 0.00007, -0.0001, 0.00017].map(f64::from))
         );
-        assert_eq!(unresolved, snapshot);
-        let mut from_exif = snapshot.clone();
-        from_exif["lensProfileFromExif"] = serde_json::json!(true);
-        resolve_lens_params_in_adjustments(&mut from_exif, &exif, Some(&db), Path::new("test.ARW"));
-        assert!(from_exif.get("lensDistortionParams").is_none());
-        for radius in [false, true] {
-            let mut old = base.clone();
-            old["lensDistortionParams"] = serde_json::json!({"tca_vr":1.003,"tca_vb":0.998});
-            if radius {
-                old["lensDistortionParams"]["radius_scale"] = serde_json::json!(1.8);
-            }
-            resolve_lens_params_in_adjustments(&mut old, &exif, Some(&db), Path::new("test.ARW"));
-            assert!(old["lensDistortionParams"].get("tca_poly3").is_none());
-            assert_eq!(old["lensDistortionParams"]["tca_vr"], 1.003);
-            assert_eq!(old["lensDistortionParams"]["tca_vb"], 0.998);
-        }
     }
 
     #[test]
     fn a_new_edit_gets_the_lensfun_evaluation() {
         let db = canon_db();
-        for existing in [
-            None,
-            Some(serde_json::json!({"k1": 0.1, "radius_scale": 1.0})),
-        ] {
-            let resolved = resolve(&db, existing);
-            let scale = resolved["radius_scale"].as_f64().expect("radius scale");
-            assert!((scale - 1.5f64.hypot(1.0) / (1.613f32 as f64)).abs() < 1e-9);
-            // The rescaled ptlens term, c / d^2, not the raw a.
-            assert!((resolved["k1"].as_f64().unwrap() - 0.0061844).abs() > 1e-3);
-        }
+        let profile = crate::lens_correction::profile_from_exif(
+            &db,
+            &exif().unwrap(),
+            Some(("Canon".into(), ef_50_name(&db))),
+        )
+        .unwrap();
+        let [a, b, c] = [0.0061844_f32, -0.0313122, 0.0314815].map(f64::from);
+        assert_eq!(profile.distortion, Some([1.0 - a - b - c, c, b, a, 0.0]));
+        assert!((profile.distortion_scale - 1.5f64.hypot(1.0) / f64::from(1.613_f32)).abs() < 1e-7);
     }
 
     fn ascii_tag(text: &str) -> Vec<u8> {
@@ -9368,40 +9353,15 @@ mod lens_params_tests {
         )
     }
 
-    fn assert_matches_explicit_auto(actual: &Value, explicit: &Value, expects_vignetting: bool) {
+    fn assert_matches_explicit_auto(actual: &Value, explicit: &Value) {
         assert_eq!(actual["lensMaker"], explicit["lensMaker"]);
         assert_eq!(actual["lensModel"], explicit["lensModel"]);
-        assert_eq!(
-            actual["lensDistortionParams"],
-            explicit["lensDistortionParams"]
-        );
-        assert_eq!(
-            actual["cameraLensCorrectionVersion"],
-            explicit["cameraLensCorrectionVersion"]
-        );
+        assert_eq!(actual["lensCorrectionMode"], "auto");
+        assert_eq!(explicit["lensCorrectionMode"], "auto");
         assert_eq!(actual["cameraLensCorrectionVersion"], 1);
-        let components = &actual["lensDistortionParams"]["resolution"]["components"];
-        assert!(
-            components["distortion"]["available_source"]
-                .as_str()
-                .is_some()
-        );
-        if expects_vignetting {
-            assert!(
-                components["vignetting"]["available_source"]
-                    .as_str()
-                    .is_some()
-            );
-        } else {
-            assert!(components["vignetting"]["available_source"].is_null());
-            assert!(components["vignetting"]["payload"].is_null());
-            for key in ["vig_k1", "vig_k2", "vig_k3"] {
-                assert!(
-                    actual["lensDistortionParams"][key].as_f64().unwrap().abs() < 1e-9,
-                    "{key}"
-                );
-            }
-        }
+        assert_eq!(explicit["cameraLensCorrectionVersion"], 1);
+        assert!(actual["lensDistortionParams"].is_null());
+        assert!(explicit["lensDistortionParams"].is_null());
     }
 
     #[test]
@@ -9468,11 +9428,17 @@ mod lens_params_tests {
             .unwrap();
             let explicit =
                 super::resolve_auto_lens_query(&source, &imported.sidecar_path, Some(&db), false);
-            assert_matches_explicit_auto(
-                &imported.metadata.adjustments,
-                &explicit.adjustments,
-                expects_vignetting,
-            );
+            let profile = crate::lens_correction::profile_from_exif(
+                &db,
+                explicit.exif.as_ref().unwrap(),
+                None,
+            )
+            .unwrap();
+            // Auto picks Canon's camera-matched APS-C calibration (shading only)
+            // and the Sony 35 GM's full-frame distortion/TCA profile.
+            assert_eq!(profile.distortion.is_some(), make == "SONY");
+            assert_eq!(profile.vignetting.is_some(), expects_vignetting);
+            assert_matches_explicit_auto(&imported.metadata.adjustments, &explicit.adjustments);
             assert_eq!(imported.metadata.adjustments["lensDistortionAmount"], 40.0);
             assert_eq!(imported.metadata.adjustments["lensVignetteAmount"], 80.0);
             assert_eq!(imported.metadata.adjustments["lensDistortionEnabled"], true);
@@ -9485,11 +9451,7 @@ mod lens_params_tests {
                 &settings,
                 Some(&db),
             );
-            assert_matches_explicit_auto(
-                &opened.adjustments,
-                &explicit.adjustments,
-                expects_vignetting,
-            );
+            assert_matches_explicit_auto(&opened.adjustments, &explicit.adjustments);
             assert_eq!(opened.adjustments["lensDistortionAmount"], 40.0);
             assert_eq!(opened.adjustments["lensVignetteAmount"], 80.0);
             assert_eq!(opened.adjustments["lensTcaEnabled"], false);

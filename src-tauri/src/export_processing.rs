@@ -1502,7 +1502,7 @@ fn process_image_for_export(
             processed_image,
             framing,
             instagram.ratio,
-            &crate::export_framing::geometry_signature(js_adjustments),
+            &crate::export_framing::geometry_signature(path, js_adjustments),
         );
         let (width, height) = instagram.ratio.dimensions();
         cropped.resize_exact(width, height, imageops::FilterType::Lanczos3)
@@ -3012,7 +3012,7 @@ pub async fn estimate_export_sizes(
         } else {
             metadata.adjustments
         };
-        let signature = crate::export_framing::geometry_signature(&adjustments);
+        let signature = crate::export_framing::geometry_signature(&source_path_str, &adjustments);
         let framing = instagram
             .frames_by_path
             .get(first_path)

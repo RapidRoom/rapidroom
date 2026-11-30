@@ -1,4 +1,4 @@
-use crate::file_management::{parse_virtual_path, read_file_mapped};
+use crate::file_management::parse_virtual_path;
 use fuzzy_matcher::FuzzyMatcher;
 #[cfg(target_os = "android")]
 use include_dir::{Dir, include_dir};
@@ -146,7 +146,7 @@ pub struct MultiName {
     value: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct LensProfile {
     pub distortion: Option<[f64; 5]>,
     pub tca: Option<[f64; 6]>,
@@ -202,7 +202,7 @@ fn pick_name(names: &[MultiName], fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
-fn any_name_matches(names: &[MultiName], needle: &str) -> bool {
+pub(crate) fn any_name_matches(names: &[MultiName], needle: &str) -> bool {
     names
         .iter()
         .any(|n| n.value.trim().eq_ignore_ascii_case(needle))
@@ -348,16 +348,12 @@ impl Shot {
 
     fn read(source_path: &str) -> Self {
         let path = std::path::Path::new(source_path);
-        crate::exif_processing::read_rrexif_sidecar(path)
-            .or_else(|| {
-                let bytes = read_file_mapped(path).ok()?;
-                Some(crate::exif_processing::read_exif_data_from_bytes(
-                    source_path,
-                    &bytes,
-                ))
-            })
-            .map(|exif| Self::from_exif(&exif))
-            .unwrap_or_default()
+        crate::exif_processing::read_exif_for_query(
+            &crate::exif_processing::get_primary_sidecar_path(path),
+            path,
+        )
+        .map(|exif| Self::from_exif(&exif))
+        .unwrap_or_default()
     }
 }
 
@@ -673,11 +669,21 @@ impl LensDatabase {
 
     fn resolve(&self, shot: &Shot, selection: &Option<(String, String)>) -> Option<ResolvedLens> {
         let camera_crop = self.camera_crop(&shot.make, &shot.model);
-        let lens = match selection {
-            Some((maker, model)) => self.lens_by_name(maker, model),
-            None => self.detect_lens(shot, camera_crop),
-        }?;
-        let profile = lens.profile(shot, camera_crop);
+        let (lens, calibration_eligible) = match selection {
+            Some((maker, model)) => (self.lens_by_name(maker, model)?, true),
+            None => crate::rapidroom_lens::automatic_lens(
+                self,
+                &shot.make,
+                &shot.model,
+                &shot.lens_model,
+                || self.detect_lens(shot, camera_crop),
+            )?,
+        };
+        let profile = if calibration_eligible {
+            lens.profile(shot, camera_crop)
+        } else {
+            LensProfile::default()
+        };
         let maker = lens.get_maker();
         let info = LensCorrectionInfo {
             model: lens.get_display_name(&self.lenses_for_maker(&maker)),
@@ -763,12 +769,6 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
         lenses: Vec::new(),
     };
 
-    // Piece C will add the measured Sigma profile to upstream lookup.
-    let is_parked_profile = |path: &std::path::Path| {
-        path.file_name()
-            .is_some_and(|name| name == crate::rapidroom_lens::SIGMA_20_200_FILENAME)
-    };
-
     #[cfg(target_os = "android")]
     {
         let _ = app_handle;
@@ -782,7 +782,7 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
                 .map(|s| s.eq_ignore_ascii_case("xml"))
                 .unwrap_or(false);
 
-            if is_xml && !is_parked_profile(file.path()) {
+            if is_xml {
                 if let Some(xml_content) = file.contents_utf8() {
                     match quick_xml::de::from_str::<LensDatabase>(xml_content) {
                         Ok(mut db) => {
@@ -815,9 +815,6 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
             .filter(|e| e.path().extension().is_some_and(|ext| ext == "xml"))
         {
             let path = entry.path();
-            if is_parked_profile(path) {
-                continue;
-            }
             log::info!("Processing file: {:?}", path);
             match fs::read_to_string(path) {
                 Ok(xml_content) => match quick_xml::de::from_str::<LensDatabase>(&xml_content) {
@@ -866,7 +863,30 @@ pub fn get_lensfun_lenses_for_maker(maker: String) -> Result<Vec<String>, String
 
 #[tauri::command]
 pub fn get_lens_correction_info(path: String, selection: Value) -> Option<LensCorrectionInfo> {
-    resolve(&path, &selection).map(|r| r.info.clone())
+    let info = resolve(&path, &selection).map(|r| r.info.clone());
+    let Some(table) = crate::rapidroom_lens::distortion_for_source(&path, &selection) else {
+        return info;
+    };
+    let has_distortion = table.iter().any(|sample| *sample != 0);
+    if !has_distortion && info.is_none() {
+        return None;
+    }
+    let mut info = info.unwrap_or_else(|| {
+        let shot = Shot::read(&source_key(&path));
+        LensCorrectionInfo {
+            maker: "Sony".to_string(),
+            model: if shot.lens_model.is_empty() {
+                shot.model
+            } else {
+                shot.lens_model
+            },
+            distortion: false,
+            tca: false,
+            vignetting: false,
+        }
+    });
+    info.distortion = has_distortion;
+    Some(info)
 }
 
 pub(crate) fn lens_identity_from_exif(
@@ -875,6 +895,16 @@ pub(crate) fn lens_identity_from_exif(
 ) -> Option<(String, String)> {
     db.resolve(&Shot::from_exif(exif), &None)
         .map(|resolved| (resolved.info.maker, resolved.info.model))
+}
+
+#[cfg(test)]
+pub(crate) fn profile_from_exif(
+    db: &LensDatabase,
+    exif: &HashMap<String, String>,
+    selection: Option<(String, String)>,
+) -> Option<LensProfile> {
+    db.resolve(&Shot::from_exif(exif), &selection)
+        .map(|resolved| resolved.profile)
 }
 
 #[cfg(test)]
@@ -893,4 +923,122 @@ pub(crate) fn load_bundled_db() -> LensDatabase {
         }
     }
     db
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sigma_20_200_matches_sony_exif_and_loads_measured_lensfun_profile() {
+        let db = load_bundled_db();
+        let exif = HashMap::from([
+            ("Make".into(), "SONY".into()),
+            ("Model".into(), "ILCE-7CM2".into()),
+            (
+                "LensModel".into(),
+                "20-200mm F3.5-6.3 DG | Contemporary 025".into(),
+            ),
+            ("FocalLength".into(), "20 mm".into()),
+            ("FNumber".into(), "3.5".into()),
+        ]);
+        let (maker, model) = lens_identity_from_exif(&db, &exif).unwrap();
+        assert_eq!(maker, "Sigma");
+        assert!(model.contains("20-200mm"));
+        let profile = profile_from_exif(&db, &exif, None).unwrap();
+        assert_eq!(
+            profile.distortion,
+            Some([
+                1.0,
+                0.0,
+                f64::from(-0.0645567_f32),
+                0.0,
+                f64::from(0.0117469_f32)
+            ])
+        );
+        assert!(profile.tca.is_none());
+    }
+
+    #[test]
+    fn sigma_lensfun_profiles_preserve_the_measured_anchors() {
+        let db = load_bundled_db();
+        let lens = db
+            .lenses
+            .iter()
+            .find(|lens| {
+                lens.get_maker() == "Sigma"
+                    && lens.get_full_model_name().contains("TCA not included")
+            })
+            .unwrap();
+        let mut distortion_count = 0;
+        let mut vignette_count = 0;
+        for calibration in lens.calibrations() {
+            match calibration {
+                CalibrationElement::Distortion(d) => {
+                    let profile = lens.profile(
+                        &Shot {
+                            focal: Some(d.focal),
+                            ..Shot::default()
+                        },
+                        Some(1.0),
+                    );
+                    let k1 = f64::from(d.k1.unwrap());
+                    let k2 = f64::from(d.k2.unwrap());
+                    if k1 == 0.0 && k2 == 0.0 {
+                        assert!(profile.distortion.is_none());
+                    } else {
+                        assert_eq!(profile.distortion, Some([1.0, 0.0, k1, 0.0, k2]));
+                    }
+                    assert!((profile.distortion_scale.powi(2) - 3.25).abs() < 1e-12);
+                    for step in 0..=100 {
+                        let r = f64::from(step) / 100.0 * profile.distortion_scale;
+                        assert!(1.0 + 3.0 * k1 * r.powi(2) + 5.0 * k2 * r.powi(4) > 0.0);
+                    }
+                    distortion_count += 1;
+                }
+                CalibrationElement::Vignetting(v) => {
+                    let profile = lens.profile(
+                        &Shot {
+                            focal: Some(v.focal),
+                            aperture: Some(v.aperture),
+                            distance: v.distance,
+                            ..Shot::default()
+                        },
+                        Some(1.0),
+                    );
+                    let coefficients = [v.k1.unwrap(), v.k2.unwrap(), v.k3.unwrap()].map(f64::from);
+                    assert_eq!(profile.vignetting, Some(coefficients));
+                    vignette_count += 1;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!((distortion_count, vignette_count), (51, 99));
+    }
+
+    #[test]
+    fn sigma_tca_donor_terms_and_provenance_are_retained() {
+        let donor: LensDatabase = quick_xml::de::from_str(include_str!(
+            "../../rapidroom/lens-profiles/sigma-20-200/source/local-sigma-20-200.xml"
+        ))
+        .unwrap();
+        let terms: Vec<_> = donor.lenses[0]
+            .calibrations()
+            .filter_map(|calibration| match calibration {
+                CalibrationElement::Tca(tca) => Some(tca),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(terms.len(), 51);
+        assert!(terms.iter().all(|t| t.model == "poly3"));
+        assert!(
+            terms
+                .iter()
+                .any(|t| t.br.unwrap_or(0.0) != 0.0 && t.bb.unwrap_or(0.0) != 0.0)
+        );
+        let attribution = include_str!(
+            "../../rapidroom/lens-profiles/sigma-20-200/source/local-sigma-20-200.README.md"
+        );
+        assert!(attribution.contains("CC-BY-SA") && attribution.contains("207"));
+    }
 }
