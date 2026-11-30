@@ -74,7 +74,8 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { getOpenImageDefaults, hasCustomDefaults, openImageHasCustomDefaults } from '../utils/developDefaults';
+import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
+import { hasCustomDefaults, openImageHasCustomDefaults } from '../utils/developDefaults';
 import { Invokes } from '../types/invokes';
 import { ImageFlag, AlbumItem, Album, AlbumGroup, FolderNode } from '../types/library';
 import { Option, OPTION_SEPARATOR, Panel } from '../types/ui';
@@ -958,7 +959,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 const before = useEditorStore.getState();
                 if (before.selectedImage?.path !== selectedImage.path) return;
                 try {
-                  const resetData = { ...(await getOpenImageDefaults()), aiPatches: [] };
+                  const resetData = await createResetAdjustmentsWithLensDefaults(selectedImage);
                   const current = useEditorStore.getState();
                   if (current.selectedImage?.path !== selectedImage.path || current.adjustments !== before.adjustments)
                     return;

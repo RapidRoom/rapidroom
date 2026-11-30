@@ -447,7 +447,10 @@ mod framing_geometry_regression {
                 crate::metadata::exif_processing::rating_samples::sony_arw(true, Some("4"), None);
             std::fs::write(&raw, &bytes).unwrap();
             let settings = crate::app::settings::AppSettings {
-                auto_lens_correction_on_new_raws: Some(enabled),
+                develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings {
+                    auto_lens_correction: enabled,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             let preview = crate::library::sidecars::load_sidecar_with_raw_defaults(
@@ -518,7 +521,10 @@ mod framing_geometry_regression {
         std::fs::write(&raw, &bytes).unwrap();
         // The setting controls fresh files, not previously saved Auto1 edits.
         let settings = crate::app::settings::AppSettings {
-            auto_lens_correction_on_new_raws: Some(false),
+            develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings {
+                auto_lens_correction: false,
+                ..Default::default()
+            },
             ..Default::default()
         };
         for stale in [

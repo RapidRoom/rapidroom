@@ -168,7 +168,7 @@ it('Merge uses the copied source defaults after navigation/settings changes and 
       appSettings: {
         theme: Theme.Dark,
         lastRootPath: null,
-        autoLensCorrectionOnNewRaws: false,
+        developDefaults: { autoLensCorrection: false },
         copyPasteSettings: {
           mode: PasteMode.Merge,
           includedAdjustments: [

@@ -822,7 +822,8 @@ pub struct AppSettings {
     pub group_preferred_type: Option<String>,
     #[serde(default)]
     pub always_decode_raw_thumbnails: Option<bool>,
-    #[serde(default)]
+    /// Legacy RapidRoom toggle, folded into `develop_defaults.auto_lens_correction` on load.
+    #[serde(default, skip_serializing)]
     pub auto_lens_correction_on_new_raws: Option<bool>,
     #[serde(default)]
     pub custom_aspect_ratios: Vec<CustomAspectRatio>,
@@ -1028,7 +1029,7 @@ impl Default for AppSettings {
             group_associated_files: Some(false),
             group_preferred_type: Some("raw".to_string()),
             always_decode_raw_thumbnails: Some(false),
-            auto_lens_correction_on_new_raws: Some(true),
+            auto_lens_correction_on_new_raws: None,
             custom_aspect_ratios: Vec::new(),
             edit_in_apps: Vec::new(),
             adjustment_layout: AdjustmentLayout::default(),
@@ -1037,7 +1038,11 @@ impl Default for AppSettings {
             terminal_settings: None,
             mcp_enabled: false,
             immich: crate::integrations::immich::ImmichSettings::default(),
-            develop_defaults: Default::default(),
+            develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings {
+                // RapidRoom resolves lens corrections for new RAWs unless the user opts out.
+                auto_lens_correction: true,
+                ..Default::default()
+            },
             slider_reset_target: None,
         }
     }
@@ -1102,6 +1107,11 @@ fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String
     let all_current_keys = all_available_adjustments();
     let default_included = default_included_adjustments();
     let mut settings_modified = false;
+
+    if let Some(legacy) = settings.auto_lens_correction_on_new_raws.take() {
+        settings.develop_defaults.auto_lens_correction = legacy;
+        settings_modified = true;
+    }
 
     if settings.root_folders.is_empty()
         && let Some(last) = &settings.last_root_path

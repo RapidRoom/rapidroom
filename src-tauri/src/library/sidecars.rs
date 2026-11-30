@@ -1564,7 +1564,7 @@ pub(crate) fn apply_default_raw_lens_policy(
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) {
     if !crate::decode::formats::is_raw_file(source_path)
-        || !settings.auto_lens_correction_on_new_raws.unwrap_or(true)
+        || !settings.develop_defaults.auto_lens_correction
     {
         return;
     }
@@ -1762,7 +1762,7 @@ pub async fn get_default_raw_lens_adjustments(
             // or writing the saved recipe. The GUI retains its captured draft.
             resolve_auto_lens_query(&source_path, &sidecar_path, lens_db, false)
         } else if crate::decode::formats::is_raw_file(&source_path)
-            && settings.auto_lens_correction_on_new_raws.unwrap_or(true)
+            && settings.develop_defaults.auto_lens_correction
         {
             resolve_auto_lens_query(&source_path, &sidecar_path, lens_db, true)
         } else {
@@ -1871,8 +1871,7 @@ fn apply_compare_defaults(
     let saved_auto_recipe = metadata.adjustments["lensCorrectionMode"].as_str() == Some("auto")
         && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1);
     let auto_lens = crate::decode::formats::is_raw_file(source_path)
-        && ((fresh && settings.auto_lens_correction_on_new_raws.unwrap_or(true))
-            || saved_auto_recipe);
+        && ((fresh && settings.develop_defaults.auto_lens_correction) || saved_auto_recipe);
     if !auto_lens {
         return;
     }
@@ -4156,7 +4155,10 @@ mod lens_policy_version_tests {
             };
             std::fs::write(&xmp, format!(r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.25" {lens}/></rdf:RDF></x:xmpmeta>"#)).unwrap();
             let settings = AppSettings {
-                auto_lens_correction_on_new_raws: Some(enabled),
+                develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings {
+                    auto_lens_correction: enabled,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             let result = import_xmp_adjustments_to_sidecar_with_draft(
@@ -4427,7 +4429,11 @@ mod explicit_auto_lens_readonly_tests {
                 &old,
                 &old_side,
                 &AppSettings {
-                    auto_lens_correction_on_new_raws: Some(true),
+                    develop_defaults:
+                        crate::adjustments::develop_defaults::DevelopDefaultsSettings {
+                            auto_lens_correction: true,
+                            ..Default::default()
+                        },
                     ..Default::default()
                 },
                 None,
