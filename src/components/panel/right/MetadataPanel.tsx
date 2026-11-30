@@ -353,7 +353,7 @@ export default function MetadataPanel() {
       }
     }
 
-    const handledKeys = [...cameraGridKeys, 'LensModel', ...EDITABLE_FIELDS.map((f) => f.key)];
+    const handledKeys = [...cameraGridKeys, 'LensModel', 'FocusDistance', ...EDITABLE_FIELDS.map((f) => f.key)];
     const otherExifEntries = Object.entries(exif)
       .filter(([key]) => !handledKeys.includes(key))
       .sort(([keyA], [keyB]) => keyA.localeCompare(keyB));
@@ -364,6 +364,11 @@ export default function MetadataPanel() {
   const currentColor = useMemo(() => {
     return tags.find((tag: string) => tag.startsWith('color:'))?.substring(6) || null;
   }, [tags]);
+
+  const focusValue = selectedImage?.exif?.FocusDistance;
+  const focusText = focusValue !== undefined && focusValue !== null && focusValue !== '' ? String(focusValue) : null;
+  // The metadata value stays exiftool's `inf`. The panel shows the infinity glyph.
+  const focusDistance = focusText === 'inf' ? '∞' : focusText;
 
   const currentTags = useMemo(() => {
     return tags
@@ -574,6 +579,31 @@ export default function MetadataPanel() {
                         className="truncate"
                       >
                         {lensSetting.value}
+                      </Text>
+                    </div>
+                  )}
+                  {focusDistance && (
+                    <div
+                      className="flex items-center justify-between gap-2 bg-surface border border-surface px-3 py-2 rounded-xl cursor-default"
+                      data-tooltip={t('editor.metadata.camera.focusDistance')}
+                    >
+                      <Text
+                        as="span"
+                        variant={TextVariants.small}
+                        color={TextColors.secondary}
+                        weight={TextWeights.medium}
+                        className="shrink-0"
+                      >
+                        {t('editor.metadata.camera.focusDistance')}
+                      </Text>
+                      <Text
+                        as="span"
+                        variant={TextVariants.small}
+                        weight={TextWeights.medium}
+                        color={TextColors.primary}
+                        className="truncate"
+                      >
+                        {focusDistance}
                       </Text>
                     </div>
                   )}
