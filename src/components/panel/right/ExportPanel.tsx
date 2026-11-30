@@ -18,6 +18,8 @@ import {
   ExportPreset,
   ExportSettings,
   FileFormat,
+  SharpenAmount,
+  SharpenTarget,
   FILE_FORMATS,
   FILENAME_VARIABLES,
   Status,
@@ -109,6 +111,23 @@ export default function ExportPanel({
     [t],
   );
 
+  const sharpenTargetOptions = useMemo(
+    () => [
+      { label: t('export.sharpening.targets.screen'), value: SharpenTarget.Screen },
+      { label: t('export.sharpening.targets.print'), value: SharpenTarget.Print },
+    ],
+    [t],
+  );
+
+  const sharpenAmountOptions = useMemo(
+    () => [
+      { label: t('export.sharpening.amounts.low'), value: SharpenAmount.Low },
+      { label: t('export.sharpening.amounts.standard'), value: SharpenAmount.Standard },
+      { label: t('export.sharpening.amounts.high'), value: SharpenAmount.High },
+    ],
+    [t],
+  );
+
   const borderBasisOptions = useMemo(
     () => [
       { label: t('export.border.bases.longEdge'), value: BorderBasis.LongEdge },
@@ -185,6 +204,8 @@ export default function ExportPanel({
     stripGps,
     setStripGps,
     exportMasks,
+    outputSharpening,
+    setOutputSharpening,
     setExportMasks,
     exportOriginal,
     setExportOriginal,
@@ -372,6 +393,7 @@ export default function ExportPanel({
       pad: padSettings,
       stripGps,
       exportMasks: exportMasks,
+      outputSharpening,
       watermark: watermarkExportSettings(watermark),
     };
     const format = FILE_FORMATS.find((f: FileFormat) => f.id === fileFormat)?.extensions[0] || 'jpeg';
@@ -536,6 +558,7 @@ export default function ExportPanel({
       pad: padSettings,
       stripGps,
       exportMasks: exportMasks,
+      outputSharpening,
       exportOriginal: exportOriginal ? { crop: originalCrop, keepExposure: originalKeepExposure } : null,
       watermark: watermarkExportSettings(watermark),
       dpi,
@@ -900,6 +923,45 @@ export default function ExportPanel({
                         onChange={setDontEnlarge}
                         trackClassName="bg-surface"
                       />
+                    </div>
+                  )}
+                  <Switch
+                    label={t('export.sharpening.outputSharpening')}
+                    checked={outputSharpening !== null}
+                    onChange={(checked: boolean) =>
+                      setOutputSharpening(
+                        checked ? { target: SharpenTarget.Screen, amount: SharpenAmount.Standard } : null,
+                      )
+                    }
+                    disabled={isExporting}
+                    trackClassName="bg-surface"
+                  />
+                  {outputSharpening && (
+                    <div className="space-y-4 pl-2 border-l-2 border-surface">
+                      <div className="flex items-center gap-2">
+                        <Text variant={TextVariants.label} className="w-20 shrink-0">
+                          {t('export.sharpening.target')}
+                        </Text>
+                        <Dropdown
+                          options={sharpenTargetOptions}
+                          value={outputSharpening.target}
+                          onChange={(target: SharpenTarget) => setOutputSharpening({ ...outputSharpening, target })}
+                          disabled={isExporting}
+                          className="w-full"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Text variant={TextVariants.label} className="w-20 shrink-0">
+                          {t('export.sharpening.amount')}
+                        </Text>
+                        <Dropdown
+                          options={sharpenAmountOptions}
+                          value={outputSharpening.amount}
+                          onChange={(amount: SharpenAmount) => setOutputSharpening({ ...outputSharpening, amount })}
+                          disabled={isExporting}
+                          className="w-full"
+                        />
+                      </div>
                     </div>
                   )}
                 </PanelSection>

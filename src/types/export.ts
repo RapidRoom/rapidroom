@@ -69,6 +69,22 @@ export const DEFAULT_HDR_HEADROOM = 2;
 export const DEFAULT_EXPORT_DPI = 96;
 export const MAX_EXPORT_DPI = 65535;
 
+export enum SharpenTarget {
+  Screen = 'screen',
+  Print = 'print',
+}
+
+export enum SharpenAmount {
+  Low = 'low',
+  Standard = 'standard',
+  High = 'high',
+}
+
+export interface OutputSharpening {
+  target: SharpenTarget;
+  amount: SharpenAmount;
+}
+
 export enum ConflictAction {
   CreateUnique = 'createUnique',
   Overwrite = 'overwrite',
@@ -111,6 +127,7 @@ export interface ExportSettings {
   preserveFolders?: boolean;
   destinationType?: string;
   subfolder?: string;
+  outputSharpening?: OutputSharpening | null;
   dpi?: number;
   onConflict?: ConflictAction;
 }
@@ -240,4 +257,5 @@ export interface ExportPreset {
   destinationType?: string;
   subfolder?: string;
   onConflict?: ConflictAction;
+  outputSharpening?: OutputSharpening | null;
 }

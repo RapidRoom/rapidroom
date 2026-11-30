@@ -1192,6 +1192,20 @@
       "font": "Font",
       "weight": "Weight",
       "color": "Color"
+    },
+    "sharpening": {
+      "outputSharpening": "Output Sharpening",
+      "target": "For",
+      "amount": "Amount",
+      "targets": {
+        "screen": "Screen",
+        "print": "Print"
+      },
+      "amounts": {
+        "low": "Low",
+        "standard": "Standard",
+        "high": "High"
+      }
     }
   },
   "immich": {

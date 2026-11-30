@@ -6,6 +6,7 @@ import {
   DEFAULT_HDR_HEADROOM,
   ExportColorSpace,
   ExportPreset,
+  OutputSharpening,
   TiffBitDepth,
 } from '../types/export';
 import { useWatermarkStore } from '../store/useWatermarkStore';
@@ -49,6 +50,7 @@ export function useExportSettings() {
   const watermark = useWatermarkStore((state) => state.watermark);
   const [destinationType, setDestinationType] = useState<string>('customFolder');
   const [subfolder, setSubfolder] = useState<string>('');
+  const [outputSharpening, setOutputSharpening] = useState<OutputSharpening | null>(null);
   const [onConflict, setOnConflict] = useState<ConflictAction>(ConflictAction.CreateUnique);
 
   const handleApplyPreset = useCallback((preset: SessionSettings) => {
@@ -84,6 +86,7 @@ export function useExportSettings() {
     useWatermarkStore.getState().setWatermark(watermarkFromPreset(preset));
     setDestinationType(preset.destinationType || 'customFolder');
     setSubfolder(preset.subfolder || '');
+    setOutputSharpening(preset.outputSharpening ?? null);
     setOnConflict(preset.onConflict ?? ConflictAction.CreateUnique);
   }, []);
 
@@ -121,6 +124,7 @@ export function useExportSettings() {
       ...watermarkPresetFields(watermark),
       destinationType,
       subfolder,
+      outputSharpening,
       onConflict,
     }),
     [
@@ -156,6 +160,7 @@ export function useExportSettings() {
       watermark,
       destinationType,
       subfolder,
+      outputSharpening,
       onConflict,
     ],
   );
@@ -233,6 +238,8 @@ export function useExportSettings() {
     setDestinationType,
     subfolder,
     setSubfolder,
+    outputSharpening,
+    setOutputSharpening,
     onConflict,
     setOnConflict,
     handleApplyPreset,
