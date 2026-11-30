@@ -1,6 +1,6 @@
 # Daily upstream sync
 
-The policy decided on 2026-10-13 is **“Ask me first” for any rendering change**. This supersedes the 2026-10-06 policy. The daily sync never records, commits or re-blesses a render reference.
+The policy decided on 2026-10-13 is **“Ask me first” for rendering changes**, subject to the standing approval and hold rules below. The daily sync workflow never records, commits or re-blesses a render reference.
 
 `.github/workflows/upstream-sync.yml` runs at 09:23 UTC or on demand. The repository secret `UPSTREAM_SYNC_TOKEN` is configured. Do not dispatch the first sync until integration PR #179 has merged; the workflow also checks that prerequisite and stops without syncing until then.
 
@@ -11,18 +11,40 @@ The policy decided on 2026-10-13 is **“Ask me first” for any rendering chang
 5. **Any render comparison or determinism failure:** keep the PR open and label it `needs-human` + `rendering-change`. Create/update an issue assigned to the maintainer, linking the `regression-diff` artifact with before/after panels and reports (14-day retention). The regression job renders the checked base for the before images, verifies it against its committed reference, and produces panels for differing cases. If evidence generation fails, its logs explain what is missing; the PR remains blocked until evidence and human approval are obtained.
 6. **All required checks pass and rendering is unchanged:** recheck head and main immediately before `gh pr merge --match-head-commit`. A changed head blocks merging. An advanced base is merged into the candidate with a lease-protected push, then **all checks are required again for the new head/base**. Repeated base advances or conflicts leave the PR open. No `--auto` merge is queued. After merging, the actual merge commit's first parent is compared with the verified base. A mismatch opens a `needs-human` issue and dispatches the complete hosted check set on main.
 
-Other failures leave the PR open labelled `agent:codex`, with the checked head/base and reason. The gate polls at five-minute intervals and has a five-hour total deadline, including base refreshes. This conditional daily-sync merge is the only automated exception in AGENTS.md; rendering changes still require explicit human approval through the normal review/reference process.
+Other failures leave the PR open labelled `agent:codex`, with the checked head/base and reason. The gate polls at five-minute intervals and has a five-hour total deadline, including base refreshes. The conditional daily-sync and reviewed-sync merges are the automated paths described in AGENTS.md. See the standing approval and hold rules below for reviewed syncs that change renders.
 
 ## Sync agent and reviewer (2026-10-29)
 
-The workflow merges only clean syncs whose renders are unchanged. Everything else goes to the sync agent, a Claude Code cloud routine (Sonnet) that runs every four hours and acts as a maintainer account. Each run takes the next step for any open sync work and stops; the state lives in the PRs, issues, labels and comments. Since 2026-10-29 the sync agent does not review its own resolution. A separate read-only sync reviewer routine (Opus) posts the review comment. The merge workflow accepts only that comment.
+The workflow merges only clean syncs whose renders are unchanged. Everything else goes to the sync agent, a Claude Code cloud routine (Sonnet) that acts as a maintainer account. Each run takes the next step for any open sync work and stops. The state lives in PRs, issues, labels and comments. Since 2026-10-29 the sync agent does not review its own resolution. A separate sync reviewer routine (Opus) posts the review comment. The merge workflow accepts only that comment.
 
 - **Conflicts:** it resolves them on `sync/upstream-<date>` and opens a PR that closes the conflict issue. Both routines follow the prefer-upstream rule: when functionality is similar, take upstream's version. Both also follow the locale-overlay rule (`#477`): take `src/i18n/locales/<lang>.json` from upstream byte-for-byte and keep RapidRoom strings only in the overlay. See [Locale catalogs](#locale-catalogs).
-- **Sign-off:** the sync agent pre-reviews the resolution with a subagent, then posts `Sync sign-off requested at <sha>`. It never posts a comment that starts with `Sync review:` (self-approval is blocked). That sign-off comment does not match the merge workflow.
-- **Review:** the read-only reviewer reviews the merge against both parents and posts `Sync review: FINAL ACCEPT at <sha>` or `Sync review: not accepted at <sha>`.
-- **Upstream render changes:** under the maintainer's standing approval (2026-10-23), the sync agent records a new `ci-reference.json` with `regression.yml` (`record=true`) and commits it. This applies only when upstream commits in the sync change rendering code, the resolution keeps upstream's render logic as is, and the diffs match that change. Any other render change, or any doubt, keeps the PR held: `needs-human` + `rendering-change` plus a `Sync agent: holding for the maintainer` comment that mentions the maintainer.
+- **Sign-off:** the sync agent pre-reviews the resolution with a subagent, then posts `Sync sign-off requested at <sha>` and adds `sync:review`. It never posts a comment that starts with `Sync review:` (self-approval is blocked). That sign-off comment does not match the merge workflow.
+- **Review:** the reviewer compares the merge with both parents and posts `Sync review: FINAL ACCEPT at <sha>` or `Sync review: not accepted at <sha>`. The reviewer leaves the resolution itself to the sync agent.
+- **Upstream render changes:** under the maintainer's standing approval (2026-10-23), the sync agent records a new `ci-reference.json` with `regression.yml` (`record=true`) and commits it. This applies only when upstream commits in the sync change rendering code, the resolution keeps upstream's render logic as is, and the diffs match that change. The standing approval includes upstream changes that undo RapidRoom’s Lightroom-matching tuning. Record that loss in the PR and in #512 and proceed under the standing approval.
 - **Merge:** neither routine merges. The sync agent's tool permissions refuse the merge call. `.github/workflows/upstream-sync-merge.yml` starts on an issue comment by yojen7 whose body starts with `Sync review: FINAL ACCEPT at `. `rapidroom/upstream-sync/merge-reviewed.sh` merges a `sync/upstream-*` PR into `main` only when the latest comment by yojen7 (`SYNC_REVIEWER`, default `yojen7`) whose body starts with `Sync review:` matches `^Sync review: FINAL ACCEPT at ` and a 40-character hex sha. A later `Sync review:` comment that does not match, including `Sync review: not accepted at <sha>`, blocks the merge. That sha must cover the exact head, `main` must already be in the head, the head must still have `ci-reference.json`, and the PR must not be held (`needs-human` or `rendering-change`). "Covers" means every commit after the reviewed one is a clean automatic merge of `main` (its tree equals what `git merge-tree` produces, so a hand-edited merge fails), a change-record-only commit, or a reference re-record whose message carries the standing-approval sentence. Checks use the daily gate's rules from `gate.sh`: each required workflow needs its latest `pull_request` run for this PR, head and base, every required job must pass, and regression must pass its determinism and reference-comparison steps; a path filter excuses a workflow only when the diff provably avoids it. A cancelled required run blocks until it is re-run. Every run checks every open sync PR; it runs when a review comment is posted, when a required workflow finishes on a sync branch, hourly and on demand. It rechecks the head, `main` and the labels right before `gh pr merge --match-head-commit`, verifies the merge commit's first parent like the daily gate, and deletes the branch. An unexpected error labels the PR `needs-human` once. The maintainer approved this on 2026-10-28.
 - **Never:** the sync agent never posts `Sync review:` comments, pushes to `main`, re-blesses a RapidRoom-caused render change, or merges with a check missing.
+
+### Routine triggers (2026-11-29)
+
+The four-hour schedules are the fallback. The sync agent runs at :45 and the reviewer runs at :30. The claude.ai routine webhooks also start runs immediately.
+
+- Adding `sync:review` to a sync PR starts the reviewer. The sync agent adds it with the sign-off request. The reviewer removes it when it starts.
+- Adding `sync:agent` starts the sync agent. The reviewer adds it after `not accepted`, and a maintainer can add it to nudge the agent. The sync agent removes it when it starts.
+- Opening a `sync/upstream-*` PR starts the sync agent.
+
+GitHub PR comments cannot start the routines, so labels carry the handoff signal.
+
+### Render holds
+
+The sync agent holds a PR when a render difference falls outside the standing approval or its cause is unclear. It adds `needs-human` and `rendering-change` and posts `Sync agent: holding for the maintainer`, notifying the maintainer.
+
+If the only reason for the hold is RapidRoom render behaviour layered on top of upstream’s render logic, wait 48 hours from the hold comment for a maintainer reply. If no reply arrives, take upstream’s render logic, open a `needs-human` issue titled "Revisit RapidRoom render behaviour dropped in sync #N", remove the hold labels and continue through the normal sync checks. Crashes, blank frames, geometry flips and determinism failures stay held.
+
+### Local catch-up and shared quota
+
+A `Local sync in progress` comment on the conflict issue tells the sync agent to leave Step 1 to the local orchestrator. The local orchestrator opens `sync/upstream-*` PRs for the sync agent to carry through. A later `Local sync done` comment ends the handoff.
+
+The routines share the maintainer’s Claude quota with local Claude agents. A run that hits the five-hour quota limit stops. Re-add the trigger label or wait for the next scheduled run.
 
 The routines' prompts are kept with the maintainer's project notes. Pause them at claude.ai/code/routines.
 
