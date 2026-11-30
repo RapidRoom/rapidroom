@@ -2,7 +2,7 @@ use crate::ai::processing::{
     AiDepthMaskParameters, AiForegroundMaskParameters, AiSkyMaskParameters, AiSubjectMaskParameters,
 };
 
-use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather};
+use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather, gaussian_blur_mask};
 use crate::masks::transform::{TransformParams, transform_full_mask};
 use base64::{Engine as _, engine::general_purpose};
 use image::GrayImage;
@@ -66,6 +66,8 @@ pub fn generate_ai_sky_bitmap(
     Some(mask)
 }
 
+const UPSAMPLED_DEPTH_SMOOTHING: f32 = 0.5;
+
 pub fn generate_ai_depth_bitmap(
     params_value: &Value,
     width: u32,
@@ -91,9 +93,8 @@ pub fn generate_ai_depth_bitmap(
     };
 
     // The range is nonlinear: filtering depth first could invent selected
-    // mid-range values between two excluded depths. Transform coverage instead.
-    // Upstream blurs an upsampled depth mask here with smoothing 0.5. That
-    // blur stays off until a maintainer decides it is safe on this nonlinear range.
+    // mid-range values between two excluded depths. Evaluate coverage first,
+    // then transform and apply upstream's upsampled-mask smoothing when needed.
     let depth_map = decode_ai_bitmap(&data_url)?;
 
     let (w, h) = depth_map.dimensions();
@@ -126,6 +127,9 @@ pub fn generate_ai_depth_bitmap(
     let mask = GrayImage::from_raw(w, h, data)?;
 
     let mut mask = generate_ai_bitmap_from_full_mask(&mask, &tf);
+    if mask_scale < 1.0 {
+        mask = gaussian_blur_mask(&mask, tf.scale * UPSAMPLED_DEPTH_SMOOTHING);
+    }
 
     if params.feather > 0.0 {
         mask = image::imageops::blur(&mask, params.feather * 0.1);
@@ -353,5 +357,19 @@ mod ai_transform_sampling_tests {
         for row in reduced.as_raw().chunks(4) {
             assert_eq!(row, [0, 128, 255, 255]);
         }
+    }
+
+    #[test]
+    fn upsampled_depth_mask_is_smoothed_without_inventing_excluded_midrange() {
+        let mut selected = depth_parameters(80.0, 100.0);
+        selected["maskScale"] = serde_json::json!(0.5);
+        let upsampled = generate_ai_depth_bitmap(&selected, 16, 16, 1.0, (0.0, 0.0)).unwrap();
+        assert!(upsampled.as_raw().contains(&0) && upsampled.as_raw().contains(&255));
+        assert!(upsampled.as_raw().iter().any(|&v| v > 0 && v < 255));
+
+        let mut excluded = depth_parameters(40.0, 60.0);
+        excluded["maskScale"] = serde_json::json!(0.5);
+        let empty = generate_ai_depth_bitmap(&excluded, 16, 16, 1.0, (0.0, 0.0)).unwrap();
+        assert!(empty.as_raw().iter().all(|&v| v == 0));
     }
 }

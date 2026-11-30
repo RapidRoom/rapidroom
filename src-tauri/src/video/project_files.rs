@@ -8,7 +8,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
 use crate::decode::formats::VIDEO_PROJECT_EXTENSION;
-use crate::library::file_ops::write_file_atomic;
+use crate::library::file_ops::{ensure_card_writable, write_file_atomic};
 use crate::video::revisions::Revision;
 use crate::video::{VideoState, blocking};
 
@@ -545,6 +545,19 @@ pub fn video_new_project_path(
         .into_owned())
 }
 
+fn rename_project_file(current: &Path, name: &str) -> Result<PathBuf, String> {
+    ensure_card_writable(current)?;
+    let dir = current.parent().ok_or("Invalid project path")?;
+    let target = free_project_path(dir, name, Some(current))?;
+    ensure_card_writable(&target)?;
+    if target == current {
+        return Ok(current.to_path_buf());
+    }
+    std::fs::rename(current, &target)
+        .map_err(|e| format!("Could not rename project '{}': {}", current.display(), e))?;
+    Ok(target)
+}
+
 #[tauri::command]
 pub async fn video_rename_project(
     path: String,
@@ -553,14 +566,12 @@ pub async fn video_rename_project(
 ) -> Result<String, String> {
     blocking(move || {
         let current = Path::new(&path);
+        ensure_card_writable(current)?;
         let mut renaming = WRITER.begin_rename(&app_handle, current)?;
-        let dir = current.parent().ok_or("Invalid project path")?;
-        let target = free_project_path(dir, &name, Some(current))?;
+        let target = rename_project_file(current, &name)?;
         if target == current {
             return Ok(path.clone());
         }
-        std::fs::rename(current, &target)
-            .map_err(|e| format!("Could not rename project '{}': {}", path, e))?;
         renaming.target = Some(target.clone());
         if let Err(err) = follow_recent(&app_handle, |entry| {
             (entry == current).then(|| target.clone())
@@ -570,4 +581,33 @@ pub async fn video_rename_project(
         Ok(target.to_string_lossy().into_owned())
     })
     .await?
+}
+
+#[cfg(test)]
+mod card_mode_tests {
+    use super::rename_project_file;
+    use crate::decode::formats::VIDEO_PROJECT_EXTENSION;
+    use crate::library::file_ops::CARD_READ_ONLY_ERROR;
+    use crate::library::file_ops::card_mode_test_support::{CardMode, folders, snapshot};
+
+    #[test]
+    fn renaming_project_refuses_card_paths_and_allows_library_paths() {
+        let f = folders();
+        let card_proj = f.dcim.join(format!("reel.{VIDEO_PROJECT_EXTENSION}"));
+        std::fs::write(&card_proj, "{}").unwrap();
+        let lib_proj = f.library.join(format!("reel.{VIDEO_PROJECT_EXTENSION}"));
+        std::fs::write(&lib_proj, "{}").unwrap();
+        let _mode = CardMode::on(&f.card);
+        let before = snapshot(&f.card);
+
+        assert_eq!(
+            rename_project_file(&card_proj, "renamed").unwrap_err(),
+            CARD_READ_ONLY_ERROR
+        );
+        assert_eq!(snapshot(&f.card), before);
+
+        let renamed = rename_project_file(&lib_proj, "renamed").unwrap();
+        assert!(!lib_proj.exists());
+        assert!(renamed.exists());
+    }
 }

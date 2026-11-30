@@ -327,6 +327,7 @@ fn export(
                 .to_string(),
         );
     }
+    crate::library::file_ops::ensure_card_writable(output)?;
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Could not create the export folder: {}", e))?;
@@ -484,6 +485,14 @@ fn export(
     written
 }
 
+fn ensure_video_export_writable(output: &Path, keep_folder: Option<&str>) -> Result<(), String> {
+    crate::library::file_ops::ensure_card_writable(output)?;
+    if let Some(folder) = keep_folder.filter(|folder| !folder.trim().is_empty()) {
+        crate::library::file_ops::ensure_card_writable(Path::new(folder))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn video_export(
     request: ExportRequest,
@@ -503,6 +512,7 @@ pub async fn video_export(
     let result = blocking(move || -> Result<String, ExportFailure> {
         let busy = crate::video::busy();
         let output = std::path::absolute(&request.output_path).map_err(|e| e.to_string())?;
+        ensure_video_export_writable(&output, request.keep_folder.as_deref())?;
         let upload = VideoUpload::prepare(
             &handle,
             request.source.as_deref().unwrap_or_default(),
@@ -568,6 +578,7 @@ fn keep(app_handle: &AppHandle, saved: &Path, folder: Option<&str>) -> PathBuf {
         .or_else(|| app_handle.path().video_dir().ok());
     folder
         .zip(saved.file_name())
+        .filter(|(folder, _)| !crate::library::file_ops::is_card_read_only_path(folder))
         .filter(|(folder, _)| std::fs::create_dir_all(folder).is_ok())
         .map(|(folder, name)| folder.join(name))
         .and_then(|target| match target.try_exists() {
@@ -609,5 +620,33 @@ pub fn video_cancel_export(app_handle: AppHandle) {
         .as_ref()
     {
         cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod card_mode_tests {
+    use super::ensure_video_export_writable;
+    use crate::library::file_ops::CARD_READ_ONLY_ERROR;
+    use crate::library::file_ops::card_mode_test_support::{CardMode, folders, path_str};
+
+    #[test]
+    fn video_export_refuses_card_output_and_keep_folder() {
+        let f = folders();
+        let _mode = CardMode::on(&f.card);
+        let card_out = f.dcim.join("exports").join("out.mp4");
+        let lib_out = f.library.join("out.mp4");
+        let card_keep = path_str(&f.dcim);
+        let lib_keep = path_str(&f.library);
+
+        assert_eq!(
+            ensure_video_export_writable(&card_out, None).unwrap_err(),
+            CARD_READ_ONLY_ERROR
+        );
+        assert_eq!(
+            ensure_video_export_writable(&lib_out, Some(&card_keep)).unwrap_err(),
+            CARD_READ_ONLY_ERROR
+        );
+        assert!(ensure_video_export_writable(&lib_out, Some(&lib_keep)).is_ok());
+        assert!(ensure_video_export_writable(&lib_out, None).is_ok());
     }
 }
