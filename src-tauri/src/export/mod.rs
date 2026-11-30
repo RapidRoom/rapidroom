@@ -5,6 +5,7 @@ pub mod masks;
 pub mod original;
 pub mod records;
 pub mod settings;
+pub mod sharpening;
 pub mod size_estimate;
 pub mod tasks;
 pub mod watermark;
@@ -1080,7 +1081,7 @@ pub async fn run_headless_export(
 
     cli_println!("Found {} images to export. Processing...", paths.len());
 
-    let export_settings = ExportSettings {
+    let mut export_settings = ExportSettings {
         jpeg_quality: session.quality,
         tiff_bit_depth: session.tiff_bit_depth,
         color_space: session.color_space,
@@ -1101,7 +1102,11 @@ pub async fn run_headless_export(
         dpi: None,
         on_conflict: session.on_conflict,
         export_original: session.export_original,
+        output_sharpening: None,
     };
+    if let Some(sharpening) = session.sharpening {
+        export_settings.output_sharpening = sharpening;
+    }
 
     let mut custom_adjustments = None;
     if let Some(adj_path) = &session.adjustments_override {

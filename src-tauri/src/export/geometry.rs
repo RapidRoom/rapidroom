@@ -495,6 +495,7 @@ fn apply_export_geometry(
                     image.resize(target_w, target_h, imageops::FilterType::Lanczos3)
                 });
             }
+            apply_output_sharpening(&mut image, export_settings);
 
             let (width, height) = image.dimensions();
             Ok((
@@ -521,6 +522,7 @@ fn apply_export_geometry(
                     )
                 });
             }
+            apply_output_sharpening(&mut image, export_settings);
 
             let pad_color = fill_color(
                 export_settings.pad.as_ref().map(|pad| pad.color.as_str()),
@@ -560,5 +562,16 @@ pub fn upscale_factor(adjustments: &Value) -> u32 {
         crate::ai::upscale::FACTOR
     } else {
         1
+    }
+}
+
+// Output sharpening is display-referred 0..1 unsharp masking (RapidRoom
+// legacy-047); HDR exports keep unclamped scene values, so it stays off there.
+fn apply_output_sharpening(image: &mut DynamicImage, export_settings: &ExportSettings) {
+    if export_settings.hdr {
+        return;
+    }
+    if let Some(sharpening) = &export_settings.output_sharpening {
+        crate::export::sharpening::apply_output_sharpening(image, sharpening);
     }
 }
