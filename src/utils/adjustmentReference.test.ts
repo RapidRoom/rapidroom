@@ -7,7 +7,7 @@ import detailsSource from '../components/adjustments/Details.tsx?raw';
 import effectsSource from '../components/adjustments/Effects.tsx?raw';
 import cropPanelSource from '../components/panel/right/CropPanel.tsx?raw';
 import masksPanelSource from '../components/panel/right/MasksPanel.tsx?raw';
-import lutControlSource from '../components/ui/LUTControl.tsx?raw';
+import lutControlSource from '../components/adjustments/LUTControl.tsx?raw';
 import upstreamEn from '../i18n/locales/en.json';
 import rapidroomEn from '../i18n/locales/rapidroom/en.json';
 import { deepMerge } from '../i18n/rapidroom.mjs';
@@ -29,7 +29,7 @@ const SLIDER_SOURCES = {
   'adjustments/Details.tsx': detailsSource,
   'adjustments/Effects.tsx': effectsSource,
   'panel/right/CropPanel.tsx': cropPanelSource,
-  'ui/LUTControl.tsx': lutControlSource,
+  'adjustments/LUTControl.tsx': lutControlSource,
 };
 
 describe('slider parsing', () => {

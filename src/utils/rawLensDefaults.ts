@@ -10,8 +10,11 @@ export async function createResetAdjustmentsWithLensDefaults(
   const adjustments = createResetAdjustmentsForImage(image);
   if (!image) return adjustments;
   // Upstream's develop defaults (default presets, per-camera rules) are the base.
-  const defaults = { ...(await getDefaultAdjustmentsFor(image.path)), aiPatches: [] };
-  if (image.isRaw === false) return defaults;
-  const lens = await invoke<Partial<Adjustments>>(Invokes.GetDefaultRawLensAdjustments, { path: image.path });
-  return { ...defaults, ...lens };
+  const [developDefaults, lens] = await Promise.all([
+    getDefaultAdjustmentsFor(image.path),
+    image.isRaw === false
+      ? Promise.resolve({})
+      : invoke<Partial<Adjustments>>(Invokes.GetDefaultRawLensAdjustments, { path: image.path }),
+  ]);
+  return { ...developDefaults, aiPatches: [], ...lens };
 }

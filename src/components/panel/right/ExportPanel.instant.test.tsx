@@ -19,7 +19,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: mocks.save, open: vi.fn(), confirm: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('react-toastify', () => ({ toast: { error: vi.fn() } }));
-vi.mock('../../ui/ExportPresetsList', () => ({ default: () => null }));
+vi.mock('./ExportPresetsList', () => ({ default: () => null }));
 vi.mock('../../ui/Slider', () => ({ default: () => null }));
 vi.mock('../../ui/Dropdown', () => ({ default: () => null }));
 vi.mock('../../ui/ImagePicker', () => ({ default: () => null }));

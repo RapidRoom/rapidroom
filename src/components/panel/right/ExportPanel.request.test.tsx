@@ -15,7 +15,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ save: mocks.save, open: mocks.open
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('react-toastify', () => ({ toast: { error: mocks.error } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../../ui/ExportPresetsList', () => ({
+vi.mock('./ExportPresetsList', () => ({
   default: ({ onApplyPreset }: { onApplyPreset: (preset: ExportPreset) => void }) => (
     <button onClick={() => onApplyPreset(ordinary)}>{ordinary.name}</button>
   ),

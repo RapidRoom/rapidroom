@@ -76,6 +76,11 @@ describe('copy adjustments', () => {
       return null;
     }
     renderToStaticMarkup(createElement(Probe));
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === 'get_default_adjustments'
+        ? { adjustments: { baselineExposure: true }, camera: null, source: 'factory' }
+        : undefined,
+    );
 
     await actions!.handleCopyAdjustments({} as SyntheticEvent);
 
@@ -374,7 +379,10 @@ describe('labelled async editor actions', () => {
     await vi.advanceTimersByTimeAsync(0);
     actions.handleAutoLensCorrection([path, '/photos/library.raw']);
     await vi.advanceTimersByTimeAsync(0);
-    expect(invoke).toHaveBeenCalledWith('reset_adjustments_for_paths', { paths: ['/photos/library.raw'] });
+    expect(invoke).toHaveBeenCalledWith('reset_adjustments_for_paths', {
+      paths: ['/photos/library.raw'],
+      toNeutral: false,
+    });
     expect(invoke).toHaveBeenCalledWith('apply_auto_lens_correction_to_paths', { paths: ['/photos/library.raw'] });
     for (const [command, args] of vi.mocked(invoke).mock.calls) {
       if (command === 'reset_adjustments_for_paths' || command === 'apply_auto_lens_correction_to_paths')

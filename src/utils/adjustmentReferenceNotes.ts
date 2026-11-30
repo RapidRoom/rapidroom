@@ -107,6 +107,10 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   aiDenoiseAmount: 'Blend of the AI-denoised base, 0–100; 0 leaves the image unchanged. Needs `aiDenoiseEnabled`.',
   aiDenoiseDetail:
     '+ keeps more of the original luminance texture while colour noise stays removed (0–100). Needs `aiDenoiseEnabled`.',
+  aiUpscaleEnabled:
+    'Turns on upstream 2× AI super-resolution: the model runs once per photo (cached) and the editor and export work at twice the resolution. Global only.',
+  aiUpscaleDetail:
+    '+ adds back more noise-aware fine detail from the source on the 2× result (0–100, default 30). Needs `aiUpscaleEnabled`.',
   negativeConversionEnabled:
     'Treats the photo as a film negative and inverts it non-destructively before all other adjustments.',
   negativeExposure: 'Brightness of the converted positive. Only used with `negativeConversionEnabled`.',

@@ -1,5 +1,6 @@
-import { afterEach, vi } from 'vitest';
-import { resetTauriMock } from './tauriMock';
+import { afterEach, beforeEach, vi } from 'vitest';
+import { mockCommand, resetTauriMock } from './tauriMock';
+import { Invokes } from '../types/invokes';
 
 vi.mock('@tauri-apps/api/core', async (importOriginal) => {
   const mock = await import('./tauriMock');
@@ -19,6 +20,15 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => {
     once: mock.once,
     emit: mock.emit,
   };
+});
+
+// Upstream's develop defaults: photos without custom defaults resolve to the factory recipe.
+beforeEach(() => {
+  mockCommand(Invokes.GetDefaultAdjustments, () => ({
+    adjustments: { baselineExposure: true, cameraExposureCompensation: true },
+    camera: null,
+    source: 'factory',
+  }));
 });
 
 afterEach(() => {

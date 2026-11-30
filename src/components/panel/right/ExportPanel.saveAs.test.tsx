@@ -26,7 +26,7 @@ vi.mock('../../../hooks/useEditorActions', () => ({
   waitForPendingEditorSaves: () => Promise.resolve(),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../../ui/ExportPresetsList', () => ({ default: () => null }));
+vi.mock('./ExportPresetsList', () => ({ default: () => null }));
 vi.mock('../../ui/Slider', () => ({ default: () => null }));
 vi.mock('../../ui/Dropdown', () => ({ default: () => null }));
 vi.mock('../../ui/ImagePicker', () => ({ default: () => null }));

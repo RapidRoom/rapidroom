@@ -16,6 +16,7 @@ import { Mask, SubMaskMode } from '../types/masks';
 import type { Curves, ParametricCurve } from './adjustments';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import { RELATIVE_RANGE } from './whiteBalance';
+import { MAX_FINE_ROTATION } from './cropUtils';
 
 interface MaskPanelConfig {
   parameters?: Array<{
@@ -116,12 +117,14 @@ const parseBound = (expression: string): { value: number; maskValue?: number } =
   if (forMask) return { value: Number(forMask[2]), maskValue: Number(forMask[1]) };
   // These sliders display both modes; relative scalar keys keep their relative range.
   const relative = /^kelvinAsShot\s*\?[^:]+:\s*(.+)$/.exec(expression)?.[1] ?? expression;
+  const constants: Record<string, number> = {
+    tintRange: RELATIVE_RANGE,
+    RELATIVE_RANGE,
+    MAX_FINE_ROTATION,
+  };
+  const negated = relative.startsWith('-') && relative.slice(1) in constants;
   const value =
-    relative === 'tintRange' || relative === 'RELATIVE_RANGE'
-      ? RELATIVE_RANGE
-      : relative === '-RELATIVE_RANGE' || relative === '-tintRange'
-        ? -RELATIVE_RANGE
-        : Number(relative);
+    relative in constants ? constants[relative] : negated ? -constants[relative.slice(1)] : Number(relative);
   if (Number.isNaN(value)) throw new Error(`Can't read slider bound "${expression}"`);
   return { value };
 };
