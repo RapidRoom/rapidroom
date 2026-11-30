@@ -951,9 +951,8 @@ fn hsl_probe(color: vec3<f32>) -> vec4<f32> {
 fn apply_hsl_panel(color: vec3<f32>, hsl_adjustments: array<HslColor, 8>, coords_i: vec2<i32>) -> vec3<f32> {
     var has_adjustments = false;
     for (var i = 0u; i < 8u; i = i + 1u) {
-        if (abs(hsl_adjustments[i].hue) > 0.0001 ||
-            abs(hsl_adjustments[i].saturation) > 0.0001 ||
-            abs(hsl_adjustments[i].luminance) > 0.0001) {
+        let band = hsl_adjustments[i];
+        if (band.hue != 0.0 || band.saturation != 0.0 || band.luminance != 0.0) {
             has_adjustments = true;
             break;
         }
