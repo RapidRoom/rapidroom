@@ -31,6 +31,7 @@ import {
   setToolActive,
 } from '../utils/adjustments';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
+import originalAdjustmentKeys from '../utils/originalAdjustmentKeys.json';
 import { registerHoverPreviewClearer } from '../utils/presetHoverPreview';
 import {
   calculateAutoCropForRotation,
@@ -309,8 +310,6 @@ export const buildAutoAdjustModeOptions = (t: TFunction, onSelect: (mode: AutoAd
     icon: AUTO_ADJUST_MODE_ICONS[mode],
     onClick: () => onSelect(mode),
   }));
-
-import originalAdjustmentKeys from '../utils/originalAdjustmentKeys.json';
 
 const ORIGINAL_PRESERVED_KEYS = [...originalAdjustmentKeys.preserved, ...originalAdjustmentKeys.crop] as Array<
   keyof Adjustments

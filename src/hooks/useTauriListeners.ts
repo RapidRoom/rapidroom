@@ -62,12 +62,6 @@ interface TauriEventPayloads {
   'display-changed': null;
   'merge-progress': string;
   'export-error': string;
-  'focus-stack-complete': { base64: string; depthMap: string };
-  'focus-stack-error': string;
-  'focus-stack-progress': string;
-  'hdr-complete': { base64: string };
-  'hdr-error': string;
-  'hdr-progress': string;
   'image-metadata-loaded': {
     flag: ImageFlag | null;
     is_edited: boolean;
