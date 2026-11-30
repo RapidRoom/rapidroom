@@ -223,7 +223,7 @@ mod white_balance_sample_tests {
         let img = DynamicImage::ImageRgb32F(ImageBuffer::from_pixel(4, 4, Rgb([0.5, 0.5, 0.5])));
         let s = compute_white_balance_sample(&img, false, WhiteBalance::reference(), &full_frame())
             .unwrap();
-        assert!((s.r - srgb_channel_to_linear(0.5)).abs() < 1e-5);
+        assert!((s.r - srgb_decode(0.5)).abs() < 1e-5);
     }
 
     #[test]

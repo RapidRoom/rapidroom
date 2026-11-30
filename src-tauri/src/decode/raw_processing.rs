@@ -854,7 +854,7 @@ mod as_shot_white_balance_tests {
     #[test]
     fn unity_development_gains_keep_the_daylight_matrix() {
         let d65 = |image: &RawImage| {
-            let primaries = crate::decode::white_balance::camera_to_srgb(
+            let primaries = crate::decode::white_balance::camera_to_working(
                 &image.color_matrix[&Illuminant::D65],
                 &camera_neutral(image),
             )
@@ -869,11 +869,11 @@ mod as_shot_white_balance_tests {
         };
         for cpp in [1, 3] {
             let image = sony_metadata(cpp, [1.0, 1.0, 1.0, f32::NAN]);
-            assert_eq!(CameraToSrgb::new(&image).unwrap().matrix, d65(&image));
+            assert_eq!(CameraToWorking::new(&image).unwrap().matrix, d65(&image));
         }
         // A real as-shot neutral still blends towards its illuminant.
         let warm = sony_metadata(1, [1.6, 1.0, 2.9, f32::NAN]);
-        assert_ne!(CameraToSrgb::new(&warm).unwrap().matrix, d65(&warm));
+        assert_ne!(CameraToWorking::new(&warm).unwrap().matrix, d65(&warm));
     }
 
     #[test]
