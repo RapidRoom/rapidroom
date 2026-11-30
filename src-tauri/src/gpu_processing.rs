@@ -3241,6 +3241,15 @@ fn compute_blur_needs(adjustments: &AllAdjustments) -> BlurNeeds {
     }
 }
 
+// The parsed LUT is the source of its domain. Preview, scene/display LUTs and
+// 8/16-bit CPU readbacks share the shader normalization driven by these fields.
+pub(crate) fn apply_lut_domain(adjustments: &mut AllAdjustments, lut: &Lut) {
+    adjustments.global.lut_domain_min =
+        [lut.domain_min[0], lut.domain_min[1], lut.domain_min[2], 0.0];
+    adjustments.global.lut_domain_max =
+        [lut.domain_max[0], lut.domain_max[1], lut.domain_max[2], 0.0];
+}
+
 #[allow(clippy::too_many_arguments)]
 fn process_and_get_dynamic_image_inner(
     context: &GpuContext,
@@ -3252,6 +3261,10 @@ fn process_and_get_dynamic_image_inner(
     display_output: Option<DisplayOutput>,
     analytics_config: Option<crate::AnalyticsConfig>,
 ) -> Result<DynamicImage, String> {
+    let mut request = request;
+    if let Some(lut) = &request.lut {
+        apply_lut_domain(&mut request.adjustments, lut);
+    }
     let start_time = Instant::now();
     let display_layer = display_output
         .filter(|output| output.target == PreviewTarget::Editor)
@@ -3644,6 +3657,26 @@ mod tests {
     use crate::image_processing::AllAdjustments;
     use crate::test_support::sample_values;
     use image::{ImageBuffer, Luma, Rgb};
+
+    #[test]
+    fn parsed_cube_domain_reaches_render_adjustments() {
+        // Reference check for the .cube DOMAIN_MIN/MAX headers (change record
+        // 217): the renderer must forward the authored input range to the GPU
+        // uniforms. The upstream sync dropped this wiring once already.
+        let cube = b"LUT_3D_SIZE 2\nDOMAIN_MIN -1.0 0.0 2.0\nDOMAIN_MAX 1.0 4.0 6.0\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+        let lut = crate::lut_processing::parse_lut_bytes("domain-probe.cube", cube).unwrap();
+        let mut adjustments = AllAdjustments::default();
+        apply_lut_domain(&mut adjustments, &lut);
+        assert_eq!(adjustments.global.lut_domain_min, [-1.0, 0.0, 2.0, 0.0]);
+        assert_eq!(adjustments.global.lut_domain_max, [1.0, 4.0, 6.0, 0.0]);
+
+        let unit_cube = b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+        let unit = crate::lut_processing::parse_lut_bytes("unit-probe.cube", unit_cube).unwrap();
+        let mut adjustments = AllAdjustments::default();
+        apply_lut_domain(&mut adjustments, &unit);
+        assert_eq!(adjustments.global.lut_domain_min, [0.0; 4]);
+        assert_eq!(adjustments.global.lut_domain_max, [1.0, 1.0, 1.0, 0.0]);
+    }
 
     #[test]
     #[ignore = "requires a GPU adapter"]
