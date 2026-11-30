@@ -9,16 +9,19 @@ import { Channel, emit, listen, listenerCount, mockCommand } from '../test/tauri
 import { useTauriListeners } from './useTauriListeners';
 import { useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
+import { useLibraryStore } from '../store/useLibraryStore';
 import { Status } from '../types/export';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const initialEditorState = useEditorStore.getState();
+const initialLibraryState = useLibraryStore.getState();
 const initialProcessState = useProcessStore.getState();
 
 afterEach(() => {
   useProcessStore.setState(initialProcessState, true);
   useEditorStore.setState(initialEditorState, true);
+  useLibraryStore.setState(initialLibraryState, true);
 });
 
 async function mountListeners() {
@@ -42,6 +45,8 @@ async function mountListeners() {
 
 describe('useTauriListeners', () => {
   it('handles backend events while mounted', async () => {
+    useLibraryStore.setState({ currentFolderPath: '/photos' });
+    useProcessStore.getState().setExportState({ destination: '/photos/exports' });
     const { props, unmount } = await mountListeners();
 
     await act(() => emit('export-complete'));
@@ -86,13 +91,15 @@ it('ignores queued analytics and frame events from a previous visit to the same 
   const { unmount } = await mountListeners();
   const packet = (generation: number) => {
     const path = new TextEncoder().encode('/photos/A.ARW');
-    const buffer = new ArrayBuffer(4 + path.length + 8 + 4 + 16 + 8);
+    const buffer = new ArrayBuffer(4 + path.length + 8 + 4 + 4 + 16 + 8);
     const view = new DataView(buffer);
     view.setUint32(0, path.length, true);
     new Uint8Array(buffer, 4, path.length).set(path);
     let offset = 4 + path.length;
     view.setBigUint64(offset, BigInt(generation), true);
     offset += 8;
+    view.setFloat32(offset, 1.0, true);
+    offset += 4;
     view.setUint32(offset, 1, true);
     offset += 4;
     for (const value of [1, 2, 3, 4]) {

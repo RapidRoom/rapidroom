@@ -90,11 +90,11 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       rotation: original.rotation,
       feather: original.feather,
     });
-    // The fixture predates motion blur; normalization fills those keys with their defaults.
-    const isMotionBlur = ([key]: [string, unknown]) => key.startsWith('motionBlur');
+    // The fixture predates motion blur and pixelate; normalization fills those keys with their defaults.
+    const isAddedEffect = ([key]: [string, unknown]) => key.startsWith('motionBlur') || key === 'pixelateAmount';
     const entries: Array<[string, unknown]> = Object.entries(result.adjustments);
-    expect(Object.fromEntries(entries.filter((entry) => !isMotionBlur(entry)))).toEqual(fixture.mask.adjustments);
-    expect(Object.fromEntries(entries.filter(isMotionBlur))).toEqual({
+    expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual(fixture.mask.adjustments);
+    expect(Object.fromEntries(entries.filter(isAddedEffect))).toEqual({
       motionBlurAmount: 0,
       motionBlurAngle: 0,
       motionBlurDepth: 50,
@@ -102,6 +102,7 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       motionBlurHighlights: 30,
       motionBlurLayer: 'auto',
       motionBlurType: 'linear',
+      pixelateAmount: 0,
     });
     expect(JSON.stringify(fixture.mask)).toBe(before);
   });
