@@ -1,4 +1,5 @@
-use crate::export::settings::{OriginalExportOptions, TiffBitDepth};
+use crate::export::settings::{ConflictAction, OriginalExportOptions, TiffBitDepth};
+use crate::render::color_space::OutputColorSpace;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -15,8 +16,8 @@ pub struct ExternalEditSession {
     pub jpeg_quality: u8,
 }
 
-// Format, quality, bit depth and metadata are `None` when not given, so an
-// export preset can supply them; explicit flags win over the preset.
+// Format, quality, bit depth, color, HDR and metadata stay unset until a flag
+// is given, so an export preset can supply them. Explicit flags win.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeadlessExportSession {
     pub source: String,
@@ -24,11 +25,15 @@ pub struct HeadlessExportSession {
     pub format: Option<String>,
     pub quality: Option<u8>,
     pub tiff_bit_depth: Option<TiffBitDepth>,
+    pub color_space: Option<OutputColorSpace>,
+    pub hdr: Option<bool>,
+    pub hdr_headroom: Option<f32>,
     pub keep_metadata: Option<bool>,
     pub adjustments_override: Option<String>,
     pub preset: Option<String>,
     pub sharpening: Option<Option<OutputSharpening>>,
     pub export_original: Option<OriginalExportOptions>,
+    pub on_conflict: Option<ConflictAction>,
 }
 
 #[derive(Clone, Debug)]
@@ -116,16 +121,20 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
 
         let mut source = String::new();
         let mut output = String::new();
-        let mut format = None;
-        let mut quality = None;
-        let mut tiff_bit_depth = None;
-        let mut keep_metadata = None;
+        let mut format: Option<String> = None;
+        let mut quality: Option<u8> = None;
+        let mut tiff_bit_depth: Option<TiffBitDepth> = None;
+        let mut color_space: Option<OutputColorSpace> = None;
+        let mut hdr: Option<bool> = None;
+        let mut hdr_headroom: Option<f32> = None;
+        let mut keep_metadata: Option<bool> = None;
         let mut adjustments_override = None;
         let mut preset = None;
         let mut sharpening = None;
         let mut export_original = false;
         let mut original_crop = true;
         let mut original_keep_exposure = false;
+        let mut on_conflict = None;
 
         if let Some(src) = iter.next()
             && !src.starts_with('-')
@@ -192,6 +201,49 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                         Err(error) => return LaunchRequest::InvalidHeadless(error),
                     }
                 }
+                "--color-space" => {
+                    const EXPECTED: &str = "srgb, display-p3, adobe-rgb, prophoto-rgb or rec2020";
+                    let Some(value) = iter.next() else {
+                        return LaunchRequest::InvalidHeadless(format!(
+                            "Missing value for --color-space; expected {}.",
+                            EXPECTED
+                        ));
+                    };
+                    color_space = Some(match value.to_ascii_lowercase().replace(['-', '_'], "").as_str()
+                    {
+                        "srgb" => OutputColorSpace::Srgb,
+                        "displayp3" | "p3" => OutputColorSpace::DisplayP3,
+                        "adobergb" => OutputColorSpace::AdobeRgb,
+                        "prophotorgb" | "prophoto" => OutputColorSpace::ProPhotoRgb,
+                        "rec2020" => OutputColorSpace::Rec2020,
+                        _ => {
+                            return LaunchRequest::InvalidHeadless(format!(
+                                "Invalid color space '{}'; expected {}.",
+                                value, EXPECTED
+                            ));
+                        }
+                    });
+                }
+                "--hdr" => hdr = Some(true),
+                "--hdr-headroom" => {
+                    let Some(value) = iter.next() else {
+                        return LaunchRequest::InvalidHeadless(
+                            "Missing value for --hdr-headroom; expected stops from 1 to 4."
+                                .to_string(),
+                        );
+                    };
+                    let Some(stops) = value
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|stops| (1.0..=4.0).contains(stops))
+                    else {
+                        return LaunchRequest::InvalidHeadless(format!(
+                            "Invalid HDR headroom '{}'; expected stops from 1 to 4.",
+                            value
+                        ));
+                    };
+                    hdr_headroom = Some(stops);
+                }
                 "--export-original" => export_original = true,
                 "--original-no-crop" => original_crop = false,
                 "--original-keep-exposure" => original_keep_exposure = true,
@@ -199,6 +251,29 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                     if let Some(adj) = iter.next() {
                         adjustments_override = Some(adj.clone());
                     }
+                }
+                "--on-conflict" => {
+                    const EXPECTED: &str = "keep-both, overwrite, overwrite-if-changed or skip";
+                    let Some(value) = iter.next() else {
+                        return LaunchRequest::InvalidHeadless(format!(
+                            "Missing value for --on-conflict; expected {}.",
+                            EXPECTED
+                        ));
+                    };
+                    on_conflict = Some(
+                        match value.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
+                            "keepboth" => ConflictAction::CreateUnique,
+                            "overwrite" => ConflictAction::Overwrite,
+                            "overwriteifchanged" => ConflictAction::OverwriteIfChanged,
+                            "skip" => ConflictAction::Skip,
+                            _ => {
+                                return LaunchRequest::InvalidHeadless(format!(
+                                    "Invalid conflict action '{}'; expected {}.",
+                                    value, EXPECTED
+                                ));
+                            }
+                        },
+                    );
                 }
                 _ => {}
             }
@@ -210,6 +285,9 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             format,
             quality,
             tiff_bit_depth,
+            color_space,
+            hdr,
+            hdr_headroom,
             keep_metadata,
             adjustments_override,
             preset,
@@ -218,6 +296,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                 crop: original_crop,
                 keep_exposure: original_keep_exposure,
             }),
+            on_conflict,
         });
     }
 

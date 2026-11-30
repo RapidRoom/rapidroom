@@ -1,13 +1,16 @@
 import { useState, useMemo, useCallback } from 'react';
 import {
   BorderBasis,
+  ConflictAction,
+  DEFAULT_EXPORT_DPI,
   DEFAULT_FILENAME_TEMPLATE,
+  DEFAULT_HDR_HEADROOM,
+  ExportColorSpace,
   ExportPreset,
   InstagramRatio,
+  MAX_EXPORT_DPI,
   OutputSharpening,
   sanitizeFilenameTemplate,
-  DEFAULT_EXPORT_DPI,
-  MAX_EXPORT_DPI,
   TiffBitDepth,
   WatermarkAnchor,
 } from '../types/export';
@@ -17,6 +20,9 @@ export function useExportSettings() {
   const [fileFormat, setFileFormat] = useState('jpeg');
   const [jpegQuality, setJpegQuality] = useState(90);
   const [tiffBitDepth, setTiffBitDepth] = useState<TiffBitDepth>(16);
+  const [colorSpace, setColorSpace] = useState<ExportColorSpace>(ExportColorSpace.Srgb);
+  const [hdr, setHdr] = useState(false);
+  const [hdrHeadroom, setHdrHeadroom] = useState(DEFAULT_HDR_HEADROOM);
   const [dpi, setDpi] = useState(DEFAULT_EXPORT_DPI);
   const [enableResize, setEnableResize] = useState(false);
   const [resizeMode, setResizeMode] = useState('longEdge');
@@ -49,6 +55,7 @@ export function useExportSettings() {
   const [destinationType, setDestinationType] = useState<string>('customFolder');
   const [subfolder, setSubfolder] = useState<string>('');
   const [outputSharpening, setOutputSharpening] = useState<OutputSharpening | null>(null);
+  const [onConflict, setOnConflict] = useState<ConflictAction>(ConflictAction.CreateUnique);
 
   const handleApplyPreset = useCallback((preset: ExportPreset) => {
     setInstagramRatio(preset.instagramRatio ?? null);
@@ -61,6 +68,9 @@ export function useExportSettings() {
         ? savedDpi
         : DEFAULT_EXPORT_DPI,
     );
+    setColorSpace(preset.colorSpace ?? ExportColorSpace.Srgb);
+    setHdr(preset.hdr ?? false);
+    setHdrHeadroom(preset.hdrHeadroom ?? DEFAULT_HDR_HEADROOM);
     setEnableResize(preset.enableResize);
     setResizeMode(preset.resizeMode);
     setResizeValue(preset.resizeValue);
@@ -92,6 +102,7 @@ export function useExportSettings() {
     setDestinationType(preset.destinationType || 'customFolder');
     setSubfolder(preset.subfolder || '');
     setOutputSharpening(preset.outputSharpening ?? null);
+    setOnConflict(preset.onConflict ?? ConflictAction.CreateUnique);
   }, []);
 
   const currentSettingsObject = useMemo(
@@ -100,6 +111,9 @@ export function useExportSettings() {
       fileFormat,
       jpegQuality,
       tiffBitDepth,
+      colorSpace,
+      hdr,
+      hdrHeadroom,
       dpi,
       enableResize,
       resizeMode,
@@ -132,12 +146,16 @@ export function useExportSettings() {
       destinationType,
       subfolder,
       outputSharpening,
+      onConflict,
     }),
     [
       instagramRatio,
       fileFormat,
       jpegQuality,
       tiffBitDepth,
+      colorSpace,
+      hdr,
+      hdrHeadroom,
       dpi,
       enableResize,
       resizeMode,
@@ -170,6 +188,7 @@ export function useExportSettings() {
       destinationType,
       subfolder,
       outputSharpening,
+      onConflict,
     ],
   );
 
@@ -182,6 +201,12 @@ export function useExportSettings() {
     setJpegQuality,
     tiffBitDepth,
     setTiffBitDepth,
+    colorSpace,
+    setColorSpace,
+    hdr,
+    setHdr,
+    hdrHeadroom,
+    setHdrHeadroom,
     dpi,
     setDpi,
     enableResize,
@@ -246,6 +271,8 @@ export function useExportSettings() {
     setSubfolder,
     outputSharpening,
     setOutputSharpening,
+    onConflict,
+    setOnConflict,
     handleApplyPreset,
     currentSettingsObject,
   };

@@ -21,10 +21,18 @@ import { useContextMenu } from '../../context/ContextMenuContext';
 import Text from '../ui/Text';
 import Slider from '../ui/Slider';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
+import { useEditorStore } from '../../store/useEditorStore';
 import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../../utils/fineAdjustment';
 
 let curveClipboard: Array<Coord> | null = null;
 let parametricClipboard: ParametricCurveSettings | null = null;
+
+const CHANNEL_COLORS: Record<ActiveChannel, string> = {
+  [ActiveChannel.Luma]: 'var(--color-accent)',
+  [ActiveChannel.Red]: '#FF6B6B',
+  [ActiveChannel.Green]: '#6BCB77',
+  [ActiveChannel.Blue]: '#4D96FF',
+};
 
 export interface ChannelConfig {
   [index: string]: ColorData;
@@ -142,11 +150,52 @@ function getHistogramPath(data: number[]) {
   return `M0,255 L${pathData} L255,255 Z`;
 }
 
-function getZeroHistogramPath(data: number[]) {
+function sdrHistogram(data: number[], sdrWhite: number) {
+  if (sdrWhite >= 0.999 || data.length < 2) return data;
+  const last = data.length - 1;
+  return data.map((_, index) => {
+    const position = index * sdrWhite;
+    const low = Math.floor(position);
+    const fraction = position - low;
+    return data[low] * (1 - fraction) + data[Math.min(low + 1, last)] * fraction;
+  });
+}
+
+function getZeroHistogramPath(data: Array<any>) {
   if (!data || data.length === 0) return '';
   const pathData = data.map((_, index: number) => `${(index / 255) * 255},255`).join(' ');
   return `M0,255 L${pathData} L255,255 Z`;
 }
+
+const HistogramFill = memo(({ channel, opacity }: { channel: ActiveChannel; opacity: number }) => {
+  const displayed: number[] | undefined = useEditorStore((state) => state.histogram?.[channel]) as any;
+  const sdrWhite = useEditorStore((state) => state.scopeWhite);
+  const data = useMemo(() => displayed && sdrHistogram(displayed, sdrWhite), [displayed, sdrWhite]);
+  const histogramPath = useMemo(() => getHistogramPath(data ?? []), [data]);
+  const zeroHistogramPath = useMemo(() => getZeroHistogramPath(data ?? []), [data]);
+
+  return (
+    <AnimatePresence>
+      {data && (
+        <motion.path
+          key={channel}
+          fill={CHANNEL_COLORS[channel]}
+          initial={{ d: zeroHistogramPath, opacity: 0 }}
+          animate={{
+            d: histogramPath,
+            opacity,
+            transition: { d: { duration: 0.5, ease: [0.22, 1, 0.36, 1] }, opacity: { duration: 1 } },
+          }}
+          exit={{
+            d: zeroHistogramPath,
+            opacity: 0,
+            transition: { d: { duration: 0.3, ease: [0.55, 0, 0.78, 0.34] }, opacity: { duration: 1 } },
+          }}
+        />
+      )}
+    </AnimatePresence>
+  );
+});
 
 function isDefaultCurve(points: Array<Coord> | undefined) {
   if (!points || points.length !== 2) return false;

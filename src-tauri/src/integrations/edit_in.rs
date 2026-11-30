@@ -244,6 +244,9 @@ async fn render_tiff(
         instagram: None,
         jpeg_quality: 100,
         tiff_bit_depth: TiffBitDepth::Sixteen,
+        color_space: Default::default(),
+        hdr: false,
+        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
         resize: None,
         border: None,
         pad: None,
@@ -259,6 +262,7 @@ async fn render_tiff(
         dpi: None,
         output_sharpening: None,
         overwrite_existing: false,
+        on_conflict: None,
         export_original: None,
     };
     export_images_and_wait(
@@ -278,6 +282,7 @@ async fn render_tiff(
         app_handle,
     )
     .await
+    .map(|_| ())
 }
 
 #[tauri::command]

@@ -1,6 +1,7 @@
 use crate::decode::as_shot::AsShot;
-use crate::decode::demosaic::Mosaic;
+use crate::decode::demosaic::{Mosaic, white_level};
 use crate::decode::develop::{self, Camera, Finish};
+use crate::decode::hot_pixels::repair_hot_pixels;
 use crate::decode::white_balance::WhiteBalance;
 use crate::render::color_space::{GamutCompression, fit_gamut, gamut_limits, srgb_to_working};
 use crate::render::geometry::{Crop, apply_orientation};
@@ -15,7 +16,7 @@ use rawler::{
         xyz::{FlatColorMatrix, Illuminant},
     },
     pixarray::Color2D,
-    rawimage::{RawImage, RawPhotometricInterpretation},
+    rawimage::{RawImage, RawImageData, RawPhotometricInterpretation},
     rawsource::RawSource,
 };
 use rayon::prelude::*;
@@ -35,6 +36,7 @@ pub fn develop_raw_image(
     linear_mode: String,
     denoise: f32,
     sharpen: f32,
+    remove_hot_pixels: bool,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     proxy_min_dim: Option<usize>,
 ) -> Result<DynamicImage> {
@@ -45,6 +47,7 @@ pub fn develop_raw_image(
         linear_mode.clone(),
         denoise,
         sharpen,
+        remove_hot_pixels,
         cancel_token.clone(),
         proxy_min_dim,
     )
@@ -60,6 +63,7 @@ pub fn develop_raw_image(
             linear_mode,
             denoise,
             sharpen,
+            remove_hot_pixels,
             cancel_token,
             None,
         )
@@ -309,6 +313,7 @@ fn develop_internal(
     linear_mode: String,
     denoise: f32,
     sharpen: f32,
+    remove_hot_pixels: bool,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     proxy_min_dim: Option<usize>,
 ) -> Result<DynamicImage> {
@@ -339,11 +344,16 @@ fn develop_internal(
     if let Some(default_area) = raw_image.default_crop_area {
         raw_image.crop_area = Some(default_area);
     }
+    if remove_hot_pixels {
+        check_cancel()?;
+        repair_hot_pixels(&mut raw_image);
+    }
 
     let orientation = metadata_orientation(decoder.as_ref(), &source)?;
     drop(decode_span);
 
     let is_linear_format = is_linear_raw_format(&raw_image);
+    let is_floating_point = matches!(raw_image.data, RawImageData::Float(_));
 
     let (apply_ungamma, apply_calibration) = match linear_mode.as_str() {
         "gamma" => (true, true),
@@ -352,12 +362,7 @@ fn develop_internal(
         _ => (false, true),
     };
 
-    let original_white_level = raw_image
-        .whitelevel
-        .0
-        .first()
-        .cloned()
-        .unwrap_or(u16::MAX as u32) as f32;
+    let original_white_level = white_level(&raw_image);
     let original_black_level = raw_image
         .blacklevel
         .levels
@@ -393,7 +398,6 @@ fn develop_internal(
     {
         check_cancel()?;
         let finish = finish(Some(camera_to_working.camera(wb, clamp_limit)));
-        let context = crate::render::gpu::context::decode_gpu_context().map_err(|e| anyhow!(e))?;
         let crop = |dim| {
             default_crop(
                 raw_image.crop_area,
@@ -407,12 +411,11 @@ fn develop_internal(
             check_cancel()?;
             let crop = crop(dim);
             develop::finish_rgb(
-                &context,
                 &crop_rows(&data, dim.w, crop),
                 crop.d.w as u32,
                 crop.d.h as u32,
                 &finish,
-            )?
+            )
         } else {
             let domain = mosaic.domain();
             let crop = crop(domain.d);
@@ -420,7 +423,7 @@ fn develop_internal(
                 Point::new(domain.p.x + crop.p.x, domain.p.y + crop.p.y),
                 crop.d,
             );
-            mosaic.develop(&context, crop, &finish)?
+            mosaic.develop(crop, &finish, check_cancel)?
         };
         return Ok(DynamicImage::ImageRgb32F(image));
     }
@@ -497,15 +500,12 @@ fn develop_internal(
             });
             check_cancel()?;
 
-            let context =
-                crate::render::gpu::context::decode_gpu_context().map_err(|e| anyhow!(e))?;
             let image = develop::finish_rgb(
-                &context,
                 &data,
                 crop.d.w as u32,
                 crop.d.h as u32,
                 &finish(Some(camera)),
-            )?;
+            );
             return Ok(DynamicImage::ImageRgb32F(image));
         }
         Intermediate::ThreeColor(pixels) => {
@@ -521,7 +521,11 @@ fn develop_internal(
                     b = srgb_to_linear(b.max(0.0));
                 }
 
-                let (rec_r, rec_g, rec_b) = recover_clipped_pixel(r, g, b);
+                let (rec_r, rec_g, rec_b) = if is_floating_point {
+                    (r, g, b)
+                } else {
+                    recover_clipped_pixel(r, g, b)
+                };
                 let recovered = Vec3::new(rec_r, rec_g, rec_b);
                 let rgb = uncalibrated_to_working.map_or(recovered, |matrix| matrix * recovered);
 
@@ -557,11 +561,11 @@ fn develop_internal(
         }
     };
 
-    develop::enhance(
+    Ok(develop::enhance(
         apply_orientation(dynamic_image, orientation),
         denoise,
         sharpen,
-    )
+    ))
 }
 
 fn crop_rows(data: &[[f32; 3]], stride: usize, crop: Rect) -> Cow<'_, [[f32; 3]]> {
@@ -663,6 +667,7 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
             &raw_image.make,
             &raw_image.model,
         ),
+        source_peak: 1.0,
     })
 }
 

@@ -2,12 +2,15 @@ use crate::render::color_space::{
     REC2020, RgbSpace, WORKING, chromatic_adaptation, chromaticity_to_xyz, srgb_transfer,
     wgsl_mat3, wgsl_vec3, xyz_to_chromaticity,
 };
+use crate::render::hdr::scene_linear_knee;
 use glam::{DMat3, DVec2, DVec3, Mat3, Vec3};
 use std::sync::LazyLock;
 
 const BLACK_EV: f64 = -10.0;
-const WHITE_EV: f64 = 6.5;
+const WHITE_EV: f64 = 3.4;
+const HDR_WHITE_EV: f64 = 6.5;
 const MIDDLE_GREY: f64 = 0.18;
+const EXPOSURE_BIAS_EV: f64 = 0.3;
 const CONTRAST: f64 = 3.0;
 const TOE_POWER: f64 = 1.5;
 const SHOULDER_POWER: f64 = 3.3;
@@ -26,6 +29,7 @@ const CURVE_LUT_SIZE: usize = 4096;
 pub struct Agx {
     working_to_rendering: Mat3,
     rendering_to_working: Mat3,
+    scene_grey: f32,
     black_ev: f32,
     range_ev: f32,
     pivot_x: f32,
@@ -35,6 +39,10 @@ pub struct Agx {
     shoulder_scale: f32,
     gamut_luma: Vec3,
     linear_curve: Vec<f32>,
+    white_level: f32,
+    hdr_max_x: f32,
+    hdr_knee_x: f32,
+    hdr_knee_linear: f32,
 }
 
 fn sigmoid_scale(run: f64, rise: f64, slope: f64, power: f64) -> f64 {
@@ -108,7 +116,8 @@ impl Agx {
         let range_ev = WHITE_EV - BLACK_EV;
         let pivot_x = -BLACK_EV / range_ev;
         let pivot_y = MIDDLE_GREY.powf(1.0 / GAMMA);
-        let slope = CONTRAST;
+        let slope = CONTRAST * range_ev / (HDR_WHITE_EV - BLACK_EV);
+        let scene_grey = MIDDLE_GREY * (-EXPOSURE_BIAS_EV).exp2();
 
         let to_profile = chromatic_adaptation(chromaticity_to_xyz(REC2020.white), PROFILE_WHITE);
         let base_to_xyz = to_profile * REC2020.to_xyz();
@@ -123,6 +132,7 @@ impl Agx {
         let mut agx = Self {
             working_to_rendering: (base_to_rendering * working_to_base).as_mat3(),
             rendering_to_working: (working_to_base.inverse() * rendering_to_base).as_mat3(),
+            scene_grey: scene_grey as f32,
             black_ev: BLACK_EV as f32,
             range_ev: range_ev as f32,
             pivot_x: pivot_x as f32,
@@ -133,6 +143,10 @@ impl Agx {
                 as f32,
             gamut_luma: GAMUT_LUMA.as_vec3(),
             linear_curve: Vec::new(),
+            white_level: (scene_grey.log2() + WHITE_EV) as f32,
+            hdr_max_x: ((HDR_WHITE_EV - BLACK_EV) / range_ev) as f32,
+            hdr_knee_x: 1.0,
+            hdr_knee_linear: 1.0,
         };
         agx.linear_curve = (0..CURVE_LUT_SIZE)
             .map(|i| {
@@ -140,6 +154,9 @@ impl Agx {
                     .powf(GAMMA as f32)
             })
             .collect();
+        let knee = scene_linear_knee(|scene| agx.linear_display(scene), MIDDLE_GREY as f32, 1.0);
+        agx.hdr_knee_x = ((knee.scene / agx.scene_grey).log2() - agx.black_ev) / agx.range_ev;
+        agx.hdr_knee_linear = knee.display;
         agx
     }
 
@@ -155,7 +172,7 @@ impl Agx {
     }
 
     fn linear_display(&self, scene: f32) -> f32 {
-        let exposure = (scene / MIDDLE_GREY as f32).max(EPSILON).log2();
+        let exposure = (scene / self.scene_grey).max(EPSILON).log2();
         let position = ((exposure - self.black_ev) / self.range_ev).clamp(0.0, 1.0)
             * (CURVE_LUT_SIZE - 1) as f32;
         let index = (position as usize).min(CURVE_LUT_SIZE - 2);
@@ -191,7 +208,7 @@ impl Agx {
     pub fn shader_constants(&self) -> String {
         let scalars = [
             ("AGX_EPSILON", EPSILON),
-            ("AGX_MIDDLE_GREY", MIDDLE_GREY as f32),
+            ("AGX_SCENE_GREY", self.scene_grey),
             ("AGX_BLACK_EV", self.black_ev),
             ("AGX_RANGE_EV", self.range_ev),
             ("AGX_PIVOT_X", self.pivot_x),
@@ -203,6 +220,10 @@ impl Agx {
             ("AGX_SHOULDER_SCALE", self.shoulder_scale),
             ("AGX_GAMMA", GAMMA as f32),
             ("AGX_HUE_PRESERVATION", HUE_PRESERVATION),
+            ("AGX_WHITE_LEVEL", self.white_level),
+            ("AGX_HDR_MAX_X", self.hdr_max_x),
+            ("AGX_HDR_KNEE_X", self.hdr_knee_x),
+            ("AGX_HDR_KNEE_LINEAR", self.hdr_knee_linear),
         ];
         let mut constants: String = scalars
             .iter()

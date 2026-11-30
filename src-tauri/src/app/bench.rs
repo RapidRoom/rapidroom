@@ -237,7 +237,7 @@ pub async fn run_headless_bench(
                 &app_handle.state::<AppState>(),
                 &app_handle,
             )?;
-            let info = ctx.adapter_info.clone();
+            let info = ctx.adapter.get_info();
             gpu_adapter = format!(
                 "{} ({:?}, driver {} {})",
                 info.name, info.backend, info.driver, info.driver_info

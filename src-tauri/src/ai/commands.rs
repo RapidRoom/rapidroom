@@ -1096,6 +1096,7 @@ mod effect_map_source_tests {
             is_raw: false,
             as_shot: crate::decode::as_shot::AsShot::reference(),
             source_epoch: 0,
+            has_gain_map: false,
         }
     }
 

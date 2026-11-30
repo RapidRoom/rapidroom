@@ -15,6 +15,7 @@ import ImagePicker from '../../ui/ImagePicker';
 import ColorField, { normalizeHexColor, ParsedTextField, useParsedTextField } from '../../ui/ColorField';
 import {
   BorderBasis,
+  ConflictAction,
   ExportPreset,
   ExportSettings,
   InstagramFrame,
@@ -29,6 +30,11 @@ import {
   MAX_EXPORT_DPI,
   TiffBitDepth,
   WatermarkAnchor,
+  COLOR_SPACE_FILE_FORMATS,
+  DEFAULT_HDR_HEADROOM,
+  HDR_FILE_FORMATS,
+  EXPORT_COLOR_SPACES,
+  ExportColorSpace,
 } from '../../../types/export';
 import { Invokes } from '../../../types/invokes';
 import { SelectedImage } from '../../../types/editor';
@@ -39,6 +45,7 @@ import InstagramFraming from '../../ui/InstagramFraming';
 import { debouncedSave, waitForPendingEditorSaves } from '../../../hooks/useEditorActions';
 import { useExportSettings } from '../../../hooks/useExportSettings';
 import { useOsPlatform } from '../../../hooks/useOsPlatform';
+import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
 import Text from '../../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useEditorStore } from '../../../store/useEditorStore';
@@ -83,13 +90,20 @@ interface ValidatedNumberInputProps {
   disabled: boolean;
   field: ParsedTextField<number>;
   max?: number;
+  background?: string;
 }
 
-function ValidatedNumberInput({ ariaLabel, disabled, field, max }: ValidatedNumberInputProps) {
+function ValidatedNumberInput({
+  ariaLabel,
+  disabled,
+  field,
+  max,
+  background = 'bg-surface',
+}: ValidatedNumberInputProps) {
   return (
     <input
       aria-label={ariaLabel}
-      className={`w-20 bg-surface text-center rounded-md p-2 border focus:ring-accent text-text-secondary focus:text-text-primary ${
+      className={`w-20 ${background} text-center rounded-md p-2 border focus:ring-accent text-text-secondary focus:text-text-primary ${
         field.parsed === null ? 'border-red-500' : 'border-surface focus:border-accent'
       }`}
       disabled={disabled}
@@ -279,6 +293,16 @@ export default function ExportPanel({
     [t],
   );
 
+  const onConflictOptions = useMemo(
+    () => [
+      { label: t('export.conflict.createUnique'), value: ConflictAction.CreateUnique },
+      { label: t('export.conflict.overwrite'), value: ConflictAction.Overwrite },
+      { label: t('export.conflict.overwriteIfChanged'), value: ConflictAction.OverwriteIfChanged },
+      { label: t('export.conflict.skip'), value: ConflictAction.Skip },
+    ],
+    [t],
+  );
+
   const {
     fileFormat,
     setFileFormat,
@@ -286,6 +310,12 @@ export default function ExportPanel({
     setJpegQuality,
     tiffBitDepth,
     setTiffBitDepth,
+    colorSpace,
+    setColorSpace,
+    hdr,
+    setHdr,
+    hdrHeadroom,
+    setHdrHeadroom,
     dpi,
     setDpi,
     enableResize,
@@ -353,6 +383,8 @@ export default function ExportPanel({
     outputSharpening,
     setOutputSharpening,
     instagramRatio,
+    onConflict,
+    setOnConflict,
   } = useExportSettings();
 
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
@@ -491,12 +523,20 @@ export default function ExportPanel({
   const [imageAspectRatio, setImageAspectRatio] = useState(16 / 9);
   const filenameInputRef = useRef<HTMLInputElement>(null);
   const osPlatform = useOsPlatform();
+  const displayStatus = useDisplayStatus();
+  const hdrPreviewHint = !displayStatus
+    ? null
+    : !displayStatus.hdrActive
+      ? t('export.file.hdrNoPreview')
+      : !appSettings?.hdrDisplay
+        ? t('export.file.hdrPreviewOff')
+        : null;
   const isAndroid = osPlatform === 'android';
   const canExportToImmich = useImmichExportAvailable() && !isAndroid;
   const destination = destinationType === 'immich' && !canExportToImmich ? 'customFolder' : destinationType;
   const immichExport = useImmichExportChoice();
 
-  const { status, progress, errorMessage } = exportState;
+  const { status, progress, errorMessage, exportedCount, skippedCount } = exportState;
   const isExporting = [Status.Exporting, Status.Cancelling].includes(status);
   const isCancelling = status === Status.Cancelling;
   const isLibraryContext = !!onClose;
@@ -648,6 +688,9 @@ export default function ExportPanel({
       jpegQuality,
       tiffBitDepth,
       dpi: supportsDpi ? dpi : undefined,
+      colorSpace,
+      hdr,
+      hdrHeadroom,
       keepMetadata,
       preserveTimestamps,
       preserveFolders,
@@ -707,6 +750,9 @@ export default function ExportPanel({
     jpegQuality,
     tiffBitDepth,
     dpi,
+    colorSpace,
+    hdr,
+    hdrHeadroom,
     enableResize,
     resizeMode,
     resizeValue,
@@ -769,11 +815,15 @@ export default function ExportPanel({
       jpegQuality,
       tiffBitDepth,
       dpi: supportsDpi ? dpi : undefined,
+      colorSpace,
+      hdr,
+      hdrHeadroom,
       keepMetadata,
       preserveTimestamps,
       preserveFolders,
       destinationType: instagramRatio && !isAndroid ? 'customFolder' : destination,
       subfolder: instagramRatio && !isAndroid ? '' : subfolder,
+      onConflict: isAndroid ? ConflictAction.CreateUnique : onConflict,
       resize: enableResize ? { mode: resizeMode, value: resizeValue, dontEnlarge } : null,
       border: borderSettings,
       pad: padSettings,
@@ -815,10 +865,13 @@ export default function ExportPanel({
       } else if (isImmich) {
         exportSettings.preserveFolders = false;
         exportSettings.exportOriginal = null;
+        exportSettings.exportMasks = false;
+        exportSettings.onConflict = ConflictAction.CreateUnique;
         outputFolderOrFile = await prepareImmichExport(immichExport.album, immichExport.withOriginal);
       } else if (isOriginalFolder) {
         outputFolderOrFile = 'originalFolderDummy';
       } else if (shouldChooseOutputFile) {
+        exportSettings.onConflict = ConflictAction.Overwrite;
         const template = filenameTemplate || '';
         let suggestedName: string;
         try {
@@ -829,7 +882,7 @@ export default function ExportPanel({
             template,
           });
         } catch {
-          const originalFilename = pathsToExport[0].split(/[\\/]/).pop() || '';
+          const originalFilename = pathsToExport[0].split(/[\/]/).pop() || '';
           const stem = originalFilename.substring(0, originalFilename.lastIndexOf('.')) || originalFilename;
           suggestedName = template.replace('{original_filename}', stem);
         }
@@ -888,9 +941,12 @@ export default function ExportPanel({
 
         setExportState({
           destination: isOriginalFolder || isImmich || isAndroid ? null : outputFolderOrFile,
+          isOriginalFolder,
           errorMessage: '',
           progress: { current: 0, total: numImages },
           status: Status.Exporting,
+          exportedCount: undefined,
+          skippedCount: undefined,
         });
         debouncedSave.flush();
         await waitForPendingEditorSaves();
@@ -1458,53 +1514,118 @@ export default function ExportPanel({
                       className="overflow-hidden"
                     >
                       <div className="px-4 pb-4 pt-2 border-t border-surface/50 flex flex-col gap-4">
-                        <Switch
-                          label={t('export.advanced.preserveFolders')}
-                          checked={preserveFolders}
-                          onChange={setPreserveFolders}
-                          disabled={isExporting}
-                        />
+                        {HDR_FILE_FORMATS.includes(fileFormat) && (
+                          <Switch
+                            label={t('export.file.hdr')}
+                            tooltip={t(
+                              fileFormat === FileFormats.Jpeg ? 'export.file.hdrJpegHint' : 'export.file.hdrJxlHint',
+                            )}
+                            checked={hdr}
+                            onChange={setHdr}
+                            disabled={isExporting}
+                          />
+                        )}
+                        {HDR_FILE_FORMATS.includes(fileFormat) && hdr && (
+                          <div className="pl-2 border-l-2 border-card-active">
+                            <Slider
+                              label={
+                                <span
+                                  data-tooltip={[t('export.file.hdrHeadroomHint'), hdrPreviewHint]
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                >
+                                  {t('export.file.hdrHeadroom')}
+                                </span>
+                              }
+                              min={1}
+                              max={4}
+                              step={0.1}
+                              value={hdrHeadroom}
+                              defaultValue={DEFAULT_HDR_HEADROOM}
+                              onChange={(e) => setHdrHeadroom(Number(e.target.value))}
+                              fillOrigin="min"
+                              suffix=" EV"
+                              disabled={isExporting}
+                            />
+                          </div>
+                        )}
+                        {COLOR_SPACE_FILE_FORMATS.includes(fileFormat) && !(hdr && fileFormat === FileFormats.Jxl) && (
+                          <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
+                            <Text variant={TextVariants.label} className="mb-1">
+                              {t('export.file.colorSpace')}
+                            </Text>
+                            <Dropdown
+                              options={EXPORT_COLOR_SPACES}
+                              value={colorSpace}
+                              onChange={(value) => setColorSpace(value as ExportColorSpace)}
+                              disabled={isExporting}
+                              className="w-full"
+                            />
+                          </div>
+                        )}
+                        {!isAndroid && destination !== 'immich' && (
+                          <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
+                            <Text variant={TextVariants.label} className="mb-1">
+                              {t('export.conflict.label')}
+                            </Text>
+                            <Dropdown
+                              options={onConflictOptions}
+                              value={onConflict}
+                              onChange={(value) => setOnConflict(value as ConflictAction)}
+                              disabled={isExporting}
+                              className="w-full"
+                            />
+                          </div>
+                        )}
+                        {destination !== 'immich' && destination !== 'originalFolder' && (
+                          <Switch
+                            label={t('export.advanced.preserveFolders')}
+                            checked={preserveFolders}
+                            onChange={setPreserveFolders}
+                            disabled={isExporting}
+                          />
+                        )}
                         {fileFormat !== FileFormats.Cube && (
+                          <Switch
+                            checked={preserveTimestamps}
+                            disabled={isExporting}
+                            label={t('export.advanced.preserveTimestamps')}
+                            onChange={setPreserveTimestamps}
+                          />
+                        )}
+                        {fileFormat !== FileFormats.Cube && destination !== 'immich' && (
                           <>
                             <Switch
-                              checked={preserveTimestamps}
-                              disabled={isExporting}
-                              label={t('export.advanced.preserveTimestamps')}
-                              onChange={setPreserveTimestamps}
-                            />
-                            <Switch
-                              label={t('export.advanced.exportMasks')}
-                              checked={exportMasks}
-                              onChange={setExportMasks}
+                              label={t('export.advanced.exportOriginal')}
+                              checked={exportOriginal}
+                              onChange={setExportOriginal}
                               disabled={isExporting}
                             />
-                            {destination !== 'immich' && (
-                              <>
+                            {exportOriginal && (
+                              <div className="pl-2 border-l-2 border-card-active flex flex-col gap-4">
                                 <Switch
-                                  label={t('export.advanced.exportOriginal')}
-                                  checked={exportOriginal}
-                                  onChange={setExportOriginal}
+                                  label={t('export.advanced.originalCrop')}
+                                  checked={originalCrop}
+                                  onChange={setOriginalCrop}
                                   disabled={isExporting}
                                 />
-                                {exportOriginal && (
-                                  <div className="pl-2 border-l-2 border-card-active flex flex-col gap-4">
-                                    <Switch
-                                      label={t('export.advanced.originalCrop')}
-                                      checked={originalCrop}
-                                      onChange={setOriginalCrop}
-                                      disabled={isExporting}
-                                    />
-                                    <Switch
-                                      label={t('export.advanced.originalKeepExposure')}
-                                      checked={originalKeepExposure}
-                                      onChange={setOriginalKeepExposure}
-                                      disabled={isExporting}
-                                    />
-                                  </div>
-                                )}
-                              </>
+                                <Switch
+                                  label={t('export.advanced.originalKeepExposure')}
+                                  checked={originalKeepExposure}
+                                  onChange={setOriginalKeepExposure}
+                                  disabled={isExporting}
+                                />
+                              </div>
                             )}
                           </>
+                        )}
+                        {fileFormat !== FileFormats.Cube && destination !== 'immich' && (
+                          <Switch
+                            label={t('export.advanced.exportMasks')}
+                            checked={exportMasks}
+                            onChange={setExportMasks}
+                            disabled={isExporting}
+                          />
                         )}
                       </div>
                     </motion.div>
@@ -1555,7 +1676,9 @@ export default function ExportPanel({
                 : status === Status.Cancelling
                   ? 'bg-yellow-500/20 text-yellow-400 shadow-none'
                   : status === Status.Success
-                    ? 'bg-green-500/70 text-white shadow-none'
+                    ? skippedCount && !exportedCount
+                      ? 'bg-amber-500/80 text-white shadow-none'
+                      : 'bg-green-500/70 text-white shadow-none'
                     : status === Status.Error
                       ? 'bg-red-500/20 text-red-400 shadow-none'
                       : status === Status.Cancelled
@@ -1585,7 +1708,12 @@ export default function ExportPanel({
               </>
             ) : status === Status.Success ? (
               <>
-                <CheckCircle size={18} className="mr-2" /> {t('export.status.success')}
+                <CheckCircle size={18} className="mr-2" />
+                {!skippedCount
+                  ? t('export.status.success')
+                  : exportedCount
+                    ? t('export.status.successWithSkipped', { exported: exportedCount, skipped: skippedCount })
+                    : t('export.status.allSkipped')}
               </>
             ) : status === Status.Error ? (
               <>

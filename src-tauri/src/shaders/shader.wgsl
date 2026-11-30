@@ -92,15 +92,16 @@ struct GlobalAdjustments {
     vignette_center_y: f32,
     _pad_lut5: f32,
 
-    _pad_output1: f32,
-    _pad_output2: f32,
-    _pad_output3: f32,
+    hdr_headroom: f32,
+    output_peak: f32,
+    display_peak: f32,
     output_matrix: mat3x3<f32>,
     gamut_compression: vec4<f32>,
+    output_transfer: vec4<f32>,
     wb_rgb_to_lms_matrix: mat3x3<f32>,
     wb_lms_to_rgb_matrix: mat3x3<f32>,
 
-    _pad_cg1: f32,
+    source_peak: f32,
     _pad_cg2: f32,
     _pad_cg3: f32,
     _pad_cg4: f32,
@@ -290,7 +291,6 @@ const HIGHLIGHT_CEILING: f32 = -0.1;
 const HIGHLIGHT_CLIP_HOLD: f32 = 1.0;
 const HIGHLIGHT_HOLD_RANGE: f32 = 2.0;
 const HIGHLIGHT_HOLD_TOP: f32 = 0.5;
-const AGX_WHITE_LEVEL: f32 = 2.53;
 const HIGHLIGHT_SHOULDER: f32 = 1.5;
 const HIGHLIGHT_WHITE_LO: f32 = -1.0;
 const HIGHLIGHT_WHITE_HI: f32 = 1.0;
@@ -520,11 +520,12 @@ fn curve_point(src: u32, ch: u32, i: u32) -> Point {
             default: { return adjustments.global.blue_curve[i]; }
         }
     }
+    let mask = min(src, 31u);
     switch ch {
-        case 0u: { return adjustments.mask_adjustments[src].luma_curve[i]; }
-        case 1u: { return adjustments.mask_adjustments[src].red_curve[i]; }
-        case 2u: { return adjustments.mask_adjustments[src].green_curve[i]; }
-        default: { return adjustments.mask_adjustments[src].blue_curve[i]; }
+        case 0u: { return adjustments.mask_adjustments[mask].luma_curve[i]; }
+        case 1u: { return adjustments.mask_adjustments[mask].red_curve[i]; }
+        case 2u: { return adjustments.mask_adjustments[mask].green_curve[i]; }
+        default: { return adjustments.mask_adjustments[mask].blue_curve[i]; }
     }
 }
 
@@ -537,11 +538,12 @@ fn curve_count(src: u32, ch: u32) -> u32 {
             default: { return adjustments.global.blue_curve_count; }
         }
     }
+    let mask = min(src, 31u);
     switch ch {
-        case 0u: { return adjustments.mask_adjustments[src].luma_curve_count; }
-        case 1u: { return adjustments.mask_adjustments[src].red_curve_count; }
-        case 2u: { return adjustments.mask_adjustments[src].green_curve_count; }
-        default: { return adjustments.mask_adjustments[src].blue_curve_count; }
+        case 0u: { return adjustments.mask_adjustments[mask].luma_curve_count; }
+        case 1u: { return adjustments.mask_adjustments[mask].red_curve_count; }
+        case 2u: { return adjustments.mask_adjustments[mask].green_curve_count; }
+        default: { return adjustments.mask_adjustments[mask].blue_curve_count; }
     }
 }
 
@@ -631,6 +633,12 @@ fn toned_key(key: f32, white_level: f32) -> f32 {
     return level + shadow_shift(level, key, sh);
 }
 
+fn srgb_saturation(color: vec3<f32>) -> f32 {
+    let srgb = WORKING_TO_SRGB * color;
+    let top = max(srgb.r, max(srgb.g, srgb.b));
+    return (top - min(srgb.r, min(srgb.g, srgb.b))) / max(top, TONE_FLOOR);
+}
+
 fn apply_tonal_adjustments(
     color: vec3<f32>,
     fine_detail: f32,
@@ -675,8 +683,7 @@ fn apply_tonal_adjustments(
     var rgb = color * gain;
 
     if (pull < 0.0) {
-        let top = max(color.r, max(color.g, color.b));
-        let saturation = (top - min(color.r, min(color.g, color.b))) / max(top, TONE_FLOOR);
+        let saturation = srgb_saturation(color);
         let neutral = smoothstep(HIGHLIGHT_WHITE_LO, HIGHLIGHT_WHITE_HI, log_luma) * min(-pull, 1.0) * HIGHLIGHT_NEUTRAL
                     * (1.0 - smoothstep(HIGHLIGHT_TINT_LO, HIGHLIGHT_TINT_HI, saturation));
         rgb = mix(rgb, vec3<f32>(luma * gain), neutral);
@@ -745,8 +752,7 @@ fn apply_tone_ends(
     var rgb = color * gain;
 
     if (pulled < 0.0) {
-        let top = max(color.r, max(color.g, color.b));
-        let saturation = (top - min(color.r, min(color.g, color.b))) / max(top, TONE_FLOOR);
+        let saturation = srgb_saturation(color);
         let neutral = smoothstep(HIGHLIGHT_WHITE_LO, HIGHLIGHT_WHITE_HI, own) * min(-pulled, 1.0) * HIGHLIGHT_NEUTRAL
                     * (1.0 - smoothstep(HIGHLIGHT_TINT_LO, HIGHLIGHT_TINT_HI, saturation));
         rgb = mix(rgb, vec3<f32>(luma * gain), neutral);
@@ -772,7 +778,8 @@ fn apply_contrast(color: vec3<f32>, con: f32, key: f32) -> vec3<f32> {
     if (con == 0.0) {
         return color;
     }
-    let safe_rgb = max(color, vec3<f32>(0.0));
+    let srgb = WORKING_TO_SRGB * color;
+    let safe_rgb = max(srgb, vec3<f32>(0.0));
     let g = 2.2;
     let perceptual = clamp(pow(safe_rgb, vec3<f32>(1.0 / g)), vec3<f32>(0.0), vec3<f32>(1.0));
     let strength = pow(2.0, con * CONTRAST_GAIN);
@@ -784,7 +791,7 @@ fn apply_contrast(color: vec3<f32>, con: f32, key: f32) -> vec3<f32> {
     let curved_perceptual = select(high_part, low_part, perceptual < vec3<f32>(pivot));
     let contrast_adjusted_rgb = pow(max(curved_perceptual, vec3<f32>(0.0)), vec3<f32>(g));
     let mix_factor = smoothstep(vec3<f32>(1.0), vec3<f32>(1.01), safe_rgb);
-    return mix(contrast_adjusted_rgb, color, mix_factor);
+    return rejoin_srgb_excess(mix(contrast_adjusted_rgb, safe_rgb, mix_factor), srgb);
 }
 
 fn apply_linear_exposure(color_in: vec3<f32>, exposure_adj: f32) -> vec3<f32> {
@@ -851,10 +858,11 @@ fn apply_color_calibration(color: vec3<f32>, cal: ColorCalibrationSettings) -> v
     let desaturated_color = vec3<f32>(luma);
     let sat_vector = c - desaturated_color;
 
-    let color_sum = c.r + c.g + c.b;
+    let positive = max(c, vec3<f32>(0.0));
+    let color_sum = positive.r + positive.g + positive.b;
     var masks = vec3<f32>(0.0);
     if (color_sum > 0.001) {
-        masks = c / color_sum;
+        masks = positive / color_sum;
     }
 
     let total_sat_adjustment =
@@ -1127,7 +1135,7 @@ fn oklab_to_working(lab: vec3<f32>) -> vec3<f32> {
 fn apply_monochrome_toning(srgb_gray: f32, mono: MonochromeSettings) -> vec3<f32> {
     let shadow_ab = vec2<f32>(mono.shadow_a, mono.shadow_b);
     let highlight_ab = vec2<f32>(mono.highlight_a, mono.highlight_b);
-    let gray = clamp(srgb_gray, 0.0, 1.0);
+    let gray = clamp(srgb_gray, 0.0, adjustments.global.display_peak);
     if (all(shadow_ab == vec2<f32>(0.0)) && all(highlight_ab == vec2<f32>(0.0))) {
         return vec3<f32>(gray);
     }
@@ -1136,7 +1144,7 @@ fn apply_monochrome_toning(srgb_gray: f32, mono: MonochromeSettings) -> vec3<f32
     let highlight_weight = smoothstep(0.2, 0.8, lightness + 0.4 * mono.toning_balance);
     let envelope = smoothstep(0.0, 0.3, lightness) * (1.0 - 0.6 * smoothstep(0.8, 1.0, lightness));
     let ab = mix(shadow_ab, highlight_ab, highlight_weight) * envelope;
-    return linear_to_srgb(oklab_to_working(vec3<f32>(lightness, ab)));
+    return display_encode(oklab_to_working(vec3<f32>(lightness, ab)));
 }
 
 fn sample_gf_tex(tex: texture_2d<f32>, abs_coord: vec2<u32>) -> vec4<f32> {
@@ -1363,8 +1371,9 @@ fn apply_dehaze(color: vec3<f32>, abs_coord: vec2<u32>, local_luma: f32, amount:
         return mix(color, mist_light, density);
     }
 
+    let srgb = WORKING_TO_SRGB * rgb;
     let detail = clamp(get_luma(rgb) / max(local_luma, 1.0e-6), 0.25, 4.0);
-    let local_rgb = rgb / detail;
+    let local_rgb = max(srgb, vec3<f32>(0.0)) / detail;
     let n = local_rgb / air.rgb;
     let pixel_dark = min(n.r, min(n.g, n.b));
     let strength = 1.0 - (1.0 - min(amount, 1.0)) * (1.0 - min(amount, 1.0));
@@ -1377,20 +1386,20 @@ fn apply_dehaze(color: vec3<f32>, abs_coord: vec2<u32>, local_luma: f32, amount:
     let bright = smoothstep(HZ_BRIGHT_LO, HZ_BRIGHT_HI, max(n.r, max(n.g, n.b)));
     t = mix(t, 1.0, max(exp(-near_air * near_air), bright));
     var recovered = max(local_rgb + (1.0 / t - 1.0) * min(local_rgb - air.rgb, vec3<f32>(0.0)), vec3<f32>(0.0));
-    let local_l = max(get_luma(local_rgb), 1.0e-6);
-    let recovered_l = max(get_luma(recovered), 1.0e-6);
+    let local_l = max(dot(local_rgb, SRGB_LUMA_COEFF), 1.0e-6);
+    let recovered_l = max(dot(recovered, SRGB_LUMA_COEFF), 1.0e-6);
     let chroma_in = length(local_rgb / local_l - 1.0);
     let chroma_out = recovered / recovered_l - 1.0;
     let chroma_limit = HZ_CHROMA_MAX * chroma_in + HZ_CHROMA_FLOOR;
     recovered = max(recovered_l * (1.0 + chroma_out * min(chroma_limit / max(length(chroma_out), 1.0e-6), 1.0)), vec3<f32>(0.0));
-    let contrast_gain = get_luma(local_rgb) / max(t * get_luma(recovered), 1.0e-6);
+    let contrast_gain = dot(local_rgb, SRGB_LUMA_COEFF) / max(t * dot(recovered, SRGB_LUMA_COEFF), 1.0e-6);
     let detail_gain = clamp(contrast_gain, 1.0, HZ_DETAIL_MAX);
     let detail_log = log2(detail);
     let detail_out = exp2(detail_log + (detail_gain - 1.0) * shape_detail(detail_log, HZ_DETAIL_SIGMA));
     let lift = pow(t_smooth, -HZ_LIFT);
     let dehazed = recovered * detail_out;
-    let rolloff = min(get_luma(dehazed) / air.w, 1.0);
-    return dehazed * (lift / (1.0 + (lift - 1.0) * rolloff));
+    let rolloff = min(dot(dehazed, SRGB_LUMA_COEFF) / air.w, 1.0);
+    return rejoin_srgb_excess(dehazed * (lift / (1.0 + (lift - 1.0) * rolloff)), srgb);
 }
 
 const NR_FLOOR: f32 = 0.002;
@@ -1681,20 +1690,31 @@ fn apply_noise_reduction(
     return (vec3<f32>(new_yl) + new_c) / gain;
 }
 
-fn sample_ca_bilinear(position: vec2<f32>) -> vec3<f32> {
-    let max_coords = vec2<i32>(textureDimensions(input_texture)) - vec2<i32>(1);
+fn ca_load_linear(coords: vec2<i32>, max_coords: vec2<i32>, is_raw: u32) -> vec3<f32> {
+    var c = textureLoad(input_texture, vec2<u32>(clamp(coords, vec2<i32>(0), max_coords)), 0).rgb;
+    if (is_raw == 0u) { c = srgb_to_linear(c); }
+    return c;
+}
+
+// A linear working-to-sRGB matrix commutes with bilinear interpolation, so the
+// manual CA shift can sample between texels without leaving the working space.
+fn sample_ca_bilinear(position: vec2<f32>, max_coords: vec2<i32>, is_raw: u32) -> vec3<f32> {
     let p = clamp(position, vec2<f32>(0.0), vec2<f32>(max_coords));
     let lo = vec2<i32>(floor(p));
     let hi = min(lo + vec2<i32>(1), max_coords);
     let weight = p - vec2<f32>(lo);
-    let top = mix(textureLoad(input_texture, lo, 0).rgb,
-                  textureLoad(input_texture, vec2<i32>(hi.x, lo.y), 0).rgb, weight.x);
-    let bottom = mix(textureLoad(input_texture, vec2<i32>(lo.x, hi.y), 0).rgb,
-                     textureLoad(input_texture, hi, 0).rgb, weight.x);
+    let top = mix(
+        ca_load_linear(lo, max_coords, is_raw),
+        ca_load_linear(vec2<i32>(hi.x, lo.y), max_coords, is_raw),
+        weight.x);
+    let bottom = mix(
+        ca_load_linear(vec2<i32>(lo.x, hi.y), max_coords, is_raw),
+        ca_load_linear(hi, max_coords, is_raw),
+        weight.x);
     return mix(top, bottom, weight.y);
 }
 
-fn apply_ca_correction(coords: vec2<u32>, ca_rc: f32, ca_by: f32) -> vec3<f32> {
+fn apply_ca_correction(coords: vec2<u32>, ca_rc: f32, ca_by: f32, is_raw: u32) -> vec3<f32> {
     let dims = vec2<f32>(textureDimensions(input_texture));
     let center = dims / 2.0;
     let current_pos = vec2<f32>(coords);
@@ -1702,8 +1722,9 @@ fn apply_ca_correction(coords: vec2<u32>, ca_rc: f32, ca_by: f32) -> vec3<f32> {
     let to_center = current_pos - center;
     let dist = length(to_center);
 
+    let max_coords = vec2<i32>(dims - 1.0);
     if (dist == 0.0) {
-        return textureLoad(input_texture, coords, 0).rgb;
+        return ca_load_linear(vec2<i32>(coords), max_coords, is_raw);
     }
 
     let dir = to_center / dist;
@@ -1711,11 +1732,13 @@ fn apply_ca_correction(coords: vec2<u32>, ca_rc: f32, ca_by: f32) -> vec3<f32> {
     let red_shift = dir * dist * ca_rc;
     let blue_shift = dir * dist * ca_by;
 
-    let r = sample_ca_bilinear(current_pos - red_shift).r;
-    let g = textureLoad(input_texture, coords, 0).g;
-    let b = sample_ca_bilinear(current_pos - blue_shift).b;
+    let green_coords = vec2<i32>(current_pos);
 
-    return vec3<f32>(r, g, b);
+    let r = (WORKING_TO_SRGB * sample_ca_bilinear(current_pos - red_shift, max_coords, is_raw)).r;
+    let g = (WORKING_TO_SRGB * ca_load_linear(green_coords, max_coords, is_raw)).g;
+    let b = (WORKING_TO_SRGB * sample_ca_bilinear(current_pos - blue_shift, max_coords, is_raw)).b;
+
+    return SRGB_TO_WORKING * vec3<f32>(r, g, b);
 }
 
 fn agx_sigmoid(x: f32, power: f32) -> f32 {
@@ -1744,12 +1767,44 @@ fn agx_compress_gamut(c: vec3<f32>) -> vec3<f32> {
     return lifted;
 }
 
+fn hdr_soft_clip(v: vec3<f32>, peak: f32) -> vec3<f32> {
+    let start = HDR_SOFT_CLIP_START * peak;
+    let span = peak - start;
+    return select(start + span * (1.0 - exp((start - v) / span)), v, v <= vec3<f32>(start));
+}
+
+fn sdr_rolloff(c: vec3<f32>, peak: f32) -> vec3<f32> {
+    let brightest = max(c.r, max(c.g, c.b));
+    if (peak <= 1.0 || brightest <= SDR_ROLLOFF_KNEE) {
+        return c;
+    }
+    let span = 1.0 - SDR_ROLLOFF_KNEE;
+    let t = (brightest - SDR_ROLLOFF_KNEE) / span;
+    let t_peak = max((peak - SDR_ROLLOFF_KNEE) / span, 1.0);
+    let mapped = min(SDR_ROLLOFF_KNEE + span * t * (1.0 + t / (t_peak * t_peak)) / (1.0 + t), 1.0);
+    return c * (mapped / brightest);
+}
+
+fn display_encode(linear: vec3<f32>) -> vec3<f32> {
+    return linear_to_srgb_extended(min(linear, vec3<f32>(adjustments.global.hdr_headroom)));
+}
+
+fn agx_display_linear(x: vec3<f32>) -> vec3<f32> {
+    let curved = vec3<f32>(agx_curve(x.r), agx_curve(x.g), agx_curve(x.b));
+    let display = pow(curved, vec3<f32>(AGX_GAMMA));
+    let headroom = adjustments.global.hdr_headroom;
+    if (headroom <= 1.0) {
+        return display;
+    }
+    let extended = AGX_HDR_KNEE_LINEAR * exp2((x - AGX_HDR_KNEE_X) * AGX_RANGE_EV);
+    return select(hdr_soft_clip(extended, headroom), display, x <= vec3<f32>(AGX_HDR_KNEE_X));
+}
+
 fn agx_tonemap(c: vec3<f32>) -> vec3<f32> {
     let hue = rgb_to_hsv(c).x;
-    let exposure = log2(max(c / AGX_MIDDLE_GREY, vec3<f32>(AGX_EPSILON)));
-    let x = clamp((exposure - AGX_BLACK_EV) / AGX_RANGE_EV, vec3<f32>(0.0), vec3<f32>(1.0));
-    let curved = vec3<f32>(agx_curve(x.r), agx_curve(x.g), agx_curve(x.b));
-    var hsv = rgb_to_hsv(pow(curved, vec3<f32>(AGX_GAMMA)));
+    let exposure = log2(max(c / AGX_SCENE_GREY, vec3<f32>(AGX_EPSILON)));
+    let x = clamp((exposure - AGX_BLACK_EV) / AGX_RANGE_EV, vec3<f32>(0.0), vec3<f32>(AGX_HDR_MAX_X));
+    var hsv = rgb_to_hsv(agx_display_linear(x));
     let shift = (hsv.x - hue) / 360.0;
     hsv.x = (hue + (1.0 - AGX_HUE_PRESERVATION) * (shift - round(shift)) * 360.0 + 360.0) % 360.0;
     return hsv_to_rgb(hsv);
@@ -1757,22 +1812,42 @@ fn agx_tonemap(c: vec3<f32>) -> vec3<f32> {
 
 fn agx_full_transform(color_in: vec3<f32>) -> vec3<f32> {
     let rendering = AGX_WORKING_TO_RENDERING * agx_compress_gamut(color_in);
-    return linear_to_srgb(AGX_RENDERING_TO_WORKING * agx_tonemap(rendering));
+    return display_encode(AGX_RENDERING_TO_WORKING * agx_tonemap(rendering));
+}
+
+fn basic_raw_curve(c: vec3<f32>) -> vec3<f32> {
+    var srgb_emulated = linear_to_srgb(c);
+    srgb_emulated = pow(srgb_emulated, vec3<f32>(1.0 / BASIC_BRIGHTNESS_GAMMA));
+    let contrast_curve = srgb_emulated * srgb_emulated * (3.0 - 2.0 * srgb_emulated);
+    return mix(srgb_emulated, contrast_curve, BASIC_CONTRAST_MIX);
 }
 
 fn display_transform(c: vec3<f32>) -> vec3<f32> {
     if (has_feature(F_AGX) && adjustments.global.tonemapper_mode == 1u) {
         return agx_full_transform(c);
     }
+    let headroom = adjustments.global.hdr_headroom;
     if (adjustments.global.is_raw_image == 1u) {
-        var srgb_emulated = linear_to_srgb(c);
-        const BRIGHTNESS_GAMMA: f32 = 1.1;
-        srgb_emulated = pow(srgb_emulated, vec3<f32>(1.0 / BRIGHTNESS_GAMMA));
-        const CONTRAST_MIX: f32 = 0.75;
-        let contrast_curve = srgb_emulated * srgb_emulated * (3.0 - 2.0 * srgb_emulated);
-        return mix(srgb_emulated, contrast_curve, CONTRAST_MIX);
+        let display = basic_raw_curve(c);
+        if (headroom <= 1.0) {
+            return display;
+        }
+        let extended = hdr_soft_clip(c * (BASIC_HDR_KNEE_LINEAR / BASIC_HDR_KNEE_SCENE), headroom);
+        return select(linear_to_srgb_extended(extended), display, c <= vec3<f32>(BASIC_HDR_KNEE_SCENE));
     }
-    return linear_to_srgb(c);
+    if (headroom <= 1.0) {
+        return linear_to_srgb(sdr_rolloff(c, adjustments.global.source_peak));
+    }
+    return linear_to_srgb_extended(hdr_soft_clip(c, headroom));
+}
+
+fn hdr_gain(display: vec3<f32>) -> f32 {
+    let linear = srgb_to_linear(max(display, vec3<f32>(0.0)));
+    return max(max(linear.r, max(linear.g, linear.b)), 1.0);
+}
+
+fn scale_display(display: vec3<f32>, gain: f32) -> vec3<f32> {
+    return linear_to_srgb_extended(srgb_to_linear(max(display, vec3<f32>(0.0))) * gain);
 }
 
 fn legacy_tonemap(c: vec3<f32>) -> vec3<f32> {
@@ -1829,7 +1904,7 @@ fn apply_extended_curve(val: f32, src: u32, ch: u32) -> f32 {
 }
 
 fn apply_all_curves(color: vec3<f32>, src: u32) -> vec3<f32> {
-    let display = clamp(color, vec3<f32>(0.0), vec3<f32>(1.0));
+    let display = clamp(color, vec3<f32>(0.0), vec3<f32>(adjustments.global.display_peak));
     let has_red = has_curve(src, 1u);
     let has_green = has_curve(src, 2u);
     let has_blue = has_curve(src, 3u);
@@ -1852,7 +1927,7 @@ fn apply_all_curves(color: vec3<f32>, src: u32) -> vec3<f32> {
         b = apply_extended_curve(b, src, 3u);
     }
 
-    return linear_to_srgb(extended_srgb_to_working(vec3<f32>(r, g, b)));
+    return display_encode(extended_srgb_to_working(vec3<f32>(r, g, b)));
 }
 
 fn get_mask_influence(mask_index: u32, coords: vec2<u32>) -> f32 {
@@ -1940,7 +2015,10 @@ fn sample_lut_tetrahedral(uv: vec3<f32>, domain_min: vec3<f32>, domain_max: vec3
 
 fn output_transform(display: vec3<f32>) -> vec3<f32> {
     let compression = adjustments.global.gamut_compression;
-    return linear_to_srgb(fit_gamut(adjustments.global.output_matrix * srgb_to_linear(display), compression.w, compression.xyz));
+    let curve = adjustments.global.output_transfer;
+    let fitted = fit_gamut(adjustments.global.output_matrix * srgb_to_linear(display), compression.w, compression.xyz);
+    let linear = clamp(fitted, vec3<f32>(0.0), vec3<f32>(adjustments.global.hdr_headroom));
+    return select((1.0 + curve.y) * pow(linear, vec3<f32>(curve.x)) - curve.y, linear * curve.z, linear <= vec3<f32>(curve.w));
 }
 
 fn working_display_to_srgb(display: vec3<f32>) -> vec3<f32> {
@@ -1997,6 +2075,10 @@ fn apply_halation(color: vec3<f32>, energy: f32, amount: f32) -> vec3<f32> {
     return contrast_reduced + tint * max(energy, 0.0) * amount * 2.5;
 }
 
+fn store_output(coords: vec2<u32>, color: vec4<f32>) {
+    textureStore(output_texture, coords, color);
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn main(
     @builtin(global_invocation_id) id: vec3<u32>,
@@ -2029,18 +2111,18 @@ fn main(
 
     let ca_rc = adjustments.global.chromatic_aberration_red_cyan;
     let ca_by = adjustments.global.chromatic_aberration_blue_yellow;
-    var color_from_texture = textureLoad(input_texture, absolute_coord, 0).rgb;
-    if (has_feature(F_CA) && (ca_rc != 0.0 || ca_by != 0.0)) {
-        color_from_texture = apply_ca_correction(absolute_coord, ca_rc, ca_by);
-    }
-    let original_alpha = textureLoad(input_texture, absolute_coord, 0).a;
+    let color_from_texture = textureLoad(input_texture, absolute_coord, 0);
+    let original_alpha = color_from_texture.a;
 
     var initial_linear_rgb: vec3<f32>;
     let is_raw = adjustments.global.is_raw_image;
     if (is_raw == 0u) {
-        initial_linear_rgb = srgb_to_linear(color_from_texture);
+        initial_linear_rgb = srgb_to_linear(color_from_texture.rgb);
     } else {
-        initial_linear_rgb = color_from_texture;
+        initial_linear_rgb = color_from_texture.rgb;
+    }
+    if (has_feature(F_CA) && (ca_rc != 0.0 || ca_by != 0.0)) {
+        initial_linear_rgb = apply_ca_correction(absolute_coord, ca_rc, ca_by, is_raw);
     }
 
     var t_exposure = adjustments.global.exposure;
@@ -2233,7 +2315,7 @@ fn main(
         composite_rgb_linear = apply_color_calibration(composite_rgb_linear, adjustments.global.color_calibration);
     }
     if (HSL_PROBE == 1u) {
-        textureStore(output_texture, id.xy, hsl_probe(composite_rgb_linear));
+        store_output(id.xy, hsl_probe(composite_rgb_linear));
         return;
     }
     if (is_monochrome) {
@@ -2292,13 +2374,18 @@ fn main(
     var base_srgb: vec3<f32>;
     let is_scene_lut = (has_feature(F_LUT) && adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 1u);
 
+    let is_hdr = adjustments.global.hdr_headroom > 1.0;
+
     if (is_scene_lut) {
         let vlog_encoded = linear_to_vlog(WORKING_TO_SRGB * composite_rgb_linear);
-        let lut_color = srgb_display_to_working(sample_lut_tetrahedral(
+        var lut_color = srgb_display_to_working(sample_lut_tetrahedral(
             vlog_encoded,
             adjustments.global.lut_domain_min.xyz,
             adjustments.global.lut_domain_max.xyz,
         ));
+        if (is_hdr) {
+            lut_color = scale_display(lut_color, hdr_gain(default_tonemapped));
+        }
         base_srgb = mix(default_tonemapped, lut_color, adjustments.global.lut_intensity);
     } else {
         base_srgb = default_tonemapped;
@@ -2321,11 +2408,20 @@ fn main(
     }
 
     if (has_feature(F_LUT) && adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 0u) {
-        let lut_color = srgb_display_to_working(sample_lut_tetrahedral(
-            working_display_to_srgb(final_rgb),
+        var lut_input = final_rgb;
+        var lut_gain = 1.0;
+        if (is_hdr) {
+            lut_gain = hdr_gain(final_rgb);
+            lut_input = scale_display(final_rgb, 1.0 / lut_gain);
+        }
+        var lut_color = srgb_display_to_working(sample_lut_tetrahedral(
+            working_display_to_srgb(lut_input),
             adjustments.global.lut_domain_min.xyz,
             adjustments.global.lut_domain_max.xyz,
         ));
+        if (is_hdr) {
+            lut_color = scale_display(lut_color, lut_gain);
+        }
         final_rgb = mix(final_rgb, lut_color, adjustments.global.lut_intensity);
     }
 
@@ -2344,7 +2440,7 @@ fn main(
         let SHADOW_WARNING_COLOR = vec3<f32>(0.0, 0.0, 1.0);
         let HIGHLIGHT_CLIP_THRESHOLD = 0.998;
         let SHADOW_CLIP_THRESHOLD = 0.002;
-        if (any(final_rgb > vec3<f32>(HIGHLIGHT_CLIP_THRESHOLD))) {
+        if (any(final_rgb > vec3<f32>(HIGHLIGHT_CLIP_THRESHOLD * adjustments.global.output_peak))) {
             final_rgb = HIGHLIGHT_WARNING_COLOR;
         } else if (any(final_rgb < vec3<f32>(SHADOW_CLIP_THRESHOLD))) {
             final_rgb = SHADOW_WARNING_COLOR;
@@ -2356,5 +2452,5 @@ fn main(
         final_rgb += dither(id.xy) * dither_amount;
     }
 
-    textureStore(output_texture, id.xy, vec4<f32>(clamp(final_rgb, vec3<f32>(0.0), vec3<f32>(1.0)), original_alpha));
+    store_output(id.xy, vec4<f32>(clamp(final_rgb, vec3<f32>(0.0), vec3<f32>(adjustments.global.output_peak)), original_alpha));
 }

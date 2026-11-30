@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { closePanoramaModal, useUIStore } from '../store/useUIStore';
+import { closeMergeModal, useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 
 type AndroidBackWindow = Window & { __handleAndroidBack?: () => void };
@@ -53,21 +53,8 @@ export function useAndroidBackHandler() {
         ui.setUI({ lightroomImportCatalog: null });
         return;
       }
-      if (ui.panoramaModalState.isOpen) {
-        closePanoramaModal();
-        return;
-      }
-      if (ui.hdrModalState.isOpen) {
-        ui.setUI({
-          hdrModalState: {
-            isOpen: false,
-            isProcessing: false,
-            progressMessage: '',
-            finalImageBase64: null,
-            error: null,
-            stitchingSourcePaths: [],
-          },
-        });
+      if (ui.mergeModalState.isOpen) {
+        closeMergeModal();
         return;
       }
       if (ui.denoiseModalState.isOpen) {

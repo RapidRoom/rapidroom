@@ -3,7 +3,7 @@ use crate::decode::white_balance::{self, WhiteBalance};
 use crate::masks::generation::MaskDefinition;
 use crate::render::adjustment_utils::{effective_baseline_exposure, is_tool_active};
 use crate::render::color_space::{
-    OutputTransform, compression_uniform, srgb_decode, working_to_srgb,
+    OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
 use crate::render::options::RenderOptions;
 use bytemuck::{Pod, Zeroable};
@@ -134,15 +134,16 @@ pub struct GlobalAdjustments {
     pub vignette_center_y: f32,
     _pad_lut5: f32,
 
-    _pad_output1: f32,
-    _pad_output2: f32,
-    _pad_output3: f32,
+    pub hdr_headroom: f32,
+    pub output_peak: f32,
+    pub display_peak: f32,
     pub output_matrix: GpuMat3,
     pub gamut_compression: [f32; 4],
+    pub output_transfer: [f32; 4],
     pub wb_rgb_to_lms_matrix: GpuMat3,
     pub wb_lms_to_rgb_matrix: GpuMat3,
 
-    _pad_cg1: f32,
+    pub source_peak: f32,
     _pad_cg2: f32,
     _pad_cg3: f32,
     _pad_cg4: f32,
@@ -533,8 +534,15 @@ fn get_global_adjustments_from_json(
     is_raw: bool,
     white_balance_gains: [f32; 3],
     baseline_exposure: f32,
-    tonemapper_override: Option<u32>,
+    render: RenderOptions,
+    source_peak: f32,
 ) -> GlobalAdjustments {
+    let RenderOptions {
+        tonemapper_override,
+        output_space,
+        headroom,
+        ..
+    } = render;
     let is_visible = |tool: &str| is_tool_active(js_adjustments, tool);
 
     let get_val = |tool: &str, key: &str, scale: f32, default: Option<f64>| -> f32 {
@@ -636,7 +644,7 @@ fn get_global_adjustments_from_json(
     };
 
     let tone_mapper = js_adjustments["toneMapper"].as_str().unwrap_or("basic");
-    let output = OutputTransform::srgb(is_raw);
+    let output = OutputTransform::new(output_space, is_raw);
     let rgb_to_lms = white_balance::rgb_to_lms();
 
     let (has_lut, lut_intensity, lut_is_scene_referred) = if is_visible("lut") {
@@ -771,15 +779,24 @@ fn get_global_adjustments_from_json(
         vignette_center_y: get_val("vignette", "vignetteCenterY", 1.0, Some(0.5)),
         _pad_lut5: 0.0,
 
-        _pad_output1: 0.0,
-        _pad_output2: 0.0,
-        _pad_output3: 0.0,
+        hdr_headroom: headroom.ratio(),
+        output_peak: if headroom.is_hdr() {
+            output.curve.encode(headroom.ratio())
+        } else {
+            1.0
+        },
+        display_peak: if headroom.is_hdr() {
+            TransferCurve::SRGB.encode(headroom.ratio())
+        } else {
+            1.0
+        },
         output_matrix: mat3_to_gpu_mat3(output.matrix),
         gamut_compression: compression_uniform(&output.compression),
+        output_transfer: output.curve.uniform(),
         wb_rgb_to_lms_matrix: mat3_to_gpu_mat3(rgb_to_lms),
         wb_lms_to_rgb_matrix: mat3_to_gpu_mat3(rgb_to_lms.inverse()),
 
-        _pad_cg1: 0.0,
+        source_peak,
         _pad_cg2: 0.0,
         _pad_cg3: 0.0,
         _pad_cg4: 0.0,
@@ -1042,7 +1059,8 @@ pub fn get_all_adjustments_from_json(
         is_raw,
         white_balance::adaptation_log_gains(as_shot.white_balance, target_white_balance),
         effective_baseline_exposure(js_adjustments, as_shot, render.baseline),
-        render.tonemapper_override,
+        render,
+        as_shot.source_peak,
     );
     let mut mask_adjustments = [MaskAdjustments::default(); MAX_MASKS];
     let mut mask_count = 0;
@@ -1096,7 +1114,7 @@ mod color_tool_visibility_tests {
     }
 
     fn global(adj: &serde_json::Value) -> GlobalAdjustments {
-        get_global_adjustments_from_json(adj, true, [0.0; 3], 0.0, None)
+        get_global_adjustments_from_json(adj, true, [0.0; 3], 0.0, RenderOptions::default(), 1.0)
     }
 
     fn mask(adj: &serde_json::Value) -> MaskAdjustments {
@@ -1172,7 +1190,14 @@ mod movable_centre_tests {
     use serde_json::json;
 
     fn global(value: &serde_json::Value) -> GlobalAdjustments {
-        get_global_adjustments_from_json(value, true, [0.0; 3], 0.0, None)
+        get_global_adjustments_from_json(
+            value,
+            true,
+            [0.0; 3],
+            0.0,
+            RenderOptions::default(),
+            1.0,
+        )
     }
 
     #[test]

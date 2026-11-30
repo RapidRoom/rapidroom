@@ -60,6 +60,7 @@ export function useImageProcessing(
   const adjustments = useEditorStore((state) => state.adjustments);
   const previewOverride = useEditorStore((state) => state.previewOverride);
   const isWaveformVisible = useEditorStore((state) => state.isWaveformVisible);
+  const displayRevision = useEditorStore((state) => state.displayRevision);
   const activeWaveformChannel = useEditorStore((state) => state.activeWaveformChannel);
   const displaySize = useEditorStore((state) => state.displaySize);
   const baseRenderSize = useEditorStore((state) => state.baseRenderSize);
@@ -121,13 +122,20 @@ export function useImageProcessing(
         return;
 
       const originalAdjustments = originalComparisonAdjustments(currentAdjustments);
-      const { useWgpuRenderer } = useSettingsStore.getState().appSettings ?? {};
+      const { useWgpuRenderer, hdrDisplay, gainMapMode, displayColorMode, displayIccProfile, wideGamutPreview } =
+        useSettingsStore.getState().appSettings ?? {};
       const key = JSON.stringify([
         image.path,
         image.loadGeneration,
         targetRes,
         referencePath,
         useWgpuRenderer,
+        hdrDisplay,
+        gainMapMode,
+        displayColorMode,
+        displayIccProfile,
+        wideGamutPreview,
+        useEditorStore.getState().displayRevision,
         originalAdjustments,
       ]);
       if (key === originalRequestKeyRef.current) return;
@@ -594,8 +602,6 @@ export function useImageProcessing(
 
         applyAdjustments(renderAdjustments, false, targetRes);
 
-        if (previewOverride) return;
-
         const prev = prevAdjustmentsRef.current;
 
         if (!prev || prev.path !== selectedImage.path) {
@@ -657,9 +663,15 @@ export function useImageProcessing(
     appSettings?.enableBaselineExposure,
     appSettings?.baselineExposure,
     appSettings?.compensateHighlightPreservation,
+    appSettings?.hdrDisplay,
+    appSettings?.gainMapMode,
+    appSettings?.displayColorMode,
+    appSettings?.displayIccProfile,
+    appSettings?.wideGamutPreview,
     appSettings?.copyPasteSettings?.includedAdjustments,
     appSettings?.copyPasteSettings?.autoSync,
     isWaveformVisible,
+    displayRevision,
   ]);
 
   return {

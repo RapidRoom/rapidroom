@@ -1091,6 +1091,9 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         tiff_bit_depth: TiffBitDepth::try_from(
             bounded_u64(object, "tiffBitDepth", 16, 8, 16)? as u8
         )?,
+        color_space: crate::render::color_space::OutputColorSpace::default(),
+        hdr: false,
+        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
         resize,
         border: None,
         pad: None,
@@ -1103,6 +1106,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         preserve_folders: optional_bool(object, "preserveFolders", false)?,
         destination_type,
         subfolder,
+        on_conflict: None,
     })
 }
 
@@ -1115,6 +1119,9 @@ fn default_export_settings() -> ExportSettings {
         export_original: None,
         jpeg_quality: 90,
         tiff_bit_depth: TiffBitDepth::default(),
+        color_space: crate::render::color_space::OutputColorSpace::default(),
+        hdr: false,
+        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
         resize: None,
         border: None,
         pad: None,
@@ -1127,6 +1134,7 @@ fn default_export_settings() -> ExportSettings {
         preserve_folders: false,
         destination_type: None,
         subfolder: None,
+        on_conflict: None,
     }
 }
 

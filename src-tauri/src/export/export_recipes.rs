@@ -53,11 +53,14 @@ fn instagram_recipe(
         destination_type: Some("customFolder".to_string()),
         subfolder: Some(String::new()),
         tiff_bit_depth: Some(16),
+        color_space: Some(crate::render::color_space::OutputColorSpace::Srgb),
+        hdr: Some(false),
         preserve_timestamps: Some(false),
         output_sharpening: Some(OutputSharpening {
             target: SharpenTarget::Screen,
             amount: SharpenAmount::Low,
         }),
+        on_conflict: Some(crate::export::settings::ConflictAction::CreateUnique),
     }
 }
 
@@ -293,6 +296,9 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
             .map(TiffBitDepth::try_from)
             .transpose()?
             .unwrap_or_default(),
+        color_space: preset.color_space.unwrap_or_default(),
+        hdr: preset.hdr.unwrap_or(false),
+        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
         resize,
         border,
         pad,
@@ -305,6 +311,7 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         preserve_folders: preset.preserve_folders.unwrap_or(false),
         destination_type: preset.destination_type.clone(),
         subfolder: preset.subfolder.clone(),
+        on_conflict: preset.on_conflict,
         output_sharpening: preset.output_sharpening,
         overwrite_existing: false,
         export_original: preset
@@ -389,14 +396,16 @@ mod tests {
             let preset = find_export_preset(&default_export_presets(), id).unwrap();
             let settings = preset_to_export_settings(&preset).unwrap();
             let mut output = pixels.clone();
+            assert!(settings.keep_metadata, "{id} keeps camera metadata");
             write_image_with_metadata(
                 &mut output,
                 source.to_str().unwrap(),
                 "jpg",
-                settings.keep_metadata,
                 settings.strip_gps,
                 &xmp,
                 None,
+                settings.color_space_for("jpg")
+                    == crate::render::color_space::OutputColorSpace::Srgb,
             )
             .unwrap();
             let decoded = exif::Reader::new()

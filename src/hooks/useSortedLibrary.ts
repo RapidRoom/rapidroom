@@ -41,6 +41,9 @@ const parseFocalLength = (val: string | undefined): number => {
 
 const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
+const normalizeExifDate = (val: string | undefined): string =>
+  val ? val.trim().replace(/^(\d{4})[:-](\d{2})[:-](\d{2})[T ]?/, '$1-$2-$3 ') : '';
+
 const EXIF_SORT_KEYS = new Set(['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
 const EXIF_QUERY_FIELDS = new Set([
   'iso',
@@ -288,9 +291,11 @@ function computeGroupedLibrary(
 
   const names = new Map<ImageFile, string>();
   const values = new Map<ImageFile, number>();
+  const dates = new Map<ImageFile, string>();
   for (const image of list) {
     names.set(image, image.path.split(/[\\/]/).pop() || image.path);
     values.set(image, getNumericSortValue(image));
+    if (key === 'date_taken') dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
   }
   const compareNames = (a: ImageFile, b: ImageFile) => {
     const nameA = names.get(a)!;
@@ -305,8 +310,8 @@ function computeGroupedLibrary(
       case 'date_taken': {
         const exifA = exifByPath[a.path] ?? a.exif;
         const exifB = exifByPath[b.path] ?? b.exif;
-        const dateA = exifA?.DateTimeOriginal || '';
-        const dateB = exifB?.DateTimeOriginal || '';
+        const dateA = dates.get(a)!;
+        const dateB = dates.get(b)!;
         const timeA = captureSortTime(exifA);
         const timeB = captureSortTime(exifB);
         if (timeA !== null && timeB !== null) comparison = timeA - timeB || a.modified - b.modified;

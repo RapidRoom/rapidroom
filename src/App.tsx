@@ -479,17 +479,13 @@ function App() {
   );
 
   const {
-    handleStartPanorama,
-    handleSavePanorama,
-    handlePanoramaSettingsChange,
-    handleStartHdr,
-    handleSaveHdr,
+    handleMergeSettingsChange,
+    handleSaveCollage,
+    handleSaveMerge,
+    handleStartMerge,
     handleApplyDenoise,
     handleBatchDenoise,
     handleSaveDenoisedImage,
-    handleSaveCollage,
-    handleStartFocusStack,
-    handleSaveFocusStack,
   } = useProductivityActions(handleLibraryRefresh);
 
   const {
@@ -1168,14 +1164,9 @@ function App() {
         <CommandPalette />
         <AppModals
           handleImageSelect={handleImageSelect}
-          handleSavePanorama={handleSavePanorama}
-          handleStartPanorama={handleStartPanorama}
-          handlePanoramaSettingsChange={handlePanoramaSettingsChange}
-          handleStartFocusStack={handleStartFocusStack}
-          handleSaveFocusStack={handleSaveFocusStack}
-          handleSaveHdr={handleSaveHdr}
-          handleStartHdr={handleStartHdr}
-          refreshImageList={handleLibraryRefresh}
+          handleMergeSettingsChange={handleMergeSettingsChange}
+          handleSaveMerge={handleSaveMerge}
+          handleStartMerge={handleStartMerge}
           handleApplyDenoise={handleApplyDenoise}
           handleBatchDenoise={handleBatchDenoise}
           handleSaveDenoisedImage={handleSaveDenoisedImage}
@@ -1191,6 +1182,7 @@ function App() {
           handleCreateAlbumItem={handleCreateAlbumItem}
           handleRenameAlbumItem={handleRenameAlbumItem}
           refreshAllFolderTrees={refreshAllFolderTrees}
+          refreshImageList={handleLibraryRefresh}
         />
         <AppNotifications isLightTheme={isLightTheme} />
       </div>

@@ -42,7 +42,6 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
   const wgpuPhase = useEditorStore((s) => s.wgpuPhase);
 
   const setEditor = useEditorStore((s) => s.setEditor);
-  const restoreHistory = useEditorStore((s) => s.restoreHistory);
   const setLibrary = useLibraryStore((s) => s.setLibrary);
   const appSettings = useSettingsStore((s) => s.appSettings);
 
@@ -80,7 +79,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 
           setEditor({ adjustments: initialAdjusts });
-          restoreHistory(initialAdjusts);
+          useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
         } catch (err) {
           console.error('Failed to load metadata early:', err);
         }
@@ -143,7 +142,6 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
     selectedImage?.path,
     selectedImage?.isReady,
     appSettings?.editorPreviewResolution,
-    restoreHistory,
     setEditor,
     setLibrary,
   ]);

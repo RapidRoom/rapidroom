@@ -2,15 +2,17 @@ name: CI Build
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
 
 # RapidRoom: many agent PRs push often. Cancel superseded runs and build Linux only on PRs;
 # main still builds the full matrix (ci.yml).
 concurrency:
-  group: pr-ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: github.event.action != 'closed'
     strategy:
       fail-fast: false
       matrix:

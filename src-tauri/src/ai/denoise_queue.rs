@@ -1606,6 +1606,7 @@ mod tests {
                 highlight_preservation: 2.,
                 camera_baseline: Some(0.35),
             },
+            source_peak: 1.0,
         };
         for compensate in [false, true] {
             settings.compensate_highlight_preservation = compensate;
