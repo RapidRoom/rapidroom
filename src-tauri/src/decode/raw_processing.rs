@@ -167,7 +167,13 @@ struct CameraToWorking {
 
 impl CameraToWorking {
     fn new(raw_image: &RawImage) -> Option<Self> {
-        let color_matrix = as_shot_color(raw_image)
+        // Unity coefficients (Sony lossless M/S, neutralised Canon multi-exposures)
+        // are development gains, not a camera neutral: blending the illuminant
+        // matrices from them would pick the tungsten matrix. Keep the primary one.
+        let as_shot = (!wb_is_development_gain(raw_image))
+            .then(|| as_shot_color(raw_image))
+            .flatten();
+        let color_matrix = as_shot
             .map(|(_, color_matrix)| color_matrix)
             .or_else(|| primary_color_matrix(raw_image).cloned())?;
         if color_matrix.len() % 3 != 0 || color_matrix.len() > 12 {
@@ -557,9 +563,8 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
 
     Some(AsShot {
         white_balance: (!is_monochrome)
-            .then(|| as_shot_color(&raw_image))
+            .then(|| as_shot_white_balance_from_raw(&raw_image))
             .flatten()
-            .map(|(white_balance, _)| white_balance)
             .unwrap_or_else(WhiteBalance::reference),
         exposure: crate::decode::baseline_exposure::read(
             decoder.as_ref(),
@@ -570,6 +575,32 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
         ),
         source_peak: 1.0,
     })
+}
+
+fn as_shot_white_balance_from_raw(raw_image: &RawImage) -> Option<WhiteBalance> {
+    if raw_image.cpp == 1 && !matches!(raw_image.photometric, RawPhotometricInterpretation::Cfa(_))
+    {
+        return None;
+    }
+
+    // Sony lossless M/S ARWs contain already white-balanced RGB. Rawler replaces
+    // their sensor WB coefficients with unity; these are development gains, not
+    // a camera neutral. Inverting the sensor matrices invents an extreme tint,
+    // which the first relative edit clamps and turns the whole image magenta.
+    // Use the existing reference fallback until original sensor WB is available.
+    if raw_image.make.eq_ignore_ascii_case("SONY")
+        && raw_image.cpp == 3
+        && is_linear_raw_format(raw_image)
+        && wb_is_development_gain(raw_image)
+    {
+        return None;
+    }
+
+    as_shot_color(raw_image).map(|(white_balance, _)| white_balance)
+}
+
+fn wb_is_development_gain(raw_image: &RawImage) -> bool {
+    raw_image.wb_coeffs[..3] == [1.0; 3]
 }
 
 fn camera_neutral(raw_image: &RawImage) -> [f32; 4] {
@@ -605,12 +636,16 @@ fn rgb_pixels_to_rgb(
 }
 
 pub fn raw_dimensions(file_bytes: &[u8]) -> Option<(usize, usize)> {
-    let source = RawSource::new_from_slice(file_bytes);
-    let decoder = rawler::get_decoder(&source).ok()?;
-    let raw_img = decoder
-        .raw_image(&source, &RawDecodeParams::default(), true)
-        .ok()?;
-    Some((raw_img.width, raw_img.height))
+    std::panic::catch_unwind(|| {
+        let source = borrowed_raw_source(file_bytes);
+        let decoder = rawler::get_decoder(&source).ok()?;
+        let raw_img = decoder
+            .raw_image(&source, &RawDecodeParams::default(), true)
+            .ok()?;
+        Some((raw_img.width, raw_img.height))
+    })
+    .ok()
+    .flatten()
 }
 
 pub fn get_fast_demosaic_scale_factor(
@@ -618,9 +653,24 @@ pub fn get_fast_demosaic_scale_factor(
     decoded_width: u32,
     decoded_height: u32,
 ) -> f32 {
-    if let Some((raw_width, raw_height)) = raw_dimensions(file_bytes) {
-        let max_orig = (raw_width as f32).max(raw_height as f32);
+    let source = borrowed_raw_source(file_bytes);
+    if let Ok(decoder) = rawler::get_decoder(&source)
+        && let Ok(raw_img) = decoder.raw_image(&source, &RawDecodeParams::default(), true)
+    {
         let max_comp = (decoded_width as f32).max(decoded_height as f32);
+        if is_linear_raw_format(&raw_img) {
+            let max_crop = raw_img
+                .crop_area
+                .map_or(raw_img.width.max(raw_img.height), |r| r.d.w.max(r.d.h))
+                as f32;
+            let ratio = if max_crop > 0.0 {
+                max_comp / max_crop
+            } else {
+                1.0
+            };
+            return if ratio > 0.97 { 1.0 } else { ratio };
+        }
+        let max_orig = (raw_img.width as f32).max(raw_img.height as f32);
         if max_orig > 0.0 {
             let ratio = max_comp / max_orig;
             if ratio > 0.1 && ratio < 0.29 {
@@ -862,6 +912,173 @@ mod camera_crop_tests {
             }
             let bytes = std::fs::read(&path).unwrap();
             assert_eq!(developed_dimensions(&bytes), Some(expected), "{file}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod as_shot_white_balance_tests {
+    use super::*;
+    use rawler::{
+        cfa::CFA,
+        decoders::Camera,
+        pixarray::PixU16,
+        rawimage::{BlackLevel, CFAConfig, WhiteLevel},
+    };
+
+    fn sony_metadata(cpp: usize, wb: [f32; 4]) -> RawImage {
+        let mut camera = Camera::new();
+        camera.make = "SONY".into();
+        camera.model = "ILCE-7CR".into();
+        camera.cfa = CFA::new("RGGB");
+        // Pinned rawler's ILCE-7CR matrices and CC0 sample's sensor coefficients.
+        camera.color_matrix.insert(
+            Illuminant::A,
+            vec![
+                0.9185, -0.4857, 0.0505, -0.3651, 1.1061, 0.2982, -0.0161, 0.0698, 0.6769,
+            ],
+        );
+        camera.color_matrix.insert(
+            Illuminant::D65,
+            vec![
+                0.82, -0.2976, -0.0719, -0.4296, 1.2053, 0.2532, -0.0429, 0.1282, 0.5774,
+            ],
+        );
+        let photometric = if cpp == 3 {
+            RawPhotometricInterpretation::LinearRaw
+        } else {
+            RawPhotometricInterpretation::Cfa(CFAConfig::new_from_camera(&camera))
+        };
+        RawImage::new(
+            camera,
+            PixU16::new_with(vec![0; 4 * cpp], 2 * cpp, 2),
+            cpp,
+            wb,
+            photometric,
+            Some(BlackLevel::zero(1, 1, cpp)),
+            Some(WhiteLevel::new(vec![16383; cpp])),
+            false,
+        )
+    }
+
+    #[test]
+    fn sony_reduced_rgb_does_not_invent_a_sensor_white_balance() {
+        let image = sony_metadata(3, [1.0, 1.0, 1.0, f32::NAN]);
+        let invented = WhiteBalance::from_dual_illuminant_camera_neutral(
+            illuminant_color_matrix(&image, Illuminant::A).unwrap(),
+            illuminant_color_matrix(&image, Illuminant::D65).unwrap(),
+            &[1.0; 3],
+        )
+        .unwrap()
+        .0;
+        assert!(invented.tint < -150.0);
+        let wb = as_shot_white_balance_from_raw(&image).unwrap_or_else(WhiteBalance::reference);
+        assert_eq!(wb, WhiteBalance::reference());
+        for (temperature, tint) in [(8.0, -4.0), (-5.0, 0.0)] {
+            let gains = crate::decode::white_balance::adaptation_log_gains(
+                wb,
+                wb.shifted(temperature, tint),
+            );
+            assert!(
+                gains
+                    .iter()
+                    .all(|gain| gain.is_finite() && gain.abs() < 0.25)
+            );
+        }
+    }
+
+    #[test]
+    fn unity_development_gains_keep_the_daylight_matrix() {
+        let d65 = |image: &RawImage| {
+            let primaries = crate::decode::white_balance::camera_to_working(
+                illuminant_color_matrix(image, Illuminant::D65).unwrap(),
+                &camera_neutral(image),
+            )
+            .unwrap();
+            let mut matrix = [[0.0f32; 4]; 3];
+            for (channel, primary) in primaries.iter().enumerate() {
+                for (row, value) in matrix.iter_mut().zip(primary) {
+                    row[channel] = *value;
+                }
+            }
+            matrix
+        };
+        for cpp in [1, 3] {
+            let image = sony_metadata(cpp, [1.0, 1.0, 1.0, f32::NAN]);
+            assert_eq!(CameraToWorking::new(&image).unwrap().matrix, d65(&image));
+        }
+        // A real as-shot neutral still blends towards its illuminant.
+        let warm = sony_metadata(1, [1.6, 1.0, 2.9, f32::NAN]);
+        assert_ne!(CameraToWorking::new(&warm).unwrap().matrix, d65(&warm));
+    }
+
+    #[test]
+    fn sony_cfa_and_original_linear_sensor_coefficients_remain_available() {
+        let sensor_wb = [2688.0 / 1024.0, 1.0, 1636.0 / 1024.0, f32::NAN];
+        let cfa = as_shot_white_balance_from_raw(&sony_metadata(1, sensor_wb)).unwrap();
+        assert!((cfa.temperature - 6021.31).abs() < 0.1);
+        assert!((cfa.tint - 19.012).abs() < 0.01);
+        let linear = as_shot_white_balance_from_raw(&sony_metadata(3, sensor_wb)).unwrap();
+        assert_eq!(linear, cfa);
+        let mut other_linear = sony_metadata(3, [1.0, 1.0, 1.0, f32::NAN]);
+        other_linear.make = "Apple".into();
+        assert!(as_shot_white_balance_from_raw(&other_linear).is_some());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::test_support::{assert_bits_eq, sample_values};
+
+    const W: u32 = 37;
+    const H: u32 = 23;
+
+    #[test]
+    fn rgb_pixels_to_rgb_matches_serial_conversion() {
+        let values = sample_values((W * H * 3) as usize);
+        let data: Vec<[f32; 3]> = values.as_chunks::<3>().0.to_vec();
+        let expected =
+            ImageBuffer::<Rgb<f32>, _>::from_fn(W, H, |x, y| Rgb(data[(y * W + x) as usize]));
+
+        let actual = rgb_pixels_to_rgb(data, W, H).unwrap();
+
+        assert_bits_eq(expected.as_raw(), actual.as_raw());
+    }
+
+    #[test]
+    fn pixel_conversion_rejects_mismatched_dimensions() {
+        let data = vec![[0.0f32; 3]; (W * H) as usize];
+        assert!(rgb_pixels_to_rgb(data, W + 1, H).is_err());
+    }
+
+    #[test]
+    fn magenta_correction_does_not_jump_across_the_green_blue_boundary() {
+        for (below, above) in [(0.009, 0.011), (0.0099999, 0.0100001)] {
+            let (_, green_below, _) = recover_clipped_pixel(2.8, 0.010, below);
+            let (_, green_above, _) = recover_clipped_pixel(2.8, 0.010, above);
+            assert!((green_above - green_below).abs() < 0.005);
+        }
+    }
+
+    #[test]
+    fn recovery_preserves_dark_pixels_and_strong_magenta_highlights() {
+        assert_eq!(recover_clipped_pixel(0.4, 0.1, 0.3), (0.4, 0.1, 0.3));
+        let (red, green, blue) = recover_clipped_pixel(2.22, 0.82, 1.57);
+        assert!((red - 2.22).abs() < 1e-6);
+        assert!((green - 2.104).abs() < 0.001);
+        assert!((blue - 2.091).abs() < 0.001);
+    }
+
+    #[test]
+    fn raw_dimensions_of_corrupt_input_is_none() {
+        let mut tiff_header = b"II*\0".to_vec();
+        tiff_header.extend_from_slice(&8u32.to_le_bytes());
+        tiff_header.extend_from_slice(&u16::MAX.to_le_bytes());
+        let cases: [&[u8]; 4] = [b"", b"II*\0", b"not a raw file", &tiff_header];
+        for case in cases {
+            assert_eq!(get_raw_dimensions(case), None);
+            assert_eq!(raw_dimensions(case), None);
         }
     }
 }
