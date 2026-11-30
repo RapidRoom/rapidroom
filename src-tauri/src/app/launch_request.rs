@@ -1,4 +1,5 @@
 use crate::export::settings::{ConflictAction, OriginalExportOptions, TiffBitDepth};
+use crate::export::sharpening::{OutputSharpening, SharpenAmount, SharpenTarget};
 use crate::render::color_space::OutputColorSpace;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,7 @@ pub struct HeadlessExportSession {
     pub adjustments_override: Option<String>,
     pub export_original: Option<OriginalExportOptions>,
     pub on_conflict: Option<ConflictAction>,
+    pub sharpening: Option<Option<OutputSharpening>>,
 }
 
 #[derive(Clone, Debug)]
@@ -63,6 +65,33 @@ pub struct LaunchPayload {
     pub edit_session: Option<ExternalEditSession>,
 }
 
+// `none`, `screen`, `print`, optionally with `:low`, `:standard` or `:high`.
+fn parse_sharpen_arg(value: &str) -> Result<Option<OutputSharpening>, String> {
+    let invalid = || {
+        format!(
+            "Invalid --sharpen value '{}'; expected none, screen or print, optionally followed by :low, :standard or :high.",
+            value
+        )
+    };
+    let lower = value.to_lowercase();
+    let (target, amount) = lower
+        .split_once(':')
+        .unwrap_or((lower.as_str(), "standard"));
+    let target = match target {
+        "none" if amount == "standard" && !lower.contains(':') => return Ok(None),
+        "screen" => SharpenTarget::Screen,
+        "print" => SharpenTarget::Print,
+        _ => return Err(invalid()),
+    };
+    let amount = match amount {
+        "low" => SharpenAmount::Low,
+        "standard" => SharpenAmount::Standard,
+        "high" => SharpenAmount::High,
+        _ => return Err(invalid()),
+    };
+    Ok(Some(OutputSharpening { target, amount }))
+}
+
 pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
     if args.first().map(|s| s.as_str()) == Some("export") {
         let mut iter = args.iter().skip(1);
@@ -76,6 +105,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut hdr = false;
         let mut hdr_headroom = crate::render::hdr::Headroom::DEFAULT_STOPS;
         let mut keep_metadata = false;
+        let mut sharpening = None;
         let mut adjustments_override = None;
         let mut export_original = false;
         let mut original_crop = true;
@@ -177,6 +207,18 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                         adjustments_override = Some(adj.clone());
                     }
                 }
+                "--sharpen" => {
+                    let Some(value) = iter.next() else {
+                        return LaunchRequest::InvalidHeadless(
+                            "Missing value for --sharpen; expected none, screen or print."
+                                .to_string(),
+                        );
+                    };
+                    match parse_sharpen_arg(value) {
+                        Ok(value) => sharpening = Some(value),
+                        Err(error) => return LaunchRequest::InvalidHeadless(error),
+                    }
+                }
                 "--on-conflict" => {
                     const EXPECTED: &str = "keep-both, overwrite, overwrite-if-changed or skip";
                     let Some(value) = iter.next() else {
@@ -220,6 +262,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                 keep_exposure: original_keep_exposure,
             }),
             on_conflict,
+            sharpening,
         });
     }
 
@@ -317,5 +360,59 @@ pub fn emit_launch_request(app_handle: &tauri::AppHandle, request: LaunchRequest
             log::error!("Invalid headless export request: {}", error);
         }
         LaunchRequest::None => {}
+    }
+}
+
+#[cfg(test)]
+mod sharpen_flag_tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> LaunchRequest {
+        let owned: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        parse_launch_args(&owned)
+    }
+
+    fn headless(args: &[&str]) -> HeadlessExportSession {
+        match parse(args) {
+            LaunchRequest::HeadlessExport(session) => session,
+            other => panic!("expected a headless export, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn sharpen_flag_accepts_targets_and_amounts() {
+        let sharpen = |value: &str| headless(&["export", "in.dng", "--sharpen", value]).sharpening;
+        assert_eq!(
+            sharpen("screen"),
+            Some(Some(OutputSharpening {
+                target: SharpenTarget::Screen,
+                amount: SharpenAmount::Standard,
+            }))
+        );
+        assert_eq!(
+            sharpen("Print:High"),
+            Some(Some(OutputSharpening {
+                target: SharpenTarget::Print,
+                amount: SharpenAmount::High,
+            }))
+        );
+        assert_eq!(sharpen("none"), Some(None));
+        assert_eq!(headless(&["export", "in.dng"]).sharpening, None);
+    }
+
+    #[test]
+    fn bad_sharpen_values_are_rejected() {
+        for args in [
+            &["export", "in.dng", "--sharpen"][..],
+            &["export", "in.dng", "--sharpen", "web"][..],
+            &["export", "in.dng", "--sharpen", "screen:max"][..],
+            &["export", "in.dng", "--sharpen", "none:low"][..],
+        ] {
+            assert!(
+                matches!(parse(args), LaunchRequest::InvalidHeadless(_)),
+                "expected {:?} to be rejected",
+                args
+            );
+        }
     }
 }
