@@ -174,6 +174,15 @@ pub struct LoadedImage {
     /// pixels rendered from the half buffer.
     pub source_epoch: u64,
     pub has_gain_map: bool,
+    pub source_time: Option<f64>,
+    pub footage: bool,
+    pub lens_source: Option<String>,
+}
+
+impl LoadedImage {
+    pub fn lens_path(&self) -> &str {
+        self.lens_source.as_deref().unwrap_or(&self.path)
+    }
 }
 
 #[derive(Clone)]
@@ -233,6 +242,8 @@ pub struct GpuImageEntry {
     pub haze_view: TextureView,
     pub airlight_view: TextureView,
     pub is_raw: u32,
+    pub footage: bool,
+    pub needs: crate::render::gpu::processor::GuidedNeeds,
     pub width: u32,
     pub height: u32,
     pub transform_key: u64,
@@ -285,6 +296,7 @@ impl PreviewSelection {
 pub enum PreviewTask {
     Editor(PreviewJob),
     Viewer,
+    InstallFrame(LoadedImage, usize, tokio::sync::oneshot::Sender<bool>),
 }
 
 pub struct AnalyticsJob {
@@ -432,6 +444,7 @@ pub struct AppState {
     /// Paired with `LoadedImage::source_epoch`. Incremented only when the
     /// loaded buffer is replaced in place by an exact re-decode.
     pub decoded_source_epoch: AtomicU64,
+    pub image_load_epoch: AtomicUsize,
     pub wgpu_presented_generation: AtomicUsize,
     pub full_warped_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,
     pub full_warped_build_lock: Mutex<()>,

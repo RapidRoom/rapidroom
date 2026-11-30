@@ -1,5 +1,5 @@
 use crate::app::settings::load_settings;
-use crate::decode::formats::is_supported_image_file;
+use crate::decode::formats::{is_supported_image_file, is_video_project_file};
 use crate::library::albums::{add_to_album, sync_album_path_changes};
 use crate::library::batch_rename::{
     RenameOptions, RenameOutcome, RenamePreview, UndoInfo, plan_rename,
@@ -263,12 +263,43 @@ pub fn write_unique_output(
                 Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
                     temporary = error.file;
                 }
+                Err(error) if is_exclusive_rename_unsupported(&error.error) => {
+                    temporary = error.file;
+                    match fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&path)
+                    {
+                        Ok(_) => {
+                            if let Err(error) = temporary.persist(&path) {
+                                let _ = fs::remove_file(&path);
+                                return Err(error.error);
+                            }
+                            return Ok(path);
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                        Err(error) => return Err(error),
+                    }
+                }
                 Err(error) => return Err(error.error),
             }
         }
         counter = counter
             .checked_add(1)
             .ok_or_else(|| io::Error::other("No available output filename"))?;
+    }
+}
+
+fn is_exclusive_rename_unsupported(error: &std::io::Error) -> bool {
+    match error.kind() {
+        std::io::ErrorKind::Unsupported | std::io::ErrorKind::PermissionDenied => true,
+        #[cfg(unix)]
+        _ => matches!(
+            error.raw_os_error(),
+            Some(code) if code == libc::ENOTSUP || code == libc::EOPNOTSUPP
+        ),
+        #[cfg(not(unix))]
+        _ => false,
     }
 }
 
@@ -424,13 +455,20 @@ fn is_sync_unsupported(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(code) if code == libc::ENOTSUP || code == libc::EOPNOTSUPP)
 }
 
+fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), String> {
+    if is_video_project_file(source) {
+        return crate::video::project_files::copy_project(app_handle, source, dest);
+    }
+    fs::copy(source, dest).map(drop).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn duplicate_file(
     path: String,
     target_album_id: Option<String>,
     app_handle: AppHandle,
 ) -> Result<String, String> {
-    let dest_path_str = duplicate_file_on_disk(&path)?;
+    let dest_path_str = duplicate_file_on_disk_with(&path, Some(&app_handle))?;
 
     if let Some(album_id) = target_album_id {
         let _ = add_to_album(album_id, vec![dest_path_str.clone()], app_handle);
@@ -440,6 +478,13 @@ pub fn duplicate_file(
 }
 
 pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
+    duplicate_file_on_disk_with(path, None)
+}
+
+fn duplicate_file_on_disk_with(
+    path: &str,
+    app_handle: Option<&AppHandle>,
+) -> Result<String, String> {
     let (source_path, source_sidecar_path) = parse_virtual_path(path);
     ensure_card_writable(&source_path)?;
     if !source_path.is_file() {
@@ -471,6 +516,14 @@ pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
             break;
         }
         counter += 1;
+    }
+
+    if is_video_project_file(&source_path) {
+        let app = app_handle.ok_or_else(|| {
+            "Duplicating a video project needs the application".to_string()
+        })?;
+        copy_entry(app, &source_path, &dest_path)?;
+        return Ok(dest_path.to_string_lossy().into_owned());
     }
 
     fs::copy(&source_path, &dest_path).map_err(|e| e.to_string())?;
@@ -514,6 +567,9 @@ pub(crate) fn copied_sidecar_without_stack(source: &Path) -> std::io::Result<Vec
 
 fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
     let mut associated_files = vec![source_image_path.to_path_buf()];
+    if is_video_project_file(source_image_path) {
+        return Ok(associated_files);
+    }
 
     let mut rrexif_name = source_image_path
         .file_name()
@@ -575,8 +631,9 @@ pub async fn copy_files(
     for source in &sources {
         crate::integrations::immich::ensure_local(&app_handle, source).await?;
     }
+    let app = app_handle.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        copy_files_blocking(source_paths, destination_folder)
+        copy_files_with_app(source_paths, destination_folder, Some(&app))
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))?
@@ -585,6 +642,14 @@ pub async fn copy_files(
 pub fn copy_files_blocking(
     source_paths: Vec<String>,
     destination_folder: String,
+) -> Result<crate::library::file_transfer::TransferSummary, String> {
+    copy_files_with_app(source_paths, destination_folder, None)
+}
+
+fn copy_files_with_app(
+    source_paths: Vec<String>,
+    destination_folder: String,
+    app_handle: Option<&AppHandle>,
 ) -> Result<crate::library::file_transfer::TransferSummary, String> {
     let dest_path = Path::new(&destination_folder);
     ensure_card_writable(dest_path)?;
@@ -602,6 +667,13 @@ pub fn copy_files_blocking(
         }
         let result = (|| {
             let filename = source.file_name().ok_or("Source has no filename")?;
+            if is_video_project_file(&source) {
+                let app = app_handle.ok_or_else(|| {
+                    "Copying a video project needs the application".to_string()
+                })?;
+                copy_entry(app, &source, &dest_path.join(filename))?;
+                return Ok(crate::library::file_transfer::copied_plain());
+            }
             let in_place = source.parent().and_then(|p| p.canonicalize().ok())
                 == dest_path.canonicalize().ok();
             crate::library::file_transfer::transfer(&source, &dest_path.join(filename), in_place)
@@ -616,7 +688,7 @@ pub async fn move_files(
     source_paths: Vec<String>,
     destination_folder: String,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<HashMap<String, String>, String> {
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths
         .iter()
@@ -633,7 +705,7 @@ pub async fn move_files(
     if !renames.is_empty() {
         sync_album_path_changes(&app_handle, Some(&renames), None, None);
     }
-    result
+    result.map(|()| renames)
 }
 
 #[cfg(test)]
@@ -1003,10 +1075,17 @@ fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan, String> {
     // also trash /a/IMG_2 or /b/IMG_1.
     let mut stems_by_dir: HashMap<PathBuf, HashSet<String>> = HashMap::new();
     let mut deletions = HashSet::new();
+    let mut files_to_trash = HashSet::new();
 
     for path_str in paths {
         deletions.insert(path_str.clone());
         let (source_path, _) = parse_virtual_path(path_str);
+        if is_video_project_file(&source_path) {
+            if source_path.is_file() {
+                files_to_trash.insert(source_path);
+            }
+            continue;
+        }
         if let (Some(stem), Some(parent)) = (
             source_path.file_stem().and_then(|s| s.to_str()),
             source_path.parent(),
@@ -1019,10 +1098,8 @@ fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan, String> {
     }
 
     if stems_by_dir.is_empty() {
-        return Ok((Vec::new(), deletions));
+        return Ok((files_to_trash.into_iter().collect(), deletions));
     }
-
-    let mut files_to_trash = HashSet::new();
 
     for (parent_dir, stems_to_delete) in stems_by_dir {
         if let Ok(entries) = fs::read_dir(parent_dir) {
@@ -1161,7 +1238,10 @@ pub async fn import_files(
                             .replace("YYYY", "%Y")
                             .replace("MM", "%m")
                             .replace("DD", "%d");
-                        let subfolder = file_date.format(&date_format_str).to_string();
+                        let subfolder = file_date
+                            .with_timezone(&chrono::Local)
+                            .format(&date_format_str)
+                            .to_string();
                         final_dest_folder.push(subfolder);
                     }
 

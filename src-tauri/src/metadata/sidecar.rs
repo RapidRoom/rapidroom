@@ -1,6 +1,7 @@
 use crate::adjustments::lens_correction::{has_lens_selection, same_lens_selection};
 use crate::decode::as_shot::AsShot;
-use crate::library::{file_ops, sidecars};
+use crate::decode::formats::is_video_file;
+use crate::library::file_ops;
 use crate::metadata::exif_cache::save_exif_to_rrcache;
 use crate::metadata::exif_processing::{
     read_exif_data_from_bytes, read_rrexif_sidecar, truncate_large_exif,
@@ -162,6 +163,9 @@ pub fn is_image_edited(
         return true;
     }
     if is_tool_active(adj, "motionBlur") && adj["motionBlurAmount"].as_f64().unwrap_or(0.0) > 0.0 {
+        return true;
+    }
+    if is_tool_active(adj, "pixelate") && adj["pixelateAmount"].as_f64().unwrap_or(0.0) > 0.0 {
         return true;
     }
 
@@ -590,6 +594,12 @@ pub fn update_sidecar(
     source_path: &Path,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> std::io::Result<ImageMetadata> {
+    if crate::decode::formats::is_video_project_file(source_path) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "video projects have no sidecar",
+        ));
+    }
     if crate::integrations::immich::is_placeholder(source_path)
         && let Some(parent) = sidecar_path.parent()
     {
@@ -646,7 +656,13 @@ pub fn read_exif_data(path: &str, file_bytes: &[u8]) -> HashMap<String, String> 
         return cached_exif;
     }
 
-    let exif_map = read_exif_data_from_bytes(path, file_bytes);
+    let exif_map = if is_video_file(path) {
+        crate::video::ffmpeg::probe(source_path)
+            .map(|info| info.as_exif())
+            .unwrap_or_default()
+    } else {
+        read_exif_data_from_bytes(path, file_bytes)
+    };
     if !exif_map.is_empty()
         && let Ok(false) = update_primary_metadata(source_path, false, |metadata| {
             metadata.exif = Some(exif_map.clone());

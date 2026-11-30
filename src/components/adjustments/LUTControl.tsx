@@ -1,6 +1,6 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { Channel, invoke } from '@tauri-apps/api/core';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ImageOff, Upload, X, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -10,12 +10,8 @@ import Slider from '../ui/Slider';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { useHoverPreview, withLut } from '../../hooks/useEditorActions';
-
-interface LutEntry {
-  name: string;
-  path: string;
-  isBuiltIn: boolean;
-}
+import { LutEntry, isCameraLut, useLutStore } from '../../store/useLutStore';
+import { forgetCameraLut, useInstalledFrame, useVideoKind } from '../../store/videoIntegration';
 
 interface LutPreview {
   path: string;
@@ -53,11 +49,15 @@ export default function LUTControl({
   const cameraExposureCompensation = useEditorStore((state) => state.adjustments.cameraExposureCompensation ?? false);
 
   const [isExpanded, setIsExpanded] = useState(false);
-  const [entries, setEntries] = useState<LutEntry[]>([]);
+  const entries = useLutStore((state) => state.entries);
+  const setEntries = useLutStore((state) => state.setEntries);
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
   const [isLoadingPreviews, setIsLoadingPreviews] = useState(false);
   const previewCache = useRef<Map<string, Record<string, string | null>>>(new Map());
   const hoverPreview = useHoverPreview();
+  const inProject = useVideoKind() === 'project';
+  const installedFrame = useInstalledFrame();
+  const isLocked = (entry: LutEntry) => inProject && isCameraLut(entry) && entry.path !== lutPath;
 
   const handleContextMenu = (event: React.MouseEvent, entry: LutEntry) => {
     if (entry.isBuiltIn) return;
@@ -74,6 +74,7 @@ export default function LUTControl({
           try {
             const updatedList = await invoke<LutEntry[]>('remove_lut', { path: entry.path });
             setEntries(updatedList);
+            forgetCameraLut(entry.path);
             setPreviews((prev) => {
               const next = { ...prev };
               delete next[entry.path];
@@ -92,24 +93,15 @@ export default function LUTControl({
     ]);
   };
 
-  const refreshList = useCallback(async () => {
-    try {
-      const list = await invoke<LutEntry[]>('list_luts');
-      setEntries(list);
-    } catch (err) {
-      console.error('Failed to list LUTs:', err);
-    }
-  }, []);
-
   useEffect(() => {
-    refreshList();
-  }, [refreshList]);
+    void useLutStore.getState().refresh();
+  }, []);
 
   useEffect(() => {
     if (!isExpanded || !selectedImagePath || !isImageReady || entries.length === 0) {
       return;
     }
-    const cacheKey = `${selectedImagePath}|${baselineExposure}|${cameraExposureCompensation}|${entries
+    const cacheKey = `${selectedImagePath}#${installedFrame ?? ''}|${baselineExposure}|${cameraExposureCompensation}|${entries
       .map((entry) => `${entry.path}:${entry.isBuiltIn ? 1 : 0}`)
       .join(',')}`;
     const cached = previewCache.current.get(cacheKey);
@@ -159,7 +151,12 @@ export default function LUTControl({
       isActive = false;
       cancelAnimationFrame(frame);
     };
-  }, [isExpanded, selectedImagePath, isImageReady, entries, baselineExposure, cameraExposureCompensation]);
+  }, [isExpanded, selectedImagePath, isImageReady, entries, installedFrame, baselineExposure, cameraExposureCompensation]);
+
+  useEffect(() => {
+    useLutStore.setState({ browsing: isExpanded });
+    return () => useLutStore.setState({ browsing: false });
+  }, [isExpanded]);
 
   const handleImport = async () => {
     try {
@@ -219,7 +216,7 @@ export default function LUTControl({
   };
 
   const handleSwatchHover = (entry: LutEntry) => {
-    if (entry.path === lutPath) {
+    if (entry.path === lutPath || isLocked(entry)) {
       hoverPreview.show(null);
       return;
     }
@@ -227,6 +224,7 @@ export default function LUTControl({
   };
 
   const handleSwatchClick = (entry: LutEntry) => {
+    if (isLocked(entry)) return;
     hoverPreview.show(null);
     if (entry.path === lutPath) {
       onClear();
@@ -241,6 +239,7 @@ export default function LUTControl({
   const renderSwatch = (entry: LutEntry) => {
     const thumb = previews[entry.path];
     const isSelected = entry.path === lutPath;
+    const locked = isLocked(entry);
     return (
       <button
         key={entry.path}
@@ -248,10 +247,15 @@ export default function LUTControl({
         onMouseLeave={hoverPreview.leave}
         onClick={() => handleSwatchClick(entry)}
         onContextMenu={entry.isBuiltIn ? undefined : (e) => handleContextMenu(e, entry)}
+        aria-disabled={locked}
         className={`relative aspect-square rounded-md overflow-hidden bg-bg-tertiary border-2 transition-colors ${
-          isSelected ? 'border-accent' : 'border-transparent hover:border-surface'
+          isSelected
+            ? 'border-accent'
+            : locked
+              ? 'border-transparent opacity-40 cursor-not-allowed'
+              : 'border-transparent hover:border-surface'
         }`}
-        data-tooltip={entry.name}
+        data-tooltip={locked ? t('ui.lut.cameraLut') : entry.name}
       >
         {isLoadingPreviews && thumb === undefined ? (
           <div className="w-full h-full animate-pulse bg-surface" />

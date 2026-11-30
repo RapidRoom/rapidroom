@@ -17,6 +17,7 @@ import ConfirmModal from './ConfirmModal';
 import ImportSettingsModal from './ImportSettingsModal';
 import CullingModal from './CullingModal';
 import CollageModal from './CollageModal';
+import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
 import LightroomImportModal from './LightroomImportModal';
 import { AppSettings } from '../../types/settings';
 import { ImageFlag, AlbumItem, AlbumGroup, MergeSettings } from '../../types/library';
@@ -270,6 +271,8 @@ export default function AppModals(props: AppModalsProps) {
         onSave={props.handleSaveCollage}
         sourceImages={collageModalState.sourceImages}
       />
+      <TimelapseModal />
+      <ProjectSwitcher />
     </>
   );
 }

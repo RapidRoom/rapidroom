@@ -453,13 +453,12 @@ mod tests {
             &bytes,
             true,
             2.5,
-            "auto".into(),
             0.0,
-            0.0,
-            None,
+            false,
             None,
         )
-        .unwrap();
+        .unwrap()
+        .0;
         let scene = developed.to_rgb32f();
         let (w, h) = scene.dimensions();
         let mut spec = BracketSpec::handheld(w, h);

@@ -11,19 +11,17 @@ import { convertToPixelCrop } from 'react-image-crop';
 import { useTranslation } from 'react-i18next';
 import { TFunction } from 'i18next';
 import { SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
-import { useEditorStore, debouncedSetHistory } from '../store/useEditorStore';
+import { useEditorStore, debouncedSetHistory, getZoomContentSize } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { adjustmentsFromMetadata, getDefaultAdjustmentsFor } from '../utils/developDefaults';
 import { useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import {
   Adjustments,
   AutoAdjustMode,
   INITIAL_ADJUSTMENTS,
-  LENS_CORRECTION_AUTO,
-  COPYABLE_ADJUSTMENT_KEYS,
   isSameCropGeometry,
+  COPYABLE_ADJUSTMENT_KEYS,
   PasteMode,
   CROP_GEOMETRY_KEYS,
   LensAdjustment,
@@ -53,6 +51,14 @@ import {
   waitForPhotoWrites,
   pendingPhotoWriteDrafts,
 } from '../utils/photoWriteQueue';
+import { getDevicePixelRatio } from '../utils/displayScale';
+import {
+  photoEditorImage,
+  programCanvas,
+  routeLookCopy,
+  routeLookPaste,
+  routeLookPatch,
+} from '../store/videoIntegration';
 
 interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
@@ -258,17 +264,18 @@ export const reloadAdjustmentsForPaths = async (
   beforeBatch?: { path: string | undefined; adjustments: Adjustments },
 ) => {
   const editor = useEditorStore.getState();
+  const selectedImage = photoEditorImage();
   if (
-    editor.selectedImage &&
-    paths.includes(editor.selectedImage.path) &&
-    (!beforeBatch || (editor.selectedImage.path === beforeBatch.path && editor.adjustments === beforeBatch.adjustments))
+    selectedImage &&
+    paths.includes(selectedImage.path) &&
+    (!beforeBatch || (selectedImage.path === beforeBatch.path && editor.adjustments === beforeBatch.adjustments))
   ) {
-    const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: editor.selectedImage.path });
+    const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
     const current = useEditorStore.getState();
     if (
       meta.adjustments &&
       !meta.adjustments.is_null &&
-      current.selectedImage?.path === editor.selectedImage.path &&
+      current.selectedImage?.path === selectedImage.path &&
       current.adjustments === editor.adjustments
     ) {
       const normalized = normalizeLoadedAdjustments(meta.adjustments);
@@ -403,6 +410,13 @@ export const cancelCrop = () => {
       });
     }
   }
+};
+
+export const adjustmentsCopySource = () => {
+  const selectedImage = photoEditorImage();
+  const { libraryActivePath, multiSelectedPaths } = useLibraryStore.getState();
+  const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
+  return editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;
 };
 
 export function useEditorActions() {
@@ -549,7 +563,7 @@ export function useEditorActions() {
   const handleResetAdjustments = useCallback(
     (paths?: string[], toNeutral = false) => {
       const { multiSelectedPaths, setLibrary } = useLibraryStore.getState();
-      const { selectedImage } = useEditorStore.getState();
+      const selectedImage = photoEditorImage();
       const pathsToReset = paths || multiSelectedPaths;
       if (!pathsToReset.length) return;
       pathsToReset.forEach((path) => globalImageCache.delete(path));
@@ -687,6 +701,7 @@ export function useEditorActions() {
 
   const handleEnableAdjustments = useCallback(
     (paths: string[], patch: Partial<Adjustments>) => {
+      if (routeLookPatch(patch)) return;
       const beforeBatch = useEditorStore.getState();
       const { selectedImage } = beforeBatch;
       const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
@@ -706,6 +721,7 @@ export function useEditorActions() {
   );
 
   const handleCopyAdjustments = useCallback(async (pathOrEvent?: string | SyntheticEvent) => {
+    if (routeLookCopy()) return;
     const request = ++copyRequest;
     const pathOverride = typeof pathOrEvent === 'string' ? pathOrEvent : undefined;
     const { selectedImage, adjustments } = useEditorStore.getState();
@@ -782,6 +798,7 @@ export function useEditorActions() {
 
   const handlePasteAdjustments = useCallback(
     (paths?: string[]) => {
+      if (routeLookPaste()) return;
       const { copiedAdjustments, copiedAdjustmentDefaults, selectedImage, adjustments } = useEditorStore.getState();
       const { multiSelectedPaths } = useLibraryStore.getState();
       const { appSettings } = useSettingsStore.getState();
@@ -910,6 +927,42 @@ export function useEditorActions() {
   }, [setAdjustments]);
 
   const handleZoomChange = useCallback((zoomValue: number, fitToWindow: boolean = false) => {
+    if (programCanvas()) {
+      const editorState = useEditorStore.getState();
+      const { baseRenderSize } = editorState;
+      const dpr = getDevicePixelRatio();
+      let targetZoomPercent: number;
+
+      const { width: contentWidth, height: contentHeight } = getZoomContentSize(editorState, programCanvas());
+
+      if (fitToWindow) {
+        if (contentWidth > 0 && contentHeight > 0 && baseRenderSize.width > 0 && baseRenderSize.height > 0) {
+          const contentAspect = contentWidth / contentHeight;
+          const baseAspect = baseRenderSize.width / baseRenderSize.height;
+          targetZoomPercent =
+            contentAspect > baseAspect ? baseRenderSize.width / contentWidth : baseRenderSize.height / contentHeight;
+        } else {
+          targetZoomPercent = 1.0;
+        }
+      } else {
+        targetZoomPercent = zoomValue / dpr;
+      }
+
+      targetZoomPercent = Math.max(0.1 / dpr, Math.min(2.0, targetZoomPercent));
+
+      let transformZoom = 1.0;
+      if (contentWidth > 0 && contentHeight > 0 && baseRenderSize.width > 0 && baseRenderSize.height > 0) {
+        const contentAspect = contentWidth / contentHeight;
+        const baseAspect = baseRenderSize.width / baseRenderSize.height;
+        if (contentAspect > baseAspect) {
+          transformZoom = (targetZoomPercent * contentWidth) / baseRenderSize.width;
+        } else {
+          transformZoom = (targetZoomPercent * contentHeight) / baseRenderSize.height;
+        }
+      }
+      useEditorStore.getState().setEditor({ zoom: transformZoom });
+      return;
+    }
     const { selectedImage, baseRenderSize, setEditor } = useEditorStore.getState();
     if (!selectedImage) return;
     const zoom =

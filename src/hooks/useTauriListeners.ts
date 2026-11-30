@@ -21,6 +21,8 @@ import {
 } from '../store/useUIStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import type { ExternalEditSession } from '../store/useProcessStore';
+import { getVideo } from '../store/useVideoStore';
+import { photoEditorImage, shownContent } from '../store/videoIntegration';
 
 interface TauriEventPayloads {
   'ai-denoise-error': { path: string; error: string };
@@ -29,7 +31,7 @@ interface TauriEventPayloads {
   'ai-upscale-error': { path: string; error: string };
   'ai-upscale-progress': { path: string; progress: number };
   'ai-upscale-ready': string;
-  'ai-model-download-finish': { name: string; error: string | null };
+  'ai-model-download-finish': { name: string; error: string | null; cancelled?: boolean };
   'ai-model-download-progress': { name: string; current: number; total: number };
   'ai-jobs-status': AiJobsStatus;
   'ai-jobs-pending': { added: string[]; removed: string[]; resolved: boolean };
@@ -98,6 +100,7 @@ interface TauriEventPayloads {
   };
   'thumbnail-generation-complete': boolean;
   'thumbnail-progress': Progress;
+  'video-frame-exported': string;
   'viewer-closed': null;
   'wgpu-frame-ready': { path: string; loadGeneration: number };
 }
@@ -196,7 +199,7 @@ export function useTauriListeners({
   });
 
   const refreshOpenUneditedImage = async () => {
-    const { selectedImage } = useEditorStore.getState();
+    const selectedImage = photoEditorImage();
     if (!selectedImage) return;
     const path = selectedImage.path;
     const [metadata, imageDefaults]: [{ adjustments: unknown }, ImageDefaults] = await Promise.all([
@@ -230,14 +233,16 @@ export function useTauriListeners({
     let aiTaggingJobId: string | null = null;
     const modelDownloadJobIds: Record<string, string> = {};
 
-    const refreshAfterExport = () => {
+    const refreshIfInside = (target: string | null) => {
       const currentPath = useLibraryStore.getState().currentFolderPath;
-      if (!currentPath || currentPath.startsWith('Album: ')) return;
-      const { destination, isOriginalFolder } = useProcessStore.getState().exportState;
-      const target = destination ?? (isOriginalFolder ? currentPath : null);
-      if (!target || !isPathInside(target, currentPath)) return;
+      if (!target || !currentPath || currentPath.startsWith('Album: ') || !isPathInside(target, currentPath)) return;
       refs.current.refreshAllFolderTrees();
       refs.current.refreshImageList();
+    };
+
+    const refreshAfterExport = () => {
+      const { destination, isOriginalFolder } = useProcessStore.getState().exportState;
+      refreshIfInside(destination ?? (isOriginalFolder ? useLibraryStore.getState().currentFolderPath : null));
     };
 
     const flushThumbnailBatch = () => {
@@ -423,13 +428,20 @@ export function useTauriListeners({
       }),
       listen('ai-model-download-finish', (event) => {
         if (!isEffectActive) return;
-        const { name, error } = event.payload;
+        const { name, error, cancelled } = event.payload;
         const jobId = modelDownloadJobIds[name];
         delete modelDownloadJobIds[name];
         if (jobId)
           useProcessStore
             .getState()
-            .updateJob(jobId, error ? { status: JobStatus.Error, error } : { status: JobStatus.Success });
+            .updateJob(
+              jobId,
+              cancelled
+                ? { status: JobStatus.Cancelled }
+                : error
+                  ? { status: JobStatus.Error, error }
+                  : { status: JobStatus.Success },
+            );
       }),
       listen('indexing-started', (event) => {
         if (!isEffectActive) return;
@@ -484,6 +496,9 @@ export function useTauriListeners({
         if (!isEffectActive) return;
         useProcessStore.getState().setExportState({ status: Status.Cancelled });
         refreshAfterExport();
+      }),
+      listen('video-frame-exported', (event) => {
+        if (isEffectActive) refreshIfInside(event.payload);
       }),
       listen('import-start', (event) => {
         if (isEffectActive)
@@ -648,8 +663,8 @@ export function useTauriListeners({
       }),
       listen('ai-job-result', (event) => {
         const { path, subMasks, maps, noResults } = event.payload;
-        const { selectedImage, patchesSentToBackend, setEditor } = useEditorStore.getState();
-        if (!isEffectActive || selectedImage?.path !== path) return;
+        const { patchesSentToBackend, setEditor } = useEditorStore.getState();
+        if (!isEffectActive || photoEditorImage()?.path !== path) return;
 
         noResults.forEach((noResult) => toast.error(`AI Mask: ${noResult}`));
         Object.keys(subMasks).forEach((id) => patchesSentToBackend.delete(id));
@@ -685,8 +700,8 @@ export function useTauriListeners({
         if (
           isEffectActive &&
           editorState.wgpuPhase === 'hidden' &&
-          event.payload?.path === selected?.path &&
-          event.payload.loadGeneration === selected?.loadGeneration
+          event.payload?.path === shownContent(selected?.path) &&
+          (event.payload.path !== selected?.path || event.payload.loadGeneration === selected?.loadGeneration)
         ) {
           editorState.setEditor({ wgpuPhase: 'arming' });
         }
@@ -748,7 +763,8 @@ export function useTauriListeners({
       const { path, loadGeneration, sdrWhite, histogram, waveform } = await parseAnalyticsPacket(buffer);
       if (!isEffectActive || sequence < latestAppliedAnalytics) return;
       const selected = useEditorStore.getState().selectedImage;
-      if (path !== selected?.path || loadGeneration !== selected.loadGeneration) return;
+      if (path !== selected?.path && path !== getVideo().session?.path) return;
+      if (path === selected?.path && loadGeneration !== selected.loadGeneration) return;
       latestAppliedAnalytics = sequence;
       const update: { histogram?: any; waveform?: WaveformData; scopeWhite: number } = { scopeWhite: sdrWhite };
       if (histogram) update.histogram = histogram;

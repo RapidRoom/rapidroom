@@ -734,9 +734,8 @@ fn processing_identity(settings: &crate::app::settings::AppSettings, options: &O
     }
     // Whitelist processing controls; never persist library paths, terminal settings or credentials.
     json!({"rawHighlightCompression":settings.raw_highlight_compression.unwrap_or(2.5),
-        "linearRawMode":settings.linear_raw_mode,
         "colorNR":settings.raw_preprocessing_color_nr.unwrap_or(0.5),
-        "preSharpen":settings.raw_preprocessing_sharpening.unwrap_or(0.35),
+        "captureSharpening":settings.capture_sharpening.unwrap_or(100.0),
         "applyToNonRaws":settings.apply_preprocessing_to_non_raws.unwrap_or(false),
         "appleRaw9":settings.use_apple_raw9.unwrap_or(false),
         "baselineEnabled":settings.enable_baseline_exposure,"baselineExposure":settings.baseline_exposure,

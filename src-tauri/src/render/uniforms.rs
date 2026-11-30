@@ -144,8 +144,8 @@ pub struct GlobalAdjustments {
     pub wb_lms_to_rgb_matrix: GpuMat3,
 
     pub source_peak: f32,
-    _pad_cg2: f32,
-    _pad_cg3: f32,
+    pub grain_shift_x: f32,
+    pub grain_shift_y: f32,
     _pad_cg4: f32,
     pub color_grading_shadows: ColorGradeSettings,
     pub color_grading_midtones: ColorGradeSettings,
@@ -167,7 +167,7 @@ pub struct GlobalAdjustments {
     pub red_curve_count: u32,
     pub green_curve_count: u32,
     pub blue_curve_count: u32,
-    _pad_end1: f32,
+    pub pixelate: f32,
     _pad_end2: f32,
     _pad_end3: f32,
     _pad_end4: f32,
@@ -180,6 +180,7 @@ pub struct GlobalAdjustments {
     pub lut_domain_max: [f32; 4],
 
     pub monochrome: MonochromeSettings,
+    pub frame_view: [[f32; 4]; 2],
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
@@ -218,7 +219,7 @@ pub struct MaskAdjustments {
     pub color_grading_global: ColorGradeSettings,
     pub color_grading_blending: f32,
     pub color_grading_balance: f32,
-    _pad5: f32,
+    pub pixelate: f32,
     _pad6: f32,
 
     pub hsl: [HslColor; 8],
@@ -797,8 +798,8 @@ fn get_global_adjustments_from_json(
         wb_lms_to_rgb_matrix: mat3_to_gpu_mat3(rgb_to_lms.inverse()),
 
         source_peak,
-        _pad_cg2: 0.0,
-        _pad_cg3: 0.0,
+        grain_shift_x: 0.0,
+        grain_shift_y: 0.0,
         _pad_cg4: 0.0,
         color_grading_shadows: if color_grading_visible {
             parse_color_grade_settings(&cg_obj["shadows"])
@@ -848,7 +849,7 @@ fn get_global_adjustments_from_json(
         red_curve_count: red_points.len() as u32,
         green_curve_count: green_points.len() as u32,
         blue_curve_count: blue_points.len() as u32,
-        _pad_end1: 0.0,
+        pixelate: get_val("pixelate", "pixelateAmount", 1.0, None),
         _pad_end2: 0.0,
         _pad_end3: 0.0,
         _pad_end4: 0.0,
@@ -872,6 +873,7 @@ fn get_global_adjustments_from_json(
         } else {
             MonochromeSettings::default()
         },
+        frame_view: [[0.0; 4]; 2],
     }
 }
 
@@ -1002,7 +1004,7 @@ fn get_mask_adjustments_from_json(
         } else {
             0.0
         },
-        _pad5: 0.0,
+        pixelate: get_val("pixelate", "pixelateAmount", 1.0),
         _pad6: 0.0,
 
         hsl: if color_mixer_visible {

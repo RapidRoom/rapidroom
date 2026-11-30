@@ -1,9 +1,9 @@
 use crate::ai::denoising::DenoiseJob;
-use crate::ai::models::gpu_inference;
+use crate::ai::models::{DENOISE_OUTPUT, gpu_inference};
 use anyhow::Result;
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use ndarray::Array4;
-use ort::session::{RunOptions, Session};
+use ort::session::{OutputSelector, RunOptions, Session};
 use ort::value::Tensor;
 use rayon::prelude::*;
 use std::sync::{Arc, Mutex};
@@ -47,13 +47,22 @@ struct TileParams {
     cs: usize,
     margin: usize,
     overlap: usize,
+    output: &'static str,
 }
+
+const DENOISE_TILE: TileParams = TileParams {
+    cs: 504,
+    margin: 40,
+    overlap: 56,
+    output: DENOISE_OUTPUT,
+};
 
 pub const UPSCALE_TILE_SIZE: usize = 544;
 const UPSCALE_TILE: TileParams = TileParams {
     cs: UPSCALE_TILE_SIZE,
     margin: 16,
     overlap: 16,
+    output: "output",
 };
 
 fn extract_tile_mirror(img: &Rgb32FImage, x0: i32, y0: i32, cs: usize) -> Array4<f32> {
@@ -121,6 +130,7 @@ fn run_tiled(
         cs: params.cs * s,
         margin: params.margin * s,
         overlap: params.overlap * s,
+        ..params
     });
     let xs = tile_origins(width, params);
     let ys = tile_origins(height, params);
@@ -141,8 +151,11 @@ fn run_tiled(
                 let tile = (|| -> Result<Array4<f32>> {
                     let crop = extract_tile_mirror(img, x0, y0, params.cs);
                     let t_input = Tensor::from_array(crop)?;
+                    let run_options = RunOptions::new()?
+                        .with_outputs(OutputSelector::no_default().with(params.output));
                     let mut sess = session.lock().unwrap();
-                    let outputs = gpu_inference(sess.run(ort::inputs![t_input]))?;
+                    let outputs =
+                        gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
                     outputs[0]
                         .try_extract_array::<f32>()?
                         .as_standard_layout()
@@ -417,7 +430,7 @@ mod denoise_quality_tests {
     #[ignore = "Local real NIND checkpoint integration; set RAPIDROOM_NIND_MODEL and RAPIDROOM_NIND_OUTPUT, under flock"]
     fn real_nind_irregular_image_smoke() {
         let model = std::env::var("RAPIDROOM_NIND_MODEL").unwrap();
-        let session = Session::builder()
+        let session = crate::ai::models::session_builder()
             .unwrap()
             .with_intra_threads(4)
             .unwrap()

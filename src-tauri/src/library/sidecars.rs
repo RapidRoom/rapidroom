@@ -215,6 +215,7 @@ fn save_metadata_and_update_thumbnail_blocking(
         }
         had_ai_work = crate::ai::jobs::needs_generation(&current.adjustments, &source_path);
         let mut final_adjustments = adjustments;
+        let dropped = crate::video::ai_maps::drop_clip_maps(&mut final_adjustments, &source_path);
         stripped_ai_results = source_id.as_ref().is_some_and(|source_id| {
             crate::ai::jobs::reconcile_ai_results(
                 &mut final_adjustments,
@@ -222,7 +223,7 @@ fn save_metadata_and_update_thumbnail_blocking(
                 source_id,
                 true,
             )
-        });
+        }) || (dropped && crate::ai::jobs::has_ai_results(&final_adjustments));
         resolve_lens_params_in_adjustments(
             &mut final_adjustments,
             &current.exif,
@@ -250,7 +251,7 @@ fn queue_import_thumbnail_refresh(
 ) {
     let loaded_image_lock = state.original_image.lock().unwrap();
     let preloaded_image_option = if let Some(loaded_image) = loaded_image_lock.as_ref() {
-        if loaded_image.path == path {
+        if loaded_image.path == path && !crate::decode::formats::is_video_file(&path) {
             Some(loaded_image.image.clone())
         } else {
             None
@@ -874,6 +875,7 @@ pub async fn apply_adjustments_to_paths(
                 // AI results pasted from another photo are dropped and regenerated for this one
                 // by the AI job tracker (upstream).
                 let mut pasted = adjustments.clone();
+                crate::video::ai_maps::drop_clip_maps(&mut pasted, &source_path);
                 let source_id = regenerates_ai
                     .then(|| crate::ai::jobs::source_id(&source_path))
                     .flatten();
@@ -1264,7 +1266,9 @@ async fn update_sidecars_from_images(
                 path,
                 &thumb_cache_dir,
                 gpu_context.as_ref(),
-                loaded_image.as_ref(),
+                loaded_image
+                    .as_ref()
+                    .filter(|_| !crate::decode::formats::is_video_file(path)),
                 true,
                 &app_handle,
                 &settings,

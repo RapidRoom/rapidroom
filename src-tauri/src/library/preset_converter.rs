@@ -101,7 +101,9 @@ fn orient_crop_bounds(
 
 pub(crate) fn orient_normalized_point(x: f64, y: f64, orientation: u16) -> (f64, f64) {
     let (transpose, flip_x, flip_y) =
-        rawler::decoders::Orientation::from_u16(orientation).to_flips();
+        rawler::decoders::Orientation::from_u16(orientation)
+            .unwrap_or(rawler::decoders::Orientation::Normal)
+            .to_flips();
     let x = if flip_x { 1.0 - x } else { x };
     let y = if flip_y { 1.0 - y } else { y };
     if transpose { (y, x) } else { (x, y) }
@@ -293,7 +295,12 @@ fn probe_xmp_crop_image_dimensions(image_path: &Path) -> Option<(f64, f64)> {
             .or(raw_image.active_area)
             .map(|crop| (crop.d.w, crop.d.h))
             .unwrap_or((raw_image.width, raw_image.height));
-        let (width, height) = if raw_image.orientation.to_flips().0 {
+        let (width, height) = if raw_image
+            .orientation
+            .unwrap_or(rawler::decoders::Orientation::Normal)
+            .to_flips()
+            .0
+        {
             (dimensions.1, dimensions.0)
         } else {
             dimensions
@@ -2339,7 +2346,7 @@ mod tests {
         for orientation in 1..=8 {
             let oriented = apply_orientation(
                 DynamicImage::ImageRgba8(image.clone()),
-                Orientation::from_u16(orientation),
+                Orientation::from_u16(orientation).unwrap_or(Orientation::Normal),
             )
             .to_rgba8();
             let (x, y, _) = oriented

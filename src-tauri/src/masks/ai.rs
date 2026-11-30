@@ -66,6 +66,8 @@ pub fn generate_ai_sky_bitmap(
     Some(mask)
 }
 
+const UPSAMPLED_DEPTH_SMOOTHING: f32 = 0.5;
+
 pub fn generate_ai_depth_bitmap(
     params_value: &Value,
     width: u32,
@@ -77,6 +79,7 @@ pub fn generate_ai_depth_bitmap(
     let grow_feather: GrowFeatherParameters =
         serde_json::from_value(params_value.clone()).unwrap_or_default();
     let data_url = params.mask_data_base64?;
+    let mask_scale = params_value["maskScale"].as_f64().unwrap_or(1.0) as f32;
 
     let tf = TransformParams {
         rotation: params.rotation.unwrap_or(0.0),
@@ -85,12 +88,14 @@ pub fn generate_ai_depth_bitmap(
         orientation_steps: params.orientation_steps.unwrap_or(0),
         width,
         height,
-        scale,
+        scale: scale / mask_scale,
         crop_offset,
     };
 
     // The range is nonlinear: filtering depth first could invent selected
     // mid-range values between two excluded depths. Transform coverage instead.
+    // Upstream blurs an upsampled depth mask here; that blur stays off until
+    // a maintainer decides it is safe on this nonlinear range.
     let depth_map = decode_ai_bitmap(&data_url)?;
 
     let (w, h) = depth_map.dimensions();

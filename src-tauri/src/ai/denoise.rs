@@ -666,7 +666,7 @@ mod tests {
         use image::DynamicImage;
         let env = |k: &str| std::env::var(k).unwrap();
         let session = Arc::new(Mutex::new(
-            ort::session::Session::builder()
+            crate::ai::models::session_builder()
                 .unwrap()
                 .with_intra_threads(4)
                 .unwrap()

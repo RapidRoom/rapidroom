@@ -2,7 +2,8 @@ use crate::app::settings::ExportPreset;
 use crate::export::output_sharpening::{OutputSharpening, SharpenAmount, SharpenTarget};
 use crate::export::settings::{
     BorderBasis, BorderOptions, ExportSettings, OriginalExportOptions, PadOptions, ResizeMode,
-    ResizeOptions, TiffBitDepth, WatermarkAnchor, WatermarkSettings,
+    ResizeOptions, TextWatermark, TiffBitDepth, WatermarkAlign, WatermarkAnchor, WatermarkSettings,
+    WatermarkSource,
 };
 
 pub const RECIPE_ID_PREFIX: &str = "recipe-";
@@ -32,9 +33,16 @@ fn instagram_recipe(
         enable_watermark: false,
         watermark_path: None,
         watermark_anchor: Some("bottomRight".to_string()),
-        watermark_scale: 10,
-        watermark_spacing: 5,
-        watermark_opacity: 75,
+        watermark_scale: 10.0,
+        watermark_spacing: 5.0,
+        watermark_offset_x: None,
+        watermark_offset_y: None,
+        watermark_opacity: 75.0,
+        watermark_source: None,
+        watermark_text: None,
+        watermark_font: None,
+        watermark_font_weight: None,
+        watermark_color: None,
         export_masks: Some(false),
         export_original: None,
         original_crop: None,
@@ -262,22 +270,60 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         _ => None,
     };
 
-    let watermark = match (&preset.watermark_path, preset.enable_watermark) {
-        (Some(path), true) if !path.is_empty() => {
-            let anchor = preset.watermark_anchor.as_deref().unwrap_or("bottomRight");
-            Some(WatermarkSettings {
-                path: path.clone(),
-                anchor: serde_json::from_value::<WatermarkAnchor>(serde_json::Value::String(
-                    anchor.to_string(),
-                ))
-                .map_err(|_| format!("Unknown watermark anchor '{anchor}'"))?,
-                scale: preset.watermark_scale as f32,
-                spacing: preset.watermark_spacing as f32,
-                opacity: preset.watermark_opacity as f32,
-            })
+    let watermark = (|| -> Result<Option<WatermarkSettings>, String> {
+        if !preset.enable_watermark {
+            return Ok(None);
         }
-        _ => None,
-    };
+        let anchor_name = preset.watermark_anchor.as_deref().unwrap_or("bottomRight");
+        let anchor = serde_json::from_value::<WatermarkAnchor>(serde_json::Value::String(
+            anchor_name.to_string(),
+        ))
+        .map_err(|_| format!("Unknown watermark anchor '{anchor_name}'"))?;
+        let (horizontal, vertical) = anchor.alignment();
+        let margin = preset.watermark_spacing;
+        let offset_x = preset
+            .watermark_offset_x
+            .unwrap_or(if horizontal == WatermarkAlign::Center {
+                0.0
+            } else {
+                margin
+            });
+        let offset_y = preset
+            .watermark_offset_y
+            .unwrap_or(if vertical == WatermarkAlign::Center {
+                0.0
+            } else {
+                margin
+            });
+        let source = if preset.watermark_source.as_deref() == Some("text") {
+            WatermarkSource::Text(TextWatermark {
+                text: preset.watermark_text.clone().unwrap_or_default(),
+                font: preset.watermark_font.clone(),
+                weight: preset.watermark_font_weight.unwrap_or(400),
+                color: preset
+                    .watermark_color
+                    .clone()
+                    .unwrap_or_else(|| "#ffffff".to_string()),
+            })
+        } else {
+            let Some(path) = preset
+                .watermark_path
+                .clone()
+                .filter(|path| !path.is_empty())
+            else {
+                return Ok(None);
+            };
+            WatermarkSource::Image { path }
+        };
+        Ok(Some(WatermarkSettings {
+            source,
+            anchor,
+            scale: preset.watermark_scale,
+            offset_x,
+            offset_y,
+            opacity: preset.watermark_opacity,
+        }))
+    })()?;
 
     if preset.dpi == Some(0) {
         return Err("DPI must be between 1 and 65535".to_string());

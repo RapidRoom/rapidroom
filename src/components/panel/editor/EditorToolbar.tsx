@@ -1,35 +1,37 @@
 import { memo, useState, useEffect, useRef, useMemo } from 'react';
 import {
+  ArrowLeft,
+  Columns2,
   Eye,
   EyeOff,
-  ArrowLeft,
-  Maximize,
   Loader2,
-  Undo,
-  Redo,
-  Columns2,
+  LucideIcon,
   Frame,
+  Maximize,
+  Redo,
   SquareSplitHorizontal,
   SquareSplitVertical,
-  type LucideIcon,
+  Undo,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import { CompareMode, GroupingMode } from '../../../types/settings';
 import { SelectedImage } from '../../../types/editor';
-import { ToolbarMenu, ToolbarMenuItem, useMenuDismiss } from './ToolbarMenu';
-import ShootingInfo from '../../ui/ShootingInfo';
-import Text from '../../ui/Text';
+import type { Adjustments } from '../../../utils/adjustments';
 import AppliedPresetBadge from '../../ui/AppliedPresetBadge';
+import { ToolbarMenu, ToolbarMenuItem, useMenuDismiss } from './ToolbarMenu';
+import { IconCalendar, IconClock, exifItems, videoFactItems } from './ExifIcons';
+import Text from '../../ui/Text';
+import ViewerZoom from '../ViewerZoom';
+import { JobsMenu } from '../library/JobsMenu';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
-import { useEditorStore } from '../../../store/useEditorStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+import { useCompareAvailable, useHistoryList, useVideoKind, useViewerHeader } from '../../../store/videoIntegration';
 import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
+import { useShortcut, useShortcuts } from '../../../hooks/useShortcuts';
 import { findGroupVariants, getVariantLabel } from '../../../utils/imageGrouping';
-import type { Adjustments } from '../../../utils/adjustments';
-import { describeHistoryChange, historyMenuPlacement } from '../../../utils/editHistory';
+import { captureMoment } from '../../../utils/exif';
 
 const COMPARE_MODES = [
   { mode: 'toggle', icon: Eye, label: 'editor.compare.toggle' },
@@ -78,6 +80,7 @@ function HdrButton({ onKeyDown }: { onKeyDown(e: React.KeyboardEvent<HTMLButtonE
 
 function CompareButton({ compareMode, isComparing, onKeyDown, onSelectMode, onToggle }: CompareButtonProps) {
   const { t } = useTranslation();
+  const shortcut = useShortcut('show_original');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   useMenuDismiss(containerRef, isMenuOpen, setIsMenuOpen);
@@ -100,10 +103,8 @@ function CompareButton({ compareMode, isComparing, onKeyDown, onSelectMode, onTo
           e.preventDefault();
           setIsMenuOpen((prev) => !prev);
         }}
-        data-testid="editor-compare-toggle"
-        aria-label={t('editor.toolbar.tooltips.compare')}
-        aria-pressed={isComparing}
         data-tooltip={t('editor.toolbar.tooltips.compare')}
+        {...shortcut}
       >
         <ModeIcon size={20} />
       </button>
@@ -133,20 +134,23 @@ interface EditorToolbarProps {
   isAndroid: boolean;
   isLoading: boolean;
   onBackToLibrary(): void;
-  onImageSelect?(path: string, event?: React.MouseEvent<HTMLButtonElement>): void;
+  onImageSelect?(path: string, event?: any): void;
   onRedo(): void;
   onToggleFullScreen(): void;
   onToggleCompare(): void;
   onSelectCompareMode(mode: CompareMode): void;
-  isReferenceViewActive?: boolean;
-  onToggleReferenceView?(): void;
   onUndo(): void;
   selectedImage: SelectedImage;
   isComparing: boolean;
   compareMode: CompareMode;
-  adjustmentsHistory: Adjustments[];
-  adjustmentsHistoryIndex: number;
-  goToAdjustmentsHistoryIndex(index: number): void;
+  isReferenceViewActive?: boolean;
+  onToggleReferenceView?(): void;
+  adjustmentsHistory?: Adjustments[];
+  adjustmentsHistoryIndex?: number;
+  goToAdjustmentsHistoryIndex?(index: number): void;
+  showDateView: boolean;
+  onToggleDateView(): void;
+  onZoomChange(zoomValue: number, fitToWindow?: boolean): void;
 }
 
 const EditorToolbar = memo(
@@ -161,17 +165,20 @@ const EditorToolbar = memo(
     onToggleFullScreen,
     onToggleCompare,
     onSelectCompareMode,
-    isReferenceViewActive = false,
-    onToggleReferenceView,
     onUndo,
     selectedImage,
     isComparing,
     compareMode,
-    adjustmentsHistory,
-    adjustmentsHistoryIndex,
-    goToAdjustmentsHistoryIndex,
+    isReferenceViewActive = false,
+    onToggleReferenceView,
+    showDateView,
+    onToggleDateView,
+    onZoomChange,
   }: EditorToolbarProps) => {
     const { t } = useTranslation();
+    const shortcut = useShortcuts();
+    const canCompare = useCompareAvailable();
+    const inVideo = useVideoKind() !== 'none';
     const isAnyLoading = isLoading;
     const [isLoaderVisible, setIsLoaderVisible] = useState(false);
     const [isLoaderMounted, setIsLoaderMounted] = useState(false);
@@ -179,16 +186,18 @@ const EditorToolbar = memo(
     const hideTimeoutRef = useRef<number | null>(null);
     const prevIsLoadingRef = useRef(isLoading);
     const [isVcHovered, setIsVcHovered] = useState(false);
+    const [isInfoHovered, setIsInfoHovered] = useState(false);
     const [isHistoryVisible, setIsHistoryVisible] = useState(false);
-    const historyContainerRef = useRef<HTMLDivElement>(null);
     const historyButtonRef = useRef<HTMLDivElement>(null);
+    useMenuDismiss(historyButtonRef, isHistoryVisible, setIsHistoryVisible);
+    const history = useHistoryList(isHistoryVisible);
 
-    const showResolution = !isAndroid && selectedImage.width > 0 && selectedImage.height > 0;
+    const [displayedResolution, setDisplayedResolution] = useState('');
 
     const imageList = useLibraryStore((s) => s.imageList);
     const appSettings = useSettingsStore((s) => s.appSettings);
     const handleSettingsChange = useSettingsStore((s) => s.handleSettingsChange);
-    const groupingMode: GroupingMode = useSettingsStore((s) => s.appSettings?.grouping) ?? 'off';
+    const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
 
     const variantOptions = useMemo(() => {
       if (groupingMode === 'off' || !onImageSelect) return [];
@@ -207,6 +216,29 @@ const EditorToolbar = memo(
         vcId: parts.length > 1 ? parts[1] : null,
       };
     }, [selectedImage.path]);
+
+    const { title, resolution, inProject, unsaved, projectFacts, fpsMismatch } = useViewerHeader(
+      baseName,
+      selectedImage,
+    );
+
+    const { items, captureDate, captureTime } = useMemo(() => {
+      const shown = exifItems(selectedImage.exif, t, 'resolution').filter((item) => item.value);
+      const { date, time } = captureMoment(selectedImage.exif);
+      return {
+        items: shown.length > 0 || !projectFacts ? shown : videoFactItems(projectFacts, t).filter((item) => item.value),
+        captureDate: date,
+        captureTime: time,
+      };
+    }, [selectedImage.exif, projectFacts, t]);
+    const hasExif = items.length > 0 || !!captureDate;
+    const showResolution = !isAndroid && !!resolution;
+
+    useEffect(() => {
+      if (showResolution) {
+        setDisplayedResolution(` - ${resolution}`);
+      }
+    }, [showResolution, resolution]);
 
     useEffect(() => {
       const wasLoadingResolution = prevIsLoadingRef.current && !isLoading;
@@ -243,60 +275,16 @@ const EditorToolbar = memo(
     }, [isLoaderVisible, disableLoaderTransition]);
 
     useEffect(() => {
-      if (!isHistoryVisible) return;
-      const handleClickOutside = (e: MouseEvent) => {
-        if (
-          historyContainerRef.current &&
-          !historyContainerRef.current.contains(e.target as Node) &&
-          historyButtonRef.current &&
-          !historyButtonRef.current.contains(e.target as Node)
-        ) {
-          setIsHistoryVisible(false);
-        }
-      };
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [isHistoryVisible]);
-
-    const explicitHistoryDetails = useEditorStore((state) => state.historyDetails);
-    const historyNames = useMemo(
-      () =>
-        adjustmentsHistory.map(
-          (snapshot, index) =>
-            explicitHistoryDetails[index]?.label ??
-            (index === 0
-              ? 'Initial State'
-              : describeHistoryChange(adjustmentsHistory[index - 1], snapshot, 'user').label),
-        ),
-      [adjustmentsHistory, explicitHistoryDetails],
-    );
-    const [historyPosition, setHistoryPosition] = useState<React.CSSProperties>({});
-    useEffect(() => {
-      if (!isHistoryVisible) return;
-      const place = () => {
-        const rect = historyButtonRef.current?.getBoundingClientRect();
-        if (rect) setHistoryPosition(historyMenuPlacement(rect, window.innerWidth, window.innerHeight));
-      };
-      place();
-      window.addEventListener('resize', place);
-      window.addEventListener('scroll', place, true);
-      return () => {
-        window.removeEventListener('resize', place);
-        window.removeEventListener('scroll', place, true);
-      };
-    }, [isHistoryVisible]);
-
-    useEffect(() => {
-      if (isHistoryVisible && historyContainerRef.current) {
+      if (isHistoryVisible) {
         const timer = setTimeout(() => {
-          const activeEl = historyContainerRef.current?.querySelector('[data-active="true"]');
+          const activeEl = historyButtonRef.current?.querySelector('[data-active="true"]');
           if (activeEl) {
             activeEl.scrollIntoView({ block: 'nearest', behavior: 'auto' });
           }
         }, 10);
         return () => clearTimeout(timer);
       }
-    }, [isHistoryVisible, adjustmentsHistoryIndex]);
+    }, [isHistoryVisible, history.index]);
 
     const isHdrAvailable = useDisplayStatus()?.hdrActive ?? false;
 
@@ -305,11 +293,136 @@ const EditorToolbar = memo(
       e.currentTarget.blur();
     };
 
+    const isExpanded = isInfoHovered && (hasExif || isLoading);
+
+    const titleRow = (
+      <div
+        className={clsx(
+          'flex items-center justify-center max-w-full h-5 shrink-0',
+          inProject && 'flex-wrap overflow-hidden',
+        )}
+      >
+        <div className="flex items-center min-w-0 h-5">
+          <Text
+            as="span"
+            variant={TextVariants.small}
+            color={TextColors.primary}
+            weight={TextWeights.medium}
+            className="truncate min-w-0 shrink"
+          >
+            {title}
+          </Text>
+          <AppliedPresetBadge compact />
+
+          {unsaved && (
+            <Text as="span" variant={TextVariants.small} color={TextColors.secondary} className="ml-2 shrink-0">
+              {t('video.project.unsaved')}
+            </Text>
+          )}
+        </div>
+
+        {isVirtualCopy && (
+          <Text
+            as="div"
+            variant={TextVariants.small}
+            color={TextColors.accent}
+            weight={TextWeights.bold}
+            className="ml-2 shrink-0 bg-accent/20 px-2 py-0.5 rounded-full flex items-center overflow-hidden cursor-default"
+            onMouseEnter={() => setIsVcHovered(true)}
+            onMouseLeave={() => setIsVcHovered(false)}
+          >
+            <span>{t('editor.toolbar.vc')}</span>
+            <div
+              className={clsx(
+                'transition-all duration-300 ease-out overflow-hidden whitespace-nowrap',
+                isVcHovered ? 'max-w-20 opacity-100' : 'max-w-0 opacity-0',
+              )}
+            >
+              <span>-{vcId}</span>
+            </div>
+          </Text>
+        )}
+
+        {variantOptions.length > 0 && (
+          <div className="flex items-center ml-2 shrink-0 border border-text-secondary/20 rounded-full overflow-hidden">
+            {variantOptions.map((v) => {
+              const isActive = v.path === selectedImage.path;
+              return (
+                <button
+                  key={v.path}
+                  disabled={isActive}
+                  className={clsx(
+                    'px-2.5 py-1 text-[11px] font-medium transition-colors',
+                    isActive ? 'bg-surface text-text-primary' : 'text-text-secondary hover:bg-surface/50',
+                  )}
+                  data-tooltip={t('editor.toolbar.switchToVariant', { label: v.label })}
+                  onClick={(e) => onImageSelect?.(v.path, e)}
+                  onKeyDown={handleButtonKeyDown}
+                >
+                  {v.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div
+          className={clsx(
+            'transition-all duration-300 ease-out overflow-hidden whitespace-nowrap shrink-0',
+            showResolution ? 'max-w-40 opacity-100 ml-2' : 'max-w-0 opacity-0 ml-0',
+          )}
+        >
+          <Text
+            as="span"
+            variant={TextVariants.small}
+            className={clsx(
+              'block transition-transform duration-200 delay-100',
+              showResolution ? 'scale-100' : 'scale-95',
+            )}
+          >
+            {displayedResolution}
+          </Text>
+        </div>
+
+        {fpsMismatch && (
+          <Text
+            as="span"
+            variant={TextVariants.small}
+            color={TextColors.accent}
+            className="ml-2 shrink-0 whitespace-nowrap leading-5"
+            data-tooltip={t('video.project.fpsMismatch', fpsMismatch)}
+          >
+            {t('video.export.fps', { fps: fpsMismatch.clip })}
+          </Text>
+        )}
+
+        <div
+          className={clsx(
+            'overflow-hidden shrink-0',
+            isLoaderVisible ? 'max-w-4 opacity-100 ml-2' : 'max-w-0 opacity-0 ml-0',
+            disableLoaderTransition ? 'transition-none' : 'transition-all duration-300',
+          )}
+          onTransitionEnd={(e) => {
+            if (e.propertyName === 'opacity' && !isLoaderVisible) {
+              setIsLoaderMounted(false);
+            }
+          }}
+        >
+          {isLoaderMounted && <Loader2 size={12} className="text-text-secondary animate-spin" />}
+        </div>
+      </div>
+    );
+
     return (
-      <div className="@container/editor-toolbar group/shooting-info relative shrink-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center px-3 min-h-10 py-1 gap-x-3 z-40">
-        <div className="flex items-center gap-2 shrink-0 z-40 @max-[32rem]/editor-toolbar:gap-1">
+      <div
+        className={clsx(
+          'relative shrink-0 px-3 h-12 gap-3 z-40',
+          inProject ? '@container flex items-center' : 'flex items-center justify-between',
+        )}
+      >
+        <div className={clsx('flex items-center gap-2 shrink-0 z-40', inProject && 'flex-1 basis-0 min-w-max')}>
           <button
-            className="bg-surface text-text-primary p-1 rounded-full hover:bg-card-active transition-colors shrink-0"
+            className="bg-surface text-text-primary p-2 rounded-full hover:bg-card-active transition-colors shrink-0"
             onClick={onBackToLibrary}
             onKeyDown={handleButtonKeyDown}
             data-tooltip={t('editor.toolbar.tooltips.backToLibrary')}
@@ -318,111 +431,129 @@ const EditorToolbar = memo(
             <ArrowLeft size={20} />
           </button>
 
-          <div className="hidden 2xl:flex items-center gap-2" aria-hidden="true">
-            <div className="p-1 invisible pointer-events-none">
-              <Undo size={20} />
-            </div>
-            <div className="p-1 invisible pointer-events-none">
-              <Undo size={20} />
-            </div>
-            <div className="p-1 invisible pointer-events-none">
-              <Undo size={20} />
-            </div>
-            <div className="p-1 invisible pointer-events-none">
-              <Undo size={20} />
-            </div>
-            {isHdrAvailable && (
+          {!inProject && (
+            <div className="hidden 2xl:flex items-center gap-2" aria-hidden="true">
               <div className="p-2 invisible pointer-events-none">
                 <Undo size={20} />
               </div>
-            )}
-          </div>
-        </div>
-
-        <div className="@container/editor-info flex-1 flex justify-center min-w-0 relative">
-          <div className="bg-surface flex items-center overflow-hidden min-w-0 max-w-full rounded-2xl px-3 py-1 @max-[14rem]/editor-info:px-1">
-            <div className="flex items-center justify-center min-w-0 max-w-full h-5" data-editor-info-line>
-              <Text
-                as="span"
-                variant={TextVariants.small}
-                color={TextColors.primary}
-                weight={TextWeights.medium}
-                className="truncate min-w-0 shrink"
-                title={showResolution ? `${baseName} - ${selectedImage.width} × ${selectedImage.height}` : baseName}
-              >
-                {baseName}
-              </Text>
-              <AppliedPresetBadge compact />
-
-              {isVirtualCopy && (
-                <Text
-                  as="div"
-                  variant={TextVariants.small}
-                  color={TextColors.accent}
-                  weight={TextWeights.bold}
-                  className="ml-2 shrink-0 bg-accent/20 px-2 py-0.5 rounded-full flex items-center overflow-hidden cursor-default @max-[14rem]/editor-info:ml-1 @max-[14rem]/editor-info:px-1"
-                  onMouseEnter={() => setIsVcHovered(true)}
-                  onMouseLeave={() => setIsVcHovered(false)}
-                >
-                  <span>{t('editor.toolbar.vc')}</span>
-                  <div
-                    className={clsx(
-                      'transition-all duration-300 ease-out overflow-hidden whitespace-nowrap @max-[14rem]/editor-info:hidden',
-                      isVcHovered ? 'max-w-20 opacity-100' : 'max-w-0 opacity-0',
-                    )}
-                  >
-                    <span>-{vcId}</span>
-                  </div>
-                </Text>
-              )}
-
-              {variantOptions.length > 0 && (
-                <div className="flex items-center ml-2 shrink-0 border border-text-secondary/20 rounded-full overflow-hidden">
-                  {variantOptions.map((v) => {
-                    const isActive = v.path === selectedImage.path;
-                    return (
-                      <button
-                        key={v.path}
-                        disabled={isActive}
-                        className={clsx(
-                          'px-2.5 py-1 text-[11px] font-medium transition-colors',
-                          isActive ? 'bg-surface text-text-primary' : 'text-text-secondary hover:bg-surface/50',
-                        )}
-                        data-tooltip={t('editor.toolbar.switchToVariant', { label: v.label })}
-                        onClick={(e) => onImageSelect?.(v.path, e)}
-                        onKeyDown={handleButtonKeyDown}
-                      >
-                        {v.label}
-                      </button>
-                    );
-                  })}
+              <div className="p-2 invisible pointer-events-none">
+                <Undo size={20} />
+              </div>
+              <div className="p-2 invisible pointer-events-none">
+                <Undo size={20} />
+              </div>
+              <div className="p-2 invisible pointer-events-none">
+                <Undo size={20} />
+              </div>
+              {isHdrAvailable && (
+                <div className="p-2 invisible pointer-events-none">
+                  <Undo size={20} />
                 </div>
               )}
+            </div>
+          )}
+        </div>
 
-              <ShootingInfo exif={selectedImage.exif} inline />
+        <div className={clsx('min-w-0 relative h-full', !inProject && 'flex-1 flex justify-center')}>
+          {inProject && (
+            <div className="invisible h-0 px-8 overflow-hidden" aria-hidden="true">
+              {titleRow}
+            </div>
+          )}
+          <div
+            className={clsx(
+              'bg-surface flex flex-col items-center overflow-hidden transition-all duration-200 ease-out pt-2',
+              inProject ? 'w-max' : 'w-auto',
+              isExpanded
+                ? 'h-18 px-8 rounded-2xl absolute min-w-85 whitespace-nowrap shadow-2xl shadow-black/50'
+                : 'h-9 px-4 rounded-[18px] absolute min-w-0 max-w-full shadow-none',
+            )}
+            onMouseEnter={() => setIsInfoHovered(true)}
+            onMouseLeave={() => setIsInfoHovered(false)}
+            style={{
+              top: '6px',
+              transform: 'translateX(-50%)',
+              left: '50%',
+              zIndex: isExpanded ? 50 : 0,
+            }}
+          >
+            {titleRow}
+
+            <div
+              className={clsx(
+                'mt-2 w-full grow grid border-t border-text-secondary/10 transition-opacity duration-200',
+                isExpanded ? 'opacity-100 delay-75' : 'opacity-0 hidden',
+                captureDate && 'cursor-pointer',
+              )}
+              onClick={() => captureDate && onToggleDateView()}
+            >
+              <div
+                className={clsx(
+                  '[grid-area:1/1] flex items-center justify-center gap-6 transition-opacity duration-200',
+                  showDateView ? 'opacity-0 pointer-events-none' : 'opacity-100',
+                )}
+              >
+                {items.map(({ key, icon: Icon, value, tooltip }) => (
+                  <div key={key} className="flex items-center gap-1.5" data-tooltip={tooltip}>
+                    <Text as="span">
+                      <Icon className="w-4 h-4" />
+                    </Text>
+                    <Text as="span" variant={TextVariants.small} color={TextColors.primary} weight={TextWeights.medium}>
+                      {value}
+                    </Text>
+                  </div>
+                ))}
+              </div>
 
               <div
                 className={clsx(
-                  'overflow-hidden shrink-0',
-                  isLoaderVisible ? 'max-w-4 opacity-100 ml-2' : 'max-w-0 opacity-0 ml-0',
-                  disableLoaderTransition ? 'transition-none' : 'transition-all duration-300',
+                  '[grid-area:1/1] flex items-center justify-center gap-6 transition-opacity duration-200',
+                  showDateView ? 'opacity-100' : 'opacity-0 pointer-events-none',
                 )}
-                onTransitionEnd={(e) => {
-                  if (e.propertyName === 'opacity' && !isLoaderVisible) {
-                    setIsLoaderMounted(false);
-                  }
-                }}
               >
-                {isLoaderMounted && <Loader2 size={12} className="text-text-secondary animate-spin" />}
+                {captureDate && (
+                  <div className="flex items-center gap-2">
+                    <Text as="span">
+                      <IconCalendar />
+                    </Text>
+                    <Text as="span" variant={TextVariants.small} color={TextColors.primary} weight={TextWeights.medium}>
+                      {captureDate}
+                    </Text>
+                  </div>
+                )}
+                {captureTime && (
+                  <div className="flex items-center gap-2">
+                    <Text as="span">
+                      <IconClock />
+                    </Text>
+                    <Text as="span" variant={TextVariants.small} color={TextColors.primary} weight={TextWeights.medium}>
+                      {captureTime}
+                    </Text>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 z-40 @max-[32rem]/editor-toolbar:gap-1">
-          <div className="relative flex items-center gap-2 @max-[32rem]/editor-toolbar:gap-1" ref={historyButtonRef}>
+        <div
+          className={clsx('flex items-center justify-end gap-2 shrink-0 z-40', inProject && 'flex-1 basis-0 min-w-max')}
+        >
+          {inVideo && <JobsMenu compact />}
+          {inProject && !isAndroid && (
+            <div className="h-9 px-3 rounded-full bg-surface flex items-center">
+              <ViewerZoom
+                fitContent
+                trackClassName="bg-card-active"
+                sliderClassName="@max-[46rem]:hidden"
+                isLoading={isLoading}
+                onZoomChange={onZoomChange}
+              />
+            </div>
+          )}
+          <div className="relative flex items-center gap-2" ref={historyButtonRef}>
             <button
-              className="bg-surface text-text-primary p-1 rounded-full hover:bg-card-active transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-surface text-text-primary p-2 rounded-full hover:bg-card-active transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={!canUndo}
               onClick={onUndo}
               onKeyDown={handleButtonKeyDown}
@@ -432,11 +563,12 @@ const EditorToolbar = memo(
               }}
               data-tooltip={t('editor.toolbar.tooltips.undo')}
               data-bench-id="undo"
+              {...shortcut(['video_undo', 'undo'])}
             >
               <Undo size={20} />
             </button>
             <button
-              className="bg-surface text-text-primary p-1 rounded-full hover:bg-card-active transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-surface text-text-primary p-2 rounded-full hover:bg-card-active transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={!canRedo}
               onClick={onRedo}
               onKeyDown={handleButtonKeyDown}
@@ -445,89 +577,41 @@ const EditorToolbar = memo(
                 setIsHistoryVisible((prev) => !prev);
               }}
               data-tooltip={t('editor.toolbar.tooltips.redo')}
+              {...shortcut(['video_redo', 'redo'])}
             >
               <Redo size={20} />
             </button>
 
-            <AnimatePresence>
-              {isHistoryVisible && adjustmentsHistory && adjustmentsHistory.length > 1 && (
-                <motion.div
-                  ref={historyContainerRef}
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.15, ease: 'easeOut' }}
-                  style={historyPosition}
-                  role="menu"
-                  aria-label="Edit history"
-                  className="fixed w-96 max-w-[90vw] max-h-80 bg-surface/90 backdrop-blur-md border border-text-secondary/10 shadow-xl rounded-lg overflow-y-auto custom-scrollbar z-50 flex flex-col py-1.5 px-0.5"
-                >
-                  {historyNames.map((name, i) => {
-                    const isCurrent = i === adjustmentsHistoryIndex;
-                    const isFuture = i > adjustmentsHistoryIndex;
-
-                    const textColor = isCurrent
-                      ? TextColors.button
-                      : isFuture
-                        ? TextColors.secondary
-                        : TextColors.primary;
-                    const textWeight = isCurrent ? TextWeights.medium : TextWeights.normal;
-
-                    return (
-                      <button
-                        key={i}
-                        data-active={isCurrent}
-                        role="menuitem"
-                        aria-current={isCurrent ? 'step' : undefined}
-                        title={name}
-                        onClick={() => {
-                          goToAdjustmentsHistoryIndex(i);
-                          setIsHistoryVisible(false);
-                        }}
-                        onKeyDown={handleButtonKeyDown}
-                        className={clsx(
-                          'text-left px-3 py-2 transition-colors mx-1 my-0.5 rounded-md',
-                          isCurrent
-                            ? 'bg-accent'
-                            : isFuture
-                              ? 'opacity-50 hover:bg-bg-primary hover:opacity-100'
-                              : 'hover:bg-bg-primary',
-                        )}
-                      >
-                        <div className="flex justify-between items-start gap-3">
-                          <Text
-                            as="span"
-                            color={textColor}
-                            weight={textWeight}
-                            className="whitespace-normal break-words min-w-0 line-clamp-2"
-                          >
-                            {name}
-                          </Text>
-                          <Text
-                            as="span"
-                            variant={TextVariants.small}
-                            color={textColor}
-                            weight={textWeight}
-                            className="opacity-50 shrink-0"
-                          >
-                            {i}
-                          </Text>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <ToolbarMenu
+              className="w-96 max-w-[calc(100vw-1.5rem)]"
+              isOpen={isHistoryVisible && history.labels.length > 1}
+              title={t('editor.toolbar.history')}
+            >
+              {history.labels.map((label, i) => (
+                <ToolbarMenuItem
+                  key={i}
+                  detail={i > 0 ? i : undefined}
+                  isDimmed={i > history.index}
+                  isSelected={i === history.index}
+                  label={label || 'Initial State'}
+                  onClick={() => history.goTo(i)}
+                  onKeyDown={handleButtonKeyDown}
+                  tooltip={label}
+                  wrap
+                />
+              ))}
+            </ToolbarMenu>
           </div>
 
-          <CompareButton
-            compareMode={compareMode}
-            isComparing={isComparing}
-            onToggle={onToggleCompare}
-            onSelectMode={onSelectCompareMode}
-            onKeyDown={handleButtonKeyDown}
-          />
+          {canCompare && (
+            <CompareButton
+              compareMode={compareMode}
+              isComparing={isComparing}
+              onKeyDown={handleButtonKeyDown}
+              onSelectMode={onSelectCompareMode}
+              onToggle={onToggleCompare}
+            />
+          )}
           {isHdrAvailable && <HdrButton onKeyDown={handleButtonKeyDown} />}
           <button
             type="button"
@@ -536,7 +620,7 @@ const EditorToolbar = memo(
             data-instagram-guide-toggle
             data-tooltip={t('export.instagram.guide')}
             className={clsx(
-              'p-1 rounded-full transition-colors',
+              'p-2 rounded-full transition-colors',
               appSettings?.showInstagramGuide
                 ? 'bg-accent text-button-text'
                 : 'bg-surface hover:bg-card-active text-text-primary',
@@ -545,13 +629,14 @@ const EditorToolbar = memo(
               appSettings &&
               void handleSettingsChange({ ...appSettings, showInstagramGuide: !appSettings.showInstagramGuide })
             }
+            onKeyDown={handleButtonKeyDown}
           >
             <Frame size={20} />
           </button>
           {onToggleReferenceView && (
             <button
               className={clsx(
-                'p-1 rounded-full transition-colors',
+                'p-2 rounded-full transition-colors',
                 isReferenceViewActive
                   ? 'bg-accent text-button-text hover:bg-accent/90 hover:text-button-text'
                   : 'bg-surface hover:bg-card-active text-text-primary',
@@ -566,10 +651,11 @@ const EditorToolbar = memo(
             </button>
           )}
           <button
-            className="bg-surface text-text-primary p-1 rounded-full hover:bg-card-active transition-colors disabled:opacity-50 disabled:cursor-not-allowed relative"
+            className="bg-surface text-text-primary p-2 rounded-full hover:bg-card-active transition-colors disabled:opacity-50 disabled:cursor-not-allowed relative"
             onClick={onToggleFullScreen}
             onKeyDown={handleButtonKeyDown}
             data-tooltip={t('editor.toolbar.tooltips.fullscreen')}
+            {...shortcut('toggle_fullscreen')}
           >
             <div className="relative w-5 h-5 flex items-center justify-center">
               <Maximize size={20} />

@@ -6,6 +6,8 @@ import { RENAME_VARIABLES, isUniqueFilenameTemplate } from '../../types/export';
 import { Invokes } from '../../types/invokes';
 import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
+import { isPhotoFile } from '../../store/videoIntegration';
+import { useModalGate } from '../../store/useUIStore';
 import {
   DEFAULT_RENAME_OPTIONS,
   RenameOptions,
@@ -35,6 +37,7 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [undoInfo, setUndoInfo] = useState<UndoInfo | null>(null);
   const [isMounted, setIsMounted] = useState(false);
+  useModalGate(isOpen);
   const [show, setShow] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const requestId = useRef(0);
@@ -179,9 +182,11 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
         onKeyDown={handleKeyDown}
       >
         <Text variant={TextVariants.title} className="mb-4">
-          {isSingleFile
-            ? t('modals.renameFile.titleSingle')
-            : t('modals.renameFile.titleMultiple', { count: fileCount })}
+          {filesToRename.every(isPhotoFile)
+            ? isSingleFile
+              ? t('modals.renameFile.titleSingle')
+              : t('modals.renameFile.titleMultiple', { count: fileCount })
+            : t('modals.renameFile.titleFiles', { count: fileCount })}
         </Text>
 
         <div className="space-y-6 text-sm">

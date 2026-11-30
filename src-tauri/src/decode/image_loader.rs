@@ -1,8 +1,9 @@
+use crate::adjustments::capture_sharpening::Capture;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, LoadedImage, PreviewTarget};
 use crate::decode::avif::ContainerColor;
 use crate::decode::baseline_exposure::BaselineOptions;
-use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
+use crate::decode::formats::{has_non_raw_image_signature, is_raw_file, is_video_file};
 use crate::decode::hdr_source::{self, GainMap, HdrTransfer};
 use crate::decode::white_balance::WhiteBalance;
 use crate::library::file_ops::read_file_mapped;
@@ -11,7 +12,7 @@ use crate::masks::generation::{MaskDefinition, SubMask, generate_mask_bitmap};
 use crate::metadata::sidecar;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::render::adjustment_utils::effective_baseline_exposure;
-use crate::render::cache_utils::{DecodeFingerprint, FlightRole, SharedDecode, clear_preview_slot};
+use crate::render::cache_utils::{DecodeFingerprint, FlightRole, SharedDecode, clear_preview_slot, clear_source_caches};
 use crate::render::color_space::{
     OutputColorSpace, fit_gamut, srgb_decode, srgb_encode, srgb_to_working, srgb_transfer,
     working_profile,
@@ -23,7 +24,10 @@ use anyhow::{Context, Result, anyhow};
 use base64::{Engine as _, engine::general_purpose};
 use exif::{Reader as ExifReader, Tag};
 use glam::{DMat3, Mat3, Vec3};
-use image::{DynamicImage, GenericImageView, ImageDecoder, ImageReader, Rgb32FImage, imageops};
+use image::{
+    DynamicImage, GenericImageView, ImageBuffer, ImageDecoder, ImageReader, Luma, Rgb32FImage,
+    imageops,
+};
 use moxcms::{
     CicpColorPrimaries, CmsError, ColorProfile, DataColorSpace, Layout, RenderingIntent,
     ToneReprCurve, TransformF32Executor, TransformOptions,
@@ -86,7 +90,7 @@ pub fn load_and_composite(
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, f32)> {
-    load_and_composite_with_exif_persistence(
+    load_and_composite_inner(
         bytes,
         path,
         adjustments,
@@ -100,15 +104,15 @@ pub fn load_and_composite(
 /// Decode a render source without persisting EXIF or migrating any legacy cache.
 /// Comparison rendering calls this so merely looking at a photo cannot edit it.
 pub fn load_and_composite_read_only(
-    base_image: &[u8],
+    bytes: &[u8],
     path: &str,
     adjustments: &Value,
     use_fast_raw_dev: bool,
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, f32)> {
-    load_and_composite_with_exif_persistence(
-        base_image,
+    load_and_composite_inner(
+        bytes,
         path,
         adjustments,
         use_fast_raw_dev,
@@ -118,7 +122,7 @@ pub fn load_and_composite_read_only(
     )
 }
 
-fn load_and_composite_with_exif_persistence(
+fn load_and_composite_inner(
     bytes: &[u8],
     path: &str,
     adjustments: &Value,
@@ -127,14 +131,19 @@ fn load_and_composite_with_exif_persistence(
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     persist_exif: bool,
 ) -> Result<(DynamicImage, f32)> {
-    let base_image = load_base_image_from_bytes_with_exif_persistence(
-        bytes,
-        path,
-        use_fast_raw_dev,
-        settings,
-        cancel_token,
-        persist_exif,
-    )?;
+    let base_image = if is_video_file(path) {
+        crate::video::poster_frame(Path::new(path), adjustments["video"]["thumbnail"].as_f64())
+            .map_err(|e| anyhow!(e))?
+    } else {
+        load_base_image_from_bytes_inner(
+            bytes,
+            path,
+            use_fast_raw_dev,
+            settings,
+            cancel_token,
+            persist_exif,
+        )?
+    };
     let (base_w, base_h) = base_image.dimensions();
     let decode_scale = if use_fast_raw_dev && is_raw_file(path) {
         crate::decode::raw_processing::get_fast_demosaic_scale_factor(bytes, base_w, base_h)
@@ -169,10 +178,15 @@ fn prepare_reduced_base_image<'a>(
     path: &str,
     adjustments: &Value,
 ) -> Result<Cow<'a, DynamicImage>> {
-    let denoised = crate::ai::denoise::apply_ai_denoise(base_image, path, adjustments);
-    let upscaled = crate::ai::upscale::apply_ai_upscale(base_image, denoised, path, adjustments);
+    let upscaled = if is_video_file(path) {
+        Cow::Borrowed(base_image)
+    } else {
+        let denoised = crate::ai::denoise::apply_ai_denoise(base_image, path, adjustments);
+        crate::ai::upscale::apply_ai_upscale(base_image, denoised, path, adjustments)
+    };
+    let sharpened = crate::adjustments::capture_sharpening::apply(upscaled, path, adjustments);
     let prepared = crate::adjustments::negative_conversion::apply_negative_conversion(
-        upscaled,
+        sharpened,
         is_raw_file(path),
         adjustments,
     );
@@ -186,7 +200,7 @@ pub fn load_base_image_from_bytes(
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<DynamicImage> {
-    load_base_image_from_bytes_with_exif_persistence(
+    load_base_image_from_bytes_inner(
         bytes,
         path_for_ext_check,
         use_fast_raw_dev,
@@ -196,7 +210,7 @@ pub fn load_base_image_from_bytes(
     )
 }
 
-fn load_base_image_from_bytes_with_exif_persistence(
+fn load_base_image_from_bytes_inner(
     bytes: &[u8],
     path_for_ext_check: &str,
     use_fast_raw_dev: bool,
@@ -204,54 +218,46 @@ fn load_base_image_from_bytes_with_exif_persistence(
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     persist_exif: bool,
 ) -> Result<DynamicImage> {
-    load_base_image_with_proxy_outcome(
+    let (image, capture) = decode_base_image(
         bytes,
         path_for_ext_check,
         use_fast_raw_dev,
         settings,
         cancel_token,
-        None,
         persist_exif,
-    )
+    )?;
+    if !use_fast_raw_dev {
+        crate::adjustments::capture_sharpening::remember(
+            path_for_ext_check,
+            image.dimensions(),
+            capture,
+            settings,
+        );
+    }
+    Ok(image)
 }
 
-pub fn load_base_image_with_proxy(
+fn decode_base_image(
     bytes: &[u8],
     path_for_ext_check: &str,
     use_fast_raw_dev: bool,
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
-    proxy_min_dim: Option<usize>,
-) -> Result<DynamicImage> {
-    load_base_image_with_proxy_outcome(
-        bytes,
-        path_for_ext_check,
-        use_fast_raw_dev,
-        settings,
-        cancel_token,
-        proxy_min_dim,
-        true,
-    )
-}
-
-fn load_base_image_with_proxy_outcome(
-    bytes: &[u8],
-    path_for_ext_check: &str,
-    use_fast_raw_dev: bool,
-    settings: &AppSettings,
-    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
-    proxy_min_dim: Option<usize>,
     persist_exif: bool,
-) -> Result<DynamicImage> {
+) -> Result<(DynamicImage, Option<Capture>)> {
     let highlight_compression = settings.raw_highlight_compression.unwrap_or(2.5);
-    let linear_mode = settings.linear_raw_mode.clone();
     let color_nr_amount = settings
         .raw_preprocessing_color_nr
         .unwrap_or(0.5)
         .clamp(0.0, 1.0);
-    let sharpening_amount = settings.raw_preprocessing_sharpening.unwrap_or(0.35);
     let apply_to_non_raws = settings.apply_preprocessing_to_non_raws.unwrap_or(false);
     let remove_hot_pixels = settings.remove_hot_pixels.unwrap_or(true);
+
+    if is_video_file(path_for_ext_check) {
+        return crate::video::poster_frame(Path::new(path_for_ext_check), None)
+            .map(|image| (image, None))
+            .map_err(|e| anyhow!(e));
+    }
 
     if persist_exif {
         crate::metadata::sidecar::persist_exif_if_missing(
@@ -290,7 +296,7 @@ fn load_base_image_with_proxy_outcome(
         ) {
             Ok(image) => {
                 record_embedded_preview(false);
-                return Ok(image);
+                return Ok((image, None));
             }
             Err(e) => log::warn!(
                 "Apple RAW 9 unavailable for '{}', falling back to rawler: {}",
@@ -306,17 +312,14 @@ fn load_base_image_with_proxy_outcome(
                 bytes,
                 use_fast_raw_dev,
                 highlight_compression,
-                linear_mode,
                 color_nr_amount,
-                sharpening_amount,
                 remove_hot_pixels,
                 cancel_token,
-                proxy_min_dim,
             )
         }) {
-            Ok(Ok(image)) => {
+            Ok(Ok((image, capture))) => {
                 record_embedded_preview(false);
-                Ok(image)
+                Ok((image, Some(capture)))
             }
             Ok(Err(e)) => {
                 let classified = classify_raw_develop_error(path_for_ext_check, e);
@@ -332,12 +335,14 @@ fn load_base_image_with_proxy_outcome(
                 );
                 embedded_preview_instead(bytes, path_for_ext_check)
                     .inspect(|_| record_embedded_preview(true))
+                    .map(|image| (image, None))
                     .ok_or(classified)
             }
             Err(_) => {
                 log::error!("Panic while processing RAW file: {}", path_for_ext_check);
                 embedded_preview_instead(bytes, path_for_ext_check)
                     .inspect(|_| record_embedded_preview(true))
+                    .map(|image| (image, None))
                     .ok_or_else(|| anyhow!("Failed to process RAW file: {}", path_for_ext_check))
             }
         }
@@ -346,11 +351,12 @@ fn load_base_image_with_proxy_outcome(
         if let Some(peak) = linear_peak {
             crate::decode::as_shot::record_source_peak(path_for_ext_check, peak);
         }
-        Ok(if apply_to_non_raws && !use_fast_raw_dev {
-            crate::decode::develop::enhance(image, color_nr_amount, sharpening_amount)
+        let image = if apply_to_non_raws && !use_fast_raw_dev {
+            crate::decode::develop::enhance(image, color_nr_amount)
         } else {
             image
-        })
+        };
+        Ok((image, None))
     }
 }
 
@@ -526,7 +532,10 @@ fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> 
     let (img, orientation) = tiff_preview.or_else(|| rawler_preview(bytes, min_dim))?;
 
     Some(match orientation {
-        Some(o) if o > 1 => apply_orientation(img, Orientation::from_u16(o)),
+        Some(o) if o > 1 => apply_orientation(
+            img,
+            Orientation::from_u16(o).unwrap_or(Orientation::Normal),
+        ),
         _ => img,
     })
 }
@@ -631,7 +640,7 @@ fn primaries_profile(primaries: zenavif::ColorPrimaries) -> Option<ColorProfile>
     }
 }
 
-fn primaries_to_working(primaries: zenavif::ColorPrimaries) -> Mat3 {
+pub(crate) fn primaries_to_working(primaries: zenavif::ColorPrimaries) -> Mat3 {
     match primaries {
         zenavif::ColorPrimaries::SMPTE432 => OutputColorSpace::DisplayP3.working_matrix().inverse(),
         zenavif::ColorPrimaries::BT2020 => OutputColorSpace::Rec2020.working_matrix().inverse(),
@@ -689,7 +698,37 @@ fn exif_orientation(exif: Option<&exif::Exif>) -> Option<Orientation> {
             .value
             .get_uint(0)
     })
-    .map(|orientation| Orientation::from_u16(orientation as u16))
+    .and_then(|orientation| Orientation::from_u16(orientation as u16))
+}
+
+pub fn still_dimensions(source_path: &Path, settings: &AppSettings) -> Option<(u32, u32)> {
+    if crate::library::file_ops::is_cloud_placeholder(source_path) {
+        return None;
+    }
+    let bytes = read_file_mapped(source_path).ok()?;
+    if is_raw_file(source_path) {
+        if settings.use_apple_raw9.unwrap_or(false) {
+            return None;
+        }
+        return panic::catch_unwind(|| crate::decode::raw_processing::developed_dimensions(&bytes))
+            .ok()
+            .flatten();
+    }
+    if crate::decode::avif::is_avif(&bytes) || crate::decode::heic::is_heif(&bytes) {
+        return None;
+    }
+    let mut reader = ImageReader::new(Cursor::new(&bytes[..]))
+        .with_guessed_format()
+        .ok()?;
+    reader.no_limits();
+    let (width, height) = reader.into_dimensions().ok()?;
+    let exif = ExifReader::new()
+        .read_from_container(&mut Cursor::new(&bytes[..]))
+        .ok();
+    Some(match exif_orientation(exif.as_ref()) {
+        Some(orientation) if crate::decode::develop::swaps_axes(orientation) => (height, width),
+        _ => (width, height),
+    })
 }
 
 fn source_profile(icc: Option<Vec<u8>>, exif: Option<&exif::Exif>) -> Option<ColorProfile> {
@@ -823,22 +862,68 @@ fn convert_hdr_to_working(image: &mut Rgb32FImage, hdr: &HdrSource) {
     );
 }
 
-pub fn load_image_with_orientation(
-    bytes: &[u8],
-    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
-) -> Result<(DynamicImage, Option<f32>)> {
-    let Decoded {
+fn working_image(
+    Decoded {
         mut rgb,
         profile,
         hdr,
-    } = decode_with_orientation(bytes, &cancel_token)?;
+    }: Decoded,
+) -> (DynamicImage, Option<f32>) {
     let linear_peak = matches!(hdr, Some(HdrSource::Linear { .. }))
         .then(|| hdr_source::linear_peak(rgb.as_raw()));
     match &hdr {
         Some(hdr) => convert_hdr_to_working(&mut rgb, hdr),
         None => convert_to_working(&mut rgb, profile.as_ref()),
     }
-    Ok((DynamicImage::ImageRgb32F(rgb), linear_peak))
+    (DynamicImage::ImageRgb32F(rgb), linear_peak)
+}
+
+pub fn container_image_to_working(rgb: Rgb32FImage, color: ContainerColor) -> DynamicImage {
+    working_image(decode_container(rgb, color)).0
+}
+
+pub fn load_image_with_orientation(
+    bytes: &[u8],
+    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
+) -> Result<(DynamicImage, Option<f32>)> {
+    Ok(working_image(decode_with_orientation(
+        bytes,
+        &cancel_token,
+    )?))
+}
+
+pub fn decode_alpha(bytes: &[u8]) -> Option<ImageBuffer<Luma<f32>, Vec<f32>>> {
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    reader.no_limits();
+    let decoder = reader.into_decoder().ok()?;
+    if !decoder.color_type().has_alpha() {
+        return None;
+    }
+    let image = DynamicImage::from_decoder(decoder).ok()?;
+    let exif = ExifReader::new()
+        .read_from_container(&mut Cursor::new(bytes))
+        .ok();
+    let image = match exif_orientation(exif.as_ref()) {
+        Some(orientation) => apply_orientation(image, orientation),
+        None => image,
+    };
+    let (width, height) = image.dimensions();
+    let mut alpha = vec![0.0f32; width as usize * height as usize];
+    alpha
+        .par_chunks_exact_mut(width.max(1) as usize)
+        .enumerate()
+        .for_each(|(y, line)| {
+            let row = image.crop_imm(0, y as u32, width, 1).to_luma_alpha32f();
+            for (value, pixel) in line.iter_mut().zip(row.pixels()) {
+                *value = pixel[1].clamp(0.0, 1.0);
+            }
+        });
+    if alpha.iter().all(|value| *value >= 1.0) {
+        return None;
+    }
+    ImageBuffer::from_raw(width, height, alpha)
 }
 
 pub struct GainLayer {
@@ -998,6 +1083,12 @@ pub fn gain_layer_for(
 }
 
 pub fn load_display_image(bytes: &[u8], path: &str) -> Result<DynamicImage> {
+    if is_video_file(path) {
+        let mut image =
+            crate::video::poster_frame(Path::new(path), None).map_err(|e| anyhow!(e))?;
+        apply_working_display_to_srgb(&mut image, false);
+        return Ok(image);
+    }
     crate::metadata::sidecar::persist_exif_if_missing(Path::new(path), path, bytes);
     let Decoded {
         mut rgb,
@@ -1658,18 +1749,19 @@ pub fn decode_pristine(
             path_str
         ));
     }
+    if is_video_file(source_path) {
+        return crate::video::decode_pristine(source_path);
+    }
     let decode = |bytes: &[u8]| -> Result<(DynamicImage, HashMap<String, String>), String> {
         if is_cancelled(&cancel_token) {
             return Err("Load cancelled".to_string());
         }
-        let image = load_base_image_with_proxy_outcome(
+        let image = load_base_image_from_bytes(
             bytes,
             path_str,
             false,
             settings,
             cancel_token.clone(),
-            None,
-            true,
         )
         .map_err(|e| e.to_string())?;
         crate::decode::as_shot::as_shot_from_bytes(path_str, bytes);
@@ -1849,6 +1941,7 @@ pub async fn load_image(
     let source_path_str = source_path.to_string_lossy().to_string();
     let _preload_guard = state.image_preloader.begin_load(&source_path_str);
 
+    state.image_load_epoch.fetch_add(1, Ordering::SeqCst);
     let my_generation = {
         let mut image = state
             .original_image
@@ -1866,27 +1959,9 @@ pub async fn load_image(
             .lock()
             .unwrap()
             .set_pinned_path(None);
-        for target in PreviewTarget::ALL {
-            clear_preview_slot(&state, target);
-        }
-        *state
-            .full_warped_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        crate::render::cache_utils::clear_preview_stage_caches(&state);
-
-        state
-            .mask_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
+        clear_source_caches(&state);
         state
             .patch_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
-        state
-            .uncropped_source_cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
@@ -1986,6 +2061,9 @@ pub async fn load_image(
         as_shot,
         source_epoch: state.decoded_source_epoch.load(Ordering::SeqCst),
         has_gain_map: !is_raw && file_has_gain_map(&source_path),
+        source_time: None,
+        footage: false,
+        lens_source: None,
     });
     state
         .decoded_image_cache
@@ -2213,21 +2291,12 @@ mod embedded_preview_tests {
     fn reports_when_raw_decode_uses_embedded_preview() {
         let settings = crate::app::settings::AppSettings::default();
         let image = jpeg(64, 32);
-        load_base_image_with_proxy_outcome(&image, "photo.NEF", false, &settings, None, None, true)
-            .unwrap();
+        load_base_image_from_bytes(&image, "photo.NEF", false, &settings, None).unwrap();
         assert!(!is_embedded_preview("photo.NEF"));
 
         let fallback_fixture = tiff(true, 1, &jpeg(64, 32), &jpeg(320, 160));
-        load_base_image_with_proxy_outcome(
-            &fallback_fixture,
-            "fallback.NEF",
-            false,
-            &settings,
-            None,
-            None,
-            true,
-        )
-        .expect("failed RAW decode should use the embedded preview");
+        load_base_image_from_bytes(&fallback_fixture, "fallback.NEF", false, &settings, None)
+            .expect("failed RAW decode should use the embedded preview");
         assert!(is_embedded_preview("fallback.NEF"));
     }
 

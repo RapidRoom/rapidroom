@@ -92,17 +92,19 @@ fn model_session(path: &Path) -> Result<ModelSession> {
     ))]
     if crate::ai::openvino_runtime::selected() && !force_cpu_probe() {
         let accelerated = (|| {
-            Session::builder()?
-                .with_execution_providers([
-                    ort::execution_providers::OpenVINOExecutionProvider::default()
-                        .with_device_type("CPU")
-                        .with_num_threads(cpu_threads())
-                        .with_num_streams(1)
-                        .build()
-                        .error_on_failure(),
-                ])?
-                .with_intra_threads(cpu_threads())?
+            crate::ai::models::session_builder()
+                .map_err(ort_anyhow)?
+                .with_execution_providers([ort::ep::OpenVINO::default()
+                    .with_device_type("CPU")
+                    .with_num_threads(cpu_threads())
+                    .with_num_streams(1)
+                    .build()
+                    .error_on_failure()])
+                .map_err(ort_anyhow)?
+                .with_intra_threads(cpu_threads())
+                .map_err(ort_anyhow)?
                 .commit_from_file(path)
+                .map_err(ort_anyhow)
         })();
         match accelerated {
             Ok(session) => {
@@ -127,13 +129,19 @@ fn cpu_threads() -> usize {
         .map_or(1, usize::from)
         .min(4)
 }
+fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
+    anyhow!("{error}")
+}
+
 fn cpu_session(path: &Path) -> Result<Session> {
-    Ok(Session::builder()?
-        .with_execution_providers([
-            ort::execution_providers::CPUExecutionProvider::default().build()
-        ])?
-        .with_intra_threads(cpu_threads())?
-        .commit_from_file(path)?)
+    crate::ai::models::session_builder()
+        .map_err(ort_anyhow)?
+        .with_execution_providers([ort::ep::CPU::default().build()])
+        .map_err(ort_anyhow)?
+        .with_intra_threads(cpu_threads())
+        .map_err(ort_anyhow)?
+        .commit_from_file(path)
+        .map_err(ort_anyhow)
 }
 
 pub async fn models(
@@ -227,7 +235,6 @@ async fn models_with_download(
             }
         }
         job.check().map_err(anyhow::Error::msg)?;
-        let _ = ort::init().with_name("AI-Raw-Denoise").commit();
         let path = dir.join(model.file);
         let session = tokio::task::spawn_blocking(move || model_session(&path)).await??;
         job.check().map_err(anyhow::Error::msg)?;
@@ -299,7 +306,7 @@ fn area(raw: &RawImage) -> Result<Area> {
     // Pinned rawler reads repeating DNG black levels relative to the full buffer.
     let (left, top) = raw.active_area.map_or((0, 0), |r| (r.p.x, r.p.y));
     ensure!(
-        raw.blacklevel.shift(left, top).as_vec() == raw.blacklevel.as_vec(),
+        raw.blacklevel.shift_pattern(left, top).levels == raw.blacklevel.levels,
         "This sensor's black-level layout is unsupported by AI raw denoise. Choose More methods."
     );
     let pixels = match &raw.data {
@@ -314,23 +321,25 @@ fn black(raw: &RawImage, y: usize, x: usize) -> f32 {
         [(y % raw.blacklevel.height) * raw.blacklevel.width + x % raw.blacklevel.width]
         .as_f32()
 }
+fn black_levels(black: &rawler::decoders::BlackLevel) -> Vec<f32> {
+    black.levels.iter().map(|level| level.as_f32()).collect()
+}
+
+fn orientation_tag(orientation: Option<rawler::decoders::Orientation>) -> u16 {
+    orientation
+        .unwrap_or(rawler::decoders::Orientation::Normal)
+        .to_u16()
+}
+
 fn colour_matrix(raw: &RawImage) -> Result<Matrix3<f64>> {
-    let xyz_to_cam = if raw.xyz_to_cam[..3].iter().flatten().any(|v| *v != 0.) {
-        Matrix3::from_fn(|r, c| raw.xyz_to_cam[r][c] as f64)
-    } else {
-        let matrix = raw
-            .color_matrix
-            .get(&rawler::imgop::xyz::Illuminant::D65)
-            .or_else(|| raw.color_matrix.get(&rawler::imgop::xyz::Illuminant::D50))
-            .ok_or_else(|| {
-                anyhow!("This camera has no daylight colour calibration for AI denoise.")
-            })?;
-        ensure!(
-            matrix.len() == 9,
-            "AI denoise requires a three-colour camera calibration."
-        );
-        Matrix3::from_fn(|r, c| matrix[r * 3 + c] as f64)
-    };
+    let matrix = crate::decode::raw_processing::daylight_color_matrix(raw).ok_or_else(|| {
+        anyhow!("This camera has no daylight colour calibration for AI denoise.")
+    })?;
+    ensure!(
+        matrix.len() == 9,
+        "AI denoise requires a three-colour camera calibration."
+    );
+    let xyz_to_cam = Matrix3::from_fn(|r, c| matrix[r * 3 + c] as f64);
     let cam_to_xyz = xyz_to_cam
         .try_inverse()
         .ok_or_else(|| anyhow!("This camera has no usable colour calibration for AI denoise."))?;
@@ -347,7 +356,7 @@ fn colour_matrix(raw: &RawImage) -> Result<Matrix3<f64>> {
     ]);
     let matrix = xyz_to_rec2020 * cam_to_xyz;
     ensure!(
-        matrix.iter().all(|v| v.is_finite()),
+        matrix.iter().copied().all(f64::is_finite),
         "Invalid camera colour calibration"
     );
     Ok(matrix)
@@ -597,7 +606,8 @@ fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
 fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
     use rawler::{
         dng::{
-            CropMode, DNG_VERSION_V1_4, DngCompression, DngPhotometricConversion, writer::DngWriter,
+            CompressionParams, CropMode, DNG_VERSION_V1_4, DngCompression,
+        DngPhotometricConversion, writer::DngWriter,
         },
         tags::{ExifTag, TiffCommonTag},
     };
@@ -611,7 +621,7 @@ fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetada
         CropMode::Best,
         DngCompression::Uncompressed,
         DngPhotometricConversion::Original,
-        1,
+        &CompressionParams::default(),
     )?;
     // Pinned rawler emits a vector here; TIFF requires one scalar strip height.
     let threshold = std::env::var("RAWLER_DNG_MULTISTRIP_THRESHOLD")
@@ -637,7 +647,7 @@ fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetada
         metadata
             .exif
             .orientation
-            .unwrap_or(raw.orientation.to_u16()),
+            .unwrap_or_else(|| orientation_tag(raw.orientation)),
     );
     writer.exif_ifd_mut().remove_tag(ExifTag::MakerNotes);
     writer.close()?;
@@ -702,7 +712,7 @@ fn cached_sensor_at(
     let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
     let a = area(&raw)?;
     let matrix = colour_matrix(&raw)?;
-    let identity = serde_json::json!({"pipeline":PIPELINE,"providers":models.iter().map(|m|m.profile.as_str()).collect::<Vec<_>>(),"cpu_threads":cpu_threads(),"source":blake3::hash(bytes).to_hex().as_str(),"model":if fast {FAST.sha256} else {BEST.sha256},"sharpen":sharpen.then_some(SHARPEN.sha256),"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"matrix":matrix.as_slice(),"black":raw.blacklevel.as_vec(),"white":raw.whitelevel.0});
+    let identity = serde_json::json!({"pipeline":PIPELINE,"providers":models.iter().map(|m|m.profile.as_str()).collect::<Vec<_>>(),"cpu_threads":cpu_threads(),"source":blake3::hash(bytes).to_hex().as_str(),"model":if fast {FAST.sha256} else {BEST.sha256},"sharpen":sharpen.then_some(SHARPEN.sha256),"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"matrix":matrix.as_slice(),"black":black_levels(&raw.blacklevel),"white":raw.whitelevel.0});
     let key = blake3::hash(&serde_json::to_vec(&identity)?)
         .to_hex()
         .to_string();
@@ -873,7 +883,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(raw.data.as_f32()[0], before[0]);
-        assert_eq!(raw.blacklevel.as_vec(), vec![100., 200., 300., 400.]);
+        assert_eq!(black_levels(&raw.blacklevel), vec![100., 200., 300., 400.]);
         assert_eq!(raw.whitelevel.0, vec![4100]);
         let b = black(&raw, a.y, a.x);
         let expected = b + 16383. / 65535. * (4100. - b);
@@ -887,7 +897,7 @@ mod tests {
         raw.clean_model = "Test Bayer".into();
         raw.active_area = Some(Rect::new(Point::new(2, 2), Dim2::new(256, 256)));
         raw.crop_area = Some(Rect::new(Point::new(4, 4), Dim2::new(252, 250)));
-        raw.color_matrix.insert(
+        raw.camera.color_matrix.insert(
             rawler::imgop::xyz::Illuminant::D65,
             vec![1., 0., 0., 0., 1., 0., 0., 0., 1.],
         );
@@ -916,9 +926,9 @@ mod tests {
             .unwrap();
         assert_eq!(restored.active_area, raw.active_area);
         assert_eq!(restored.crop_area, raw.crop_area);
-        assert_eq!(restored.blacklevel.as_vec(), raw.blacklevel.as_vec());
+        assert_eq!(black_levels(&restored.blacklevel), black_levels(&raw.blacklevel));
         assert_eq!(restored.whitelevel.0, raw.whitelevel.0);
-        assert_eq!(restored.orientation.to_u16(), 6);
+        assert_eq!(orientation_tag(restored.orientation), 6);
         assert_eq!(restored.data.as_f32().as_ref(), raw.data.as_f32().as_ref());
         let RawPhotometricInterpretation::Cfa(config) = restored.photometric else {
             panic!("CFA became RGB");
@@ -1004,7 +1014,7 @@ mod tests {
         for threads in [1, 2, 4, 8] {
             for model in [&FAST, &BEST, &SHARPEN] {
                 let session = Arc::new(Mutex::new(
-                    Session::builder()
+                    crate::ai::models::session_builder()
                         .unwrap()
                         .with_intra_threads(threads)
                         .unwrap()
@@ -1041,7 +1051,8 @@ mod tests {
         if let Some(resources) = std::env::var_os("RAPIDROOM_OPENVINO_RESOURCES") {
             let core = crate::ai::openvino_runtime::configure(Path::new(&resources))
                 .expect("verified runtime");
-            ort::init_from(core.to_string_lossy()).commit().unwrap();
+            // Load this runtime before session_builder creates the one environment.
+            ort::init_from(&core).unwrap();
         }
 
         let source = std::env::var("RAPIDROOM_TREE_RAW").unwrap();
@@ -1108,16 +1119,16 @@ mod tests {
         assert_eq!(metadata.make, original_metadata.make);
         assert_eq!(metadata.model, original_metadata.model);
         assert_eq!(
-            raw.orientation.to_u16(),
+            orientation_tag(raw.orientation),
             original_metadata
                 .exif
                 .orientation
-                .unwrap_or(original.orientation.to_u16())
+                .unwrap_or_else(|| orientation_tag(original.orientation))
         );
         assert_eq!((raw.width, raw.height), (original.width, original.height));
         assert_eq!(raw.active_area, original.active_area);
         assert_eq!(raw.crop_area, original.crop_area);
-        assert_eq!(raw.blacklevel.as_vec(), original.blacklevel.as_vec());
+        assert_eq!(black_levels(&raw.blacklevel), black_levels(&original.blacklevel));
         assert_eq!(raw.whitelevel.0, original.whitelevel.0);
         assert!(
             raw.wb_coeffs

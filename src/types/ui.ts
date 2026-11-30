@@ -1,3 +1,5 @@
+import type { ShortcutAction } from '../utils/keyboardUtils';
+
 export const GLOBAL_KEYS = [
   ' ',
   'ArrowUp',
@@ -40,6 +42,11 @@ export enum Panel {
   Tethering = 'tethering',
   Filmstrip = 'filmstrip',
   Terminal = 'terminal',
+  MediaPool = 'mediaPool',
+  Inspector = 'inspector',
+  Effects = 'effects',
+  Captions = 'captions',
+  Mixer = 'mixer',
 }
 
 export type SidebarRegion = 'leftTop' | 'leftBottom' | 'rightTop' | 'rightBottom';
@@ -54,7 +61,9 @@ export interface Option {
   label?: string;
   onClick?(): void;
   onRightClick?(): void;
+  shortcut?: ShortcutAction;
   submenu?: any;
+  tooltip?: string;
   type?: string;
 }
 

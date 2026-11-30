@@ -2,6 +2,9 @@ import { RefObject } from 'react';
 import { describeHistoryChange, sameAdjustmentValue, type HistoryDetails } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
+import { Invokes } from '../types/invokes';
 import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, CropGeometry, pickCropGeometry } from '../utils/adjustments';
 import {
   SelectedImage,
@@ -125,6 +128,7 @@ interface EditorState {
   copiedMask: MaskContainer | null;
   copiedAdjustments: Partial<Adjustments> | null;
   copiedAdjustmentDefaults: { adjustments: Partial<Adjustments>; defaults: Adjustments } | null;
+  copiedAdjustmentsDefaults: Adjustments | null;
   imageDefaults: ImageDefaults | null;
 
   // Actions
@@ -163,7 +167,18 @@ const rememberPhotoHistory = (
   return next;
 };
 
-export const getZoomContentSize = (state: Pick<EditorState, 'originalSize' | 'adjustments'>): ImageDimensions =>
+export const croppedImageSize = (
+  image: { width: number; height: number } | null | undefined,
+  orientationSteps: number | undefined,
+  crop: Adjustments['crop'],
+): ImageDimensions | null =>
+  image?.width && image?.height ? getCroppedDimensions(image.width, image.height, orientationSteps || 0, crop) : null;
+
+export const getZoomContentSize = (
+  state: Pick<EditorState, 'originalSize' | 'adjustments'>,
+  canvas: ImageDimensions | null = null,
+): ImageDimensions =>
+  canvas ??
   getCroppedDimensions(
     state.originalSize.width,
     state.originalSize.height,
@@ -171,8 +186,11 @@ export const getZoomContentSize = (state: Pick<EditorState, 'originalSize' | 'ad
     state.adjustments.crop,
   );
 
-export const getZoomPercent = (state: Pick<EditorState, 'originalSize' | 'adjustments' | 'displaySize'>): number => {
-  const contentWidth = getZoomContentSize(state).width;
+export const getZoomPercent = (
+  state: Pick<EditorState, 'originalSize' | 'adjustments' | 'displaySize'>,
+  canvas: ImageDimensions | null = null,
+): number => {
+  const contentWidth = getZoomContentSize(state, canvas).width;
   return contentWidth > 0 && state.displaySize.width > 0
     ? (state.displaySize.width * getDevicePixelRatio()) / contentWidth
     : 1.0;
@@ -182,6 +200,13 @@ export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string
   if (label) useEditorStore.getState().pushHistory(newAdj, label);
   else useEditorStore.getState().pushHistory(newAdj);
 }, 500);
+
+export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
+  invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }).catch((err) => {
+    console.error('Auto-save failed:', err);
+    toast.error(`Failed to save changes: ${err}`);
+  });
+}, 300);
 
 type CanvasToolState = Pick<
   EditorState,
@@ -265,6 +290,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   brushSettings: { size: 100, feather: 50, tool: ToolType.Brush },
   copiedAdjustments: null,
   copiedAdjustmentDefaults: null,
+  copiedAdjustmentsDefaults: null,
   imageDefaults: null,
 
   isGeneratingAiMask: false,
@@ -448,14 +474,16 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }),
 }));
 
+export const canvasToolActive = (state: EditorState) =>
+  state.isWbPickerActive ||
+  state.isRelightPickerActive ||
+  state.activeCenterMarker !== null ||
+  state.mixerPickerProperty !== null ||
+  state.isStraightenActive;
+
 export const cancelCanvasTool = (): boolean => {
   const state = useEditorStore.getState();
-  const isActive =
-    state.isWbPickerActive ||
-    state.isRelightPickerActive ||
-    state.activeCenterMarker !== null ||
-    state.mixerPickerProperty !== null ||
-    state.isStraightenActive;
+  const isActive = canvasToolActive(state);
   if (isActive) state.setEditor({ ...canvasToolState(), isStraightenActive: false });
   return isActive;
 };

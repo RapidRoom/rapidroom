@@ -2,6 +2,7 @@ import DenoiseQueue from './components/panel/DenoiseQueue';
 import { createLightsOutFullscreenController } from './utils/lightsOutFullscreen';
 import {
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   useState,
   useEffect,
   useCallback,
@@ -9,20 +10,16 @@ import {
   useMemo,
   lazy,
   Suspense,
+  useLayoutEffect,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useCloudStore } from './store/useCloudStore';
 import { toast } from 'react-toastify';
-import {
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  Modifier,
-  MeasuringStrategy,
-} from '@dnd-kit/core';
+import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, MeasuringStrategy } from '@dnd-kit/core';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 
@@ -39,15 +36,38 @@ import SidePanelArea from './components/panel/SidePanelArea';
 import BottomDock from './components/panel/BottomDock';
 import { PANEL_ICONS } from './components/panel/PanelSwitcher';
 import DockedFilmstrip from './components/panel/DockedFilmstrip';
+import { ToolTileOverlay } from './components/ui/ToolTile';
 import { getDropPlacement, layoutCollisionDetection, type LayoutDropData } from './utils/layoutDrop';
 import Controls from './components/panel/right/ControlsPanel';
 import MetadataPanel from './components/panel/right/MetadataPanel';
 import CropPanel from './components/panel/right/CropPanel';
 import AdjustmentSliderResetProvider from './components/adjustments/AdjustmentSliderResetProvider';
+import LookSliderKeyframes from './components/video/inspector/LookSliderKeyframes';
 import MasksPanel from './components/panel/right/MasksPanel';
 import AIPanel from './components/panel/right/AIPanel';
 import PresetsPanel from './components/panel/right/PresetsPanel';
 import TetheringPanel from './components/panel/right/TetheringPanel';
+import ProjectPanel from './components/video/ProjectPanel';
+import InspectorPanel from './components/video/inspector/InspectorPanel';
+import EffectsPanel from './components/video/EffectsPanel';
+import CaptionsPanel from './components/video/CaptionsPanel';
+import MixerPanel from './components/video/MixerPanel';
+import LookPanelFrame from './components/video/LookPanelFrame';
+import {
+  TimelineDragOverlay,
+  draggedPaths,
+  dropEffectOnTimeline,
+  dropMediaOnTimeline,
+} from './components/video/timeline/drop';
+import type { VideoDragData } from './components/video/EffectsPanel';
+import {
+  BIN_DRAG,
+  FileDropTarget,
+  ProjectThumbnails,
+  dropOnProject,
+  projectCloseGuard,
+  useVideoKind,
+} from './store/videoIntegration';
 
 import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
@@ -58,7 +78,12 @@ import { useSettingsStore } from './store/useSettingsStore';
 import {
   DEFAULT_BOTTOM_PANEL_HEIGHT,
   DEFAULT_PANEL_WIDTH,
+  isPortraitLayout,
+  MAX_PANEL_WIDTH,
+  MAX_TIMELINE_SHARE,
+  defaultTimelineHeight,
   getReopenedPanelWidth,
+  usableActivePanel,
   useUIStore,
 } from './store/useUIStore';
 import { useLibraryStore } from './store/useLibraryStore';
@@ -97,6 +122,7 @@ import { Panel, PanelRegion } from './types/ui';
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
 import ImageLoaderManager from './components/managers/ImageLoaderManager';
 import { isImmichAlbumId } from './utils/immichApi';
+import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { useImmichEvents } from './hooks/useImmichEvents';
 
 const TerminalPanel = lazy(() => import('./components/panel/TerminalPanel'));
@@ -110,6 +136,8 @@ function TerminalLoading() {
   );
 }
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
+const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+const FOLDER_TREE_STYLE = { width: '100%', height: '100%' };
 
 const insertChildrenIntoTree = (node: any, targetPath: string, newChildren: any[]): any => {
   if (!node) return null;
@@ -135,44 +163,106 @@ const insertChildrenIntoTree = (node: any, targetPath: string, newChildren: any[
   return node;
 };
 
-const imageDragModifier: Modifier = ({ active, activatorEvent, activeNodeRect, transform }) => {
-  if (active?.data?.current?.type === 'library-image' && activatorEvent && activeNodeRect) {
-    const event = activatorEvent as any;
-    const startX = event.clientX ?? event.touches?.[0]?.clientX ?? 0;
-    const startY = event.clientY ?? event.touches?.[0]?.clientY ?? 0;
-
-    if (startX === 0 && startY === 0) return transform;
-
-    const offsetX = startX - activeNodeRect.left - 48;
-    const offsetY = startY - activeNodeRect.top - 48;
-
-    return {
-      ...transform,
-      x: transform.x + offsetX,
-      y: transform.y + offsetY,
-    };
-  }
-  return transform;
+const pointerOf = (event: Event | null) => {
+  const source = event as (Partial<PointerEvent> & { touches?: TouchList }) | null;
+  const x = source?.clientX ?? source?.touches?.[0]?.clientX;
+  const y = source?.clientY ?? source?.touches?.[0]?.clientY;
+  return x === undefined || y === undefined ? null : { x, y };
 };
+
+type Point = { x: number; y: number };
+
+type Grab = Point & { fx: number; fy: number };
+
+const grabOf = (e: { activatorEvent: Event | null; active: { rect: { current: { initial: DOMRect | null } } } }) => {
+  const start = pointerOf(e.activatorEvent);
+  const rect = e.active.rect.current.initial;
+  if (!start) return null;
+  const share = (offset: number, length: number) => (length > 0 ? Math.min(1, Math.max(0, offset / length)) : 0.5);
+  return {
+    ...start,
+    fx: rect ? share(start.x - rect.left, rect.width) : 0.5,
+    fy: rect ? share(start.y - rect.top, rect.height) : 0.5,
+  };
+};
+
+let lastPointer: Point | null = null;
+
+const trackPointer = (event: PointerEvent) => {
+  lastPointer = { x: event.clientX, y: event.clientY };
+};
+
+const dropPoint = (e: { activatorEvent: Event | null; delta: Point }): Point => {
+  if (lastPointer) return lastPointer;
+  const start = pointerOf(e.activatorEvent) ?? { x: 0, y: 0 };
+  return { x: start.x + e.delta.x, y: start.y + e.delta.y };
+};
+
+function CursorChip({ grab, children }: { grab: Grab | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const fx = grab?.fx ?? 0.5;
+    const fy = grab?.fy ?? 0.5;
+    const place = (x: number, y: number) => {
+      node.style.transform = `translate3d(${x - fx * node.offsetWidth}px, ${y - fy * node.offsetHeight}px, 0)`;
+    };
+    place(lastPointer?.x ?? grab?.x ?? -9999, lastPointer?.y ?? grab?.y ?? -9999);
+    const follow = (event: PointerEvent) => place(event.clientX, event.clientY);
+    window.addEventListener('pointermove', follow, true);
+    return () => window.removeEventListener('pointermove', follow, true);
+  }, [grab]);
+  return createPortal(
+    <div ref={ref} className="fixed left-0 top-0 z-[999] pointer-events-none">
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+function DragChip({ children }: { children: ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.92 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.12, ease: 'easeOut' }}
+      style={{ transformOrigin: 'center' }}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 function ImageDragOverlayNode({ activeItem }: { activeItem: { path: string; paths: string[] } }) {
   const url = useProcessStore.getState().thumbnails[activeItem.path];
   const count = activeItem.paths.length;
 
   return (
-    <div className="w-24 h-24 rounded-lg shadow-2xl border-2 border-accent relative bg-surface overflow-hidden flex items-center justify-center">
-      {url && <img src={url} className="w-full h-full object-cover" />}
-      {count > 1 && (
-        <div className="absolute top-1 right-1 bg-accent text-button-text text-xs font-bold px-2 py-0.5 rounded-full shadow-md z-10">
-          {count}
+    <DragChip>
+      <div className="relative w-18 h-18">
+        {count > 1 && (
+          <div className="absolute inset-0 translate-x-1 -translate-y-1 rounded-lg bg-surface ring-1 ring-border-color/60 shadow-lg" />
+        )}
+        <div className="absolute inset-0 rounded-lg shadow-xl ring-2 ring-accent bg-surface overflow-hidden">
+          {url && <img src={url} className="w-full h-full object-cover" />}
         </div>
-      )}
-    </div>
+        {count > 1 && (
+          <div className="absolute -top-2 -right-2 min-w-5 h-5 px-1.5 flex items-center justify-center bg-accent text-button-text text-[11px] font-semibold rounded-full shadow-md">
+            {count}
+          </div>
+        )}
+      </div>
+    </DragChip>
   );
 }
 
 function App() {
   const [activeImageDragItem, setActiveImageDragItem] = useState<{ path: string; paths: string[] } | null>(null);
+  const [activeVideoDrag, setActiveVideoDrag] = useState<
+    (Pick<VideoDragData, 'label' | 'icon'> & { tile: boolean }) | null
+  >(null);
+  const [dragGrab, setDragGrab] = useState<Grab | null>(null);
 
   const { appSettings, theme, osPlatform, handleSettingsChange } = useSettingsStore(
     useShallow((state) => ({
@@ -213,7 +303,7 @@ function App() {
       leftPanelWidth: state.leftPanelWidth,
       rightPanelWidth: state.rightPanelWidth,
       compactEditorPanelHeightOverride: state.compactEditorPanelHeightOverride,
-      activePanel: state.activePanel,
+      activePanel: usableActivePanel(state),
       activeLayoutDragItem: state.activeLayoutDragItem,
       isSettingsOpen: state.isSettingsOpen,
       lightsOutMode: state.lightsOutMode,
@@ -287,6 +377,7 @@ function App() {
   const { requestThumbnails, clearThumbnailQueue, markGenerated } = useThumbnails();
 
   const transformWrapperRef = useRef<any>(null);
+  const wgpuBackgroundRef = useRef<HTMLDivElement>(null);
   const preloadedDataRef = useRef<{
     trees?: Promise<any>;
     images?: Promise<ImageFile[]>;
@@ -324,6 +415,8 @@ function App() {
 
   const useCompactPanels = layoutMode === 'compact';
   const useWidePanels = layoutMode === 'wide';
+  const portraitLayout = useUIStore(isPortraitLayout);
+  const videoKind = useVideoKind();
   const compactEditorPanelMinHeight = 220;
   const compactEditorPanelMaxHeight =
     viewportSize.height > 0
@@ -358,6 +451,7 @@ function App() {
     Math.min(compactEditorPanelHeightOverride ?? compactEditorPanelDefaultHeight, compactEditorPanelMaxHeight),
   );
   const compactEditorPanelCollapsedHeight = 96;
+  const timelineMaxHeight = Math.round(viewportSize.height * MAX_TIMELINE_SHARE);
 
   const { handleCopyAdjustments, handlePasteAdjustments, handleResetAdjustments, handleZoomChange } =
     useEditorActions();
@@ -456,6 +550,12 @@ function App() {
       void handleLibraryRefresh().catch((error) => console.error('Failed to reload library display mode:', error));
     }
   }, [savedLibraryViewMode, handleLibraryRefresh]);
+
+  useEffect(() => {
+    const { setLibraryRefreshHandler } = useUIStore.getState();
+    setLibraryRefreshHandler(handleLibraryRefresh);
+    return () => setLibraryRefreshHandler(null);
+  }, [handleLibraryRefresh]);
 
   const {
     requestDeletePaths,
@@ -626,7 +726,7 @@ function App() {
         if (w < 200) {
           setUI((state) => ({ uiVisibility: { ...state.uiVisibility, leftPanel: false } }));
         } else {
-          w = Math.min(w, 600);
+          w = Math.min(w, MAX_PANEL_WIDTH);
           setUI((state) => ({
             leftPanelWidth: Math.round(w),
             uiVisibility: { ...state.uiVisibility, leftPanel: true },
@@ -637,7 +737,7 @@ function App() {
         if (w < 200) {
           setUI((state) => ({ uiVisibility: { ...state.uiVisibility, rightPanel: false } }));
         } else {
-          w = Math.min(w, 600);
+          w = Math.min(w, MAX_PANEL_WIDTH);
           setUI((state) => ({
             rightPanelWidth: Math.round(w),
             uiVisibility: { ...state.uiVisibility, rightPanel: true },
@@ -655,6 +755,13 @@ function App() {
             uiVisibility: { ...state.uiVisibility, filmstrip: true },
           }));
         }
+      } else if (stateKey === 'timeline') {
+        const newHeight = startSize - (moveEvent.clientY - startY);
+        setUI(
+          newHeight < 100
+            ? { timelineCollapsed: true }
+            : { timelineHeight: Math.round(Math.min(newHeight, timelineMaxHeight)), timelineCollapsed: false },
+        );
       } else if (stateKey === 'compact') {
         setUI({
           compactEditorPanelHeightOverride: Math.round(
@@ -681,8 +788,9 @@ function App() {
       setIsResizing(false);
     };
 
-    document.documentElement.style.cursor =
-      stateKey === 'bottom' || stateKey === 'compact' ? 'row-resize' : 'col-resize';
+    document.documentElement.style.cursor = ['bottom', 'timeline', 'compact'].includes(stateKey)
+      ? 'row-resize'
+      : 'col-resize';
 
     window.addEventListener('pointermove', doDrag, { passive: false });
     window.addEventListener('pointerup', stopDrag);
@@ -705,6 +813,8 @@ function App() {
         bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
         uiVisibility: { ...state.uiVisibility, filmstrip: true },
       }));
+    } else if (stateKey === 'timeline') {
+      setUI({ timelineHeight: defaultTimelineHeight(), timelineCollapsed: false });
     } else if (stateKey === 'compact') {
       setUI({ compactEditorPanelHeightOverride: null });
     }
@@ -731,6 +841,15 @@ function App() {
       .setBlack(lightsOutMode === 'black')
       .catch((err) => console.error('Failed to sync Lights Out fullscreen:', err));
   }, [lightsOutMode, isAndroid]);
+
+  useEffect(() => {
+    const unguard = guardWindowClose(projectCloseGuard);
+    const unlisten = watchWindowClose();
+    return () => {
+      unguard();
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
 
   const handlePanelSelect = useCallback(
     (panelId: Panel) => {
@@ -771,6 +890,22 @@ function App() {
     [expandedFolders, appSettings?.enableFolderImageCounts, setLibrary],
   );
 
+  const handleTreeSelectAlbum = useCallback(
+    (id: string, name: string, images: string[], skipHistory?: boolean) =>
+      handleSelectAlbum(id, name, images, false, skipHistory),
+    [handleSelectAlbum],
+  );
+
+  const handleTreeFolderSelect = useCallback(
+    (path: string, skipHistory?: boolean) => handleSelectSubfolder(path, false, undefined, true, false, skipHistory),
+    [handleSelectSubfolder],
+  );
+
+  const handleNavigateToFolder = useCallback(
+    (path: string) => handleSelectSubfolder(path, false, undefined, true),
+    [handleSelectSubfolder],
+  );
+
   const renderAppPanel = useCallback(
     (panelId: Panel) => {
       switch (panelId) {
@@ -780,15 +915,13 @@ function App() {
               isResizing={isResizing}
               onContextMenu={handleFolderTreeContextMenu}
               onAlbumContextMenu={handleAlbumTreeContextMenu}
-              onSelectAlbum={(id, name, images, skipHistory) => handleSelectAlbum(id, name, images, false, skipHistory)}
-              onFolderSelect={(path, skipHistory) =>
-                handleSelectSubfolder(path, false, undefined, true, false, skipHistory)
-              }
+              onSelectAlbum={handleTreeSelectAlbum}
+              onFolderSelect={handleTreeFolderSelect}
               onToggleFolder={handleToggleFolder}
               onOpenFolder={handleOpenFolder}
               onNavBack={handleNavBack}
               onNavForward={handleNavForward}
-              style={{ width: '100%', height: '100%' }}
+              style={FOLDER_TREE_STYLE}
               isInstantTransition={isInstantTransition}
             />
           );
@@ -808,24 +941,42 @@ function App() {
           );
         case Panel.Adjustments:
           return (
-            <AdjustmentSliderResetProvider>
-              <Controls />
-            </AdjustmentSliderResetProvider>
+            <LookPanelFrame>
+              <AdjustmentSliderResetProvider>
+                <LookSliderKeyframes>
+                  <Controls />
+                </LookSliderKeyframes>
+              </AdjustmentSliderResetProvider>
+            </LookPanelFrame>
           );
         case Panel.Metadata:
           return <MetadataPanel />;
         case Panel.Crop:
           return (
-            <AdjustmentSliderResetProvider>
-              <CropPanel />
-            </AdjustmentSliderResetProvider>
+            <LookPanelFrame needs="clip">
+              <AdjustmentSliderResetProvider>
+                <CropPanel />
+              </AdjustmentSliderResetProvider>
+            </LookPanelFrame>
           );
         case Panel.Masks:
-          return <MasksPanel />;
+          return (
+            <LookPanelFrame>
+              <MasksPanel />
+            </LookPanelFrame>
+          );
         case Panel.Ai:
-          return <AIPanel />;
+          return (
+            <LookPanelFrame needs="media">
+              <AIPanel />
+            </LookPanelFrame>
+          );
         case Panel.Presets:
-          return <PresetsPanel onNavigateToCommunity={() => setUI({ activeView: 'community' })} />;
+          return (
+            <LookPanelFrame browsable>
+              <PresetsPanel onNavigateToCommunity={() => setUI({ activeView: 'community' })} />
+            </LookPanelFrame>
+          );
         case Panel.Tethering:
           return <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />;
         case Panel.Terminal:
@@ -834,6 +985,16 @@ function App() {
               <TerminalPanel />
             </Suspense>
           );
+        case Panel.MediaPool:
+          return <ProjectPanel />;
+        case Panel.Inspector:
+          return <InspectorPanel />;
+        case Panel.Effects:
+          return <EffectsPanel />;
+        case Panel.Captions:
+          return <CaptionsPanel />;
+        case Panel.Mixer:
+          return <MixerPanel />;
         case Panel.Filmstrip:
           return (
             <DockedFilmstrip
@@ -855,8 +1016,8 @@ function App() {
       isResizing,
       handleFolderTreeContextMenu,
       handleAlbumTreeContextMenu,
-      handleSelectAlbum,
-      handleSelectSubfolder,
+      handleTreeSelectAlbum,
+      handleTreeFolderSelect,
       handleToggleFolder,
       handleOpenFolder,
       handleNavBack,
@@ -878,6 +1039,7 @@ function App() {
       requestThumbnails,
       thumbnailAspectRatio,
       groupBadgeInfo,
+      handleBackToLibrary,
     ],
   );
 
@@ -889,15 +1051,29 @@ function App() {
     activeView === 'editor' && appSettings?.useWgpuRenderer !== false && !!selectedImage && wgpuPhase === 'live';
   const useMacWindowShell = osPlatform === 'macos' && !appSettings?.decorations && !isWindowFullScreen && !isFullScreen;
 
-  const layoutSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const layoutSensors = useSensors(useSensor(PointerSensor, LAYOUT_SENSOR_OPTIONS));
+  const isDndDragging = useRef(false);
+  useEffect(() => {
+    const keepDragEscape = (event: KeyboardEvent) => {
+      if (event.code === 'Escape' && isDndDragging.current) event.stopPropagation();
+    };
+    document.addEventListener('keydown', keepDragEscape);
+    return () => document.removeEventListener('keydown', keepDragEscape);
+  }, []);
   const handleDragStart = (e: any) => {
+    isDndDragging.current = true;
+    lastPointer = null;
+    window.addEventListener('pointermove', trackPointer, true);
+    setDragGrab(grabOf(e));
     if (e.active.data.current?.type === 'layout-tab') {
       setLayoutDragItem(e.active.data.current.panel as Panel);
+    } else if (String(e.active.data.current?.type).startsWith('video-') || e.active.data.current?.type === BIN_DRAG) {
+      const { label, icon, type } = e.active.data.current as
+        VideoDragData | { type: typeof BIN_DRAG; label: string; icon: VideoDragData['icon'] };
+      setActiveVideoDrag({ label, icon, tile: type !== BIN_DRAG });
     } else if (e.active.data.current?.type === 'library-image') {
-      const path = e.active.data.current.path;
-      const multiSelected = useLibraryStore.getState().multiSelectedPaths;
-      const paths = multiSelected.includes(path) ? multiSelected : [path];
-      setActiveImageDragItem({ path, paths });
+      const { path, paths } = e.active.data.current;
+      setActiveImageDragItem({ path, paths: draggedPaths(path, paths) });
     }
   };
 
@@ -916,8 +1092,11 @@ function App() {
   };
 
   const resetDragState = () => {
+    isDndDragging.current = false;
+    window.removeEventListener('pointermove', trackPointer, true);
     setLayoutDragItem(null);
     setActiveImageDragItem(null);
+    setActiveVideoDrag(null);
   };
 
   const handleDragEnd = (e: any) => {
@@ -943,7 +1122,14 @@ function App() {
       openHiddenSide(over.data.current.region as PanelRegion);
     }
 
-    if (active.data.current?.type === 'library-image' && over?.data.current?.type === 'folder') {
+    const isPoolTile = String(active.id).startsWith('media-pool-');
+
+    if (String(active.data.current?.type).startsWith('video-') && over?.data.current?.type === 'video-timeline') {
+      const point = dropPoint(e);
+      dropEffectOnTimeline(active.data.current as VideoDragData, point.x, point.y);
+    }
+
+    if (!isPoolTile && active.data.current?.type === 'library-image' && over?.data.current?.type === 'folder') {
       const targetFolder = over.data.current.path;
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
@@ -958,7 +1144,12 @@ function App() {
         });
     }
 
-    if (active.data.current?.type === 'library-image' && over?.data.current?.type === 'album') {
+    if (active.data.current?.type === 'library-image' && over?.data.current?.type === 'video-timeline') {
+      const point = dropPoint(e);
+      dropMediaOnTimeline(activeImageDragItem?.paths || [active.data.current.path], point.x, point.y);
+    }
+
+    if (!isPoolTile && active.data.current?.type === 'library-image' && over?.data.current?.type === 'album') {
       const targetAlbumId = over.data.current.id;
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
@@ -972,6 +1163,10 @@ function App() {
           toast.error(`Failed to add to album: ${err}`);
         });
     }
+
+    if (over?.data.current?.type === 'video-project') {
+      dropOnProject(active, over.data.current.path);
+    }
   };
 
   const ActiveOverlayIcon = activeLayoutDragItem ? PANEL_ICONS[activeLayoutDragItem] : null;
@@ -980,6 +1175,44 @@ function App() {
   const collapsedRightWidth = shouldHideCollapsedPanels ? 0 : useWidePanels ? 58 : 48;
   const effectiveLeftWidth = uiVisibility.leftPanel ? leftPanelWidth : collapsedLeftWidth;
   const effectiveRightWidth = uiVisibility.rightPanel ? rightPanelWidth : collapsedRightWidth;
+  const hasLeftPanels = !shouldHideFolderTree && hasMainContent;
+  const panelsBesideViewer =
+    portraitLayout &&
+    videoKind === 'project' &&
+    activeView === 'editor' &&
+    !!selectedImage &&
+    (uiVisibility.rightPanel || (hasLeftPanels && uiVisibility.leftPanel)) &&
+    !useCompactPanels &&
+    !isFullScreen &&
+    hasMainContent;
+  const rightPanels = (fill: boolean) => (
+    <SidePanelArea
+      side="right"
+      width={effectiveRightWidth}
+      topRegion="rightTop"
+      bottomRegion="rightBottom"
+      renderPanel={renderAppPanel}
+      onWidthChange={createResizeHandler('right', effectiveRightWidth)}
+      onWidthReset={createResizeResetHandler('right')}
+      isResizing={isResizing}
+      showAdditionalTabs={useWidePanels}
+      fill={fill}
+    />
+  );
+  const leftPanels = (fill: boolean) => (
+    <SidePanelArea
+      side="left"
+      width={effectiveLeftWidth}
+      topRegion="leftTop"
+      bottomRegion="leftBottom"
+      renderPanel={renderAppPanel}
+      onWidthChange={createResizeHandler('left', effectiveLeftWidth)}
+      onWidthReset={createResizeResetHandler('left')}
+      isResizing={isResizing}
+      fill={fill}
+    />
+  );
+  const leftBesideViewer = panelsBesideViewer && hasLeftPanels;
 
   return (
     <CloudAuthProvider>
@@ -995,12 +1228,17 @@ function App() {
       <ImageLoaderManager cachedEditStateRef={cachedEditStateRef} />
       <div
         className={clsx(
-          'flex flex-col h-screen font-sans text-text-primary overflow-hidden select-none',
+          'relative isolate flex flex-col h-screen font-sans text-text-primary overflow-hidden select-none',
           `lights-out-${lightsOutMode}`,
           useMacWindowShell && 'macos-window-shell',
           isWgpuActive ? 'bg-transparent' : lightsOutMode !== 'off' ? 'bg-black' : 'bg-bg-primary',
         )}
       >
+        <div
+          ref={wgpuBackgroundRef}
+          className="pointer-events-none absolute inset-0 -z-10 bg-bg-primary"
+          style={{ clipPath: isWgpuActive ? 'var(--editor-viewport-clip, none)' : undefined }}
+        />
         {!isAndroid && (
           <div
             className={clsx(
@@ -1027,19 +1265,8 @@ function App() {
             collisionDetection={layoutCollisionDetection}
             measuring={DND_MEASURING}
           >
-            <div className="flex flex-row flex-1 min-h-0">
-              {!shouldHideFolderTree && hasMainContent && (
-                <SidePanelArea
-                  side="left"
-                  width={effectiveLeftWidth}
-                  topRegion="leftTop"
-                  bottomRegion="leftBottom"
-                  renderPanel={renderAppPanel}
-                  onWidthChange={createResizeHandler('left', effectiveLeftWidth)}
-                  onWidthReset={createResizeResetHandler('left')}
-                  isResizing={isResizing}
-                />
-              )}
+            <div className="flex flex-row grow h-full min-h-0">
+              {hasLeftPanels && !panelsBesideViewer && leftPanels(false)}
               <div className="relative flex-1 flex flex-col min-w-0 min-h-0">
                 {selectedImage && externalEditSession && (
                   <div className="lights-out-chrome">
@@ -1060,11 +1287,13 @@ function App() {
                   {selectedImage && (
                     <EditorView
                       transformWrapperRef={transformWrapperRef}
+                      wgpuBackgroundRef={wgpuBackgroundRef}
                       isResizing={isResizing}
                       layoutMode={layoutMode}
                       isAndroid={isAndroid}
                       compactEditorPanelHeight={compactEditorPanelHeight}
                       compactEditorPanelCollapsedHeight={compactEditorPanelCollapsedHeight}
+                      timelineMaxHeight={timelineMaxHeight}
                       thumbnailAspectRatio={thumbnailAspectRatio}
                       sortedImageList={sortedImageList}
                       createResizeHandler={createResizeHandler}
@@ -1082,6 +1311,10 @@ function App() {
                       handlePanelSelect={handlePanelSelect}
                       requestThumbnails={requestThumbnails}
                       renderAppPanel={renderAppPanel}
+                      sidePanels={panelsBesideViewer ? rightPanels(uiVisibility.rightPanel) : null}
+                      rightPanelOpen={uiVisibility.rightPanel}
+                      leftPanels={leftBesideViewer ? leftPanels(uiVisibility.leftPanel) : null}
+                      leftPanelOpen={uiVisibility.leftPanel}
                     />
                   )}
                 </div>
@@ -1113,7 +1346,7 @@ function App() {
                     handleGoHome={handleGoHome}
                     handleOpenFolder={handleOpenFolder}
                     handleBrowseCard={handleBrowseCard}
-                    handleNavigateToFolder={(path) => handleSelectSubfolder(path, false, undefined, true)}
+                    handleNavigateToFolder={handleNavigateToFolder}
                     handleImportClick={handleImportClick}
                     handleLibraryRefresh={handleLibraryRefresh}
                     handleCopyAdjustments={handleCopyAdjustments}
@@ -1122,7 +1355,7 @@ function App() {
                     requestThumbnails={requestThumbnails}
                   />
                 </div>
-                {isSettingsOpen && appSettings && hasRoots && (
+                {isSettingsOpen && appSettings && hasMainContent && (
                   <div className="absolute inset-0 z-50 flex bg-bg-secondary rounded-lg">
                     <div className="w-full h-full flex flex-col p-4 lg:p-8 overflow-y-auto custom-scrollbar">
                       <SettingsPanel
@@ -1136,32 +1369,38 @@ function App() {
                   </div>
                 )}
               </div>
-              {!useCompactPanels && hasMainContent && (
-                <SidePanelArea
-                  side="right"
-                  width={effectiveRightWidth}
-                  topRegion="rightTop"
-                  bottomRegion="rightBottom"
-                  renderPanel={renderAppPanel}
-                  onWidthChange={createResizeHandler('right', effectiveRightWidth)}
-                  onWidthReset={createResizeResetHandler('right')}
-                  isResizing={isResizing}
-                  showAdditionalTabs={useWidePanels}
-                />
-              )}
+              {!useCompactPanels && hasMainContent && !panelsBesideViewer && rightPanels(false)}
             </div>
             <TerminalDock renderPanel={renderAppPanel} hasMainContent={hasMainContent} />
-            <DragOverlay modifiers={activeImageDragItem ? [imageDragModifier] : undefined} dropAnimation={null}>
+            <DragOverlay dropAnimation={null}>
               {activeLayoutDragItem && ActiveOverlayIcon ? (
                 <div className="w-10 h-10 bg-surface shadow-2xl rounded-md flex items-center justify-center text-text-primary ring-1 ring-border-color">
                   <ActiveOverlayIcon size={20} />
                 </div>
               ) : null}
-              {activeImageDragItem ? <ImageDragOverlayNode activeItem={activeImageDragItem} /> : null}
             </DragOverlay>
+            {(activeImageDragItem || activeVideoDrag) && (
+              <CursorChip grab={dragGrab}>
+                <TimelineDragOverlay>
+                  {activeImageDragItem ? <ImageDragOverlayNode activeItem={activeImageDragItem} /> : null}
+                  {activeVideoDrag?.tile ? (
+                    <ToolTileOverlay icon={activeVideoDrag.icon} label={activeVideoDrag.label} />
+                  ) : activeVideoDrag ? (
+                    <DragChip>
+                      <div className="flex items-center gap-2 pl-2.5 pr-3.5 h-8 rounded-full bg-surface/95 backdrop-blur-sm shadow-xl ring-1 ring-border-color/60 text-text-primary text-[13px] font-medium whitespace-nowrap">
+                        <activeVideoDrag.icon size={15} className="text-accent" />
+                        {activeVideoDrag.label}
+                      </div>
+                    </DragChip>
+                  ) : null}
+                </TimelineDragOverlay>
+              </CursorChip>
+            )}
+            <FileDropTarget />
           </DndContext>
         </div>
         <CommandPalette />
+        <ProjectThumbnails onRequestThumbnails={requestThumbnails} />
         <AppModals
           handleImageSelect={handleImageSelect}
           handleMergeSettingsChange={handleMergeSettingsChange}
@@ -1190,12 +1429,18 @@ function App() {
   );
 }
 
-const AppWrapper = () => (
-  <ContextMenuProvider>
-    <App />
-    <GlobalTooltip />
-  </ContextMenuProvider>
-);
+const AppWrapper = () => {
+  useEffect(() => {
+    useCloudStore.getState().initAuth();
+  }, []);
+
+  return (
+    <ContextMenuProvider>
+      <App />
+      <GlobalTooltip />
+    </ContextMenuProvider>
+  );
+};
 
 function TerminalDock({
   renderPanel,
