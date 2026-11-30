@@ -141,6 +141,7 @@ export default function LUTControl({
     invoke('generate_lut_previews', {
       luts: entries.map((entry) => ({ path: entry.path, isBuiltIn: entry.isBuiltIn })),
       size: PREVIEW_SIZE,
+      jsAdjustments: { baselineExposure, cameraExposureCompensation },
       onPreview,
     }).catch((err) => {
       if (!isActive) return;

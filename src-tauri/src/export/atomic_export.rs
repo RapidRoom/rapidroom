@@ -173,7 +173,7 @@ mod tests {
             let mut child = Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
-                    "atomic_export::tests::interrupted_writer_child",
+                    "export::atomic_export::tests::interrupted_writer_child",
                     "--ignored",
                     "--nocapture",
                 ])
@@ -269,7 +269,7 @@ mod tests {
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "atomic_export::tests::permission_writer_child",
+                "export::atomic_export::tests::permission_writer_child",
                 "--ignored",
                 "--nocapture",
             ])

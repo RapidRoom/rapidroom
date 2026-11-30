@@ -274,9 +274,13 @@ pub fn run() {
                     platform::viewer_window::handle_viewer_resized(window, *size);
                 }
             }
-            tauri::WindowEvent::Moved(_)
-            | tauri::WindowEvent::Focused(true)
-            | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Focused(true) => {
+                render::gpu::display::request_display_refresh(window.app_handle());
+            }
+            // Dragging the window to a display with a different backing scale
+            // changes the physical size without ever emitting Resized.
+            tauri::WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
+                render::gpu::display::resize_display(window, *new_inner_size);
                 render::gpu::display::request_display_refresh(window.app_handle());
             }
             tauri::WindowEvent::CloseRequested { api, .. } => {

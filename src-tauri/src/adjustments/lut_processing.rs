@@ -22,7 +22,7 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
-use crate::render::adjustment_utils::mark_baseline_exposure;
+use crate::render::adjustment_utils::copy_exposure_policy;
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::output::process_and_get_dynamic_image;
 use crate::render::gpu::processor::RenderRequest;
@@ -984,6 +984,7 @@ static LUT_PREVIEW_RUN: AtomicU64 = AtomicU64::new(0);
 pub async fn generate_lut_previews(
     luts: Vec<LutPreviewRequest>,
     size: u32,
+    js_adjustments: Option<serde_json::Value>,
     on_preview: Channel<LutPreview>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
@@ -999,6 +1000,10 @@ pub async fn generate_lut_previews(
             .ok_or("No original image loaded for LUT previews")?;
         let is_raw = loaded_image.is_raw;
         let generation = state.load_image_generation.load(Ordering::SeqCst);
+        let source_adjustments = js_adjustments.unwrap_or_else(|| {
+            let (_, sidecar) = crate::library::sidecars::parse_virtual_path(&loaded_image.path);
+            crate::metadata::sidecar::load_sidecar(&sidecar).adjustments
+        });
 
         let base_json = serde_json::json!({});
         let preview =
@@ -1019,7 +1024,7 @@ pub async fn generate_lut_previews(
                 "lutIsSceneReferred": request.is_built_in,
                 "sectionVisibility": { "effects": true }
             });
-            mark_baseline_exposure(&mut swatch_lut_json);
+            copy_exposure_policy(&source_adjustments, &mut swatch_lut_json);
             let swatch_adjustments = get_all_adjustments_from_json(
                 &swatch_lut_json,
                 is_raw,
