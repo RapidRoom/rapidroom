@@ -85,11 +85,6 @@ pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
     }
     if let Some(rating) = xmp_rating.and_then(|r| u8::try_from(r).ok()) {
         apply_user_rating(metadata, rating);
-        if let Some(adjustments) = metadata.adjustments.as_object_mut() {
-            adjustments.insert("rating".to_string(), serde_json::json!(rating));
-        } else {
-            metadata.adjustments = serde_json::json!({ "rating": rating });
-        }
     }
 
     let xmp_label = extract_xmp_label(content);

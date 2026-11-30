@@ -704,6 +704,12 @@ export default function ExportPanel({
     };
 
     submittingExport.current = true;
+    const clickedEditor = useEditorStore.getState();
+    const clickedEditPath = photoEditorImage()?.path || null;
+    const clickedEditAdjustments =
+      clickedEditPath && clickedEditor.selectedImage?.path === clickedEditPath
+        ? structuredClone(clickedEditor.adjustments)
+        : null;
 
     try {
       const selectedFormat: FileFormat = FILE_FORMATS.find((format) => format.id === fileFormat) ?? FILE_FORMATS[0];
@@ -788,6 +794,12 @@ export default function ExportPanel({
         debouncedSave.flush();
         await waitForPendingEditorSaves();
         const latestEditor = useEditorStore.getState();
+        const currentEditAdjustments =
+          clickedEditPath &&
+          photoEditorImage()?.path === clickedEditPath &&
+          latestEditor.selectedImage?.path === clickedEditPath
+            ? latestEditor.adjustments
+            : clickedEditAdjustments;
         await invoke(Invokes.ExportImages, {
           paths: pathsToExport,
           outputFolderOrFile: outputFolderOrFile,
@@ -795,9 +807,8 @@ export default function ExportPanel({
           baseOriginFolders: rootPaths,
           exportSettings,
           outputFormat: selectedFormat.extensions[0],
-          currentEditPath: editPath,
-          currentEditAdjustments:
-            editPath === latestEditor.selectedImage?.path ? latestEditor.adjustments : clickedAdjustments,
+          currentEditPath: clickedEditPath,
+          currentEditAdjustments,
         });
       }
     } catch (error) {

@@ -130,7 +130,7 @@ export function useImageProcessing(
       const key = JSON.stringify([
         image.path,
         image.loadGeneration,
-        targetRes,
+        referencePath ? null : targetRes,
         referencePath,
         useWgpuRenderer,
         hdrDisplay,

@@ -4,6 +4,7 @@ import { X, Plus } from 'lucide-react';
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { Invokes } from '../../../types/invokes';
+import type { AppSettings } from '../../../types/settings';
 import Text from '../../ui/Text';
 import { TextVariants } from '../../../types/typography';
 import { useLibraryStore } from '../../../store/useLibraryStore';
@@ -13,7 +14,7 @@ interface TaggingSubMenuProps {
   paths: string[];
   initialTags: { tag: string; isUser: boolean }[];
   onTagsChanged: (paths: string[], newTags: { tag: string; isUser: boolean }[]) => void;
-  appSettings: any;
+  appSettings: AppSettings | null | undefined;
   hideContextMenu: () => void;
 }
 

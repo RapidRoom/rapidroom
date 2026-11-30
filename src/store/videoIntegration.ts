@@ -381,7 +381,8 @@ export const enterLibrary = () => {
 
 export const libraryName = (path: string) => (isProjectPath(path) ? fileStem(path) : fileName(path));
 
-export type MenuEntry = Option & {
+export type MenuEntry = Omit<Option, 'submenu'> & {
+  submenu?: MenuEntry[];
   photoOnly?: boolean;
   libraryOnly?: boolean;
   videoOnly?: boolean;

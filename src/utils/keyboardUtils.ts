@@ -293,7 +293,7 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
   {
     action: 'save_preset_xmp',
     description: 'settings.keybinds.actions.save_preset_xmp',
-    defaultCombo: ['ctrl', 'shift', 'KeyN'],
+    defaultCombo: ['ctrl', 'alt', 'KeyP'],
     section: 'panels',
   },
   {
@@ -588,9 +588,14 @@ export function comboMapFor(
   osPlatform?: string,
 ): Map<string, string> {
   const map = new Map<string, string>();
-  for (const def of KEYBIND_DEFINITIONS) {
-    const combo = keybindContext(def) === context ? getEffectiveCombo(def, keybinds, osPlatform) : [];
-    if (combo.length > 0) map.set(combo.join('+'), def.action);
+  for (const customized of [false, true]) {
+    for (const def of KEYBIND_DEFINITIONS) {
+      if (keybindContext(def) !== context) continue;
+      const custom = keybinds?.[def.action];
+      if (!!custom?.length !== customized) continue;
+      const combo = customized ? custom! : getDefaultCombo(def, osPlatform);
+      if (combo.length > 0) map.set(combo.join('+'), def.action);
+    }
   }
   return map;
 }
@@ -650,7 +655,7 @@ const modifierParts = (event: KeyboardEvent, isMacDelete: boolean) => {
 
 const keyCode = (event: KeyboardEvent, osPlatform: string | undefined, isMacDelete: boolean) => {
   const code = isMacDelete ? 'Delete' : event.code;
-  const symbol = event.shiftKey ? layoutKeys?.get(event.code) : event.key;
+  const symbol = event.shiftKey ? (layoutKeys?.get(event.code) ?? event.key) : event.key;
   if (event.key && /^[a-zA-Z]$/.test(event.key)) return `Key${event.key.toUpperCase()}`;
   if (/^Numpad[0-9]$/.test(code)) return `Digit${code.slice(-1)}`;
   if (code === 'NumpadAdd') return 'Equal';
