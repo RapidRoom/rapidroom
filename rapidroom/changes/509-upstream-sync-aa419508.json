@@ -1,0 +1,14 @@
+{
+  "id": "509-upstream-sync-aa419508",
+  "title": "Sync RapidRAW through aa419508",
+  "category": "feature",
+  "landed": "2026-11-29",
+  "authors": ["CyberTimon", "Eapp1e", "Jonuco", "SBence", "cl1x", "flipperdolphin", "heisenberg192", "softwaregames1"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/aa419508"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "Export edited photos with their originals, inspect AI depth maps in 3D, and adjust interface scale.",
+  "notes": "Includes upstream GPU geometry and depth effects, new grain and light rendering, Lensfun and ORF updates, Lithuanian, and faster photo switching. Render changes require maintainer review."
+}
