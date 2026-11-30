@@ -401,6 +401,7 @@ impl<'a> Mosaic<'a> {
         result
     }
 
+    #[allow(clippy::needless_range_loop)]
     fn params(&self) -> Params {
         let mut colors = [[0u32; 4]; 9];
         for i in 0..36 {
