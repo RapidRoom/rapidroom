@@ -3645,6 +3645,79 @@ mod tests {
     use crate::test_support::sample_values;
     use image::{ImageBuffer, Luma, Rgb};
 
+    #[test]
+    #[ignore = "requires a GPU adapter"]
+    fn sony_lens_gpu_warp_matches_darktable_md_v1_ramp() {
+        let size = (16, 12);
+        let image = DynamicImage::ImageRgb32F(ImageBuffer::from_fn(size.0, size.1, |x, y| {
+            Rgb([x as f32 / 16.0, y as f32 / 12.0, 0.25])
+        }));
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let context = GpuContext {
+            limits: device.limits(),
+            adapter_info: adapter.get_info(),
+            instance,
+            adapter,
+            device: Arc::new(device),
+            queue: Arc::new(queue),
+            display: Default::default(),
+            pending_surface_size: Default::default(),
+            viewer_display: Default::default(),
+            pipelines: Default::default(),
+            compute: Default::default(),
+        };
+        let input = crate::gpu_compute::upload_image(
+            &context,
+            size,
+            &crate::gpu_compute::rgba_halves(&image),
+        );
+        let adjustments = serde_json::Value::Null;
+        let render = |table| {
+            let source = RenderSource::new(
+                &image,
+                0,
+                &adjustments,
+                crate::render_source::SourceTransform {
+                    warp: Some(crate::image_processing::GeometryParams {
+                        sony_distortion: Some(table),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            );
+            let output = source.render(&context, &input).unwrap();
+            read_texture_data_roi(
+                &context.device,
+                &context.queue,
+                &output.texture,
+                wgpu::Origin3d::ZERO,
+                wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                8,
+            )
+            .unwrap()
+        };
+
+        let varied = render(std::array::from_fn(|i| i as i16 * 128));
+        let offset = ((6 * size.0 + 12) * 8) as usize;
+        let red = f16::from_le_bytes(varied[offset..offset + 2].try_into().unwrap()).to_f32();
+        // Metadata-v1 reference at (12,6), allowing for RGBA16F rounding.
+        assert!((red - 0.734_210_55).abs() <= 0.0005, "red = {red}");
+        let original = crate::gpu_compute::rgba_halves(&image);
+        for sample in [-1024, 1024] {
+            assert_eq!(
+                render([sample; 16]),
+                bytemuck::cast_slice::<_, u8>(&original)
+            );
+        }
+    }
+
     const W: u32 = 29;
     const H: u32 = 31;
 

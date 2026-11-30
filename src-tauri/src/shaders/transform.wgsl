@@ -23,6 +23,7 @@ struct Params {
     oriented_size: vec2<u32>,
     flip: vec2<u32>,
     grain: vec4<u32>,
+    sony_knots: array<vec4<f32>, 4>,
 }
 
 @group(0) @binding(7) var<uniform> params: Params;
@@ -31,9 +32,18 @@ const WARP_LENS: u32 = 1u;
 const WARP_TCA: u32 = 2u;
 const WARP_VIGNETTE: u32 = 4u;
 const WARP_DISTORTION: u32 = 8u;
+const WARP_SONY: u32 = 16u;
+const WARP_SONY_CLAMP: u32 = 32u;
 const FRAME_ROTATE: u32 = 1u;
 
-fn sample_inside(p: vec2<f32>, size: vec2<u32>) -> vec3<f32> {
+fn sample_inside(p: vec2<f32>, size: vec2<u32>, clamp_edges: bool) -> vec3<f32> {
+    if (clamp_edges) {
+        return vec3<f32>(
+            sample_channel(p, size, 0u),
+            sample_channel(p, size, 1u),
+            sample_channel(p, size, 2u),
+        );
+    }
     let last = vec2<f32>(size) - 1.0;
     if (!(p.x >= 0.0 && p.y >= 0.0 && p.x < last.x && p.y < last.y)) {
         return vec3<f32>(0.0);
@@ -69,6 +79,18 @@ fn tca_point(c: vec2<f32>, p: vec2<f32>, k: vec3<f32>) -> vec2<f32> {
     return c + d * (k.x + r * (k.y + r * k.z));
 }
 
+fn sony_knot(index: u32) -> f32 {
+    return params.sony_knots[index / 4u][index % 4u];
+}
+
+fn sony_factor(radius: f32) -> f32 {
+    let position = clamp(radius * 15.0 - 0.5, 0.0, 15.0);
+    let left = u32(position);
+    let low = sony_knot(left);
+    let high = sony_knot(min(left + 1u, 15u));
+    return 1.0 + (low + (position - f32(left)) * (high - low));
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn tf_warp(@builtin(global_invocation_id) id: vec3<u32>) {
     if (outside(id)) { return; }
@@ -79,18 +101,28 @@ fn tf_warp(@builtin(global_invocation_id) id: vec3<u32>) {
         let flags = params.warp_flags;
         let c = params.center;
         var p = h.xy * (1.0 / h.z);
-        if (params.auto_crop_scale > 1.0) {
-            p = c + (p - c) / params.auto_crop_scale;
-        }
-        if ((flags & WARP_DISTORTION) != 0u) {
+        if ((flags & WARP_SONY) != 0u) {
             let d = p - c;
-            p = c + d * (1.0 + params.distortion * (dot(d, d) * params.max_radius_sq_inv));
-        }
-        if ((flags & WARP_LENS) != 0u) {
-            let d = p - c;
-            let r = length(d) * params.lens_scale;
-            let k = params.lens_k;
-            p = c + d * (1.0 + r * (k.x + r * (k.y + r * (k.z + r * k.w))));
+            let radius = length(d) * sqrt(params.max_radius_sq_inv);
+            var mapped = d * (sony_factor(radius) / params.auto_crop_scale);
+            if ((flags & WARP_DISTORTION) != 0u) {
+                mapped *= 1.0 + params.distortion * (dot(mapped, mapped) * params.max_radius_sq_inv);
+            }
+            p = c + mapped;
+        } else {
+            if (params.auto_crop_scale > 1.0) {
+                p = c + (p - c) / params.auto_crop_scale;
+            }
+            if ((flags & WARP_DISTORTION) != 0u) {
+                let d = p - c;
+                p = c + d * (1.0 + params.distortion * (dot(d, d) * params.max_radius_sq_inv));
+            }
+            if ((flags & WARP_LENS) != 0u) {
+                let d = p - c;
+                let r = length(d) * params.lens_scale;
+                let k = params.lens_k;
+                p = c + d * (1.0 + r * (k.x + r * (k.y + r * (k.z + r * k.w))));
+            }
         }
         if ((flags & WARP_TCA) != 0u) {
             rgb = vec3<f32>(
@@ -99,7 +131,7 @@ fn tf_warp(@builtin(global_invocation_id) id: vec3<u32>) {
                 sample_channel(tca_point(c, p, params.tca_blue), size, 2u),
             );
         } else {
-            rgb = sample_inside(p, size);
+            rgb = sample_inside(p, size, (flags & WARP_SONY_CLAMP) != 0u);
         }
         if ((flags & WARP_VIGNETTE) != 0u) {
             let r = length(p - c) * params.vignette_scale;

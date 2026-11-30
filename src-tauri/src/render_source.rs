@@ -16,6 +16,8 @@ const WARP_LENS: u32 = 1;
 const WARP_TCA: u32 = 2;
 const WARP_VIGNETTE: u32 = 4;
 const WARP_DISTORTION: u32 = 8;
+const WARP_SONY: u32 = 16;
+const WARP_SONY_CLAMP: u32 = 32;
 const IDENTITY_SAMPLES: usize = 4096;
 static NO_ADJUSTMENTS: Value = Value::Null;
 
@@ -46,6 +48,7 @@ pub(crate) struct TransformParams {
     oriented_size: [u32; 2],
     flip: [u32; 2],
     grain: [u32; 4],
+    sony_knots: [[f32; 4]; 4],
 }
 
 impl TransformParams {
@@ -355,6 +358,8 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
     };
     let flags = [
         (model.has_lens_correction, WARP_LENS),
+        (model.sony_distortion.is_some(), WARP_SONY),
+        (model.sony_clamp_edges, WARP_SONY_CLAMP),
         (model.has_tca, WARP_TCA),
         (model.has_vignetting, WARP_VIGNETTE),
         (model.k_distortion.abs() > 1e-5, WARP_DISTORTION),
@@ -374,6 +379,10 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
         auto_crop_scale: model.auto_crop_scale,
         warp_flags: flags,
         lens_k: model.lens_k.map(|k| k as f32),
+        sony_knots: model
+            .sony_distortion
+            .map(|sony| sony.gpu_knots())
+            .unwrap_or_default(),
         vignette_k: model.vignette_k.map(|k| k as f32),
         vignette_amount: model.vignette_amount as f32,
         tca_red: model.tca_red.map(|k| k as f32),
