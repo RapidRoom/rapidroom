@@ -767,6 +767,15 @@ pub fn init_lensfun_db(app_handle: &tauri::AppHandle) {
     let _ = DATABASE.set(load_lensfun_db(app_handle));
 }
 
+/// RapidRoom: a later lens entry wins a tie, so load files in a fixed order with the
+/// measured `local-*` profiles last instead of in filesystem order.
+fn lensfun_file_order(path: &std::path::Path) -> (bool, std::path::PathBuf) {
+    let local = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with("local-"));
+    (local, path.to_path_buf())
+}
+
 fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
     let mut combined_db = LensDatabase {
         cameras: Vec::new(),
@@ -778,7 +787,9 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
         let _ = app_handle;
         log::info!("Loading Lensfun DB from embedded assets (Android path)");
 
-        for file in LENS_DB_DIR.files() {
+        let mut files: Vec<_> = LENS_DB_DIR.files().collect();
+        files.sort_by_key(|file| lensfun_file_order(file.path()));
+        for file in files {
             let is_xml = file
                 .path()
                 .extension()
@@ -813,11 +824,13 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
             return combined_db;
         }
 
-        for entry in WalkDir::new(resource_path)
+        let mut entries: Vec<_> = WalkDir::new(resource_path)
             .into_iter()
             .filter_map(Result::ok)
             .filter(|e| e.path().extension().is_some_and(|ext| ext == "xml"))
-        {
+            .collect();
+        entries.sort_by_key(|entry| lensfun_file_order(entry.path()));
+        for entry in entries {
             let path = entry.path();
             log::info!("Processing file: {:?}", path);
             match fs::read_to_string(path) {
@@ -919,10 +932,16 @@ pub(crate) fn load_bundled_db() -> LensDatabase {
         cameras: Vec::new(),
         lenses: Vec::new(),
     };
-    for entry in fs::read_dir(folder).unwrap().flatten() {
-        if entry.path().extension().is_some_and(|ext| ext == "xml") {
+    let mut paths: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    paths.sort_by_key(|path| lensfun_file_order(path));
+    for path in paths {
+        if path.extension().is_some_and(|ext| ext == "xml") {
             let mut part: LensDatabase =
-                quick_xml::de::from_str(&fs::read_to_string(entry.path()).unwrap()).unwrap();
+                quick_xml::de::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
             db.cameras.append(&mut part.cameras);
             db.lenses.append(&mut part.lenses);
         }
