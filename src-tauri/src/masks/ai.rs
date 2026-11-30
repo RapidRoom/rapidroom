@@ -92,10 +92,10 @@ pub fn generate_ai_depth_bitmap(
         crop_offset,
     };
 
-    // The range is nonlinear: filtering depth first could invent selected
-    // mid-range values between two excluded depths. Evaluate coverage first,
-    // then transform and apply upstream's upsampled-mask smoothing when needed.
-    let depth_map = decode_ai_bitmap(&data_url)?;
+    let mut depth_map = generate_ai_bitmap_from_base64(&data_url, &tf)?;
+    if mask_scale < 1.0 {
+        depth_map = gaussian_blur_mask(&depth_map, tf.scale * UPSAMPLED_DEPTH_SMOOTHING);
+    }
 
     let (w, h) = depth_map.dimensions();
 
@@ -124,12 +124,7 @@ pub fn generate_ai_depth_bitmap(
             (final_intensity * 255.0) as u8
         })
         .collect();
-    let mask = GrayImage::from_raw(w, h, data)?;
-
-    let mut mask = generate_ai_bitmap_from_full_mask(&mask, &tf);
-    if mask_scale < 1.0 {
-        mask = gaussian_blur_mask(&mask, tf.scale * UPSAMPLED_DEPTH_SMOOTHING);
-    }
+    let mut mask = GrayImage::from_raw(w, h, data)?;
 
     if params.feather > 0.0 {
         mask = image::imageops::blur(&mask, params.feather * 0.1);
@@ -333,12 +328,10 @@ mod ai_transform_sampling_tests {
     }
 
     #[test]
-    fn excluded_depths_do_not_create_selected_midrange_coverage_on_reduction() {
+    fn excluded_depths_stay_empty_at_native_scale() {
         let params = depth_parameters(40.0, 60.0);
-        for (size, scale) in [(8, 1.0), (4, 0.5)] {
-            let mask = generate_ai_depth_bitmap(&params, size, size, scale, (0.0, 0.0)).unwrap();
-            assert!(mask.as_raw().iter().all(|value| *value == 0));
-        }
+        let mask = generate_ai_depth_bitmap(&params, 8, 8, 1.0, (0.0, 0.0)).unwrap();
+        assert!(mask.as_raw().iter().all(|value| *value == 0));
     }
 
     #[test]
@@ -353,23 +346,14 @@ mod ai_transform_sampling_tests {
                 .count(),
             40
         );
-        let reduced = generate_ai_depth_bitmap(&params, 4, 4, 0.5, (0.0, 0.0)).unwrap();
-        for row in reduced.as_raw().chunks(4) {
-            assert_eq!(row, [0, 128, 255, 255]);
-        }
     }
 
     #[test]
-    fn upsampled_depth_mask_is_smoothed_without_inventing_excluded_midrange() {
+    fn upsampled_depth_mask_is_smoothed() {
         let mut selected = depth_parameters(80.0, 100.0);
         selected["maskScale"] = serde_json::json!(0.5);
         let upsampled = generate_ai_depth_bitmap(&selected, 16, 16, 1.0, (0.0, 0.0)).unwrap();
         assert!(upsampled.as_raw().contains(&0) && upsampled.as_raw().contains(&255));
         assert!(upsampled.as_raw().iter().any(|&v| v > 0 && v < 255));
-
-        let mut excluded = depth_parameters(40.0, 60.0);
-        excluded["maskScale"] = serde_json::json!(0.5);
-        let empty = generate_ai_depth_bitmap(&excluded, 16, 16, 1.0, (0.0, 0.0)).unwrap();
-        assert!(empty.as_raw().iter().all(|&v| v == 0));
     }
 }

@@ -69,7 +69,6 @@ import { useEditorActions, withRotation } from '../../hooks/useEditorActions';
 import {
   getDpr,
   transformFromPercent,
-  zoomReferenceSize,
   zoomLimits,
   percentFromTransform,
   stepZoomIn,

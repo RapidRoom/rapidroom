@@ -573,9 +573,10 @@ fn ensure_rendered_eligible_with_context(
     if ident["settings"]["toneOverride"] == true && ident["settings"]["nonRawTone"] == "agx" {
         return Err("Rendered-image AgX override would tone-map this TIFF again; use Fast or Best, or select Basic for rendered images in Processing settings.".into());
     }
+    // Capture sharpening only runs on RAW captures, so for non-RAW images the
+    // only preprocessing that touches the TIFF again is the colour noise pass.
     if ident["settings"]["applyToNonRaws"] == true
-        && (ident["settings"]["colorNR"].as_f64().unwrap_or(0.5) > 0.0
-            || ident["settings"]["preSharpen"].as_f64().unwrap_or(0.35) > 0.0)
+        && ident["settings"]["colorNR"].as_f64().unwrap_or(0.5) > 0.0
     {
         return Err("Rendered-image preprocessing would process this TIFF again; use Fast or Best, or disable preprocessing for non-RAW images in Processing settings.".into());
     }

@@ -54,8 +54,12 @@ export function getCroppedDimensions(
   orientationSteps: number,
   crop: Crop | null | undefined,
 ): { width: number; height: number } {
-  if (crop?.width && crop?.height) return { width: crop.width, height: crop.height };
-  return getOrientedDimensions(imageWidth, imageHeight, orientationSteps);
+  const oriented = getOrientedDimensions(imageWidth, imageHeight, orientationSteps);
+  if (crop?.width && crop?.height) {
+    const pixelCrop = toPixelCrop(crop, oriented.width, oriented.height);
+    return { width: pixelCrop.width, height: pixelCrop.height };
+  }
+  return oriented;
 }
 
 export function getCropViewLayout(
