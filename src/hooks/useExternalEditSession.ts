@@ -68,12 +68,13 @@ export function useExternalEditSession(
         album = { type: 'album', id: CARD_OPENED_ALBUM_ID, name: i18n.t('library.opened.title'), images: paths };
       } else {
         album = await invoke<Album>(Invokes.SetOpenedAlbum, { name: i18n.t('library.opened.title'), paths });
-        if (!current()) return;
+        if (!current() || album.images.length === 0) return;
         const albumTree = await invoke<Array<AlbumItem>>(Invokes.GetAlbums);
         if (!current()) return;
         useLibraryStore.getState().setLibrary({ albumTree });
       }
 
+      if (album.images.length === 0 || !current()) return;
       handleImageSelectRef.current(album.images[0]);
       await handleSelectAlbumRef.current(album.id, album.name, album.images, true, !!cardRoot, !!cardRoot, cardRoot);
     };

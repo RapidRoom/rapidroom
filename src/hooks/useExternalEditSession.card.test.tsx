@@ -65,6 +65,21 @@ it('keeps a card batch session-only and read-only', async () => {
   expect(invoke).not.toHaveBeenCalledWith(Invokes.GetAlbums);
 });
 
+it('does not select or enter an empty opened album', async () => {
+  mockCommand(Invokes.SetOpenedAlbum, () => ({
+    type: 'album',
+    id: 'opened-files',
+    name: 'Opened files',
+    images: [],
+  }));
+  const selectAlbum = vi.fn(() => Promise.resolve(true as const));
+  const { selectImage } = await openBatch(['/outside/a.raw', '/outside/b.raw'], { current: 0 }, selectAlbum);
+  await act(async () => Promise.resolve());
+
+  expect(selectImage).not.toHaveBeenCalled();
+  expect(selectAlbum).not.toHaveBeenCalled();
+});
+
 it('drops a stale batch when navigation advances during album creation', async () => {
   let resolveOpened!: (album: Album) => void;
   mockCommand(
