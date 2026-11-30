@@ -414,7 +414,11 @@ pub fn get_geometry_params_from_json(
 }
 
 fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
-    let lens_params = adjustments.get("lensDistortionParams");
+    let profile_from_exif = adjustments["lensCorrectionMode"].as_str() == Some("manual")
+        && adjustments["lensProfileFromExif"].as_bool() == Some(true);
+    let lens_params = adjustments
+        .get("lensDistortionParams")
+        .filter(|_| !profile_from_exif);
     let guided = adjustments.get("guidedPerspective");
     let guided_perspective_enabled = guided
         .and_then(|g| g.get("enabled"))

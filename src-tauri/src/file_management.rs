@@ -2946,7 +2946,9 @@ pub fn resolve_lens_params_in_adjustments(
             .and_then(|v| v.as_str())
             .unwrap_or("manual");
 
-        if mode == "manual" && map.get("lensDistortionParams").is_some_and(Value::is_null) {
+        if mode == "manual" && map.get("lensProfileFromExif").and_then(Value::as_bool) == Some(true)
+        {
+            map.remove("lensDistortionParams");
             return;
         }
 
@@ -5006,6 +5008,9 @@ pub(crate) fn normalize_lens_policy_version(
         .as_object()
         .is_some_and(|source| source.contains_key("lensCorrectionMode"))
         && amount >= 100.0;
+    if replacing && source.get("lensProfileFromExif").is_none() {
+        map.remove("lensProfileFromExif");
+    }
     let version = if replacing { source } else { target }.get("cameraLensCorrectionVersion");
     if version.and_then(Value::as_u64) == Some(1) {
         map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(1));
@@ -9476,6 +9481,10 @@ mod lens_params_tests {
             Path::new("test.ARW"),
         );
         assert_eq!(unresolved, snapshot);
+        let mut from_exif = snapshot.clone();
+        from_exif["lensProfileFromExif"] = serde_json::json!(true);
+        resolve_lens_params_in_adjustments(&mut from_exif, &exif, Some(&db), Path::new("test.ARW"));
+        assert!(from_exif.get("lensDistortionParams").is_none());
         for radius in [false, true] {
             let mut old = base.clone();
             old["lensDistortionParams"] = serde_json::json!({"tca_vr":1.003,"tca_vb":0.998});
@@ -10242,7 +10251,7 @@ mod flag_tests {
         })
         .unwrap();
         assert_eq!(load_sidecar(&copy_sidecar).flag, Some(ImageFlag::Reject));
-        assert_ne!(xmp_rating(&shot.xmp), "-1");
+        assert!(!shot.xmp.exists());
         assert_eq!(shown(&shot.raw, &shot.sidecar, true).1, None);
 
         // The original's reject isn't undone by writes from the copy...

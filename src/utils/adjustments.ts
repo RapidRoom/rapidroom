@@ -228,6 +228,7 @@ export enum LensAdjustment {
   LensCorrectionMode = 'lensCorrectionMode',
   LensMaker = 'lensMaker',
   LensModel = 'lensModel',
+  LensProfileFromExif = 'lensProfileFromExif',
   LensDistortionAmount = 'lensDistortionAmount',
   LensVignetteAmount = 'lensVignetteAmount',
   LensTcaAmount = 'lensTcaAmount',
@@ -358,6 +359,7 @@ export interface Adjustments {
   fogGlow: number;
   fogTemperature: number;
   fogTint: number;
+  lensProfileFromExif?: boolean;
   lensCorrectionMode: 'auto' | 'manual';
   cameraLensCorrectionVersion?: 0 | 1;
   lensDistortionAmount: number;
@@ -1207,6 +1209,7 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
         LensAdjustment.LensCorrectionMode,
         LensAdjustment.LensMaker,
         LensAdjustment.LensModel,
+        LensAdjustment.LensProfileFromExif,
         LensAdjustment.LensDistortionAmount,
         LensAdjustment.LensVignetteAmount,
         LensAdjustment.LensTcaAmount,

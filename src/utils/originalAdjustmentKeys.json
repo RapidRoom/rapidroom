@@ -10,6 +10,7 @@
     "lensCorrectionMode",
     "lensMaker",
     "lensModel",
+    "lensProfileFromExif",
     "lensDistortionAmount",
     "lensVignetteAmount",
     "lensTcaAmount",

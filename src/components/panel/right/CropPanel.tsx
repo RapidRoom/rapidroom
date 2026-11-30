@@ -570,6 +570,7 @@ export default function CropPanel() {
       guidedPerspective: INITIAL_ADJUSTMENTS.guidedPerspective,
       lensMaker: INITIAL_ADJUSTMENTS.lensMaker,
       lensModel: INITIAL_ADJUSTMENTS.lensModel,
+      lensProfileFromExif: undefined,
       lensDistortionAmount: INITIAL_ADJUSTMENTS.lensDistortionAmount,
       lensVignetteAmount: INITIAL_ADJUSTMENTS.lensVignetteAmount,
       lensTcaAmount: INITIAL_ADJUSTMENTS.lensTcaAmount,
@@ -644,14 +645,21 @@ export default function CropPanel() {
 
   const handleMakerChange = useCallback(
     (maker: string) => {
-      setAdjustments((prev) => ({ ...prev, lensMaker: maker, lensModel: null, lensDistortionParams: null }));
+      setAdjustments((prev) => ({
+        ...prev,
+        lensMaker: maker,
+        lensModel: null,
+        lensDistortionParams: null,
+        lensProfileFromExif: true,
+      }));
       setLenses([]);
     },
     [setAdjustments],
   );
 
   const handleModelChange = useCallback(
-    (model: string) => setAdjustments((prev) => ({ ...prev, lensModel: model, lensDistortionParams: null })),
+    (model: string) =>
+      setAdjustments((prev) => ({ ...prev, lensModel: model, lensDistortionParams: null, lensProfileFromExif: true })),
     [setAdjustments],
   );
 
@@ -668,6 +676,7 @@ export default function CropPanel() {
         lensMaker: selected.maker,
         lensModel: selected.model,
         lensDistortionParams: null,
+        lensProfileFromExif: true,
       }));
     },
     [myLenses, setAdjustments],
@@ -777,6 +786,7 @@ export default function CropPanel() {
         ...prev,
         lensMaker: INITIAL_ADJUSTMENTS.lensMaker,
         lensModel: INITIAL_ADJUSTMENTS.lensModel,
+        lensProfileFromExif: undefined,
         lensDistortionAmount: INITIAL_ADJUSTMENTS.lensDistortionAmount,
         lensVignetteAmount: INITIAL_ADJUSTMENTS.lensVignetteAmount,
         lensTcaAmount: INITIAL_ADJUSTMENTS.lensTcaAmount,
