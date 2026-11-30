@@ -6,11 +6,11 @@ import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { Status } from '../types/export';
 import { Invokes } from '../types/invokes';
-import type { CullingSuggestions, ImageFile, ImageFlag, StackMember } from '../types/library';
+import type { ImageFile, ImageFlag, StackMember } from '../types/library';
 import { Progress } from '../types/library';
 import type { HistogramData, ImageDefaults, WaveformData } from '../types/editor';
 import type { Adjustments, MaskContainer } from '../utils/adjustments';
-import { type AiJobsStatus, JobKind, JobStatus, useProcessStore } from '../store/useProcessStore';
+import { type AiJobsStatus, JobKind, JobStatus, type OpenedFiles, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import {
   isActiveDenoiseEvent,
@@ -43,10 +43,6 @@ interface TauriEventPayloads {
   };
   'ai-model-download-start': string;
   'batch-export-progress': Progress & { path?: string };
-  'culling-complete': CullingSuggestions;
-  'culling-error': string;
-  'culling-progress': { current: number; stage: string; total: number };
-  'culling-start': number;
   'denoise-complete': DenoiseCompleteEvent;
   'denoise-error': DenoiseErrorEvent;
   'denoise-progress': DenoiseProgressEvent;
@@ -85,7 +81,7 @@ interface TauriEventPayloads {
   'indexing-progress': Progress;
   'indexing-started': Progress;
   'indexing-cancelled': null;
-  'open-with-file': string;
+  'open-with-files': OpenedFiles;
   'panorama-complete': { base64: string };
   'panorama-error': string;
   'panorama-progress': string;
@@ -343,8 +339,8 @@ export function useTauriListeners({
       listen('preview-update-uncropped', (event) => {
         if (isEffectActive) useEditorStore.getState().setEditor({ uncroppedAdjustedPreviewUrl: event.payload });
       }),
-      listen('open-with-file', (event) => {
-        if (isEffectActive) useProcessStore.getState().setProcess({ initialFileToOpen: event.payload as string });
+      listen('open-with-files', (event) => {
+        if (isEffectActive) useProcessStore.getState().setProcess({ filesToOpen: event.payload });
       }),
       listen('external-edit-session', (event) => {
         if (isEffectActive) useProcessStore.getState().setProcess({ externalEditSession: event.payload });
@@ -712,40 +708,6 @@ export function useTauriListeners({
             if (!state.mergeModalState.isOpen) return state;
             return { mergeModalState: { ...state.mergeModalState, progressMessage: event.payload } };
           });
-        }
-      }),
-      listen('culling-start', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            cullingModalState: {
-              ...state.cullingModalState,
-              isOpen: true,
-              progress: { current: 0, total: event.payload, stage: 'Initializing...' },
-              suggestions: null,
-              error: null,
-            },
-          }));
-        }
-      }),
-      listen('culling-progress', (event) => {
-        if (isEffectActive) {
-          useUIStore
-            .getState()
-            .setUI((state) => ({ cullingModalState: { ...state.cullingModalState, progress: event.payload } }));
-        }
-      }),
-      listen('culling-complete', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            cullingModalState: { ...state.cullingModalState, progress: null, suggestions: event.payload },
-          }));
-        }
-      }),
-      listen('culling-error', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            cullingModalState: { ...state.cullingModalState, progress: null, error: String(event.payload) },
-          }));
         }
       }),
     ];

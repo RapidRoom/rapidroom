@@ -77,7 +77,7 @@ async function mountPicker() {
 const redSaturation = () => useEditorStore.getState().adjustments.hsl.reds.saturation;
 
 beforeEach(() => {
-  mockCommand(Invokes.SampleHslMixerArea, () => RED_PROBE);
+  mockCommand(Invokes.SamplePreviewArea, () => RED_PROBE);
   useEditorStore.setState({
     selectedImage: image('/photos/a.raw'),
     adjustments: withRedSaturation(10),

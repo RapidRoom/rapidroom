@@ -63,6 +63,7 @@ fn instagram_recipe(
         tiff_bit_depth: Some(16),
         color_space: Some(crate::render::color_space::OutputColorSpace::Srgb),
         hdr: Some(false),
+        hdr_headroom: None,
         preserve_timestamps: Some(false),
         output_sharpening: Some(OutputSharpening {
             target: SharpenTarget::Screen,

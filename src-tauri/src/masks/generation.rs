@@ -528,7 +528,15 @@ pub fn build_warped_image_for_masks<'a>(
 
 pub struct GeneratedMasks {
     pub bitmaps: Vec<GrayImage>,
+    owners: Vec<usize>,
     pub cache_key: u64,
+}
+
+impl GeneratedMasks {
+    pub fn bitmap_of(&self, index: usize) -> Option<&GrayImage> {
+        let at = self.owners.iter().position(|owner| *owner == index)?;
+        self.bitmaps.get(at)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -593,8 +601,9 @@ fn cached_or_generate_masks(
 ) -> GeneratedMasks {
     let mut combined_hasher = DefaultHasher::new();
     let mut bitmaps = Vec::with_capacity(definitions.len());
+    let mut owners = Vec::with_capacity(definitions.len());
 
-    for def in definitions {
+    for (index, def) in definitions.iter().enumerate() {
         let mut hasher = DefaultHasher::new();
         let def_json = serde_json::to_string(&(
             &def.id,
@@ -660,11 +669,15 @@ fn cached_or_generate_masks(
         });
 
         (key, bitmap.is_some()).hash(&mut combined_hasher);
-        bitmaps.extend(bitmap);
+        if let Some(bitmap) = bitmap {
+            owners.push(index);
+            bitmaps.push(bitmap);
+        }
     }
 
     GeneratedMasks {
         bitmaps,
+        owners,
         cache_key: combined_hasher.finish(),
     }
 }

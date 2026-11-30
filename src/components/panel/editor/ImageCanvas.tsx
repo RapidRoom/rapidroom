@@ -37,6 +37,7 @@ import {
   isVideoPlaying as isPlaybackRunning,
   isVideoRetouch,
   pausePlayback,
+  sampleKeyColor,
   sampleMaskReference,
   shownStampContainer,
   stampWarpsNow,
@@ -54,9 +55,10 @@ import {
   stampWarps,
   storedStamp,
   unmapUpdate,
+  withKeyColor,
 } from '../../../utils/video/maskTracking';
 import { useEditorStore, WgpuPhase } from '../../../store/useEditorStore';
-import { MIXER_SAMPLE_SCREEN_SIZE, useHslMixerPicker } from '../../../hooks/useHslMixerPicker';
+import { SAMPLE_SCREEN_SIZE, sampleRadius, useHslMixerPicker } from '../../../hooks/useHslMixerPicker';
 import { isPanelVisible, usableActivePanel, useUIStore } from '../../../store/useUIStore';
 import CompositionOverlays from './overlays/CompositionOverlays';
 import VideoCanvasOverlay from '../../video/VideoCanvasOverlay';
@@ -217,7 +219,6 @@ interface MaskOverlayProps {
 
 const IDENTITY_3X3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
-const WB_SAMPLE_SCREEN_SIZE = 16;
 const WB_DRAG_THRESHOLD = 4;
 const WB_SWATCH_OFFSET = 18;
 
@@ -1677,6 +1678,7 @@ const ImageCanvas = memo(
     );
     const isGuidedPerspectiveActive = useEditorStore((state) => state.isGuidedPerspectiveActive);
     const isRelightPickerActive = useEditorStore((state) => state.isRelightPickerActive);
+    const keyPickerMaskId = useEditorStore((state) => state.keyPickerMaskId);
     const activeRelightLightId = useEditorStore((state) => state.activeRelightLightId);
     const activeCenterMarker = useEditorStore((state) => state.activeCenterMarker);
     const isCenterMarkerSectionOpen = useUIStore(
@@ -2184,7 +2186,8 @@ const ImageCanvas = memo(
       (isMasking || isAiEditing) && (activeSubMask?.type === Mask.Color || activeSubMask?.type === Mask.Luminance);
     const isInitialDrawing = (isMasking || isAiEditing) && activeSubMask?.parameters?.isInitialDraw === true;
 
-    const isToolActive = isBrushActive || isAiSubjectActive || isInitialDrawing || isParametricActive;
+    const isToolActive =
+      isBrushActive || isAiSubjectActive || isInitialDrawing || isParametricActive || !!keyPickerMaskId;
 
     useEffect(() => {
       if (maskOverlay && (isMasking || isAiEditing) && !isVideoPlaying) {
@@ -2555,8 +2558,7 @@ const ImageCanvas = memo(
       [invH, uncroppedImageRenderSize, selectedImage, adjustments, liveRotation],
     );
 
-    const wbSquareStage = WB_SAMPLE_SCREEN_SIZE / effectiveZoomScale;
-    const mixerSquareStage = MIXER_SAMPLE_SCREEN_SIZE / effectiveZoomScale;
+    const sampleSquareStage = SAMPLE_SCREEN_SIZE / effectiveZoomScale;
 
     const isInsideImage = useCallback(
       (pos: Coord | null | undefined): pos is Coord =>
@@ -2749,10 +2751,10 @@ const ImageCanvas = memo(
 
     const getWbSquareCorners = useCallback(
       (center: Coord) => {
-        const half = wbSquareStage / 2;
+        const half = sampleSquareStage / 2;
         return getWbCorners(center.x - half, center.y - half, center.x + half, center.y + half);
       },
-      [wbSquareStage, getWbCorners],
+      [sampleSquareStage, getWbCorners],
     );
 
     const requestWbSample = useCallback(async (corners: Coord[]) => {
@@ -2837,7 +2839,22 @@ const ImageCanvas = memo(
       }
       setWbBox(null);
       resetWbSample();
-    }, [isWbPickerActive, isMixerPickerActive, selectedImage.path, resetWbSample]);
+    }, [isWbPickerActive, isMixerPickerActive, keyPickerMaskId, selectedImage.path, resetWbSample]);
+
+    const pickKeyColor = useCallback(
+      (id: string, pos: Coord) => {
+        const { width, height } = imageRenderSize;
+        const { adjustments } = useEditorStore.getState();
+        void sampleKeyColor(adjustments, pos.x / width, pos.y / height, sampleRadius(effectiveZoomScale, width)).then(
+          (color) => {
+            if (!color || useEditorStore.getState().keyPickerMaskId !== id) return;
+            setEditor({ keyPickerMaskId: null });
+            setAdjustments((prev: Adjustments) => withKeyColor(prev, id, color));
+          },
+        );
+      },
+      [imageRenderSize, effectiveZoomScale, setAdjustments, setEditor],
+    );
 
     const handleStart = useCallback(
       (e: KonvaPointerEvent) => {
@@ -2846,9 +2863,16 @@ const ImageCanvas = memo(
         }
 
         const toolPanel = usableActivePanel(useUIStore.getState());
-        if ((toolPanel === Panel.Masks || toolPanel === Panel.Ai) && isPlaybackRunning()) pausePlayback();
+        const playing = isPlaybackRunning();
+        if ((toolPanel === Panel.Masks || toolPanel === Panel.Ai) && playing) pausePlayback();
 
         preventKonvaDefault(e);
+
+        if (keyPickerMaskId) {
+          const pos = getCanvasPointer(e.target.getStage()!);
+          if (!playing && isInsideImage(pos)) pickKeyColor(keyPickerMaskId, pos);
+          return;
+        }
 
         if (isGuidedPerspectiveActive && isCropping) {
           if (e.target === e.target.getStage()) {
@@ -3092,6 +3116,8 @@ const ImageCanvas = memo(
         activeRelightLightId,
         addRelightLight,
         moveRelightLight,
+        keyPickerMaskId,
+        pickKeyColor,
         isWbPickerActive,
         isInsideImage,
         isMixerPickerActive,
@@ -3159,7 +3185,7 @@ const ImageCanvas = memo(
           }
         }
 
-        if (isMixerPickerActive) {
+        if (isMixerPickerActive || keyPickerMaskId) {
           if (pos && isInsideImage(pos)) {
             setPickerHover({ x: pos.x, y: pos.y, visible: true });
           } else {
@@ -3392,6 +3418,7 @@ const ImageCanvas = memo(
         isToolActive,
         isWbPickerActive,
         isMixerPickerActive,
+        keyPickerMaskId,
         isInitialDrawing,
         activeMaskId,
         activeAiSubMaskId,
@@ -3869,7 +3896,7 @@ const ImageCanvas = memo(
         return 'crosshair';
       }
       if (isMixerPickerDragging) return 'move';
-      if (isMixerPickerActive) return pickerHover.visible ? 'none' : 'crosshair';
+      if (isMixerPickerActive || keyPickerMaskId) return pickerHover.visible ? 'none' : 'crosshair';
       if (isParametricActive) return 'crosshair';
       if (isInitialDrawing) return 'crosshair';
 
@@ -3882,6 +3909,7 @@ const ImageCanvas = memo(
       isGuidedPerspectiveActive,
       isCropping,
       isRelightPickerActive,
+      keyPickerMaskId,
       isWbPickerActive,
       isMixerPickerDragging,
       isMixerPickerActive,
@@ -4247,24 +4275,18 @@ const ImageCanvas = memo(
                                 dashed
                               />
                             )}
-                            {isWbPickerActive && pickerHover.visible && !wbBox && (
-                              <SampleOutline
-                                x={pickerHover.x - wbSquareStage / 2}
-                                y={pickerHover.y - wbSquareStage / 2}
-                                width={wbSquareStage}
-                                height={wbSquareStage}
-                                zoomScale={effectiveZoomScale}
-                              />
-                            )}
-                            {isMixerPickerActive && pickerHover.visible && !isMixerPickerDragging && (
-                              <SampleOutline
-                                x={pickerHover.x - mixerSquareStage / 2}
-                                y={pickerHover.y - mixerSquareStage / 2}
-                                width={mixerSquareStage}
-                                height={mixerSquareStage}
-                                zoomScale={effectiveZoomScale}
-                              />
-                            )}
+                            {pickerHover.visible &&
+                              ((isWbPickerActive && !wbBox) ||
+                                (isMixerPickerActive && !isMixerPickerDragging) ||
+                                keyPickerMaskId) && (
+                                <SampleOutline
+                                  x={pickerHover.x - sampleSquareStage / 2}
+                                  y={pickerHover.y - sampleSquareStage / 2}
+                                  width={sampleSquareStage}
+                                  height={sampleSquareStage}
+                                  zoomScale={effectiveZoomScale}
+                                />
+                              )}
                             {showRelightLights && (
                               <RelightLights
                                 lights={adjustments.relightLights || []}

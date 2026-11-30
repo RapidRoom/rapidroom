@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, useLayoutEffect } from 'react';
+import debounce from 'lodash.debounce';
 import {
   BorderBasis,
   ConflictAction,
@@ -8,11 +9,14 @@ import {
   ExportColorSpace,
   ExportPreset,
   InstagramRatio,
+  LAST_USED_PRESET_ID,
   MAX_EXPORT_DPI,
   OutputSharpening,
   sanitizeFilenameTemplate,
   TiffBitDepth,
 } from '../types/export';
+import { AppSettings } from '../types/settings';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { useWatermarkStore } from '../store/useWatermarkStore';
 import { watermarkFromPreset, watermarkPresetFields } from '../utils/watermark';
 
@@ -20,9 +24,32 @@ type SessionSettings = Omit<ExportPreset, 'id' | 'name'>;
 
 let sessionSettings: SessionSettings | null = null;
 
-export function useExportSettings() {
+export const lastUsedPreset = (settings: AppSettings | null) =>
+  settings?.exportPresets?.find((preset) => preset.id === LAST_USED_PRESET_ID);
+
+export const saveLastUsedPreset = (changes: Partial<ExportPreset>) => {
+  const { appSettings, handleSettingsChange } = useSettingsStore.getState();
+  if (!appSettings) return;
+  const lastUsed = lastUsedPreset(appSettings);
+  if (lastUsed && Object.entries(changes).every(([key, value]) => lastUsed[key as keyof ExportPreset] === value))
+    return;
+  const preset = { ...lastUsed, ...changes, id: LAST_USED_PRESET_ID, name: LAST_USED_PRESET_ID } as ExportPreset;
+  void handleSettingsChange({
+    ...appSettings,
+    exportPresets: [...(appSettings.exportPresets ?? []).filter((p) => p.id !== LAST_USED_PRESET_ID), preset],
+  });
+};
+
+const rememberSettings = debounce(saveLastUsedPreset, 500);
+
+export function useExportSettings(settings?: AppSettings | null) {
   const [instagramRatio, setInstagramRatio] = useState<InstagramRatio | null>(null);
-  const [restored] = useState(() => sessionSettings);
+  const [restored] = useState(() => (settings === undefined ? sessionSettings : null));
+  const [ready, setReady] = useState(false);
+  const storedSettings = useSettingsStore((state) => state.appSettings);
+  const resolvedSettings = settings === undefined ? storedSettings : settings;
+  const lastUsed = lastUsedPreset(resolvedSettings);
+  const settingsLoaded = resolvedSettings !== null;
   const [fileFormat, setFileFormat] = useState('jpeg');
   const [jpegQuality, setJpegQuality] = useState(90);
   const [tiffBitDepth, setTiffBitDepth] = useState<TiffBitDepth>(16);
@@ -179,12 +206,19 @@ export function useExportSettings() {
   );
 
   useLayoutEffect(() => {
-    if (restored) handleApplyPreset({ ...restored, ...watermarkPresetFields(useWatermarkStore.getState().watermark) });
-  }, [restored, handleApplyPreset]);
+    if (ready || (!restored && !settingsLoaded)) return;
+    const source = restored
+      ? { ...restored, ...watermarkPresetFields(useWatermarkStore.getState().watermark) }
+      : lastUsed;
+    if (source) handleApplyPreset(source);
+    setReady(true);
+  }, [ready, restored, settingsLoaded, lastUsed, handleApplyPreset]);
 
   useEffect(() => {
+    if (!ready) return;
     sessionSettings = currentSettingsObject;
-  }, [currentSettingsObject]);
+    rememberSettings(currentSettingsObject);
+  }, [ready, currentSettingsObject]);
 
   return {
     instagramRatio,

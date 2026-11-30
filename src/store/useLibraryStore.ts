@@ -5,6 +5,7 @@ import {
   RawStatus,
   SortCriteria,
   SortDirection,
+  Album,
   AlbumItem,
   FolderNode,
   ColumnWidths,
@@ -157,6 +158,14 @@ export const useLibraryStore = create<LibraryState>((set) => ({
       return { navHistory: newHistory, navIndex: newHistory.length - 1 };
     }),
 }));
+
+export const findAlbum = (items: Array<AlbumItem>, id: string): Album | null => {
+  for (const item of items) {
+    const found = item.type === 'album' ? (item.id === id ? item : null) : findAlbum(item.children, id);
+    if (found) return found;
+  }
+  return null;
+};
 
 export const selectionWith = (path: string) => {
   const { multiSelectedPaths } = useLibraryStore.getState();

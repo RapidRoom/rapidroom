@@ -4,7 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { dirname, homeDir, resolve } from '@tauri-apps/api/path';
 import { toast } from 'react-toastify';
 import i18n from 'i18next';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbum, selectionWith, useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
@@ -725,37 +725,26 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     [clearThumbnailQueue],
   );
 
-  const handleNavBack = useCallback(async () => {
-    const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
-
-    if (navIndex > 0) {
-      const targetIndex = navIndex - 1;
+  const revisit = useCallback(
+    (targetIndex: number) => {
+      const { navHistory, albumTree, setLibrary } = useLibraryStore.getState();
       const target = navHistory[targetIndex];
+      if (!target) return;
       setLibrary({ navIndex: targetIndex });
 
       if (target.type === 'folder') {
         handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
+      } else {
+        const album = findAlbum(albumTree, target.path);
+        handleSelectAlbum(target.path, album?.name ?? target.albumName!, album?.images ?? target.images!, false, true);
       }
-    }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
+    },
+    [handleSelectSubfolder, handleSelectAlbum],
+  );
 
-  const handleNavForward = useCallback(async () => {
-    const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
+  const handleNavBack = useCallback(async () => revisit(useLibraryStore.getState().navIndex - 1), [revisit]);
 
-    if (navIndex < navHistory.length - 1) {
-      const targetIndex = navIndex + 1;
-      const target = navHistory[targetIndex];
-      setLibrary({ navIndex: targetIndex });
-
-      if (target.type === 'folder') {
-        handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
-      }
-    }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
+  const handleNavForward = useCallback(async () => revisit(useLibraryStore.getState().navIndex + 1), [revisit]);
 
   // Card mode replaced the library roots with the card, so put the saved roots back.
   const leaveCardMode = async () => {
@@ -779,9 +768,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
   };
 
   const handleOpenFolder = useCallback(async () => {
-    const { osPlatform, appSettings, handleSettingsChange } = useSettingsStore.getState();
-    const { setLibrary } = useLibraryStore.getState();
-    const isAndroid = osPlatform === 'android';
+    const isAndroid = useSettingsStore.getState().osPlatform === 'android';
 
     try {
       let selectedPath = '';
@@ -798,7 +785,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         if (useLibraryStore.getState().cardBrowseRoot) {
           await leaveCardMode();
         }
-        const { rootPaths, folderTrees } = useLibraryStore.getState();
+        const { appSettings, handleSettingsChange } = useSettingsStore.getState();
+        const { rootPaths, setLibrary } = useLibraryStore.getState();
         if (!rootPaths.includes(selectedPath)) {
           const newRootPaths = [...rootPaths, selectedPath];
           setLibrary({ rootPaths: newRootPaths });
@@ -815,7 +803,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
               showImageCounts:
                 appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
             });
-            setLibrary({ folderTrees: [...folderTrees, newTree] });
+            setLibrary({ folderTrees: [...useLibraryStore.getState().folderTrees, newTree] });
           } catch (e) {
             toast.error(`Failed to load folder tree: ${e}`);
           } finally {
@@ -927,22 +915,11 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         const activeAlbumId = folderState?.activeAlbumId;
         if (activeAlbumId) {
           try {
-            const albumTree = await invoke<AlbumItem[]>(Invokes.GetAlbums);
+            const albumTree = await invoke<Array<AlbumItem>>(Invokes.GetAlbums);
             setLibrary({ albumTree });
 
-            const findObj = (nodes: AlbumItem[]): AlbumItem | null => {
-              for (const n of nodes) {
-                if (n.id === activeAlbumId) return n;
-                if (n.type === 'group') {
-                  const f = findObj(n.children);
-                  if (f) return f;
-                }
-              }
-              return null;
-            };
-
-            const album = findObj(albumTree);
-            if (album?.type === 'album') {
+            const album = findAlbum(albumTree, activeAlbumId);
+            if (album) {
               await handleSelectAlbum(album.id, album.name, album.images);
             } else if (
               !isImmichAlbumId(activeAlbumId) ||

@@ -1340,27 +1340,6 @@ pub fn generate_filename_from_template(
     )
 }
 
-/// Resolve a single export filename stem from a template for one image. Used by
-/// the export panel to build the suggested name shown in the save dialog, so the
-/// same tokens (dates, metadata, original filename) work for single-image export
-/// as for batch export. Falls back to the original stem if the result is empty.
-#[tauri::command]
-pub fn generate_export_filename(path: String, template: String) -> String {
-    let (source_path, _) = parse_virtual_path(&path);
-    let file_date = exif_processing::get_creation_date_from_path(&source_path);
-    let stem = generate_filename_from_template(&template, &source_path, 1, 1, &file_date);
-    let trimmed = stem.trim();
-    if trimmed.is_empty() {
-        source_path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("image")
-            .to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
 #[tauri::command]
 pub fn preview_rename_files(
     paths: Vec<String>,

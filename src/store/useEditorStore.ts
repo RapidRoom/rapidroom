@@ -104,6 +104,7 @@ interface EditorState {
   isRelightPickerActive: boolean;
   activeRelightLightId: string | null;
   activeCenterMarker: CenterMarker | null;
+  keyPickerMaskId: string | null;
   isGuidedPerspectiveActive: boolean;
   liveRotation: number | null;
   cropSessionSnapshot: { path: string | null; geometry: CropGeometry } | null;
@@ -210,7 +211,7 @@ export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustme
 
 type CanvasToolState = Pick<
   EditorState,
-  'isWbPickerActive' | 'isRelightPickerActive' | 'activeCenterMarker' | 'mixerPickerProperty'
+  'isWbPickerActive' | 'isRelightPickerActive' | 'activeCenterMarker' | 'mixerPickerProperty' | 'keyPickerMaskId'
 >;
 
 export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): CanvasToolState => ({
@@ -218,6 +219,7 @@ export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): Canv
   isRelightPickerActive: false,
   activeCenterMarker: null,
   mixerPickerProperty: null,
+  keyPickerMaskId: null,
   ...activeTool,
 });
 
@@ -281,6 +283,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isRelightPickerActive: false,
   activeRelightLightId: null,
   activeCenterMarker: null,
+  keyPickerMaskId: null,
   isGuidedPerspectiveActive: false,
   liveRotation: null,
   cropSessionSnapshot: null,
@@ -447,7 +450,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     });
   },
 
-
   goToHistoryIndex: (index) => {
     debouncedSetHistory.flush();
     set((state) => {
@@ -479,6 +481,7 @@ export const canvasToolActive = (state: EditorState) =>
   state.isRelightPickerActive ||
   state.activeCenterMarker !== null ||
   state.mixerPickerProperty !== null ||
+  state.keyPickerMaskId !== null ||
   state.isStraightenActive;
 
 export const cancelCanvasTool = (): boolean => {

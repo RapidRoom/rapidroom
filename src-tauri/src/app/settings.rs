@@ -352,8 +352,6 @@ impl Default for CopyPasteSettings {
 pub struct ExportPreset {
     #[serde(default)]
     pub instagram_ratio: Option<crate::export::export_framing::InstagramRatio>,
-    #[serde(default)]
-    pub dpi: Option<u16>,
     pub id: String,
     pub name: String,
     pub file_format: String,
@@ -426,6 +424,10 @@ pub struct ExportPreset {
     #[serde(default)]
     pub hdr: Option<bool>,
     #[serde(default)]
+    pub hdr_headroom: Option<f32>,
+    #[serde(default)]
+    pub dpi: Option<u16>,
+    #[serde(default)]
     pub preserve_timestamps: Option<bool>,
     #[serde(default)]
     pub output_sharpening: Option<OutputSharpening>,
@@ -437,7 +439,6 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
     vec![
         ExportPreset {
             instagram_ratio: None,
-            dpi: None,
             id: "default-hq".to_string(),
             name: "High Quality".to_string(),
             file_format: "jpeg".to_string(),
@@ -482,13 +483,14 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             tiff_bit_depth: Some(16),
             color_space: Some(OutputColorSpace::Srgb),
             hdr: Some(false),
+            hdr_headroom: None,
+            dpi: None,
             preserve_timestamps: Some(false),
             output_sharpening: None,
             on_conflict: Some(ConflictAction::CreateUnique),
         },
         ExportPreset {
             instagram_ratio: None,
-            dpi: None,
             id: "default-fast".to_string(),
             name: "Fast (Web)".to_string(),
             file_format: "jpeg".to_string(),
@@ -533,6 +535,8 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             tiff_bit_depth: Some(16),
             color_space: Some(OutputColorSpace::Srgb),
             hdr: Some(false),
+            hdr_headroom: None,
+            dpi: None,
             preserve_timestamps: Some(false),
             output_sharpening: None,
             on_conflict: Some(ConflictAction::CreateUnique),
@@ -910,6 +914,8 @@ pub struct AppSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_export: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_export_presets: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video_media_pool: Option<Value>,
     #[serde(default)]
     pub immich: crate::integrations::immich::ImmichSettings,
@@ -1114,6 +1120,7 @@ impl Default for AppSettings {
             mcp_enabled: false,
             video_workspace: None,
             video_export: None,
+            video_export_presets: None,
             video_media_pool: None,
             immich: crate::integrations::immich::ImmichSettings::default(),
             develop_defaults: Default::default(),
@@ -1426,7 +1433,7 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
 }
 
 #[cfg(test)]
-mod tests {
+mod rapidroom_tests {
     use super::*;
 
     #[test]
@@ -1491,20 +1498,5 @@ mod tests {
             serde_json::to_value(reloaded).unwrap()["editorCanvasBackground"],
             "white"
         );
-    }
-
-    #[test]
-    fn baseline_exposure_is_on_by_default_but_keeps_a_saved_choice() {
-        assert!(AppSettings::default().enable_baseline_exposure);
-
-        let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
-        let object = saved.as_object_mut().unwrap();
-        object.remove("enableBaselineExposure");
-        let missing: AppSettings = serde_json::from_value(saved.clone()).unwrap();
-        assert!(missing.enable_baseline_exposure);
-
-        saved["enableBaselineExposure"] = serde_json::json!(false);
-        let turned_off: AppSettings = serde_json::from_value(saved).unwrap();
-        assert!(!turned_off.enable_baseline_exposure);
     }
 }

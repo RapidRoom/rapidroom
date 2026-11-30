@@ -9,6 +9,7 @@ import { updateItem, visualItemsAt } from '../utils/video/edit';
 import { allTimelines, hasLook, hashString, itemEnd, mainTrack, mediaOf } from '../utils/video/model';
 import { TitleRaster, hasTextMotion, rasterizeTitle } from '../utils/video/titles';
 import { frameTicks, ticksToSeconds } from '../utils/video/time';
+import { hasCutout } from '../utils/video/maskTracking';
 import { reuseLast, withRevision } from '../utils/video/revisions';
 import { cancelCanvasTool, canvasToolActive, croppedImageSize, useEditorStore } from './useEditorStore';
 import { hasReadyProxy } from './proxyStatus';
@@ -40,7 +41,7 @@ const showsAny = (state: UIState, panels: Array<Panel>) =>
 
 export const showsCrop = (state: UIState) => showsAny(state, [Panel.Crop]);
 
-export const showsPresets = (state: UIState) => showsAny(state, [Panel.Presets]);
+export const showsFramePanels = (state: UIState) => showsAny(state, [Panel.Presets, Panel.Masks]);
 
 const panelFacts = (state: UIState) => ({
   grading: showsAny(state, LOOK_PANELS),
@@ -75,7 +76,7 @@ const viewerModeOf = (
   return { clipOnly: clipTool || (target.isClip && away && activity !== null), clipTool, away };
 };
 
-const viewerMode = (state = getVideo(), playing = state.isPlaying) =>
+export const viewerMode = (state = getVideo(), playing = state.isPlaying) =>
   viewerModeOf(panelFacts(useUIStore.getState()), targetFacts(state, playing), lookActivity(useEditorStore.getState()));
 
 export const useViewerMode = () => {
@@ -97,6 +98,15 @@ export const useProgramCanvas = () => {
 };
 
 export const programCanvas = () => (viewerMode().clipOnly ? null : canvasOf(getVideo()));
+
+export const showsCutout = (state: ReturnType<typeof useEditorStore.getState>) =>
+  hasCutout((state.previewOverride ?? state.adjustments).masks);
+
+export const useCutoutView = () => {
+  const { clipOnly } = useViewerMode();
+  const cutout = useEditorStore(showsCutout);
+  return clipOnly && cutout;
+};
 
 export const isProgramView = () => isProjectSession() && !viewerMode().clipOnly;
 
@@ -368,6 +378,7 @@ export const viewRequest = async (project: VideoProject, compare = true, fill = 
     useProxies,
     lookOverrides,
     scopePath: session?.path ?? null,
+    transparent: !program && showsCutout(editor),
   };
 };
 
