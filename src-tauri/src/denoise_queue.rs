@@ -1927,6 +1927,7 @@ mod tests {
                 let recipe = RenderedRecipe::load(&path, identity)?.unwrap();
                 let (view, _) = crate::export_processing::prepare_source_view(
                     &base,
+                    "",
                     &recipe.snapshot.adjustments,
                     Some(32),
                 )?;
@@ -1967,9 +1968,13 @@ mod tests {
         }
         assert_eq!((successes, failures), (2, 2));
         // Ordinary export retains its previous oversized fallback behavior.
-        let (ordinary, _) =
-            crate::export_processing::prepare_source_view(&base, &json!({"exposure":0.5}), None)
-                .unwrap();
+        let (ordinary, _) = crate::export_processing::prepare_source_view(
+            &base,
+            "",
+            &json!({"exposure":0.5}),
+            None,
+        )
+        .unwrap();
         assert_eq!(ordinary.dimensions(), (64, 48));
     }
 

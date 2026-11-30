@@ -1550,7 +1550,6 @@ pub fn apply_rotation<'a>(
     Cow::Owned(DynamicImage::ImageRgba32F(rotated))
 }
 
-#[cfg(test)]
 pub fn apply_crop<'a>(image: impl IntoCowImage<'a>, crop_value: &Value) -> Cow<'a, DynamicImage> {
     let image = image.into_cow();
     if crop_value.is_null() {

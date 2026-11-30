@@ -3,9 +3,11 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::app_state::AppState;
-use crate::image_processing::{IntoCowImage, apply_coarse_rotation, apply_flip, crop_in_pixels};
 #[cfg(test)]
-use crate::image_processing::{apply_crop, apply_geometry_warp, apply_rotation};
+use crate::image_processing::apply_geometry_warp;
+use crate::image_processing::{
+    IntoCowImage, apply_coarse_rotation, apply_crop, apply_flip, apply_rotation, crop_in_pixels,
+};
 
 const EFFECT_MAP_KEYS: [&str; 4] = [
     "lensBlurDepthMap",
@@ -135,7 +137,6 @@ pub fn apply_orientation_and_flip<'a, I: IntoCowImage<'a>>(
     apply_flip(coarse_rotated_image, flip_horizontal, flip_vertical)
 }
 
-#[cfg(test)]
 pub fn apply_spatial_transformations<'a, I: IntoCowImage<'a>>(
     image: I,
     adjustments: &serde_json::Value,

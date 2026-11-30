@@ -1,5 +1,4 @@
-#[cfg(test)]
-use crate::adjustment_utils::apply_all_transformations;
+use crate::adjustment_utils::apply_spatial_transformations;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs;
@@ -1245,15 +1244,15 @@ pub(crate) struct SourceViewOptions {
     pub require_gpu_render: bool,
 }
 
-// Denoise publishes a neutral TIFF, so it cannot accept the GPU renderer's
-// oversized-image fallback: that fallback has not baked the source adjustments.
-#[cfg(test)]
+// Keep the crop-sized fallback for rendered denoise without downsampling the TIFF.
 pub(crate) fn prepare_source_view<'a>(
     base_image: &'a DynamicImage,
+    path: &str,
     js_adjustments: &Value,
     required_gpu_limit: Option<u32>,
 ) -> Result<(Cow<'a, DynamicImage>, (f32, f32)), String> {
-    let (image, offset) = apply_all_transformations(Cow::Borrowed(base_image), js_adjustments);
+    let geometry = crate::image_processing::apply_geometry_warp(base_image, path, js_adjustments);
+    let (image, offset) = apply_spatial_transformations(geometry, js_adjustments);
     let (width, height) = image.dimensions();
     if let Some(limit) = required_gpu_limit
         && (width > limit || height > limit)
@@ -1277,19 +1276,38 @@ pub(crate) fn process_source_view(
     debug_tag: &str,
     options: &SourceViewOptions,
 ) -> Result<DynamicImage, String> {
-    if options.require_gpu_render {
-        let limit = context.limits.max_texture_dimension_2d;
-        let (width, height) = base_image.dimensions();
-        if width > limit || height > limit {
+    let limit = context.limits.max_texture_dimension_2d;
+    let (width, height) = base_image.dimensions();
+    let (fitted, scale, baked_crop) = if options.require_gpu_render && width.max(height) > limit {
+        let source_effects = [
+            ("relight", "relightEnabled"),
+            ("fog", "fogEnabled"),
+            ("lensBlur", "lensBlurEnabled"),
+        ];
+        if source_effects.iter().any(|(tool, enabled)| {
+            crate::image_processing::is_effect_enabled(js_adjustments, tool, enabled)
+        }) {
             return Err(format!(
-                "Rendered RAW denoise source {width}x{height} exceeds GPU image limit {limit}"
+                "Rendered RAW denoise source {width}x{height} exceeds GPU image limit {limit} for depth effects"
             ));
         }
-    }
-    let (fitted, scale) = fit_to_gpu(context, base_image);
-    let source =
-        RenderSource::edited(&fitted, options.job_hash, path, js_adjustments).scaled(scale);
-    let crop_offset = source.crop_offset();
+        let (cropped, offset) = prepare_source_view(base_image, path, js_adjustments, Some(limit))?;
+        (cropped, 1.0, Some(offset))
+    } else {
+        let (fitted, scale) = fit_to_gpu(context, base_image);
+        (fitted, scale, None)
+    };
+    let source = if baked_crop.is_some() {
+        RenderSource::new(
+            &fitted,
+            options.job_hash,
+            js_adjustments,
+            Default::default(),
+        )
+    } else {
+        RenderSource::edited(&fitted, options.job_hash, path, js_adjustments).scaled(scale)
+    };
+    let crop_offset = baked_crop.unwrap_or_else(|| source.crop_offset());
     let (img_w, img_h) = source.size();
 
     let mask_definitions: Vec<MaskDefinition> =
