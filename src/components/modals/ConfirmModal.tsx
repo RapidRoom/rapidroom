@@ -110,9 +110,7 @@ export default function ConfirmModal({
         <Text variant={TextVariants.title} id="confirm-modal-title" className="mb-4">
           {title}
         </Text>
-        {message && (
-          <Text className={`mb-6 whitespace-pre-wrap ${messageClassName || ''}`}>{message}</Text>
-        )}
+        {message && <Text className={`mb-6 whitespace-pre-wrap ${messageClassName || ''}`}>{message}</Text>}
         <div className="flex justify-end gap-3 mt-5">
           {secondaryText && (
             <Button

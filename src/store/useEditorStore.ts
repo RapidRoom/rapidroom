@@ -136,11 +136,7 @@ interface EditorState {
   pushHistory: (newAdjustments: Adjustments, details?: HistoryDetails | string) => void;
   undo: () => void;
   redo: () => void;
-  resetHistory: (
-    initialState: Adjustments,
-    path?: string | null,
-    options?: { keepSavedOnMismatch?: boolean },
-  ) => void;
+  resetHistory: (initialState: Adjustments, path?: string | null, options?: { keepSavedOnMismatch?: boolean }) => void;
   stashHistory: () => void;
   goToHistoryIndex: (index: number) => void;
   dispatchReferenceView: (command: ReferenceViewCommand) => void;
