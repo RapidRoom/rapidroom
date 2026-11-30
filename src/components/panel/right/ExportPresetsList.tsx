@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useTranslation } from 'react-i18next';
 import { Plus, Trash2, Save, X, Check } from 'lucide-react';
@@ -36,6 +36,10 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
   const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [isSaved, setIsSaved] = useState(false);
 
+  useEffect(() => {
+    setSelectedPresetId(builtIn ?? '');
+  }, [builtIn]);
+
   const handleSelect = (id: string) => {
     const preset = presets.find((p) => p.id === id);
     setSelectedPresetId(preset ? id : '');
@@ -62,7 +66,8 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
     setNewPresetName('');
   };
 
-  const isDefault = selectedPresetId.startsWith('default-');
+  const isDefault =
+    selectedPresetId.startsWith('default-') || !presets.some((preset) => preset.id === selectedPresetId);
 
   const handleOverwritePreset = () => {
     if (!selectedPresetId || isDefault) return;

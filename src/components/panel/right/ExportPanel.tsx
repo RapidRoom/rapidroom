@@ -672,12 +672,18 @@ export default function ExportPanel({
     </>
   );
   const handleExport = async () => {
-    if (numImages === 0 || submittingExport.current || isExporting || instagramExportRequest !== null || !isDpiValid)
+    if (
+      numImages === 0 ||
+      submittingExport.current ||
+      isExporting ||
+      instagramExportRequest !== null ||
+      !isDpiValid ||
+      !isResizeValid ||
+      !isPadValid ||
+      !isBorderValid
+    )
       return;
 
-    const editPath = photoEditorImage()?.path || null;
-    const editorAtClick = useEditorStore.getState();
-    const clickedAdjustments = editPath === editorAtClick.selectedImage?.path ? editorAtClick.adjustments : null;
     const exportSettings: ExportSettings = {
       instagram: instagramRatio ? { ratio: instagramRatio, framesByPath: instagramFrames } : null,
       filenameTemplate,

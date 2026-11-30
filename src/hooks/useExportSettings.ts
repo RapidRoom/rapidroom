@@ -48,7 +48,7 @@ export function resetExportSessionSettings() {
 
 export function useExportSettings(settings?: AppSettings | null) {
   const [instagramRatio, setInstagramRatio] = useState<InstagramRatio | null>(null);
-  const [restored] = useState(() => (settings === undefined ? sessionSettings : null));
+  const [restored] = useState(() => sessionSettings);
   const [ready, setReady] = useState(false);
   const storedSettings = useSettingsStore((state) => state.appSettings);
   const resolvedSettings = settings === undefined ? storedSettings : settings;
