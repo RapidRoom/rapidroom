@@ -137,6 +137,8 @@ struct GlobalAdjustments {
 
     monochrome: MonochromeSettings,
     frame_view: array<vec4<f32>, 2>,
+    lut_domain_min: vec4<f32>,
+    lut_domain_max: vec4<f32>,
 }
 
 struct MaskAdjustments {
@@ -2039,6 +2041,16 @@ fn store_output(coords: vec2<u32>, color: vec4<f32>) {
     textureStore(output_texture, coords, color);
 }
 
+fn sample_user_lut(uv: vec3<f32>) -> vec3<f32> {
+    let min_input = adjustments.global.lut_domain_min.xyz;
+    let max_input = adjustments.global.lut_domain_max.xyz;
+    // Keep the existing lookup for unit-domain LUTs.
+    if (all(min_input == vec3<f32>(0.0)) && all(max_input == vec3<f32>(1.0))) {
+        return sample_lut_tetrahedral(uv);
+    }
+    return sample_lut_tetrahedral((uv - min_input) / (max_input - min_input));
+}
+
 @compute @workgroup_size(8, 8, 1)
 fn main(
     @builtin(global_invocation_id) id: vec3<u32>,
@@ -2331,7 +2343,7 @@ fn main(
 
     if (is_scene_lut) {
         let vlog_encoded = linear_to_vlog(WORKING_TO_SRGB * composite_rgb_linear);
-        var lut_color = srgb_display_to_working(sample_lut_tetrahedral(vlog_encoded));
+        var lut_color = srgb_display_to_working(sample_user_lut(vlog_encoded));
         if (is_hdr) {
             lut_color = scale_display(lut_color, hdr_gain(default_tonemapped));
         }
@@ -2363,7 +2375,7 @@ fn main(
             lut_gain = hdr_gain(final_rgb);
             lut_input = scale_display(final_rgb, 1.0 / lut_gain);
         }
-        var lut_color = srgb_display_to_working(sample_lut_tetrahedral(working_display_to_srgb(lut_input)));
+        var lut_color = srgb_display_to_working(sample_user_lut(working_display_to_srgb(lut_input)));
         if (is_hdr) {
             lut_color = scale_display(lut_color, lut_gain);
         }
