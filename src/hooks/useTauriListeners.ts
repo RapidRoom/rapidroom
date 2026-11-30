@@ -4,18 +4,11 @@ import { useEffect, useRef } from 'react';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
-import { Status } from '../components/ui/ExportImportProperties';
-import { Invokes } from '../components/ui/AppProperties';
-import type {
-  CullingSuggestions,
-  ImageFile,
-  ImageFlag,
-  StackMember,
-  HistogramData,
-  Progress,
-  WaveformData,
-} from '../components/ui/AppProperties';
-import type { MaskContainer } from '../utils/adjustments';
+import { Status } from '../types/export';
+import { Invokes } from '../types/invokes';
+import type { CullingSuggestions, ImageFile, ImageFlag, StackMember, Progress } from '../types/library';
+import type { HistogramData, ImageDefaults, WaveformData } from '../types/editor';
+import type { Adjustments, MaskContainer } from '../utils/adjustments';
 import { type AiJobsStatus, JobKind, JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import {
@@ -54,6 +47,7 @@ interface TauriEventPayloads {
   'denoise-complete': DenoiseCompleteEvent;
   'denoise-error': DenoiseErrorEvent;
   'denoise-progress': DenoiseProgressEvent;
+  'develop-defaults-changed': null;
   'external-edit-session': ExternalEditSession;
   'export-cancelled': null;
   'export-cancelling': null;
@@ -107,6 +101,10 @@ function listen<T extends keyof TauriEventPayloads>(
 ): Promise<UnlistenFn> {
   return tauriListen<TauriEventPayloads[T]>(eventName, handler);
 }
+import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
+import { globalImageCache } from '../utils/ImageLRUCache';
+
+const THUMBNAIL_REFRESH_LIMIT = 500;
 
 const parseAnalyticsPacket = async (buffer: ArrayBuffer) => {
   const view = new DataView(buffer);
@@ -164,6 +162,7 @@ interface TauriListenerProps {
   ) => void;
   refreshImageList: () => void;
   markGenerated: (path: string) => void;
+  prevAdjustmentsRef: React.RefObject<{ path: string; adjustments: Adjustments } | null>;
 }
 
 export function useTauriListeners({
@@ -171,12 +170,35 @@ export function useTauriListeners({
   handleSelectSubfolder,
   refreshImageList,
   markGenerated,
+  prevAdjustmentsRef,
 }: TauriListenerProps) {
   const refs = useRef({ refreshAllFolderTrees, handleSelectSubfolder, refreshImageList, markGenerated });
 
   useEffect(() => {
     refs.current = { refreshAllFolderTrees, handleSelectSubfolder, refreshImageList, markGenerated };
   });
+
+  const refreshOpenUneditedImage = async () => {
+    const { selectedImage } = useEditorStore.getState();
+    if (!selectedImage) return;
+    const path = selectedImage.path;
+    const [metadata, imageDefaults]: [{ adjustments: unknown }, ImageDefaults] = await Promise.all([
+      invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path }),
+      fetchImageDefaults(path),
+    ]);
+    if (useEditorStore.getState().selectedImage?.path !== path) return;
+    useEditorStore.getState().setEditor({ imageDefaults });
+    if (!selectedImage.isReady) return;
+    const { selectedImage: current, history, adjustments, setEditor, resetHistory } = useEditorStore.getState();
+    if (current?.path !== path || history.length !== 1 || adjustments !== history[0]) return;
+    const fresh = adjustmentsFromMetadata(metadata.adjustments);
+    if (JSON.stringify(fresh) === JSON.stringify(adjustments)) return;
+    if (prevAdjustmentsRef.current) prevAdjustmentsRef.current = { path, adjustments: fresh };
+    setEditor({ adjustments: fresh });
+    resetHistory(fresh);
+  };
+  const refreshOpenUneditedImageRef = useRef(refreshOpenUneditedImage);
+  refreshOpenUneditedImageRef.current = refreshOpenUneditedImage;
 
   const thumbnailBuffer = useRef<Record<string, string>>({});
   const mediumThumbnailBuffer = useRef<Record<string, string>>({});
@@ -334,6 +356,30 @@ export function useTauriListeners({
         if (thumbnailPath || data || rating !== undefined || is_edited !== undefined) {
           scheduleFlush();
         }
+      }),
+      listen('develop-defaults-changed', () => {
+        if (!isEffectActive) return;
+        const { imageList, libraryActivePath } = useLibraryStore.getState();
+        const focusPath = useEditorStore.getState().selectedImage?.path ?? libraryActivePath;
+        const focusIndex = Math.max(
+          0,
+          imageList.findIndex((image) => image.path === focusPath),
+        );
+        const start = Math.max(0, focusIndex - THUMBNAIL_REFRESH_LIMIT / 2);
+        const paths = imageList
+          .slice(start, start + THUMBNAIL_REFRESH_LIMIT)
+          .map((image, offset) => ({ path: image.path, distance: Math.abs(start + offset - focusIndex) }))
+          .sort((a, b) => b.distance - a.distance)
+          .map(({ path }) => path);
+        globalImageCache.clear();
+        if (paths.length > 0) {
+          invoke('update_thumbnail_queue', { paths }).catch((err) =>
+            console.error('Failed to refresh thumbnails after default adjustments changed:', err),
+          );
+        }
+        refreshOpenUneditedImageRef
+          .current()
+          .catch((err) => console.error('Failed to apply new default adjustments to the open image:', err));
       }),
       listen('image-metadata-loaded', (event) => {
         if (!isEffectActive) return;

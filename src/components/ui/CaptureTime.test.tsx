@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import CaptureTime from './CaptureTime';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { type AppSettings, Invokes } from './AppProperties';
+import { Invokes } from '../../types/invokes';
+import { type AppSettings } from '../../types/settings';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));

@@ -10,7 +10,7 @@ import { useTerminalStore, saveTerminalSettings } from '../../store/useTerminalS
 import { closeTerminal, mountTerminal } from '../../utils/terminalRuntime';
 import { normalizeTerminalSettings } from '../../utils/terminalSettings';
 import { useUIStore } from '../../store/useUIStore';
-import { Panel, type PanelRegion } from '../ui/AppProperties';
+import { Panel, type PanelRegion } from '../../types/ui';
 import AgentLauncher from './AgentLauncher';
 import { DockHeaderContext } from './DockHeaderContext';
 

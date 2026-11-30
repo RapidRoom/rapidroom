@@ -14,7 +14,11 @@ use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 
-pub(crate) fn write_export_bytes(path: &Path, bytes: &[u8], overwrite: bool) -> std::io::Result<()> {
+pub(crate) fn write_export_bytes(
+    path: &Path,
+    bytes: &[u8],
+    overwrite: bool,
+) -> std::io::Result<()> {
     crate::export::atomic_export::write(path, bytes, overwrite)
 }
 

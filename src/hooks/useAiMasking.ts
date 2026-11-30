@@ -7,8 +7,8 @@ import { useEditorActions } from './useEditorActions';
 import { useCloudAuth } from '../context/CloudAuthContext';
 import { useCloudStore } from '../store/useCloudStore';
 import { Adjustments, AiPatch, MaskContainer, Coord } from '../utils/adjustments';
-import { SubMask } from '../components/panel/right/Masks';
-import { Invokes } from '../components/ui/AppProperties';
+import { SubMask } from '../types/masks';
+import { Invokes } from '../types/invokes';
 
 const getRejectionMessage = (error: unknown): string => {
   const message = typeof error === 'object' && error !== null && 'message' in error ? error.message : undefined;

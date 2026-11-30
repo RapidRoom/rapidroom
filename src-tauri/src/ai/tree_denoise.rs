@@ -745,8 +745,10 @@ fn cached_sensor_at(
     let reference = malvar(&normalized_mosaic(&raw, a, &matrix, job)?, a.w, a.h, job)?;
     let reference: Vec<f32> = reference.into_iter().map(f16::to_f32).collect();
     let mut corrected: Vec<f32> = rgb.into_iter().map(f16::to_f32).collect();
-    crate::ai::denoise_quality::restore_colour(&mut corrected, &reference, a.w, a.h, || job.check())
-        .map_err(anyhow::Error::msg)?;
+    crate::ai::denoise_quality::restore_colour(&mut corrected, &reference, a.w, a.h, || {
+        job.check()
+    })
+    .map_err(anyhow::Error::msg)?;
     drop(reference);
     let rgb: Vec<f16> = corrected.into_iter().map(f16::from_f32).collect();
     restore(&mut raw, a, &matrix, &rgb, job)?;

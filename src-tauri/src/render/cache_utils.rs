@@ -351,7 +351,7 @@ pub fn calculate_full_job_hash(path: &str, adjustments: &serde_json::Value) -> u
 /// f32 decode. The fourth flag is false when the image was expanded from f16.
 /// Callers that only read `.0` still compile; a destructure must take the flag
 /// so a lossy hit is not treated as the first-visit pixels.
-pub type DecodedImageCacheHit = (Arc<DynamicImage>, HashMap<String, String>, bool, bool);
+pub type DecodedImageCacheHit = (Arc<DynamicImage>, HashMap<String, String>, bool);
 
 /// How many cached photos stay at full precision, including the one about to
 /// be inserted. A three-photo cull then needs no extra decode. Older entries
@@ -499,7 +499,6 @@ struct DecodedEntry {
     fingerprint: DecodeFingerprint,
     image: CachedImage,
     exif: HashMap<String, String>,
-    used_embedded_preview: bool,
 }
 
 pub struct DecodedImageCache {
@@ -556,11 +555,10 @@ impl DecodedImageCache {
         let exact = matches!(entry.image, CachedImage::Full(_));
         let image = entry.image.expand();
         let exif = entry.exif.clone();
-        let used_embedded_preview = entry.used_embedded_preview;
         // Put the same entry back. An expanded half buffer is not the first-visit
         // decode; storing it as Full made every later preview repeat the loss.
         self.items.push(entry);
-        Some((image, exif, used_embedded_preview, exact))
+        Some((image, exif, exact))
     }
 
     /// Like `get`, but a half-float entry is left in place and reported as a miss.
@@ -596,12 +594,7 @@ impl DecodedImageCache {
         let CachedImage::Full(image) = &entry.image else {
             return None;
         };
-        Some((
-            Arc::clone(image),
-            entry.exif.clone(),
-            entry.used_embedded_preview,
-            true,
-        ))
+        Some((Arc::clone(image), entry.exif.clone(), true))
     }
 
     pub fn compact_except(&mut self, keep_path: &str) {
@@ -653,7 +646,6 @@ impl DecodedImageCache {
         fingerprint: DecodeFingerprint,
         image: Arc<DynamicImage>,
         exif: HashMap<String, String>,
-        used_embedded_preview: bool,
     ) {
         if let Some(pos) = self.items.iter().position(|e| e.path == path) {
             self.items.remove(pos);
@@ -663,7 +655,6 @@ impl DecodedImageCache {
             fingerprint,
             image: CachedImage::Full(image),
             exif,
-            used_embedded_preview,
         });
         self.evict();
     }
@@ -793,7 +784,6 @@ pub struct Flight {
 pub struct SharedDecode {
     pub image: Arc<DynamicImage>,
     pub exif: HashMap<String, String>,
-    pub used_embedded_preview: bool,
     pub fingerprint: Option<DecodeFingerprint>,
 }
 
@@ -968,8 +958,13 @@ mod tests {
                 calculate_effects_hash as fn(&Value) -> u64,
                 calculate_transform_hash,
                 |adj| {
-                    crate::render::source::RenderSource::edited(&DynamicImage::default(), 0, "", adj)
-                        .key()
+                    crate::render::source::RenderSource::edited(
+                        &DynamicImage::default(),
+                        0,
+                        "",
+                        adj,
+                    )
+                    .key()
                 },
             ] {
                 assert_ne!(hash(&before), hash(&after), "stale {map} cache");
@@ -1062,7 +1057,7 @@ mod tests {
             }
         }
     }
-    use image::{DynamicImage, RgbImage};
+    use image::DynamicImage;
     use std::{collections::HashMap, sync::Arc};
 
     #[test]
@@ -1074,27 +1069,6 @@ mod tests {
             calculate_image_cache_hash("/synthetic/image.jpg?vc=abcdef", transform_hash, 0);
 
         assert_ne!(first_copy, second_copy);
-    }
-
-    #[test]
-    fn decoded_cache_preserves_embedded_preview_marker() {
-        let mut cache = DecodedImageCache::new(2);
-        let fingerprint = DecodeFingerprint {
-            len: 1,
-            modified: None,
-            settings_hash: 0,
-        };
-        cache.insert(
-            "fallback.NEF".to_string(),
-            fingerprint.clone(),
-            Arc::new(DynamicImage::ImageRgb8(RgbImage::new(1, 1))),
-            HashMap::new(),
-            true,
-        );
-
-        let (_, _, used_embedded_preview, exact) = cache.get("fallback.NEF", &fingerprint).unwrap();
-        assert!(used_embedded_preview);
-        assert!(exact);
     }
 
     fn solid(value: f32) -> Arc<DynamicImage> {
@@ -1132,14 +1106,14 @@ mod tests {
 
         let open = |cache: &mut DecodedImageCache, path: &str, image: Arc<DynamicImage>| {
             cache.compact_except(path);
-            cache.insert(path.to_string(), fp.clone(), image, HashMap::new(), false);
+            cache.insert(path.to_string(), fp.clone(), image, HashMap::new());
         };
 
         open(&mut cache, "A", Arc::clone(&original));
         open(&mut cache, "B", solid(0.2));
         open(&mut cache, "C", solid(0.4));
         cache.compact_except("A");
-        let (returned, _, _, exact) = cache.get("A", &fp).unwrap();
+        let (returned, _, exact) = cache.get("A", &fp).unwrap();
         assert!(exact);
         assert!(Arc::ptr_eq(&returned, &original));
         assert_eq!(editor_preview_bytes(&returned), first_visit);
@@ -1149,11 +1123,11 @@ mod tests {
         // The kept Arc would block compaction. A real visit drops it on the way out.
         drop(original);
         open(&mut cache, "D", solid(0.6));
-        let (still_open, _, _, exact) = cache.get("A", &fp).unwrap();
+        let (still_open, _, exact) = cache.get("A", &fp).unwrap();
         assert!(exact);
         assert_eq!(editor_preview_bytes(&still_open), first_visit);
         drop(still_open);
-        let (oldest, _, _, exact) = cache.get("B", &fp).unwrap();
+        let (oldest, _, exact) = cache.get("B", &fp).unwrap();
         assert!(!exact, "the photo before the window of three is f16");
         drop(oldest);
 
@@ -1162,7 +1136,7 @@ mod tests {
         open(&mut cache, "F", solid(0.15));
         cache.compact_except("A");
         assert!(cache.get_exact("A", &fp).is_none());
-        let (provisional, _, _, exact) = cache.get("A", &fp).unwrap();
+        let (provisional, _, exact) = cache.get("A", &fp).unwrap();
         assert!(!exact);
         assert_ne!(
             editor_preview_bytes(&provisional),
@@ -1173,20 +1147,14 @@ mod tests {
 
         // Reading the half entry must not launder the lossy buffer into a full one.
         assert!(cache.get_exact("A", &fp).is_none());
-        let (still_half, _, _, exact) = cache.get("A", &fp).unwrap();
+        let (still_half, _, exact) = cache.get("A", &fp).unwrap();
         assert!(!exact);
         drop(still_half);
 
         // A finished exact decode is stored by the caller. This insert stands in
         // for that store. It does not run load_image or the background re-decode.
-        cache.insert(
-            "A".to_string(),
-            fp.clone(),
-            solid(value),
-            HashMap::new(),
-            false,
-        );
-        let (restored, _, _, exact) = cache.get("A", &fp).unwrap();
+        cache.insert("A".to_string(), fp.clone(), solid(value), HashMap::new());
+        let (restored, _, exact) = cache.get("A", &fp).unwrap();
         assert!(exact);
         assert_eq!(editor_preview_bytes(&restored), first_visit);
         assert_ne!(
@@ -1200,26 +1168,14 @@ mod tests {
         let mut cache = DecodedImageCache::new(5);
         let fp = fingerprint();
         // 4×4 RGB f32 is 192 bytes. 300 bytes holds one full image plus one half.
-        cache.insert(
-            "old".to_string(),
-            fp.clone(),
-            solid(0.2),
-            HashMap::new(),
-            false,
-        );
-        cache.insert(
-            "new".to_string(),
-            fp.clone(),
-            solid(0.4),
-            HashMap::new(),
-            false,
-        );
+        cache.insert("old".to_string(), fp.clone(), solid(0.2), HashMap::new());
+        cache.insert("new".to_string(), fp.clone(), solid(0.4), HashMap::new());
         cache.evict_with_budget(300);
         assert!(cache.get_exact("old", &fp).is_none());
-        let (old, _, _, exact) = cache.get("old", &fp).unwrap();
+        let (old, _, exact) = cache.get("old", &fp).unwrap();
         assert!(!exact);
         drop(old);
-        let (_, _, _, exact) = cache.get("new", &fp).unwrap();
+        let (_, _, exact) = cache.get("new", &fp).unwrap();
         assert!(exact);
     }
 
@@ -1227,38 +1183,20 @@ mod tests {
     fn peek_exact_does_not_make_a_background_hit_the_newest_photo() {
         let mut cache = DecodedImageCache::new(5);
         let fp = fingerprint();
-        cache.insert(
-            "A".to_string(),
-            fp.clone(),
-            solid(0.2),
-            HashMap::new(),
-            false,
-        );
-        cache.insert(
-            "B".to_string(),
-            fp.clone(),
-            solid(0.4),
-            HashMap::new(),
-            false,
-        );
-        cache.insert(
-            "C".to_string(),
-            fp.clone(),
-            solid(0.6),
-            HashMap::new(),
-            false,
-        );
-        let (hit, _, _, exact) = cache.peek_exact("A", &fp).unwrap();
+        cache.insert("A".to_string(), fp.clone(), solid(0.2), HashMap::new());
+        cache.insert("B".to_string(), fp.clone(), solid(0.4), HashMap::new());
+        cache.insert("C".to_string(), fp.clone(), solid(0.6), HashMap::new());
+        let (hit, _, exact) = cache.peek_exact("A", &fp).unwrap();
         assert!(exact);
         drop(hit);
         // A is still the oldest. Reserving a slot for a photo that is not
         // cached halves A and leaves C full.
         cache.compact_except("incoming");
         assert!(cache.peek_exact("A", &fp).is_none());
-        let (halved, _, _, exact) = cache.get("A", &fp).unwrap();
+        let (halved, _, exact) = cache.get("A", &fp).unwrap();
         assert!(!exact);
         drop(halved);
-        let (_, _, _, exact) = cache.get("C", &fp).unwrap();
+        let (_, _, exact) = cache.get("C", &fp).unwrap();
         assert!(exact);
     }
 
@@ -1272,23 +1210,10 @@ mod tests {
             fp.clone(),
             Arc::clone(&open),
             HashMap::new(),
-            false,
         );
         counted.set_pinned_path(Some("open".to_string()));
-        counted.insert(
-            "middle".to_string(),
-            fp.clone(),
-            solid(0.4),
-            HashMap::new(),
-            false,
-        );
-        counted.insert(
-            "newest".to_string(),
-            fp.clone(),
-            solid(0.6),
-            HashMap::new(),
-            false,
-        );
+        counted.insert("middle".to_string(), fp.clone(), solid(0.4), HashMap::new());
+        counted.insert("newest".to_string(), fp.clone(), solid(0.6), HashMap::new());
         // Capacity 2 drops the oldest unpinned entry. The open photo stays
         // even though it is first.
         assert!(counted.peek_exact("middle", &fp).is_none());
@@ -1309,7 +1234,6 @@ mod tests {
             fp.clone(),
             Arc::clone(&pinned),
             HashMap::new(),
-            false,
         );
         budgeted.set_pinned_path(Some("open".to_string()));
         budgeted.insert(
@@ -1317,15 +1241,8 @@ mod tests {
             fp.clone(),
             Arc::clone(&removable),
             HashMap::new(),
-            false,
         );
-        budgeted.insert(
-            "newest".to_string(),
-            fp.clone(),
-            solid(0.6),
-            HashMap::new(),
-            false,
-        );
+        budgeted.insert("newest".to_string(), fp.clone(), solid(0.6), HashMap::new());
         assert!(budgeted.peek_exact("removable", &fp).is_some());
         budgeted.evict_with_budget(100);
         assert!(budgeted.peek_exact("removable", &fp).is_none());
@@ -1333,7 +1250,7 @@ mod tests {
             &budgeted.peek_exact("open", &fp).unwrap().0,
             &pinned
         ));
-        let (_, _, _, exact) = budgeted.peek_exact("newest", &fp).unwrap();
+        let (_, _, exact) = budgeted.peek_exact("newest", &fp).unwrap();
         assert!(exact);
         drop(open);
         drop(pinned);

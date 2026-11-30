@@ -335,7 +335,8 @@ impl<'a> RecipeContext<'a> {
         settings: &'a crate::app::settings::AppSettings,
     ) -> Result<Self, String> {
         let (source, _) = parse_virtual_path(path);
-        let bytes = crate::library::file_ops::read_file_mapped(&source).map_err(|e| e.to_string())?;
+        let bytes =
+            crate::library::file_ops::read_file_mapped(&source).map_err(|e| e.to_string())?;
         Ok(Self {
             settings,
             lens_db: crate::adjustments::lens_correction::database(),
@@ -372,9 +373,12 @@ fn rendered_snapshot(
         adjustments = resolved.adjustments;
     } else if adjustments.is_null() {
         // Protocol-only callers without an app retain the prior normalization.
-        crate::decode::raw_processing::apply_camera_crop_default_from_path(&mut adjustments, source);
+        crate::decode::raw_processing::apply_camera_crop_default_from_path(
+            &mut adjustments,
+            source,
+        );
         if adjustments.is_null() {
-            adjustments = crate::render::adjustment_utils::default_adjustments();
+            adjustments = crate::render::adjustment_utils::default_adjustments(source);
         }
     }
     let mut assets = Vec::new();
@@ -437,7 +441,8 @@ impl RenderedRecipe {
             })
             .transpose()?;
         // Bind camera WB/baseline to this source, avoiding the editor's path-only cache.
-        let bytes = crate::library::file_ops::read_file_mapped(&source).map_err(|e| e.to_string())?;
+        let bytes =
+            crate::library::file_ops::read_file_mapped(&source).map_err(|e| e.to_string())?;
         let as_shot = crate::decode::raw_processing::read_as_shot(&bytes)
             .unwrap_or_else(crate::decode::as_shot::AsShot::reference);
         Ok(Some(Self {
@@ -560,7 +565,7 @@ fn ensure_rendered_eligible_with_context(
         let cropped = adjustments.get("crop").is_some_and(|c| !c.is_null());
         if cropped
             || !adjustments["whiteBalance"].is_null()
-            || crate::metadata::sidecar::is_image_edited(adjustments, true, override_mode)
+            || crate::metadata::sidecar::is_image_edited(adjustments, source, true, override_mode)
         {
             return Err("Edited photo: use Fast or Best, or reset edits first. A frozen source recipe is required for rendered RAW denoise.".into());
         }
@@ -831,13 +836,9 @@ pub async fn run(
                 sharpen: options.sharpen,
             },
             "nind" => DenoiseModels::LegacyAi(
-                crate::ai::models::cached_denoise_model(
-                    &app,
-                    &state.ai_state,
-                    &state.ai_init_lock,
-                )
-                .await
-                .map_err(|e| e.to_string())?,
+                crate::ai::models::cached_denoise_model(&app, &state.ai_state, &state.ai_init_lock)
+                    .await
+                    .map_err(|e| e.to_string())?,
             ),
             _ => DenoiseModels::Basic,
         };
@@ -1601,7 +1602,7 @@ mod tests {
             white_balance: crate::decode::white_balance::WhiteBalance::reference(),
             exposure: crate::decode::baseline_exposure::RawExposure {
                 scene_referred: true,
-                dng_baseline: 0.58,
+                dng_baseline: Some(0.58),
                 highlight_preservation: 2.,
                 camera_baseline: Some(0.35),
             },
@@ -1741,7 +1742,7 @@ mod tests {
             );
             assert!(ensure_rendered_eligible(&metadata, source, &json!({"method":"fast"})).is_ok());
         }
-        metadata["adjustments"] = crate::render::adjustment_utils::default_adjustments();
+        metadata["adjustments"] = crate::render::adjustment_utils::default_adjustments(source);
         assert!(ensure_rendered_eligible(&metadata, source, &ident()).is_ok());
         assert!(
             ensure_rendered_eligible(
@@ -1761,7 +1762,7 @@ mod tests {
         let (_, sidecar) = parse_virtual_path(&raw.to_string_lossy());
         set_denoise_mark(vec![raw.to_string_lossy().into_owned()], true).unwrap();
         mutate(&sidecar, |v| {
-            v["adjustments"] = crate::render::adjustment_utils::default_adjustments();
+            v["adjustments"] = crate::render::adjustment_utils::default_adjustments(&raw);
             v["exif"] = json!({"Orientation":"8"});
             Ok(())
         })
@@ -1968,13 +1969,8 @@ mod tests {
         }
         assert_eq!((successes, failures), (2, 2));
         // Ordinary export retains its previous oversized fallback behavior.
-        let (ordinary, _) = crate::export::prepare_source_view(
-            &base,
-            "",
-            &json!({"exposure":0.5}),
-            None,
-        )
-        .unwrap();
+        let (ordinary, _) =
+            crate::export::prepare_source_view(&base, "", &json!({"exposure":0.5}), None).unwrap();
         assert_eq!(ordinary.dimensions(), (64, 48));
     }
 
@@ -2220,7 +2216,8 @@ mod tests {
             "publication never reached the destination transaction"
         );
         completed.unwrap();
-        crate::metadata::sidecar::update_sidecar_file(&sidecar, |metadata| metadata.rating = 5).unwrap();
+        crate::metadata::sidecar::update_sidecar_file(&sidecar, |metadata| metadata.rating = 5)
+            .unwrap();
         assert_eq!(strict_json(&sidecar).unwrap()["rating"], 5);
         assert_eq!(
             strict_json(&dest).unwrap()["adjustments"],

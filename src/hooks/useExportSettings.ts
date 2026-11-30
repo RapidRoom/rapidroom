@@ -10,7 +10,7 @@ import {
   MAX_EXPORT_DPI,
   TiffBitDepth,
   WatermarkAnchor,
-} from '../components/ui/ExportImportProperties';
+} from '../types/export';
 
 export function useExportSettings() {
   const [instagramRatio, setInstagramRatio] = useState<InstagramRatio | null>(null);

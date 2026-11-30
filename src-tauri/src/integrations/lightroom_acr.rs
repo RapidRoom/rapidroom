@@ -798,12 +798,13 @@ mod tests {
             if !xmp.contains("Mask/Image") {
                 continue;
             }
-            let (masks, report) = crate::integrations::lightroom_masks::import_lightroom_masks_for_image(
-                &xmp,
-                Some(&frame),
-                Some(&path),
-                |_| {},
-            );
+            let (masks, report) =
+                crate::integrations::lightroom_masks::import_lightroom_masks_for_image(
+                    &xmp,
+                    Some(&frame),
+                    Some(&path),
+                    |_| {},
+                );
             let rasters = masks
                 .iter()
                 .flat_map(|mask| mask["subMasks"].as_array().unwrap())

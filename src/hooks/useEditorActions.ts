@@ -14,6 +14,7 @@ import { SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
 import { useEditorStore, debouncedSetHistory } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { adjustmentsFromMetadata, getDefaultAdjustmentsFor } from '../utils/developDefaults';
 import { useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import {
@@ -37,7 +38,10 @@ import {
   normalizeCropChange,
   resolveAspectRatio,
 } from '../utils/cropUtils';
-import { Invokes, type CompareMode, Panel, type Option, type SelectedImage } from '../components/ui/AppProperties';
+import { type CompareMode } from '../types/settings';
+import { Invokes } from '../types/invokes';
+import { type Option, Panel } from '../types/ui';
+import { type SelectedImage } from '../types/editor';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { isPathInCardRoot } from '../utils/cardMode';
 import i18n from 'i18next';
@@ -495,7 +499,7 @@ export function useEditorActions() {
   );
 
   const handleResetAdjustments = useCallback(
-    (paths?: string[]) => {
+    (paths?: string[], toNeutral = false) => {
       const { multiSelectedPaths, setLibrary } = useLibraryStore.getState();
       const { selectedImage } = useEditorStore.getState();
       const pathsToReset = paths || multiSelectedPaths;
@@ -505,10 +509,14 @@ export function useEditorActions() {
       const before = useEditorStore.getState().adjustments;
       const active = selectedImage?.isReady && pathsToReset.includes(selectedImage.path) ? selectedImage : null;
       const otherPaths = pathsToReset.filter((path) => path !== active?.path);
+      const resetTarget = (image: Parameters<typeof createResetAdjustmentsWithLensDefaults>[0]) =>
+        toNeutral
+          ? Promise.resolve({ ...structuredClone(INITIAL_ADJUSTMENTS), aiPatches: [] })
+          : createResetAdjustmentsWithLensDefaults(image);
       const operations: Promise<void>[] = [];
       if (active) {
         operations.push(
-          createResetAdjustmentsWithLensDefaults(active).then((reset) => {
+          resetTarget(active).then((reset) => {
             const current = useEditorStore.getState();
             if (current.selectedImage !== active || !current.selectedImage.isReady || current.adjustments !== before)
               return;
@@ -522,10 +530,10 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          invoke(Invokes.ResetAdjustmentsForPaths, { paths: otherPaths }).then(async () => {
+          invoke(Invokes.ResetAdjustmentsForPaths, { paths: otherPaths, toNeutral }).then(async () => {
             const currentLibraryActivePath = useLibraryStore.getState().libraryActivePath;
             if (currentLibraryActivePath && otherPaths.includes(currentLibraryActivePath)) {
-              const reset = await createResetAdjustmentsWithLensDefaults({
+              const reset = await resetTarget({
                 path: currentLibraryActivePath,
                 width: 0,
                 height: 0,

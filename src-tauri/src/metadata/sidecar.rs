@@ -1,4 +1,4 @@
-use crate::adjustments::lens_correction::has_lens_selection;
+use crate::adjustments::lens_correction::{has_lens_selection, same_lens_selection};
 use crate::decode::as_shot::AsShot;
 use crate::decode::baseline_exposure::BaselineOptions;
 use crate::library::file_ops;
@@ -6,7 +6,18 @@ use crate::metadata::exif_cache::save_exif_to_rrcache;
 use crate::metadata::exif_processing::{
     read_exif_data_from_bytes, read_rrexif_sidecar, truncate_large_exif,
 };
-use crate::render::adjustment_utils::{is_effect_enabled, is_tool_active};
+use crate::render::adjustment_utils::{
+    differs_from_default, is_default_adjustments, is_effect_enabled, is_tool_active, is_unedited,
+};
+
+const LENS_CORRECTION_KEYS: &[&str] = &[
+    "lensDistortionEnabled",
+    "lensTcaEnabled",
+    "lensVignetteEnabled",
+    "lensDistortionAmount",
+    "lensTcaAmount",
+    "lensVignetteAmount",
+];
 use crate::render::geometry::{Crop, is_geometry_identity, user_geometry_params};
 use crate::render::options::RenderOptions;
 use crate::render::uniforms::get_all_adjustments_from_json;
@@ -115,10 +126,16 @@ pub fn apply_user_flag(metadata: &mut ImageMetadata, flag: Option<ImageFlag>) {
 
 pub fn is_image_edited(
     adj: &serde_json::Value,
+    source_path: &Path,
     is_raw: bool,
     tonemapper_override: Option<u32>,
 ) -> bool {
-    if adj.is_null() || adj.as_object().is_none() {
+    if is_unedited(adj) || adj.as_object().is_none() {
+        return false;
+    }
+
+    let develop_defaults = crate::adjustments::develop_defaults::overlay(source_path);
+    if !develop_defaults.is_empty() && is_default_adjustments(adj, source_path) {
         return false;
     }
 
@@ -189,7 +206,14 @@ pub fn is_image_edited(
         return true;
     }
 
-    if has_lens_selection(adj) || !is_geometry_identity(&user_geometry_params(adj)) {
+    let develop_defaults_json = Value::Object((*develop_defaults).clone());
+    let lens_differs = !same_lens_selection(adj, &develop_defaults_json)
+        || LENS_CORRECTION_KEYS
+            .iter()
+            .any(|key| differs_from_default(adj, key, source_path));
+    if ((has_lens_selection(adj) || has_lens_selection(&develop_defaults_json)) && lens_differs)
+        || !is_geometry_identity(&user_geometry_params(adj))
+    {
         return true;
     }
 
@@ -201,7 +225,7 @@ pub fn is_image_edited(
     };
     let current_adj = get_all_adjustments_from_json(adj, is_raw, reference, render);
     let default_adj =
-        get_all_adjustments_from_json(&serde_json::json!({}), is_raw, reference, render);
+        get_all_adjustments_from_json(&develop_defaults_json, is_raw, reference, render);
 
     bytemuck::bytes_of(&current_adj) != bytemuck::bytes_of(&default_adj)
 }
@@ -453,7 +477,28 @@ fn read_sidecar(sidecar_path: &Path) -> (ImageMetadata, bool) {
         }
     }
 
+    healed |= remove_legacy_rating(&mut meta);
     (meta, healed)
+}
+
+/// Upstream's parser on RapidRoom's lenient reader: drops a legacy `rating` key from the adjustments.
+pub fn parse_sidecar(content: &str) -> Option<ImageMetadata> {
+    let mut meta = parse_sidecar_metadata(content)?;
+    remove_legacy_rating(&mut meta);
+    Some(meta)
+}
+
+fn remove_legacy_rating(meta: &mut ImageMetadata) -> bool {
+    let Some(adjustments) = meta.adjustments.as_object_mut() else {
+        return false;
+    };
+    if adjustments.remove("rating").is_none() {
+        return false;
+    }
+    if adjustments.is_empty() {
+        meta.adjustments = Value::Null;
+    }
+    true
 }
 
 pub fn load_sidecar(sidecar_path: &Path) -> ImageMetadata {
@@ -569,7 +614,17 @@ pub fn update_sidecar(
     {
         fs::create_dir_all(parent)?;
     }
-    update_sidecar_file(sidecar_path, update).map_err(std::io::Error::other)
+    update_sidecar_file(sidecar_path, |metadata| {
+        let previous_adjustments = metadata.adjustments.clone();
+        update(metadata);
+        if metadata.adjustments != previous_adjustments
+            && !metadata.adjustments.is_null()
+            && is_default_adjustments(&metadata.adjustments, source_path)
+        {
+            metadata.adjustments = Value::Null;
+        }
+    })
+    .map_err(std::io::Error::other)
 }
 
 pub fn get_primary_sidecar_path(image_path: &Path) -> PathBuf {
@@ -869,5 +924,36 @@ mod unreadable_sidecar_tests {
         fs::write(&sidecar, "  \n").unwrap();
         assert!(load_sidecar(&sidecar).adjustments.is_null());
         assert!(update_sidecar_file(&sidecar, |m| m.rating = 2).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn metadata(adjustments: Value) -> ImageMetadata {
+        ImageMetadata {
+            adjustments,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn legacy_rating_is_removed_from_adjustments() {
+        let mut meta = metadata(json!({ "baselineExposure": true, "rating": 3, "exposure": 0.5 }));
+        assert!(remove_legacy_rating(&mut meta));
+        assert_eq!(
+            meta.adjustments,
+            json!({ "baselineExposure": true, "exposure": 0.5 })
+        );
+
+        let mut rating_only = metadata(json!({ "rating": 4 }));
+        assert!(remove_legacy_rating(&mut rating_only));
+        assert!(rating_only.adjustments.is_null());
+
+        let mut untouched = metadata(json!({ "exposure": 0.5 }));
+        assert!(!remove_legacy_rating(&mut untouched));
+        assert!(!remove_legacy_rating(&mut metadata(Value::Null)));
     }
 }

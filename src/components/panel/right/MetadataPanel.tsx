@@ -5,19 +5,20 @@ import { Check, ChevronDown, ChevronRight, Plus, Star, Tag, X, User } from 'luci
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
-import { Invokes } from '../../ui/AppProperties';
-import FlagToggles from '../../ui/FlagToggles';
+import { Invokes } from '../../../types/invokes';
+import FlagToggles from '../library/FlagToggles';
 import { getImageFlag } from '../../../utils/imageFlags';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import Text from '../../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
-import { IconAperture, IconShutter, IconIso, IconFocalLength, IconLens } from '../editor/ExifIcons';
+import { IconAperture, IconShutter, IconIso, IconFocalLength, IconLens, IconCamera } from '../editor/ExifIcons';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
+import type { ParseKeys } from 'i18next';
 
 interface CameraSetting {
   format?(value: number): string | number;
@@ -30,6 +31,8 @@ interface CameraSettings {
   FNumber: CameraSetting;
   FocalLengthIn35mmFilm: CameraSetting;
   LensModel: CameraSetting;
+  Make: CameraSetting;
+  Model: CameraSetting;
   PhotographicSensitivity: CameraSetting;
 }
 
@@ -73,6 +76,7 @@ const CAMERA_ICONS: Record<string, React.FC> = {
   ExposureTime: IconShutter,
   PhotographicSensitivity: IconIso,
   FocalLengthIn35mmFilm: IconFocalLength,
+  Model: IconCamera,
   LensModel: IconLens,
 };
 
@@ -234,6 +238,14 @@ const KEY_CAMERA_SETTINGS_MAP: CameraSettings = {
     format: (value: number) => (String(value).endsWith('mm') ? value : `${value} mm`),
     label: 'Focal Length',
   },
+  Make: {
+    format: (value: number) => String(value).replace(/"/g, ''),
+    label: 'Camera Make',
+  },
+  Model: {
+    format: (value: number) => String(value).replace(/"/g, ''),
+    label: 'Camera Model',
+  },
   LensModel: {
     format: (value: number) => String(value).replace(/"/g, ''),
     label: 'Lens',
@@ -269,77 +281,93 @@ export default function MetadataPanel() {
     return expandGroupedPaths(imageList, targetPaths, groupingMode);
   };
 
-  const { cameraGridSettings, lensSetting, focusDistance, gpsData, otherExifEntries } = useMemo(() => {
-    const exif = selectedImage?.exif || {};
+  const { cameraGridSettings, lensSetting, cameraMakeModelSetting, focusDistance, gpsData, otherExifEntries } =
+    useMemo(() => {
+      const exif = selectedImage?.exif || {};
 
-    const cameraGridKeys = ['ExposureTime', 'FNumber', 'PhotographicSensitivity', 'FocalLengthIn35mmFilm'];
-    const cameraGridSettings: CameraGridSetting[] = cameraGridKeys.map((key) => {
-      const value = exif[key];
-      const hasValue = value !== undefined && value !== null && value !== '';
+      const cameraGridKeys = ['ExposureTime', 'FNumber', 'PhotographicSensitivity', 'FocalLengthIn35mmFilm'];
+      const cameraGridSettings: CameraGridSetting[] = cameraGridKeys.map((key) => {
+        const value = exif[key];
+        const hasValue = value !== undefined && value !== null && value !== '';
 
-      const translatedLabel =
-        key === 'FNumber'
-          ? t('editor.metadata.camera.aperture')
-          : key === 'ExposureTime'
-            ? t('editor.metadata.camera.shutterSpeed')
-            : key === 'PhotographicSensitivity'
-              ? t('editor.metadata.camera.iso')
-              : key === 'FocalLengthIn35mmFilm'
-                ? t('editor.metadata.camera.focalLength')
-                : '';
+        const translatedLabel =
+          key === 'FNumber'
+            ? t('editor.metadata.camera.aperture')
+            : key === 'ExposureTime'
+              ? t('editor.metadata.camera.shutterSpeed')
+              : key === 'PhotographicSensitivity'
+                ? t('editor.metadata.camera.iso')
+                : key === 'FocalLengthIn35mmFilm'
+                  ? t('editor.metadata.camera.focalLength')
+                  : '';
 
-      return {
-        key: key,
-        label: translatedLabel,
+        return {
+          key: key,
+          label: translatedLabel,
+          value:
+            hasValue && KEY_CAMERA_SETTINGS_MAP[key].format
+              ? KEY_CAMERA_SETTINGS_MAP[key].format!(value as number)
+              : hasValue
+                ? value
+                : '-',
+        };
+      });
+
+      const lensValue = exif['LensModel'];
+      const hasLensValue = lensValue !== undefined && lensValue !== null && lensValue !== '';
+      const lensSetting = {
+        key: 'LensModel',
+        label: t('editor.metadata.camera.lens'),
         value:
-          hasValue && KEY_CAMERA_SETTINGS_MAP[key].format
-            ? KEY_CAMERA_SETTINGS_MAP[key].format!(value as number)
-            : hasValue
-              ? value
+          hasLensValue && KEY_CAMERA_SETTINGS_MAP['LensModel'].format
+            ? KEY_CAMERA_SETTINGS_MAP['LensModel'].format(lensValue as number)
+            : hasLensValue
+              ? lensValue
               : '-',
       };
-    });
 
-    const lensValue = exif['LensModel'];
-    const hasLensValue = lensValue !== undefined && lensValue !== null && lensValue !== '';
-    const lensSetting = {
-      key: 'LensModel',
-      label: t('editor.metadata.camera.lens'),
-      value:
-        hasLensValue && KEY_CAMERA_SETTINGS_MAP['LensModel'].format
-          ? KEY_CAMERA_SETTINGS_MAP['LensModel'].format(lensValue as number)
-          : hasLensValue
-            ? lensValue
-            : '-',
-    };
+      const cameraMakeModel = (['Make', 'Model'] as const)
+        .map((key) => {
+          const value = exif[key];
+          if (value === undefined || value === null || value === '') return '';
+          return String(KEY_CAMERA_SETTINGS_MAP[key].format!(value as number)).trim();
+        })
+        .filter(Boolean)
+        .join(' ');
+      const cameraMakeModelSetting = {
+        key: 'Model',
+        label: t('editor.metadata.camera.model'),
+        value: cameraMakeModel || '-',
+      };
 
-    const latStr = exif.GPSLatitude;
-    const latRef = exif.GPSLatitudeRef;
-    const lonStr = exif.GPSLongitude;
-    const lonRef = exif.GPSLongitudeRef;
+      const latStr = exif.GPSLatitude;
+      const latRef = exif.GPSLatitudeRef;
+      const lonStr = exif.GPSLongitude;
+      const lonRef = exif.GPSLongitudeRef;
 
-    const gpsData: GPSData = { lat: null, lon: null, altitude: exif.GPSAltitude || null };
-    if (latStr && latRef && lonStr && lonRef) {
-      const parsedLat = parseDms(latStr);
-      const parsedLon = parseDms(lonStr);
-      if (parsedLat !== null && parsedLon !== null) {
-        gpsData.lat = latRef.toUpperCase() === 'S' ? -parsedLat : parsedLat;
-        gpsData.lon = lonRef.toUpperCase() === 'W' ? -parsedLon : parsedLon;
+      const gpsData: GPSData = { lat: null, lon: null, altitude: exif.GPSAltitude || null };
+      if (latStr && latRef && lonStr && lonRef) {
+        const parsedLat = parseDms(latStr);
+        const parsedLon = parseDms(lonStr);
+        if (parsedLat !== null && parsedLon !== null) {
+          gpsData.lat = latRef.toUpperCase() === 'S' ? -parsedLat : parsedLat;
+          gpsData.lon = lonRef.toUpperCase() === 'W' ? -parsedLon : parsedLon;
+        }
       }
-    }
 
-    const focusValue = exif.FocusDistance;
-    const focusText = focusValue !== undefined && focusValue !== null && focusValue !== '' ? String(focusValue) : null;
-    // The metadata value stays exiftool's `inf`. The panel shows the infinity glyph.
-    const focusDistance = focusText === 'inf' ? '∞' : focusText;
+      const focusValue = exif.FocusDistance;
+      const focusText =
+        focusValue !== undefined && focusValue !== null && focusValue !== '' ? String(focusValue) : null;
+      // The metadata value stays exiftool's `inf`. The panel shows the infinity glyph.
+      const focusDistance = focusText === 'inf' ? '∞' : focusText;
 
-    const handledKeys = [...cameraGridKeys, 'LensModel', 'FocusDistance', ...EDITABLE_FIELDS.map((f) => f.key)];
-    const otherExifEntries = Object.entries(exif)
-      .filter(([key]) => !handledKeys.includes(key))
-      .sort(([keyA], [keyB]) => keyA.localeCompare(keyB));
+      const handledKeys = [...cameraGridKeys, 'LensModel', 'FocusDistance', ...EDITABLE_FIELDS.map((f) => f.key)];
+      const otherExifEntries = Object.entries(exif)
+        .filter(([key]) => !handledKeys.includes(key))
+        .sort(([keyA], [keyB]) => keyA.localeCompare(keyB));
 
-    return { cameraGridSettings, lensSetting, focusDistance, gpsData, otherExifEntries };
-  }, [selectedImage?.exif, t]);
+      return { cameraGridSettings, lensSetting, cameraMakeModelSetting, focusDistance, gpsData, otherExifEntries };
+    }, [selectedImage?.exif, t]);
 
   const currentColor = useMemo(() => {
     return tags.find((tag: string) => tag.startsWith('color:'))?.substring(6) || null;
@@ -405,6 +433,7 @@ export default function MetadataPanel() {
   };
 
   const LensIcon = CAMERA_ICONS['LensModel'];
+  const CameraIcon = CAMERA_ICONS['Model'];
 
   return (
     <div className="flex flex-col h-full">
@@ -499,7 +528,25 @@ export default function MetadataPanel() {
                     );
                   })}
                 </div>
-
+                <div
+                  className="flex items-center gap-2 bg-surface border border-surface px-3 py-2 rounded-xl cursor-default"
+                  data-tooltip={cameraMakeModelSetting.label}
+                >
+                  {CameraIcon && (
+                    <span className="text-text-secondary opacity-90 flex items-center justify-center shrink-0">
+                      <CameraIcon />
+                    </span>
+                  )}
+                  <Text
+                    as="span"
+                    variant={TextVariants.small}
+                    weight={TextWeights.medium}
+                    color={TextColors.primary}
+                    className="truncate"
+                  >
+                    {cameraMakeModelSetting.value}
+                  </Text>
+                </div>
                 <div
                   className="flex items-center gap-2 bg-surface border border-surface px-3 py-2 rounded-xl cursor-default"
                   data-tooltip={lensSetting.label}
@@ -587,7 +634,7 @@ export default function MetadataPanel() {
                           return (
                             <EditableMetadataItem
                               key={field.key}
-                              label={t(`editor.metadata.fields.${field.label}`)}
+                              label={t(`editor.metadata.fields.${field.label}` as ParseKeys)}
                               value={displayValue}
                               onSave={(newVal) => {
                                 handleUpdateExif(targetPaths, { [field.key]: newVal });

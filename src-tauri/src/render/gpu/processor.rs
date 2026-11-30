@@ -188,8 +188,7 @@ pub struct GpuProcessor {
     lut_cache: std::sync::Mutex<Option<LutCache>>,
     ping_pong_view: wgpu::TextureView,
     sharpness_blur_view: wgpu::TextureView,
-    tonal_blur_view: wgpu::TextureView,
-    blur_sources: std::sync::Mutex<[Option<(u64, BlurParams)>; 2]>,
+    blur_source: std::sync::Mutex<Option<(u64, BlurParams)>>,
 
     pub tile_output_texture: wgpu::Texture,
     pub tile_output_texture_view: wgpu::TextureView,
@@ -399,12 +398,6 @@ impl GpuProcessor {
         });
         let sharpness_blur_view = sharpness_blur_texture.create_view(&Default::default());
 
-        let tonal_blur_texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Tonal Blur Texture"),
-            ..reusable_texture_desc
-        });
-        let tonal_blur_view = tonal_blur_texture.create_view(&Default::default());
-
         let tile_output_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Tile Output Texture"),
             size: clamped_tile_size,
@@ -433,8 +426,7 @@ impl GpuProcessor {
             lut_cache: std::sync::Mutex::new(None),
             ping_pong_view,
             sharpness_blur_view,
-            tonal_blur_view,
-            blur_sources: std::sync::Mutex::new([None; 2]),
+            blur_source: std::sync::Mutex::new(None),
             tile_output_texture,
             tile_output_texture_view,
             full_image_size,
@@ -871,10 +863,26 @@ impl GpuProcessor {
             &params_tb_broad,
             fine,
         );
+        pass(
+            &self.pipelines.sh_level_pipeline,
+            input_view,
+            input_view,
+            &tmp,
+            &params_tonal,
+            fine,
+        );
+        pass(
+            &self.pipelines.sh_band_pipeline,
+            &tmp,
+            &blurred,
+            &ab,
+            &params_tonal,
+            fine,
+        );
 
         queue.submit(Some(encoder.finish()));
         GuidedTextures {
-            coeffs: blurred,
+            coeffs: ab,
             tone_base: moments,
             haze,
             airlight,
@@ -1458,10 +1466,7 @@ impl GpuProcessor {
                 let input_width = input_x_end - input_x_start;
                 let input_height = input_y_end - input_y_start;
 
-                let run_blur = |slot: usize,
-                                base_radius: f32,
-                                output_view: &wgpu::TextureView|
-                 -> bool {
+                let run_blur = |base_radius: f32, output_view: &wgpu::TextureView| -> bool {
                     let radius = (base_radius * scale).ceil().max(1.0) as u32;
                     if radius == 0 {
                         return false;
@@ -1480,7 +1485,7 @@ impl GpuProcessor {
                     };
 
                     let source = Some((input.id, params));
-                    if self.blur_sources.lock().unwrap_or_else(|e| e.into_inner())[slot] == source {
+                    if *self.blur_source.lock().unwrap_or_else(|e| e.into_inner()) == source {
                         return true;
                     }
 
@@ -1561,15 +1566,12 @@ impl GpuProcessor {
 
                     queue.submit(Some(blur_encoder.finish()));
                     blur_span.gpu_sync(device);
-                    self.blur_sources.lock().unwrap_or_else(|e| e.into_inner())[slot] = source;
+                    *self.blur_source.lock().unwrap_or_else(|e| e.into_inner()) = source;
                     true
                 };
 
-                let blur_needs = compute_blur_needs(&adjustments);
                 let did_create_sharpness_blur =
-                    blur_needs.sharpness && run_blur(0, 1.0, &self.sharpness_blur_view);
-                let did_create_tonal_blur =
-                    blur_needs.tonal && run_blur(1, 3.5, &self.tonal_blur_view);
+                    need_sharpness_blur(&adjustments) && run_blur(1.0, &self.sharpness_blur_view);
 
                 let main_span = crate::app::perf_trace::span("gpu.main_kernel");
                 let mut main_encoder = device.create_command_encoder(&Default::default());
@@ -1614,14 +1616,6 @@ impl GpuProcessor {
                     binding: 5 + MAX_MASK_BINDINGS,
                     resource: wgpu::BindingResource::TextureView(if did_create_sharpness_blur {
                         &self.sharpness_blur_view
-                    } else {
-                        &self.pipelines.dummy_blur_view
-                    }),
-                });
-                bind_group_entries.push(wgpu::BindGroupEntry {
-                    binding: 6 + MAX_MASK_BINDINGS,
-                    resource: wgpu::BindingResource::TextureView(if did_create_tonal_blur {
-                        &self.tonal_blur_view
                     } else {
                         &self.pipelines.dummy_blur_view
                     }),
@@ -1781,22 +1775,16 @@ pub struct DisplayTextures {
     pub output_texture_view: wgpu::TextureView,
 }
 
-struct BlurNeeds {
-    sharpness: bool,
-    tonal: bool,
-}
-
-fn compute_blur_needs(adjustments: &AllAdjustments) -> BlurNeeds {
-    let sharpen = adjustments.global.sharpness != 0.0
+fn need_sharpness_blur(adjustments: &AllAdjustments) -> bool {
+    let need_sharpen = adjustments.global.sharpness != 0.0
         || adjustments
             .mask_adjustments
             .iter()
             .take(adjustments.mask_count as usize)
-            .any(|mask| mask.sharpness != 0.0);
-    BlurNeeds {
-        sharpness: sharpen || adjustments.global.grain_softness > 0.0,
-        tonal: sharpen,
-    }
+            .any(|m| m.sharpness != 0.0);
+
+    let need_grain_softness = adjustments.global.grain_softness > 0.0;
+    need_sharpen || need_grain_softness
 }
 
 #[cfg(test)]
@@ -1859,10 +1847,9 @@ mod tests {
         )));
     }
 
-    // [sharpness blur, tonal blur]
-    type Needs = [bool; 2];
-    const NONE: Needs = [false, false];
-    const SHARPEN: Needs = [true, true];
+    type Needs = bool;
+    const NONE: Needs = false;
+    const SHARPEN: Needs = true;
 
     fn with_masks(mask_count: u32) -> AllAdjustments {
         AllAdjustments {
@@ -1872,8 +1859,7 @@ mod tests {
     }
 
     fn needs(a: &AllAdjustments) -> Needs {
-        let n = compute_blur_needs(a);
-        [n.sharpness, n.tonal]
+        need_sharpness_blur(a)
     }
 
     #[test]
@@ -1963,7 +1949,7 @@ mod tests {
         assert_eq!(needs(&AllAdjustments::default()), NONE);
         let mut grain = AllAdjustments::default();
         grain.global.grain_softness = 0.5;
-        assert_eq!(needs(&grain), [true, false]);
+        assert!(needs(&grain));
 
         let mut a = with_masks(2);
         a.global.halation_amount = 0.5;

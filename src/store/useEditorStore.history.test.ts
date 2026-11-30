@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { SelectedImage } from '../components/ui/AppProperties';
+import type { SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import { useEditorStore } from './useEditorStore';
 

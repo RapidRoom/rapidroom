@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { useExportSettings } from './useExportSettings';
-import { ExportPreset, SharpenAmount, SharpenTarget } from '../components/ui/ExportImportProperties';
+import { ExportPreset, SharpenAmount, SharpenTarget } from '../types/export';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

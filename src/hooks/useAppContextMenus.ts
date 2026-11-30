@@ -1,7 +1,6 @@
 import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
-import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { copyFilesWithSummary } from '../utils/fileTransfers';
 import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
@@ -14,6 +13,7 @@ import {
   Flag,
   FlagOff,
   Check,
+  Eraser,
   ClipboardPaste,
   Copy,
   CopyPlus,
@@ -74,27 +74,21 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import {
-  Invokes,
-  ImageFlag,
-  Option,
-  OPTION_SEPARATOR,
-  Panel,
-  AlbumItem,
-  Album,
-  AlbumGroup,
-  FolderTree,
-  EditInApp,
-} from '../components/ui/AppProperties';
-import { Status } from '../components/ui/ExportImportProperties';
+import { getOpenImageDefaults, hasCustomDefaults, openImageHasCustomDefaults } from '../utils/developDefaults';
+import { Invokes } from '../types/invokes';
+import { ImageFlag, AlbumItem, Album, AlbumGroup, FolderNode } from '../types/library';
+import { Option, OPTION_SEPARATOR, Panel } from '../types/ui';
+import { EditInApp } from '../types/settings';
+import { Status } from '../types/export';
 import {
   AutoAdjustMode,
   Color,
   COLOR_LABELS,
+  INITIAL_ADJUSTMENTS,
   normalizeLoadedAdjustments,
   type Adjustments,
 } from '../utils/adjustments';
-import TaggingSubMenu from '../context/TaggingSubMenu';
+import TaggingSubMenu from '../components/panel/library/TaggingSubMenu';
 import {
   prepareEditorDraftForXmpImport,
   markEditorDraftPersisted,
@@ -108,13 +102,9 @@ import {
 import { useLibraryActions } from './useLibraryActions';
 import { transferFiles } from './useFileOperations';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import {
-  immichAlbumOf,
-  isImmichAlbumId,
-  isImmichImagePath,
-  removeFromImmichAlbum,
-} from '../components/immich/immichApi';
-import { useImmichStore } from '../components/immich/useImmichStore';
+import { immichAlbumOf, isImmichAlbumId, isImmichImagePath, removeFromImmichAlbum } from '../utils/immichApi';
+import { useImmichStore } from '../store/useImmichStore';
+import type { ParseKeys } from 'i18next';
 
 interface ImportedXmpMetadata {
   adjustments?: (Partial<Adjustments> & { is_null?: boolean }) | null;
@@ -931,7 +921,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           submenu: [
             { label: t('contextMenus.editor.noLabel'), onClick: () => handleSetColorLabel(null) },
             ...COLOR_LABELS.map((label: Color) => ({
-              label: t(`contextMenus.colors.${label.name}`, { defaultValue: label.name }),
+              label: t(`contextMenus.colors.${label.name}` as ParseKeys, { defaultValue: label.name }),
               color: label.color,
               onClick: () => handleSetColorLabel(label.name),
             })),
@@ -959,25 +949,42 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           submenu: [
             { label: t('contextMenus.editor.cancel'), icon: X, onClick: () => {} },
             {
-              label: t('contextMenus.editor.confirmReset'),
+              label: openImageHasCustomDefaults()
+                ? t('contextMenus.editor.resetToDefaults')
+                : t('contextMenus.editor.confirmReset'),
               icon: Check,
               isDestructive: true,
               onClick: async () => {
                 const before = useEditorStore.getState();
                 if (before.selectedImage?.path !== selectedImage.path) return;
                 try {
-                  const reset = await createResetAdjustmentsWithLensDefaults(selectedImage);
+                  const resetData = { ...(await getOpenImageDefaults()), aiPatches: [] };
                   const current = useEditorStore.getState();
                   if (current.selectedImage?.path !== selectedImage.path || current.adjustments !== before.adjustments)
                     return;
-                  void rememberAppliedStyleStack(selectedImage.path, null, reset);
-                  resetHistory(reset);
-                  setEditor({ adjustments: reset });
+                  void rememberAppliedStyleStack(selectedImage.path, null, resetData);
+                  resetHistory(resetData);
+                  setEditor({ adjustments: resetData });
                 } catch (error) {
                   toast.error(`Failed to reset adjustments: ${error}`);
                 }
               },
             },
+            ...(openImageHasCustomDefaults()
+              ? [
+                  {
+                    label: t('contextMenus.editor.resetToNeutral'),
+                    icon: Eraser,
+                    isDestructive: true,
+                    onClick: () => {
+                      const resetData = { ...structuredClone(INITIAL_ADJUSTMENTS), aiPatches: [] };
+                      void rememberAppliedStyleStack(selectedImage.path, null, resetData);
+                      resetHistory(resetData);
+                      setEditor({ adjustments: resetData });
+                    },
+                  },
+                ]
+              : []),
           ],
         },
       ];
@@ -1543,7 +1550,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           submenu: [
             { label: t('contextMenus.editor.noLabel'), onClick: () => handleSetColorLabel(null, finalSelection) },
             ...COLOR_LABELS.map((label: Color) => ({
-              label: t(`contextMenus.colors.${label.name}`, { defaultValue: label.name }),
+              label: t(`contextMenus.colors.${label.name}` as ParseKeys, { defaultValue: label.name }),
               color: label.color,
               onClick: () => handleSetColorLabel(label.name, finalSelection),
             })),
@@ -1604,11 +1611,23 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           submenu: [
             { label: t('contextMenus.editor.cancel'), icon: X, onClick: () => {} },
             {
-              label: t('contextMenus.editor.confirmReset'),
+              label: hasCustomDefaults(appSettings)
+                ? t('contextMenus.editor.resetToDefaults')
+                : t('contextMenus.editor.confirmReset'),
               icon: Check,
               isDestructive: true,
               onClick: () => handleResetAdjustments(finalSelection),
             },
+            ...(hasCustomDefaults(appSettings)
+              ? [
+                  {
+                    label: t('contextMenus.editor.resetToNeutral'),
+                    icon: Eraser,
+                    isDestructive: true,
+                    onClick: () => handleResetAdjustments(finalSelection, true),
+                  },
+                ]
+              : []),
           ],
         },
         {
@@ -1685,7 +1704,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 isDestructive: true,
                 onClick: () => {
                   const newRoots = rootPaths.filter((r: string) => r !== targetPath);
-                  const newFolderTrees = folderTrees.filter((tree: FolderTree) => tree.path !== targetPath);
+                  const newFolderTrees = folderTrees.filter((tree: FolderNode) => tree.path !== targetPath);
 
                   const isCurrentInTarget =
                     currentFolderPath === targetPath ||

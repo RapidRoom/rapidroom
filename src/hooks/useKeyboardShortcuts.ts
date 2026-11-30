@@ -1,13 +1,15 @@
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
-import { ExifOverlay, ImageFile, ImageFlag, LibraryViewMode, Panel } from '../components/ui/AppProperties';
-import { ToolType } from '../components/panel/right/Masks';
+import { ImageFile, ImageFlag } from '../types/library';
+import { Panel } from '../types/ui';
+import { ExifOverlay, LibraryViewMode } from '../types/settings';
+import { ToolType } from '../types/masks';
 import { resolveKeybindMap, normalizeCombo } from '../utils/keyboardUtils';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { getReopenedPanelWidth, useUIStore } from '../store/useUIStore';
+import { getReopenedPanelWidth, isPanelVisible, useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { applyCrop, cancelCrop, debouncedSetHistory, useEditorActions } from './useEditorActions';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
@@ -564,7 +566,8 @@ export const useKeyboardShortcuts = ({
         },
       },
       toggle_library_exif: {
-        shouldFire: (s: StoreState) => s.ui.activeView === 'library',
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'library' || (s.ui.filmstripShowFileInfo && isPanelVisible(s.ui, Panel.Filmstrip)),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           if (!s.settings.appSettings) return;

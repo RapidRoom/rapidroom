@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockCommand, invoke } from '../test/tauriMock';
-import { Invokes } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
 import { rememberAppliedStyleStack, hashPresetAdjustments } from '../utils/appliedPreset';
 import { changeStyleStack } from '../utils/styleStack';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';

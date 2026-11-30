@@ -6,10 +6,10 @@ import {
   SortCriteria,
   SortDirection,
   AlbumItem,
-  FolderTree,
-} from '../components/ui/AppProperties';
+  FolderNode,
+  ColumnWidths,
+} from '../types/library';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { ColumnWidths } from '../components/panel/MainLibrary';
 
 export interface NavHistoryItem {
   type: 'folder' | 'album';
@@ -34,8 +34,8 @@ interface LibraryState {
   cardBrowseRoot: string | null;
   currentFolderPath: string | null;
   expandedFolders: Set<string>;
-  folderTrees: FolderTree[];
-  pinnedFolderTrees: FolderTree[];
+  folderTrees: FolderNode[];
+  pinnedFolderTrees: FolderNode[];
 
   // Albums
   albumTree: AlbumItem[];

@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run TypeScript
+      - name: Type Check
         run: npm run typecheck
 
       - name: Check Formatting

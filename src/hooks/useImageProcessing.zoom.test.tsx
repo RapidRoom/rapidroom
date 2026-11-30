@@ -2,7 +2,10 @@
 import { act, createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Invokes, Panel, Theme, type SelectedImage } from '../components/ui/AppProperties';
+import { type SelectedImage } from '../types/editor';
+import { Invokes } from '../types/invokes';
+import { Theme } from '../types/settings';
+import { Panel } from '../types/ui';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';

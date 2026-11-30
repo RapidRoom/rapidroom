@@ -9,25 +9,21 @@ import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import {
-  Invokes,
-  LibraryViewMode,
-  ImageFile,
-  AlbumItem,
-  SelectedImage,
-  HistogramData,
-  WaveformData,
-} from '../components/ui/AppProperties';
-import type { FolderTree } from '../components/ui/AppProperties';
-import { Adjustments, INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments } from '../utils/adjustments';
+import { Invokes } from '../types/invokes';
+import { LibraryViewMode } from '../types/settings';
+import { ImageFile, AlbumItem, type FolderNode } from '../types/library';
+import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
+import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
+import { adjustmentsFromMetadata } from '../utils/developDefaults';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
 import { debouncedSave, debouncedSetHistory } from './useEditorActions';
+import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
 import { isPathInCardRoot } from '../utils/cardMode';
 import type { ImageDimensions } from './useImageRenderSize';
-import { getImmichAlbumImages, isImmichAlbumId } from '../components/immich/immichApi';
+import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -43,7 +39,7 @@ interface PreloadedLibraryData {
   currentPath?: string;
   images?: Promise<ImageFile[]>;
   rootPaths?: string[];
-  trees?: Promise<FolderTree[]>;
+  trees?: Promise<FolderNode[]>;
 }
 
 interface LoadedImageMetadata {
@@ -332,7 +328,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         compactEditorPanelHeightOverride: null,
       });
 
-      if (isFrontendCached) {
+      if (isFrontendCached && cached) {
         setEditor({
           zoomRequest,
           selectedImage: {
@@ -369,10 +365,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
                 selectedImage: {
                   ...state.selectedImage,
                   loadGeneration: _result.load_generation,
-                  usedEmbeddedPreview: _result.used_embedded_preview,
                 },
               };
             });
+            notifyEmbeddedPreview(_result);
           })
           .catch((err: unknown) => {
             if (!isCurrentSelection() || String(err).includes('cancelled')) return;
@@ -384,12 +380,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path })
           .then((metadata) => {
             if (!isCurrentSelection()) return;
-            let freshAdjustments: Adjustments;
-            if (metadata.adjustments && !metadata.adjustments.is_null) {
-              freshAdjustments = normalizeLoadedAdjustments(metadata.adjustments);
-            } else {
-              freshAdjustments = { ...INITIAL_ADJUSTMENTS };
-            }
+            const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
             if (!isSliderDragging && JSON.stringify(cached.adjustments) !== JSON.stringify(freshAdjustments)) {
               setEditor({ adjustments: freshAdjustments });
               restoreHistory(freshAdjustments);
@@ -477,7 +468,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         globalImageCache.clear();
         setUI({ activeView: 'library' });
       } else {
-        setLibrary({ isViewLoading: true });
+        setLibrary({ isViewLoading: true, activeAlbumId: null });
       }
 
       try {
@@ -599,9 +590,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       if (!current()) return;
       const state = useLibraryStore.getState();
       const needsRoot = !state.rootPaths.some((root) => isPathInCardRoot(folder, root));
-      let tree: FolderTree | null = null;
+      let tree: FolderNode | null = null;
       if (needsRoot) {
-        tree = await invoke<FolderTree>(Invokes.GetFolderTree, {
+        tree = await invoke<FolderNode>(Invokes.GetFolderTree, {
           path: folder,
           expandedFolders: [folder],
           showImageCounts: settings?.enableFolderImageCounts || settings?.folderTreeSort?.key === 'imageCount',
@@ -749,9 +740,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     const { appSettings } = useSettingsStore.getState();
     const rootFolders: string[] = appSettings?.rootFolders ?? [];
     await invoke(Invokes.SetCardBrowseRoot, { path: null });
-    let folderTrees: FolderTree[] = [];
+    let folderTrees: FolderNode[] = [];
     if (rootFolders.length > 0) {
-      folderTrees = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+      folderTrees = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
         paths: rootFolders,
         expandedFolders: rootFolders,
         showImageCounts: appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
@@ -796,7 +787,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
           setLibrary({ isTreeLoading: true });
           try {
-            const newTree = await invoke<FolderTree>(Invokes.GetFolderTree, {
+            const newTree = await invoke<FolderNode>(Invokes.GetFolderTree, {
               path: selectedPath,
               expandedFolders: [selectedPath],
               showImageCounts:
@@ -826,7 +817,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       if (typeof selected !== 'string' || !selected) return;
 
       await invoke(Invokes.SetCardBrowseRoot, { path: selected });
-      const newTree = await invoke<FolderTree>(Invokes.GetFolderTree, {
+      const newTree = await invoke<FolderNode>(Invokes.GetFolderTree, {
         path: selected,
         expandedFolders: [selected],
         showImageCounts: appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
@@ -877,7 +868,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       setLibrary({ isTreeLoading: true });
       try {
-        let treesData: FolderTree[];
+        let treesData: FolderNode[];
         const preloadedData = preloadedDataRef.current;
         if (preloadedData?.rootPaths?.join() === rootFolders.join() && preloadedData.trees) {
           treesData = await preloadedData.trees;
@@ -886,7 +877,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           const expandedArr = folderState?.expandedFolders
             ? Array.from(new Set(folderState.expandedFolders))
             : rootFolders;
-          treesData = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+          treesData = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
             paths: rootFolders,
             expandedFolders: expandedArr,
             showImageCounts: appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',

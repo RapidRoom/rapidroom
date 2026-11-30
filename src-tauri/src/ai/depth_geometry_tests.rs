@@ -26,7 +26,9 @@ fn geometry_session() -> Mutex<Session> {
             .unwrap()
             .with_intra_threads(1)
             .unwrap()
-            .commit_from_memory(include_bytes!("../../tests/fixtures/depth/channel-mean.onnx"))
+            .commit_from_memory(include_bytes!(
+                "../../tests/fixtures/depth/channel-mean.onnx"
+            ))
             .unwrap(),
     )
 }

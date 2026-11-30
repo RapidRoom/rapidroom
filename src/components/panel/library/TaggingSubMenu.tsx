@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { X, Plus } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import type { Variants } from 'framer-motion';
+import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { Invokes } from '../components/ui/AppProperties';
-import Text from '../components/ui/Text';
-import { TextVariants } from '../types/typography';
-import { useLibraryStore } from '../store/useLibraryStore';
-import { expandGroupedPaths } from '../utils/imageGrouping';
+import { Invokes } from '../../../types/invokes';
+import Text from '../../ui/Text';
+import { TextVariants } from '../../../types/typography';
+import { useLibraryStore } from '../../../store/useLibraryStore';
+import { expandGroupedPaths } from '../../../utils/imageGrouping';
 
 interface TaggingSubMenuProps {
   paths: string[];

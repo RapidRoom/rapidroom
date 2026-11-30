@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::decode::formats::{is_raw_file, is_supported_image_file};
+use crate::library::file_naming::{self, NamingContext, PhotoFacts};
 use crate::library::file_ops::ensure_card_writable_for_paths;
 use crate::library::sidecars::parse_virtual_path;
-use crate::library::file_naming::{self, NamingContext, PhotoFacts};
-use crate::decode::formats::{is_raw_file, is_supported_image_file};
 use crate::library::two_phase_rename::FileMove;
 
 /// Sidecars named after the image file: `IMG.ARW.xmp`.

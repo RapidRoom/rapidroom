@@ -858,17 +858,16 @@ pub async fn apply_adjustments_to_paths(
                 let mut existing_metadata =
                     load_sidecar_with_raw_defaults(&sidecar_path, &source_path, &settings, lens_db);
                 if existing_metadata.exif.is_none() {
-                    existing_metadata.exif =
-                        crate::metadata::sidecar::load_sidecar_with_exif(
-                            &sidecar_path,
-                            &source_path,
-                        )
-                        .exif;
+                    existing_metadata.exif = crate::metadata::sidecar::load_sidecar_with_exif(
+                        &sidecar_path,
+                        &source_path,
+                    )
+                    .exif;
                 }
 
                 let mut new_adjustments = existing_metadata.adjustments;
                 if new_adjustments.is_null() {
-                    new_adjustments = default_adjustments();
+                    new_adjustments = default_adjustments(&source_path);
                 }
                 let before = new_adjustments.clone();
 
@@ -942,9 +941,11 @@ pub async fn apply_adjustments_to_paths(
 #[tauri::command]
 pub async fn reset_adjustments_for_paths(
     paths: Vec<String>,
+    to_neutral: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<(), String> {
     ensure_card_writable_for_paths(&paths)?;
+    let to_neutral = to_neutral.unwrap_or(false);
     let state = app_handle.state::<AppState>();
     add_to_thumbnail_queue(&state, paths.len(), &app_handle);
 
@@ -962,14 +963,19 @@ pub async fn reset_adjustments_for_paths(
 
                 let mut existing_metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
 
-                existing_metadata.adjustments = default_adjustments();
-                apply_default_raw_lens_policy(
-                    &mut existing_metadata,
-                    &source_path,
-                    &sidecar_path,
-                    &settings,
-                    lens_db,
-                );
+                if to_neutral {
+                    existing_metadata.adjustments =
+                        crate::render::adjustment_utils::neutral_adjustments();
+                } else {
+                    existing_metadata.adjustments = default_adjustments(&source_path);
+                    apply_default_raw_lens_policy(
+                        &mut existing_metadata,
+                        &source_path,
+                        &sidecar_path,
+                        &settings,
+                        lens_db,
+                    );
+                }
 
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
                     let _ = write_file_atomically(&sidecar_path, json_string);
@@ -1043,18 +1049,19 @@ pub async fn apply_auto_lens_correction_to_paths(
                     crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path);
 
                 if existing_metadata.adjustments.is_null() {
-                    existing_metadata.adjustments = default_adjustments();
+                    existing_metadata.adjustments = default_adjustments(&source_path);
                 }
 
                 if let Some(obj) = existing_metadata.adjustments.as_object_mut() {
-                    obj.insert("lensCorrectionMode".to_string(), serde_json::json!("auto"));
+                    for (key, value) in
+                        crate::adjustments::develop_defaults::auto_lens_correction_adjustments()
+                    {
+                        obj.insert(key.to_string(), value);
+                    }
                     obj.insert(
                         "cameraLensCorrectionVersion".to_string(),
                         serde_json::json!(1),
                     );
-                    obj.insert("lensDistortionEnabled".to_string(), serde_json::json!(true));
-                    obj.insert("lensTcaEnabled".to_string(), serde_json::json!(true));
-                    obj.insert("lensVignetteEnabled".to_string(), serde_json::json!(true));
                     obj.remove("lensDistortionParams");
                 }
 
@@ -1205,7 +1212,7 @@ async fn update_sidecars_from_images(
                         serde_json::from_value(snapshot.clone()).map_err(|e| e.to_string())?;
 
                     if existing_metadata.adjustments.is_null() {
-                        existing_metadata.adjustments = default_adjustments();
+                        existing_metadata.adjustments = default_adjustments(&source_path);
                         crate::decode::raw_processing::apply_camera_crop_default_from_path(
                             &mut existing_metadata.adjustments,
                             &source_path,
@@ -1566,7 +1573,7 @@ pub(crate) fn apply_default_raw_lens_policy(
             crate::metadata::sidecar::load_sidecar_with_exif(sidecar_path, source_path).exif;
     }
     if !metadata.adjustments.is_object() {
-        metadata.adjustments = default_adjustments();
+        metadata.adjustments = default_adjustments(source_path);
     }
     metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
     metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
@@ -1586,7 +1593,7 @@ pub(crate) fn apply_fresh_raw_defaults(
     lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
 ) {
     if metadata.adjustments.is_null() {
-        metadata.adjustments = default_adjustments();
+        metadata.adjustments = default_adjustments(source_path);
         crate::decode::raw_processing::apply_camera_crop_default_from_path(
             &mut metadata.adjustments,
             source_path,
@@ -1668,7 +1675,8 @@ fn resolve_unresolved_auto_lens(
         return;
     }
     if metadata.exif.is_none() {
-        metadata.exif = crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
+        metadata.exif =
+            crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
     }
     let mut resolved = metadata.adjustments.clone();
     resolved["cameraLensCorrectionVersion"] = serde_json::json!(1);
@@ -1728,7 +1736,7 @@ fn resolve_auto_lens_query(
     let mut metadata = ImageMetadata {
         exif: crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path),
         adjustments: if fresh_defaults {
-            default_adjustments()
+            default_adjustments(source_path)
         } else {
             serde_json::json!({})
         },
@@ -1800,6 +1808,10 @@ pub async fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageM
 
         // AI results computed for another photo (for example after a copy) are dropped here
         // and regenerated by the AI job tracker (upstream).
+        crate::adjustments::develop_defaults::resolve_in_place(
+            &mut metadata.adjustments,
+            &source_path,
+        );
         if crate::ai::jobs::has_ai_results(&metadata.adjustments)
             && let Some(source_id) = crate::ai::jobs::source_id(&source_path)
         {
@@ -1841,7 +1853,7 @@ fn apply_compare_defaults(
 ) {
     let fresh = metadata.adjustments.is_null();
     if fresh {
-        metadata.adjustments = default_adjustments();
+        metadata.adjustments = default_adjustments(source_path);
         crate::decode::raw_processing::apply_camera_crop_default_from_path(
             &mut metadata.adjustments,
             source_path,
@@ -3005,7 +3017,7 @@ mod lightroom_xmp_import_tests {
             let xmp = dir.path().join("photo.xmp");
             fs::write(&raw, b"untouched raw bytes").unwrap();
             let metadata = ImageMetadata {
-                adjustments: default_adjustments(),
+                adjustments: default_adjustments(&raw),
                 ..Default::default()
             };
             fs::write(&sidecar, serde_json::to_string(&metadata).unwrap()).unwrap();
@@ -4161,7 +4173,8 @@ mod lens_policy_version_tests {
             let raw = dir.path().join("photo.ARW");
             let sidecar = dir.path().join("photo.ARW.rrdata");
             let xmp = dir.path().join("photo.xmp");
-            let bytes = crate::metadata::exif_processing::rating_samples::sony_arw(true, Some("4"), None);
+            let bytes =
+                crate::metadata::exif_processing::rating_samples::sony_arw(true, Some("4"), None);
             std::fs::write(&raw, &bytes).unwrap();
             if saved {
                 let saved_recipe = ImageMetadata {
@@ -4364,9 +4377,8 @@ mod photo_stack_virtual_copy_tests {
         let saved = crate::metadata::sidecar::load_sidecar(&sidecar);
         assert_eq!(saved.rating, 3);
         assert_eq!(saved.flag, Some(ImageFlag::Pick));
-        let mixed =
-            crate::library::photo_stacks::metadata_paths(&[copy.clone(), paths[0].clone()])
-                .unwrap();
+        let mixed = crate::library::photo_stacks::metadata_paths(&[copy.clone(), paths[0].clone()])
+            .unwrap();
         assert_eq!(mixed.len(), 3);
         assert!(mixed.contains(&copy));
         assert!(mixed.contains(&paths[1]));

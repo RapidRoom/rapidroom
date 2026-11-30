@@ -12,8 +12,8 @@ import {
 } from '../utils/adjustments';
 import { HslMixerBand, HslMixerProperty, HslPresence, HslPresenceMode, sampleHslPresence } from '../utils/hslMixer';
 import { RenderSize } from './useImageRenderSize';
-import { Invokes } from '../components/ui/AppProperties';
-import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../components/ui/Slider';
+import { Invokes } from '../types/invokes';
+import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../utils/fineAdjustment';
 import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 
 export const MIXER_SAMPLE_SCREEN_SIZE = 16;

@@ -10,8 +10,9 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { ImageFlag, Invokes, type ImageFile } from '../components/ui/AppProperties';
-import { Status } from '../components/ui/ExportImportProperties';
+import { ImageFlag, type ImageFile } from '../types/library';
+import { Invokes } from '../types/invokes';
+import { Status } from '../types/export';
 import UndoToast from '../components/ui/UndoToast';
 import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
 

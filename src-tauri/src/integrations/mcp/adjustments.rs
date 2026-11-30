@@ -1278,7 +1278,8 @@ pub(super) fn merge_adjustments(current: Value, changes: Value) -> Result<Value,
         .as_object()
         .ok_or("changes must be a JSON object".to_string())?;
     if let Some(visibility) = changes.get("sectionVisibility").and_then(Value::as_object) {
-        let mut tools = crate::render::adjustment_utils::active_tools(&Value::Object(current.clone()));
+        let mut tools =
+            crate::render::adjustment_utils::active_tools(&Value::Object(current.clone()));
         crate::render::adjustment_utils::apply_section_visibility(&mut tools, visibility);
         current.insert("activeTools".into(), Value::Object(tools));
     }
@@ -1517,15 +1518,22 @@ mod tests {
             schema["properties"]["cameraLensCorrectionVersion"]["enum"],
             json!([0, 1])
         );
-        assert!(!crate::app::settings::all_available_adjustments().contains("cameraLensCorrectionVersion"));
+        assert!(
+            !crate::app::settings::all_available_adjustments()
+                .contains("cameraLensCorrectionVersion")
+        );
         let editor_schema: Value =
             serde_json::from_str(include_str!("../../../../rapidroom/adjustment-schema.json"))
                 .unwrap();
-        for initial in [Value::Null, crate::render::adjustment_utils::default_adjustments()] {
+        for initial in [
+            Value::Null,
+            crate::render::adjustment_utils::base_default_adjustments(),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let raw = dir.path().join("photo.ARW");
             let sidecar = dir.path().join("photo.ARW.rrdata");
-            let raw_bytes = crate::metadata::exif_processing::rating_samples::sony_arw(true, Some("4"), None);
+            let raw_bytes =
+                crate::metadata::exif_processing::rating_samples::sony_arw(true, Some("4"), None);
             std::fs::write(&raw, &raw_bytes).unwrap();
             let mut metadata = crate::metadata::sidecar::ImageMetadata {
                 adjustments: initial,

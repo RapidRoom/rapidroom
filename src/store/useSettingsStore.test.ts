@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../test/tauriMock';
 import { useSettingsStore } from './useSettingsStore';
-import { AppSettings, Invokes } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { AppSettings } from '../types/settings';
 
 const initialState = useSettingsStore.getState();
 

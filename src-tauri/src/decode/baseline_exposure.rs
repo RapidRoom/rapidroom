@@ -28,7 +28,7 @@ const FUJI_MAKERNOTE_IFD_OFFSET: u32 = 12;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RawExposure {
     pub scene_referred: bool,
-    pub dng_baseline: f32,
+    pub dng_baseline: Option<f32>,
     pub highlight_preservation: f32,
     pub camera_baseline: Option<f32>,
 }
@@ -44,10 +44,13 @@ impl RawExposure {
     }
 
     pub fn compensation(&self, options: BaselineOptions) -> f32 {
-        let baseline = options.baseline_exposure.map_or(0.0, |amount| {
-            let scene_referred = if self.scene_referred { amount } else { 0.0 };
-            scene_referred + self.dng_baseline
-        });
+        let baseline = options
+            .baseline_exposure
+            .map_or(0.0, |amount| match self.dng_baseline {
+                Some(dng_baseline) => dng_baseline,
+                None if self.scene_referred => amount,
+                None => 0.0,
+            });
         let highlight_preservation = if options.compensate_highlight_preservation {
             self.highlight_preservation
         } else {
@@ -88,7 +91,7 @@ pub fn read(
     let dng_baseline = dng_baseline(decoder);
     RawExposure {
         scene_referred: !is_monochrome,
-        dng_baseline: dng_baseline.unwrap_or(0.0),
+        dng_baseline,
         // An explicit DNG zero is a baseline, not permission to add a camera fallback.
         camera_baseline: dng_baseline
             .or_else(|| camera_baseline(make, model))
@@ -108,14 +111,11 @@ fn camera_baseline(make: &str, model: &str) -> Option<f32> {
 }
 
 fn dng_baseline(decoder: &dyn Decoder) -> Option<f32> {
-    let Ok(Some(tags)) = decoder.ifd(WellKnownIFD::VirtualDngRootTags) else {
-        return None;
-    };
-    let values: Vec<f32> = [DngTag::BaselineExposure, DngTag::BaselineExposureOffset]
+    let tags = decoder.ifd(WellKnownIFD::VirtualDngRootTags).ok()??;
+    [DngTag::BaselineExposure, DngTag::BaselineExposureOffset]
         .into_iter()
         .filter_map(|tag| tags.get_entry(tag)?.value.get_f32(0).ok().flatten())
-        .collect();
-    (!values.is_empty()).then(|| values.into_iter().sum())
+        .reduce(|total, value| total + value)
 }
 
 fn highlight_preservation(format: FormatHint, file_bytes: &[u8]) -> f32 {

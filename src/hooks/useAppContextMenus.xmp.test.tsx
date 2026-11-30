@@ -5,7 +5,8 @@ import { useAppContextMenus, type UseAppContextMenusProps } from './useAppContex
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { Invokes, type Option } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { type Option } from '../types/ui';
 import { invoke, mockCommand } from '../test/tauriMock';
 import { debouncedSave, debouncedSetHistory } from './useEditorActions';
 

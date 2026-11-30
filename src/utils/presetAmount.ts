@@ -1,5 +1,5 @@
 import type { Adjustments } from './adjustments';
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 import schema from '../../rapidroom/adjustment-schema.json';
 import { normalizeLensPolicyVersion } from './lensPolicyVersion';
 

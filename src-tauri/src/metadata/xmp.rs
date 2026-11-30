@@ -5,7 +5,6 @@ use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating, get_primary_sidecar_path,
 };
 use crate::metadata::xmp_dom;
-use crate::render::adjustment_utils::default_adjustments;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -158,12 +157,6 @@ pub fn sync_metadata_from_xmp(
             && rating != 0
         {
             metadata.rating = rating;
-            if !metadata.adjustments.is_null() && !metadata.adjustments.is_object() {
-                metadata.adjustments = default_adjustments();
-            }
-            if let Some(obj) = metadata.adjustments.as_object_mut() {
-                obj.insert("rating".to_string(), serde_json::json!(rating));
-            }
             changed = true;
         }
 
@@ -273,8 +266,7 @@ pub fn sync_metadata_to_xmp(
     } else {
         xmp_dom::SKELETON.as_bytes().to_vec()
     };
-    let parsed =
-        std::str::from_utf8(&bytes).map_err(|e| xmp_dom::Error::Malformed(e.to_string()));
+    let parsed = std::str::from_utf8(&bytes).map_err(|e| xmp_dom::Error::Malformed(e.to_string()));
     let validation = parsed.and_then(|content| xmp_dom::validate(content).map(|()| content));
     let content = match validation {
         Ok(content) => content,

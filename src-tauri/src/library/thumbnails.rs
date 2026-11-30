@@ -123,12 +123,16 @@ fn thumbnail_cache_hash(
     hasher.finalize().to_hex().to_string()
 }
 
-fn thumbnail_adjustment_bytes(sidecar_path: &Path) -> Vec<u8> {
-    fs::read_to_string(sidecar_path)
+fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {
+    let (_, sidecar_path) = parse_virtual_path(path_str);
+    let mut metadata = fs::read_to_string(&sidecar_path)
         .ok()
-        .and_then(|content| crate::metadata::sidecar::parse_sidecar_metadata(&content))
-        .map(|meta| serde_json::to_vec(&meta.adjustments).unwrap_or_default())
-        .unwrap_or_default()
+        .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content));
+    let mut adjustments_bytes = metadata_adjustments_bytes(&metadata);
+    if resolve_unedited_metadata(&mut metadata, path_str) {
+        adjustments_bytes = metadata_adjustments_bytes(&metadata);
+    }
+    adjustments_bytes
 }
 
 /// Cached thumbnails are keyed by path, so move them to the new names instead
@@ -139,11 +143,11 @@ pub(crate) fn migrate_thumbnail_cache(
     settings: &AppSettings,
 ) {
     for change in images {
-        let (source_path, sidecar_path) = parse_virtual_path(&change.to);
+        let (source_path, _) = parse_virtual_path(&change.to);
         let Some(mtime) = thumbnail_mtime(&source_path) else {
             continue;
         };
-        let adjustments = thumbnail_adjustment_bytes(&sidecar_path);
+        let adjustments = thumbnail_adjustment_bytes(&change.to);
         let render_key = thumbnail_render_key(&source_path, settings);
         let old_hash = thumbnail_cache_hash(&change.from, mtime, &adjustments, &render_key);
         let new_hash = thumbnail_cache_hash(&change.to, mtime, &adjustments, &render_key);
@@ -167,6 +171,7 @@ fn can_use_embedded_preview(
     adjustments: &serde_json::Value,
     settings: &AppSettings,
     file_bytes: &[u8],
+    source_path: &Path,
 ) -> bool {
     if adjustments.is_null() {
         return true;
@@ -175,7 +180,7 @@ fn can_use_embedded_preview(
         return false;
     }
     let tm = resolve_tonemapper_override(settings, true);
-    if is_image_edited(adjustments, true, tm)
+    if is_image_edited(adjustments, source_path, true, tm)
         || adjustments["lensBlurEnabled"].as_bool().unwrap_or(false)
     {
         return false;
@@ -199,7 +204,7 @@ fn thumbnail_embedded_preview(
     path: &str,
 ) -> Option<DynamicImage> {
     if settings.always_decode_raw_thumbnails.unwrap_or(false)
-        || !can_use_embedded_preview(adjustments, settings, file_bytes)
+        || !can_use_embedded_preview(adjustments, settings, file_bytes, Path::new(path))
     {
         return None;
     }
@@ -290,10 +295,32 @@ fn read_thumbnail_metadata(path_str: &str, app_handle: &AppHandle) -> Option<Ima
         );
         None
     } else {
-        fs::read_to_string(&sidecar_path)
+        let mut metadata = fs::read_to_string(&sidecar_path)
             .ok()
-            .and_then(|content| serde_json::from_str(&content).ok())
+            .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content));
+        resolve_unedited_metadata(&mut metadata, path_str);
+        metadata
     }
+}
+
+fn metadata_adjustments_bytes(metadata: &Option<ImageMetadata>) -> Vec<u8> {
+    metadata
+        .as_ref()
+        .map(|meta| serde_json::to_vec(&meta.adjustments).unwrap_or_default())
+        .unwrap_or_default()
+}
+
+fn resolve_unedited_metadata(metadata: &mut Option<ImageMetadata>, path_str: &str) -> bool {
+    let (source_path, _) = parse_virtual_path(path_str);
+    if !crate::adjustments::develop_defaults::is_customized(&source_path) {
+        return false;
+    }
+    let meta = metadata.get_or_insert_with(ImageMetadata::default);
+    if !crate::render::adjustment_utils::is_unedited(&meta.adjustments) {
+        return false;
+    }
+    crate::adjustments::develop_defaults::resolve_in_place(&mut meta.adjustments, &source_path);
+    true
 }
 
 fn generate_thumbnail_data_with_metadata(
@@ -709,7 +736,7 @@ fn generate_single_thumbnail_and_cache_with(
     let sidecar_is_placeholder = is_cloud_placeholder(&sidecar_path);
 
     let mut metadata: Option<ImageMetadata> = None;
-    let (rating, is_edited, adjustments_bytes) = if sidecar_is_placeholder {
+    let (rating, is_edited, mut adjustments_bytes) = if sidecar_is_placeholder {
         enqueue_metadata(
             app_handle,
             path_str.to_string(),
@@ -719,24 +746,31 @@ fn generate_single_thumbnail_and_cache_with(
         (0, false, Vec::new())
     } else if let Some(meta) = fs::read_to_string(&sidecar_path)
         .ok()
-        .and_then(|content| crate::metadata::sidecar::parse_sidecar_metadata(&content))
+        .and_then(|content| crate::metadata::sidecar::parse_sidecar(&content))
     {
         let is_raw = crate::decode::formats::is_raw_file(path_str);
         let tm = resolve_tonemapper_override(settings, is_raw);
         let info = (
             crate::metadata::exif_processing::resolve_rating(&source_path, &meta),
-            is_image_edited(&meta.adjustments, is_raw, tm),
+            is_image_edited(&meta.adjustments, &source_path, is_raw, tm),
             serde_json::to_vec(&meta.adjustments).unwrap_or_default(),
         );
         metadata = Some(meta);
         info
     } else {
         (
-            crate::metadata::exif_processing::resolve_rating(&source_path, &ImageMetadata::default()),
+            crate::metadata::exif_processing::resolve_rating(
+                &source_path,
+                &ImageMetadata::default(),
+            ),
             false,
             Vec::new(),
         )
     };
+
+    if !sidecar_is_placeholder && resolve_unedited_metadata(&mut metadata, path_str) {
+        adjustments_bytes = metadata_adjustments_bytes(&metadata);
+    }
 
     if let Some(remote) =
         crate::integrations::immich::placeholder_thumbnail(app_handle, path_str, thumb_cache_dir)
@@ -912,6 +946,8 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
     }
 }
 
+const MAX_QUEUED_THUMBNAILS: usize = 500;
+
 #[tauri::command]
 pub fn update_thumbnail_queue(
     paths: Vec<String>,
@@ -946,9 +982,8 @@ pub fn update_thumbnail_queue(
 
     queue.retain(|p| !seen.contains(p));
 
-    while queue.len() + unique_paths.len() > 500 {
-        queue.pop_front();
-    }
+    unique_paths.truncate(MAX_QUEUED_THUMBNAILS);
+    while queue.len() + unique_paths.len() > MAX_QUEUED_THUMBNAILS && queue.pop_front().is_some() {}
 
     if state
         .thumbnail_manager
@@ -1103,12 +1138,7 @@ pub fn clear_thumbnail_cache(app_handle: AppHandle) -> Result<(), String> {
 }
 
 pub fn get_cache_key_hash(path_str: &str, settings: &AppSettings) -> Option<String> {
-    let (_, sidecar_path) = parse_virtual_path(path_str);
-    compute_thumbnail_cache_hash(
-        path_str,
-        &thumbnail_adjustment_bytes(&sidecar_path),
-        settings,
-    )
+    compute_thumbnail_cache_hash(path_str, &thumbnail_adjustment_bytes(path_str), settings)
 }
 
 pub fn get_cached_or_generate_thumbnail_image(
@@ -1335,7 +1365,12 @@ mod tests {
             serde_json::json!({}),
             serde_json::json!({"exposure": 0.0}),
         ] {
-            assert!(can_use_embedded_preview(&value, &settings, b""));
+            assert!(can_use_embedded_preview(
+                &value,
+                &settings,
+                b"",
+                Path::new("photo.ARW")
+            ));
         }
         for value in [
             serde_json::json!({"exposure": 0.5}),
@@ -1347,7 +1382,10 @@ mod tests {
             serde_json::json!({"crop": {}}),
             serde_json::json!(7),
         ] {
-            assert!(!can_use_embedded_preview(&value, &settings, b""), "{value}");
+            assert!(
+                !can_use_embedded_preview(&value, &settings, b"", Path::new("photo.ARW")),
+                "{value}"
+            );
         }
     }
 

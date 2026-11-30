@@ -796,7 +796,7 @@ fn decode_source(app_handle: &AppHandle, source_path: &Path) -> Result<Arc<Dynam
     // Same flight as the editor, so a returned photo with a pending AI job is
     // not decoded twice. A half entry is a miss. The job must not insert:
     // a background Full entry pushes the photos just viewed out of the window.
-    let (image, _, _, _) = crate::decode::image_loader::get_or_decode_pristine(
+    let (image, _, _) = crate::decode::image_loader::get_or_decode_pristine(
         &state,
         source_path,
         &settings,

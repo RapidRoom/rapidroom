@@ -4,7 +4,7 @@ import Slider from '../ui/Slider';
 import { Adjustments, BasicAdjustment } from '../../utils/adjustments';
 import { useEffect, useRef, useState, useMemo, memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppSettings } from '../ui/AppProperties';
+import { AppSettings } from '../../types/settings';
 import { areSectionPropsEqual } from '../../utils/adjustments';
 
 interface BasicAdjustmentsProps {
@@ -148,6 +148,7 @@ const ToneMapperSwitch = ({
             onChange={(e) => onExposureChange(parseFloat(String(e.target.value)))}
             speedEditId={BasicAdjustment.Exposure}
             step={0.01}
+            resetKey="exposure"
             value={exposureValue}
             trackClassName="bg-surface"
             onDragStateChange={onDragStateChange}
@@ -185,6 +186,7 @@ function BasicAdjustments({
     <div>
       {hideTonemapper ? (
         <Slider
+          resetKey="exposure"
           label={t('adjustments.basic.exposure')}
           max={5}
           min={-5}
@@ -204,6 +206,7 @@ function BasicAdjustments({
         />
       )}
       <Slider
+        resetKey="contrast"
         label={t('adjustments.basic.contrast')}
         max={100}
         min={-100}
@@ -214,6 +217,7 @@ function BasicAdjustments({
         onDragStateChange={onDragStateChange}
       />
       <Slider
+        resetKey="highlights"
         label={t('adjustments.basic.highlights')}
         max={100}
         min={-100}
@@ -224,6 +228,7 @@ function BasicAdjustments({
         onDragStateChange={onDragStateChange}
       />
       <Slider
+        resetKey="shadows"
         label={t('adjustments.basic.shadows')}
         max={100}
         min={-100}
@@ -234,6 +239,7 @@ function BasicAdjustments({
         onDragStateChange={onDragStateChange}
       />
       <Slider
+        resetKey="whites"
         label={t('adjustments.basic.whites')}
         max={100}
         min={-100}
@@ -244,6 +250,7 @@ function BasicAdjustments({
         onDragStateChange={onDragStateChange}
       />
       <Slider
+        resetKey="blacks"
         label={t('adjustments.basic.blacks')}
         max={100}
         min={-100}
@@ -254,6 +261,7 @@ function BasicAdjustments({
         onDragStateChange={onDragStateChange}
       />
       <Slider
+        resetKey="brightness"
         label={t('adjustments.basic.brightness')}
         max={5}
         min={-5}

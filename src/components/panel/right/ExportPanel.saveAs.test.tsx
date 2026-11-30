@@ -4,8 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ExportPanel from './ExportPanel';
 import { useUIStore } from '../../../store/useUIStore';
-import { Panel, Invokes, type AppSettings, type SelectedImage } from '../../ui/AppProperties';
-import { Status, type ExportPreset } from '../../ui/ExportImportProperties';
+import { type SelectedImage } from '../../../types/editor';
+import { Invokes } from '../../../types/invokes';
+import { type AppSettings } from '../../../types/settings';
+import { Panel } from '../../../types/ui';
+import { Status, type ExportPreset } from '../../../types/export';
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),

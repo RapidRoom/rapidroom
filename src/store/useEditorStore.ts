@@ -2,18 +2,19 @@ import { RefObject } from 'react';
 import { describeHistoryChange, sameAdjustmentValue, type HistoryDetails } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
+import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, CropGeometry, pickCropGeometry } from '../utils/adjustments';
 import {
-  Adjustments,
-  INITIAL_ADJUSTMENTS,
-  MaskContainer,
-  AiPatch,
-  CropGeometry,
-  pickCropGeometry,
-} from '../utils/adjustments';
-import { SelectedImage, WaveformData, BrushSettings, HistogramData, CompareView } from '../components/ui/AppProperties';
+  SelectedImage,
+  WaveformData,
+  BrushSettings,
+  HistogramData,
+  OverlayMode,
+  type SpeedEditTarget,
+  type ImageDefaults,
+} from '../types/editor';
+import { CompareView } from '../types/settings';
 import { ImageDimensions } from '../hooks/useImageRenderSize';
-import { ToolType } from '../components/panel/right/Masks';
-import { OverlayMode } from '../components/panel/right/CropPanel';
+import { ToolType } from '../types/masks';
 import { HslMixerProperty } from '../utils/hslMixer';
 import {
   DEFAULT_REFERENCE_VIEW_STATE,
@@ -21,7 +22,6 @@ import {
   ReferenceViewState,
   reduceReferenceView,
 } from '../utils/referenceView';
-import type { SpeedEditTarget } from '../components/ui/Slider';
 
 export type CenterMarker = 'vignette' | 'centre';
 
@@ -121,6 +121,7 @@ interface EditorState {
   copiedMask: MaskContainer | null;
   copiedAdjustments: Partial<Adjustments> | null;
   copiedAdjustmentDefaults: { adjustments: Partial<Adjustments>; defaults: Adjustments } | null;
+  imageDefaults: ImageDefaults | null;
 
   // Actions
   setEditor: (updater: Partial<EditorState> | ((state: EditorState) => Partial<EditorState>)) => void;
@@ -241,6 +242,7 @@ export const useEditorStore = create<EditorState>((set) => ({
   brushSettings: { size: 100, feather: 50, tool: ToolType.Brush },
   copiedAdjustments: null,
   copiedAdjustmentDefaults: null,
+  imageDefaults: null,
 
   isGeneratingAiMask: false,
   isAIConnectorConnected: false,

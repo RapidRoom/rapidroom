@@ -23,7 +23,8 @@ pub fn group_name(xmp: &str) -> Option<String> {
 }
 
 pub fn exact_adjustments(xmp: &str) -> Result<Option<Value>, String> {
-    let Some(text) = crate::metadata::xmp_dom::element_text(xmp, RR, "Adjustments").map_err(|e| e.to_string())?
+    let Some(text) = crate::metadata::xmp_dom::element_text(xmp, RR, "Adjustments")
+        .map_err(|e| e.to_string())?
     else {
         return Ok(None);
     };

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../../test/tauriMock';
-import { Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
 import LightroomDevelopImport, { type DevelopPhoto, type DevelopPreview } from './LightroomDevelopImport';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));

@@ -1,4 +1,4 @@
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 import type { UserPreset } from '../hooks/usePresets';
 
 export function presetUnavailableReason(preset: Preset, cameraModel?: string): string | null {

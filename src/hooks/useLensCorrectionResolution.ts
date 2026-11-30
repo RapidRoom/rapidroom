@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Invokes } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
 import type { Adjustments } from '../utils/adjustments';
 
 export type LensCorrectionSource = 'lensfun' | 'camera_data' | 'legacy';

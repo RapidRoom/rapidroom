@@ -9,7 +9,8 @@ import Switch from '../ui/Switch';
 import LightroomDevelopImport from './LightroomDevelopImport';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
-import { AlbumItem, Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
+import { AlbumItem } from '../../types/library';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 

@@ -1,9 +1,9 @@
 use crate::app::settings::ExportPreset;
+use crate::export::output_sharpening::{OutputSharpening, SharpenAmount, SharpenTarget};
 use crate::export::settings::{
     BorderBasis, BorderOptions, ExportSettings, OriginalExportOptions, PadOptions, ResizeMode,
     ResizeOptions, TiffBitDepth, WatermarkAnchor, WatermarkSettings,
 };
-use crate::export::output_sharpening::{OutputSharpening, SharpenAmount, SharpenTarget};
 
 pub const RECIPE_ID_PREFIX: &str = "recipe-";
 const LAST_USED_ID: &str = "__last_used__";
@@ -280,12 +280,12 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         return Err("DPI must be between 1 and 65535".to_string());
     }
     Ok(ExportSettings {
-        instagram: preset
-            .instagram_ratio
-            .map(|ratio| crate::export::export_framing::InstagramExport {
+        instagram: preset.instagram_ratio.map(|ratio| {
+            crate::export::export_framing::InstagramExport {
                 ratio,
                 frames_by_path: Default::default(),
-            }),
+            }
+        }),
         dpi: preset.dpi,
         jpeg_quality: preset.jpeg_quality,
         tiff_bit_depth: preset

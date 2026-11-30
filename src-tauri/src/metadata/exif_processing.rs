@@ -6,9 +6,7 @@ use std::sync::OnceLock;
 
 use crate::decode::formats::is_raw_file;
 use crate::library::file_ops;
-use crate::metadata::exif_cache::{
-    get_exif_from_rrcache, query_cached_exif, save_exif_to_rrcache,
-};
+use crate::metadata::exif_cache::{get_exif_from_rrcache, query_cached_exif, save_exif_to_rrcache};
 use crate::metadata::sidecar::{
     ImageMetadata, get_primary_sidecar_path, load_primary_metadata, update_primary_metadata,
 };

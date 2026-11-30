@@ -6,7 +6,7 @@ import { hashPresetAdjustments, rememberAppliedPreset, useAppliedPresetStore } f
 import AppliedPresetBadge from '../../ui/AppliedPresetBadge';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, it, expect, vi } from 'vitest';
-import type { Preset } from '../../ui/AppProperties';
+import type { Preset } from '../../../types/editor';
 import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';

@@ -336,10 +336,14 @@ fn shell(path: &Path, version: &str, custom: Option<&str>) -> Result<CommandBuil
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
     command.env("RAPIDROOM_FOLDER", path);
-    command.env("RAPIDROOM_CONTEXT_TRUST", crate::app::assistant_text::POLICY);
+    command.env(
+        "RAPIDROOM_CONTEXT_TRUST",
+        crate::app::assistant_text::POLICY,
+    );
     command.env("RAPIDROOM_UNTRUSTED_CONTEXT", crate::app::assistant_text::json_text(&serde_json::json!({(crate::app::assistant_text::ENVELOPE): {"folderPath":path, "folderDisplayName":crate::app::assistant_text::display(&path.to_string_lossy())}})));
     command.env("RAPIDROOM_VERSION", version);
-    let (remove, rewrite) = crate::platform::terminal::appimage_env_fixes(|name| std::env::var(name).ok());
+    let (remove, rewrite) =
+        crate::platform::terminal::appimage_env_fixes(|name| std::env::var(name).ok());
     for name in remove {
         command.env_remove(name);
     }

@@ -343,7 +343,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let sidecar = dir.path().join("photo.rrdata");
         std::fs::write(&sidecar, b"{broken").unwrap();
-        assert!(crate::metadata::sidecar::update_applied_preset(&sidecar, json!(record())).is_err());
+        assert!(
+            crate::metadata::sidecar::update_applied_preset(&sidecar, json!(record())).is_err()
+        );
         assert_eq!(std::fs::read(&sidecar).unwrap(), b"{broken");
         std::fs::write(
             &sidecar,

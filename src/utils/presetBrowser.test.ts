@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterPresetLibrary, presetUnavailableReason } from './presetBrowser';
 import { mixAdjustments, presetCurveY } from './presetAmount';
 import { INITIAL_ADJUSTMENTS } from './adjustments';
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 const preset = (name: string, extra: Partial<Preset> = {}): Preset => ({ id: name, name, adjustments: {}, ...extra });
 
 describe('preset browser', () => {

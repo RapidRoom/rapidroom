@@ -830,7 +830,8 @@ mod tests {
             </rdf:li>"#,
         );
         let preset = crate::library::preset_converter::convert_xmp_sidecar_to_preset(&xmp).unwrap();
-        let expected = crate::library::preset_converter::convert_xmp_sidecar_to_preset(&expected).unwrap();
+        let expected =
+            crate::library::preset_converter::convert_xmp_sidecar_to_preset(&expected).unwrap();
         assert_eq!(
             without_ids(preset.adjustments["masks"].clone()),
             without_ids(expected.adjustments["masks"].clone())
@@ -867,12 +868,16 @@ mod tests {
         )
         .unwrap();
         let preset =
-            crate::library::preset_converter::convert_xmp_sidecar_to_preset(&converted.xmp).unwrap();
+            crate::library::preset_converter::convert_xmp_sidecar_to_preset(&converted.xmp)
+                .unwrap();
         assert_eq!(preset.adjustments["exposure"], 0.5);
         assert!(preset.adjustments.get("masks").is_none());
         assert!(
-            crate::library::preset_converter::lightroom_settings_not_transferred(&converted.xmp, &preset)
-                .contains(&"aiMasks")
+            crate::library::preset_converter::lightroom_settings_not_transferred(
+                &converted.xmp,
+                &preset
+            )
+            .contains(&"aiMasks")
         );
     }
 
@@ -998,7 +1003,8 @@ mod tests {
         .unwrap();
         assert_eq!(converted.xmp.matches("crs:AsShotTemperature=").count(), 1);
         let preset =
-            crate::library::preset_converter::convert_xmp_sidecar_to_preset(&converted.xmp).unwrap();
+            crate::library::preset_converter::convert_xmp_sidecar_to_preset(&converted.xmp)
+                .unwrap();
         let expected_temperature = (1_000_000.0 / 4440.0 - 1_000_000.0 / 5550.0) / 150.0 * 100.0;
         assert!(
             (preset.adjustments["temperature"].as_f64().unwrap() - expected_temperature).abs()

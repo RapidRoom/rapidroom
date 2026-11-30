@@ -291,7 +291,9 @@ fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome,
 }
 
 pub fn settings_report(content: &str, preset: &Preset) -> Report {
-    let Ok(properties) = crate::metadata::xmp_dom::photo_properties(content, crate::metadata::xmp_dom::CRS) else {
+    let Ok(properties) =
+        crate::metadata::xmp_dom::photo_properties(content, crate::metadata::xmp_dom::CRS)
+    else {
         return Report::default();
     };
     let mut fields: Vec<_> = properties.iter().collect();

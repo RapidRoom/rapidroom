@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { it, expect, vi, afterEach } from 'vitest';
 import InstagramFraming from './InstagramFraming';
-import type { InstagramRatio } from './ExportImportProperties';
+import type { InstagramRatio } from '../../types/export';
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));

@@ -8,7 +8,9 @@ import {
   flushCatalogWrites,
 } from '../store/usePresetCatalog';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, ADJUSTMENT_GROUPS, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { Folder, Invokes, Preset } from '../components/ui/AppProperties';
+import { Folder } from '../types/library';
+import { Invokes } from '../types/invokes';
+import { Preset } from '../types/editor';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { useEditorStore } from '../store/useEditorStore';

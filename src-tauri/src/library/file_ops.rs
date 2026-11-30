@@ -661,7 +661,10 @@ fn move_files_on_disk_with_partial(
     if !dest_path.is_dir() {
         return (
             HashMap::new(),
-            Err(format!("Destination is not a folder: {}", destination_folder)),
+            Err(format!(
+                "Destination is not a folder: {}",
+                destination_folder
+            )),
         );
     }
 
@@ -1183,8 +1186,11 @@ pub async fn import_files(
                     };
                     let dest_file_path = final_dest_folder.join(new_filename);
 
-                    let outcome =
-                        crate::library::file_transfer::transfer(&source_path, &dest_file_path, false)?;
+                    let outcome = crate::library::file_transfer::transfer(
+                        &source_path,
+                        &dest_file_path,
+                        false,
+                    )?;
                     if settings.delete_after_import
                         && let crate::library::file_transfer::TransferOutcome::Copied {
                             files, ..

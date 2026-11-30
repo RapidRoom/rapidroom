@@ -871,11 +871,13 @@ fn calculate_guided_perspective(
         std::sync::Arc::clone(&loaded_image.image)
     };
     let (width, height) = image.dimensions();
-    serde_json::to_value(crate::adjustments::guided_perspective::calculate_guided_perspective(
-        lines,
-        width as f64,
-        height as f64,
-    ))
+    serde_json::to_value(
+        crate::adjustments::guided_perspective::calculate_guided_perspective(
+            lines,
+            width as f64,
+            height as f64,
+        ),
+    )
     .map_err(|error| error.to_string())
 }
 
@@ -1583,7 +1585,8 @@ mod tests {
         assert_eq!(details["changesKnown"], false);
         assert_eq!(details["actor"], "assistant");
         assert_eq!(
-            tool_error("invalid exposure")["structuredContent"][crate::app::assistant_text::ENVELOPE]["error"],
+            tool_error("invalid exposure")["structuredContent"]
+                [crate::app::assistant_text::ENVELOPE]["error"],
             "invalid exposure"
         );
     }

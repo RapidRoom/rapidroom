@@ -1,7 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
-import { Mask, SubMaskMode, formatMaskTypeName, type SubMask } from '../components/panel/right/Masks';
+import { Mask, SubMaskMode, type SubMask } from '../types/masks';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import { AiPatch, Coord, MaskContainer } from './adjustments';
+import { formatMaskTypeName } from './maskNames';
 
 const AI_MASK_TYPES = new Set<string>([
   Mask.AiDepth,

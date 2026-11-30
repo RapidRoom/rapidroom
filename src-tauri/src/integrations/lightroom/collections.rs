@@ -425,10 +425,10 @@ pub async fn import_lightroom_collections(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::albums::sort_album_tree;
     use crate::integrations::lightroom::test_catalog::{
         COLLECTION, SET, SMART, TestCatalog, folder_state, touch,
     };
+    use crate::library::albums::sort_album_tree;
     use rusqlite::Connection;
     use serde_json::json;
 

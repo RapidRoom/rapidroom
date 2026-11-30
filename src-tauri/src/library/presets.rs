@@ -2,8 +2,8 @@ use crate::app::settings::load_settings;
 use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
 use crate::library::file_ops::{ensure_card_writable, write_file_atomically};
-use crate::library::{lrtemplate, preset_converter};
 use crate::library::sidecars::parse_virtual_path;
+use crate::library::{lrtemplate, preset_converter};
 use crate::masks::generation::{
     MaskDefinition, generate_mask_bitmap, get_cached_or_generate_masks,
 };
@@ -594,7 +594,9 @@ pub fn save_presets(presets: Vec<PresetItem>, app_handle: AppHandle) -> Result<(
     let path = get_presets_path(&app_handle)?;
     let _guard = PRESET_LIBRARY_LOCK.lock().map_err(|e| e.to_string())?;
     let json_string = serde_json::to_string_pretty(&presets).map_err(|e| e.to_string())?;
-    write_file_atomically(path, json_string).map_err(|e| e.to_string())
+    write_file_atomically(path, json_string).map_err(|e| e.to_string())?;
+    crate::adjustments::develop_defaults::refresh(&app_handle);
+    Ok(())
 }
 
 fn preset_file_display_name(file_path: &str) -> String {

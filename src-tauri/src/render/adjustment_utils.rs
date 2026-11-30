@@ -212,10 +212,17 @@ pub fn mark_baseline_exposure(adjustments: &mut Value) {
     }
 }
 
-pub fn default_adjustments() -> Value {
+/// RapidRoom: the fresh-photo exposure policy before develop defaults are applied.
+pub fn base_default_adjustments() -> Value {
     let mut adjustments = json!({});
     mark_baseline_exposure(&mut adjustments);
     adjustments[CAMERA_EXPOSURE_COMPENSATION_KEY] = Value::Bool(true);
+    adjustments
+}
+
+pub fn default_adjustments(path: &std::path::Path) -> Value {
+    let mut adjustments = base_default_adjustments();
+    crate::adjustments::develop_defaults::apply_overlay(&mut adjustments, path);
     adjustments
 }
 
@@ -224,6 +231,44 @@ pub fn copy_exposure_policy(source: &Value, target: &mut Value) {
         target[key] = Value::Bool(
             source.is_null() || source.get(key).and_then(Value::as_bool).unwrap_or(false),
         );
+    }
+}
+
+pub fn differs_from_default(adjustments: &Value, key: &str, path: &std::path::Path) -> bool {
+    let factory = default_adjustment_values().and_then(|factory| factory.get(key));
+    let overlay = crate::adjustments::develop_defaults::overlay(path);
+    let stored = adjustments.get(key).filter(|v| !v.is_null()).or(factory);
+    let default = overlay.get(key).or(factory);
+    match (stored, default) {
+        (Some(stored), Some(default)) => !json_values_equal(stored, default),
+        (stored, default) => stored != default,
+    }
+}
+
+pub fn factory_adjustments() -> Option<&'static serde_json::Map<String, Value>> {
+    default_adjustment_values()
+}
+
+pub fn neutral_adjustments() -> Value {
+    let mut adjustments = default_adjustment_values()
+        .cloned()
+        .map_or_else(|| json!({}), Value::Object);
+    mark_baseline_exposure(&mut adjustments);
+    adjustments
+}
+
+pub fn is_unedited(adjustments: &Value) -> bool {
+    match adjustments {
+        Value::Null => true,
+        Value::Object(map) => {
+            map.get(BASELINE_EXPOSURE_KEY).and_then(Value::as_bool) == Some(true)
+                && map.iter().all(|(key, value)| match key.as_str() {
+                    BASELINE_EXPOSURE_KEY => true,
+                    CAMERA_EXPOSURE_COMPENSATION_KEY => value.as_bool() == Some(true),
+                    _ => false,
+                })
+        }
+        _ => false,
     }
 }
 
@@ -261,27 +306,37 @@ fn is_null_or_all_true(value: &Value) -> bool {
     }
 }
 
-pub fn is_default_adjustments(adjustments: &Value) -> bool {
+pub fn is_default_adjustments(adjustments: &Value, path: &std::path::Path) -> bool {
     let map = match adjustments {
         Value::Null => return true,
         Value::Object(map) => map,
         _ => return false,
     };
-    let Some(defaults) = default_adjustment_values() else {
+    let Some(factory) = default_adjustment_values() else {
         return false;
     };
+    let overlay = crate::adjustments::develop_defaults::overlay(path);
 
     if map.get(BASELINE_EXPOSURE_KEY).and_then(Value::as_bool) != Some(true) {
         return false;
     }
 
-    map.iter().all(|(key, value)| match key.as_str() {
-        BASELINE_EXPOSURE_KEY => true,
-        "activeTools" => is_null_or_all_true(value),
-        _ => defaults
-            .get(key)
-            .is_some_and(|default| json_values_equal(value, default)),
-    })
+    let overlay_satisfied = overlay.iter().all(|(key, value)| {
+        map.contains_key(key)
+            || factory
+                .get(key)
+                .is_some_and(|factory| json_values_equal(value, factory))
+    });
+
+    overlay_satisfied
+        && map.iter().all(|(key, value)| match key.as_str() {
+            BASELINE_EXPOSURE_KEY => true,
+            "activeTools" => is_null_or_all_true(value),
+            _ => overlay
+                .get(key)
+                .or_else(|| factory.get(key))
+                .is_some_and(|default| json_values_equal(value, default)),
+        })
 }
 
 fn uses_baseline_exposure(adjustments: &Value) -> bool {
@@ -434,7 +489,7 @@ mod baseline_eligibility_tests {
             white_balance: WhiteBalance::reference(),
             exposure: RawExposure {
                 scene_referred: true,
-                dng_baseline: 0.25,
+                dng_baseline: Some(0.25),
                 highlight_preservation: 0.66,
                 camera_baseline: None,
             },
@@ -453,7 +508,12 @@ mod baseline_eligibility_tests {
         let mut fresh = legacy.clone();
         mark_baseline_exposure(&mut fresh);
         let fresh_render = get_all_adjustments_from_json(&fresh, true, as_shot, render);
-        assert!((fresh_render.global.exposure - 2.61).abs() < 1e-6);
+        // DNG BaselineExposure (0.25) replaces the fixed baseline (0.7), plus highlight preservation (0.66).
+        assert!((fresh_render.global.exposure - 1.91).abs() < 1e-6);
+        let mut without_dng = as_shot;
+        without_dng.exposure.dng_baseline = None;
+        let non_dng_render = get_all_adjustments_from_json(&fresh, true, without_dng, render);
+        assert!((non_dng_render.global.exposure - 2.36).abs() < 1e-6);
         assert_eq!(fresh["exposure"], legacy["exposure"]);
         assert_eq!(
             effective_baseline_exposure(&legacy, as_shot, render.baseline),

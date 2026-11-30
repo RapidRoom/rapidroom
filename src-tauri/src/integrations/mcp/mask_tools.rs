@@ -105,7 +105,11 @@ fn id(arguments: &Value, key: &str) -> Result<String, String> {
     masks::validate_id(id)?;
     Ok(id.into())
 }
-fn loaded_rect(path: &str, image: &crate::app::state::LoadedImage, edit: &Value) -> Result<[f64; 4], String> {
+fn loaded_rect(
+    path: &str,
+    image: &crate::app::state::LoadedImage,
+    edit: &Value,
+) -> Result<[f64; 4], String> {
     // Bind the full editor session, including virtual-copy identity. Merely
     // matching the physical file could borrow a sibling copy's loaded canvas.
     if path != image.path {
@@ -492,7 +496,8 @@ mod tests {
             96,
             image::Rgb([90, 120, 150]),
         ));
-        let (rendered, offset) = crate::render::adjustment_utils::apply_all_transformations(&source, &edit);
+        let (rendered, offset) =
+            crate::render::adjustment_utils::apply_all_transformations(&source, &edit);
         assert_eq!(rendered.dimensions(), (40, 60));
         let rect = view_rect(128, 96, &edit);
         let point = convert(Point { x: 0.25, y: 0.5 }, rect, "view").unwrap();

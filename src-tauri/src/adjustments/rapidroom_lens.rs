@@ -57,7 +57,8 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
         .ok()
         .and_then(|bytes| {
             let mut fields = HashMap::from([("Make".into(), "SONY".into())]);
-            for (tag, values) in crate::metadata::exif_processing::sony_correction_metadata(&bytes) {
+            for (tag, values) in crate::metadata::exif_processing::sony_correction_metadata(&bytes)
+            {
                 fields.insert(
                     tag.to_string(),
                     values
@@ -448,7 +449,9 @@ mod tests {
         assert_eq!(parsed.tca, Some([[128; SONY_KNOTS], [-128; SONY_KNOTS]]));
         let base = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1});
         let mut first = base.clone();
-        crate::library::sidecars::resolve_lens_params_in_adjustments(&mut first, &exif, None, &path);
+        crate::library::sidecars::resolve_lens_params_in_adjustments(
+            &mut first, &exif, None, &path,
+        );
         assert_eq!(
             first["lensDistortionParams"]["camera_data"]["distortion"][0],
             1024
@@ -471,8 +474,13 @@ mod tests {
             report["components"]["distortion"]["applied_source"],
             "camera_data"
         );
-        crate::library::sidecars::resolve_lens_params_in_adjustments(&mut draft, &exif, None, &path);
-        assert_eq!(crate::export::export_framing::geometry_signature(&draft), signature);
+        crate::library::sidecars::resolve_lens_params_in_adjustments(
+            &mut draft, &exif, None, &path,
+        );
+        assert_eq!(
+            crate::export::export_framing::geometry_signature(&draft),
+            signature
+        );
         draft["lensDistortionEnabled"] = json!(false);
         assert!(
             resolution_report(&draft, canonical)["components"]["distortion"]["applied_source"]
@@ -482,7 +490,12 @@ mod tests {
         replacement.push(0); // Changed source length also invalidates coarse filesystem timestamps.
         std::fs::write(&path, replacement).unwrap();
         let mut second = base;
-        crate::library::sidecars::resolve_lens_params_in_adjustments(&mut second, &exif, None, &path);
+        crate::library::sidecars::resolve_lens_params_in_adjustments(
+            &mut second,
+            &exif,
+            None,
+            &path,
+        );
         assert_eq!(
             second["lensDistortionParams"]["camera_data"]["distortion"][0],
             512
@@ -517,7 +530,12 @@ mod tests {
         );
         let mut legacy = json!({"lensCorrectionMode":"auto","lensDistortionParams":{"k1":0.123,"radius_scale":1.0}});
         let saved = legacy.clone();
-        crate::library::sidecars::resolve_lens_params_in_adjustments(&mut legacy, &exif, None, &path);
+        crate::library::sidecars::resolve_lens_params_in_adjustments(
+            &mut legacy,
+            &exif,
+            None,
+            &path,
+        );
         assert_eq!(legacy, saved);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -632,7 +650,11 @@ mod parked_lookup {
     /// Resolve the immutable render snapshot against its explicit physical source.
     /// Global overrides and unsaved preview drafts must not borrow another photo's
     /// copied camera payload or rely on an eventual autosave to repair it.
-    pub fn resolve_snapshot(adjustments: &mut Value, path: &str, state: &crate::app::state::AppState) {
+    pub fn resolve_snapshot(
+        adjustments: &mut Value,
+        path: &str,
+        state: &crate::app::state::AppState,
+    ) {
         if !is_camera_recipe(adjustments) {
             return;
         }

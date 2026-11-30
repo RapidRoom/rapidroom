@@ -13,7 +13,7 @@ import rapidroomEn from '../i18n/locales/rapidroom/en.json';
 import { deepMerge } from '../i18n/rapidroom.mjs';
 import { buildAdjustmentReference, collectSliderRanges, parseSliderProps, sliderPath } from './adjustmentReference';
 import { ADJUSTMENT_NOTES, MASK_TYPE_NOTES } from './adjustmentReferenceNotes';
-import { Mask } from '../components/panel/right/Masks';
+import { Mask } from '../types/masks';
 
 const enMessages = deepMerge(upstreamEn, rapidroomEn);
 

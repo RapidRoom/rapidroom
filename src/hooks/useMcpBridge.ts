@@ -27,7 +27,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useEditorStore } from '../store/useEditorStore';
-import type { HistogramData } from '../components/ui/AppProperties';
+import type { HistogramData } from '../types/editor';
 import { debouncedSetHistory } from './useEditorActions';
 import { buildParametricCurves, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 

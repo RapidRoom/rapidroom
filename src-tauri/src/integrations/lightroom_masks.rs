@@ -85,7 +85,8 @@ impl ImageFrame {
 
     /// Maps a Lightroom point (0..1 of the unoriented image) into mask space.
     fn map_normalized(&self, u: f64, v: f64) -> (f64, f64) {
-        let (u, v) = crate::library::preset_converter::orient_normalized_point(u, v, self.orientation);
+        let (u, v) =
+            crate::library::preset_converter::orient_normalized_point(u, v, self.orientation);
         let (width, height) = self.oriented_size();
         let (x, y) = (u * width, v * height);
         if self.rotation.abs() > f64::EPSILON {
@@ -1903,9 +1904,15 @@ pub(crate) mod tests {
         assert_eq!(lines[0]["feather"], 0.0);
         assert!((lines[0]["flow"].as_f64().unwrap() - 5.6894718).abs() < 1e-5);
         let masks = crate::masks::generation::parse_mask_definitions(&preset.adjustments);
-        let bitmap =
-            crate::masks::generation::generate_mask_bitmap(&masks[0], 20, 20, 1.0, (0.0, 0.0), None)
-                .unwrap();
+        let bitmap = crate::masks::generation::generate_mask_bitmap(
+            &masks[0],
+            20,
+            20,
+            1.0,
+            (0.0, 0.0),
+            None,
+        )
+        .unwrap();
         assert_eq!(bitmap.get_pixel(10, 10)[0], 28);
         assert_eq!(bitmap.get_pixel(0, 0)[0], 0);
         assert!((lightroom_flow_deposit(0.5) - 0.113789436).abs() < 1e-6);
@@ -2011,15 +2018,23 @@ pub(crate) mod tests {
             }]),
         )]);
         let masks = crate::masks::generation::parse_mask_definitions(&Value::Object(adjustments));
-        let bitmap =
-            crate::masks::generation::generate_mask_bitmap(&masks[0], 20, 20, 1.0, (0.0, 0.0), None)
-                .unwrap();
+        let bitmap = crate::masks::generation::generate_mask_bitmap(
+            &masks[0],
+            20,
+            20,
+            1.0,
+            (0.0, 0.0),
+            None,
+        )
+        .unwrap();
         assert_eq!(bitmap.get_pixel(10, 10)[0], 29);
     }
 
     #[test]
     fn uuid_tables_apply_hardness_updates_and_skip_inactive_erasers_in_the_renderer() {
-        use crate::integrations::lightroom_brush_table::tests::{MB_UUID_HARDNESS, MB_UUID_HARDNESS_LEN, object};
+        use crate::integrations::lightroom_brush_table::tests::{
+            MB_UUID_HARDNESS, MB_UUID_HARDNESS_LEN, object,
+        };
         let dir = tempfile::tempdir().unwrap();
         let raw = dir.path().join("photo.ARW");
         let (bytes, refs) = crate::adjustments::acr::tests::container(&[object(MB_UUID_HARDNESS)]);
@@ -2044,9 +2059,15 @@ pub(crate) mod tests {
         assert_eq!(parameters["lines"][0]["feather"], 0.0);
         assert_eq!(parameters["highPrecisionAccumulation"], true);
         let masks = crate::masks::generation::parse_mask_definitions(&preset.adjustments);
-        let bitmap =
-            crate::masks::generation::generate_mask_bitmap(&masks[0], 20, 20, 1.0, (0.0, 0.0), None)
-                .unwrap();
+        let bitmap = crate::masks::generation::generate_mask_bitmap(
+            &masks[0],
+            20,
+            20,
+            1.0,
+            (0.0, 0.0),
+            None,
+        )
+        .unwrap();
         assert_eq!(bitmap.get_pixel(10, 10)[0], 28);
         assert_eq!(bitmap.get_pixel(13, 10)[0], 28);
         assert_eq!(bitmap.get_pixel(0, 0)[0], 0);

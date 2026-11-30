@@ -261,8 +261,9 @@ fn xmp_segment(
     } else {
         crate::metadata::xmp_dom::SKELETON
     };
-    let props = crate::metadata::xmp_dom::photo_properties(content, "http://ns.adobe.com/xmp/note/")
-        .map_err(|e| e.to_string())?;
+    let props =
+        crate::metadata::xmp_dom::photo_properties(content, "http://ns.adobe.com/xmp/note/")
+            .map_err(|e| e.to_string())?;
     if props.contains_key("HasExtendedXMP") {
         return Err("Extended XMP is unsupported".into());
     }
@@ -272,8 +273,8 @@ fn xmp_segment(
         LabelUpdate::Set(value) => Some(value),
         LabelUpdate::Clear => None,
     };
-    let mut packet =
-        crate::metadata::xmp_dom::update_rating_label(content, Some(rating), label).map_err(|e| e.to_string())?;
+    let mut packet = crate::metadata::xmp_dom::update_rating_label(content, Some(rating), label)
+        .map_err(|e| e.to_string())?;
     if let Some(s) = old
         && let Some(padded) = padded_packet(&packet, s.data.len() - XMP.len())
     {
@@ -799,7 +800,10 @@ mod tests {
         let (_dir, path) = file(&before);
         let change = write(&path, 4, Some("Red")).unwrap();
         let after = fs::read(&path).unwrap();
-        assert_eq!(crate::metadata::exif_processing::read_embedded_rating(&path), Some(4));
+        assert_eq!(
+            crate::metadata::exif_processing::read_embedded_rating(&path),
+            Some(4)
+        );
         assert_eq!(
             protected_bytes(&before, &parse(&before).unwrap()),
             protected_bytes(&after, &parse(&after).unwrap())
@@ -813,7 +817,8 @@ mod tests {
     }
     #[test]
     fn progressive_scans_and_unrelated_app1_packets_remain_identical() {
-        let mut before = include_bytes!("../../tests/fixtures/jpeg-metadata/progressive.jpg").to_vec();
+        let mut before =
+            include_bytes!("../../tests/fixtures/jpeg-metadata/progressive.jpg").to_vec();
         let foreign = segment(b"unrelated APP1 metadata and bytes").unwrap();
         before.splice(2..2, foreign.clone());
         let (_dir, path) = file(&before);
@@ -1048,7 +1053,10 @@ mod tests {
                 .contains("metadata committed")
         );
         assert_eq!(blake3::hash(&fs::read(&path).unwrap()), written.after_hash);
-        assert_eq!(crate::metadata::exif_processing::read_embedded_rating(&path), Some(4));
+        assert_eq!(
+            crate::metadata::exif_processing::read_embedded_rating(&path),
+            Some(4)
+        );
         let restored =
             with_directory_sync_failure(|| restore(&path, &written.before, written.after_hash))
                 .unwrap();

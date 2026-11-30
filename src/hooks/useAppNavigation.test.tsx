@@ -2,7 +2,10 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Invokes, SelectedImage, type ImageFile, type AppSettings } from '../components/ui/AppProperties';
+import { SelectedImage } from '../types/editor';
+import { Invokes } from '../types/invokes';
+import { type ImageFile } from '../types/library';
+import { type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';

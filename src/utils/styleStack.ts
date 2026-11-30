@@ -1,4 +1,4 @@
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { sameAdjustmentValue } from './editHistory';
 import { mixPresetAdjustments } from './presetAmount';

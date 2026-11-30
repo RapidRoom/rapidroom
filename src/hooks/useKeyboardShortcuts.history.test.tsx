@@ -12,7 +12,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import type { SelectedImage } from '../components/ui/AppProperties';
+import type { SelectedImage } from '../types/editor';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue({}) }));
 vi.mock('../utils/rawLensDefaults', () => ({ createResetAdjustmentsWithLensDefaults: vi.fn() }));

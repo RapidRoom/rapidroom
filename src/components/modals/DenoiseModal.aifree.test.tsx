@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DenoiseModal from './DenoiseModal';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { AppSettings, Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
+import { AppSettings } from '../../types/settings';
 import { mockCommand } from '../../test/tauriMock';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));

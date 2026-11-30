@@ -679,6 +679,7 @@ fn embed_xmp(
         FileExtension::JPEG => embed_jpeg_xmp(image_bytes, &packet),
         FileExtension::PNG { .. } => embed_png_xmp(image_bytes, &packet),
         FileExtension::WEBP => embed_webp_xmp(image_bytes, &packet),
+        FileExtension::JXL => embed_jxl_xmp(image_bytes, &packet),
         _ => {}
     }
 }
@@ -836,6 +837,27 @@ fn jpeg_xmp_insert_pos(bytes: &[u8]) -> usize {
         pos += 2 + length;
     }
     pos
+}
+
+fn embed_jxl_xmp(image_bytes: &mut Vec<u8>, packet: &str) {
+    if jxl_encoder::container::is_bare_codestream(image_bytes) {
+        *image_bytes =
+            jxl_encoder::container::wrap_in_container(image_bytes, None, Some(packet.as_bytes()));
+        return;
+    }
+
+    if !jxl_encoder::container::is_container(image_bytes) {
+        return;
+    }
+
+    let Ok(box_size) = u32::try_from(8 + packet.len()) else {
+        log::warn!("Skipping XMP metadata: packet exceeds JXL box size");
+        return;
+    };
+
+    image_bytes.extend_from_slice(&box_size.to_be_bytes());
+    image_bytes.extend_from_slice(b"xml ");
+    image_bytes.extend_from_slice(packet.as_bytes());
 }
 
 /// Turns a simple-format WebP (a lone VP8 or VP8L chunk, plus any trailing

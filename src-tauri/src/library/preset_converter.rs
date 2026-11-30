@@ -1079,7 +1079,13 @@ pub fn convert_xmp_sidecar_to_preset_for_image(
 pub fn convert_xmp_sidecar_to_preset_for_image_with_mask_report(
     xmp_content: &str,
     image_path: &Path,
-) -> Result<(Preset, crate::integrations::lightroom_masks::MaskImportSummary), String> {
+) -> Result<
+    (
+        Preset,
+        crate::integrations::lightroom_masks::MaskImportSummary,
+    ),
+    String,
+> {
     let extension = image_path
         .extension()
         .and_then(|extension| extension.to_str())
@@ -1152,7 +1158,8 @@ fn convert_xmp_sidecar_to_preset_with_as_shot_temperature(
 /// Lightroom settings in a sidecar that the import could not carry over, as
 /// stable keys for the import report.
 pub fn lightroom_settings_not_transferred(xmp_content: &str, preset: &Preset) -> Vec<&'static str> {
-    let (_, summary) = crate::integrations::lightroom_masks::import_lightroom_masks(xmp_content, None, |_| {});
+    let (_, summary) =
+        crate::integrations::lightroom_masks::import_lightroom_masks(xmp_content, None, |_| {});
     lightroom_settings_not_transferred_with_mask_summary(xmp_content, preset, &summary)
 }
 
@@ -1161,7 +1168,9 @@ pub fn lightroom_settings_not_transferred_with_mask_summary(
     preset: &Preset,
     masks: &crate::integrations::lightroom_masks::MaskImportSummary,
 ) -> Vec<&'static str> {
-    let Ok(properties) = crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS) else {
+    let Ok(properties) =
+        crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS)
+    else {
         return Vec::new();
     };
     let attrs = scalar_attributes(&properties);
@@ -1306,15 +1315,19 @@ fn scalar_attributes(
     properties
         .iter()
         .filter_map(|(key, value)| match value {
-            crate::metadata::xmp_dom::PhotoProperty::Scalar(value) => Some((key.clone(), value.clone())),
-            crate::metadata::xmp_dom::PhotoProperty::List(_) | crate::metadata::xmp_dom::PhotoProperty::Structured => None,
+            crate::metadata::xmp_dom::PhotoProperty::Scalar(value) => {
+                Some((key.clone(), value.clone()))
+            }
+            crate::metadata::xmp_dom::PhotoProperty::List(_)
+            | crate::metadata::xmp_dom::PhotoProperty::Structured => None,
         })
         .collect()
 }
 
 fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, String> {
     let properties =
-        crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS).map_err(|e| e.to_string())?;
+        crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS)
+            .map_err(|e| e.to_string())?;
     Ok(scalar_attributes(&properties))
 }
 
@@ -1429,7 +1442,8 @@ fn convert_xmp_to_preset_with_crop(
     mask_report: Option<&mut crate::integrations::lightroom_masks::MaskImportSummary>,
 ) -> Result<Preset, String> {
     let properties =
-        crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS).map_err(|e| e.to_string())?;
+        crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS)
+            .map_err(|e| e.to_string())?;
     let attrs = scalar_attributes(&properties);
     if include_crop_transform && is_xmp_true(attrs.get("AlreadyApplied")) {
         return Ok(preset_from_xmp_fields(
@@ -1735,7 +1749,8 @@ fn convert_xmp_to_preset_with_crop(
     ];
     for (xmp_curves, rr_curve) in curve_mappings {
         for xmp_curve in xmp_curves {
-            if let Some(crate::metadata::xmp_dom::PhotoProperty::List(items)) = properties.get(xmp_curve)
+            if let Some(crate::metadata::xmp_dom::PhotoProperty::List(items)) =
+                properties.get(xmp_curve)
                 && let Some(points) = parse_tone_curve_points(items)
             {
                 curves_map.insert(rr_curve.to_string(), Value::Array(points));
@@ -1788,12 +1803,13 @@ fn convert_xmp_to_preset_with_crop(
                         .unwrap_or(0.0),
                 }
             });
-        let (masks, summary) = crate::integrations::lightroom_masks::import_lightroom_masks_for_image(
-            xmp_content,
-            frame.as_ref(),
-            image_path,
-            |mask| scale_lightroom_exposure(mask, SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS),
-        );
+        let (masks, summary) =
+            crate::integrations::lightroom_masks::import_lightroom_masks_for_image(
+                xmp_content,
+                frame.as_ref(),
+                image_path,
+                |mask| scale_lightroom_exposure(mask, SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS),
+            );
         if let Some(report) = mask_report {
             *report = summary;
         }
@@ -2078,7 +2094,10 @@ mod tests {
         let preset = convert_xmp_to_preset(&root).unwrap();
         assert_eq!(preset.adjustments["exposure"], 0.5);
         assert_eq!(luma_at(&preset, 85), 64);
-        assert_eq!(crate::metadata::xmp_dom::photo_looks(&root).unwrap().len(), 1);
+        assert_eq!(
+            crate::metadata::xmp_dom::photo_looks(&root).unwrap().len(),
+            1
+        );
         assert!(lightroom_settings_not_transferred(&root, &preset).contains(&"profileLook"));
 
         let rdf_subject = root.replace(
@@ -2088,7 +2107,11 @@ mod tests {
         let preset = convert_xmp_to_preset(&rdf_subject).unwrap();
         assert_eq!(preset.adjustments["exposure"], 1);
         assert!(preset.adjustments.get("curves").is_none());
-        assert!(crate::metadata::xmp_dom::photo_looks(&rdf_subject).unwrap().is_empty());
+        assert!(
+            crate::metadata::xmp_dom::photo_looks(&rdf_subject)
+                .unwrap()
+                .is_empty()
+        );
         assert!(
             !lightroom_settings_not_transferred(&rdf_subject, &preset).contains(&"profileLook")
         );
@@ -2297,8 +2320,8 @@ mod tests {
 
     #[test]
     fn imported_crops_and_masks_follow_image_pixels_in_all_exif_orientations() {
-        use crate::render::geometry::apply_orientation;
         use crate::integrations::lightroom_masks::tests::sidecar_with_corrections;
+        use crate::render::geometry::apply_orientation;
         use image::{DynamicImage, Rgba, RgbaImage};
         use rawler::decoders::Orientation;
 

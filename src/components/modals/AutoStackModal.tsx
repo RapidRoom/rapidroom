@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
-import { Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { acceptStackUpdates, StackUpdate } from '../../utils/photoStacks';
 

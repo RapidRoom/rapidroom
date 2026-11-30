@@ -47,24 +47,20 @@ import Dropdown from '../../ui/Dropdown';
 
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import {
-  Mask,
-  MaskType,
-  SubMask,
   type SubMaskConfig,
   type MaskParameterConfig,
-  SubMaskMode,
-  ToolType,
   MASK_ICON_MAP,
   AI_DIRECT_PATCH_TYPES,
   AI_TOUCH_UP_TYPES,
   AI_GENERATIVE_CREATION_TYPES,
   AI_SUB_MASK_COMPONENT_TYPES,
-  formatMaskTypeName,
-  getSubMaskName,
   NewMaskDropZone,
 } from './Masks';
+import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
+import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
 import { Adjustments, AiPatch, Coord } from '../../../utils/adjustments';
-import { OPTION_SEPARATOR, type BrushSettings, type Option } from '../../ui/AppProperties';
+import { OPTION_SEPARATOR, type Option } from '../../../types/ui';
+import type { BrushSettings } from '../../../types/editor';
 import type { AiTask } from '../../../store/useProcessStore';
 import { countPatchesOfType, createSubMask } from '../../../utils/maskUtils';
 import Text from '../../ui/Text';
@@ -192,10 +188,8 @@ const PLACEHOLDER_PATCH: AiPatch = {
 };
 
 const SUB_MASK_CONFIG: Partial<Record<Mask, SubMaskConfig>> = {
-  [Mask.Radial]: {
-    parameters: [{ key: 'feather', min: 0, max: 100, step: 1, multiplier: 100, defaultValue: 50 }],
-  },
-  [Mask.Brush]: { showBrushTools: true },
+  [Mask.Radial]: { parameters: [] },
+  [Mask.Brush]: { showBrushTools: true, hideFeather: true },
   [Mask.Clone]: { showBrushTools: true, hideToolSwitch: true, defaultFeather: 35 },
   [Mask.Heal]: { showBrushTools: true, hideToolSwitch: true, defaultFeather: 35 },
   [Mask.Liquify]: {
@@ -208,28 +202,16 @@ const SUB_MASK_CONFIG: Partial<Record<Mask, SubMaskConfig>> = {
   },
   [Mask.Linear]: { parameters: [] },
   [Mask.AiSubject]: {
-    parameters: [
-      { key: 'grow', min: -100, max: 100, step: 1, defaultValue: 50 },
-      { key: 'feather', min: 0, max: 100, step: 1, defaultValue: 25 },
-    ],
+    parameters: [{ key: 'grow', min: -100, max: 100, step: 1, defaultValue: 50 }],
   },
   [Mask.AiForeground]: {
-    parameters: [
-      { key: 'grow', min: -100, max: 100, step: 1, defaultValue: 50 },
-      { key: 'feather', min: 0, max: 100, step: 1, defaultValue: 25 },
-    ],
+    parameters: [{ key: 'grow', min: -100, max: 100, step: 1, defaultValue: 50 }],
   },
   [Mask.AiSky]: {
-    parameters: [
-      { key: 'grow', min: -100, max: 100, step: 1, defaultValue: 0 },
-      { key: 'feather', min: 0, max: 100, step: 1, defaultValue: 0 },
-    ],
+    parameters: [{ key: 'grow', min: -100, max: 100, step: 1, defaultValue: 0 }],
   },
   [Mask.QuickEraser]: {
-    parameters: [
-      { key: 'grow', min: -100, max: 200, step: 1, defaultValue: 150 },
-      { key: 'feather', min: 0, max: 100, step: 1, defaultValue: 75 },
-    ],
+    parameters: [{ key: 'grow', min: -100, max: 200, step: 1, defaultValue: 150 }],
   },
 };
 
@@ -237,11 +219,13 @@ const BrushTools = ({
   settings,
   onSettingsChange,
   showToolSwitch = true,
+  showFeather = true,
   defaultFeather = 50,
 }: {
   settings: BrushSettings;
   onSettingsChange: BrushSettingsSetter;
   showToolSwitch?: boolean;
+  showFeather?: boolean;
   defaultFeather?: number;
 }) => {
   const { t } = useTranslation();
@@ -258,16 +242,20 @@ const BrushTools = ({
         value={settings.size}
         fillOrigin="min"
       />
-      <Slider
-        defaultValue={defaultFeather}
-        label={t('editor.ai.brush.feather')}
-        max={100}
-        min={0}
-        onChange={(e) => onSettingsChange((current) => ({ ...(current ?? settings), feather: Number(e.target.value) }))}
-        step={1}
-        value={settings.feather}
-        fillOrigin="min"
-      />
+      {showFeather && (
+        <Slider
+          defaultValue={defaultFeather}
+          label={t('editor.ai.brush.feather')}
+          max={100}
+          min={0}
+          onChange={(e) =>
+            onSettingsChange((current) => ({ ...(current ?? settings), feather: Number(e.target.value) }))
+          }
+          step={1}
+          value={settings.feather}
+          fillOrigin="min"
+        />
+      )}
       {showToolSwitch && (
         <div className="grid grid-cols-2 gap-2 pt-2">
           <button
@@ -1830,7 +1818,7 @@ function ContainerRow({
               >
                 {isStandalone ? (
                   (() => {
-                    const StandaloneIcon = MASK_ICON_MAP[firstSubMask.type] || Circle;
+                    const StandaloneIcon = MASK_ICON_MAP[firstSubMask.type as Mask] || Circle;
                     return <StandaloneIcon size={18} />;
                   })()
                 ) : isExpanded ? (
@@ -2002,7 +1990,7 @@ function SubMaskRow({
     setNodeRef(node);
     setDroppableRef(node);
   };
-  const MaskIcon = MASK_ICON_MAP[subMask.type] || Circle;
+  const MaskIcon = MASK_ICON_MAP[subMask.type as Mask] || Circle;
   const { showContextMenu } = useContextMenu();
   const [isHovered, setIsHovered] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -2489,6 +2477,7 @@ function SettingsPanel({
                   settings={brushSettings}
                   onSettingsChange={setBrushSettings}
                   showToolSwitch={!subMaskConfig.hideToolSwitch}
+                  showFeather={!subMaskConfig.hideFeather}
                   defaultFeather={subMaskConfig.defaultFeather}
                 />
               )}

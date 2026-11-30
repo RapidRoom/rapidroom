@@ -1,11 +1,20 @@
 import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
+import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
 import { toast } from 'react-toastify';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { Invokes, type SelectedImage } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
+
+export function notifyEmbeddedPreview(loadImageResult: any) {
+  if (loadImageResult?.is_embedded_preview) {
+    toast.warning(i18n.t('editor.toasts.embeddedPreview'), { toastId: 'embedded-preview' });
+  }
+}
 
 interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
@@ -39,6 +48,23 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
 
   const isWgpuActive = appSettings?.useWgpuRenderer !== false && selectedImage?.isReady && wgpuPhase === 'live';
 
+  const selectedPath = selectedImage?.path;
+  useEffect(() => {
+    useEditorStore.getState().setEditor({ imageDefaults: null });
+    if (!selectedPath) return;
+    let isCurrent = true;
+    fetchImageDefaults(selectedPath)
+      .then((imageDefaults) => {
+        if (isCurrent && useEditorStore.getState().selectedImage?.path === selectedPath) {
+          useEditorStore.getState().setEditor({ imageDefaults });
+        }
+      })
+      .catch((err) => console.error('Failed to load default adjustments:', err));
+    return () => {
+      isCurrent = false;
+    };
+  }, [selectedPath]);
+
   useEffect(() => {
     if (selectedImage && !selectedImage.isReady && selectedImage.path) {
       let isEffectActive = true;
@@ -51,12 +77,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
           if (!isEffectActive) return;
 
-          let initialAdjusts;
-          if (metadata.adjustments && !metadata.adjustments.is_null) {
-            initialAdjusts = normalizeLoadedAdjustments(metadata.adjustments);
-          } else {
-            initialAdjusts = { ...INITIAL_ADJUSTMENTS };
-          }
+          const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 
           setEditor({ adjustments: initialAdjusts });
           restoreHistory(initialAdjusts);
@@ -92,6 +113,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
             }
             return state;
           });
+          notifyEmbeddedPreview(loadImageResult);
         } catch (err) {
           if (isEffectActive) {
             console.error('Failed to load image:', err);

@@ -442,7 +442,7 @@ fn develop_internal(
     {
         check_cancel()?;
         let finish = finish(Some(camera_to_srgb.camera(wb, clamp_limit)));
-        let context = crate::render::gpu::context::shared_gpu_context().map_err(|e| anyhow!(e))?;
+        let context = crate::render::gpu::context::decode_gpu_context().map_err(|e| anyhow!(e))?;
         let crop = |dim| {
             default_crop(
                 raw_image.crop_area,
@@ -547,7 +547,7 @@ fn develop_internal(
             check_cancel()?;
 
             let context =
-                crate::render::gpu::context::shared_gpu_context().map_err(|e| anyhow!(e))?;
+                crate::render::gpu::context::decode_gpu_context().map_err(|e| anyhow!(e))?;
             let image = develop::finish_rgb(
                 &context,
                 &data,
@@ -887,8 +887,10 @@ mod as_shot_white_balance_tests {
         let wb = as_shot_white_balance_from_raw(&image).unwrap_or_else(WhiteBalance::reference);
         assert_eq!(wb, WhiteBalance::reference());
         for (temperature, tint) in [(8.0, -4.0), (-5.0, 0.0)] {
-            let gains =
-                crate::decode::white_balance::adaptation_log_gains(wb, wb.shifted(temperature, tint));
+            let gains = crate::decode::white_balance::adaptation_log_gains(
+                wb,
+                wb.shifted(temperature, tint),
+            );
             assert!(
                 gains
                     .iter()

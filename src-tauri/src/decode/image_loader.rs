@@ -6,8 +6,8 @@ use crate::decode::white_balance::WhiteBalance;
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{MaskDefinition, SubMask, generate_mask_bitmap};
-use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::sidecar;
+use crate::metadata::sidecar::ImageMetadata;
 use crate::render::adjustment_utils::effective_baseline_exposure;
 use crate::render::cache_utils::{DecodeFingerprint, FlightRole, SharedDecode, clear_preview_slot};
 use crate::render::geometry::{apply_orientation, inverse_transform_mask};
@@ -25,14 +25,13 @@ use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::Value;
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Cursor;
 use std::panic;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::sync::{
-    Arc,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicUsize, Ordering},
 };
 use std::time::Instant;
@@ -47,15 +46,10 @@ pub struct LoadImageResult {
     pub exif: HashMap<String, String>,
     pub is_raw: bool,
     pub as_shot_white_balance: WhiteBalance,
-    pub used_embedded_preview: bool,
     /// False when the returned buffer was expanded from an f16 cache entry.
     /// A later `decoded-source-ready` event carries the full decode.
     pub source_exact: bool,
-}
-
-struct BaseImageLoad {
-    image: DynamicImage,
-    used_embedded_preview: bool,
+    pub is_embedded_preview: bool,
 }
 
 #[derive(Deserialize)]
@@ -205,7 +199,6 @@ fn load_base_image_from_bytes_with_exif_persistence(
         None,
         persist_exif,
     )
-    .map(|loaded| loaded.image)
 }
 
 pub fn load_base_image_with_proxy(
@@ -225,7 +218,6 @@ pub fn load_base_image_with_proxy(
         proxy_min_dim,
         true,
     )
-    .map(|loaded| loaded.image)
 }
 
 fn load_base_image_with_proxy_outcome(
@@ -236,7 +228,7 @@ fn load_base_image_with_proxy_outcome(
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     proxy_min_dim: Option<usize>,
     persist_exif: bool,
-) -> Result<BaseImageLoad> {
+) -> Result<DynamicImage> {
     let highlight_compression = settings.raw_highlight_compression.unwrap_or(2.5);
     let linear_mode = settings.linear_raw_mode.clone();
     let color_nr_amount = settings
@@ -263,6 +255,12 @@ fn load_base_image_with_proxy_outcome(
         decode_as_raw = false;
     }
 
+    let record_embedded_preview = |used: bool| {
+        if !use_fast_raw_dev {
+            set_embedded_preview(path_for_ext_check, used);
+        }
+    };
+
     if decode_as_raw && !use_fast_raw_dev && settings.use_apple_raw9.unwrap_or(false) {
         if let Some((tracker, generation)) = &cancel_token
             && tracker.load(Ordering::SeqCst) != *generation
@@ -276,10 +274,8 @@ fn load_base_image_with_proxy_outcome(
             &crate::decode::apple_raw::Raw9Options::for_loading(),
         ) {
             Ok(image) => {
-                return Ok(BaseImageLoad {
-                    image,
-                    used_embedded_preview: false,
-                });
+                record_embedded_preview(false);
+                return Ok(image);
             }
             Err(e) => log::warn!(
                 "Apple RAW 9 unavailable for '{}', falling back to rawler: {}",
@@ -302,10 +298,10 @@ fn load_base_image_with_proxy_outcome(
                 proxy_min_dim,
             )
         }) {
-            Ok(Ok(image)) => Ok(BaseImageLoad {
-                image,
-                used_embedded_preview: false,
-            }),
+            Ok(Ok(image)) => {
+                record_embedded_preview(false);
+                Ok(image)
+            }
             Ok(Err(e)) => {
                 let classified = classify_raw_develop_error(path_for_ext_check, e);
 
@@ -318,40 +314,15 @@ fn load_base_image_with_proxy_outcome(
                     path_for_ext_check,
                     classified
                 );
-                if let Some(preview) = safe_embedded_preview_fallback(bytes, path_for_ext_check) {
-                    log::warn!(
-                        "Using embedded preview fallback for '{}' ({}x{})",
-                        path_for_ext_check,
-                        preview.width(),
-                        preview.height()
-                    );
-
-                    return Ok(BaseImageLoad {
-                        image: linearize_embedded_preview(preview),
-                        used_embedded_preview: true,
-                    });
-                }
-                Err(classified)
+                embedded_preview_instead(bytes, path_for_ext_check)
+                    .inspect(|_| record_embedded_preview(true))
+                    .ok_or(classified)
             }
             Err(_) => {
                 log::error!("Panic while processing RAW file: {}", path_for_ext_check);
-                if let Some(preview) = safe_embedded_preview_fallback(bytes, path_for_ext_check) {
-                    log::warn!(
-                        "Using embedded preview fallback for '{}' after RAW decoder panic ({}x{})",
-                        path_for_ext_check,
-                        preview.width(),
-                        preview.height()
-                    );
-
-                    return Ok(BaseImageLoad {
-                        image: linearize_embedded_preview(preview),
-                        used_embedded_preview: true,
-                    });
-                }
-                Err(anyhow!(
-                    "Failed to process RAW file: {}",
-                    path_for_ext_check
-                ))
+                embedded_preview_instead(bytes, path_for_ext_check)
+                    .inspect(|_| record_embedded_preview(true))
+                    .ok_or_else(|| anyhow!("Failed to process RAW file: {}", path_for_ext_check))
             }
         }
     } else {
@@ -362,10 +333,7 @@ fn load_base_image_with_proxy_outcome(
             image
         };
 
-        Ok(BaseImageLoad {
-            image,
-            used_embedded_preview: false,
-        })
+        Ok(image)
     }
 }
 
@@ -562,6 +530,40 @@ pub fn safe_embedded_preview(
 
 pub fn safe_embedded_preview_fallback(bytes: &[u8], path: &str) -> Option<DynamicImage> {
     safe_embedded_preview(bytes, path, None)
+}
+
+fn embedded_preview_paths() -> &'static Mutex<HashSet<String>> {
+    static PATHS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    PATHS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn set_embedded_preview(path: &str, used: bool) {
+    let mut paths = embedded_preview_paths()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if used {
+        paths.insert(path.to_string());
+    } else {
+        paths.remove(path);
+    }
+}
+
+pub fn is_embedded_preview(path: &str) -> bool {
+    embedded_preview_paths()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(path)
+}
+
+fn embedded_preview_instead(bytes: &[u8], path: &str) -> Option<DynamicImage> {
+    let preview = safe_embedded_preview_fallback(bytes, path)?;
+    log::warn!(
+        "Using embedded preview fallback for '{}' ({}x{})",
+        path,
+        preview.width(),
+        preview.height()
+    );
+    Some(linearize_embedded_preview(preview))
 }
 
 pub fn linearize_embedded_preview(preview: DynamicImage) -> DynamicImage {
@@ -1224,18 +1226,18 @@ pub fn decode_pristine(
     path_str: &str,
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
-) -> Result<(DynamicImage, HashMap<String, String>, bool), String> {
+) -> Result<(DynamicImage, HashMap<String, String>), String> {
     if crate::library::file_ops::is_cloud_placeholder(source_path) {
         return Err(format!(
             "'{}' is stored in iCloud and hasn't been downloaded yet. Download it in Finder, then try again.",
             path_str
         ));
     }
-    let decode = |bytes: &[u8]| -> Result<(DynamicImage, HashMap<String, String>, bool), String> {
+    let decode = |bytes: &[u8]| -> Result<(DynamicImage, HashMap<String, String>), String> {
         if is_cancelled(&cancel_token) {
             return Err("Load cancelled".to_string());
         }
-        let loaded = load_base_image_with_proxy_outcome(
+        let image = load_base_image_with_proxy_outcome(
             bytes,
             path_str,
             false,
@@ -1246,11 +1248,7 @@ pub fn decode_pristine(
         )
         .map_err(|e| e.to_string())?;
         crate::decode::as_shot::as_shot_from_bytes(path_str, bytes);
-        Ok((
-            loaded.image,
-            sidecar::read_exif_data(path_str, bytes),
-            loaded.used_embedded_preview,
-        ))
+        Ok((image, sidecar::read_exif_data(path_str, bytes)))
     };
     match read_file_mapped(source_path) {
         Ok(mmap) => decode(&mmap),
@@ -1273,16 +1271,13 @@ pub fn cache_pristine(
     fingerprint: Option<DecodeFingerprint>,
     image: DynamicImage,
     exif: HashMap<String, String>,
-    used_embedded_preview: bool,
 ) {
     if let Some(fp) = fingerprint {
-        state.decoded_image_cache.lock().unwrap().insert(
-            path_str,
-            fp,
-            Arc::new(image),
-            exif,
-            used_embedded_preview,
-        );
+        state
+            .decoded_image_cache
+            .lock()
+            .unwrap()
+            .insert(path_str, fp, Arc::new(image), exif);
     }
 }
 
@@ -1329,8 +1324,7 @@ pub fn get_or_decode_pristine(
         if let Some(hit) = cached() {
             return Ok(hit);
         }
-        let (image, exif, used_embedded_preview) =
-            decode_pristine(source_path, &path_str, settings, cancel_token)?;
+        let (image, exif) = decode_pristine(source_path, &path_str, settings, cancel_token)?;
 
         let image = Arc::new(image);
         // A flip during demosaic used to throw this buffer away. The caller
@@ -1345,16 +1339,14 @@ pub fn get_or_decode_pristine(
                 fp,
                 Arc::clone(&image),
                 exif.clone(),
-                used_embedded_preview,
             );
         }
         flight.publish(Ok(Arc::new(SharedDecode {
             image: Arc::clone(&image),
             exif: exif.clone(),
-            used_embedded_preview,
             fingerprint: fingerprint.clone(),
         })));
-        return Ok((image, exif, used_embedded_preview, true));
+        return Ok((image, exif, true));
     }
 }
 
@@ -1380,15 +1372,9 @@ fn shared_decode_for_fingerprint(
             fp.clone(),
             Arc::clone(&shared.image),
             shared.exif.clone(),
-            shared.used_embedded_preview,
         );
     }
-    Some((
-        Arc::clone(&shared.image),
-        shared.exif.clone(),
-        shared.used_embedded_preview,
-        true,
-    ))
+    Some((Arc::clone(&shared.image), shared.exif.clone(), true))
 }
 
 fn lookup_pristine(
@@ -1508,7 +1494,7 @@ pub async fn load_image(
             .get(&source_path_str, fingerprint)
     });
 
-    let (pristine_arc, exif_data, used_embedded_preview, source_exact) = if let Some(hit) = cached {
+    let (pristine_arc, exif_data, source_exact) = if let Some(hit) = cached {
         hit
     } else {
         // Serialise full-resolution decodes and skip superseded waiters.
@@ -1557,7 +1543,7 @@ pub async fn load_image(
             "Baseline exposure for '{}': {:+.2} EV (DNG baseline {:+.2} EV, highlight preservation {:+.2} EV)",
             source_path_str,
             effective_baseline_exposure(&metadata.adjustments, as_shot, baseline_options),
-            as_shot.exposure.dng_baseline,
+            as_shot.exposure.dng_baseline.unwrap_or(0.0),
             as_shot.exposure.highlight_preservation
         );
     }
@@ -1607,8 +1593,8 @@ pub async fn load_image(
         exif: exif_data,
         is_raw,
         as_shot_white_balance: as_shot.white_balance,
-        used_embedded_preview,
         source_exact,
+        is_embedded_preview: is_embedded_preview(&source_path_str),
     })
 }
 
@@ -1653,7 +1639,7 @@ fn spawn_exact_redecode(
         })
         .await;
 
-        let Ok(Ok((image, _, _, exact))) = decoded else {
+        let Ok(Ok((image, _, exact))) = decoded else {
             return;
         };
         if !exact || state.load_image_generation.load(Ordering::SeqCst) != my_generation {
@@ -1803,20 +1789,12 @@ mod embedded_preview_tests {
     fn reports_when_raw_decode_uses_embedded_preview() {
         let settings = crate::app::settings::AppSettings::default();
         let image = jpeg(64, 32);
-        let regular = load_base_image_with_proxy_outcome(
-            &image,
-            "photo.NEF",
-            false,
-            &settings,
-            None,
-            None,
-            true,
-        )
-        .unwrap();
-        assert!(!regular.used_embedded_preview);
+        load_base_image_with_proxy_outcome(&image, "photo.NEF", false, &settings, None, None, true)
+            .unwrap();
+        assert!(!is_embedded_preview("photo.NEF"));
 
         let fallback_fixture = tiff(true, 1, &jpeg(64, 32), &jpeg(320, 160));
-        let fallback = load_base_image_with_proxy_outcome(
+        load_base_image_with_proxy_outcome(
             &fallback_fixture,
             "fallback.NEF",
             false,
@@ -1826,7 +1804,7 @@ mod embedded_preview_tests {
             true,
         )
         .expect("failed RAW decode should use the embedded preview");
-        assert!(fallback.used_embedded_preview);
+        assert!(is_embedded_preview("fallback.NEF"));
     }
 
     fn tiff(le: bool, orientation: u16, ifd0_jpeg: &[u8], sub_jpeg: &[u8]) -> Vec<u8> {
@@ -2011,7 +1989,6 @@ mod embedded_preview_tests {
         let shared = SharedDecode {
             image: std::sync::Arc::clone(&image),
             exif: std::collections::HashMap::new(),
-            used_embedded_preview: false,
             fingerprint: leader_fp.clone(),
         };
         let mut cache = crate::render::cache_utils::DecodedImageCache::new(5);

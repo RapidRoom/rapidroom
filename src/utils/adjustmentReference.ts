@@ -12,7 +12,7 @@ import {
 } from './adjustments';
 import { ADJUSTMENT_NOTES, MASK_TYPE_NOTES } from './adjustmentReferenceNotes';
 import { createSubMask } from './maskUtils';
-import { Mask, SubMaskMode } from '../components/panel/right/Masks';
+import { Mask, SubMaskMode } from '../types/masks';
 import type { Curves, ParametricCurve } from './adjustments';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import { RELATIVE_RANGE } from './whiteBalance';

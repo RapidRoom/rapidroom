@@ -2,9 +2,9 @@
 pub mod queue;
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
-use crate::library::sidecars::parse_virtual_path;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::load_base_image_from_bytes;
+use crate::library::sidecars::parse_virtual_path;
 use crate::render::image_processing::apply_cpu_default_raw_processing;
 use base64::{Engine as _, engine::general_purpose};
 use image::{DynamicImage, GenericImageView, ImageFormat, Rgb, Rgb32FImage};
@@ -609,8 +609,10 @@ pub async fn save_denoised_image(
     write_denoised_output(&denoised_image, &output_path, is_raw, job_id, None)?;
 
     let (real_path, _) = crate::library::sidecars::parse_virtual_path(&original_path_str);
-    let _ =
-        crate::metadata::exif_processing::write_rrexif_sidecar(&real_path.to_string_lossy(), &output_path);
+    let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
+        &real_path.to_string_lossy(),
+        &output_path,
+    );
 
     if source_sidecar_path.exists()
         && let Some(output_path_str) = output_path.to_str()
@@ -700,7 +702,7 @@ fn uses_default_raw_tone(is_raw: bool, method: &str) -> bool {
 }
 
 fn nind_raw_defaults(source_adjustments: &serde_json::Value) -> serde_json::Value {
-    let mut defaults = crate::render::adjustment_utils::default_adjustments();
+    let mut defaults = crate::render::adjustment_utils::base_default_adjustments();
     crate::render::adjustment_utils::copy_exposure_policy(source_adjustments, &mut defaults);
     defaults
 }

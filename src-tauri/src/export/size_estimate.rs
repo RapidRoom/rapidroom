@@ -241,7 +241,11 @@ pub async fn estimate_export_sizes(
     } else {
         let metadata =
             crate::metadata::sidecar::load_sidecar_with_camera_crop(&sidecar_path, &source_path);
-        let mut js_adjustments = metadata.adjustments;
+        let mut js_adjustments = crate::adjustments::develop_defaults::resolve(
+            &metadata.adjustments,
+            Path::new(&source_path_str),
+        )
+        .into_owned();
 
         const ESTIMATE_DIM: u32 = 1280;
 

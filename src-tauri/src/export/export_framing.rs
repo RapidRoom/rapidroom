@@ -267,13 +267,14 @@ pub async fn get_instagram_framing_preview(
         &sidecar, &source, &settings, lens_db,
     );
     let signature = geometry_signature(&metadata.adjustments);
-    let (bytes, finished_dimensions) = crate::render::commands::generate_preview_with_geometry_for_path(
-        path,
-        metadata.adjustments,
-        max_size.unwrap_or(1280).clamp(160, 1280),
-        app_handle,
-    )
-    .await?;
+    let (bytes, finished_dimensions) =
+        crate::render::commands::generate_preview_with_geometry_for_path(
+            path,
+            metadata.adjustments,
+            max_size.unwrap_or(1280).clamp(160, 1280),
+            app_handle,
+        )
+        .await?;
     let saved = metadata
         .export_framing
         .and_then(|v| serde_json::from_value::<InstagramFraming>(v["instagram"].clone()).ok());
@@ -449,7 +450,8 @@ mod framing_geometry_regression {
             let dir = tempfile::tempdir().unwrap();
             let raw = dir.path().join("photo.ARW");
             let sidecar = dir.path().join("photo.ARW.rrdata");
-            let bytes = crate::metadata::exif_processing::rating_samples::sony_arw(true, Some("4"), None);
+            let bytes =
+                crate::metadata::exif_processing::rating_samples::sony_arw(true, Some("4"), None);
             std::fs::write(&raw, &bytes).unwrap();
             let settings = crate::app::settings::AppSettings {
                 auto_lens_correction_on_new_raws: Some(enabled),

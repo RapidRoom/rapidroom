@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FlagStatus, ImageFile, ImageFlag } from '../components/ui/AppProperties';
+import { FlagStatus, ImageFile, ImageFlag } from '../types/library';
 import { matchesFlagStatus, restoreFlags, toggledFlag, withFlag } from './imageFlags';
 
 const image = (path: string, flag: ImageFlag | null = null) => ({ path, flag }) as ImageFile;

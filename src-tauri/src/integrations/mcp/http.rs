@@ -70,7 +70,13 @@ pub fn cleanup_endpoint(app_handle: &AppHandle) {
 struct EndpointGuard(AppHandle);
 impl Drop for EndpointGuard {
     fn drop(&mut self) {
-        *self.0.state::<crate::app::state::AppState>().mcp.port.lock().unwrap() = 0;
+        *self
+            .0
+            .state::<crate::app::state::AppState>()
+            .mcp
+            .port
+            .lock()
+            .unwrap() = 0;
         cleanup_endpoint(&self.0);
     }
 }

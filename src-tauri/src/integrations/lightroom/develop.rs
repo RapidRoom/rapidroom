@@ -16,13 +16,13 @@ use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
 use crate::library::file_ops::{is_card_read_only_path, write_file_atomically_unmerged};
-use crate::library::sidecars::parse_virtual_path;
-use crate::metadata::sidecar::ImageMetadata;
 use crate::library::lrtemplate::{catalog_as_shot_white_balance, catalog_develop_to_xmp};
 use crate::library::preset_converter::{
     convert_xmp_sidecar_to_preset_for_image, extract_namespaced_scalar,
     lightroom_settings_not_transferred,
 };
+use crate::library::sidecars::parse_virtual_path;
+use crate::metadata::sidecar::ImageMetadata;
 
 const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ROWS: usize = 50_000;
@@ -854,8 +854,8 @@ pub async fn import_lightroom_develop(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::file_ops::card_mode_test_support::CardMode;
     use crate::integrations::lightroom::test_catalog::{TestCatalog, folder_state, touch};
+    use crate::library::file_ops::card_mode_test_support::CardMode;
     use rusqlite::params;
     use std::io::Write;
 

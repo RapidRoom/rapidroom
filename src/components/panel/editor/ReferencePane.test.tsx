@@ -7,7 +7,8 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { useImageProcessing } from '../../../hooks/useImageProcessing';
 import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
-import { Invokes, type SelectedImage } from '../../ui/AppProperties';
+import { type SelectedImage } from '../../../types/editor';
+import { Invokes } from '../../../types/invokes';
 import ReferencePane from './ReferencePane';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

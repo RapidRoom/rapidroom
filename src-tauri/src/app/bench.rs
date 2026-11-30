@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tauri::Manager;
 
-use crate::app::state::AppState;
 use crate::app::perf_trace;
+use crate::app::state::AppState;
 
 #[derive(Clone, Debug)]
 pub struct BenchSession {
@@ -201,9 +201,12 @@ pub async fn run_headless_bench(
         let mut phase = Phase::default();
         let state = app_handle.state::<AppState>();
         let t0 = Instant::now();
-        let res =
-            crate::decode::image_loader::load_image(session.source.clone(), state, app_handle.clone())
-                .await?;
+        let res = crate::decode::image_loader::load_image(
+            session.source.clone(),
+            state,
+            app_handle.clone(),
+        )
+        .await?;
         let cold = t0.elapsed();
         let mut stages = BTreeMap::new();
         for (name, d) in perf_trace::take() {
@@ -331,7 +334,8 @@ pub async fn run_headless_bench(
             let h = app_handle.clone();
             let _ = perf_trace::take();
             let start = Instant::now();
-            let resp = crate::render::commands::generate_preview_for_path(path, adj, None, h).await?;
+            let resp =
+                crate::render::commands::generate_preview_for_path(path, adj, None, h).await?;
             let total = start.elapsed();
             let mut stages = BTreeMap::new();
             for (name, d) in perf_trace::take() {

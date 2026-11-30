@@ -10,8 +10,8 @@ use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
-use crate::metadata::sidecar::ImageMetadata;
 use crate::library::tagging::COLOR_TAG_PREFIX;
+use crate::metadata::sidecar::ImageMetadata;
 
 pub const TOKENS: &[&str] = &[
     "original_filename",
@@ -73,9 +73,9 @@ impl PhotoFacts {
 
     fn sidecar(&self) -> &ImageMetadata {
         self.sidecar.get_or_init(|| {
-            crate::metadata::sidecar::load_sidecar(&crate::metadata::sidecar::get_primary_sidecar_path(
-                &self.source_path,
-            ))
+            crate::metadata::sidecar::load_sidecar(
+                &crate::metadata::sidecar::get_primary_sidecar_path(&self.source_path),
+            )
         })
     }
 

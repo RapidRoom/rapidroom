@@ -1,5 +1,5 @@
 import { Ban, Flag } from 'lucide-react';
-import { FlagStatus, ImageFile, ImageFlag } from '../components/ui/AppProperties';
+import { FlagStatus, ImageFile, ImageFlag } from '../types/library';
 
 export const FLAG_ICONS = {
   [ImageFlag.Pick]: Flag,

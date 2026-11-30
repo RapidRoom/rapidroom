@@ -3,7 +3,7 @@ import { useDroppable } from '@dnd-kit/core';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useUIStore } from '../../store/useUIStore';
-import { Panel } from '../ui/AppProperties';
+import { Panel } from '../../types/ui';
 import PanelSwitcher from './PanelSwitcher';
 import AgentLauncher from './AgentLauncher';
 import { clampDockHeight } from '../../utils/dockHeight';

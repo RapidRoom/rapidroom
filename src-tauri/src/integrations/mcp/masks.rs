@@ -734,7 +734,10 @@ mod tests {
         let id = "a".repeat(128);
         let value = json!({"id":id,"subMasks":[]});
         validate_mask(&value, false).unwrap();
-        assert_eq!(crate::app::assistant_text::project(&value)["id"], value["id"]);
+        assert_eq!(
+            crate::app::assistant_text::project(&value)["id"],
+            value["id"]
+        );
         for id in [
             "a".repeat(129),
             "é".into(),
