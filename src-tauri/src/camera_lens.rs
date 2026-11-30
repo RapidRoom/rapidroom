@@ -540,8 +540,10 @@ mod tests {
             crate::cache_utils::calculate_full_job_hash("photo", &second)
         );
         assert_ne!(
-            crate::cache_utils::calculate_thumbnail_base_hash(&first),
-            crate::cache_utils::calculate_thumbnail_base_hash(&second)
+            crate::render_source::RenderSource::edited(&DynamicImage::default(), 0, "", &first)
+                .key(),
+            crate::render_source::RenderSource::edited(&DynamicImage::default(), 0, "", &second)
+                .key()
         );
         assert_ne!(
             crate::export_framing::geometry_signature(&first),

@@ -3,7 +3,6 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
-use std::hash::{Hash, Hasher};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
@@ -2033,35 +2032,6 @@ pub fn write_unique_output(
     }
 }
 
-pub fn write_file_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-
-    let dir = path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let mut tmp = tempfile::Builder::new()
-        .prefix(".rr-")
-        .suffix(".tmp")
-        .tempfile_in(dir)?;
-    tmp.write_all(contents)?;
-    sync_file(tmp.as_file())?;
-
-    let mut tmp = tmp.into_temp_path();
-    let mut attempt = 0;
-    loop {
-        match tmp.persist(path) {
-            Ok(()) => return Ok(()),
-            Err(e) if attempt < 5 && e.error.kind() == std::io::ErrorKind::PermissionDenied => {
-                tmp = e.path;
-                attempt += 1;
-                thread::sleep(std::time::Duration::from_millis(20 << attempt));
-            }
-            Err(e) => return Err(e.error),
-        }
-    }
-}
-
 fn can_use_embedded_preview(
     adjustments: &serde_json::Value,
     settings: &AppSettings,
@@ -2501,10 +2471,7 @@ fn generate_thumbnail_data_with_metadata(
                     path_str,
                     &meta.adjustments,
                     (preview_w, preview_h),
-                    (
-                        unscaled_crop_offset.0 * total_scale,
-                        unscaled_crop_offset.1 * total_scale,
-                    ),
+                    scaled_crop_offset,
                     {
                         let (w, h) = source.transform.working_size(base.image.dimensions());
                         w.max(h) as f32

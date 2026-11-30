@@ -1,5 +1,5 @@
 use super::{
-    GeometryParams, NaVector3, build_transform_matrices, interpolate_camera_pixel,
+    GeometryParams, NaMatrix3, NaVector3, build_transform_matrices, interpolate_camera_pixel,
     interpolate_pixel, user_geometry_params,
 };
 use image::{DynamicImage, Rgb32FImage};

@@ -749,11 +749,12 @@ fn nind_raw_view(
     default_adjustments.to_string().hash(&mut hash);
     job.id.hash(&mut hash);
     image.as_bytes().hash(&mut hash);
+    let mut source = crate::render_source::RenderSource::plain(image);
+    source.id = hash.finish();
     let developed = crate::gpu_processing::process_and_get_dynamic_image_with_precision(
         &context,
         &state,
-        image,
-        hash.finish(),
+        &source,
         RenderRequest {
             adjustments,
             mask_bitmaps: &[],

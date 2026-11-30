@@ -376,6 +376,16 @@ enum CachedImage {
 }
 
 impl CachedImage {
+    fn compact(self) -> Self {
+        if let Self::Full(image) = &self
+            && Arc::strong_count(image) == 1
+            && let Some(compacted) = Self::to_half(image)
+        {
+            return compacted;
+        }
+        self
+    }
+
     fn byte_size(&self) -> usize {
         match self {
             CachedImage::Full(image) => image.as_bytes().len(),
@@ -925,9 +935,8 @@ mod tests {
         for (stage, hash) in [
             ("patch", calculate_patch_hash as fn(&Value) -> u64),
             ("geometry", calculate_geometry_hash),
-            ("patched/warped", calculate_patched_warped_hash),
             ("transform", calculate_transform_hash),
-            ("thumbnail", calculate_thumbnail_base_hash),
+            ("thumbnail", |adj| calculate_thumbnail_source_hash("", adj)),
         ] {
             assert_ne!(hash(before), hash(after), "stale {stage} cache");
         }
@@ -951,8 +960,10 @@ mod tests {
             for hash in [
                 calculate_effects_hash as fn(&Value) -> u64,
                 calculate_transform_hash,
-                calculate_patched_warped_hash,
-                calculate_thumbnail_base_hash,
+                |adj| {
+                    crate::render_source::RenderSource::edited(&DynamicImage::default(), 0, "", adj)
+                        .key()
+                },
             ] {
                 assert_ne!(hash(&before), hash(&after), "stale {map} cache");
             }
@@ -1038,8 +1049,8 @@ mod tests {
                     calculate_transform_hash(&after)
                 );
                 assert_eq!(
-                    calculate_thumbnail_base_hash(&before),
-                    calculate_thumbnail_base_hash(&after)
+                    calculate_thumbnail_source_hash("", &before),
+                    calculate_thumbnail_source_hash("", &after)
                 );
             }
         }

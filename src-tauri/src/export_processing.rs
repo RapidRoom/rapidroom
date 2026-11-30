@@ -1,6 +1,5 @@
 #[cfg(test)]
 use crate::adjustment_utils::apply_all_transformations;
-#[cfg(test)]
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs;
@@ -34,7 +33,7 @@ use crate::file_management::{
 use crate::formats::is_raw_file;
 use crate::image_loader::{load_base_image_from_bytes, prepare_base_image_cow};
 use crate::image_processing::{
-    AllAdjustments, Crop, GpuContext, RenderOptions, RenderOutputPrecision, RenderRequest,
+    AllAdjustments, GpuContext, RenderOptions, RenderOutputPrecision, RenderRequest,
     get_all_adjustments_from_json, get_or_init_gpu_context, process_and_get_dynamic_image,
     process_and_get_dynamic_image_with_precision, resolve_render_options_from_handle,
 };
@@ -163,7 +162,7 @@ pub struct ExportSettings {
     pub overwrite_existing: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct OriginalExportOptions {
     pub crop: bool,
@@ -1267,6 +1266,7 @@ pub(crate) fn prepare_source_view<'a>(
 }
 
 /// The normal source renderer, before export-only framing, sizing and decoration.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn process_source_view(
     path: &str,
     base_image: &DynamicImage,
@@ -2785,7 +2785,9 @@ fn headless_export_settings(
         ),
     };
 
-    settings.export_original = session.export_original;
+    if let Some(options) = session.export_original {
+        settings.export_original = Some(options);
+    }
     settings.preserve_timestamps = true;
     settings.preserve_folders = true;
     settings.export_masks = false;
@@ -3022,9 +3024,11 @@ pub async fn estimate_export_sizes(
         let mut settings = export_settings.clone();
         configure_instagram_output(&mut settings);
         let (preview, _) = apply_export_geometry_and_watermark(preview, &settings)?;
-        return Ok(encode_image_to_bytes(&preview, "jpg", &settings, None)?
-            .len()
-            .saturating_mul(paths.len()));
+        return Ok(Some(
+            encode_image_to_bytes(&preview, "jpg", &settings, None)?
+                .len()
+                .saturating_mul(paths.len()),
+        ));
     }
     let current_edit = match current_edit_adjustments {
         Some(adjustments) if Some(first_path) == current_edit_path.as_ref() => {

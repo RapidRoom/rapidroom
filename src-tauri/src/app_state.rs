@@ -237,7 +237,7 @@ pub struct GpuProcessorState {
 }
 
 pub struct PreviewJob {
-    pub source: PreviewSource,
+    pub source: PreviewSelection,
     pub adjustments: serde_json::Value,
     pub layer: DisplayLayer,
     pub is_interactive: bool,
@@ -250,12 +250,12 @@ pub struct PreviewJob {
 }
 
 #[derive(Clone)]
-pub struct PreviewSource {
+pub struct PreviewSelection {
     pub path: String,
     pub generation: usize,
 }
 
-impl PreviewSource {
+impl PreviewSelection {
     pub fn matches(&self, generation: usize, image: Option<&LoadedImage>) -> bool {
         self.generation == generation
             && image.is_some_and(|image| image.path == self.path && image.generation == generation)

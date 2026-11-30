@@ -2953,21 +2953,11 @@ impl GpuProcessor {
                     true
                 };
 
-                let active_masks = adjustments
-                    .mask_adjustments
-                    .iter()
-                    .take(adjustments.mask_count as usize);
-                let any_term =
-                    |global: f32, pick: &dyn Fn(&MaskAdjustments) -> f32, positive: bool| {
-                        let hit = |v: f32| if positive { v > 0.0 } else { v != 0.0 };
-                        hit(global) || active_masks.clone().any(|m| hit(pick(m)))
-                    };
-                let need_sharpen = any_term(adjustments.global.sharpness, &|m| m.sharpness, false);
-
-                let need_grain_softness = adjustments.global.grain_softness > 0.0;
-                let did_create_sharpness_blur = (need_sharpen || need_grain_softness)
-                    && run_blur(0, 1.0, &self.sharpness_blur_view);
-                let did_create_tonal_blur = need_sharpen && run_blur(1, 3.5, &self.tonal_blur_view);
+                let blur_needs = compute_blur_needs(&adjustments);
+                let did_create_sharpness_blur =
+                    blur_needs.sharpness && run_blur(0, 1.0, &self.sharpness_blur_view);
+                let did_create_tonal_blur =
+                    blur_needs.tonal && run_blur(1, 3.5, &self.tonal_blur_view);
 
                 let main_span = crate::perf_trace::span("gpu.main_kernel");
                 let mut main_encoder = device.create_command_encoder(&Default::default());
@@ -3233,33 +3223,22 @@ pub fn process_and_get_dynamic_image_with_analytics(
     )
 }
 
-/// Gaussian textures are now consumed only by sharpening, halation and glow;
-/// dehaze uses its own haze textures. Shadows, blacks, clarity, structure and centre use the new
-/// log-space guided filter. Keep a conservative union of global and active mask
-/// terms: mask influence can prevent opposite signs from cancelling per pixel.
 struct BlurNeeds {
     sharpness: bool,
     tonal: bool,
-    clarity: bool,
-    structure: bool,
 }
 
 fn compute_blur_needs(adjustments: &AllAdjustments) -> BlurNeeds {
-    let g = &adjustments.global;
-    let mut n = BlurNeeds {
-        sharpness: g.sharpness != 0.0,
-        tonal: g.sharpness != 0.0,
-        clarity: g.halation_amount != 0.0,
-        structure: g.glow_amount != 0.0,
-    };
-    let mask_count = (adjustments.mask_count as usize).min(adjustments.mask_adjustments.len());
-    for m in &adjustments.mask_adjustments[..mask_count] {
-        n.sharpness |= m.sharpness != 0.0;
-        n.tonal |= m.sharpness != 0.0;
-        n.clarity |= m.halation_amount != 0.0;
-        n.structure |= m.glow_amount != 0.0;
+    let sharpen = adjustments.global.sharpness != 0.0
+        || adjustments
+            .mask_adjustments
+            .iter()
+            .take(adjustments.mask_count as usize)
+            .any(|mask| mask.sharpness != 0.0);
+    BlurNeeds {
+        sharpness: sharpen || adjustments.global.grain_softness > 0.0,
+        tonal: sharpen,
     }
-    n
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3679,7 +3658,10 @@ mod tests {
 
     fn assert_same_bits(img: &DynamicImage) {
         let expected: Vec<u16> = serial_reference(img).iter().map(|v| v.to_bits()).collect();
-        let actual: Vec<u16> = to_rgba_f16(img).iter().map(|v| v.to_bits()).collect();
+        let actual: Vec<u16> = crate::gpu_compute::rgba_halves(img)
+            .iter()
+            .map(|v| v.to_bits())
+            .collect();
         assert_eq!(expected, actual);
     }
 
@@ -3714,11 +3696,9 @@ mod tests {
     }
 
     // [sharpness, tonal, clarity, structure]
-    type Needs = [bool; 4];
-    const NONE: Needs = [false, false, false, false];
-    const SHARPEN: Needs = [true, true, false, false];
-    const CLARITY: Needs = [false, false, true, false];
-    const STRUCTURE: Needs = [false, false, false, true];
+    type Needs = [bool; 2];
+    const NONE: Needs = [false, false];
+    const SHARPEN: Needs = [true, true];
 
     fn with_masks(mask_count: u32) -> AllAdjustments {
         AllAdjustments {
@@ -3729,7 +3709,7 @@ mod tests {
 
     fn needs(a: &AllAdjustments) -> Needs {
         let n = compute_blur_needs(a);
-        [n.sharpness, n.tonal, n.clarity, n.structure]
+        [n.sharpness, n.tonal]
     }
 
     #[test]
@@ -3759,11 +3739,11 @@ mod tests {
                 NONE,
             ),
             ("centré", |a, v| a.global.centré = v, NONE),
-            ("halation", |a, v| a.global.halation_amount = v, CLARITY),
+            ("halation", |a, v| a.global.halation_amount = v, NONE),
             (
                 "mask halation",
                 |a, v| a.mask_adjustments[2].halation_amount = v,
-                CLARITY,
+                NONE,
             ),
             ("structure", |a, v| a.global.structure = v, NONE),
             (
@@ -3771,11 +3751,11 @@ mod tests {
                 |a, v| a.mask_adjustments[2].structure = v,
                 NONE,
             ),
-            ("glow", |a, v| a.global.glow_amount = v, STRUCTURE),
+            ("glow", |a, v| a.global.glow_amount = v, NONE),
             (
                 "mask glow",
                 |a, v| a.mask_adjustments[2].glow_amount = v,
-                STRUCTURE,
+                NONE,
             ),
             ("dehaze", |a, v| a.global.dehaze = v, NONE),
             ("mask dehaze", |a, v| a.mask_adjustments[2].dehaze = v, NONE),
@@ -3817,11 +3797,14 @@ mod tests {
     #[test]
     fn blur_needs_combines_global_and_masks() {
         assert_eq!(needs(&AllAdjustments::default()), NONE);
+        let mut grain = AllAdjustments::default();
+        grain.global.grain_softness = 0.5;
+        assert_eq!(needs(&grain), [true, false]);
 
         let mut a = with_masks(2);
         a.global.halation_amount = 0.5;
         a.mask_adjustments[1].glow_amount = 0.5;
-        assert_eq!(needs(&a), [false, false, true, true]);
+        assert_eq!(needs(&a), NONE);
 
         // Global and mask values can cancel in the shader only where the mask's
         // influence is 1, so the blur still has to run.

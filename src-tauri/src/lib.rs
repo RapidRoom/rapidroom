@@ -832,7 +832,7 @@ fn process_preview_job(
     request_analytics: bool,
     compute_waveform: bool,
     active_waveform_channel: Option<&str>,
-    source: Option<&PreviewSource>,
+    source: Option<&PreviewSelection>,
     target: PreviewTarget,
 ) -> Result<Vec<u8>, String> {
     let fn_start = std::time::Instant::now();
@@ -1197,7 +1197,7 @@ fn start_analytics_worker(app_handle: tauri::AppHandle) {
             }
             last_run = Some(std::time::Instant::now());
 
-            let source = PreviewSource {
+            let source = PreviewSelection {
                 path: job.path.clone(),
                 generation: job.generation,
             };
@@ -1392,7 +1392,7 @@ async fn apply_adjustments(
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let generation = state.load_image_generation.load(Ordering::SeqCst);
-        let source = PreviewSource {
+        let source = PreviewSelection {
             path: image_path,
             generation: load_generation,
         };
@@ -1804,7 +1804,7 @@ async fn generate_all_community_previews(
                 base_thumbnails.iter()
             {
                 let mut scaled_adjustments = js_adjustments.clone();
-                crate::camera_lens::resolve_snapshot(&mut scaled_adjustments, source_path, &state);
+                crate::camera_lens::resolve_snapshot(&mut scaled_adjustments, image_path, &state);
                 if let Some(crop_val) = scaled_adjustments.get_mut("crop") {
                     *crop_val = image_processing::scale_crop_value(crop_val, *base_scale as f64);
                 }
@@ -1826,19 +1826,7 @@ async fn generate_all_community_previews(
                 let mask_definitions: Vec<MaskDefinition> =
                     mask_generation::parse_mask_definitions(&scaled_adjustments);
 
-                let unscaled_crop_offset = js_adjustments
-                    .get("crop")
-                    .and_then(|c| serde_json::from_value::<Crop>(c.clone()).ok())
-                    .map_or((0.0, 0.0), |c| (c.x as f32, c.y as f32));
-                let actual_scaled_crop_offset =
-                    if js_adjustments["crop"]["unit"].as_str() == Some("%") {
-                        _scaled_crop_offset
-                    } else {
-                        (
-                            unscaled_crop_offset.0 * base_scale,
-                            unscaled_crop_offset.1 * base_scale,
-                        )
-                    };
+                let actual_scaled_crop_offset = source.crop_offset();
 
                 let mask_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = mask_definitions
                     .iter()

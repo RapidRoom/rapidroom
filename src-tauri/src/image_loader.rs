@@ -762,9 +762,10 @@ fn convert_profile_to_srgb(image: &mut Rgb32FImage, source: &ColorProfile) {
 /// Composites only the saved AI patches, without upstream's AI denoise or negative conversion.
 pub fn composite_patches_on_image(
     base_image: &DynamicImage,
+    path: &str,
     current_adjustments: &Value,
 ) -> Result<DynamicImage> {
-    composite_patches_cow(Cow::Borrowed(base_image), current_adjustments).map(Cow::into_owned)
+    composite_patches_cow(Cow::Borrowed(base_image), path, current_adjustments).map(Cow::into_owned)
 }
 
 fn composite_patches_cow<'a>(
@@ -1709,11 +1710,6 @@ fn spawn_exact_redecode(
         // patch_cache holds AI masks, patch pixels and effect maps. Those are
         // not derived from this buffer, and the frontend will not send them
         // again until the photo changes. Leave them in place.
-        state
-            .geometry_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
 
         if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
             return;

@@ -472,9 +472,12 @@ impl RenderedRecipe {
         }
         let state = app.state::<AppState>();
         let context = crate::image_processing::get_or_init_gpu_context(&state, app)?;
-        let base =
-            crate::image_loader::composite_patches_on_image(image, &self.snapshot.adjustments)
-                .map_err(|e| format!("Cannot composite source repairs: {e}"))?;
+        let base = crate::image_loader::composite_patches_on_image(
+            image,
+            path,
+            &self.snapshot.adjustments,
+        )
+        .map_err(|e| format!("Cannot composite source repairs: {e}"))?;
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         self.identity_hash.hash(&mut hash);
         path.hash(&mut hash);
