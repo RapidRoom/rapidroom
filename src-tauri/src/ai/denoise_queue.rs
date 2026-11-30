@@ -2082,7 +2082,7 @@ mod tests {
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "denoising::queue::tests::resolved_recipe_publication_child",
+                "ai::denoising::queue::tests::resolved_recipe_publication_child",
                 "--ignored",
                 "--nocapture",
             ])
