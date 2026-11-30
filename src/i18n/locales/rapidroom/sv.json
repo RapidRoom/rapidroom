@@ -558,7 +558,21 @@
         "failedToGetPath": "Could not retrieve log file path.",
         "processing": "Processing...",
         "resettingLayout": "Resetting workspace..."
-      }
+      },
+      "storage": {
+        "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+        "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+        "videoWorkspace": "Video Workspace Layout",
+        "videoWorkspaceDesc": "Panel layout for video editing.",
+        "workspace": "Workspace Layout",
+        "workspaceDesc": "Panel layout for photo editing."
+      },
+      "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+      "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+      "videoWorkspace": "Video Workspace Layout",
+      "videoWorkspaceDesc": "Panel layout for video editing.",
+      "workspace": "Workspace Layout",
+      "workspaceDesc": "Panel layout for photo editing."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",
@@ -680,5 +694,13 @@
     "tabs": "Terminal tabs",
     "title": "Terminal",
     "toggleDockHeightHint": "Double-click to expand or restore the panel"
+  },
+  "video": {
+    "history": {
+      "speed_one": "Ändra hastighet",
+      "speed_other": "Ändra hastighet",
+      "transition_one": "Redigera övergång",
+      "transition_other": "Redigera övergång"
+    }
   }
 }

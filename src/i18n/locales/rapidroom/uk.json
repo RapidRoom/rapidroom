@@ -496,6 +496,22 @@
       "onHover": "On hover",
       "shootingInfo": "Show shooting info in editor and culling",
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
+    },
+    "data": {
+      "storage": {
+        "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+        "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+        "videoWorkspace": "Video Workspace Layout",
+        "videoWorkspaceDesc": "Panel layout for video editing.",
+        "workspace": "Workspace Layout",
+        "workspaceDesc": "Panel layout for photo editing."
+      },
+      "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+      "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+      "videoWorkspace": "Video Workspace Layout",
+      "videoWorkspaceDesc": "Panel layout for video editing.",
+      "workspace": "Workspace Layout",
+      "workspaceDesc": "Panel layout for photo editing."
     }
   },
   "stacks": {
@@ -555,5 +571,17 @@
     "startIn": "Start Claude/Codex in",
     "tabs": "Terminal tabs",
     "toggleDockHeightHint": "Double-click to expand or restore the panel"
+  },
+  "video": {
+    "history": {
+      "speed_few": "Змінити швидкість",
+      "speed_many": "Змінити швидкість",
+      "speed_one": "Змінити швидкість",
+      "speed_other": "Змінити швидкість",
+      "transition_few": "Змінити перехід",
+      "transition_many": "Змінити перехід",
+      "transition_one": "Змінити перехід",
+      "transition_other": "Змінити перехід"
+    }
   }
 }
