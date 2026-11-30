@@ -426,6 +426,8 @@ pub async fn generate_all_community_previews(
 pub struct Preset {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub adjustments: Value,
     #[serde(rename = "includeMasks", skip_serializing_if = "Option::is_none")]
     pub include_masks: Option<bool>,
@@ -436,6 +438,20 @@ pub struct Preset {
     pub include_crop_transform: Option<bool>,
     #[serde(rename = "presetType", skip_serializing_if = "Option::is_none")]
     pub preset_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub favorite: Option<bool>,
+    #[serde(
+        rename = "cameraModelRestriction",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub camera_model_restriction: Option<String>,
+    #[serde(
+        rename = "unavailableReason",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unavailable_reason: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -472,9 +488,17 @@ pub struct PresetImportFailure {
 
 #[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
+pub struct PresetImportWarning {
+    pub file_name: String,
+    pub message: String,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct PresetImportResult {
     pub presets: Vec<PresetItem>,
     pub failures: Vec<PresetImportFailure>,
+    pub warnings: Vec<PresetImportWarning>,
 }
 
 fn get_presets_path(app_handle: &AppHandle) -> Result<std::path::PathBuf, String> {
@@ -548,39 +572,92 @@ fn read_preset_file_to_string(file_path: &str) -> Result<String, String> {
     fs::read_to_string(file_path).map_err(|e| e.to_string())
 }
 
-fn parse_preset_file(file_path: &str) -> Result<Vec<PresetItem>, String> {
+fn parse_preset_file(file_path: &str) -> Result<(Vec<PresetItem>, Vec<String>), String> {
     let lower_path = preset_file_display_name(file_path).to_lowercase();
-    let content = read_preset_file_to_string(file_path)
-        .map_err(|e| format!("Failed to read preset file: {}", e))?;
-
     let is_legacy = if lower_path.ends_with(".xmp") || lower_path.ends_with(".lrtemplate") {
         true
     } else if lower_path.ends_with(".rrpreset") {
         false
     } else {
+        let content = read_preset_file_to_string(file_path)
+            .map_err(|e| format!("Failed to read preset file: {}", e))?;
         !content.trim_start().starts_with('{')
     };
 
     if !is_legacy {
+        let content = read_preset_file_to_string(file_path)
+            .map_err(|e| format!("Failed to read preset file: {}", e))?;
         let preset_file: PresetFile = serde_json::from_str(&content)
             .map_err(|e| format!("Failed to parse preset file: {}", e))?;
-        return Ok(preset_file.presets);
+        return Ok((preset_file.presets, Vec::new()));
     }
 
+    let content = String::from_utf8(crate::xmp::read_bytes(std::path::Path::new(file_path))?)
+        .map_err(|e| format!("Failed to read legacy preset file: {}", e))?;
+
+    let mut not_imported: Vec<String> = Vec::new();
     let xmp_content = if lower_path.ends_with(".lrtemplate") {
-        if let Some(caps) = regex!(r#"(?s)s.xmp = "(.*)""#).captures(&content) {
+        if let Some(caps) = regex!(r#"(?s)s\.xmp = "(.*)""#).captures(&content) {
             caps.get(1)
-                .map(|m| m.as_str().replace(r#"\""#, r#"""#))
+                .map(|m| m.as_str().replace(r#"""#, r#"""#))
                 .unwrap_or(content)
         } else {
-            content
+            let converted = crate::lrtemplate::lrtemplate_to_xmp(&content)?;
+            not_imported = converted.unsupported;
+            converted.xmp
         }
     } else {
         content
     };
 
-    let converted_preset = preset_converter::convert_xmp_to_preset(&xmp_content)?;
-    Ok(vec![PresetItem::Preset(converted_preset)])
+    let mut converted_preset = preset_converter::convert_xmp_to_preset(&xmp_content)?;
+    if let Some(reason) = crate::preset_xmp::unavailable_reason(&xmp_content)? {
+        converted_preset.unavailable_reason = Some(reason);
+    }
+    let exact = crate::preset_xmp::exact_adjustments(&xmp_content)?;
+    let is_exact = exact.is_some();
+    if let Some(exact) = exact {
+        converted_preset.adjustments = exact;
+    }
+    for item in
+        preset_converter::lightroom_settings_not_transferred(&xmp_content, &converted_preset)
+    {
+        if !not_imported.iter().any(|existing| existing == item) {
+            not_imported.push(item.to_string());
+        }
+    }
+    if is_exact {
+        not_imported.clear();
+    }
+    if !not_imported.is_empty() && converted_preset.unavailable_reason.is_none() {
+        converted_preset.unavailable_reason = Some(format!(
+            "Settings not supported: {}",
+            not_imported.join(", ")
+        ));
+    }
+    let mut warnings = if not_imported.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!(
+            "Settings not imported: {}",
+            not_imported.join(", ")
+        )]
+    };
+    if !is_exact {
+        warnings.extend(crate::lightroom_report::warning_lines(
+            &crate::lightroom_report::settings_report(&xmp_content, &converted_preset),
+        ));
+    }
+    let item = if let Some(name) = crate::preset_xmp::group_name(&xmp_content) {
+        PresetItem::Folder(PresetFolder {
+            id: format!("xmp-group:{name}"),
+            name,
+            children: vec![converted_preset],
+        })
+    } else {
+        PresetItem::Preset(converted_preset)
+    };
+    Ok((vec![item], warnings))
 }
 
 fn merge_imported_items(
@@ -624,7 +701,10 @@ fn import_preset_file_into_library(
     file_path: &str,
     app_handle: AppHandle,
 ) -> Result<Vec<PresetItem>, String> {
-    let imported = parse_preset_file(file_path)?;
+    let (imported, warnings) = parse_preset_file(file_path)?;
+    for warning in warnings {
+        log::warn!("{}: {}", preset_file_display_name(file_path), warning);
+    }
 
     let mut current_presets = load_presets(app_handle.clone())?;
     let mut taken_names = collect_top_level_preset_names(&current_presets);
@@ -659,11 +739,20 @@ pub fn handle_import_presets_from_files(
     let mut taken_names = collect_top_level_preset_names(&current_presets);
 
     let mut failures: Vec<PresetImportFailure> = Vec::new();
+    let mut warnings: Vec<PresetImportWarning> = Vec::new();
     let mut library_changed = false;
 
     for file_path in &file_paths {
         match parse_preset_file(file_path) {
-            Ok(imported) => {
+            Ok((imported, file_warnings)) => {
+                warnings.extend(
+                    file_warnings
+                        .into_iter()
+                        .map(|message| PresetImportWarning {
+                            file_name: preset_file_display_name(file_path),
+                            message,
+                        }),
+                );
                 library_changed |= !imported.is_empty();
                 merge_imported_items(&mut current_presets, &mut taken_names, imported);
             }
@@ -681,6 +770,7 @@ pub fn handle_import_presets_from_files(
     Ok(PresetImportResult {
         presets: current_presets,
         failures,
+        warnings,
     })
 }
 
@@ -697,6 +787,13 @@ pub fn handle_export_presets_to_file(
     let json_string = serde_json::to_string_pretty(&preset_file)
         .map_err(|e| format!("Failed to serialize presets: {}", e))?;
     fs::write(file_path, json_string).map_err(|e| format!("Failed to write preset file: {}", e))
+}
+
+#[tauri::command]
+pub fn export_lightroom_preset(preset: Preset, file_path: String) -> Result<Vec<String>, String> {
+    let (xml, unsupported) = crate::preset_xmp::serialize(&preset)?;
+    fs::write(file_path, xml).map_err(|e| e.to_string())?;
+    Ok(unsupported)
 }
 
 #[tauri::command]
@@ -734,10 +831,14 @@ pub fn save_community_preset(
     let new_preset = Preset {
         id: Uuid::new_v4().to_string(),
         name,
+        description: None,
         adjustments,
         include_masks,
         include_crop_transform,
         preset_type: preset_type.or(Some("style".to_string())),
+        favorite: None,
+        camera_model_restriction: None,
+        unavailable_reason: None,
     };
 
     if let Some(PresetItem::Folder(folder)) = current_presets.iter_mut().find(|item| {

@@ -12,7 +12,13 @@ import {
 } from '@dnd-kit/core';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
-import { PresetImportFailure, PresetListType, usePresets, UserPreset } from '../../../hooks/usePresets';
+import {
+  PresetImportFailure,
+  PresetImportWarning,
+  PresetListType,
+  usePresets,
+  UserPreset,
+} from '../../../hooks/usePresets';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import {
   CopyPlus,
@@ -1182,7 +1188,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         return;
       }
 
-      const { failures } = await importPresetsFromFiles(paths);
+      const { failures, warnings } = await importPresetsFromFiles(paths);
 
       setFolderPreviewsGenerated(new Set<string>());
       setPreviews({});
@@ -1191,8 +1197,24 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         console.error(`Failed to import ${failure.fileName}: ${failure.error}`);
         toast.error(t('editor.presets.toasts.importFailed', { fileName: failure.fileName, error: failure.error }));
       });
+      warnings.forEach((warning: PresetImportWarning) => console.warn(`${warning.fileName}: ${warning.message}`));
     } catch (error) {
       console.error('Failed to import presets:', error);
+    }
+  };
+
+  const handleExportXmp = async (preset: Preset) => {
+    try {
+      const filePath = await saveDialog({
+        defaultPath: `${preset.name.replace(/[<>:"/\\|?*]/g, '_')}.xmp`,
+        filters: [{ name: t('editor.presets.lightroomXmp'), extensions: ['xmp'] }],
+      });
+      if (!filePath) return;
+      const unsupported = await invoke<string[]>('export_lightroom_preset', { preset, filePath });
+      if (unsupported.length) toast.info(t('editor.presets.xmpExportLimited', { keys: unsupported.join(', ') }));
+      else toast.success(t('editor.presets.xmpSaved'));
+    } catch (error) {
+      toast.error(String(error));
     }
   };
 
@@ -1352,6 +1374,11 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
           icon: FileDown,
           label: t('editor.presets.menu.exportPreset'),
           onClick: () => handleExport(item),
+        },
+        {
+          icon: FileDown,
+          label: t('editor.presets.lightroomXmp'),
+          onClick: () => item.preset && handleExportXmp(item.preset),
         },
         { type: OPTION_SEPARATOR },
         {

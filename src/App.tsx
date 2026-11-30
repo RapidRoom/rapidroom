@@ -1332,6 +1332,8 @@ function App() {
         </div>
         <ProjectThumbnails onRequestThumbnails={requestThumbnails} />
         <AppModals
+          refreshImageList={handleLibraryRefresh}
+          refreshAllFolderTrees={refreshAllFolderTrees}
           handleImageSelect={handleImageSelect}
           handleMergeSettingsChange={handleMergeSettingsChange}
           handleSaveMerge={handleSaveMerge}

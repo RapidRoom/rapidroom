@@ -563,3 +563,23 @@ pub fn get_cached_or_generate_masks(
         cache_key: combined_hasher.finish(),
     }
 }
+
+/// Mask definitions stored in adjustments, or an empty list when the stored
+/// value cannot be read; a bad mask must not fail the whole render/import.
+/// The render-side consumer arrives with the step-4 mask port.
+#[allow(dead_code)]
+pub fn parse_mask_definitions(adjustments: &Value) -> Vec<MaskDefinition> {
+    let Some(masks) = adjustments.get("masks") else {
+        return Vec::new();
+    };
+    if masks.is_null() {
+        return Vec::new();
+    }
+    match serde_json::from_value(masks.clone()) {
+        Ok(definitions) => definitions,
+        Err(e) => {
+            log::error!("masks could not be read and were dropped from this render: {e}");
+            Vec::new()
+        }
+    }
+}

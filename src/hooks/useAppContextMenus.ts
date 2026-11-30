@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   Aperture,
   Check,
@@ -56,6 +58,8 @@ import {
   PencilSparkles,
   ScanLine,
   MonitorUp,
+  FolderSearch,
+  Database,
   AppWindow,
   Settings,
 } from 'lucide-react';
@@ -114,6 +118,7 @@ import {
 import { useLibraryActions } from './useLibraryActions';
 import { transferFiles } from './useFileOperations';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { describeLightroomSettings, type LightroomSettingReport } from '../utils/lightroomImportReport';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
 import type { ParseKeys, TFunction } from 'i18next';
@@ -173,6 +178,74 @@ const fileLabel = (t: TFunction, label: keyof typeof FILE_LABELS, paths: Array<s
         : file;
   return t(key, { count: paths.length });
 };
+
+type XmpNotTransferredItem =
+  | 'whiteBalance'
+  | 'profileLook'
+  | 'aiDenoise'
+  | 'aiMasks'
+  | 'maskBrushTable'
+  | 'masks'
+  | 'localAdjustments'
+  | 'pointColor'
+  | 'unsupportedDevelopSettings'
+  | 'unsupportedProcessVersion';
+
+interface BrushTableRefusal {
+  name: string;
+  reason: string;
+}
+
+interface XmpMaskFailure {
+  correction: string;
+  component: string;
+  maskType: string;
+  reason: string;
+}
+
+function describeMaskFailure(failure: XmpMaskFailure): string {
+  return `${failure.correction} / ${failure.component} (${failure.maskType}): ${failure.reason}`;
+}
+
+interface ImportedXmpAdjustments {
+  notTransferred?: XmpNotTransferredItem[];
+  brushTableRefusals?: BrushTableRefusal[];
+  maskFailures?: XmpMaskFailure[];
+  adjustmentsApplied: boolean;
+  alreadyApplied: boolean;
+  draftPreserved: boolean;
+  settingsReport?: LightroomSettingReport;
+  unchanged?: boolean;
+}
+
+interface XmpNotTransferred {
+  path: string;
+  items: XmpNotTransferredItem[];
+  brushTableRefusals?: BrushTableRefusal[];
+  maskFailures?: XmpMaskFailure[];
+  settingsReport?: LightroomSettingReport;
+}
+
+interface MatchingXmpSidecarImportResult {
+  matched: number;
+  imported: number;
+  unchanged: number;
+  skipped: number;
+  failed: number;
+  failures: string[];
+  importedPaths: string[];
+  adjustmentsImportedPaths: string[];
+  alreadyAppliedPaths: string[];
+  preservedDraftPaths: string[];
+  unchangedPaths: string[];
+  notTransferred: XmpNotTransferred[];
+}
+
+interface MatchingXmpSidecarImportProgress {
+  folderPath: string;
+  current: number;
+  total: number;
+}
 
 export interface UseAppContextMenusProps {
   handleImageSelect: (path: string) => void;
@@ -371,6 +444,225 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     [handleEditInApp, t],
   );
 
+  const describeNotTransferred = useCallback(
+    (items: XmpNotTransferredItem[], brushTableRefusals: BrushTableRefusal[] = []) => {
+      const labels: Record<XmpNotTransferredItem, string> = {
+        aiDenoise: t('contextMenus.xmpImportReport.notTransferredItems.aiDenoise'),
+        aiMasks: t('contextMenus.xmpImportReport.notTransferredItems.aiMasks'),
+        localAdjustments: t('contextMenus.xmpImportReport.notTransferredItems.localAdjustments'),
+        maskBrushTable: t('contextMenus.xmpImportReport.notTransferredItems.maskBrushTable'),
+        masks: t('contextMenus.xmpImportReport.notTransferredItems.masks'),
+        pointColor: t('contextMenus.xmpImportReport.notTransferredItems.pointColor'),
+        profileLook: t('contextMenus.xmpImportReport.notTransferredItems.profileLook'),
+        unsupportedDevelopSettings: t('contextMenus.xmpImportReport.notTransferredItems.unsupportedDevelopSettings'),
+        unsupportedProcessVersion: t('contextMenus.xmpImportReport.notTransferredItems.unsupportedProcessVersion'),
+        whiteBalance: t('contextMenus.xmpImportReport.notTransferredItems.whiteBalance'),
+      };
+      return [
+        items.map((item) => labels[item] ?? item).join(', '),
+        ...brushTableRefusals.map(({ name, reason }) =>
+          t('contextMenus.xmpImportReport.brushTableGroup', { name, reason }),
+        ),
+      ].join('\n');
+    },
+    [t],
+  );
+
+  // Editor draft coordination (pending edits during import) is part of the
+  // editor shell and arrives with step 4; the import writes the sidecar and
+  // the library refreshes.
+  const importXmpAdjustmentsForImage = useCallback(
+    async (targetPath: string) => {
+      try {
+        globalImageCache.delete(targetPath);
+
+        let metadata: ImportedXmpAdjustments;
+        try {
+          metadata = await invoke<ImportedXmpAdjustments>(Invokes.ImportXmpAdjustmentsForImage, {
+            path: targetPath,
+          });
+        } catch (automaticImportError) {
+          if (!String(automaticImportError).includes('No matching XMP sidecar')) {
+            throw automaticImportError;
+          }
+
+          const selectedPath = await openDialog({
+            filters: [{ name: t('contextMenus.dialogs.xmpSidecar'), extensions: ['xmp'] }],
+            multiple: false,
+            title: t('contextMenus.dialogs.importXmpAdjustmentsTitle'),
+          });
+          if (typeof selectedPath !== 'string') return;
+
+          metadata = await invoke<ImportedXmpAdjustments>(Invokes.ImportXmpAdjustmentsForImage, {
+            path: targetPath,
+            xmpPath: selectedPath,
+          });
+        }
+
+        if (!metadata.unchanged) {
+          await props.refreshImageList();
+          toast.success(t('contextMenus.toasts.importedXmpAdjustments'));
+        }
+        if (metadata.alreadyApplied)
+          toast.info(t('contextMenus.xmpImportReport.alreadyAppliedPhoto'), { autoClose: false });
+        if (metadata.adjustmentsApplied)
+          toast.info(t('contextMenus.xmpImportReport.calibrationWarning'), { autoClose: false });
+        if (metadata.unchanged)
+          toast.info(
+            metadata.brushTableRefusals?.length
+              ? t('contextMenus.xmpImportReport.unchangedForImage')
+              : t('contextMenus.xmpImportReport.unchanged', { total: 1 }),
+          );
+        const reportParts: string[] = [];
+        if (metadata.settingsReport?.settings.length) {
+          reportParts.push(describeLightroomSettings(metadata.settingsReport, t));
+        }
+        if (metadata.maskFailures?.length) {
+          reportParts.push(metadata.maskFailures.map(describeMaskFailure).join('\n'));
+        }
+        if (metadata.notTransferred?.length || metadata.brushTableRefusals?.length) {
+          reportParts.push(describeNotTransferred(metadata.notTransferred ?? [], metadata.brushTableRefusals));
+        }
+        if (reportParts.length > 0) {
+          const reportText = reportParts.join('\n\n');
+          useUIStore.getState().setUI({
+            confirmModalState: {
+              confirmText: t('contextMenus.xmpImportReport.copy'),
+              isOpen: true,
+              message: reportText,
+              messageClassName: 'text-xs max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words pr-2',
+              onConfirm: () => {
+                navigator.clipboard
+                  .writeText(reportText)
+                  .then(() => toast.success(t('contextMenus.xmpImportReport.copied')))
+                  .catch((err) => toast.error(t('contextMenus.toasts.failedCopy', { err })));
+              },
+              title: t('contextMenus.xmpImportReport.title'),
+            },
+          });
+        }
+      } catch (error) {
+        toast.error(t('contextMenus.toasts.failedImportXmpAdjustments', { err: error }));
+      }
+    },
+    [describeNotTransferred, props, t],
+  );
+
+  const importMatchingXmpSidecarsInFolder = useCallback(
+    async (targetPath: string) => {
+      const progressToastId = toast.loading(t('contextMenus.toasts.importingMatchingXmpSidecars'));
+      let stopListening: (() => void) | undefined;
+
+      try {
+        stopListening = await listen<MatchingXmpSidecarImportProgress>('xmp-sidecar-import-progress', ({ payload }) => {
+          if (payload.folderPath !== targetPath) return;
+        });
+
+        const result = await invoke<MatchingXmpSidecarImportResult>(Invokes.ImportMatchingXmpSidecarsInFolder, {
+          folderPath: targetPath,
+        });
+        result.importedPaths.forEach((path) => globalImageCache.delete(path));
+
+        const { currentFolderPath, imageList } = useLibraryStore.getState();
+        const importedVisibleImage = imageList.some((image) => result.importedPaths.includes(image.path));
+        if (targetPath === currentFolderPath || importedVisibleImage) {
+          await props.refreshImageList();
+        }
+
+        if (result.imported > 0) {
+          toast.update(progressToastId, {
+            autoClose: 5000,
+            isLoading: false,
+            render: t('contextMenus.toasts.importedMatchingXmpSidecars', { count: result.imported }),
+            type: 'success',
+          });
+        } else {
+          toast.dismiss(progressToastId);
+        }
+
+        const relativeToImportedFolder = (path: string) =>
+          path.startsWith(`${targetPath}/`) ? path.slice(targetPath.length + 1) : path;
+        const reportLines = [
+          ...(result.adjustmentsImportedPaths.length > 0
+            ? [t('contextMenus.xmpImportReport.calibrationWarning'), '']
+            : []),
+          t('contextMenus.xmpImportReport.folder', { folder: targetPath }),
+        ];
+        if (result.alreadyAppliedPaths.length > 0) {
+          reportLines.push(
+            '',
+            t('contextMenus.xmpImportReport.alreadyAppliedPhoto'),
+            ...result.alreadyAppliedPaths.map(relativeToImportedFolder),
+          );
+        }
+        if (result.unchangedPaths.length > 0) {
+          reportLines.push(
+            '',
+            t('contextMenus.xmpImportReport.unchanged', { total: result.unchangedPaths.length }),
+            ...result.unchangedPaths.map(relativeToImportedFolder),
+          );
+        }
+        if (result.failures.length > 0) {
+          reportLines.push(
+            '',
+            t('contextMenus.xmpImportReport.failed', { total: result.failures.length }),
+            ...result.failures.map(relativeToImportedFolder),
+          );
+        }
+        if (result.notTransferred.length > 0) {
+          reportLines.push(
+            '',
+            t('contextMenus.xmpImportReport.notTransferred', { total: result.notTransferred.length }),
+            ...result.notTransferred.map(({ path, items, brushTableRefusals, maskFailures, settingsReport }) =>
+              [
+                path.replace(/\\/g, '/').split('/').pop(),
+                ...(maskFailures ?? []).map(describeMaskFailure),
+                items.length ? describeNotTransferred(items, brushTableRefusals) : '',
+                settingsReport?.settings.length ? describeLightroomSettings(settingsReport, t) : '',
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            ),
+          );
+        }
+        const reportText = reportLines.join('\n');
+        const showImportReport = () => {
+          useUIStore.getState().setUI({
+            confirmModalState: {
+              confirmText: t('contextMenus.xmpImportReport.copy'),
+              isOpen: true,
+              message: reportText,
+              messageClassName: 'text-xs max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words pr-2',
+              onConfirm: () => {
+                navigator.clipboard
+                  .writeText(reportText)
+                  .then(() => toast.success(t('contextMenus.xmpImportReport.copied')))
+                  .catch((err) => toast.error(t('contextMenus.toasts.failedCopy', { err })));
+              },
+              title: t('contextMenus.xmpImportReport.title'),
+            },
+          });
+        };
+
+        if (result.adjustmentsImportedPaths.length > 0) {
+          showImportReport();
+        } else if (result.notTransferred.length > 0 || result.failures.length > 0) {
+          showImportReport();
+        }
+      } catch (error) {
+        toast.update(progressToastId, {
+          autoClose: 5000,
+          isLoading: false,
+          render: t('contextMenus.toasts.failedImportMatchingXmpSidecars', { err: error }),
+          type: 'error',
+        });
+      } finally {
+        stopListening?.();
+      }
+    },
+    [describeNotTransferred, props, t],
+  );
+
   const handleEditorContextMenu = useCallback(
     (event: any) => {
       event.preventDefault();
@@ -409,6 +701,15 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             ]
           : []),
         ...buildEditInOptions(selectedImage.path),
+        ...(videoKind() === 'none'
+          ? [
+              {
+                label: t('contextMenus.editor.importXmpAdjustments'),
+                icon: FolderSearch,
+                onClick: () => importXmpAdjustmentsForImage(selectedImage.path),
+              },
+            ]
+          : []),
         ...(osPlatform !== 'android'
           ? [
               {
@@ -1339,6 +1640,11 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           },
         },
         {
+          icon: FolderSearch,
+          label: t('contextMenus.folders.importMatchingXmpSidecars'),
+          onClick: () => importMatchingXmpSidecarsInFolder(targetPath),
+        },
+        {
           label: t('contextMenus.folders.changeIcon'),
           icon: Palette,
           submenu: albumIcons.map((iconDef) => ({
@@ -1634,7 +1940,36 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const isAtRoot = currentParentId === null;
       const isMoveDisabled = moveOptions.length === 0 && isAtRoot;
 
+      const importLightroomCollections = async () => {
+        const catalog = await openDialog({
+          multiple: false,
+          filters: [{ name: t('contextMenus.albums.lightroomCatalog'), extensions: ['lrcat'] }],
+          title: t('contextMenus.albums.selectLightroomCatalog'),
+        });
+        if (typeof catalog === 'string') setUI({ lightroomImportCatalog: catalog });
+      };
+
       const options: Option[] = [
+        ...(item?.id.startsWith('lightroom-import:')
+          ? [
+              {
+                label: t('contextMenus.albums.relinkLightroom'),
+                icon: FolderSearch,
+                onClick: () => void importLightroomCollections().catch((error: unknown) => toast.error(String(error))),
+              },
+              { type: OPTION_SEPARATOR },
+            ]
+          : []),
+        ...(!item
+          ? [
+              {
+                label: t('contextMenus.albums.importLightroom'),
+                icon: Database,
+                onClick: () => void importLightroomCollections().catch((error: unknown) => toast.error(String(error))),
+              },
+              { type: OPTION_SEPARATOR },
+            ]
+          : []),
         {
           label: t('contextMenus.albums.newAlbum'),
           icon: Images,

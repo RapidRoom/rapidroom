@@ -35,6 +35,16 @@ mod render;
 mod retouch;
 mod video;
 
+mod acr;
+mod lightroom;
+mod lightroom_acr;
+mod lightroom_brush_table;
+mod lightroom_masks;
+mod lightroom_report;
+mod lrtemplate;
+mod preset_xmp;
+mod xmp;
+
 use std::collections::HashMap;
 #[cfg(target_os = "macos")]
 use std::sync::atomic::Ordering;
@@ -759,7 +769,14 @@ pub fn run() {
             library::presets::handle_import_legacy_presets_from_file,
             library::presets::handle_import_presets_from_files,
             library::presets::handle_export_presets_to_file,
+            library::presets::export_lightroom_preset,
             library::presets::save_community_preset,
+            library::xmp_import::import_xmp_adjustments_for_image,
+            library::xmp_import::import_matching_xmp_sidecars_in_folder,
+            lightroom::collections::preview_lightroom_collections,
+            lightroom::collections::import_lightroom_collections,
+            lightroom::develop::preview_lightroom_develop,
+            lightroom::develop::import_lightroom_develop,
             library::sidecars::clear_all_sidecars,
             library::thumbnails::clear_thumbnail_cache,
             app::storage::get_storage_usage,

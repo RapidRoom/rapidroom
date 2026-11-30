@@ -8,3 +8,4 @@ pub mod presets;
 pub mod sidecars;
 pub mod tagging;
 pub mod thumbnails;
+pub mod xmp_import;

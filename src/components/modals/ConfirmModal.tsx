@@ -12,6 +12,7 @@ interface ConfirmModalProps {
   confirmVariant?: string;
   isOpen: boolean;
   message?: string;
+  messageClassName?: string;
   onClose(): void;
   onConfirm?(): void;
   onSecondary?(): void;
@@ -25,6 +26,7 @@ export default function ConfirmModal({
   confirmVariant = 'primary',
   isOpen,
   message,
+  messageClassName,
   onClose,
   onConfirm,
   onSecondary,
@@ -113,7 +115,7 @@ export default function ConfirmModal({
         <Text variant={TextVariants.title} id="confirm-modal-title" className="mb-4">
           {title}
         </Text>
-        {message && <Text className="mb-6 whitespace-pre-wrap">{message}</Text>}
+        {message && <Text className={messageClassName ?? 'mb-6 whitespace-pre-wrap'}>{message}</Text>}
         <div className="flex justify-end gap-3 mt-5">
           {secondaryText && (
             <Button

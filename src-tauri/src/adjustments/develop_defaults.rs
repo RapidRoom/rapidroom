@@ -393,10 +393,14 @@ mod tests {
         Preset {
             id: id.to_string(),
             name: id.to_string(),
+            description: None,
             adjustments,
             include_masks: None,
             include_crop_transform: None,
             preset_type: None,
+            favorite: None,
+            camera_model_restriction: None,
+            unavailable_reason: None,
         }
     }
 

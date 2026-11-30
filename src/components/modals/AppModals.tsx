@@ -8,6 +8,7 @@ import CopyPasteSettingsModal from './CopyPasteSettingsModal';
 import MergeModal from './MergeModal';
 import CreateFolderModal from './CreateFolderModal';
 import RenameFolderModal from './RenameFolderModal';
+import LightroomImportModal from './LightroomImportModal';
 import RenameFileModal from './RenameFileModal';
 import ConfirmModal from './ConfirmModal';
 import ImportSettingsModal from './ImportSettingsModal';
@@ -19,6 +20,8 @@ import { ImageFlag, AlbumItem, AlbumGroup, MergeSettings } from '../../types/lib
 import { CopyPasteSettings } from '../../utils/adjustments';
 
 export interface AppModalsProps {
+  refreshImageList: () => Promise<void>;
+  refreshAllFolderTrees: () => void;
   handleImageSelect: (path: string) => void;
   handleMergeSettingsChange: (settings: MergeSettings) => void;
   handleSaveMerge: () => Promise<string>;
@@ -56,6 +59,7 @@ export default function AppModals(props: AppModalsProps) {
     isCreateAlbumModalOpen,
     isCreateAlbumGroupModalOpen,
     isRenameAlbumModalOpen,
+    lightroomImportCatalog,
     albumActionTarget,
     confirmModalState,
     mergeModalState,
@@ -75,6 +79,7 @@ export default function AppModals(props: AppModalsProps) {
       isCreateAlbumModalOpen: state.isCreateAlbumModalOpen,
       isCreateAlbumGroupModalOpen: state.isCreateAlbumGroupModalOpen,
       isRenameAlbumModalOpen: state.isRenameAlbumModalOpen,
+      lightroomImportCatalog: state.lightroomImportCatalog,
       albumActionTarget: state.albumActionTarget,
       confirmModalState: state.confirmModalState,
       mergeModalState: state.mergeModalState,
@@ -151,6 +156,14 @@ export default function AppModals(props: AppModalsProps) {
         title={t('contextMenus.albums.newAlbum')}
         placeholder={t('modals.createAlbum.placeholder')}
         buttonText={t('modals.createFolder.create')}
+      />
+      <LightroomImportModal
+        catalogPath={lightroomImportCatalog}
+        refreshImageList={props.refreshImageList}
+        onClose={() => setUI({ lightroomImportCatalog: null })}
+        refreshAllFolderTrees={async () => {
+          props.refreshAllFolderTrees();
+        }}
       />
       <CreateFolderModal
         isOpen={isCreateAlbumGroupModalOpen}

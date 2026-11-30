@@ -190,7 +190,7 @@ const SIDECAR_LOCK_STRIPES: usize = 64;
 static SIDECAR_LOCKS: [Mutex<()>; SIDECAR_LOCK_STRIPES] =
     [const { Mutex::new(()) }; SIDECAR_LOCK_STRIPES];
 
-fn sidecar_lock_stripe(sidecar_path: &Path) -> &'static Mutex<()> {
+pub(crate) fn sidecar_lock_stripe(sidecar_path: &Path) -> &'static Mutex<()> {
     let mut hasher = DefaultHasher::new();
     sidecar_path.hash(&mut hasher);
     &SIDECAR_LOCKS[hasher.finish() as usize % SIDECAR_LOCK_STRIPES]

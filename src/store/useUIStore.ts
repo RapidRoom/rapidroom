@@ -29,6 +29,7 @@ interface ConfirmModalState {
   confirmVariant?: string;
   isOpen: boolean;
   message?: string;
+  messageClassName?: string;
   onConfirm?(): void;
   onSecondary?(): void;
   secondaryText?: string;
@@ -535,6 +536,7 @@ export interface UIState {
   isCreateAlbumModalOpen: boolean;
   isCreateAlbumGroupModalOpen: boolean;
   isRenameAlbumModalOpen: boolean;
+  lightroomImportCatalog: string | null;
   albumActionTarget: string | null;
 
   confirmModalState: ConfirmModalState;
@@ -627,6 +629,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isCreateAlbumModalOpen: false,
   isCreateAlbumGroupModalOpen: false,
   isRenameAlbumModalOpen: false,
+  lightroomImportCatalog: null,
   albumActionTarget: null,
 
   confirmModalState: { isOpen: false },
