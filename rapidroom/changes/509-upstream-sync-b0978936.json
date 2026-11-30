@@ -1,0 +1,14 @@
+{
+  "id": "509-upstream-sync-b0978936",
+  "title": "Sync RapidRAW through b0978936",
+  "category": "feature",
+  "landed": "2026-11-29",
+  "authors": ["CyberTimon", "Taaanos", "briansayles", "lalibertemarc", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/c8216a45", "https://github.com/CyberTimon/RapidRAW/commit/ad1dc9b9", "https://github.com/CyberTimon/RapidRAW/commit/b0978936"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "2× AI super-resolution (RapidRes), default adjustments per camera, and a filmstrip you can dock into the side panels.",
+  "notes": "Catch-up step 2 of 4. Brings upstream's GPU demosaic and develop pass, 2× AI super-resolution, the backend module restructure, configurable default adjustments with per-camera presets, the docked filmstrip and split side-panel drops, crop rotation from the margin, compressed AI caches, DNG BaselineExposure, and retuned highlights, shadows, whites, blacks, contrast and sharpening. The embedded-preview warning is now upstream's toast. Render changes require maintainer review."
+}
