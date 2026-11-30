@@ -11,7 +11,12 @@ import { convertToPixelCrop } from 'react-image-crop';
 import { useTranslation } from 'react-i18next';
 import { TFunction } from 'i18next';
 import { SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
-import { useEditorStore, debouncedSetHistory, getZoomContentSize } from '../store/useEditorStore';
+import {
+  useEditorStore,
+  debouncedSetHistory,
+  getZoomContentSize,
+  resolvedCopiedDefaults,
+} from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
@@ -818,7 +823,8 @@ export function useEditorActions() {
   const handlePasteAdjustments = useCallback(
     (paths?: string[]) => {
       if (routeLookPaste()) return;
-      const { copiedAdjustments, copiedAdjustmentDefaults, selectedImage, adjustments } = useEditorStore.getState();
+      const editorState = useEditorStore.getState();
+      const { copiedAdjustments, selectedImage, adjustments } = editorState;
       const { multiSelectedPaths } = useLibraryStore.getState();
       const { appSettings } = useSettingsStore.getState();
       const { setProcess } = useProcessStore.getState();
@@ -829,10 +835,7 @@ export function useEditorActions() {
       const includedAdjustments = appSettings.copyPasteSettings?.includedAdjustments ?? COPYABLE_ADJUSTMENT_KEYS;
       // Old/programmatically supplied clipboards have no source provenance;
       // retain their previous baseline instead of borrowing the target photo's.
-      const defaults =
-        copiedAdjustmentDefaults?.adjustments === copiedAdjustments
-          ? copiedAdjustmentDefaults.defaults
-          : INITIAL_ADJUSTMENTS;
+      const defaults = resolvedCopiedDefaults(editorState);
       const adjustmentsToApply = captureAdjustments(
         copiedAdjustments,
         includedAdjustments,

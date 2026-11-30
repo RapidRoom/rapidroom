@@ -128,7 +128,6 @@ interface EditorState {
   copiedMask: MaskContainer | null;
   copiedAdjustments: Partial<Adjustments> | null;
   copiedAdjustmentDefaults: { adjustments: Partial<Adjustments>; defaults: Adjustments } | null;
-  copiedAdjustmentsDefaults: Adjustments | null;
   imageDefaults: ImageDefaults | null;
 
   // Actions
@@ -175,6 +174,13 @@ export const croppedImageSize = (
   crop: Adjustments['crop'],
 ): ImageDimensions | null =>
   image?.width && image?.height ? getCroppedDimensions(image.width, image.height, orientationSteps || 0, crop) : null;
+
+export const resolvedCopiedDefaults = (
+  state: Pick<EditorState, 'copiedAdjustments' | 'copiedAdjustmentDefaults'>,
+): Adjustments =>
+  state.copiedAdjustments !== null && state.copiedAdjustmentDefaults?.adjustments === state.copiedAdjustments
+    ? state.copiedAdjustmentDefaults.defaults
+    : INITIAL_ADJUSTMENTS;
 
 export const getZoomContentSize = (
   state: Pick<EditorState, 'originalSize' | 'adjustments'>,
@@ -292,7 +298,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   brushSettings: { size: 100, feather: 50, tool: ToolType.Brush },
   copiedAdjustments: null,
   copiedAdjustmentDefaults: null,
-  copiedAdjustmentsDefaults: null,
   imageDefaults: null,
 
   isGeneratingAiMask: false,

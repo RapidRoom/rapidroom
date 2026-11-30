@@ -101,8 +101,10 @@ type KeyMode = (typeof KEY_PRESETS)[number]['id'] | 'custom';
 
 type TrackArea = 'mask' | 'custom';
 
-const EyeDropperApi = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } })
-  .EyeDropper;
+const EyeDropperApi =
+  typeof window === 'undefined'
+    ? undefined
+    : (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
 
 function ColorKeyControls({ value, onChange }: { value: ColorKey; onChange(key: ColorKey): void }) {
   const { t } = useTranslation();

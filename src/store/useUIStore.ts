@@ -213,7 +213,10 @@ export const isPortraitLayout = (state: Pick<UIState, 'workspaceMode' | 'videoLa
   layoutSlot(state.workspaceMode, state.videoLayout) === 'videoPortrait';
 
 export const defaultTimelineHeight = () =>
-  Math.min(MAX_DEFAULT_TIMELINE_HEIGHT, Math.round(window.innerHeight * DEFAULT_TIMELINE_SHARE));
+  Math.min(
+    MAX_DEFAULT_TIMELINE_HEIGHT,
+    Math.round((typeof window === 'undefined' ? 900 : window.innerHeight) * DEFAULT_TIMELINE_SHARE),
+  );
 
 export const clampPortraitSplit = (split: number) => Math.min(MAX_PORTRAIT_SPLIT, Math.max(MIN_PORTRAIT_SPLIT, split));
 

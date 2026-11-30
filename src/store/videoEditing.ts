@@ -54,7 +54,7 @@ import { animateLook, recordLookEdit } from '../utils/video/lookAnimation';
 import type { TrackedContainer } from '../utils/video/maskTracking';
 import { allItems, hasLook, itemEnd, locateItem, lookOf, mediaDurationTicks, mediaOf } from '../utils/video/model';
 import { frameTicks, secondsToTicks, snapTicks } from '../utils/video/time';
-import { useEditorStore } from './useEditorStore';
+import { resolvedCopiedDefaults, useEditorStore } from './useEditorStore';
 import { useProcessStore } from './useProcessStore';
 import { useSettingsStore } from './useSettingsStore';
 import { followPastedAiMasks, unfollowSubMask, watchFollows } from './videoMotion';
@@ -521,14 +521,18 @@ export const copyLook = (itemId: string | null) => {
   const copied = copyableAdjustments(look);
   const ref = mediaRefOf(project, item);
   copiedSource = { adjustments: copied, itemId: item.id, path: ref?.path ?? null };
-  useEditorStore.getState().setEditor({ copiedAdjustments: copied, copiedAdjustmentsDefaults: INITIAL_ADJUSTMENTS });
+  useEditorStore.getState().setEditor({
+    copiedAdjustments: copied,
+    copiedAdjustmentDefaults: { adjustments: copied, defaults: INITIAL_ADJUSTMENTS },
+  });
   useProcessStore.getState().setProcess({ isCopied: true });
 };
 
 export const hasCopiedLook = () => useEditorStore.getState().copiedAdjustments !== null;
 
 const pasteCopied = (ids: Array<string>) => {
-  const { copiedAdjustments, copiedAdjustmentsDefaults } = useEditorStore.getState();
+  const editorState = useEditorStore.getState();
+  const { copiedAdjustments } = editorState;
   if (!copiedAdjustments) return;
   const stored = useSettingsStore.getState().appSettings?.copyPasteSettings;
   const settings = stored
@@ -537,7 +541,7 @@ const pasteCopied = (ids: Array<string>) => {
         includedAdjustments: stored.includedAdjustments ?? COPYABLE_ADJUSTMENT_KEYS,
       }
     : undefined;
-  const patch = pastePatch(copiedAdjustments, copiedAdjustmentsDefaults, settings);
+  const patch = pastePatch(copiedAdjustments, resolvedCopiedDefaults(editorState), settings);
   const source = copiedSource?.adjustments === copiedAdjustments ? copiedSource : null;
   if (Object.keys(patch).length > 0) applyLook(patch, ids, source);
   useProcessStore.getState().setProcess({ isPasted: true });
