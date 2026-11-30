@@ -14,7 +14,6 @@ import {
   ChevronDown,
   ChevronRight,
   Cuboid,
-  Search,
   Check,
   Loader,
   SquareDashed,
@@ -52,7 +51,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { useUIStore } from '../../../store/useUIStore';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { useLensCorrectionResolution, type LensCorrectionSource } from '../../../hooks/useLensCorrectionResolution';
 
 const BASE_RATIO = 1.618;
 const RATIO_TOLERANCE = 0.01;
@@ -67,6 +65,14 @@ interface CropPreset {
   instagram?: boolean;
 }
 
+interface LensCorrectionInfo {
+  maker: string;
+  model: string;
+  distortion: boolean;
+  tca: boolean;
+  vignetting: boolean;
+}
+
 interface OverlayOption {
   id: OverlayMode;
   name: string;
@@ -77,12 +83,6 @@ interface UserLens {
   maker: string;
   model: string;
 }
-
-const parseExifNumber = (val: unknown): number => {
-  if (val === undefined || val === null) return 0;
-  const parsed = Number.parseFloat(String(val));
-  return isNaN(parsed) ? 0 : parsed;
-};
 
 const greatestCommonDivisor = (a: number, b: number): number => (b === 0 ? a : greatestCommonDivisor(b, a % b));
 
@@ -124,8 +124,8 @@ export default function CropPanel() {
   const [isCustomMode, setIsCustomMode] = useState(false);
   const [makers, setMakers] = useState<string[]>([]);
   const [lenses, setLenses] = useState<string[]>([]);
+  const [lensInfo, setLensInfo] = useState<LensCorrectionInfo | null | undefined>(undefined);
   const [myLenses, setMyLenses] = useState<UserLens[]>([]);
-  const [detectionStatus, setDetectionStatus] = useState<'idle' | 'detecting' | 'not_found' | 'success'>('idle');
   const [localRotation, setLocalRotation] = useState<number | null>(null);
   const localRotationRef = useRef<number | null>(null);
 
@@ -143,21 +143,6 @@ export default function CropPanel() {
 
   const isTransformExpanded = cropSectionsState.transform;
   const isLensExpanded = cropSectionsState.lens;
-  const { resolution: lensResolution, failed: lensResolutionFailed } = useLensCorrectionResolution(
-    selectedImage?.path,
-    adjustments,
-    isLensExpanded,
-  );
-  const hasAvailableAutoCorrection = Object.values(lensResolution?.components ?? {}).some(
-    (component) => component.available_source !== null,
-  );
-  const sourceName = (source: LensCorrectionSource) =>
-    source === 'lensfun'
-      ? 'Lensfun'
-      : source === 'camera_data'
-        ? t('modals.lensCorrection.sourceCameraData')
-        : t('modals.lensCorrection.sourceExistingRecipe');
-
   const toggleSection = (section: 'transform' | 'lens') => {
     setUI((state) => ({
       cropSectionsState: {
@@ -299,6 +284,35 @@ export default function CropPanel() {
       setLenses([]);
     }
   }, [adjustments.lensMaker]);
+
+  useEffect(() => {
+    if (!selectedImage?.path) {
+      setLensInfo(null);
+      return;
+    }
+    let active = true;
+    setLensInfo(undefined);
+    invoke<LensCorrectionInfo | null>('get_lens_correction_info', {
+      path: selectedImage.path,
+      selection: {
+        lensCorrectionMode: lensMode,
+        lensMaker: adjustments.lensMaker,
+        lensModel: adjustments.lensModel,
+        cameraLensCorrectionVersion: adjustments.cameraLensCorrectionVersion,
+      },
+    })
+      .then((info) => active && setLensInfo(info))
+      .catch(() => active && setLensInfo(null));
+    return () => {
+      active = false;
+    };
+  }, [
+    selectedImage?.path,
+    lensMode,
+    adjustments.lensMaker,
+    adjustments.lensModel,
+    adjustments.cameraLensCorrectionVersion,
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -557,7 +571,6 @@ export default function CropPanel() {
       lensDistortionEnabled: INITIAL_ADJUSTMENTS.lensDistortionEnabled,
       lensTcaEnabled: INITIAL_ADJUSTMENTS.lensTcaEnabled,
       lensVignetteEnabled: INITIAL_ADJUSTMENTS.lensVignetteEnabled,
-      lensDistortionParams: INITIAL_ADJUSTMENTS.lensDistortionParams,
       lensCorrectionMode: INITIAL_ADJUSTMENTS.lensCorrectionMode,
     }));
   };
@@ -624,78 +637,12 @@ export default function CropPanel() {
     [setEditor, updateLocalRotation, setAdjustments],
   );
 
-  const fetchDistortionParams = useCallback(
-    async (maker: string, model: string) => {
-      try {
-        const distParams: NonNullable<Adjustments['lensDistortionParams']> = await invoke(
-          'get_lens_distortion_params',
-          {
-            maker,
-            model,
-            focalLength: parseExifNumber(selectedImage?.exif?.FocalLength),
-            aperture: parseExifNumber(selectedImage?.exif?.FNumber),
-            distance: parseExifNumber(selectedImage?.exif?.SubjectDistance),
-            cameraMaker: selectedImage?.exif?.Make ?? '',
-            cameraModel: selectedImage?.exif?.Model ?? '',
-          },
-        );
-        return distParams;
-      } catch (error) {
-        console.error('Failed to fetch lens distortion params', error);
-        return null;
-      }
-    },
-    [selectedImage?.exif],
-  );
-
-  const handleAutoDetectLens = useCallback(async () => {
-    const exifMaker = selectedImage?.exif?.Make;
-    const exifModel = selectedImage?.exif?.LensModel;
-    const exifCameraModel = selectedImage?.exif?.Model;
-
-    if (!exifMaker || (!exifModel && !exifCameraModel)) {
-      setDetectionStatus('not_found');
-      return;
-    }
-
-    setDetectionStatus('detecting');
-    try {
-      const result: [string, string] | null = await invoke('autodetect_lens', {
-        maker: exifMaker,
-        model: exifModel ?? '',
-        cameraModel: exifCameraModel ?? '',
-      });
-
-      if (result) {
-        const [detectedMaker, detectedModel] = result;
-        const distParams = await fetchDistortionParams(detectedMaker, detectedModel);
-
-        setAdjustments((prev) => ({
-          ...prev,
-          lensMaker: detectedMaker,
-          lensModel: detectedModel,
-          lensDistortionParams: distParams,
-          lensCorrectionMode: 'auto',
-          cameraLensCorrectionVersion: 1,
-        }));
-
-        setDetectionStatus('success');
-        setTimeout(() => setDetectionStatus('idle'), 2000);
-      } else {
-        setDetectionStatus('not_found');
-      }
-    } catch {
-      setDetectionStatus('not_found');
-    }
-  }, [selectedImage?.exif, fetchDistortionParams, setAdjustments]);
-
   const handleMakerChange = useCallback(
     (maker: string) => {
       setAdjustments((prev) => ({
         ...prev,
         lensMaker: maker,
         lensModel: null,
-        lensDistortionParams: null,
       }));
       setLenses([]);
     },
@@ -703,57 +650,30 @@ export default function CropPanel() {
   );
 
   const handleModelChange = useCallback(
-    async (model: string) => {
-      if (!adjustments.lensMaker) return;
-      const distParams = await fetchDistortionParams(adjustments.lensMaker, model);
-      setAdjustments((prev) => ({
-        ...prev,
-        lensModel: model,
-        lensDistortionParams: distParams,
-      }));
-    },
-    [adjustments.lensMaker, fetchDistortionParams, setAdjustments],
+    (model: string) => setAdjustments((prev) => ({ ...prev, lensModel: model })),
+    [setAdjustments],
   );
 
   const handleMyLensSelect = useCallback(
-    async (val: string) => {
+    (val: string) => {
       if (!val || val === 'none') return;
-      const index = parseInt(val);
-      const selected = myLenses[index];
+      const selected = myLenses[parseInt(val)];
       if (!selected) return;
 
       invoke<string[]>('get_lensfun_lenses_for_maker', { maker: selected.maker }).then(setLenses).catch(console.error);
-
-      const distParams = await fetchDistortionParams(selected.maker, selected.model);
 
       setAdjustments((prev) => ({
         ...prev,
         lensMaker: selected.maker,
         lensModel: selected.model,
-        lensDistortionParams: distParams,
       }));
     },
-    [myLenses, fetchDistortionParams, setAdjustments],
+    [myLenses, setAdjustments],
   );
 
-  const hasDistortion =
-    !!lensResolution?.components.distortion.available_source ||
-    Math.abs(adjustments.lensDistortionParams?.k1 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.k2 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.k3 || 0) > 1e-6;
-  const tcaParams = adjustments.lensDistortionParams;
-  const hasTca =
-    !!lensResolution?.components.tca.available_source ||
-    (tcaParams?.tca_poly3
-      ? tcaParams.tca_vr !== 1 ||
-        tcaParams.tca_vb !== 1 ||
-        Object.entries(tcaParams.tca_poly3).some(([key, value]) => key !== 'radius_scale' && value !== 0)
-      : Math.abs((tcaParams?.tca_vr || 1) - 1) > 1e-5 || Math.abs((tcaParams?.tca_vb || 1) - 1) > 1e-5);
-  const hasVignetting =
-    !!lensResolution?.components.vignetting.available_source ||
-    Math.abs(adjustments.lensDistortionParams?.vig_k1 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.vig_k2 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.vig_k3 || 0) > 1e-6;
+  const hasDistortion = !!lensInfo?.distortion;
+  const hasTca = !!lensInfo?.tca;
+  const hasVignetting = !!lensInfo?.vignetting;
 
   const myLensOptions = useMemo(() => {
     if (myLenses.length === 0) {
@@ -792,11 +712,8 @@ export default function CropPanel() {
         lensCorrectionMode: mode,
         ...(mode === 'auto' ? { cameraLensCorrectionVersion: 1 as const } : {}),
       }));
-      if (mode === 'auto') {
-        handleAutoDetectLens();
-      }
     },
-    [handleAutoDetectLens, setAdjustments],
+    [setAdjustments],
   );
 
   const handleTransformContextMenu = (e: React.MouseEvent) => {
@@ -835,7 +752,6 @@ export default function CropPanel() {
     e.stopPropagation();
 
     const handleResetLens = () => {
-      setDetectionStatus('idle');
       setLenses([]);
       setAdjustments((prev: Adjustments) => ({
         ...prev,
@@ -847,7 +763,6 @@ export default function CropPanel() {
         lensDistortionEnabled: INITIAL_ADJUSTMENTS.lensDistortionEnabled,
         lensTcaEnabled: INITIAL_ADJUSTMENTS.lensTcaEnabled,
         lensVignetteEnabled: INITIAL_ADJUSTMENTS.lensVignetteEnabled,
-        lensDistortionParams: INITIAL_ADJUSTMENTS.lensDistortionParams,
         lensCorrectionMode: INITIAL_ADJUSTMENTS.lensCorrectionMode,
       }));
     };
@@ -1474,31 +1389,22 @@ export default function CropPanel() {
                           <div
                             className={clsx(
                               'w-full flex items-center justify-center gap-2 p-3 text-sm rounded-md border transition-colors',
-                              detectionStatus === 'not_found' && !hasAvailableAutoCorrection
+                              lensInfo === null
                                 ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                                : adjustments.lensMaker || hasAvailableAutoCorrection
+                                : lensInfo
                                   ? 'bg-green-500/10 text-green-400 border-green-500/20'
                                   : 'bg-bg-primary border-surface text-text-secondary',
                             )}
                           >
-                            {detectionStatus === 'detecting' ? (
+                            {lensInfo === undefined ? (
                               <>
                                 <Loader size={16} className="animate-spin" /> {t('modals.lensCorrection.detectingExif')}
                               </>
-                            ) : detectionStatus === 'not_found' && !hasAvailableAutoCorrection ? (
+                            ) : lensInfo === null ? (
                               t('modals.lensCorrection.lensProfileNotFound')
-                            ) : adjustments.lensMaker && adjustments.lensModel ? (
-                              <>
-                                <Check size={16} /> {adjustments.lensMaker} - {adjustments.lensModel}
-                              </>
-                            ) : hasAvailableAutoCorrection ? (
-                              <>
-                                <Check size={16} />{' '}
-                                {selectedImage?.exif?.LensModel || t('modals.lensCorrection.modeAuto')}
-                              </>
                             ) : (
                               <>
-                                <Search size={16} /> {t('modals.lensCorrection.waitingAutoDetect')}
+                                <Check size={16} /> {lensInfo.maker} - {lensInfo.model}
                               </>
                             )}
                           </div>
@@ -1525,38 +1431,6 @@ export default function CropPanel() {
                               />
                             )}
                           </>
-                        )}
-
-                        {lensMode === 'auto' && (
-                          <div role="status" className="text-xs text-text-secondary space-y-1">
-                            {lensResolution
-                              ? (
-                                  [
-                                    ['distortion', 'distortion'],
-                                    ['tca', 'chromaticAberration'],
-                                    ['vignetting', 'vignetting'],
-                                  ] as const
-                                ).map(([component, label]) => {
-                                  const status = lensResolution.components[component];
-                                  return (
-                                    <div key={component}>
-                                      {t(`modals.lensCorrection.${label}`)}:{' '}
-                                      {status.applied_source
-                                        ? t('modals.lensCorrection.sourceApplied', {
-                                            source: sourceName(status.applied_source),
-                                          })
-                                        : status.available_source
-                                          ? t('modals.lensCorrection.sourceAvailable', {
-                                              source: sourceName(status.available_source),
-                                            })
-                                          : t('modals.lensCorrection.sourceNoData')}
-                                    </div>
-                                  );
-                                })
-                              : lensResolutionFailed
-                                ? t('modals.lensCorrection.sourceUnavailable')
-                                : t('modals.lensCorrection.sourceChecking')}
-                          </div>
                         )}
 
                         <div className="flex flex-col gap-3 mt-2">

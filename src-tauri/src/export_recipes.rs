@@ -1,7 +1,7 @@
 use crate::app_settings::ExportPreset;
 use crate::export_processing::{
-    BorderBasis, BorderOptions, ExportSettings, PadOptions, ResizeMode, ResizeOptions,
-    TiffBitDepth, WatermarkAnchor, WatermarkSettings,
+    BorderBasis, BorderOptions, ExportSettings, OriginalExportOptions, PadOptions, ResizeMode,
+    ResizeOptions, TiffBitDepth, WatermarkAnchor, WatermarkSettings,
 };
 use crate::output_sharpening::{OutputSharpening, SharpenAmount, SharpenTarget};
 
@@ -36,6 +36,9 @@ fn instagram_recipe(
         watermark_spacing: 5,
         watermark_opacity: 75,
         export_masks: Some(false),
+        export_original: None,
+        original_crop: None,
+        original_keep_exposure: None,
         preserve_folders: Some(false),
         enable_pad: Some(true),
         pad_ratio_width: Some(ratio_width),
@@ -304,6 +307,13 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         subfolder: preset.subfolder.clone(),
         output_sharpening: preset.output_sharpening,
         overwrite_existing: false,
+        export_original: preset
+            .export_original
+            .unwrap_or(false)
+            .then_some(OriginalExportOptions {
+                crop: preset.original_crop.unwrap_or(true),
+                keep_exposure: preset.original_keep_exposure.unwrap_or(false),
+            }),
     })
 }
 

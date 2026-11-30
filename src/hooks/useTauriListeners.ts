@@ -572,13 +572,15 @@ export function useTauriListeners({
         }
       }),
       listen('wgpu-frame-ready', (event) => {
-        const selected = useEditorStore.getState().selectedImage;
+        const editorState = useEditorStore.getState();
+        const selected = editorState.selectedImage;
         if (
           isEffectActive &&
+          editorState.wgpuPhase === 'hidden' &&
           event.payload?.path === selected?.path &&
           event.payload.loadGeneration === selected?.loadGeneration
         ) {
-          useEditorStore.getState().setEditor({ hasRenderedFirstFrame: true });
+          editorState.setEditor({ wgpuPhase: 'arming' });
         }
       }),
       listen('panorama-progress', (event) => {

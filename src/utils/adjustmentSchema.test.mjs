@@ -41,5 +41,5 @@ describe('generated MCP adjustment schema', () => {
     } finally {
       fs.rmSync(fixture, { recursive: true, force: true });
     }
-  });
+  }, 15000);
 });

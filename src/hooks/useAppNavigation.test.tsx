@@ -54,7 +54,6 @@ function cacheImage(path: string, usedEmbeddedPreview: boolean) {
     uncroppedPreviewUrl: null,
     selectedImage: selectedImage(path, usedEmbeddedPreview),
     originalSize: { width: 640, height: 480 },
-    previewSize: { width: 0, height: 0 },
   });
 }
 

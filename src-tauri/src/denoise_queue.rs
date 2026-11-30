@@ -324,7 +324,7 @@ struct RecipeSnapshot {
 
 struct RecipeContext<'a> {
     settings: &'a crate::app_settings::AppSettings,
-    lens_db: Option<std::sync::Arc<crate::lens_correction::LensDatabase>>,
+    lens_db: Option<&'static crate::lens_correction::LensDatabase>,
     exif: std::collections::HashMap<String, String>,
     source_hash: String,
 }
@@ -333,13 +333,12 @@ impl<'a> RecipeContext<'a> {
     fn for_source(
         path: &str,
         settings: &'a crate::app_settings::AppSettings,
-        state: &AppState,
     ) -> Result<Self, String> {
         let (source, _) = parse_virtual_path(path);
         let bytes = crate::file_management::read_file_mapped(&source).map_err(|e| e.to_string())?;
         Ok(Self {
             settings,
-            lens_db: state.lens_db.lock().unwrap().clone(),
+            lens_db: crate::lens_correction::database(),
             exif: crate::exif_processing::read_exif_data_from_bytes(
                 &source.to_string_lossy(),
                 &bytes,
@@ -368,7 +367,7 @@ fn rendered_snapshot(
             source,
             &sidecar,
             context.settings,
-            context.lens_db.as_deref(),
+            context.lens_db,
         );
         adjustments = resolved.adjustments;
     } else if adjustments.is_null() {
@@ -472,9 +471,12 @@ impl RenderedRecipe {
         }
         let state = app.state::<AppState>();
         let context = crate::image_processing::get_or_init_gpu_context(&state, app)?;
-        let base =
-            crate::image_loader::composite_patches_on_image(image, &self.snapshot.adjustments)
-                .map_err(|e| format!("Cannot composite source repairs: {e}"))?;
+        let base = crate::image_loader::composite_patches_on_image(
+            image,
+            path,
+            &self.snapshot.adjustments,
+        )
+        .map_err(|e| format!("Cannot composite source repairs: {e}"))?;
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         self.identity_hash.hash(&mut hash);
         path.hash(&mut hash);
@@ -488,6 +490,7 @@ impl RenderedRecipe {
             require_gpu_render: true,
         };
         let view = crate::export_processing::process_source_view(
+            path,
             &base,
             &self.snapshot.adjustments,
             &context,
@@ -844,7 +847,6 @@ pub async fn run(
             unsafe {
                 libc::setpriority(libc::PRIO_PROCESS, 0, 10);
             }
-            let state = app.state::<AppState>();
             let mut summary = Summary::default();
             for (index, path) in paths.iter().enumerate() {
                 if job.is_cancelled() {
@@ -858,7 +860,7 @@ pub async fn run(
                 let result = (|| {
                     let (source, _) = parse_virtual_path(path);
                     let recipe_context = if rendered_raw(&source, &ident) {
-                        Some(RecipeContext::for_source(path, &frozen_settings, &state)?)
+                        Some(RecipeContext::for_source(path, &frozen_settings)?)
                     } else {
                         None
                     };
@@ -1923,6 +1925,7 @@ mod tests {
                 let recipe = RenderedRecipe::load(&path, identity)?.unwrap();
                 let (view, _) = crate::export_processing::prepare_source_view(
                     &base,
+                    "",
                     &recipe.snapshot.adjustments,
                     Some(32),
                 )?;
@@ -1963,9 +1966,13 @@ mod tests {
         }
         assert_eq!((successes, failures), (2, 2));
         // Ordinary export retains its previous oversized fallback behavior.
-        let (ordinary, _) =
-            crate::export_processing::prepare_source_view(&base, &json!({"exposure":0.5}), None)
-                .unwrap();
+        let (ordinary, _) = crate::export_processing::prepare_source_view(
+            &base,
+            "",
+            &json!({"exposure":0.5}),
+            None,
+        )
+        .unwrap();
         assert_eq!(ordinary.dimensions(), (64, 48));
     }
 

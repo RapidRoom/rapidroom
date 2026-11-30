@@ -1,13 +1,33 @@
 {
   "adjustments": {
     "color": {
-      "mixerPickerTooltip": "Contagocce del Mixer Colori: fai clic e trascina in alto o in basso sulla foto",
       "toggleMixerExpanded": "Mixer Colori espanso"
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
       "quickNoiseReduction": "Quick noise reduction (basic)"
     }
+  },
+  "captureTime": {
+    "cameraZone": "Camera zone: {{zone}}",
+    "cancel": "Cancel",
+    "description": "Shift displayed capture times for photos directly in this folder. Original files, capture-time sorting and auto-stack stay unchanged. Enter 0 to reset.",
+    "example": "Hawaii camera clock in Japan: +19 hours. Half and quarter hours are supported.",
+    "folderShift": "Folder display time shift…",
+    "hours": "Hours to add",
+    "save": "Save",
+    "shifted": "{{shift}} display shift"
+  },
+  "commandPalette": {
+    "cropRatio": "Crop {{ratio}}",
+    "listKeys": "↑ ↓ Choose · Enter Apply · Esc Close · Ctrl+K Toggle",
+    "noResults": "No matching commands",
+    "search": "Search commands and adjustments",
+    "searchHint": "Search actions, sliders or type exposure 0.7…",
+    "setValue": "Set {{name}} to {{value}}",
+    "sliderKeys": "← → Preview · Shift ×10 · Alt Fine · Enter Apply · Esc Cancel",
+    "title": "Command palette",
+    "valueHint": "Type a value or use Left / Right"
   },
   "contextMenus": {
     "albums": {
@@ -21,16 +41,19 @@
       "xmpSidecar": "XMP Sidecar"
     },
     "editor": {
+      "exportInstagram": "Export for Instagram",
       "importXmpAdjustments": "Import XMP Adjustments"
     },
     "folders": {
-      "importMatchingXmpSidecars": "Import XMP Adjustments"
+      "importMatchingXmpSidecars": "Import XMP Adjustments",
+      "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
       "importXmpAdjustments": "Import XMP Adjustments"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
+      "couldNotOpenTerminal": "Could not open a terminal: {{err}}",
       "failedImportLightroomCollections": "Failed to import Lightroom collections: {{err}}",
       "failedImportMatchingXmpSidecars": "Failed to import matching XMP sidecars: {{err}}",
       "failedImportXmpAdjustments": "Failed to import XMP adjustments: {{err}}",
@@ -47,20 +70,24 @@
       "unchangedMatchingXmpSidecars": "Skipped matching XMP sidecars with no importable changes: {{count}}."
     },
     "xmpImportReport": {
-      "calibrationWarning": "Lightroom import is uncalibrated: global adjustments and masks are not ready for real use until full import calibration (#31 and #133) is complete.",
+      "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
       "available": "XMP import report: {{unchanged}} unchanged, {{failed}} failed. Click to view details.",
+      "brushTableGroup": "Gruppo pennello \"{{name}}\": {{reason}}",
+      "calibrationWarning": "Lightroom import is uncalibrated: global adjustments and masks are not ready for real use until full import calibration (#31 and #133) is complete.",
+      "concurrentEditsPreserved": "Newer editor changes made during import were preserved.",
       "copied": "Import report copied.",
       "copy": "Copy Report",
       "failed": "Failed ({{total}})",
       "folder": "Folder: {{folder}}",
+      "metadataOnly": "XMP checked; no development settings applied. Existing RapidRoom edits are preserved.",
       "notTransferred": "Imported, but some Lightroom settings were not transferred ({{total}})",
       "notTransferredAvailable": "XMP import report: some Lightroom settings were not transferred ({{total}}). Click to view details.",
       "notTransferredForImage": "Not transferred from Lightroom: {{items}}.",
       "notTransferredItems": {
-        "maskBrushTable": "Tabelle pennello non importate",
         "aiDenoise": "AI Denoise",
         "aiMasks": "AI masks (subject, sky, people, objects)",
         "localAdjustments": "local adjustments RapidRAW has no slider for (such as moiré, defringe or colour tint)",
+        "maskBrushTable": "Tabelle pennello non importate",
         "masks": "masks of a kind RapidRAW can't import",
         "pointColor": "Point Color",
         "profileLook": "profile look (colour table)",
@@ -68,73 +95,131 @@
         "unsupportedProcessVersion": "Versione del processo Lightroom sconosciuta (valori predefiniti non dedotti)",
         "whiteBalance": "custom white balance (no as-shot values in the sidecar)"
       },
-      "title": "XMP Import Report",
-      "unchanged": "Not imported — no supported changes ({{total}})",
       "settings": {
-        "summary": "Lightroom settings: {{mapped}} mapped, {{approximated}} approximated, {{ignored}} ignored.",
         "detail": "{{field}} — {{outcome}}: {{reason}}",
         "omitted": "{{count}} additional settings omitted.",
+        "omitted_one": "{{count}} additional setting omitted.",
+        "omitted_many": "{{count}} additional settings omitted.",
+        "omitted_other": "{{count}} additional settings omitted.",
         "outcomes": {
-          "mapped": "mapped",
           "approximated": "approximated",
-          "ignored": "ignored"
+          "ignored": "ignored",
+          "mapped": "mapped"
         },
         "reasons": {
-          "sharpenCompanion": "Lightroom sharpening radius/detail has no matching operator",
-          "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
-          "calibration": "Camera calibration primaries and shadow tint are not supported",
-          "perspective": "Lightroom perspective/Upright transforms are not imported",
-          "defringe": "Lightroom defringe controls are not supported",
-          "manualLens": "Manual Adobe lens corrections are not imported",
-          "vignetteCompanion": "Lightroom vignette style/highlights has no matching operator",
-          "retouch": "Lightroom retouch/spot removal is not imported",
-          "parametricCurve": "Lightroom parametric curves are not imported",
-          "cameraProfile": "Adobe camera profiles are not available in the engine",
           "aiEnhancement": "AI enhancement is not recreated; enhanced pixels may already contain it",
-          "pointColor": "Lightroom Point Color is not imported",
-          "invalidValue": "Invalid or non-finite setting value",
-          "whiteBalanceBaseline": "White balance was not converted; source baseline or supported mapping is missing",
-          "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
-          "lensUnavailable": "Lens correction was not enabled or is not included in presets",
-          "notConverted": "No corresponding adjustment was produced by the converter",
-          "sharpnessScale": "Amount is scaled from 0-150 to 0-100; the sharpening operator differs",
-          "sharpenMasking": "Masking is approximated by the native sharpening threshold",
-          "hueScale": "Hue is scaled by 0.75; engine colour response differs",
-          "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
-          "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "lensfun": "Lensfun substitutes for the Adobe lens profile when a matching lens is available",
-          "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
+          "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
-          "disabled": "The source disables this feature; no native adjustment is applied",
+          "calibration": "Camera calibration primaries and shadow tint are not supported",
+          "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
-          "unsupported": "No supported mapping for this CRS setting",
-          "superseded": "The newer process-version setting takes precedence",
+          "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
+          "curveInterpolation": "Curve points are transferred; engine interpolation differs",
+          "defringe": "Lightroom defringe controls are not supported",
+          "disabled": "The source disables this feature; no native adjustment is applied",
+          "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
-          "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved"
-        }
+          "invalidValue": "Invalid or non-finite setting value",
+          "lensfun": "Lensfun substitutes for the Adobe lens profile when a matching lens is available",
+          "lensUnavailable": "Lens correction was not enabled or is not included in presets",
+          "manualLens": "Manual Adobe lens corrections are not imported",
+          "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
+          "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
+          "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
+          "notConverted": "No corresponding adjustment was produced by the converter",
+          "parametricCurve": "Lightroom parametric curves are not imported",
+          "perspective": "Lightroom perspective/Upright transforms are not imported",
+          "pointColor": "Lightroom Point Color is not imported",
+          "retouch": "Lightroom retouch/spot removal is not imported",
+          "sharpenCompanion": "Lightroom sharpening radius/detail has no matching operator",
+          "sharpenMasking": "Masking is approximated by the native sharpening threshold",
+          "sharpnessScale": "Amount is scaled from 0-150 to 0-100; the sharpening operator differs",
+          "superseded": "The newer process-version setting takes precedence",
+          "unsupported": "No supported mapping for this CRS setting",
+          "vignetteCompanion": "Lightroom vignette style/highlights has no matching operator",
+          "whiteBalanceBaseline": "White balance was not converted; source baseline or supported mapping is missing"
+        },
+        "summary": "Lightroom settings: {{mapped}} mapped, {{approximated}} approximated, {{ignored}} ignored."
       },
-      "alreadyAppliedPhoto": "Development settings skipped: the photo packet marks them AlreadyApplied. Existing RapidRoom edits are preserved.",
-      "metadataOnly": "XMP checked; no development settings applied. Existing RapidRoom edits are preserved.",
-      "concurrentEditsPreserved": "Newer editor changes made during import were preserved.",
-      "brushTableGroup": "Gruppo pennello \"{{name}}\": {{reason}}",
+      "title": "XMP Import Report",
+      "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Le modifiche esistenti sono state mantenute; nessuna regolazione supportata è stata importata."
     }
   },
+  "denoiseQueue": {
+    "all": "All photos",
+    "cancel": "Cancel",
+    "cancelled": "Cancelled. Run the queue again to resume.",
+    "chooseFolder": "Choose a library folder first.",
+    "close": "Close",
+    "done": "Denoised",
+    "errors": "Errors",
+    "filter": "Denoise status",
+    "hint": "Runs one photo at a time in the background and skips valid results. Fast/Best retain RAW edits; other methods require unedited RAWs. Install AI models in the Denoise dialog first.",
+    "mark": "Mark for denoise",
+    "marked": "Marked for denoise",
+    "method": "Method",
+    "methods": {
+      "best": "Best · sensor DNG",
+      "bm3d": "Basic · TIFF / PNG",
+      "fast": "Fast · sensor DNG",
+      "nind": "NIND · TIFF / PNG",
+      "raw9": "Apple RAW 9 · TIFF"
+    },
+    "recursive": "Include subfolders",
+    "sharpen": "Sharpen (optional)",
+    "start": "Start queue",
+    "strength": "Strength / quality",
+    "summary": "{{completed}} completed · {{skipped}} skipped · {{failed}} failed",
+    "title": "Denoise marked photos…",
+    "toggle": "Toggle denoise mark",
+    "unmark": "Remove denoise mark"
+  },
   "editor": {
+    "crop": {
+      "presets": {
+        "instagramGrid": {
+          "desc": "Instagram profile grid 3:4",
+          "name": "Instagram 3:4"
+        },
+        "instagramPortrait": {
+          "desc": "Instagram portrait 4:5",
+          "name": "Instagram 4:5"
+        },
+        "instagramStories": {
+          "desc": "Instagram Stories 9:16",
+          "name": "Instagram 9:16"
+        }
+      }
+    },
+    "embeddedPreviewWarning": "Lo sviluppo RAW non è riuscito; viene mostrata l’anteprima incorporata.",
+    "masks": {
+      "params": {
+        "intensity": "Intensity",
+        "pressure": "Pressure"
+      }
+    },
     "metadata": {
       "camera": {
         "focusDistance": "Distanza di messa a fuoco"
       }
     },
     "presets": {
+      "applied": "Applied preset",
+      "appliedFolder": "Applicati",
+      "bakedIn": "incorporato",
+      "bakedInNotice": "Applicato in precedenza e incorporato nella modifica. La rimozione conserva la modifica.",
+      "compatibleOnly": "Compatible only",
       "favorites": "Preferiti",
+      "lightroomXmp": "Export Lightroom XMP…",
+      "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Aggiungi ai preferiti",
         "unfavorite": "Rimuovi dai preferiti"
       },
-      "appliedFolder": "Applicati",
-      "bakedIn": "incorporato",
-      "bakedInNotice": "Applicato in precedenza e incorporato nella modifica. La rimozione conserva la modifica."
+      "xmpExportLimited": "Saved XMP. These settings are preserved for RapidRoom only: {{keys}}. Lightroom rendering may differ.",
+      "xmpSaved": "XMP preset saved"
     },
     "referenceView": {
       "active": "Attiva",
@@ -154,19 +239,78 @@
         "showOriginal": "Mostra Originale (B)"
       }
     },
-    "embeddedPreviewWarning": "Lo sviluppo RAW non è riuscito; viene mostrata l’anteprima incorporata.",
     "viewer": {
       "windowTitle": "Visualizzatore RapidRoom"
     }
   },
   "export": {
+    "instagram": {
+      "adjustFrame": "Adjust frame",
+      "chooseFolder": "Choose Instagram folder…",
+      "complete": "Instagram export complete. Ready to upload in your browser.",
+      "defaultFolder": "Pictures/Instagram/YYYY-MM-DD",
+      "description": "Drag the frame or use arrow keys. Each photo remembers its framing; your edit and Undo history stay unchanged. Export: 1080 px wide sRGB JPEG, screen sharpening, GPS removed.",
+      "disable": "Use ordinary export settings",
+      "drag": "Move Instagram frame with drag or arrow keys",
+      "guide": "Instagram composition guide",
+      "loading": "Preparing or saving framing…",
+      "next": "Next",
+      "openFolder": "Open folder",
+      "preview": "Finished photo for Instagram framing",
+      "previous": "Previous",
+      "retry": "Reload framing",
+      "selectPhoto": "Frame photo {{index}}: {{name}}",
+      "strip": "Photo frames",
+      "title": "Instagram framing",
+      "useDatedFolder": "Use dated Pictures folder"
+    },
     "overwrite": {
+      "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
       "label": "Replace existing exports",
-      "title": "Replace existing exports?",
-      "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?"
+      "title": "Replace existing exports?"
+    },
+    "sharpening": {
+      "amount": "Amount",
+      "amounts": {
+        "high": "High",
+        "low": "Low",
+        "standard": "Standard"
+      },
+      "outputSharpening": "Output Sharpening",
+      "target": "For",
+      "targets": {
+        "print": "Print",
+        "screen": "Screen"
+      }
     }
   },
+  "fileTransfers": {
+    "copy": "{{completed}} copied ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed",
+    "import": "{{completed}} imported ({{renamed}} renamed), {{skipped}} identical skipped, {{failed}} failed"
+  },
+  "jpegMetadata": {
+    "failed": "Metadata write failed: {{error}}",
+    "restored_one": "Restored metadata for {{count}} file.",
+    "restored_many": "Restored metadata for {{count}} files.",
+    "restored_other": "Restored metadata for {{count}} files.",
+    "undo": "Undo last metadata write",
+    "write": "Write metadata to files",
+    "written_one": "Wrote JPEG metadata to {{count}} file.",
+    "written_many": "Wrote JPEG metadata to {{count}} files.",
+    "written_other": "Wrote JPEG metadata to {{count}} files."
+  },
   "library": {
+    "cardMode": {
+      "badge": "Card mode · read-only",
+      "badgeDetail": "Nothing is written to this card",
+      "badgeTooltip": "RapidRoom never writes to this card: no sidecars, XMP files, renames or deletions. Edits stay in memory until you import the photos.",
+      "browse": "Browse a memory card safely",
+      "browseFailed": "Failed to browse the card: {{error}}",
+      "browseTooltip": "Browse a memory card read-only",
+      "editNotSaved": "Card mode is read-only: edits stay in memory and aren't saved to the card. Import the photo to keep them.",
+      "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits.",
+      "videoNotice": "On this card. Photo import excludes videos."
+    },
     "filters": {
       "flag": {
         "unflagged": "Senza flag"
@@ -180,37 +324,51 @@
         "twoOnly": "Solo 2"
       }
     },
+    "header": {
+      "search": {
+        "editFilter": "Edit filter {{filter}}",
+        "removeFilter": "Remove filter {{filter}}"
+      }
+    },
     "import": {
       "complete": "Importazione Completata!",
       "failed": "Importazione Fallita!",
       "progress": "Importazione in corso... ({{current}}/{{total}})"
     },
-    "splash": {
-      "brand": "RapidRoom"
-    },
     "photoCounts": {
-      "folderHint": "Photos directly in this folder. + means the bounded scan found at least this many.",
-      "emptyFolder": "No photos directly in this folder.",
+      "albumCountsDesc": "Show image totals next to albums. Folder photo counts are always shown.",
+      "albumCountsLabel": "Album image counts",
+      "checkFailed": "Could not check subfolders. Refresh the folder to try again.",
+      "checking": "Checking subfolders…",
       "descendants_one": "{{count}} photo in subfolders.",
+      "descendants_many": "{{count}} photos in subfolders.",
       "descendants_other": "{{count}} photos in subfolders.",
       "descendantsPartial_one": "At least {{count}} photo in subfolders.",
+      "descendantsPartial_many": "At least {{count}} photos in subfolders.",
       "descendantsPartial_other": "At least {{count}} photos in subfolders.",
-      "checking": "Checking subfolders…",
+      "emptyFolder": "No photos directly in this folder.",
+      "filtered_one": "{{count}} of {{total}} photos",
+      "filtered_many": "{{count}} of {{total}} photos",
+      "filtered_other": "{{count}} of {{total}} photos",
+      "folderHint": "Photos directly in this folder. + means the bounded scan found at least this many.",
+      "recursive": "(incl. subfolders)",
       "scanLimited": "This folder is large. Open subfolders to see all photos.",
       "showSubfolders": "Show photos in subfolders",
       "total_one": "{{count}} photo",
-      "total_other": "{{count}} photos",
-      "filtered_one": "{{count}} of {{total}} photos",
-      "filtered_other": "{{count}} of {{total}} photos",
-      "recursive": "(incl. subfolders)",
-      "albumCountsLabel": "Album image counts",
-      "albumCountsDesc": "Show image totals next to albums. Folder photo counts are always shown.",
-      "checkFailed": "Could not check subfolders. Refresh the folder to try again.",
-      "descendants_many": "{{count}} photos in subfolders.",
-      "descendantsPartial_many": "At least {{count}} photos in subfolders.",
       "total_many": "{{count}} photos",
-      "filtered_many": "{{count}} of {{total}} photos"
-    }
+      "total_other": "{{count}} photos"
+    },
+    "splash": {
+      "brand": "RapidRoom",
+      "communityBuildOf": "community build of",
+      "photoBy": "Photo by",
+      "rapidroomVersion": "RapidRoom {{version}}",
+      "supportUpstream": "Support RapidRAW on Ko-fi",
+      "upstreamBy": "by"
+    },
+    "videosNotShown_one": "{{count}} video not shown",
+    "videosNotShown_many": "{{count}} videos not shown",
+    "videosNotShown_other": "{{count}} videos not shown"
   },
   "modals": {
     "copyPaste": {
@@ -257,20 +415,54 @@
       "titleBatch": "Riduci Rumore Immagini",
       "titleSingle": "Riduci Rumore Immagine"
     },
+    "importSettings": {
+      "photosOnly": "Imports photos only. Videos are not copied or removed."
+    },
     "lensCorrection": {
       "sourceApplied": "Applicato: {{source}}",
       "sourceAvailable": "Disponibile: {{source}}",
       "sourceCameraData": "Dati della fotocamera",
+      "sourceChecking": "Verifica delle sorgenti di correzione…",
       "sourceExistingRecipe": "modifiche salvate",
       "sourceNoData": "Nessun dato di correzione",
-      "sourceUnavailable": "Sorgenti di correzione non disponibili",
-      "sourceChecking": "Verifica delle sorgenti di correzione…"
+      "sourceUnavailable": "Sorgenti di correzione non disponibili"
+    },
+    "lightroomDevelop": {
+      "apply": "Import selected photo edits",
+      "cardMode": "Card mode is read-only. Copy the photos to a local folder before importing edits.",
+      "catalogPreferred": "A matching XMP sidecar exists. This import uses the catalog’s develop settings and masks.",
+      "clearSelection": "Clear selection",
+      "details": "Changes to import",
+      "empty": "This catalog has no photo edits to import.",
+      "existing": "Saved RapidRoom metadata",
+      "hint": "Review each photo before importing. Supported Lightroom settings are converted to RapidRoom controls; the appearance can differ. Originals and the catalog stay unchanged.",
+      "importRatings": "Import catalog star ratings",
+      "maskSummary": "{{total}}: {{names}}",
+      "missing": "Photo not found",
+      "newPhoto": "New photo",
+      "next": "Next",
+      "noAdjustments": "No supported adjustments.",
+      "noRating": "No catalog rating",
+      "page": "Page {{page}} of {{total}}",
+      "preserved": "Saved RapidRoom edits and ratings are preserved unless you choose to replace them.",
+      "previous": "Previous",
+      "rating": "Catalog rating: {{rating}} stars",
+      "reading": "Reading photo edits…",
+      "refresh": "Refresh preview",
+      "replaceEdits": "Replace saved RapidRoom edits on selected photos",
+      "replaceRatings": "Replace saved RapidRoom ratings on selected photos",
+      "result": "Imported: {{imported}}. Preserved: {{preserved}}. New virtual copies: {{virtualCopies}}.",
+      "selectAvailable": "Select available photos",
+      "selected": "Selected: {{selected}} of {{total}} photos",
+      "title": "Photo edits",
+      "unsupported": "Not transferred: {{items}}",
+      "virtualCopy": "Virtual copy"
     },
     "lightroomImport": {
       "addRootFolders": "Also add the found root folders to Folders",
       "besideCatalog": "Found next to the catalog",
-      "collectionSets": "Collection sets",
       "collections": "Collections",
+      "collectionSets": "Collection sets",
       "copied": "List copied.",
       "copyList": "Copy List",
       "found": "Found",
@@ -286,8 +478,8 @@
       "nothingToImport": "This catalog has no collections to import.",
       "reading": "Reading the catalog…",
       "relink": "Relink…",
-      "relinkTitle": "Find the folder for {{path}}",
       "relinked": "Relinked",
+      "relinkTitle": "Find the folder for {{path}}",
       "replacesPrevious": "This catalog was imported before. Importing again refreshes its albums where you put them; your other albums stay as they are.",
       "rootFolders": "Root folders",
       "rootFoldersHint": "Where the catalog's folders are on this computer. Relink a folder that moved or comes from another computer. The catalog itself is only read, never changed.",
@@ -299,29 +491,34 @@
     "renameFile": {
       "conflictExisting": "nome già usato",
       "conflictInBatch": "nome duplicato",
-      "conflicts_many": "{{count}} nomi di file sono in conflitto. Modifica il modello.",
       "conflicts_one": "{{count}} nome di file è in conflitto. Modifica il modello.",
+      "conflicts_many": "{{count}} nomi di file sono in conflitto. Modifica il modello.",
       "conflicts_other": "{{count}} nomi di file sono in conflitto. Modifica il modello.",
       "groupAuto": "Automatico: scatti entro",
+      "groups": "Gruppi per {group} e {member}",
       "groupSeconds": "Secondi tra gli scatti di un gruppo",
       "groupSelection": "Tutta la selezione è un gruppo",
-      "groups": "Gruppi per {group} e {member}",
       "preview": "Anteprima",
-      "renamed_many": "{{count}} file rinominati",
       "renamed_one": "{{count}} file rinominato",
+      "renamed_many": "{{count}} file rinominati",
       "renamed_other": "{{count}} file rinominati",
       "seconds": "secondi l’uno dall’altro",
       "summary": "Foto: {{photos}} · File: {{files}}",
       "undo": "Annulla",
       "undoFailed": "Impossibile annullare la rinomina: {{err}}",
-      "undoLast_many": "Annulla l’ultima rinomina ({{count}} foto)",
       "undoLast_one": "Annulla l’ultima rinomina ({{count}} foto)",
+      "undoLast_many": "Annulla l’ultima rinomina ({{count}} foto)",
       "undoLast_other": "Annulla l’ultima rinomina ({{count}} foto)",
       "undone": "Rinomina annullata"
     }
   },
   "settings": {
+    "categories": {
+      "view": "View"
+    },
     "data": {
+      "cacheUsage": "Miniature e anteprime: {{size}} · File: {{files}}",
+      "cacheUsageError": "Impossibile leggere lo spazio utilizzato dalla cache.",
       "clearAiDenoise": "Svuota cache riduzione rumore IA",
       "clearAiDenoiseButton": "Svuota",
       "clearAiDenoiseDesc": "Elimina i risultati salvati della riduzione rumore IA ({{size}}). Le immagini con la riduzione rumore IA attiva la ricalcoleranno alla prossima apertura.",
@@ -331,8 +528,6 @@
       "clearThumbnail": "Cancella Cache Miniature",
       "clearThumbnailButton": "Cancella",
       "clearThumbnailDesc": "Questo eliminerà tutte le immagini miniatura memorizzate nella cache. Verranno rigenerate automaticamente sfogliando la libreria.",
-      "cacheUsage": "Miniature e anteprime: {{size}} · File: {{files}}",
-      "cacheUsageError": "Impossibile leggere lo spazio utilizzato dalla cache.",
       "loading": "Caricamento...",
       "logs": "Visualizza Log Applicazione",
       "logsButton": "Apri",
@@ -356,29 +551,43 @@
     "general": {
       "autoAdvance": "Avanza dopo la valutazione",
       "autoAdvanceDesc": "Quando valuti una singola immagine con una scorciatoia da tastiera, passa all'immagine successiva.",
+      "canvasBackground": "Canvas Background",
+      "canvasBackgroundBlack": "Black",
+      "canvasBackgroundDarkGrey": "Dark grey",
+      "canvasBackgroundDesc": "Choose the surround behind photos in the editor.",
+      "canvasBackgroundMidGrey": "Mid grey",
+      "canvasBackgroundTheme": "Theme background",
+      "canvasBackgroundWhite": "White",
       "compactAdjustments": "Cursori compatti",
       "compactAdjustmentsDesc": "Dispone ogni cursore di sviluppo su una sola riga, con etichetta e valore accanto alla traccia, per mostrare più controlli su uno schermo piccolo.",
       "enableAutoAdvance": "Abilita avanzamento automatico",
       "enableCompactAdjustments": "Attiva cursori compatti",
+      "mcpControl": "Let AI assistants control RapidRoom",
+      "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars."
     },
     "keybinds": {
       "actions": {
-        "flag_pick": "Contrassegna come Scelta",
-        "flag_reject": "Contrassegna come Rifiutata",
         "cycle_lights_out": "Cambia modalità Lights Out",
         "cycle_lights_out_reverse": "Cambia Lights Out all'indietro",
-        "toggle_reference_view": "Attiva/disattiva vista di riferimento",
-        "toggle_denoise_mark": "Toggle denoise mark"
+        "flag_pick": "Contrassegna come Scelta",
+        "flag_reject": "Contrassegna come Rifiutata",
+        "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_reference_view": "Attiva/disattiva vista di riferimento"
       }
     },
     "processing": {
+      "ai": {
+        "cloud": {
+          "unavailableDesc": "Choose Built-in CPU or AI Connector to continue. Cloud sign-in is disabled in RapidRoom."
+        }
+      },
       "preprocessing": {
         "autoLensCorrection": "Correzione automatica obiettivo per i nuovi RAW",
         "autoLensCorrectionDesc": "Applica le correzioni disponibili alla prima apertura o al ripristino di una foto RAW. Le modifiche salvate mantengono le impostazioni.",
-        "enableAutoLensCorrection": "Usa la correzione automatica obiettivo per impostazione predefinita",
-        "baselineExposureDesc": "Applica un aumento fisso dell’esposizione alle modifiche precedenti che usano l’esposizione di base. Le modifiche RAW nuove o ripristinate usano invece la compensazione dell’esposizione della fotocamera o del DNG."
+        "baselineExposureDesc": "Applica un aumento fisso dell’esposizione alle modifiche precedenti che usano l’esposizione di base. Le modifiche RAW nuove o ripristinate usano invece la compensazione dell’esposizione della fotocamera o del DNG.",
+        "enableAutoLensCorrection": "Usa la correzione automatica obiettivo per impostazione predefinita"
       }
     },
     "tagging": {
@@ -392,56 +601,69 @@
       "list": {
         "u2net": "Per aver fornito la robusta architettura usata per le funzionalità di rilevamento AI del cielo e del primo piano."
       }
+    },
+    "view": {
+      "always": "Always",
+      "off": "Off",
+      "onHover": "On hover",
+      "shootingInfo": "Show shooting info in editor and culling",
+      "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
     }
   },
-  "denoiseQueue": {
-    "title": "Denoise marked photos…",
-    "marked": "Marked for denoise",
-    "done": "Denoised",
-    "mark": "Mark for denoise",
-    "unmark": "Remove denoise mark",
-    "toggle": "Toggle denoise mark",
-    "filter": "Denoise status",
-    "all": "All photos",
-    "chooseFolder": "Choose a library folder first.",
-    "method": "Method",
-    "methods": {
-      "best": "Best · sensor DNG",
-      "fast": "Fast · sensor DNG",
-      "nind": "NIND · TIFF / PNG",
-      "bm3d": "Basic · TIFF / PNG",
-      "raw9": "Apple RAW 9 · TIFF"
-    },
-    "sharpen": "Sharpen (optional)",
-    "strength": "Strength / quality",
-    "recursive": "Include subfolders",
-    "hint": "Runs one photo at a time in the background and skips valid results. Fast/Best retain RAW edits; other methods require unedited RAWs. Install AI models in the Denoise dialog first.",
-    "close": "Close",
-    "start": "Start queue",
+  "stacks": {
+    "apply": "Apply stacks",
+    "auto": "Auto-stack by capture time…",
+    "badge_one": "Expand or collapse stack ({{count}} photo)",
+    "badge_many": "Expand or collapse stack ({{count}} photos)",
+    "badge_other": "Expand or collapse stack ({{count}} photos)",
     "cancel": "Cancel",
-    "summary": "{{completed}} completed · {{skipped}} skipped · {{failed}} failed",
-    "cancelled": "Cancelled. Run the queue again to resume.",
-    "errors": "Errors"
+    "cover": "Use this photo as the cover",
+    "create": "Stack selected photos (Ctrl+G)",
+    "expandCollapse": "Expand / collapse stack",
+    "explanation": "Groups consecutive shots in each folder by the gap between capture times, including sub-seconds. Existing stacks and photos without capture dates are skipped. Preview covers the loaded folder or album, including filtered-out photos.",
+    "failed": "Could not save stack: {{error}}",
+    "gap": "Maximum gap (seconds)",
+    "menu": "Stacks",
+    "mergedResults": "Stack saved merge results with sources (this session)",
+    "mergeSaved": "The merged image was saved, but stacking failed: {{error}}",
+    "preview": "Preview",
+    "previewCount_one": "{{count}} stack proposed",
+    "previewCount_many": "{{count}} stacks proposed",
+    "previewCount_other": "{{count}} stacks proposed",
+    "renameGroups": "Use saved photo stacks",
+    "unstack": "Unstack (Ctrl+Shift+G)",
+    "wholeMetadata": "Apply stars and flags to whole stacks (this session)"
   },
-  "captureTime": {
-    "folderShift": "Folder display time shift…",
-    "description": "Shift displayed capture times for photos directly in this folder. Original files, capture-time sorting and auto-stack stay unchanged. Enter 0 to reset.",
-    "hours": "Hours to add",
-    "example": "Hawaii camera clock in Japan: +19 hours. Half and quarter hours are supported.",
-    "cameraZone": "Camera zone: {{zone}}",
-    "shifted": "{{shift}} display shift",
-    "save": "Save",
-    "cancel": "Cancel"
-  },
-  "jpegMetadata": {
-    "write": "Write metadata to files",
-    "undo": "Undo last metadata write",
-    "written_one": "Wrote JPEG metadata to {{count}} file.",
-    "written_other": "Wrote JPEG metadata to {{count}} files.",
-    "restored_one": "Restored metadata for {{count}} file.",
-    "restored_other": "Restored metadata for {{count}} files.",
-    "failed": "Metadata write failed: {{error}}",
-    "written_many": "Wrote JPEG metadata to {{count}} files.",
-    "restored_many": "Restored metadata for {{count}} files."
+  "terminal": {
+    "builtIn": "Built-in panel",
+    "chooseFolder": "Choose a photo folder first",
+    "claude": "Claude Code",
+    "closeTab": "Close {{title}}",
+    "codex": "Codex",
+    "collapseDock": "Collapse AI panel",
+    "collapsePanel": "Collapse terminal panel",
+    "defaultShell": "System login shell",
+    "dropPanel": "Drag a panel here",
+    "enableAndStart": "Enable and start",
+    "expandDock": "Expand AI panel",
+    "external": "My terminal",
+    "fontFamily": "Font family",
+    "fontSize": "Font size",
+    "introConnection": "Click Claude Code or Codex above to connect the assistant to the open photo. Enable Settings → Let AI assistants control RapidRoom when prompted.",
+    "introFont": "Change the panel font size in Terminal preferences (gear).",
+    "introShell": "Typing claude or codex in a plain shell starts without RapidRoom tools. Press any key for a plain shell.",
+    "introTitle": "Start an AI assistant",
+    "loading": "Loading terminal…",
+    "newTab": "New terminal tab",
+    "plainShell": "Plain shell",
+    "preferences": "Terminal preferences",
+    "resizeDock": "Resize bottom panel",
+    "resizeLeftDock": "Resize left panel",
+    "resizeRightDock": "Resize right panel",
+    "shell": "Shell executable",
+    "shellNote": "Shell changes apply to new tabs. On restart, tabs open fresh shells; commands and transcripts are not saved.",
+    "startIn": "Start Claude/Codex in",
+    "tabs": "Terminal tabs",
+    "toggleDockHeightHint": "Double-click to expand or restore the panel"
   }
 }

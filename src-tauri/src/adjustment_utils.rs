@@ -3,9 +3,10 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::app_state::AppState;
+#[cfg(test)]
+use crate::image_processing::apply_geometry_warp;
 use crate::image_processing::{
-    IntoCowImage, apply_coarse_rotation, apply_crop, apply_flip, apply_geometry_warp,
-    apply_rotation, crop_in_pixels,
+    IntoCowImage, apply_coarse_rotation, apply_crop, apply_flip, apply_rotation, crop_in_pixels,
 };
 
 const EFFECT_MAP_KEYS: [&str; 4] = [
@@ -180,6 +181,7 @@ pub fn transformed_dimensions(
     .unwrap_or((w, h))
 }
 
+#[cfg(test)]
 pub fn apply_all_transformations<'a, I: IntoCowImage<'a>>(
     image: I,
     adjustments: &serde_json::Value,
@@ -187,13 +189,9 @@ pub fn apply_all_transformations<'a, I: IntoCowImage<'a>>(
     let start_time = std::time::Instant::now();
     let image = image.into_cow();
 
-    let warped_image = apply_geometry_warp(image, adjustments);
-    let relit_image = crate::relight::apply_relight(warped_image, adjustments);
-    let fogged_image = crate::fog::apply_fog(relit_image, adjustments);
-    let blurred_image = crate::lens_blur::apply_lens_blur(fogged_image, adjustments);
-
+    let warped_image = apply_geometry_warp(image, "", adjustments);
     let (cropped_image, unscaled_crop_offset) =
-        apply_spatial_transformations(blurred_image, adjustments);
+        apply_spatial_transformations(warped_image, adjustments);
 
     let total_duration = start_time.elapsed();
     log::info!("apply_all_transformations took {:.2?}", total_duration);

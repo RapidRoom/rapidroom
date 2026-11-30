@@ -14,7 +14,7 @@ export const useDevicePixelRatio = (): number => {
     // The media query only matches the current value, so re-arm it after every change
     const watch = () => {
       mediaQuery?.removeEventListener('change', update);
-      mediaQuery = window.matchMedia(`(resolution: ${getDpr()}dppx)`);
+      mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
       mediaQuery.addEventListener('change', update);
     };
     const update = () => {

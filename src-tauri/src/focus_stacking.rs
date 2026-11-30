@@ -1914,8 +1914,8 @@ impl DiskSource {
     fn write(&self, i: usize, img: &PlanarRgb) -> Result<(), String> {
         let mut f =
             fs::File::create(self.path(i)).map_err(|e| format!("Scratch write failed: {}", e))?;
-        for ch in 0..3 {
-            f.write_all(as_bytes(&img.c[ch].data))
+        for channel in &img.c {
+            f.write_all(as_bytes(&channel.data))
                 .map_err(|e| format!("Scratch write failed: {}", e))?;
         }
         Ok(())
@@ -1933,8 +1933,8 @@ impl FrameSource for DiskSource {
         let mut f =
             fs::File::open(self.path(index)).map_err(|e| format!("Scratch read failed: {}", e))?;
         let mut out = PlanarRgb::new(self.w, self.h);
-        for ch in 0..3 {
-            f.read_exact(as_bytes_mut(&mut out.c[ch].data))
+        for channel in &mut out.c {
+            f.read_exact(as_bytes_mut(&mut channel.data))
                 .map_err(|e| format!("Scratch read failed: {}", e))?;
         }
         Ok(out)
@@ -2153,16 +2153,20 @@ pub async fn save_focus_stack(
         .ok_or_else(|| "Could not determine output directory.".to_string())?;
     let stem = first_path.file_stem().unwrap_or_default().to_string_lossy();
 
-    let output_path = parent_dir.join(format!("{}_Stacked.tiff", stem));
-
-    crate::exif_processing::save_converted_image(
+    let bytes = crate::exif_processing::encode_converted_image(
         &image::DynamicImage::ImageRgb16(focus_image.to_rgb16()),
-        &output_path,
+        "tiff",
         &first_path.to_string_lossy(),
+    )?;
+    let output_path = crate::file_management::write_unique_output(
+        parent_dir,
+        &format!("{}_Stacked", stem),
+        "tiff",
+        &bytes,
     )
-    .map_err(|e| format!("Failed to save {}: {}", output_path.display(), e))?;
+    .map_err(|e| format!("Failed to save focus stack: {}", e))?;
 
-    crate::exif_processing::write_rrexif_sidecar(&first_path_str, &output_path).ok();
+    crate::exif_processing::write_rrexif_sidecar(&first_path.to_string_lossy(), &output_path).ok();
 
     Ok(output_path.to_string_lossy().to_string())
 }
