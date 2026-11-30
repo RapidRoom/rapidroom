@@ -449,9 +449,17 @@ mod tests {
             panic!("set RAPIDROOM_HDR_FIXTURE_RAW and RAPIDROOM_HDR_FIXTURE_OUT");
         };
         let bytes = std::fs::read(&raw).unwrap();
-        let developed =
-            crate::raw_processing::develop_raw_image(&bytes, true, 2.5, "auto".into(), None, None)
-                .unwrap();
+        let developed = crate::raw_processing::develop_raw_image(
+            &bytes,
+            true,
+            2.5,
+            "auto".into(),
+            0.0,
+            0.0,
+            None,
+            None,
+        )
+        .unwrap();
         let scene = developed.to_rgb32f();
         let (w, h) = scene.dimensions();
         let mut spec = BracketSpec::handheld(w, h);

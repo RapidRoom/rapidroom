@@ -24,11 +24,13 @@ macro_rules! cli_eprintln {
 
 mod acr;
 mod adjustment_utils;
+mod ai_base_cache;
 mod ai_commands;
 mod ai_connector;
 mod ai_denoise;
 mod ai_jobs;
 mod ai_processing;
+mod ai_upscale;
 mod android_integration;
 mod app_settings;
 mod app_state;
@@ -48,9 +50,11 @@ mod clone_heal;
 mod culling;
 mod culling_preview;
 mod dcp;
+mod demosaic;
 mod denoise_quality;
 mod denoise_selective;
 mod denoising;
+mod develop;
 mod edit_in;
 mod effect_maps;
 mod exif_processing;
@@ -71,7 +75,6 @@ mod guided_perspective;
 mod hdr_deghosting;
 #[cfg(test)]
 mod hdr_fixtures;
-mod highlight_reconstruction;
 mod image_loader;
 mod image_preload;
 mod image_processing;
@@ -320,6 +323,7 @@ pub fn prepare_preview_source(
     })?;
 
     let (full_w_px, full_h_px) = patched.dimensions();
+    let base_scale = crate::ai_upscale::scale_between(&loaded_image.image, &patched) as f64;
     let orientation_steps = adjustments["orientationSteps"].as_u64().unwrap_or(0);
     let (oriented_w, oriented_h) = if orientation_steps % 2 == 1 {
         (full_h_px as f64, full_w_px as f64)
@@ -327,7 +331,24 @@ pub fn prepare_preview_source(
         (full_w_px as f64, full_h_px as f64)
     };
 
-    let crop = image_processing::crop_in_pixels(&adjustments["crop"], oriented_w, oriented_h);
+    let (canon_w, canon_h) = if orientation_steps % 2 == 1 {
+        (
+            loaded_image.image.height() as f64,
+            loaded_image.image.width() as f64,
+        )
+    } else {
+        (
+            loaded_image.image.width() as f64,
+            loaded_image.image.height() as f64,
+        )
+    };
+    let canonical_crop = image_processing::crop_in_pixels(&adjustments["crop"], canon_w, canon_h);
+    let crop = canonical_crop.map(|c| Crop {
+        x: c.x * base_scale,
+        y: c.y * base_scale,
+        width: c.width * base_scale,
+        height: c.height * base_scale,
+    });
     let (full_w, full_h) = crop
         .as_ref()
         .and_then(|c| {
@@ -397,7 +418,7 @@ pub fn prepare_preview_source(
     };
 
     let scale = if full_w > 0.0 {
-        (transform.output_size(working_size).0 as f64 / full_w) as f32
+        (transform.output_size(working_size).0 as f64 / full_w * base_scale) as f32
     } else {
         1.0
     };
@@ -410,7 +431,7 @@ pub fn prepare_preview_source(
         id: hasher.finish(),
         transform,
         scale,
-        unscaled_crop_offset: crop.map_or((0.0, 0.0), |c| (c.x as f32, c.y as f32)),
+        unscaled_crop_offset: canonical_crop.map_or((0.0, 0.0), |c| (c.x as f32, c.y as f32)),
     })
 }
 
@@ -874,6 +895,7 @@ fn process_preview_job(
 
     let adjustments_clone = adjustments_json;
     crate::ai_denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
+    crate::ai_upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
 
     let new_transform_hash =
         loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments_clone));
@@ -2285,11 +2307,13 @@ async fn render_preview_for_path(
         } else {
             None
         };
-        let base_image = if let Some(decoded) = &decoded {
-            prepare_base_image_cow(decoded, &source_path_str, &js_adjustments)
-                .map_err(|e| e.to_string())?
+        let (base_image, base_scale) = if let Some(decoded) = &decoded {
+            let prepared = prepare_base_image_cow(decoded, &source_path_str, &js_adjustments)
+                .map_err(|e| e.to_string())?;
+            let scale = crate::ai_upscale::scale_between(decoded, &prepared);
+            (prepared, scale)
         } else {
-            Cow::Owned(match read_file_mapped(&source_path) {
+            let (img, scale) = match read_file_mapped(&source_path) {
                 Ok(mmap) => (if read_only {
                     image_loader::load_and_composite_read_only
                 } else {
@@ -2324,12 +2348,14 @@ async fn render_preview_for_path(
                     )
                     .map_err(|e| e.to_string())?
                 }
-            })
+            };
+            (Cow::Owned(img), scale)
         };
 
         culling_preview::ensure_current(&cancel_token)?;
         drop(load_span);
-        let (fitted, scale) = crate::render_source::fit_to_gpu(&context, &base_image);
+        let (fitted, fit_scale) = crate::render_source::fit_to_gpu(&context, &base_image);
+        let scale = fit_scale * base_scale;
         let source = RenderSource::edited(
             &fitted,
             crate::render_source::source_id("preview-for-path", &source_path_str, &js_adjustments),
@@ -2391,6 +2417,7 @@ async fn render_preview_for_path(
         }
         let warped_image = build_warped_image_for_masks(
             &base_image,
+            base_scale,
             is_raw,
             &path,
             &js_adjustments,
@@ -2437,7 +2464,7 @@ async fn render_preview_for_path(
                     &js_adjustments,
                     (img_w, img_h),
                     crop_offset,
-                    base_image.width().max(base_image.height()) as f32 * scale,
+                    base_image.width().max(base_image.height()) as f32 * fit_scale,
                 ),
             },
             "generate_preview_for_path",
@@ -2949,13 +2976,15 @@ pub fn run() {
             }
 
             let app_handle = app.handle().clone();
+            crate::gpu_processing::register_app_handle(&app_handle);
 
             if !is_headless {
                 crate::immich::start(&app_handle);
             }
 
             if let Ok(cache_dir) = app_handle.path().app_cache_dir() {
-                crate::ai_denoise::initialize_cache_dir(cache_dir.clone());
+                crate::ai_denoise::initialize_cache_dir(&cache_dir);
+                crate::ai_upscale::initialize_cache_dir(&cache_dir);
                 crate::effect_maps::initialize_cache_dir(cache_dir.clone());
                 crate::exif_processing::initialize_cache_dir(cache_dir.clone());
                 crate::storage::initialize_thumbnail_cache(cache_dir);
@@ -3439,6 +3468,7 @@ pub fn run() {
             ai_commands::generate_relight_normal_map,
             ai_commands::get_depth_preview,
             ai_denoise::clear_ai_denoise_cache,
+            ai_upscale::clear_ai_upscale_cache,
             apple_raw::is_raw9_available,
             ai_jobs::get_ai_jobs_status,
             ai_jobs::get_pending_ai_paths,

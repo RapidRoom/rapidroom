@@ -409,8 +409,11 @@ export function useImageProcessing(
         : Math.max(displaySize.width, displaySize.height) || fittedDisplayMax,
     ) => {
       const dpr = getDevicePixelRatio();
+      const upscale = adjustments.aiUpscaleEnabled ? 2 : 1;
       const originalMax =
-        originalSize.width > 0 && originalSize.height > 0 ? Math.max(originalSize.width, originalSize.height) : 0;
+        originalSize.width > 0 && originalSize.height > 0
+          ? Math.max(originalSize.width, originalSize.height) * upscale
+          : 0;
       return calculateTargetResolution(
         appSettings,
         displayMax,
@@ -418,7 +421,15 @@ export function useImageProcessing(
         originalMax,
       );
     },
-    [appSettings, fittedDisplayMax, transformWrapperRef, originalSize, displaySize.width, displaySize.height],
+    [
+      appSettings,
+      fittedDisplayMax,
+      transformWrapperRef,
+      originalSize,
+      displaySize.width,
+      displaySize.height,
+      adjustments.aiUpscaleEnabled,
+    ],
   );
 
   const uncroppedTargetRes = useMemo(() => {

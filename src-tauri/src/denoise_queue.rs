@@ -489,9 +489,11 @@ impl RenderedRecipe {
             output_precision: crate::image_processing::RenderOutputPrecision::SixteenBit,
             require_gpu_render: true,
         };
+        let base_scale = crate::ai_upscale::scale_between(image, &base);
         let view = crate::export_processing::process_source_view(
             path,
             &base,
+            base_scale,
             &self.snapshot.adjustments,
             &context,
             &state,

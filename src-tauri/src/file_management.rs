@@ -2290,9 +2290,15 @@ fn generate_thumbnail_data_with_metadata(
 
             let _decode_reservation;
             let composite_image: Cow<DynamicImage> = if let Some(patched) = &cached_patched {
+                if let Some(img) = preloaded_image {
+                    raw_scale_factor = crate::ai_upscale::scale_between(img, patched);
+                }
                 Cow::Borrowed(patched)
             } else if let Some(img) = preloaded_image {
-                image_loader::prepare_base_image_cow(img, &source_path_str, adjustments)?
+                let prepared =
+                    image_loader::prepare_base_image_cow(img, &source_path_str, adjustments)?;
+                raw_scale_factor = crate::ai_upscale::scale_between(img, &prepared);
+                prepared
             } else {
                 let mmap_guard;
                 let vec_guard;
@@ -2319,7 +2325,10 @@ fn generate_thumbnail_data_with_metadata(
                 _decode_reservation =
                     reserve_thumbnail_decode(&state, &source_path, file_slice, is_raw);
                 crate::as_shot::as_shot_from_bytes(&source_path_str, file_slice);
-                let proxy_min_dim = if is_raw && !has_ai_patches(adjustments) {
+                let proxy_min_dim = if is_raw
+                    && !has_ai_patches(adjustments)
+                    && !crate::ai_upscale::is_enabled(adjustments)
+                {
                     thumbnail_proxy_min_dim(file_slice, target_res, crop_data.as_ref())
                 } else {
                     None
@@ -2334,15 +2343,17 @@ fn generate_thumbnail_data_with_metadata(
                     None,
                     proxy_min_dim,
                 )?;
-                let img =
-                    image_loader::prepare_base_image_cow(&base, &source_path_str, adjustments)?
-                        .into_owned();
+                let prepared =
+                    image_loader::prepare_base_image_cow(&base, &source_path_str, adjustments)?;
+                let upscale = crate::ai_upscale::scale_between(&base, &prepared);
+                let img = prepared.into_owned();
 
+                raw_scale_factor = upscale;
                 if is_raw {
-                    raw_scale_factor = crate::raw_processing::get_fast_demosaic_scale_factor(
+                    raw_scale_factor *= crate::raw_processing::get_fast_demosaic_scale_factor(
                         file_slice,
-                        img.width(),
-                        img.height(),
+                        (img.width() as f32 / upscale).round() as u32,
+                        (img.height() as f32 / upscale).round() as u32,
                     );
                 }
                 Cow::Owned(img)
@@ -2511,14 +2522,17 @@ fn generate_thumbnail_data_with_metadata(
         if adjustments.is_null() {
             crate::as_shot::as_shot_from_bytes(&source_path_str, file_slice);
         }
-        Cow::Owned(image_loader::load_and_composite(
-            file_slice,
-            &source_path_str,
-            adjustments,
-            !has_ai_patches(adjustments),
-            settings,
-            None,
-        )?)
+        Cow::Owned(
+            image_loader::load_and_composite(
+                file_slice,
+                &source_path_str,
+                adjustments,
+                !has_ai_patches(adjustments),
+                settings,
+                None,
+            )?
+            .0,
+        )
     };
 
     if adjustments.is_null() {
@@ -7898,6 +7912,8 @@ mod tests {
                 true,
                 0.0,
                 "linear".into(),
+                0.0,
+                0.0,
                 None,
                 proxy_min,
             )
