@@ -67,30 +67,22 @@ pub struct InstagramExport {
     pub frames_by_path: HashMap<String, InstagramFraming>,
 }
 
-pub fn geometry_signature(adjustments: &Value) -> String {
+pub fn geometry_signature(source: &str, adjustments: &Value) -> String {
     // Use the renderer's effective values, so sparse/library metadata and the
     // editor's explicit defaults describe the same geometry.
-    let params = crate::render::geometry::get_geometry_params_from_json("", adjustments);
+    let params = crate::render::geometry::get_geometry_params_from_json(source, adjustments);
     let mut warp = serde_json::to_value(params).expect("Geometry parameters serialize");
     if let Some(object) = warp.as_object_mut() {
-        // Instagram framing depends on distortion, not brightness or TCA.
-        // Keep canonical distortion provenance while excluding those components.
-        if let Some(data) = object.get_mut("camera_data").and_then(Value::as_object_mut) {
-            data.retain(|key, _| key == "distortion");
+        // Framing follows source-bound distortion, independently of shading and TCA.
+        if object.get("sony_distortion").is_some() {
+            object.insert("lens".into(), Value::Null);
+        } else if let Some(lens) = object.get_mut("lens").and_then(Value::as_object_mut) {
+            lens.retain(|key, _| key == "distortion" || key == "distortion_scale");
+            if lens["distortion"].is_null() {
+                object.insert("lens".into(), Value::Null);
+            }
         }
-        if let Some(components) = object
-            .get_mut("lens_resolution")
-            .and_then(|resolution| resolution.get_mut("components"))
-            .and_then(Value::as_object_mut)
-        {
-            components.retain(|key, _| key == "distortion");
-        }
-        object.retain(|key, _| {
-            !key.contains("vignette")
-                && !key.starts_with("vig_")
-                && !key.starts_with("tca_")
-                && !key.starts_with("lens_tca_")
-        });
+        object.retain(|key, _| !key.starts_with("lens_vignette_") && !key.starts_with("lens_tca_"));
         if object
             .get("guided_perspective_enabled")
             .and_then(Value::as_bool)
@@ -266,7 +258,7 @@ pub async fn get_instagram_framing_preview(
     let metadata = crate::library::sidecars::load_sidecar_with_raw_defaults(
         &sidecar, &source, &settings, lens_db,
     );
-    let signature = geometry_signature(&metadata.adjustments);
+    let signature = geometry_signature(&source.to_string_lossy(), &metadata.adjustments);
     let (bytes, finished_dimensions) =
         crate::render::commands::generate_preview_with_geometry_for_path(
             path,
@@ -304,9 +296,10 @@ fn save_framing_for_source(
     framing: InstagramFraming,
 ) -> Result<(), String> {
     crate::metadata::sidecar::update_export_framing(sidecar, |metadata| {
-        if geometry_signature(&source_adjustments(
-            metadata, source, sidecar, settings, lens_db,
-        )) != framing.geometry_signature
+        if geometry_signature(
+            &source.to_string_lossy(),
+            &source_adjustments(metadata, source, sidecar, settings, lens_db),
+        ) != framing.geometry_signature
         {
             return Err("Photo geometry changed; reopen Instagram framing".into());
         }
@@ -334,7 +327,7 @@ mod framing_geometry_regression {
 
     fn assert_resolution_independent_frames(image: &DynamicImage, adjustments: &Value) {
         let dimensions = image.dimensions();
-        let signature = geometry_signature(adjustments);
+        let signature = geometry_signature("", adjustments);
         let previews = [320, 1280, dimensions.0.max(dimensions.1)]
             .into_iter()
             .map(|size| {
@@ -469,8 +462,8 @@ mod framing_geometry_regression {
             );
             assert_eq!(preview.adjustments, save);
             assert_eq!(
-                geometry_signature(&preview.adjustments),
-                geometry_signature(&save)
+                geometry_signature(&raw.to_string_lossy(), &preview.adjustments),
+                geometry_signature(&raw.to_string_lossy(), &save)
             );
             assert!(!sidecar.exists());
             assert_eq!(std::fs::read(&raw).unwrap(), bytes);
@@ -546,22 +539,31 @@ mod framing_geometry_regression {
                     &sidecar, &raw, &settings, None,
                 );
                 assert_eq!(std::fs::read(&sidecar).unwrap(), original);
+                assert_eq!(preview.adjustments, saved.adjustments);
+                let source = raw.to_string_lossy();
+                let geometry = crate::render::geometry::get_geometry_params_from_json(
+                    &source,
+                    &preview.adjustments,
+                );
                 if mode == "auto" && version == 1 {
                     assert_eq!(
-                        preview.adjustments["lensDistortionParams"]["camera_data"]["distortion"][0],
-                        1024
+                        geometry.sony_distortion,
+                        Some([1024; crate::adjustments::rapidroom_lens::SONY_KNOTS])
                     );
                     assert_ne!(
-                        geometry_signature(&saved.adjustments),
-                        geometry_signature(&preview.adjustments)
+                        geometry_signature("", &preview.adjustments),
+                        geometry_signature(&source, &preview.adjustments)
                     );
                 } else {
-                    assert_eq!(preview.adjustments, saved.adjustments);
+                    assert!(geometry.sony_distortion.is_none());
                 }
                 let framing = InstagramFraming {
                     version: 1,
                     ratio: InstagramRatio::Portrait,
-                    geometry_signature: geometry_signature(&preview.adjustments),
+                    geometry_signature: geometry_signature(
+                        &raw.to_string_lossy(),
+                        &preview.adjustments,
+                    ),
                     frame: centered_frame(1600, 1000, InstagramRatio::Portrait),
                 };
                 // The same source/recipe check and atomic writer as the command.
@@ -592,14 +594,17 @@ mod framing_geometry_regression {
             "lensDistortionAmount":100,"lensDistortionEnabled":true,"lensDistortionParams":null,"lensVignetteAmount":75,"lensTcaAmount":50,
             "lensMaker":null,"lensModel":null,"guidedPerspective":{"enabled":false,"lines":[],"autoCrop":true},"exposure":1.25,"contrast":20});
         assert_eq!(
-            geometry_signature(&Value::Null),
-            geometry_signature(&sparse)
+            geometry_signature("", &Value::Null),
+            geometry_signature("", &sparse)
         );
-        assert_eq!(geometry_signature(&sparse), geometry_signature(&editor));
+        assert_eq!(
+            geometry_signature("", &sparse),
+            geometry_signature("", &editor)
+        );
         let remembered = InstagramFraming {
             version: 1,
             ratio: InstagramRatio::Portrait,
-            geometry_signature: geometry_signature(&sparse),
+            geometry_signature: geometry_signature("", &sparse),
             frame: NormalizedFrame {
                 x: 0.1,
                 y: 0.0,
@@ -609,29 +614,38 @@ mod framing_geometry_regression {
         };
         assert!(usable_frame(
             &remembered,
-            &geometry_signature(&editor),
+            &geometry_signature("", &editor),
             InstagramRatio::Portrait,
             1200,
             800
         ));
         editor["lensCorrectionMode"] = json!("auto");
         editor["cameraLensCorrectionVersion"] = json!(0);
-        assert_eq!(geometry_signature(&sparse), geometry_signature(&editor));
+        assert_eq!(
+            geometry_signature("", &sparse),
+            geometry_signature("", &editor)
+        );
         editor["cameraLensCorrectionVersion"] = json!(1);
         assert!(!usable_frame(
             &remembered,
-            &geometry_signature(&editor),
+            &geometry_signature("", &editor),
             InstagramRatio::Portrait,
             1200,
             800
         ));
         editor["lensCorrectionMode"] = json!("manual");
-        assert_eq!(geometry_signature(&sparse), geometry_signature(&editor));
+        assert_eq!(
+            geometry_signature("", &sparse),
+            geometry_signature("", &editor)
+        );
         editor["crop"] = json!({"x":10,"y":20,"width":900,"height":600});
-        assert_ne!(geometry_signature(&sparse), geometry_signature(&editor));
+        assert_ne!(
+            geometry_signature("", &sparse),
+            geometry_signature("", &editor)
+        );
         assert!(!usable_frame(
             &remembered,
-            &geometry_signature(&editor),
+            &geometry_signature("", &editor),
             InstagramRatio::Portrait,
             1200,
             800

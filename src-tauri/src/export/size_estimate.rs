@@ -72,7 +72,8 @@ pub async fn estimate_export_sizes(
         } else {
             metadata.adjustments
         };
-        let signature = crate::export::export_framing::geometry_signature(&adjustments);
+        let signature =
+            crate::export::export_framing::geometry_signature(&source_path_str, &adjustments);
         let framing = instagram
             .frames_by_path
             .get(first_path)

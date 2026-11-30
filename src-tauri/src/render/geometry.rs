@@ -66,6 +66,8 @@ pub struct GeometryParams {
     pub lens_vignette_enabled: bool,
     #[serde(default)]
     pub lens: Option<LensProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) sony_distortion: Option<[i16; crate::adjustments::rapidroom_lens::SONY_KNOTS]>,
     #[serde(default)]
     pub guided_lines: Vec<GuideLine>,
     #[serde(default)]
@@ -90,6 +92,7 @@ impl Default for GeometryParams {
             lens_tca_enabled: true,
             lens_vignette_enabled: true,
             lens: None,
+            sony_distortion: None,
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
         }
@@ -97,9 +100,22 @@ impl Default for GeometryParams {
 }
 
 impl GeometryParams {
+    fn sony_distortion(&self) -> Option<crate::adjustments::rapidroom_lens::SonyDistortion> {
+        self.sony_distortion
+            .filter(|samples| samples.iter().any(|sample| *sample != 0))
+            .filter(|_| self.lens_distortion_enabled && self.lens_distortion_amount != 0.0)
+            .map(|samples| {
+                crate::adjustments::rapidroom_lens::SonyDistortion::new(
+                    samples,
+                    self.lens_distortion_amount,
+                )
+            })
+    }
+
     fn lens_distortion(&self) -> Option<&[f64; 5]> {
         self.lens
             .as_ref()
+            .filter(|_| self.sony_distortion.is_none())
             .and_then(|l| l.distortion.as_ref())
             .filter(|_| self.lens_distortion_enabled && self.lens_distortion_amount != 0.0)
     }
@@ -125,6 +141,10 @@ pub fn get_geometry_params_from_json(
 ) -> GeometryParams {
     GeometryParams {
         lens: lens_profile(path, adjustments),
+        sony_distortion: crate::adjustments::rapidroom_lens::distortion_for_source(
+            path,
+            adjustments,
+        ),
         ..user_geometry_params(adjustments)
     }
 }
@@ -164,6 +184,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         lens_vignette_enabled: adjustments["lensVignetteEnabled"].as_bool().unwrap_or(true),
 
         lens: None,
+        sony_distortion: None,
         guided_lines,
         guided_perspective_enabled,
     }
@@ -384,6 +405,8 @@ pub struct WarpModel {
     pub lens_k: [f64; 4],
     pub lens_scale: f64,
     pub has_lens_correction: bool,
+    pub(crate) sony_distortion: Option<crate::adjustments::rapidroom_lens::SonyDistortion>,
+    pub(crate) sony_clamp_edges: bool,
     pub auto_crop_scale: f32,
     pub tca_red: [f64; 3],
     pub tca_blue: [f64; 3],
@@ -403,6 +426,7 @@ impl WarpModel {
         let lens = params.lens.as_ref();
         let radial_scale = lens.map_or(0.0, |l| l.distortion_scale) / half_diagonal;
 
+        let sony_distortion = params.sony_distortion();
         let amount = params.lens_distortion_amount as f64;
         let (lens_k, lens_scale) = params.lens_distortion().map_or(([0.0; 4], 0.0), |c| {
             (
@@ -430,6 +454,8 @@ impl WarpModel {
             lens_k,
             lens_scale,
             has_lens_correction: params.lens_distortion().is_some(),
+            sony_distortion,
+            sony_clamp_edges: sony_distortion.is_some() && is_manual_geometry_identity(params),
             auto_crop_scale: 1.0,
             tca_red,
             tca_blue,
@@ -440,11 +466,25 @@ impl WarpModel {
             vignette_amount: params.lens_vignette_amount as f64,
             has_vignetting: params.lens_vignetting().is_some(),
         };
-        model.auto_crop_scale = model.compute_auto_crop_scale();
+        model.auto_crop_scale = sony_distortion.map_or_else(
+            || model.compute_auto_crop_scale(),
+            |sony| sony.auto_crop(f64::from(cx), f64::from(cy), model.k_distortion) as f32,
+        );
         model
     }
 
     fn radial_factor(&self, radius: f64) -> f64 {
+        if let Some(sony) = self.sony_distortion {
+            return sony.radial_factor(
+                radius * self.max_radius_sq_inv.sqrt(),
+                f64::from(self.auto_crop_scale),
+                if self.k_distortion.abs() > 1e-5 {
+                    self.k_distortion
+                } else {
+                    0.0
+                },
+            );
+        }
         let user = 1.0 + self.k_distortion * radius * radius * self.max_radius_sq_inv;
         let r = radius * user * self.lens_scale;
         let [k1, k2, k3, k4] = self.lens_k;
@@ -489,7 +529,11 @@ impl WarpModel {
 
     pub fn source_point(&self, x: f64, y: f64) -> (f64, f64) {
         let (cx, cy) = (self.cx as f64, self.cy as f64);
-        let crop = self.auto_crop_scale as f64;
+        let crop = if self.sony_distortion.is_some() {
+            1.0
+        } else {
+            self.auto_crop_scale as f64
+        };
         let (dx, dy) = ((x - cx) / crop, (y - cy) / crop);
         let factor = self.radial_factor(dx.hypot(dy));
         (cx + dx * factor, cy + dy * factor)
@@ -517,7 +561,11 @@ impl WarpModel {
             radius / source_radius
         } else {
             1.0
-        } * self.auto_crop_scale as f64;
+        } * if self.sony_distortion.is_some() {
+            1.0
+        } else {
+            self.auto_crop_scale as f64
+        };
         (cx + dx * scale, cy + dy * scale)
     }
 
@@ -589,6 +637,15 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
                 if model.has_tca {
                     let (vr, vb) = model.tca_scales(sx - cx, sy - cy);
                     interpolate_pixel_with_tca(&tca_ctx, src_x, src_y, vr, vb, pixel);
+                } else if model.sony_clamp_edges {
+                    crate::adjustments::rapidroom_lens::interpolate_camera_pixel(
+                        src_raw,
+                        width_usize,
+                        height_usize,
+                        src_x,
+                        src_y,
+                        pixel,
+                    );
                 } else {
                     interpolate_pixel(src_raw, width_usize, height_usize, src_x, src_y, pixel);
                 }
@@ -931,7 +988,7 @@ pub fn apply_flip<'a>(
     Cow::Owned(img)
 }
 
-pub fn is_geometry_identity(params: &GeometryParams) -> bool {
+fn is_manual_geometry_identity(params: &GeometryParams) -> bool {
     if params.guided_perspective_enabled && params.guided_lines.len() >= 2 {
         return false;
     }
@@ -944,6 +1001,11 @@ pub fn is_geometry_identity(params: &GeometryParams) -> bool {
         && params.scale == 100.0
         && params.x_offset == 0.0
         && params.y_offset == 0.0
+}
+
+pub fn is_geometry_identity(params: &GeometryParams) -> bool {
+    is_manual_geometry_identity(params)
+        && params.sony_distortion().is_none()
         && params.lens_distortion().is_none()
         && params.lens_tca().is_none()
         && params.lens_vignetting().is_none()

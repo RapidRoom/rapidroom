@@ -269,7 +269,7 @@ fn process_image_for_export(
             processed_image,
             framing,
             instagram.ratio,
-            &export_framing::geometry_signature(js_adjustments),
+            &export_framing::geometry_signature(path, js_adjustments),
         );
         let (width, height) = instagram.ratio.dimensions();
         cropped.resize_exact(width, height, imageops::FilterType::Lanczos3)

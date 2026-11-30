@@ -74,7 +74,6 @@ export enum Invokes {
   LoadMetadata = 'load_metadata',
   ReadCompareAdjustments = 'read_compare_adjustments',
   GetDefaultRawLensAdjustments = 'get_default_raw_lens_adjustments',
-  GetLensCorrectionResolution = 'get_lens_correction_resolution',
   GetDefaultAdjustments = 'get_default_adjustments',
   LoadPresets = 'load_presets',
   LoadSettings = 'load_settings',

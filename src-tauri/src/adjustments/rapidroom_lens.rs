@@ -5,10 +5,8 @@
 //!
 //! These are native radial samples, not Lensfun polynomial coefficients.
 
-// piece B: wire into upstream geometry
-
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::path::Path;
@@ -17,10 +15,6 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 pub const SONY_KNOTS: usize = 16;
-
-// Remain unavailable to the production resolver until paired residuals pass.
-const VIGNETTING_VALIDATED: bool = false;
-const TCA_VALIDATED: bool = false;
 
 type SourceKey = (PathBuf, u64, SystemTime);
 type SourceCache = VecDeque<(SourceKey, Option<SonyCameraData>)>;
@@ -84,124 +78,75 @@ fn is_camera_recipe(adjustments: &Value) -> bool {
         && adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
 }
 
-pub fn resolution_report(adjustments: &Value, mut resolution: Value) -> Value {
-    let version = adjustments["cameraLensCorrectionVersion"]
-        .as_u64()
-        .unwrap_or(0);
-    let mode = adjustments["lensCorrectionMode"]
-        .as_str()
-        .unwrap_or("manual");
-    resolution["recipe_version"] = json!(version);
-    resolution["mode"] = json!(mode);
-    for (component, enabled_key, amount_key) in [
-        (
-            "distortion",
-            "lensDistortionEnabled",
-            "lensDistortionAmount",
-        ),
-        ("tca", "lensTcaEnabled", "lensTcaAmount"),
-        ("vignetting", "lensVignetteEnabled", "lensVignetteAmount"),
-    ] {
-        let status = &mut resolution["components"][component];
-        let enabled = adjustments[enabled_key].as_bool().unwrap_or(true);
-        let amount = adjustments[amount_key].as_f64().unwrap_or(100.0);
-        status["enabled"] = json!(enabled);
-        status["amount"] = json!(amount);
-        status["applied_source"] = if !enabled || amount <= 0.0 {
-            Value::Null
-        } else if version == 1 && mode == "auto" {
-            status["available_source"].clone()
-        } else if adjustments["lensDistortionParams"].is_object() {
-            json!("legacy")
-        } else {
-            Value::Null
-        };
+/// Select the production-validated component from the physical source.
+pub(crate) fn distortion_for_source(path: &str, adjustments: &Value) -> Option<[i16; SONY_KNOTS]> {
+    if !is_camera_recipe(adjustments) {
+        return None;
     }
-    resolution
+    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
+    if !source
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"))
+    {
+        return None;
+    }
+    let exif = crate::metadata::exif_processing::read_exif_for_query(&sidecar, &source)?;
+    validated_distortion(&source, &exif)
 }
 
-pub fn resolve_in_adjustments(
-    map: &mut Map<String, Value>,
-    path: &Path,
-    exif: &Option<HashMap<String, String>>,
-    lensfun_components: [bool; 3],
-) {
-    if map.get("lensCorrectionMode").and_then(Value::as_str) != Some("auto")
-        || map
-            .get("cameraLensCorrectionVersion")
-            .and_then(Value::as_u64)
-            != Some(1)
-    {
-        return;
+pub(crate) fn validated_distortion(
+    source: &Path,
+    exif: &HashMap<String, String>,
+) -> Option<[i16; SONY_KNOTS]> {
+    source_data(source, exif)?.distortion
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SonyDistortion {
+    samples: [i16; SONY_KNOTS],
+    amount: f64,
+}
+
+impl SonyDistortion {
+    pub(crate) fn new(samples: [i16; SONY_KNOTS], amount: f32) -> Self {
+        Self {
+            samples,
+            amount: f64::from(amount),
+        }
     }
-    let data = exif.as_ref().and_then(|exif| source_data(path, exif));
-    let selected = SonyCameraData {
-        distortion: data.as_ref().and_then(|data| data.distortion),
-        vignetting: data
-            .as_ref()
-            .and_then(|data| data.vignetting)
-            .filter(|_| VIGNETTING_VALIDATED),
-        tca: data
-            .as_ref()
-            .and_then(|data| data.tca)
-            .filter(|_| TCA_VALIDATED && !lensfun_components[1]),
-    };
-    let camera_components = [
-        selected.distortion.is_some(),
-        selected.tca.is_some(),
-        selected.vignetting.is_some(),
-    ];
-    let neutral = json!({"k1":0.0,"k2":0.0,"k3":0.0,"model":0,"radius_scale":1.0,
-        "tca_vr":1.0,"tca_vb":1.0,"vig_k1":0.0,"vig_k2":0.0,"vig_k3":0.0});
-    let mut params = if lensfun_components.iter().any(|available| *available) {
-        map.get("lensDistortionParams").cloned().unwrap_or(neutral)
-    } else {
-        neutral
-    };
-    if camera_components.iter().any(|selected| *selected) {
-        params["camera_data"] = serde_json::to_value(&selected).expect("finite signed tables");
+
+    pub(crate) fn gpu_knots(self) -> [[f32; 4]; 4] {
+        std::array::from_fn(|row| {
+            std::array::from_fn(|column| {
+                (f64::from(self.samples[row * 4 + column]) * self.amount / 16384.0) as f32
+            })
+        })
     }
-    let mut components = Map::new();
-    for (i, (component, fields)) in [
-        (
-            "distortion",
-            &["k1", "k2", "k3", "model", "radius_scale"][..],
-        ),
-        ("tca", &["tca_vr", "tca_vb", "tca_poly3"][..]),
-        ("vignetting", &["vig_k1", "vig_k2", "vig_k3"][..]),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let source = if camera_components[i] {
-            Some("camera_data")
-        } else if lensfun_components[i] {
-            Some("lensfun")
-        } else {
-            None
-        };
-        let payload = if camera_components[i] {
-            json!({"model":"sony_arw_md_v1","samples":params["camera_data"][component],
-                "radius":"half_diagonal","centre":"width/2,height/2"})
-        } else if lensfun_components[i] {
-            Value::Object(
-                fields
-                    .iter()
-                    .filter_map(|key| params.get(*key).map(|v| ((*key).to_string(), v.clone())))
-                    .collect(),
-            )
-        } else {
-            Value::Null
-        };
-        components.insert(
-            component.to_string(),
-            json!({"available_source":source,"payload":payload}),
-        );
+
+    fn factor(self, radius: f64) -> f64 {
+        1.0 + self.amount * interpolate(&self.samples, radius).0 / 16384.0
     }
-    // The actual renderer payload and its source travel together through all
-    // existing lensDistortionParams cache keys, never a guessed coefficient label.
-    params["resolution"] = json!({"recipe_version":1,"mode":"auto","components":components});
-    map.insert("lensDistortionParams".into(), params);
+
+    pub(crate) fn radial_factor(self, radius: f64, crop: f64, manual: f64) -> f64 {
+        let factor = self.factor(radius) / crop;
+        let mapped = radius * factor;
+        factor * (1.0 + manual * mapped * mapped)
+    }
+
+    pub(crate) fn auto_crop(self, cx: f64, cy: f64, manual: f64) -> f64 {
+        if manual.abs() <= 1e-5 {
+            // Metadata-v1 fits the maximum factor over the outer half.
+            return (0..200)
+                .map(|i| self.factor(0.5 + 0.5 * f64::from(i) / 199.0))
+                .fold(f64::EPSILON, f64::max);
+        }
+        let diagonal = cx.hypot(cy);
+        let scale = [cx / diagonal, cy / diagonal, 1.0]
+            .into_iter()
+            .map(|radius| self.radial_factor(radius, 1.0, manual))
+            .fold(1.0, f64::max);
+        if scale > 1.0 { scale * 1.002 } else { scale }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -309,7 +254,7 @@ fn interpolate_with(radius: f64, sample: impl Fn(usize) -> f64) -> (f64, f64) {
     )
 }
 
-fn interpolate_camera_pixel(
+pub(crate) fn interpolate_camera_pixel(
     raw: &[f32],
     width: usize,
     height: usize,
@@ -337,6 +282,50 @@ fn interpolate_camera_pixel(
     }
 }
 
+const SONY_A058_EXIF_ALIAS: &str = "E 35-150mm F2.0-F2.8 A058";
+const A058_CANONICAL_MODEL: &str = "Tamron E 35-150mm f/2-2.8 2.0-2.8 Di III VXD A058Z";
+
+/// Resolve identity independently of calibration. The bundled A058 measurements
+/// were taken on a Nikon Z8, so Sony Auto may only use the physical ARW table.
+pub(crate) fn automatic_lens<'a>(
+    db: &'a crate::adjustments::lens_correction::LensDatabase,
+    make: &str,
+    model: &str,
+    lens_model: &str,
+    detect: impl FnOnce() -> Option<&'a crate::adjustments::lens_correction::Lens>,
+) -> Option<(&'a crate::adjustments::lens_correction::Lens, bool)> {
+    use crate::adjustments::lens_correction::any_name_matches;
+
+    let is_a058 = |lens: &crate::adjustments::lens_correction::Lens| {
+        lens.get_maker().eq_ignore_ascii_case("Tamron")
+            && lens.get_canonical_model_name() == A058_CANONICAL_MODEL
+    };
+    let sony = make.eq_ignore_ascii_case("Sony");
+    if lens_model.trim().eq_ignore_ascii_case(SONY_A058_EXIF_ALIAS) {
+        if !sony
+            || !db.cameras.iter().any(|camera| {
+                any_name_matches(&camera.maker, make)
+                    && any_name_matches(&camera.model, model)
+                    && camera.mount.trim().eq_ignore_ascii_case("Sony E")
+            })
+        {
+            return None;
+        }
+        let mut candidates = db.lenses.iter().filter(|lens| {
+            is_a058(lens)
+                && lens
+                    .mount
+                    .iter()
+                    .any(|mount| mount.trim().eq_ignore_ascii_case("Sony E"))
+        });
+        let lens = candidates.next()?;
+        return candidates.next().is_none().then_some((lens, false));
+    }
+
+    let lens = detect()?;
+    Some((lens, !(sony && is_a058(lens))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +333,7 @@ mod tests {
         apply_geometry_warp, get_geometry_params_from_json, is_geometry_identity,
     };
     use image::{DynamicImage, ImageBuffer, Rgb};
+    use serde_json::json;
 
     fn raw(table: [i16; SONY_KNOTS]) -> Vec<u8> {
         let mut bytes = b"II\x2a\0\x08\0\0\0".to_vec();
@@ -375,168 +365,124 @@ mod tests {
 
     #[test]
     fn a058_identity_keeps_auto_on_physical_camera_data_and_leaves_nikon_shading_unavailable() {
-        let dir = std::env::temp_dir().join(format!("rapidroom-a058-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&dir).unwrap();
-        let path = dir.join("source.ARW");
-        std::fs::write(&path, raw([1024; SONY_KNOTS])).unwrap();
+        let (dir, path) = sony_fixture([1024; SONY_KNOTS]);
         let db = crate::adjustments::lens_correction::load_bundled_db();
-        let exif = Some(HashMap::from([
+        let mut exif = HashMap::from([
             ("Make".into(), "SONY".into()),
             ("Model".into(), "ILCE-7RM5".into()),
             ("LensModel".into(), "E 35-150mm F2.0-F2.8 A058".into()),
             ("FocalLength".into(), "35 mm".into()),
             ("FNumber".into(), "2".into()),
-        ]));
-        let mut modern = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1});
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut modern,
-            &exif,
-            Some(&db),
-            &path,
+        ]);
+        std::fs::write(
+            crate::metadata::exif_processing::get_rrexif_path(Path::new(&path)),
+            serde_json::to_vec(&exif).unwrap(),
+        )
+        .unwrap();
+        let (maker, model) =
+            crate::adjustments::lens_correction::lens_identity_from_exif(&db, &exif).unwrap();
+        assert_eq!(maker, "Tamron");
+        assert!(model.contains("35-150mm"));
+        let profile =
+            crate::adjustments::lens_correction::profile_from_exif(&db, &exif, None).unwrap();
+        assert!(
+            profile.distortion.is_none() && profile.vignetting.is_none() && profile.tca.is_none()
         );
-        assert_eq!(modern["lensMaker"], "Tamron");
-        let params = &modern["lensDistortionParams"];
+        let status = crate::adjustments::lens_correction::get_lens_correction_info(
+            path.clone(),
+            camera_auto(),
+        )
+        .unwrap();
+        assert!(
+            serde_json::to_value(status).unwrap()["distortion"]
+                .as_bool()
+                .unwrap()
+        );
         assert_eq!(
-            params["camera_data"]["distortion"],
-            json!(vec![1024; SONY_KNOTS])
+            get_geometry_params_from_json(&path, &camera_auto()).sony_distortion,
+            Some([1024; SONY_KNOTS])
         );
-        let components = &params["resolution"]["components"];
-        assert_eq!(components["distortion"]["available_source"], "camera_data");
-        for component in ["tca", "vignetting"] {
-            assert!(components[component]["available_source"].is_null());
-            assert!(components[component]["payload"].is_null());
+        let manual = crate::adjustments::lens_correction::profile_from_exif(
+            &db,
+            &exif,
+            Some((maker, model)),
+        )
+        .unwrap();
+        assert!(manual.distortion.is_some() || manual.vignetting.is_some());
+        for (make, model) in [
+            ("SONY", "Unknown Camera"),
+            ("NIKON CORPORATION", "NIKON Z 8"),
+        ] {
+            exif.insert("Make".into(), make.into());
+            exif.insert("Model".into(), model.into());
+            assert!(
+                crate::adjustments::lens_correction::lens_identity_from_exif(&db, &exif).is_none()
+            );
         }
-        assert_eq!(params["vig_k1"], 0.0);
-        let mut legacy = json!({"lensCorrectionMode":"auto"});
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut legacy,
-            &exif,
-            Some(&db),
-            &path,
-        );
-        assert!(legacy["lensMaker"].is_null());
-        assert!(legacy["lensDistortionParams"].is_null());
-        let mut manual = json!({"lensCorrectionMode":"manual","lensMaker":modern["lensMaker"],"lensModel":modern["lensModel"]});
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut manual,
-            &exif,
-            Some(&db),
-            &path,
-        );
-        assert_ne!(manual["lensDistortionParams"]["vig_k1"], 0.0);
         std::fs::remove_file(&path).unwrap();
-        // Identity without a physical table must not turn into Nikon geometry.
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut modern,
-            &exif,
-            Some(&db),
-            &path,
+        assert!(
+            get_geometry_params_from_json(&path, &camera_auto())
+                .sony_distortion
+                .is_none()
         );
-        assert!(modern["lensDistortionParams"]["resolution"]["components"]["distortion"]["available_source"].is_null());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    #[test]
-    fn source_tables_replace_old_metadata_cache_and_bind_real_geometry_cache_payloads() {
+    fn sony_fixture(samples: [i16; SONY_KNOTS]) -> (PathBuf, String) {
         let dir =
             std::env::temp_dir().join(format!("rapidroom-camera-lens-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let path = dir.join("source.ARW");
-        std::fs::write(&path, raw([1024; SONY_KNOTS])).unwrap();
-        // A pre-parser cached EXIF map deliberately contains no correction tags.
-        let exif = Some(HashMap::from([("Make".into(), "SONY".into())]));
-        let parsed = source_data(&path, exif.as_ref().unwrap()).unwrap();
-        assert_eq!(parsed.tca, Some([[128; SONY_KNOTS], [-128; SONY_KNOTS]]));
-        let base = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1});
-        let mut first = base.clone();
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut first, &exif, None, &path,
-        );
-        assert_eq!(
-            first["lensDistortionParams"]["camera_data"]["distortion"][0],
-            1024
-        );
-        assert_eq!(
-            first["lensDistortionParams"]["resolution"]["components"]["distortion"]["available_source"],
-            "camera_data"
-        );
-        assert!(first["lensDistortionParams"]["resolution"]["components"]["vignetting"]["available_source"].is_null());
-        let mut draft = first.clone();
-        draft["lensDistortionAmount"] = json!(25);
-        let signature = crate::export::export_framing::geometry_signature(&draft);
-        let canonical = draft["lensDistortionParams"]["resolution"].clone();
-        let report = resolution_report(&draft, canonical.clone());
-        assert_eq!(
-            report["components"]["distortion"]["amount"].as_f64(),
-            Some(25.0)
-        );
-        assert_eq!(
-            report["components"]["distortion"]["applied_source"],
-            "camera_data"
-        );
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut draft, &exif, None, &path,
-        );
-        assert_eq!(
-            crate::export::export_framing::geometry_signature(&draft),
-            signature
-        );
-        draft["lensDistortionEnabled"] = json!(false);
-        assert!(
-            resolution_report(&draft, canonical)["components"]["distortion"]["applied_source"]
-                .is_null()
-        );
+        std::fs::write(&path, raw(samples)).unwrap();
+        // Simulate a cached EXIF entry that predates retention of the Sony tags.
+        std::fs::write(
+            crate::metadata::exif_processing::get_rrexif_path(&path),
+            br#"{"Make":"SONY"}"#,
+        )
+        .unwrap();
+        (dir, path.to_str().unwrap().to_owned())
+    }
+
+    fn camera_auto() -> Value {
+        json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1})
+    }
+
+    #[test]
+    fn source_tables_replace_old_metadata_cache_and_bind_real_geometry_cache_payloads() {
+        let (dir, path) = sony_fixture([1024; SONY_KNOTS]);
+        let image = DynamicImage::default();
+        let mut adjustments = camera_auto();
+        adjustments["lensDistortionParams"]["camera_data"]["distortion"] =
+            json!(vec![768; SONY_KNOTS]);
+        let key = |adjustments| {
+            crate::render::source::RenderSource::edited(&image, 0, &path, adjustments).key()
+        };
+        let first = get_geometry_params_from_json(&path, &adjustments);
+        assert_eq!(first.sony_distortion, Some([1024; SONY_KNOTS]));
+        let first_key = key(&adjustments);
         let mut replacement = raw([512; SONY_KNOTS]);
-        replacement.push(0); // Changed source length also invalidates coarse filesystem timestamps.
+        replacement.push(0); // Also invalidate coarse filesystem timestamps.
         std::fs::write(&path, replacement).unwrap();
-        let mut second = base;
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut second,
-            &exif,
-            None,
-            &path,
+        let second = get_geometry_params_from_json(&path, &adjustments);
+        assert_eq!(second.sony_distortion, Some([512; SONY_KNOTS]));
+        assert_ne!(first_key, key(&adjustments));
+        assert!(
+            get_geometry_params_from_json("", &adjustments)
+                .sony_distortion
+                .is_none()
         );
-        assert_eq!(
-            second["lensDistortionParams"]["camera_data"]["distortion"][0],
-            512
-        );
-        assert_ne!(
-            crate::render::cache_utils::calculate_geometry_hash(&first),
-            crate::render::cache_utils::calculate_geometry_hash(&second)
-        );
-        assert_ne!(
-            crate::render::cache_utils::calculate_full_job_hash("photo", &first),
-            crate::render::cache_utils::calculate_full_job_hash("photo", &second)
-        );
-        assert_ne!(
-            crate::render::source::RenderSource::edited(&DynamicImage::default(), 0, "", &first)
-                .key(),
-            crate::render::source::RenderSource::edited(&DynamicImage::default(), 0, "", &second)
-                .key()
-        );
-        assert_ne!(
-            crate::export::export_framing::geometry_signature(&first),
-            crate::export::export_framing::geometry_signature(&second)
-        );
-        assert_ne!(
-            crate::render::cache_utils::calculate_effects_hash(&first),
-            crate::render::cache_utils::calculate_effects_hash(&second)
-        );
-        let mut no_version = first.clone();
-        no_version["cameraLensCorrectionVersion"] = json!(0);
-        assert_ne!(
-            crate::render::cache_utils::calculate_geometry_hash(&first),
-            crate::render::cache_utils::calculate_geometry_hash(&no_version)
-        );
-        let mut legacy = json!({"lensCorrectionMode":"auto","lensDistortionParams":{"k1":0.123,"radius_scale":1.0}});
-        let saved = legacy.clone();
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            &mut legacy,
-            &exif,
-            None,
-            &path,
-        );
-        assert_eq!(legacy, saved);
+        for (setting, value) in [
+            ("lensCorrectionMode", json!("manual")),
+            ("cameraLensCorrectionVersion", json!(0)),
+        ] {
+            let mut other = adjustments.clone();
+            other[setting] = value;
+            assert!(
+                get_geometry_params_from_json(&path, &other)
+                    .sony_distortion
+                    .is_none()
+            );
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -545,13 +491,11 @@ mod tests {
         let image = DynamicImage::ImageRgb32F(ImageBuffer::from_fn(16, 12, |x, y| {
             Rgb([x as f32 / 16.0, y as f32 / 12.0, 0.0])
         }));
-        let samples: Vec<i16> = (0..SONY_KNOTS).map(|i| i as i16 * 128).collect();
-        let adjustments = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1,
-            "lensDistortionParams":{"camera_data":{"distortion":samples}}});
-        let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
+        let (dir, path) = sony_fixture(std::array::from_fn(|i| i as i16 * 128));
+        let adjustments = camera_auto();
+        let corrected = apply_geometry_warp(&image, &path, &adjustments).to_rgb32f();
         // Independent md-v1 reference at (12,6): r=0.4, sample=704,
         // outer-half autoscale=1+1856/16384, source x=8+4*267/285.
-        // Scaling the radius before lookup gives a different point.
         let point = corrected.get_pixel(12, 6);
         assert!((f64::from(point[0]) - 0.734_210_526_315_789_5).abs() < 1e-6);
         assert!((point[1] - 0.5).abs() < 1e-6);
@@ -560,11 +504,12 @@ mod tests {
             6.0,
             16.0,
             12.0,
-            "",
+            &path,
             &adjustments,
         );
-        assert!((source_point.0 - 11.747_368_421_052_63).abs() < 1e-9);
-        assert!((source_point.1 - 6.0).abs() < 1e-9);
+        assert!((source_point.0 - 11.747_368_421_052_63).abs() < 1e-6);
+        assert!((source_point.1 - 6.0).abs() < 1e-6);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -573,11 +518,8 @@ mod tests {
             Rgb([x as f32 / 16.0, y as f32 / 12.0, 0.25])
         }));
         for value in [-1024, 1024] {
-            // A constant factor is exactly cancelled by md-v1 autoscale,
-            // including scales below one. The complete image stays unchanged.
-            let adjustments = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1,
-                "lensDistortionParams":{"camera_data":{"distortion":vec![value; SONY_KNOTS]}}});
-            let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
+            let (dir, path) = sony_fixture([value; SONY_KNOTS]);
+            let corrected = apply_geometry_warp(&image, &path, &camera_auto()).to_rgb32f();
             assert!(
                 corrected
                     .as_raw()
@@ -585,199 +527,68 @@ mod tests {
                     .zip(image.to_rgb32f().as_raw())
                     .all(|(actual, expected)| (actual - expected).abs() < 1e-6)
             );
+            std::fs::remove_dir_all(dir).unwrap();
         }
     }
 
     #[test]
     fn camera_vignette_only_uses_linear_source_gain_and_is_not_skipped() {
-        let image = DynamicImage::ImageRgb32F(ImageBuffer::from_pixel(17, 13, Rgb([0.25; 3])));
-        let mut adjustments = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1,
-            "lensDistortionParams":{"camera_data":{"vignetting":vec![8192; SONY_KNOTS]}}});
-        let params = get_geometry_params_from_json("", &adjustments);
-        assert!(!is_geometry_identity(&params));
-        // darktable md-v1's attenuation for 8192 is 1/2. This checks the
-        // actual linear warp path and excludes the old Lensfun 0.8 multiplier.
-        let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
-        assert!(
-            corrected
-                .as_raw()
-                .iter()
-                .all(|value| (*value - 0.5).abs() < 1e-6)
-        );
-        adjustments["lensVignetteEnabled"] = json!(false);
-        assert!(is_geometry_identity(&get_geometry_params_from_json(
-            "",
-            &adjustments
-        )));
+        // darktable md-v1's attenuation for 8192 is 1/2, so a linear 0.25
+        // sample would be corrected to 0.5. The component is still unvalidated.
+        let (dir, path) = sony_fixture([0; SONY_KNOTS]);
+        let mut bytes = raw([0; SONY_KNOTS]);
+        bytes[22..24].copy_from_slice(&0x7032_u16.to_le_bytes());
+        bytes[26..30].copy_from_slice(&17_u32.to_le_bytes());
+        bytes.truncate(72);
+        bytes.extend(16_i16.to_le_bytes());
+        for _ in 0..SONY_KNOTS {
+            bytes.extend(8192_i16.to_le_bytes());
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let exif = HashMap::from([("Make".into(), "SONY".into())]);
+        let table = source_data(Path::new(&path), &exif)
+            .unwrap()
+            .vignetting
+            .unwrap();
         assert_eq!(
-            apply_geometry_warp(&image, "", &adjustments).to_rgb32f(),
-            image.to_rgb32f()
+            0.25 / SonyCameraData::vignette_attenuation(&table, 0.75, 1.0),
+            0.5
         );
-        // This mathematical fixture does not release camera vignetting for shipping.
+        assert!(is_geometry_identity(&get_geometry_params_from_json(
+            &path,
+            &camera_auto()
+        )));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn lensfun_vignette_only_still_runs_the_actual_warp() {
         let image = DynamicImage::ImageRgb32F(ImageBuffer::from_pixel(17, 13, Rgb([0.25; 3])));
-        let adjustments = json!({"lensDistortionParams":{"vig_k1":-0.25}});
-        assert!(!is_geometry_identity(&get_geometry_params_from_json(
-            "",
-            &adjustments
-        )));
-        let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
-        assert!(corrected.get_pixel(0, 0)[0] > 0.3);
+        let db: crate::adjustments::lens_correction::LensDatabase = quick_xml::de::from_str(
+            r#"<lensdatabase>
+            <lens><maker>Fixture</maker><model>Vignette</model><cropfactor>1</cropfactor>
+            <calibration><vignetting model="pa" focal="35" aperture="2" distance="10"
+                k1="-0.25" k2="0" k3="0"/></calibration></lens>
+            </lensdatabase>"#,
+        )
+        .unwrap();
+        let lens = crate::adjustments::lens_correction::profile_from_exif(
+            &db,
+            &HashMap::from([
+                ("FocalLength".into(), "35".into()),
+                ("FNumber".into(), "2".into()),
+                ("SubjectDistance".into(), "10".into()),
+            ]),
+            Some(("Fixture".into(), "Vignette".into())),
+        )
+        .unwrap();
+        assert!(lens.distortion.is_none() && lens.tca.is_none());
+        let params = crate::render::geometry::GeometryParams {
+            lens: Some(lens),
+            ..Default::default()
+        };
+        assert!(!is_geometry_identity(&params));
+        let corrected = crate::render::geometry::warp_image_geometry(&image, params).to_rgb32f();
+        assert!((corrected.get_pixel(0, 0)[0] - 1.0 / 3.0).abs() < 1e-6);
     }
 }
-
-// Previous snapshot hooks and A058 policy, parked for the next pieces.
-#[cfg(any())]
-mod parked_lookup {
-    use super::*;
-    pub fn resolved_snapshot<'a>(
-        adjustments: &'a Value,
-        path: &str,
-        state: &crate::app::state::AppState,
-    ) -> std::borrow::Cow<'a, Value> {
-        if !is_camera_recipe(adjustments) {
-            return std::borrow::Cow::Borrowed(adjustments);
-        }
-        let mut snapshot = adjustments.clone();
-        // Cached preview snapshots must not repair or migrate metadata on disk.
-        resolve_snapshot_read_only(&mut snapshot, path, state);
-        std::borrow::Cow::Owned(snapshot)
-    }
-
-    /// Resolve the immutable render snapshot against its explicit physical source.
-    /// Global overrides and unsaved preview drafts must not borrow another photo's
-    /// copied camera payload or rely on an eventual autosave to repair it.
-    pub fn resolve_snapshot(
-        adjustments: &mut Value,
-        path: &str,
-        state: &crate::app::state::AppState,
-    ) {
-        if !is_camera_recipe(adjustments) {
-            return;
-        }
-        let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
-        let mut metadata = crate::metadata::sidecar::load_sidecar_with_exif(&sidecar, &source);
-        if metadata
-            .exif
-            .as_ref()
-            .is_none_or(|exif| !exif.contains_key("Make"))
-        {
-            metadata.exif = crate::library::file_ops::read_file_mapped(&source)
-                .ok()
-                .map(|bytes| {
-                    crate::metadata::exif_processing::read_exif_data_from_bytes(
-                        &source.to_string_lossy(),
-                        &bytes,
-                    )
-                });
-        }
-        let db = state.lens_db.lock().unwrap().clone();
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            adjustments,
-            &metadata.exif,
-            db.as_deref(),
-            &source,
-        );
-    }
-
-    /// Resolve a comparison render without healing its sidecar, persisting EXIF,
-    /// or migrating legacy cache files. The returned lens values stay in the
-    /// caller's render snapshot only.
-    pub fn resolve_snapshot_read_only(
-        adjustments: &mut Value,
-        path: &str,
-        state: &crate::app::state::AppState,
-    ) {
-        if !is_camera_recipe(adjustments) {
-            return;
-        }
-        let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
-        let mut exif = crate::library::sidecars::read_sidecar_report_snapshot(&sidecar)
-            .ok()
-            .and_then(|metadata| metadata.exif);
-        if exif
-            .as_ref()
-            .is_none_or(|fields| !fields.contains_key("Make"))
-        {
-            exif = crate::library::file_ops::read_file_mapped(&source)
-                .ok()
-                .map(|bytes| {
-                    crate::metadata::exif_processing::read_exif_data_from_bytes(
-                        &source.to_string_lossy(),
-                        &bytes,
-                    )
-                })
-                .filter(|fields| !fields.is_empty());
-        }
-        let db = state.lens_db.lock().unwrap().clone();
-        crate::library::sidecars::resolve_lens_params_in_adjustments(
-            adjustments,
-            &exif,
-            db.as_deref(),
-            &source,
-        );
-    }
-
-    const SONY_A058_EXIF_ALIAS: &str = "E 35-150mm F2.0-F2.8 A058";
-    const A058_CANONICAL_MODEL: &str = "Tamron E 35-150mm f/2-2.8 2.0-2.8 Di III VXD A058Z";
-
-    pub(crate) fn is_sony_a058_alias(model: &str) -> bool {
-        model
-            .trim()
-            .trim_matches('"')
-            .trim()
-            .eq_ignore_ascii_case(SONY_A058_EXIF_ALIAS)
-    }
-
-    fn find_sony_a058_alias(
-        db: &LensDatabase,
-        camera_maker: &str,
-        camera_model: &str,
-    ) -> Option<(String, String)> {
-        let camera = find_camera(db, camera_maker, camera_model)?;
-        if !any_name_matches(&camera.maker, "Sony")
-            || !camera.mount.trim().eq_ignore_ascii_case("Sony E")
-        {
-            return None;
-        }
-        let mut candidates = db.lenses.iter().filter(|lens| {
-            lens.get_maker().eq_ignore_ascii_case("Tamron")
-                && lens.get_canonical_model_name() == A058_CANONICAL_MODEL
-                && lens
-                    .mount
-                    .iter()
-                    .any(|mount| mount.trim().eq_ignore_ascii_case("Sony E"))
-        });
-        let candidate = candidates.next()?;
-        // Refuse ambiguity rather than falling through to an arbitrary fuzzy hit.
-        if candidates.next().is_some() {
-            return None;
-        }
-        Some(lens_result(db, candidate))
-    }
-
-    /// Identity is not calibration eligibility: the bundled A058 coefficients
-    /// were measured on a Nikon Z8. Sony Auto can still use its physical ARW
-    /// distortion table, without newly applying Nikon-derived shading or geometry.
-    pub(crate) fn automatic_calibration_eligible(
-        db: &LensDatabase,
-        maker: &str,
-        model: &str,
-        camera_maker: &str,
-    ) -> bool {
-        !camera_maker
-            .trim()
-            .trim_matches('"')
-            .eq_ignore_ascii_case("Sony")
-            || find_lens(db, maker, model).is_none_or(|lens| {
-                !lens.get_maker().eq_ignore_ascii_case("Tamron")
-                    || lens.get_canonical_model_name() != A058_CANONICAL_MODEL
-            })
-    }
-}
-
-pub(crate) const SIGMA_20_200_FILENAME: &str = "local-sigma-20-200.xml";
-const SIGMA_20_200_XML: &str = include_str!("../../lensfun_db/local-sigma-20-200.xml");

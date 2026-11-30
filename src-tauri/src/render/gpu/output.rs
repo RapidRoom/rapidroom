@@ -88,6 +88,10 @@ fn process_and_get_dynamic_image_inner(
     display_output: Option<DisplayOutput>,
     analytics_config: Option<AnalyticsConfig>,
 ) -> Result<DynamicImage, String> {
+    let mut request = request;
+    if let Some(lut) = &request.lut {
+        crate::render::gpu::processor::apply_lut_domain(&mut request.adjustments, lut);
+    }
     let start_time = Instant::now();
     let display_layer = display_output
         .filter(|output| output.target == PreviewTarget::Editor)
