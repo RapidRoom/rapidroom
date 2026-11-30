@@ -413,6 +413,62 @@ pub fn emit_launch_request(app_handle: &tauri::AppHandle, request: LaunchRequest
     }
 }
 
+pub fn open_paths(app_handle: &tauri::AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let state = app_handle.state::<AppState>();
+    let mut pending = state.pending_open_paths.lock().unwrap();
+    pending.extend(paths);
+    let generation = state.open_generation.fetch_add(1, Ordering::Relaxed) + 1;
+    let ready = state.window_setup_complete.load(Ordering::Relaxed);
+    drop(pending);
+    if ready {
+        let app_handle = app_handle.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(OPEN_MERGE).await;
+            let state = app_handle.state::<AppState>();
+            if state.open_generation.load(Ordering::Relaxed) != generation {
+                return;
+            }
+            let opened = take_opened(&state);
+            if opened.paths.is_empty() && opened.skipped == 0 {
+                return;
+            }
+            if let Some(window) = app_handle.get_webview_window("main") {
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            if let Err(e) = app_handle.emit("open-with-files", &opened) {
+                log::error!("Failed to emit open-with-files event: {}", e);
+            }
+        });
+    }
+}
+
+pub fn take_opened(state: &AppState) -> OpenedFiles {
+    let requested = std::mem::take(&mut *state.pending_open_paths.lock().unwrap());
+    let videos_supported = LazyCell::new(|| crate::video::libav::get().is_some());
+    let mut seen = HashSet::new();
+    let unique: Vec<String> = requested
+        .into_iter()
+        .filter(|path| seen.insert(path.clone()))
+        .collect();
+    let total = unique.len();
+    let paths: Vec<String> = unique
+        .into_iter()
+        .filter(|path| {
+            Path::new(path).is_file() && is_supported_media_file(path, || *videos_supported)
+        })
+        .collect();
+    OpenedFiles {
+        skipped: total - paths.len(),
+        paths,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -586,61 +642,5 @@ mod tests {
             panic!("expected a file launch");
         };
         assert_eq!(paths, vec!["photo.jpg".to_string()]);
-    }
-}
-
-pub fn open_paths(app_handle: &tauri::AppHandle, paths: Vec<String>) {
-    if paths.is_empty() {
-        return;
-    }
-    let state = app_handle.state::<AppState>();
-    let mut pending = state.pending_open_paths.lock().unwrap();
-    pending.extend(paths);
-    let generation = state.open_generation.fetch_add(1, Ordering::Relaxed) + 1;
-    let ready = state.window_setup_complete.load(Ordering::Relaxed);
-    drop(pending);
-    if ready {
-        let app_handle = app_handle.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(OPEN_MERGE).await;
-            let state = app_handle.state::<AppState>();
-            if state.open_generation.load(Ordering::Relaxed) != generation {
-                return;
-            }
-            let opened = take_opened(&state);
-            if opened.paths.is_empty() && opened.skipped == 0 {
-                return;
-            }
-            if let Some(window) = app_handle.get_webview_window("main") {
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-            if let Err(e) = app_handle.emit("open-with-files", &opened) {
-                log::error!("Failed to emit open-with-files event: {}", e);
-            }
-        });
-    }
-}
-
-pub fn take_opened(state: &AppState) -> OpenedFiles {
-    let requested = std::mem::take(&mut *state.pending_open_paths.lock().unwrap());
-    let videos_supported = LazyCell::new(|| crate::video::libav::get().is_some());
-    let mut seen = HashSet::new();
-    let unique: Vec<String> = requested
-        .into_iter()
-        .filter(|path| seen.insert(path.clone()))
-        .collect();
-    let total = unique.len();
-    let paths: Vec<String> = unique
-        .into_iter()
-        .filter(|path| {
-            Path::new(path).is_file() && is_supported_media_file(path, || *videos_supported)
-        })
-        .collect();
-    OpenedFiles {
-        skipped: total - paths.len(),
-        paths,
     }
 }

@@ -1,0 +1,14 @@
+{
+  "id": "509-upstream-sync-b6d06514",
+  "title": "Sync RapidRAW through b6d06514",
+  "category": "feature",
+  "landed": "2026-11-30",
+  "authors": ["CyberTimon", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/b6d06514"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "Edit video speed curves, open multiple files, create colour-key cutouts, and reuse video export presets.",
+  "notes": "Catch-up step 5. Includes upstream media-pool selection, stabilization and tracking improvements, culling rework, curated transitions, speed curves, project-space masks, colour-key cutouts, multi-file opening, video export presets, title presets, and review fixes. RapidRoom retains Card mode, Instagram/DPI export and export recipes, lights-out chrome, relight picking, library badges, HSL sampling and rename undo on the merged implementations. Render changes require maintainer review."
+}

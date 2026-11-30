@@ -418,13 +418,15 @@ fn generate_thumbnail_data_with_metadata(
                 && is_default_adjustments(adjustments, &source_path))
     };
 
-    if is_raw && preloaded_image.is_none() && !always_decode_raw && untouched() {
-        if let Ok(mmap) = read_file_mapped(&source_path)
-            && let Some(preview) =
-                thumbnail_embedded_preview(adjustments, settings, &mmap, &source_path_str)
-        {
-            return Ok(preview);
-        }
+    if is_raw
+        && preloaded_image.is_none()
+        && !always_decode_raw
+        && untouched()
+        && let Ok(mmap) = read_file_mapped(&source_path)
+        && let Some(preview) =
+            thumbnail_embedded_preview(adjustments, settings, &mmap, &source_path_str)
+    {
+        return Ok(preview);
     }
 
     if let (Some(context), Some(meta)) = (gpu_context, metadata)

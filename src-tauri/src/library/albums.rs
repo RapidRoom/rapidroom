@@ -1,5 +1,5 @@
 use crate::app::settings::load_settings;
-use crate::library::file_ops::{is_cloud_placeholder, write_file_atomic};
+use crate::library::file_ops::{is_card_read_only_path, is_cloud_placeholder, write_file_atomic};
 use crate::library::listing::{ImageFile, assign_group_ids, build_image_file, modified_secs};
 use crate::library::sidecars::parse_virtual_path;
 use anyhow::Result;
@@ -131,6 +131,10 @@ pub fn set_opened_album(
     app_handle: AppHandle,
 ) -> Result<AlbumItem, String> {
     let _albums = lock_albums();
+    let paths: Vec<String> = paths
+        .into_iter()
+        .filter(|path| !is_card_read_only_path(Path::new(path)))
+        .collect();
     let mut tree = get_albums(app_handle.clone())?;
     let album = match find_album(&mut tree, OPENED_ALBUM_ID) {
         Some(AlbumItem::Album { images, .. }) => {
@@ -249,10 +253,12 @@ pub fn sync_album_path_changes(
 #[tauri::command]
 pub async fn get_album_images(
     paths: Vec<String>,
+    read_only: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let read_only = read_only.unwrap_or(false);
 
         let mut result_list: Vec<ImageFile> = paths
             .into_par_iter()
@@ -271,6 +277,7 @@ pub async fn get_album_images(
                     true,
                     modified,
                     is_cloud_placeholder,
+                    read_only,
                 ))
             })
             .collect();

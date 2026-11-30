@@ -41,6 +41,7 @@ pub fn rating_and_edited(path_str: &str, settings: &AppSettings) -> (u8, bool) {
         sidecar_path.exists(),
         false,
         settings,
+        false,
     );
     (metadata.rating, metadata.is_edited)
 }
@@ -51,6 +52,7 @@ pub(crate) fn resolve_image_metadata(
     sidecar_exists: bool,
     enable_xmp_sync: bool,
     settings: &AppSettings,
+    read_only: bool,
 ) -> ImageFileMetadata {
     // Atomic replacement makes ordinary listing reads safe without a global
     // metadata mutex. Only XMP read/modify/write needs a write transaction.
@@ -60,7 +62,7 @@ pub(crate) fn resolve_image_metadata(
         ImageMetadata::default()
     };
     if enable_xmp_sync {
-        if let Ok(_guard) = lock_sidecar(sidecar_path) {
+        if !read_only && let Ok(_guard) = lock_sidecar(sidecar_path) {
             metadata = crate::metadata::sidecar::load_sidecar_unlocked(sidecar_path);
             if sync_metadata_from_xmp(image_path, sidecar_path, &mut metadata)
                 && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar_path, &metadata)
@@ -158,6 +160,7 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
                     true,
                     enable_xmp_sync,
                     &settings,
+                    false,
                 );
 
                 emit_image_metadata_loaded(&app_clone, &item.virtual_path, &metadata);
@@ -322,6 +325,7 @@ fn exif_read_pool() -> Option<&'static rayon::ThreadPool> {
 #[tauri::command]
 pub async fn read_exif_for_paths(
     paths: Vec<String>,
+    read_only: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Result<HashMap<String, HashMap<String, String>>, String> {
     let is_hdd = state
@@ -330,9 +334,17 @@ pub async fn read_exif_for_paths(
         .load(Ordering::Relaxed);
 
     tauri::async_runtime::spawn_blocking(move || {
+        let read_only = read_only.unwrap_or(false);
         let process_path = |virtual_path: &String| {
             let (source_path, _) = parse_virtual_path(virtual_path);
             let source_path_str = source_path.to_string_lossy().to_string();
+            let read = |bytes: &[u8]| {
+                if read_only {
+                    crate::metadata::sidecar::read_exif_data_read_only(&source_path_str, bytes)
+                } else {
+                    crate::metadata::sidecar::read_exif_data(&source_path_str, bytes)
+                }
+            };
 
             let map = if let Some(sidecar_exif) =
                 crate::metadata::exif_processing::read_rrexif_sidecar(&source_path)
@@ -341,11 +353,11 @@ pub async fn read_exif_for_paths(
             } else if is_cloud_placeholder(&source_path) {
                 HashMap::new()
             } else if is_video_file(&source_path_str) {
-                crate::metadata::sidecar::read_exif_data(&source_path_str, &[])
+                read(&[])
             } else if let Ok(mmap) = read_file_mapped(&source_path) {
-                crate::metadata::sidecar::read_exif_data(&source_path_str, &mmap)
+                read(&mmap)
             } else if let Ok(bytes) = fs::read(&source_path) {
-                crate::metadata::sidecar::read_exif_data(&source_path_str, &bytes)
+                read(&bytes)
             } else {
                 HashMap::new()
             };
@@ -499,6 +511,7 @@ pub fn build_image_file(
     sidecar_exists: bool,
     modified: u64,
     is_cloud_placeholder: bool,
+    read_only: bool,
 ) -> ImageFile {
     if is_video_project_file(source_path) {
         return ImageFile {
@@ -537,6 +550,7 @@ pub fn build_image_file(
                 sidecar_exists,
                 enable_xmp_sync,
                 settings,
+                read_only,
             )
         };
 
@@ -611,6 +625,7 @@ fn collect_image_files<E: Send>(
                         sidecar_exists,
                         image.modified,
                         is_cloud_placeholder,
+                        false,
                     )
                 })
                 .collect::<Vec<_>>()
@@ -778,6 +793,7 @@ mod embedded_rating_tests {
             true,
             xmp_sync,
             &AppSettings::default(),
+            false,
         )
         .rating
     }

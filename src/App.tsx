@@ -483,6 +483,7 @@ function App() {
     handleNavForward,
     handleBrowseCard,
     handleContinueSession,
+    externalOpenGenerationRef,
   } = useAppNavigation({
     clearThumbnailQueue,
     refs: navigationRefs,
@@ -492,7 +493,7 @@ function App() {
     externalEditSession,
     isFinishing: isExternalEditFinishing,
     finishExternalEdit,
-  } = useExternalEditSession(handleImageSelect, handleOpenImage, handleSelectAlbum);
+  } = useExternalEditSession(handleImageSelect, handleOpenImage, handleSelectAlbum, externalOpenGenerationRef);
 
   const {
     handleRate,

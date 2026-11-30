@@ -166,8 +166,10 @@ const trackPoolFocus = ({ target }: Event) => {
   poolActive = target.closest('[data-media-pool]') !== null;
 };
 
-document.addEventListener('pointerdown', trackPoolFocus, true);
-document.addEventListener('focusin', trackPoolFocus, true);
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', trackPoolFocus, true);
+  document.addEventListener('focusin', trackPoolFocus, true);
+}
 
 export const isPoolFocused = () => poolActive;
 

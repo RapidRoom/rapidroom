@@ -14,6 +14,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
+import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -220,6 +221,57 @@ describe('per-photo edit history', () => {
       expect(useEditorStore.getState().history).toEqual([external]);
       expect(useEditorStore.getState().historyIndex).toBe(0);
       expect(useEditorStore.getState().photoHistories.get(pathA)?.history).toEqual([external]);
+    } finally {
+      await unmount();
+    }
+  });
+});
+
+describe('transient card albums', () => {
+  it('cancels a pending read-only load when Card mode exits', async () => {
+    let resolveImages!: (images: ImageFile[]) => void;
+    mockCommand(
+      Invokes.GetAlbumImages,
+      () =>
+        new Promise<ImageFile[]>((resolve) => {
+          resolveImages = resolve;
+        }),
+    );
+    mockCommand(Invokes.SetCardBrowseRoot, () => {});
+    useLibraryStore.setState({ cardBrowseRoot: '/card' });
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let loading!: Promise<boolean | undefined>;
+      await act(async () => {
+        loading = navigation.handleSelectAlbum(
+          CARD_OPENED_ALBUM_ID,
+          'Opened files',
+          ['/card/a.raw'],
+          true,
+          true,
+          true,
+          '/card',
+        );
+        await Promise.resolve();
+      });
+      expect(invoke).toHaveBeenCalledWith(Invokes.GetAlbumImages, {
+        paths: ['/card/a.raw'],
+        readOnly: true,
+      });
+
+      await act(async () => navigation.handleGoHome());
+      await waitUntil(() => useLibraryStore.getState().cardBrowseRoot === null);
+      await act(async () => {
+        resolveImages([]);
+        await loading;
+      });
+
+      expect(useLibraryStore.getState()).toMatchObject({
+        activeAlbumId: null,
+        currentFolderPath: null,
+        imageList: [],
+      });
     } finally {
       await unmount();
     }

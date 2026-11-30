@@ -3110,7 +3110,15 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let shown = |xmp_sync: bool| {
-            resolve_image_metadata(&raw, &sidecar, true, xmp_sync, &AppSettings::default()).rating
+            resolve_image_metadata(
+                &raw,
+                &sidecar,
+                true,
+                xmp_sync,
+                &AppSettings::default(),
+                false,
+            )
+            .rating
         };
         let import = |attributes: &str| {
             fs::write(&xmp, lightroom_xmp(attributes)).unwrap();
@@ -3837,7 +3845,7 @@ mod flag_tests {
 
     fn shown(raw: &Path, sidecar: &Path, xmp_sync: bool) -> (u8, Option<ImageFlag>) {
         let metadata =
-            resolve_image_metadata(raw, sidecar, true, xmp_sync, &AppSettings::default());
+            resolve_image_metadata(raw, sidecar, true, xmp_sync, &AppSettings::default(), false);
         (metadata.rating, metadata.flag)
     }
 

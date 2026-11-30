@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { exit } from '@tauri-apps/plugin-process';
 import i18n from 'i18next';
@@ -9,10 +9,10 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { confirmProjectLeave, isProjectPath } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
-import { Album } from '../types/library';
+import { Album, AlbumItem } from '../types/library';
 import { DEFAULT_HDR_HEADROOM, ExportColorSpace, ExportSettings, Status } from '../types/export';
 import { debouncedSave } from './useEditorActions';
-import { isPathInCardRoot } from '../utils/cardMode';
+import { CARD_OPENED_ALBUM_ID, isPathInCardRoot } from '../utils/cardMode';
 
 export function useExternalEditSession(
   handleImageSelect: (path: string) => void,
@@ -22,7 +22,11 @@ export function useExternalEditSession(
     albumName: string,
     imagePaths: Array<string>,
     preserveEditor: boolean,
+    skipHistory?: boolean,
+    readOnly?: boolean,
+    expectedCardRoot?: string | null,
   ) => Promise<boolean | undefined>,
+  externalOpenGenerationRef: RefObject<number>,
 ) {
   const filesToOpen = useProcessStore((state) => state.filesToOpen);
   const externalEditSession = useProcessStore((state) => state.externalEditSession);
@@ -45,19 +49,33 @@ export function useExternalEditSession(
     if (skipped > 0) toast.warning(i18n.t('library.opened.skipped', { count: skipped }));
     if (paths.length === 0) return;
     const open = async () => {
+      const generation = ++externalOpenGenerationRef.current;
       const cardRoot = useLibraryStore.getState().cardBrowseRoot;
+      const current = () =>
+        generation === externalOpenGenerationRef.current && useLibraryStore.getState().cardBrowseRoot === cardRoot;
       if (cardRoot && paths.some((path) => !isPathInCardRoot(path, cardRoot))) {
         throw new Error('Leave read-only card browsing before opening a photo outside the card.');
       }
       if (!isProjectPath(paths[0]) && !(await confirmProjectLeave())) return;
+      if (!current()) return;
       if (paths.length === 1) {
         await handleOpenContainingFolderRef.current(paths[0]);
         return;
       }
-      const album = await invoke<Album>(Invokes.SetOpenedAlbum, { name: i18n.t('library.opened.title'), paths });
+
+      let album: Album;
+      if (cardRoot) {
+        album = { type: 'album', id: CARD_OPENED_ALBUM_ID, name: i18n.t('library.opened.title'), images: paths };
+      } else {
+        album = await invoke<Album>(Invokes.SetOpenedAlbum, { name: i18n.t('library.opened.title'), paths });
+        if (!current()) return;
+        const albumTree = await invoke<Array<AlbumItem>>(Invokes.GetAlbums);
+        if (!current()) return;
+        useLibraryStore.getState().setLibrary({ albumTree });
+      }
+
       handleImageSelectRef.current(album.images[0]);
-      useLibraryStore.getState().setLibrary({ albumTree: await invoke(Invokes.GetAlbums) });
-      await handleSelectAlbumRef.current(album.id, album.name, album.images, true);
+      await handleSelectAlbumRef.current(album.id, album.name, album.images, true, !!cardRoot, !!cardRoot, cardRoot);
     };
     open().catch((error) => {
       console.error('Failed to open files:', error);
@@ -68,7 +86,10 @@ export function useExternalEditSession(
   useEffect(() => {
     if (!externalEditSession) return;
     setIsFinishing(false);
-    handleImageSelectRef.current(externalEditSession.source);
+    void handleOpenContainingFolderRef.current(externalEditSession.source).catch((error) => {
+      console.error('Failed to open external edit photo:', error);
+      toast.error('Could not load the opened photo folder.');
+    });
   }, [externalEditSession]);
 
   useEffect(() => {
