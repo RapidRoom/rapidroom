@@ -2337,7 +2337,11 @@ pub(crate) async fn export_images_impl(
                     let writes_original =
                         export_settings.export_original.is_some() && extension != "cube";
                     if export_destination_is_source(&output_path, &source_paths)
-                        || (writes_original && original_output_path(&output_path).exists())
+                        || (writes_original
+                            && export_destination_is_source(
+                                &original_output_path(&output_path),
+                                &source_paths,
+                            ))
                     {
                         return Err(
                             "Export destination is a source photo. Choose another name.".into()
@@ -2367,7 +2371,7 @@ pub(crate) async fn export_images_impl(
                         }
                         let original = original_output_path(&output_path);
                         let original_id = export_destination_identity(&original);
-                        if !original.exists()
+                        if (export_settings.overwrite_existing || !original.exists())
                             && !used.contains(&original_id)
                             && !export_destination_is_source(&original, &source_paths)
                         {

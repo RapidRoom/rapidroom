@@ -322,6 +322,17 @@ pub(crate) fn automatic_lens<'a>(
     }
 
     let lens = detect()?;
+    // RapidRoom's measured adaptations share the canonical model with the
+    // bundled Lensfun entry. Prefer the measured one so it wins the tie.
+    let lens = db
+        .lenses
+        .iter()
+        .find(|candidate| {
+            candidate.get_maker() == lens.get_maker()
+                && candidate.get_canonical_model_name() == lens.get_canonical_model_name()
+                && candidate.get_full_model_name().contains("TCA not included")
+        })
+        .unwrap_or(lens);
     Some((lens, !(sony && is_a058(lens))))
 }
 
