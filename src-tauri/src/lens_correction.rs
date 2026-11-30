@@ -1,4 +1,3 @@
-use crate::AppState;
 use fuzzy_matcher::FuzzyMatcher;
 #[cfg(target_os = "android")]
 use include_dir::{Dir, include_dir};
@@ -8,7 +7,6 @@ use std::cmp::Ordering;
 use std::fs;
 #[cfg(not(target_os = "android"))]
 use tauri::Manager;
-use tauri::State;
 #[cfg(not(target_os = "android"))]
 use walkdir::WalkDir;
 #[cfg(target_os = "android")]
@@ -955,46 +953,6 @@ pub fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
     combined_db
 }
 
-#[tauri::command]
-pub fn get_lensfun_makers(state: State<AppState>) -> Result<Vec<String>, String> {
-    let db_guard = state
-        .lens_db
-        .lock()
-        .map_err(|e| format!("Lock poisoned: {}", e))?;
-    if let Some(db) = &*db_guard {
-        let mut makers: Vec<String> = db.lenses.iter().map(|lens| lens.get_maker()).collect();
-        makers.sort_unstable();
-        makers.dedup();
-        Ok(makers)
-    } else {
-        Err("Lens database not loaded".to_string())
-    }
-}
-
-#[tauri::command]
-pub fn get_lensfun_lenses_for_maker(
-    maker: String,
-    state: State<AppState>,
-) -> Result<Vec<String>, String> {
-    let db_guard = state
-        .lens_db
-        .lock()
-        .map_err(|e| format!("Lock poisoned: {}", e))?;
-    if let Some(db) = &*db_guard {
-        let maker_lenses = lenses_for_maker(db, &maker);
-
-        let mut models: Vec<String> = maker_lenses
-            .iter()
-            .map(|lens| lens.get_display_name(&maker_lenses))
-            .collect();
-        models.sort_unstable();
-        models.dedup();
-        Ok(models)
-    } else {
-        Err("Lens database not loaded".to_string())
-    }
-}
-
 pub fn find_lens_by_camera_mount<'a>(
     db: &'a LensDatabase,
     camera_maker: &str,
@@ -1243,64 +1201,6 @@ fn find_lens_by_fuzzy_model(
     }
 
     None
-}
-
-#[tauri::command]
-pub fn autodetect_lens(
-    maker: String,
-    model: String,
-    camera_model: Option<String>,
-    state: tauri::State<AppState>,
-) -> Result<Option<(String, String)>, String> {
-    let db_guard = state
-        .lens_db
-        .lock()
-        .map_err(|e| format!("Lock poisoned: {}", e))?;
-    if let Some(db) = &*db_guard {
-        Ok(find_best_lens_match(
-            db,
-            &maker,
-            &model,
-            camera_model.as_deref().unwrap_or(""),
-        ))
-    } else {
-        Ok(None)
-    }
-}
-
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub fn get_lens_distortion_params(
-    maker: String,
-    model: String,
-    focal_length: f32,
-    aperture: Option<f32>,
-    distance: Option<f32>,
-    camera_maker: Option<String>,
-    camera_model: Option<String>,
-    state: State<AppState>,
-) -> Result<Option<LensDistortionParams>, String> {
-    let db_guard = state
-        .lens_db
-        .lock()
-        .map_err(|e| format!("Lock poisoned: {}", e))?;
-    if let Some(db) = &*db_guard {
-        let camera_crop = camera_crop_factor(
-            db,
-            camera_maker.as_deref().unwrap_or(""),
-            camera_model.as_deref().unwrap_or(""),
-        );
-        return Ok(resolve_lens_params(
-            db,
-            &maker,
-            &model,
-            focal_length,
-            aperture,
-            distance,
-            camera_crop,
-        ));
-    }
-    Ok(None)
 }
 
 /// Finds the camera entry for the EXIF tags `Make` and `Model`.
@@ -2106,12 +2006,12 @@ mod tests {
                 .unwrap();
             let off = serde_json::json!({"lensDistortionParams": p, "lensDistortionEnabled": false, "lensVignetteEnabled": false});
             let unchanged =
-                crate::image_processing::apply_geometry_warp(&source, &off).into_owned();
+                crate::image_processing::apply_geometry_warp(&source, "", &off).into_owned();
             assert_eq!(unchanged.to_rgb32f().as_raw(), source.to_rgb32f().as_raw());
             for (name, vignette) in [("distortion-only", false), ("distortion-vignetting", true)] {
                 let adjustments = serde_json::json!({"lensDistortionParams": p, "lensDistortionEnabled": true,
                     "lensVignetteEnabled": vignette, "lensDistortionAmount": 100, "lensVignetteAmount": 100});
-                let image = crate::image_processing::apply_geometry_warp(&source, &adjustments)
+                let image = crate::image_processing::apply_geometry_warp(&source, "", &adjustments)
                     .into_owned();
                 let rgb = image.to_rgb32f();
                 assert_eq!(rgb.dimensions(), (1200, 800));

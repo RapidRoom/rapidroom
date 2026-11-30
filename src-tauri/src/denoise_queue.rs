@@ -488,6 +488,7 @@ impl RenderedRecipe {
             require_gpu_render: true,
         };
         let view = crate::export_processing::process_source_view(
+            path,
             &base,
             &self.snapshot.adjustments,
             &context,

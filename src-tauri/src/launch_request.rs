@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI32, Ordering};
 use tauri::Emitter;
 
-use crate::export_processing::TiffBitDepth;
+use crate::export_processing::{OriginalExportOptions, TiffBitDepth};
 use crate::output_sharpening::{OutputSharpening, SharpenAmount, SharpenTarget};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -28,6 +28,7 @@ pub struct HeadlessExportSession {
     pub adjustments_override: Option<String>,
     pub preset: Option<String>,
     pub sharpening: Option<Option<OutputSharpening>>,
+    pub export_original: Option<OriginalExportOptions>,
 }
 
 #[derive(Clone, Debug)]
@@ -122,6 +123,9 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut adjustments_override = None;
         let mut preset = None;
         let mut sharpening = None;
+        let mut export_original = false;
+        let mut original_crop = true;
+        let mut original_keep_exposure = false;
 
         if let Some(src) = iter.next()
             && !src.starts_with('-')
@@ -188,6 +192,9 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                         Err(error) => return LaunchRequest::InvalidHeadless(error),
                     }
                 }
+                "--export-original" => export_original = true,
+                "--original-no-crop" => original_crop = false,
+                "--original-keep-exposure" => original_keep_exposure = true,
                 "--adjustments" => {
                     if let Some(adj) = iter.next() {
                         adjustments_override = Some(adj.clone());
@@ -207,6 +214,10 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
             adjustments_override,
             preset,
             sharpening,
+            export_original: export_original.then_some(OriginalExportOptions {
+                crop: original_crop,
+                keep_exposure: original_keep_exposure,
+            }),
         });
     }
 

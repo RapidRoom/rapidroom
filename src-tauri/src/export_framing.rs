@@ -71,7 +71,7 @@ pub struct InstagramExport {
 pub fn geometry_signature(adjustments: &Value) -> String {
     // Use the renderer's effective values, so sparse/library metadata and the
     // editor's explicit defaults describe the same geometry.
-    let params = crate::image_processing::get_geometry_params_from_json(adjustments);
+    let params = crate::image_processing::get_geometry_params_from_json("", adjustments);
     let mut warp = serde_json::to_value(params).expect("Geometry parameters serialize");
     if let Some(object) = warp.as_object_mut() {
         // Instagram framing depends on distortion, not brightness or TCA.

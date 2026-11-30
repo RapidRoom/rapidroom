@@ -117,7 +117,7 @@ it('ignores queued analytics and frame events from a previous visit to the same 
       useEditorStore.setState({
         selectedImage: selected('/photos/A.ARW', 3),
         histogram: null,
-        hasRenderedFirstFrame: false,
+        wgpuPhase: 'hidden',
       }),
     );
     const histogram = { red: [1], green: [2], blue: [3], luma: [4] };
@@ -126,13 +126,13 @@ it('ignores queued analytics and frame events from a previous visit to the same 
     });
     await act(() => emit('wgpu-frame-ready', { path: '/photos/A.ARW', loadGeneration: 1 }));
     expect(useEditorStore.getState().histogram).toBeNull();
-    expect(useEditorStore.getState().hasRenderedFirstFrame).toBe(false);
+    expect(useEditorStore.getState().wgpuPhase).toBe('hidden');
     await act(async () => {
       await analytics!.onmessage(packet(3));
     });
     await act(() => emit('wgpu-frame-ready', { path: '/photos/A.ARW', loadGeneration: 3 }));
     expect(useEditorStore.getState().histogram).toEqual(histogram);
-    expect(useEditorStore.getState().hasRenderedFirstFrame).toBe(true);
+    expect(useEditorStore.getState().wgpuPhase).toBe('arming');
   } finally {
     await unmount();
   }

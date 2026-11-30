@@ -1078,6 +1078,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         dpi: None,
         output_sharpening: None,
         overwrite_existing: false,
+        export_original: None,
         jpeg_quality,
         tiff_bit_depth: TiffBitDepth::try_from(
             bounded_u64(object, "tiffBitDepth", 16, 8, 16)? as u8
@@ -1103,6 +1104,7 @@ fn default_export_settings() -> ExportSettings {
         dpi: None,
         output_sharpening: None,
         overwrite_existing: false,
+        export_original: None,
         jpeg_quality: 90,
         tiff_bit_depth: TiffBitDepth::default(),
         resize: None,

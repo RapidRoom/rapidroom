@@ -572,15 +572,21 @@ mod tests {
         let samples: Vec<i16> = (0..SONY_KNOTS).map(|i| i as i16 * 128).collect();
         let adjustments = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1,
             "lensDistortionParams":{"camera_data":{"distortion":samples}}});
-        let corrected = apply_geometry_warp(&image, &adjustments).to_rgb32f();
+        let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
         // Independent md-v1 reference at (12,6): r=0.4, sample=704,
         // outer-half autoscale=1+1856/16384, source x=8+4*267/285.
         // Scaling the radius before lookup gives a different point.
         let point = corrected.get_pixel(12, 6);
         assert!((f64::from(point[0]) - 0.734_210_526_315_789_5).abs() < 1e-6);
         assert!((point[1] - 0.5).abs() < 1e-6);
-        let source_point =
-            crate::image_processing::inverse_transform_point(12.0, 6.0, 16.0, 12.0, &adjustments);
+        let source_point = crate::image_processing::inverse_transform_point(
+            12.0,
+            6.0,
+            16.0,
+            12.0,
+            "",
+            &adjustments,
+        );
         assert!((source_point.0 - 11.747_368_421_052_63).abs() < 1e-9);
         assert!((source_point.1 - 6.0).abs() < 1e-9);
     }
@@ -595,7 +601,7 @@ mod tests {
             // including scales below one. The complete image stays unchanged.
             let adjustments = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1,
                 "lensDistortionParams":{"camera_data":{"distortion":vec![value; SONY_KNOTS]}}});
-            let corrected = apply_geometry_warp(&image, &adjustments).to_rgb32f();
+            let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
             assert!(
                 corrected
                     .as_raw()
@@ -611,11 +617,11 @@ mod tests {
         let image = DynamicImage::ImageRgb32F(ImageBuffer::from_pixel(17, 13, Rgb([0.25; 3])));
         let mut adjustments = json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1,
             "lensDistortionParams":{"camera_data":{"vignetting":vec![8192; SONY_KNOTS]}}});
-        let params = get_geometry_params_from_json(&adjustments);
+        let params = get_geometry_params_from_json("", &adjustments);
         assert!(!is_geometry_identity(&params));
         // darktable md-v1's attenuation for 8192 is 1/2. This checks the
         // actual linear warp path and excludes the old Lensfun 0.8 multiplier.
-        let corrected = apply_geometry_warp(&image, &adjustments).to_rgb32f();
+        let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
         assert!(
             corrected
                 .as_raw()
@@ -624,10 +630,11 @@ mod tests {
         );
         adjustments["lensVignetteEnabled"] = json!(false);
         assert!(is_geometry_identity(&get_geometry_params_from_json(
+            "",
             &adjustments
         )));
         assert_eq!(
-            apply_geometry_warp(&image, &adjustments).to_rgb32f(),
+            apply_geometry_warp(&image, "", &adjustments).to_rgb32f(),
             image.to_rgb32f()
         );
         // This mathematical fixture does not release camera vignetting for shipping.
@@ -638,9 +645,10 @@ mod tests {
         let image = DynamicImage::ImageRgb32F(ImageBuffer::from_pixel(17, 13, Rgb([0.25; 3])));
         let adjustments = json!({"lensDistortionParams":{"vig_k1":-0.25}});
         assert!(!is_geometry_identity(&get_geometry_params_from_json(
+            "",
             &adjustments
         )));
-        let corrected = apply_geometry_warp(&image, &adjustments).to_rgb32f();
+        let corrected = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
         assert!(corrected.get_pixel(0, 0)[0] > 0.3);
     }
 }

@@ -11,7 +11,7 @@ import { convertToPixelCrop } from 'react-image-crop';
 import { useTranslation } from 'react-i18next';
 import { TFunction } from 'i18next';
 import { SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
-import { useEditorStore } from '../store/useEditorStore';
+import { useEditorStore, debouncedSetHistory } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
@@ -54,10 +54,7 @@ interface LoadedMetadata {
 
 let copyRequest = 0;
 
-export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string) => {
-  if (label) useEditorStore.getState().pushHistory(newAdj, label);
-  else useEditorStore.getState().pushHistory(newAdj);
-}, 500);
+export { debouncedSetHistory };
 
 let cardEditNoticeShownFor: string | null = null;
 const pendingEditorSaves = new Set<Promise<unknown>>();

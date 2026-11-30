@@ -241,6 +241,7 @@ export const MASK_TYPE_NOTES: Record<string, string> = {
   color: 'Selects colours like the pixel at `targetX`, `targetY`; picked in the GUI.',
   linear:
     'Gradient: the start → end line is the 50 % contour, `range` its half-width in pixels. Full effect left of the direction: above a line drawn left to right.',
+  'match-brush': 'Paints a selection refined against nearby colour, tone and texture. GUI only.',
   luminance: 'Selects tones like the pixel at `targetX`, `targetY`; picked in the GUI.',
   'quick-eraser': 'AI removal area for generative edits. GUI only.',
   radial:

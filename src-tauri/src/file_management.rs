@@ -1,6 +1,5 @@
 use memmap2::{Mmap, MmapOptions};
 use std::borrow::Cow;
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
@@ -27,7 +26,6 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 use walkdir::WalkDir;
 
-use crate::AppState;
 use crate::PendingMetadata;
 #[cfg(target_os = "android")]
 use crate::android_integration::*;
@@ -42,15 +40,17 @@ use crate::image_loader;
 use crate::image_processing::GpuContext;
 use crate::image_processing::{
     AutoAdjustMode, Crop, ImageFlag, ImageMetadata, apply_coarse_rotation,
-    apply_cpu_default_raw_processing, apply_crop, apply_exposure, apply_flip, apply_geometry_warp,
-    apply_rotation, auto_results_to_json, default_adjustments, effective_baseline_exposure,
-    get_all_adjustments_from_json, perform_auto_analysis, resolve_render_options,
+    apply_cpu_default_raw_processing, apply_exposure, auto_results_to_json, default_adjustments,
+    effective_baseline_exposure, get_all_adjustments_from_json, perform_auto_analysis,
+    resolve_render_options,
 };
 
 use crate::lrtemplate;
 use crate::mask_generation::MaskDefinition;
 use crate::preset_converter;
+use crate::render_source::{Frame, RenderSource, SourceTransform};
 use crate::tagging::COLOR_TAG_PREFIX;
+use crate::{AppState, ThumbnailSource};
 
 pub const CARD_READ_ONLY_ERROR: &str =
     "Card mode is read-only: RapidRoom never writes to the card. Import the photos to keep edits.";
@@ -338,6 +338,8 @@ fn enqueue_metadata(
 // materialize a file, not burning CPU — so a small fixed pool is enough and
 // doesn't need a user-facing setting the way thumbnail_worker_threads does.
 const METADATA_WORKER_THREADS: usize = 4;
+const THUMBNAIL_SOURCE_CACHE_ENTRIES: usize = 8;
+const THUMBNAIL_SOURCE_CACHE_BYTES: usize = 256 << 20;
 
 pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
     let state = app_handle.state::<crate::AppState>();
@@ -837,6 +839,8 @@ pub async fn update_exif_fields(
                 }
             }) {
                 log::error!("Failed to save EXIF edits: {error}");
+            } else {
+                crate::lens_profile::forget_lens_profiles(path);
             }
         });
         Ok(())
@@ -1964,6 +1968,100 @@ pub fn read_file_mapped(path: &Path) -> Result<Mmap, ReadFileError> {
     Ok(mmap)
 }
 
+pub fn write_unique_output(
+    dir: &Path,
+    stem: &str,
+    extension: &str,
+    contents: &[u8],
+) -> std::io::Result<PathBuf> {
+    use std::io::{self, Write};
+
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".rr-output-").suffix(".tmp");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut temporary = builder.tempfile_in(dir)?;
+    temporary.write_all(contents)?;
+    sync_file(temporary.as_file())?;
+
+    let mut sidecar_sources = HashSet::new();
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        if let Some(name) = name.to_str() {
+            let name = name.to_lowercase();
+            let source = parse_sidecar_name(&name)
+                .map(|(source, _)| source)
+                .or_else(|| name.strip_suffix(".rrexif"));
+            if let Some(source) = source {
+                sidecar_sources.insert(source.to_owned());
+            }
+        }
+    }
+
+    let mut counter = 0_u64;
+    loop {
+        let name = if counter == 0 {
+            format!("{stem}.{extension}")
+        } else {
+            format!("{stem}_{counter}.{extension}")
+        };
+        let path = dir.join(&name);
+        let mut has_sidecar = sidecar_sources.contains(&name.to_lowercase());
+        for suffix in [".rrdata", ".rrexif"] {
+            if has_sidecar {
+                break;
+            }
+            let mut sidecar = path.as_os_str().to_owned();
+            sidecar.push(suffix);
+            has_sidecar = Path::new(&sidecar).try_exists()?;
+        }
+        if !has_sidecar {
+            match temporary.persist_noclobber(&path) {
+                Ok(_) => return Ok(path),
+                Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
+                    temporary = error.file;
+                }
+                Err(error) => return Err(error.error),
+            }
+        }
+        counter = counter
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("No available output filename"))?;
+    }
+}
+
+pub fn write_file_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let dir = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".rr-")
+        .suffix(".tmp")
+        .tempfile_in(dir)?;
+    tmp.write_all(contents)?;
+    sync_file(tmp.as_file())?;
+
+    let mut tmp = tmp.into_temp_path();
+    let mut attempt = 0;
+    loop {
+        match tmp.persist(path) {
+            Ok(()) => return Ok(()),
+            Err(e) if attempt < 5 && e.error.kind() == std::io::ErrorKind::PermissionDenied => {
+                tmp = e.path;
+                attempt += 1;
+                thread::sleep(std::time::Duration::from_millis(20 << attempt));
+            }
+            Err(e) => return Err(e.error),
+        }
+    }
+}
+
 fn can_use_embedded_preview(
     adjustments: &serde_json::Value,
     settings: &AppSettings,
@@ -2159,37 +2257,64 @@ fn generate_thumbnail_data_with_metadata(
         let state = app_handle.state::<AppState>();
         let target_res = settings.medium_thumbnail_resolution.unwrap_or(1280);
 
-        let base_cache_hash = crate::cache_utils::calculate_thumbnail_base_hash(&meta.adjustments);
+        let base_cache_hash =
+            crate::cache_utils::calculate_thumbnail_source_hash(path_str, &meta.adjustments);
 
         let crop_data: Option<Crop> = serde_json::from_value(meta.adjustments["crop"].clone()).ok();
 
-        let cached_base: Option<(Arc<DynamicImage>, f32)> = {
-            let cache = state.thumbnail_geometry_cache.lock().unwrap();
-            if let Some((cached_hash, img, scale)) = cache.get(path_str) {
-                let mut sufficient_resolution = true;
-                if let Some(c) = &crop_data
-                    && c.width > 0.0
-                    && c.height > 0.0
-                {
-                    let final_crop_max_dim =
-                        (c.width as f32 * *scale).max(c.height as f32 * *scale);
-                    if final_crop_max_dim < (target_res as f32 * 0.95) {
-                        sufficient_resolution = false;
-                    }
-                }
-
-                if *cached_hash == base_cache_hash && sufficient_resolution {
-                    Some((Arc::clone(img), *scale))
-                } else {
-                    None
-                }
+        let thumbnail_transform = |base: &ThumbnailSource| {
+            let geometry =
+                crate::image_processing::get_geometry_params_from_json(path_str, &meta.adjustments);
+            let warp =
+                (!crate::image_processing::is_geometry_identity(&geometry)).then_some(geometry);
+            let mut transform = SourceTransform {
+                warp,
+                working_fit: Some((base.processing_dim, base.processing_dim)),
+                effects: true,
+                ..Default::default()
+            };
+            let (w, h) = transform.working_size(base.image.dimensions());
+            let scale = if base.full_max_dim > 0 {
+                w.max(h) as f32 / base.full_max_dim as f32
             } else {
-                None
+                1.0
+            } * base.raw_scale_factor;
+            transform.frame = Frame::from_adjustments(&meta.adjustments).scale_crop(scale as f64);
+            if meta.adjustments["crop"]["unit"].as_str() == Some("%") {
+                let (oriented_w, oriented_h) = if transform.frame.orientation % 2 == 1 {
+                    (h, w)
+                } else {
+                    (w, h)
+                };
+                transform.frame.crop = crate::image_processing::crop_in_pixels(
+                    &meta.adjustments["crop"],
+                    f64::from(oriented_w),
+                    f64::from(oriented_h),
+                );
             }
+            (transform, scale)
         };
 
-        let (processing_base_arc, total_scale) = if let Some((arc_img, scale)) = cached_base {
-            (arc_img, scale)
+        let cached_base: Option<Arc<ThumbnailSource>> = {
+            let cache = state.thumbnail_source_cache.lock().unwrap();
+            cache
+                .get(path_str)
+                .filter(|base| {
+                    let (_, scale) = thumbnail_transform(base);
+                    let sufficient_resolution = crop_data
+                        .as_ref()
+                        .filter(|c| c.width > 0.0 && c.height > 0.0)
+                        .is_none_or(|c| {
+                            (c.width as f32 * scale).max(c.height as f32 * scale)
+                                >= target_res as f32 * 0.95
+                        });
+                    base.hash == base_cache_hash && sufficient_resolution
+                })
+                .cloned()
+        };
+
+        let base = if let Some(base) = cached_base {
+            base
         } else {
             let mut raw_scale_factor = 1.0f32;
 
@@ -2254,6 +2379,7 @@ fn generate_thumbnail_data_with_metadata(
             };
 
             let full_max_dim = composite_image.width().max(composite_image.height());
+            let texture_limit = context.limits.max_texture_dimension_2d;
 
             let mut processing_dim = target_res;
             if let Some(c) = &crop_data
@@ -2270,105 +2396,60 @@ fn generate_thumbnail_data_with_metadata(
             }
 
             let has_geometry = !crate::image_processing::is_geometry_identity(
-                &crate::image_processing::get_geometry_params_from_json(&meta.adjustments),
+                &crate::image_processing::get_geometry_params_from_json(
+                    path_str,
+                    &meta.adjustments,
+                ),
             );
+            let processing_dim = processing_dim.min(texture_limit);
             let working_dim = if has_geometry {
                 processing_dim.saturating_mul(2).min(full_max_dim)
             } else {
                 processing_dim
-            };
+            }
+            .min(texture_limit);
 
             let working_image = if full_max_dim > working_dim {
-                Cow::Owned(crate::image_processing::downscale_f32_image(
+                crate::image_processing::downscale_f32_image(
                     &composite_image,
                     working_dim,
                     working_dim,
-                ))
+                )
             } else {
-                Cow::Borrowed(&*composite_image)
+                composite_image.into_owned()
             };
 
-            let warped_image = apply_geometry_warp(working_image, &meta.adjustments);
-            let warped_image = if warped_image.width().max(warped_image.height()) > processing_dim {
-                Cow::Owned(crate::image_processing::downscale_f32_image(
-                    &warped_image,
-                    processing_dim,
-                    processing_dim,
-                ))
-            } else {
-                warped_image
-            };
-
-            let relit_image = crate::relight::apply_relight(warped_image, &meta.adjustments);
-            let fogged_image = crate::fog::apply_fog(relit_image, &meta.adjustments);
-            let blurred_image = crate::lens_blur::apply_lens_blur(fogged_image, &meta.adjustments);
-
-            let orientation_steps =
-                meta.adjustments["orientationSteps"].as_u64().unwrap_or(0) as u8;
-            let base = apply_coarse_rotation(blurred_image, orientation_steps).into_owned();
-
-            let gpu_scale = if full_max_dim > 0 {
-                base.width().max(base.height()) as f32 / full_max_dim as f32
-            } else {
-                1.0
-            };
-
-            let total_scale = gpu_scale * raw_scale_factor;
-
-            let mut cache = state.thumbnail_geometry_cache.lock().unwrap();
-            if cache.len() >= 8 {
-                let key_to_remove = cache.keys().next().cloned();
-                if let Some(key) = key_to_remove {
-                    cache.remove(&key);
-                }
+            let base = Arc::new(ThumbnailSource {
+                hash: base_cache_hash,
+                image: Arc::new(working_image),
+                full_max_dim,
+                processing_dim,
+                raw_scale_factor,
+            });
+            let mut cache = state.thumbnail_source_cache.lock().unwrap();
+            cache.remove(path_str);
+            let bytes = |entry: &ThumbnailSource| entry.image.as_bytes().len();
+            let mut total: usize = cache.values().map(|entry| bytes(entry)).sum();
+            while !cache.is_empty()
+                && (cache.len() >= THUMBNAIL_SOURCE_CACHE_ENTRIES
+                    || total + bytes(&base) > THUMBNAIL_SOURCE_CACHE_BYTES)
+            {
+                let key = cache.keys().next().cloned().unwrap();
+                total -= cache.remove(&key).map_or(0, |entry| bytes(&entry));
             }
-
-            let base_arc = Arc::new(base);
-            cache.insert(
-                path_str.to_string(),
-                (base_cache_hash, Arc::clone(&base_arc), total_scale),
-            );
-
-            (base_arc, total_scale)
+            cache.insert(path_str.to_string(), Arc::clone(&base));
+            base
         };
 
-        let rotation_degrees = meta.adjustments["rotation"].as_f64().unwrap_or(0.0) as f32;
-        let flip_horizontal = meta.adjustments["flipHorizontal"]
-            .as_bool()
-            .unwrap_or(false);
-        let flip_vertical = meta.adjustments["flipVertical"].as_bool().unwrap_or(false);
-
-        let flipped_image = apply_flip(
-            Cow::Borrowed(&*processing_base_arc),
-            flip_horizontal,
-            flip_vertical,
-        );
-        let rotated_image = apply_rotation(flipped_image, rotation_degrees);
-
-        let crop_data = if meta.adjustments["crop"]["unit"].as_str() == Some("%") {
-            crate::image_processing::crop_in_pixels(
-                &meta.adjustments["crop"],
-                rotated_image.width() as f64 / total_scale as f64,
-                rotated_image.height() as f64 / total_scale as f64,
-            )
-        } else {
-            crop_data
+        let (transform, total_scale) = thumbnail_transform(&base);
+        let source_id = {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            std::hash::Hash::hash(&(path_str, base.hash), &mut hasher);
+            std::hash::Hasher::finish(&hasher)
         };
-        let scaled_crop_json = if let Some(c) = &crop_data {
-            serde_json::to_value(Crop {
-                x: c.x * total_scale as f64,
-                y: c.y * total_scale as f64,
-                width: c.width * total_scale as f64,
-                height: c.height * total_scale as f64,
-            })
-            .unwrap_or(serde_json::Value::Null)
-        } else {
-            serde_json::Value::Null
-        };
-
-        let cropped_preview = apply_crop(rotated_image, &scaled_crop_json);
-        let (preview_w, preview_h) = cropped_preview.dimensions();
-        let unscaled_crop_offset = crop_data.map_or((0.0, 0.0), |c| (c.x as f32, c.y as f32));
+        let source = RenderSource::new(&base.image, source_id, &meta.adjustments, transform);
+        let (preview_w, preview_h) = source.size();
+        let scaled_crop_offset = source.crop_offset();
 
         let mask_definitions: Vec<MaskDefinition> =
             crate::mask_generation::parse_mask_definitions(&meta.adjustments);
@@ -2380,10 +2461,7 @@ fn generate_thumbnail_data_with_metadata(
             preview_w,
             preview_h,
             total_scale,
-            (
-                unscaled_crop_offset.0 * total_scale,
-                unscaled_crop_offset.1 * total_scale,
-            ),
+            scaled_crop_offset,
             &meta.adjustments,
         )
         .bitmaps;
@@ -2408,16 +2486,10 @@ fn generate_thumbnail_data_with_metadata(
             None
         });
 
-        let mut hasher = DefaultHasher::new();
-        path_str.hash(&mut hasher);
-        meta.adjustments.to_string().hash(&mut hasher);
-        let unique_hash = hasher.finish();
-
-        if let Ok(processed_image) = gpu_processing::process_and_get_dynamic_image(
+        let processed_image = gpu_processing::process_and_get_dynamic_image(
             context,
             &state,
-            cropped_preview.as_ref(),
-            unique_hash,
+            &source,
             gpu_processing::RenderRequest {
                 adjustments: gpu_adjustments,
                 mask_bitmaps: &mask_bitmaps,
@@ -2426,23 +2498,22 @@ fn generate_thumbnail_data_with_metadata(
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::motion_blur::MotionBlurs::new(
+                    path_str,
                     &meta.adjustments,
                     (preview_w, preview_h),
                     (
                         unscaled_crop_offset.0 * total_scale,
                         unscaled_crop_offset.1 * total_scale,
                     ),
-                    processing_base_arc
-                        .width()
-                        .max(processing_base_arc.height()) as f32,
+                    {
+                        let (w, h) = source.transform.working_size(base.image.dimensions());
+                        w.max(h) as f32
+                    },
                 ),
             },
             "generate_thumbnail_data",
-        ) {
-            return Ok(processed_image);
-        } else {
-            return Ok(cropped_preview.into_owned());
-        }
+        );
+        return processed_image.map_err(|e| anyhow::anyhow!(e));
     }
 
     let _decode_reservation;
@@ -2907,6 +2978,10 @@ pub fn resolve_lens_params_in_adjustments(
             .get("lensCorrectionMode")
             .and_then(|v| v.as_str())
             .unwrap_or("manual");
+
+        if mode == "manual" && map.get("lensDistortionParams").is_some_and(Value::is_null) {
+            return;
+        }
 
         if mode == "auto" {
             if let Some(exif) = exif_data {
@@ -4280,6 +4355,33 @@ pub async fn reset_adjustments_for_paths(
     Ok(())
 }
 
+const RAM_PER_BATCH_DECODE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: impl Fn(T) + Sync) {
+    static WORKERS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let workers = *WORKERS.get_or_init(|| {
+        let mut sys = sysinfo::System::new();
+        sys.refresh_memory();
+        let ram_limit = (sys.total_memory() / RAM_PER_BATCH_DECODE_BYTES).max(1) as usize;
+        rayon::current_num_threads().min(ram_limit).max(1)
+    });
+
+    let items = std::sync::Mutex::new(items);
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let next = items.lock().unwrap_or_else(|e| e.into_inner()).next();
+                    match next {
+                        Some(item) => work(item),
+                        None => break,
+                    }
+                }
+            });
+        }
+    });
+}
+
 pub(crate) fn regenerate_thumbnails(
     paths: &[String],
     app_handle: &AppHandle,
@@ -4302,7 +4404,7 @@ pub(crate) fn regenerate_thumbnails(
 
     let gpu_context = gpu_processing::get_or_init_gpu_context(&state, app_handle).ok();
 
-    paths.par_iter().for_each(|path_str| {
+    run_batch_workers(paths.iter(), |path_str| {
         let result = generate_single_thumbnail_and_cache(
             path_str,
             &thumb_cache_dir,
@@ -4590,7 +4692,7 @@ async fn update_sidecars_from_images(
             increment_thumbnail_progress(&state, &app_handle);
         };
         if fast_decode {
-            paths.par_iter().for_each(process);
+            run_batch_workers(paths.iter(), process);
         } else if let Ok(pool) = rayon::ThreadPoolBuilder::new()
             .num_threads(FULL_DECODE_WORKER_THREADS)
             .build()
@@ -6774,6 +6876,9 @@ pub fn sync_metadata_from_xmp(
     sidecar_path: &Path,
     metadata: &mut ImageMetadata,
 ) -> bool {
+    if is_virtual_copy_sidecar(source_path, sidecar_path) {
+        return false;
+    }
     let actual_xmp = resolve_xmp_path(source_path);
 
     let mut changed = false;
@@ -6883,7 +6988,9 @@ pub fn sync_metadata_to_xmp(
     metadata: &ImageMetadata,
     create_if_missing: bool,
 ) {
-    if ensure_card_writable(source_path).is_err() {
+    if sidecar_path != crate::exif_processing::get_primary_sidecar_path(source_path)
+        || ensure_card_writable(source_path).is_err()
+    {
         return;
     }
     let existing = resolve_xmp_path(source_path);

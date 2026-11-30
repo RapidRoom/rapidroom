@@ -32,7 +32,6 @@ function cache(path: string) {
     selectedImage: image(path),
     adjustments: INITIAL_ADJUSTMENTS,
     originalSize: { width: 4608, height: 3072 },
-    previewSize: { width: 1024, height: 683 },
     finalPreviewUrl: null,
     uncroppedPreviewUrl: null,
     histogram: null,

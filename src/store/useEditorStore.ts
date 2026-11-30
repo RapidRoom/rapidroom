@@ -1,6 +1,7 @@
 import { RefObject } from 'react';
 import { describeHistoryChange, sameAdjustmentValue, type HistoryDetails } from '../utils/editHistory';
 import { create } from 'zustand';
+import debounce from 'lodash.debounce';
 import {
   Adjustments,
   INITIAL_ADJUSTMENTS,
@@ -41,6 +42,8 @@ interface BaseRenderSize extends ImageDimensions {
   renderScale: number;
 }
 
+export type WgpuPhase = 'hidden' | 'arming' | 'live';
+
 interface EditorState {
   // Core Image & Adjustments
   selectedImage: SelectedImage | null;
@@ -80,7 +83,6 @@ interface EditorState {
   zoom: number;
   zoomRequest: { imagePath: string; percent: number | null; resetPosition?: boolean } | null;
   displaySize: ImageDimensions;
-  previewSize: ImageDimensions;
   baseRenderSize: BaseRenderSize;
   originalSize: ImageDimensions;
 
@@ -110,7 +112,7 @@ interface EditorState {
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
   isAIConnectorConnected: boolean;
-  hasRenderedFirstFrame: boolean;
+  wgpuPhase: WgpuPhase;
   patchesSentToBackend: Set<string>;
 
   // Clipboard
@@ -153,6 +155,11 @@ const rememberPhotoHistory = (
   }
   return next;
 };
+export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string) => {
+  if (label) useEditorStore.getState().pushHistory(newAdj, label);
+  else useEditorStore.getState().pushHistory(newAdj);
+}, 500);
+
 type CanvasToolState = Pick<
   EditorState,
   'isWbPickerActive' | 'isRelightPickerActive' | 'activeCenterMarker' | 'mixerPickerProperty'
@@ -203,7 +210,6 @@ export const useEditorStore = create<EditorState>((set) => ({
   zoom: 1,
   zoomRequest: null,
   displaySize: { width: 0, height: 0 },
-  previewSize: { width: 0, height: 0 },
   baseRenderSize: {
     width: 0,
     height: 0,
@@ -231,7 +237,7 @@ export const useEditorStore = create<EditorState>((set) => ({
 
   copiedSectionAdjustments: null,
   copiedMask: null,
-  brushSettings: { size: 50, feather: 50, tool: ToolType.Brush },
+  brushSettings: { size: 100, feather: 50, tool: ToolType.Brush },
   copiedAdjustments: null,
   copiedAdjustmentDefaults: null,
 
@@ -240,7 +246,7 @@ export const useEditorStore = create<EditorState>((set) => ({
   isGeneratingAi: false,
   aiDenoiseProgress: {},
   isMaskControlHovered: false,
-  hasRenderedFirstFrame: false,
+  wgpuPhase: 'hidden',
   patchesSentToBackend: new Set<string>(),
 
   setEditor: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
@@ -271,23 +277,27 @@ export const useEditorStore = create<EditorState>((set) => ({
       return { history: newHistory, historyDetails, historyIndex: newHistory.length - 1 };
     }),
 
-  undo: () =>
+  undo: () => {
+    debouncedSetHistory.flush();
     set((state) => {
       if (state.historyIndex > 0) {
         const newIndex = state.historyIndex - 1;
         return { historyIndex: newIndex, adjustments: state.history[newIndex] };
       }
       return state;
-    }),
+    });
+  },
 
-  redo: () =>
+  redo: () => {
+    debouncedSetHistory.flush();
     set((state) => {
       if (state.historyIndex < state.history.length - 1) {
         const newIndex = state.historyIndex + 1;
         return { historyIndex: newIndex, adjustments: state.history[newIndex] };
       }
       return state;
-    }),
+    });
+  },
 
   resetHistory: (initialState) =>
     set((state) => {
@@ -346,13 +356,15 @@ export const useEditorStore = create<EditorState>((set) => ({
       };
     }),
 
-  goToHistoryIndex: (index) =>
+  goToHistoryIndex: (index) => {
+    debouncedSetHistory.flush();
     set((state) => {
       if (index >= 0 && index < state.history.length) {
         return { historyIndex: index, adjustments: state.history[index] };
       }
       return state;
-    }),
+    });
+  },
 
   dispatchReferenceView: (command) =>
     set((state) => {

@@ -1,7 +1,25 @@
 import { defineConfig } from 'i18next-cli';
 import { overlayExtraction } from './rapidroom/i18n-extraction.mjs';
 
-const locales = ['en', 'de', 'pl', 'zh-CN', 'zh-TW', 'es', 'fr', 'it', 'pt', 'ja', 'ko', 'ru', 'uk', 'ca', 'nl', 'cs'];
+const locales = [
+  'en',
+  'de',
+  'pl',
+  'zh-CN',
+  'zh-TW',
+  'es',
+  'fr',
+  'it',
+  'pt',
+  'ja',
+  'ko',
+  'ru',
+  'uk',
+  'ca',
+  'nl',
+  'cs',
+  'lt',
+];
 const overlays = overlayExtraction(locales);
 
 export default defineConfig({
@@ -13,7 +31,7 @@ export default defineConfig({
     mergeNamespaces: true,
     defaultNS: false,
     removeUnusedKeys: false,
-    sort: true,
+    sort: 'locize',
     defaultValue: '',
   },
 });

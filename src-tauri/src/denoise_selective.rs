@@ -166,7 +166,7 @@ fn compose(pair_path: &Path, output: &Path, amount: f32, invert: bool) -> Result
     let metadata: Value =
         serde_json::from_slice(&mask_bytes).map_err(|e| format!("Invalid mask snapshot: {e}"))?;
     let adjustments = metadata.get("adjustments").unwrap_or(&metadata);
-    let geometry = crate::image_processing::get_geometry_params_from_json(adjustments);
+    let geometry = crate::image_processing::get_geometry_params_from_json("", adjustments);
     if !crate::image_processing::is_geometry_identity(&geometry)
         || adjustments["guidedPerspective"]["enabled"] == true
     {
