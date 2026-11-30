@@ -24,8 +24,7 @@ import {
   RelightLight,
   createRelightLight,
 } from '../../../utils/adjustments';
-import { type MaskParameters } from '../right/Masks';
-import { Mask, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
+import { Mask, SubMask, SubMaskMode, ToolType, type MaskParameters } from '../../../types/masks';
 import { AppSettings } from '../../../types/settings';
 import { BrushSettings, SelectedImage, TransformState, type OverlayMode } from '../../../types/editor';
 import { Invokes } from '../../../types/invokes';

@@ -595,7 +595,7 @@ export function useMcpBridge(
                       'DateTimeOriginal',
                     ]
                       .filter((key) => current.selectedImage?.exif?.[key] !== undefined)
-                      .map((key) => [key, current.selectedImage?.exif[key]]),
+                      .map((key) => [key, current.selectedImage?.exif?.[key]]),
                   ),
                   crop: current.selectedImage?.isReady ? current.adjustments.crop : null,
                   maskCount: current.selectedImage?.isReady ? current.adjustments.masks.length : 0,

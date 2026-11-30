@@ -1,3 +1,6 @@
+import type { ElementType } from 'react';
+import type { LucideIcon } from 'lucide-react';
+
 export const GLOBAL_KEYS = [
   ' ',
   'ArrowUp',
@@ -48,13 +51,15 @@ export type SavedRegions<T> = Record<SidebarRegion, T> & Partial<Record<'bottom'
 
 export interface Option {
   color?: string;
+  customComponent?: ElementType;
+  customProps?: Record<string, unknown>;
   disabled?: boolean;
-  icon?: any;
+  icon?: LucideIcon;
   isDestructive?: boolean;
   label?: string;
   onClick?(): void;
   onRightClick?(): void;
-  submenu?: any;
+  submenu?: Option[];
   type?: string;
 }
 

@@ -21,7 +21,7 @@ import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import type { ParseKeys } from 'i18next';
 
 interface CameraSetting {
-  format?(value: number): string | number;
+  format?(value: string): string | number;
   label: string;
 }
 
@@ -220,34 +220,34 @@ const EDITABLE_FIELDS = [
 
 const KEY_CAMERA_SETTINGS_MAP: CameraSettings = {
   FNumber: {
-    format: (value: number) => {
+    format: (value: string) => {
       const fStr = String(value);
       return fStr.toLowerCase().startsWith('f') ? fStr : `f/${fStr}`;
     },
     label: 'Aperture',
   },
   ExposureTime: {
-    format: (value: number) => (String(value).endsWith('s') ? value : `${value}s`),
+    format: (value: string) => (String(value).endsWith('s') ? value : `${value}s`),
     label: 'Shutter Speed',
   },
   PhotographicSensitivity: {
-    format: (value: number) => `${value}`,
+    format: (value: string) => `${value}`,
     label: 'ISO',
   },
   FocalLengthIn35mmFilm: {
-    format: (value: number) => (String(value).endsWith('mm') ? value : `${value} mm`),
+    format: (value: string) => (String(value).endsWith('mm') ? value : `${value} mm`),
     label: 'Focal Length',
   },
   Make: {
-    format: (value: number) => String(value).replace(/"/g, ''),
+    format: (value: string) => String(value).replace(/"/g, ''),
     label: 'Camera Make',
   },
   Model: {
-    format: (value: number) => String(value).replace(/"/g, ''),
+    format: (value: string) => String(value).replace(/"/g, ''),
     label: 'Camera Model',
   },
   LensModel: {
-    format: (value: number) => String(value).replace(/"/g, ''),
+    format: (value: string) => String(value).replace(/"/g, ''),
     label: 'Lens',
   },
 };
@@ -306,7 +306,7 @@ export default function MetadataPanel() {
           label: translatedLabel,
           value:
             hasValue && KEY_CAMERA_SETTINGS_MAP[key].format
-              ? KEY_CAMERA_SETTINGS_MAP[key].format!(value as number)
+              ? KEY_CAMERA_SETTINGS_MAP[key].format!(value)
               : hasValue
                 ? value
                 : '-',
@@ -320,7 +320,7 @@ export default function MetadataPanel() {
         label: t('editor.metadata.camera.lens'),
         value:
           hasLensValue && KEY_CAMERA_SETTINGS_MAP['LensModel'].format
-            ? KEY_CAMERA_SETTINGS_MAP['LensModel'].format(lensValue as number)
+            ? KEY_CAMERA_SETTINGS_MAP['LensModel'].format(lensValue)
             : hasLensValue
               ? lensValue
               : '-',
@@ -330,7 +330,7 @@ export default function MetadataPanel() {
         .map((key) => {
           const value = exif[key];
           if (value === undefined || value === null || value === '') return '';
-          return String(KEY_CAMERA_SETTINGS_MAP[key].format!(value as number)).trim();
+          return String(KEY_CAMERA_SETTINGS_MAP[key].format!(value)).trim();
         })
         .filter(Boolean)
         .join(' ');
@@ -345,7 +345,11 @@ export default function MetadataPanel() {
       const lonStr = exif.GPSLongitude;
       const lonRef = exif.GPSLongitudeRef;
 
-      const gpsData: GPSData = { lat: null, lon: null, altitude: exif.GPSAltitude || null };
+      const gpsData: GPSData = {
+        lat: null,
+        lon: null,
+        altitude: exif.GPSAltitude ? parseFloat(exif.GPSAltitude) : null,
+      };
       if (latStr && latRef && lonStr && lonRef) {
         const parsedLat = parseDms(latStr);
         const parsedLon = parseDms(lonStr);

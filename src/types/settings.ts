@@ -103,7 +103,7 @@ export interface AppSettings {
   aiConnectorAddress?: string;
   aiGpuAcceleration?: boolean;
   aiProvider?: string;
-  decorations?: any;
+  decorations?: boolean;
   editorPreviewResolution?: number;
   smallThumbnailResolution?: number;
   mediumThumbnailResolution?: number;
@@ -119,8 +119,13 @@ export interface AppSettings {
   aiTagCount?: number;
   customAiTags?: string[];
   filterCriteria?: Partial<FilterCriteria>;
-  lastFolderState?: any;
-  pinnedFolders?: any;
+  lastFolderState?: {
+    currentFolderPath?: string | null;
+    expandedFolders?: string[];
+    activeAlbumId?: string | null;
+    expandedAlbumGroups?: string[];
+  } | null;
+  pinnedFolders?: string[];
   lastRootPath: string | null;
   rootFolders?: string[];
   libraryViewMode?: LibraryViewMode;
@@ -137,7 +142,7 @@ export interface AppSettings {
   lastInstagramExportPresetId?: string | null;
   instagramExportFolder?: string | null;
   showInstagramGuide?: boolean;
-  myLenses?: any;
+  myLenses?: Array<{ maker: string; model: string }>;
   customAspectRatios?: CustomAspectRatio[];
   editInApps?: EditInApp[];
   adjustmentLayout?: AdjustmentLayout;

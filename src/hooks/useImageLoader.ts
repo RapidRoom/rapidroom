@@ -10,7 +10,7 @@ import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 
-export function notifyEmbeddedPreview(loadImageResult: any) {
+export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
   if (loadImageResult?.is_embedded_preview) {
     toast.warning(i18n.t('editor.toasts.embeddedPreview'), { toastId: 'embedded-preview' });
   }

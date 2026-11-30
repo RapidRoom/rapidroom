@@ -1,6 +1,6 @@
 import type { ActiveChannel, Adjustments } from '../utils/adjustments';
 import type { WhiteBalance } from '../utils/whiteBalance';
-import type { Folder } from './library';
+import type { Folder, ImageFile } from './library';
 import type { ToolType } from './masks';
 import type { Camera, DefaultsSource } from './settings';
 
@@ -34,12 +34,12 @@ export interface Preset {
 export interface SelectedImage {
   loadGeneration?: number;
   asShotWhiteBalance?: WhiteBalance;
-  exif: any;
+  exif: ImageFile['exif'];
   group_id?: string | null;
   height: number;
   isRaw: boolean;
   isReady: boolean;
-  metadata?: any;
+  metadata?: unknown;
   original_base64?: string;
   path: string;
   thumbnailUrl: string;
@@ -78,7 +78,7 @@ export interface ChannelConfig {
 
 interface ColorData {
   color: string;
-  data: any;
+  data: number[] | undefined;
 }
 
 export type OverlayMode =

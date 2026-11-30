@@ -25,54 +25,7 @@ import Text from '../../ui/Text';
 import { TextWeights } from '../../../types/typography';
 import type { ParseKeys } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
-import { Mask, MaskType, ToolType } from '../../../types/masks';
-
-export interface MaskLine {
-  brushSize: number;
-  feather?: number;
-  flow?: number;
-  points: Array<{ x: number; y: number }>;
-  tool: ToolType;
-}
-
-export interface MaskParameters {
-  aiSource?: unknown;
-  parts?: Array<string>;
-  prompt?: string;
-  centerX?: number;
-  centerY?: number;
-  endX?: number;
-  endY?: number;
-  feather?: number;
-  flow?: number;
-  flipHorizontal?: boolean;
-  flipVertical?: boolean;
-  grow?: number;
-  isInitialDraw?: boolean;
-  liquifyMode?: string;
-  lines?: MaskLine[];
-  maskDataBase64?: string | null;
-  mask_data_base64?: string | null;
-  maxDepth?: number;
-  maxFade?: number;
-  minDepth?: number;
-  minFade?: number;
-  radiusX?: number;
-  radiusY?: number;
-  range?: number;
-  rotation?: number;
-  sourceVariant?: number;
-  sourceX?: number;
-  sourceY?: number;
-  startX?: number;
-  startY?: number;
-  targetX?: number;
-  targetY?: number;
-  tolerance?: number;
-  orientationSteps?: number;
-  pressure?: number;
-  intensity?: number;
-}
+import { Mask, MaskType } from '../../../types/masks';
 
 export interface MaskParameterConfig {
   defaultValue: number;
