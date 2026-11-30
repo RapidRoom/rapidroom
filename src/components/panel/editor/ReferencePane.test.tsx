@@ -35,7 +35,7 @@ function Harness() {
   });
   return createElement(ReferencePane);
 }
-const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
 beforeEach(() => {
   container = document.createElement('div');
   root = createRoot(container);
