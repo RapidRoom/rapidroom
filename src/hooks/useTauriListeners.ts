@@ -6,12 +6,13 @@ import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { Status } from '../types/export';
 import { Invokes } from '../types/invokes';
-import type { CullingSuggestions, ImageFile, ImageFlag, StackMember, Progress } from '../types/library';
+import type { CullingSuggestions, ImageFile, ImageFlag, PanoramaPreview, StackMember, Progress } from '../types/library';
 import type { HistogramData, ImageDefaults, WaveformData } from '../types/editor';
 import type { Adjustments, MaskContainer } from '../utils/adjustments';
 import { type AiJobsStatus, JobKind, JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import {
+  closePanoramaModal,
   isActiveDenoiseEvent,
   useUIStore,
   type DenoiseCompleteEvent,
@@ -671,14 +672,20 @@ export function useTauriListeners({
           });
         }
       }),
-      listen('panorama-complete', (event) => {
+      listen('panorama-complete', (event: { payload: PanoramaPreview }) => {
         if (isEffectActive) {
+          if (!useUIStore.getState().panoramaModalState.isOpen) {
+            closePanoramaModal();
+            return;
+          }
+          const { base64, ...previewInfo } = event.payload;
           useUIStore.getState().setUI((state) => ({
             panoramaModalState: {
               ...state.panoramaModalState,
               error: null,
-              finalImageBase64: event.payload.base64,
+              finalImageBase64: base64,
               isProcessing: false,
+              previewInfo,
               progressMessage: null,
             },
           }));

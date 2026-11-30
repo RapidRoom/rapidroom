@@ -481,6 +481,7 @@ function App() {
   const {
     handleStartPanorama,
     handleSavePanorama,
+    handlePanoramaSettingsChange,
     handleStartHdr,
     handleSaveHdr,
     handleApplyDenoise,
@@ -1169,6 +1170,7 @@ function App() {
           handleImageSelect={handleImageSelect}
           handleSavePanorama={handleSavePanorama}
           handleStartPanorama={handleStartPanorama}
+          handlePanoramaSettingsChange={handlePanoramaSettingsChange}
           handleStartFocusStack={handleStartFocusStack}
           handleSaveFocusStack={handleSaveFocusStack}
           handleSaveHdr={handleSaveHdr}

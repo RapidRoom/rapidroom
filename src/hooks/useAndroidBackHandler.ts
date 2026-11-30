@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useUIStore } from '../store/useUIStore';
+import { closePanoramaModal, useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 
 type AndroidBackWindow = Window & { __handleAndroidBack?: () => void };
@@ -54,16 +54,7 @@ export function useAndroidBackHandler() {
         return;
       }
       if (ui.panoramaModalState.isOpen) {
-        ui.setUI({
-          panoramaModalState: {
-            isOpen: false,
-            isProcessing: false,
-            progressMessage: '',
-            finalImageBase64: null,
-            error: null,
-            stitchingSourcePaths: [],
-          },
-        });
+        closePanoramaModal();
         return;
       }
       if (ui.hdrModalState.isOpen) {
