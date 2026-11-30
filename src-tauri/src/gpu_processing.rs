@@ -3695,7 +3695,7 @@ mod tests {
         )));
     }
 
-    // [sharpness, tonal, clarity, structure]
+    // [sharpness blur, tonal blur]
     type Needs = [bool; 2];
     const NONE: Needs = [false, false];
     const SHARPEN: Needs = [true, true];
