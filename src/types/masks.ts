@@ -1,3 +1,6 @@
+import type { LucideIcon } from 'lucide-react';
+import type { PenPoint } from '../utils/maskShapes';
+
 export enum Mask {
   AiDepth = 'ai-depth',
   AiForeground = 'ai-foreground',
@@ -36,9 +39,61 @@ export enum ToolType {
   SelectSubject = 'select-subject',
 }
 
+export interface MaskLine {
+  brushSize: number;
+  feather?: number;
+  flow?: number;
+  points: Array<{ x: number; y: number }>;
+  tool: ToolType;
+}
+
+export interface MaskParameters {
+  aiSource?: unknown;
+  parts?: Array<string>;
+  prompt?: string;
+  centerX?: number;
+  centerY?: number;
+  endX?: number;
+  endY?: number;
+  feather?: number;
+  flow?: number;
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
+  grow?: number;
+  isInitialDraw?: boolean;
+  liquifyMode?: string;
+  lines?: MaskLine[];
+  maskDataBase64?: string | null;
+  mask_data_base64?: string | null;
+  maxDepth?: number;
+  maxFade?: number;
+  minDepth?: number;
+  minFade?: number;
+  radiusX?: number;
+  radiusY?: number;
+  range?: number;
+  rotation?: number;
+  sourceVariant?: number;
+  sourceX?: number;
+  sourceY?: number;
+  startX?: number;
+  startY?: number;
+  targetX?: number;
+  targetY?: number;
+  tolerance?: number;
+  orientationSteps?: number;
+  plane?: unknown;
+  points?: Array<PenPoint>;
+  roundness?: number;
+  width?: number;
+  height?: number;
+  pressure?: number;
+  intensity?: number;
+}
+
 export interface MaskType {
   disabled: boolean;
-  icon: any;
+  icon: LucideIcon;
   id?: string;
   name: string;
   type: Mask;
@@ -50,6 +105,7 @@ export interface SubMask {
   mode: SubMaskMode;
   name?: string;
   opacity: number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   parameters?: any;
   type: Mask;
   visible: boolean;

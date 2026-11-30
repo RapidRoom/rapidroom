@@ -1,3 +1,4 @@
+import type { ElementType } from 'react';
 import type { ShortcutAction } from '../utils/keyboardUtils';
 
 export const GLOBAL_KEYS = [
@@ -55,14 +56,16 @@ export type SavedRegions<T> = Record<SidebarRegion, T> & Partial<Record<'bottom'
 
 export interface Option {
   color?: string;
+  customComponent?: ElementType;
+  customProps?: Record<string, unknown>;
   disabled?: boolean;
-  icon?: any;
+  icon?: ElementType;
   isDestructive?: boolean;
   label?: string;
   onClick?(): void;
   onRightClick?(): void;
   shortcut?: ShortcutAction;
-  submenu?: any;
+  submenu?: Option[];
   tooltip?: string;
   type?: string;
 }
