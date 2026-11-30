@@ -1702,7 +1702,13 @@ pub async fn load_image(
 
     crate::integrations::immich::ensure_local(&app_handle, &source_path).await?;
 
-    let metadata: ImageMetadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+    let mut metadata: ImageMetadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+    if metadata.adjustments.is_null() {
+        crate::decode::raw_processing::apply_camera_crop_default_from_path(
+            &mut metadata.adjustments,
+            &source_path,
+        );
+    }
 
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let baseline_options = BaselineOptions::from_settings(&settings);
