@@ -235,6 +235,8 @@ export default function Editor({
   const adjustments = useEditorStore(useShallow((s) => omitTonalAdjustments(s.adjustments)));
   const adjustmentsHistory = useEditorStore((s) => s.history);
   const adjustmentsHistoryIndex = useEditorStore((s) => s.historyIndex);
+  const goToHistoryIndex = useEditorStore((s) => s.goToHistoryIndex);
+  const [showExifDateView, setShowExifDateView] = useState(false);
   const finalPreviewUrl = useEditorStore((s) => s.finalPreviewUrl);
   const uncroppedAdjustedPreviewUrl = useEditorStore((s) => s.uncroppedAdjustedPreviewUrl);
   const showOriginal = useEditorStore((s) => s.showOriginal);

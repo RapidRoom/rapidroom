@@ -134,7 +134,7 @@ interface EditorToolbarProps {
   isAndroid: boolean;
   isLoading: boolean;
   onBackToLibrary(): void;
-  onImageSelect?(path: string, event?: any): void;
+  onImageSelect?(path: string, event?: unknown): void;
   onRedo(): void;
   onToggleFullScreen(): void;
   onToggleCompare(): void;

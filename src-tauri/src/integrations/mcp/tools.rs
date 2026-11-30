@@ -8,8 +8,8 @@ use tauri::{AppHandle, Manager};
 use super::{adjustments, preview, ui};
 use crate::app::state::AppState;
 use crate::export::settings::{
-    ExportRequest, ExportSettings, ResizeMode, ResizeOptions, TiffBitDepth, WatermarkAnchor,
-    WatermarkSettings,
+    ExportRequest, ExportSettings, ResizeMode, ResizeOptions, TiffBitDepth, WatermarkAlign,
+    WatermarkAnchor, WatermarkSettings, WatermarkSource,
 };
 
 fn export_settings_schema() -> Value {
@@ -1197,11 +1197,27 @@ fn parse_watermark_settings(value: &Value) -> Result<WatermarkSettings, String> 
         None => return Err("exportSettings.watermark.anchor is required".to_string()),
     };
 
+    let spacing = bounded_f64(object, "spacing", 5.0, 0.0, 25.0)?;
+    let (horizontal, vertical) = anchor.alignment();
+    // Same margin rule as export recipes: a centered axis keeps a zero offset.
+    let offset_x = if horizontal == WatermarkAlign::Center {
+        0.0
+    } else {
+        spacing
+    };
+    let offset_y = if vertical == WatermarkAlign::Center {
+        0.0
+    } else {
+        spacing
+    };
     Ok(WatermarkSettings {
-        path: path.to_string(),
+        source: WatermarkSource::Image {
+            path: path.to_string(),
+        },
         anchor,
         scale: bounded_f64(object, "scale", 10.0, 1.0, 50.0)?,
-        spacing: bounded_f64(object, "spacing", 5.0, 0.0, 25.0)?,
+        offset_x,
+        offset_y,
         opacity: bounded_f64(object, "opacity", 75.0, 0.0, 100.0)?,
     })
 }

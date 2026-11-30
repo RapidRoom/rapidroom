@@ -223,7 +223,8 @@ fn save_metadata_and_update_thumbnail_blocking(
                 source_id,
                 true,
             )
-        }) || (dropped && crate::ai::jobs::has_ai_results(&final_adjustments));
+        }) || (dropped
+            && crate::ai::jobs::has_ai_results(&final_adjustments));
         resolve_lens_params_in_adjustments(
             &mut final_adjustments,
             &current.exif,

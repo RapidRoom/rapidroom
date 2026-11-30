@@ -301,6 +301,7 @@ pub(crate) fn has_ai_patches(adjustments: &serde_json::Value) -> bool {
         .is_some_and(|patches| !patches.is_empty())
 }
 
+#[cfg(test)]
 fn thumbnail_proxy_min_dim(
     file_bytes: &[u8],
     target_res: u32,
@@ -1460,16 +1461,10 @@ mod tests {
         };
         let proxy_min = thumbnail_proxy_min_dim(&mmap, 1280, Some(&crop));
         let proxy = if input_dimensions.2 && proxy_min.is_some() {
-            let image = crate::decode::raw_processing::develop_raw_image(
-                &mmap,
-                true,
-                0.0,
-                0.0,
-                true,
-                None,
-            )
-            .unwrap()
-            .0;
+            let image =
+                crate::decode::raw_processing::develop_raw_image(&mmap, true, 0.0, 0.0, true, None)
+                    .unwrap()
+                    .0;
             assert!(image.to_rgb32f().as_raw().iter().all(|v| v.is_finite()));
             let scale = crate::decode::raw_processing::get_fast_demosaic_scale_factor(
                 &mmap,

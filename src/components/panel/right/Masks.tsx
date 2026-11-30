@@ -28,6 +28,7 @@ import { TextWeights } from '../../../types/typography';
 import type { ParseKeys } from 'i18next';
 import type { LucideIcon } from 'lucide-react';
 import { Mask, MaskType, ToolType } from '../../../types/masks';
+import type { PenPoint } from '../../../utils/maskShapes';
 
 export interface MaskLine {
   brushSize: number;
@@ -72,13 +73,18 @@ export interface MaskParameters {
   targetY?: number;
   tolerance?: number;
   orientationSteps?: number;
+  plane?: unknown;
+  points?: Array<PenPoint>;
+  roundness?: number;
+  width?: number;
+  height?: number;
   pressure?: number;
   intensity?: number;
 }
 
 export interface MaskParameterConfig {
   defaultValue: number;
-  key: 'feather' | 'grow' | 'intensity' | 'pressure' | 'tolerance';
+  key: 'feather' | 'grow' | 'intensity' | 'pressure' | 'roundness' | 'tolerance';
   max: number;
   min: number;
   multiplier?: number;

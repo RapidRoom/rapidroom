@@ -3254,7 +3254,8 @@ const ImageCanvas = memo(
             updatedParams.endY = dragStartPointer.current.y - py * handleDist;
             updatedParams.range = R;
           } else if (activeSubMask.type === Mask.Rectangle) {
-            const square = !!(e.evt ?? e).shiftKey;
+            const nativeEvent = isKonvaPointerEvent(e) ? e.evt : e;
+            const square = nativeEvent instanceof MouseEvent && nativeEvent.shiftKey;
             const side = Math.max(Math.abs(distX), Math.abs(distY));
             const dx = square ? Math.sign(distX) * side : distX;
             const dy = square ? Math.sign(distY) * side : distY;
@@ -3263,7 +3264,7 @@ const ImageCanvas = memo(
             updatedParams.width = Math.abs(dx);
             updatedParams.height = Math.abs(dy);
           } else if (activeSubMask.type === Mask.Pen) {
-            const points: Array<PenPoint> = [...updatedParams.points];
+            const points: Array<PenPoint> = [...(updatedParams.points ?? [])];
             const last = points[points.length - 1];
             points[points.length - 1] = {
               ...last,
@@ -3532,7 +3533,8 @@ const ImageCanvas = memo(
           }
         } else if (
           activeSubMask.type === Mask.Rectangle &&
-          (newParams.width < minDrawnSize || newParams.height < minDrawnSize)
+          ((typeof newParams.width === 'number' && newParams.width < minDrawnSize) ||
+            (typeof newParams.height === 'number' && newParams.height < minDrawnSize))
         ) {
           const size = Math.min(effectiveImageDimensions.width, effectiveImageDimensions.height) * 0.25;
           newParams.centerX = dragStartPointer.current!.x;

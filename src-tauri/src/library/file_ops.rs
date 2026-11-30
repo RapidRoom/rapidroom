@@ -477,6 +477,7 @@ pub fn duplicate_file(
     Ok(dest_path_str)
 }
 
+#[cfg(test)]
 pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
     duplicate_file_on_disk_with(path, None)
 }
@@ -519,9 +520,8 @@ fn duplicate_file_on_disk_with(
     }
 
     if is_video_project_file(&source_path) {
-        let app = app_handle.ok_or_else(|| {
-            "Duplicating a video project needs the application".to_string()
-        })?;
+        let app = app_handle
+            .ok_or_else(|| "Duplicating a video project needs the application".to_string())?;
         copy_entry(app, &source_path, &dest_path)?;
         return Ok(dest_path.to_string_lossy().into_owned());
     }
@@ -639,6 +639,7 @@ pub async fn copy_files(
     .map_err(|e| format!("Task failed: {}", e))?
 }
 
+#[cfg(test)]
 pub fn copy_files_blocking(
     source_paths: Vec<String>,
     destination_folder: String,
@@ -668,9 +669,8 @@ fn copy_files_with_app(
         let result = (|| {
             let filename = source.file_name().ok_or("Source has no filename")?;
             if is_video_project_file(&source) {
-                let app = app_handle.ok_or_else(|| {
-                    "Copying a video project needs the application".to_string()
-                })?;
+                let app = app_handle
+                    .ok_or_else(|| "Copying a video project needs the application".to_string())?;
                 copy_entry(app, &source, &dest_path.join(filename))?;
                 return Ok(crate::library::file_transfer::copied_plain());
             }

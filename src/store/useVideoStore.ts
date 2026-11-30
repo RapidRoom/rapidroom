@@ -26,7 +26,7 @@ import {
 } from '../types/video';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { forgetSentPatches, loadImage } from '../utils/backendPayload';
-import { isSameValue } from '../utils/editHistory';
+import { sameAdjustmentValue as isSameValue } from '../utils/editHistory';
 import { animateLook, lookTimeOf, recordLookEdit } from '../utils/video/lookAnimation';
 import type { WhiteBalance } from '../utils/whiteBalance';
 import { adjustmentsFromMetadata } from '../utils/developDefaults';

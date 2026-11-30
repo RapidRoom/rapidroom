@@ -32,19 +32,21 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::{AsShot, as_shot};
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::prepare_base_image;
-use crate::export::encode::{save_image_with_metadata, set_timestamps_from_exif, write_export_bytes};
+use crate::export::encode::{
+    save_image_with_metadata, set_timestamps_from_exif, write_export_bytes,
+};
 use crate::export::geometry::apply_export_geometry_and_watermark;
 use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
     load_export_source_image, original_export_adjustments, original_output_path,
 };
 use crate::export::records::ExportRecords;
-use crate::export::settings::{
-    ConflictAction, ExportAdjustmentsMode, ExportSettings, TiffBitDepth, configure_instagram_output,
-    render_output_precision,
-};
 #[cfg(feature = "mcp")]
 pub(crate) use crate::export::settings::ExportRequest;
+use crate::export::settings::{
+    ConflictAction, ExportAdjustmentsMode, ExportSettings, TiffBitDepth,
+    configure_instagram_output, render_output_precision,
+};
 use crate::export::tasks::{
     ExportTaskGuard, ensure_export_not_cancelled, estimate_export_memory, finish_export_task,
     register_export_task,
@@ -68,7 +70,6 @@ use crate::render::options::RenderOptions;
 use crate::render::preview::cached_patched_image;
 use crate::render::source::{RenderSource, fit_to_gpu, source_id};
 use crate::render::uniforms::get_all_adjustments_from_json;
-
 
 pub(crate) struct SourceViewOptions {
     pub render: crate::render::options::RenderOptions,
@@ -805,9 +806,10 @@ pub(crate) async fn export_images_impl(
                         .get(&image_path_str)
                         .cloned()
                         .or_else(|| {
-                            sidecar.export_framing.as_ref().and_then(|v| {
-                                serde_json::from_value(v["instagram"].clone()).ok()
-                            })
+                            sidecar
+                                .export_framing
+                                .as_ref()
+                                .and_then(|v| serde_json::from_value(v["instagram"].clone()).ok())
                         })
                 });
                 if export_settings.instagram.is_some()
@@ -1344,7 +1346,8 @@ pub(crate) async fn export_request_and_wait(
     request: ExportRequest,
     app_handle: tauri::AppHandle,
 ) -> Result<(), String> {
-    let state = app_handle.state::<AppState>();
+    let app_handle_for_state = app_handle.clone();
+    let state = app_handle_for_state.state::<AppState>();
     let skipped = export_images_and_wait(
         request.paths,
         request.output_folder,

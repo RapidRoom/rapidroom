@@ -220,14 +220,14 @@ function sdrHistogram(data: number[], sdrWhite: number) {
   });
 }
 
-function getZeroHistogramPath(data: Array<any>) {
+function getZeroHistogramPath(data: Array<number>) {
   if (!data || data.length === 0) return '';
   const pathData = data.map((_, index: number) => `${(index / 255) * 255},255`).join(' ');
   return `M0,255 L${pathData} L255,255 Z`;
 }
 
 const HistogramFill = memo(({ channel, opacity }: { channel: ActiveChannel; opacity: number }) => {
-  const displayed: number[] | undefined = useEditorStore((state) => state.histogram?.[channel]) as any;
+  const displayed = useEditorStore((state) => (state.histogram ? state.histogram[channel] : undefined));
   const sdrWhite = useEditorStore((state) => state.scopeWhite);
   const data = useMemo(() => displayed && sdrHistogram(displayed, sdrWhite), [displayed, sdrWhite]);
   const histogramPath = useMemo(() => getHistogramPath(data ?? []), [data]);

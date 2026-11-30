@@ -70,6 +70,7 @@ const image: ImageFile = {
   tags: [],
   exif: null,
   is_virtual_copy: false,
+  is_video: false,
   is_cloud_placeholder: false,
   group_id: null,
 };

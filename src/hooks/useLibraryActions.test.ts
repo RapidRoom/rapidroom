@@ -120,6 +120,7 @@ describe('filtered selection after atomic metadata writes', () => {
         is_raw: true,
         is_edited: false,
         is_virtual_copy: false,
+        is_video: false,
         is_cloud_placeholder: false,
         rating: 0,
         exif: null,

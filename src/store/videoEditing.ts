@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { AdjustmentItem, ClipItem, FrameRate, Ticks, TimeRange, TimelineItem, VideoProject } from '../types/video';
-import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, copyableAdjustments, pastePatch } from '../utils/adjustments';
+import {
+  Adjustments,
+  COPYABLE_ADJUSTMENT_KEYS,
+  INITIAL_ADJUSTMENTS,
+  MaskContainer,
+  PasteMode,
+  copyableAdjustments,
+  pastePatch,
+} from '../utils/adjustments';
 import { stripAiMaskResults } from '../utils/maskUtils';
 import {
   ClipboardEntry,
@@ -522,7 +530,13 @@ export const hasCopiedLook = () => useEditorStore.getState().copiedAdjustments !
 const pasteCopied = (ids: Array<string>) => {
   const { copiedAdjustments, copiedAdjustmentsDefaults } = useEditorStore.getState();
   if (!copiedAdjustments) return;
-  const settings = useSettingsStore.getState().appSettings?.copyPasteSettings;
+  const stored = useSettingsStore.getState().appSettings?.copyPasteSettings;
+  const settings = stored
+    ? {
+        mode: stored.mode ?? PasteMode.Merge,
+        includedAdjustments: stored.includedAdjustments ?? COPYABLE_ADJUSTMENT_KEYS,
+      }
+    : undefined;
   const patch = pastePatch(copiedAdjustments, copiedAdjustmentsDefaults, settings);
   const source = copiedSource?.adjustments === copiedAdjustments ? copiedSource : null;
   if (Object.keys(patch).length > 0) applyLook(patch, ids, source);

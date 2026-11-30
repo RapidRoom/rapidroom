@@ -152,6 +152,7 @@ export interface AppSettings {
   enableFolderImageCounts?: boolean;
   displayEditIcon?: boolean;
   removeHotPixels?: boolean;
+  captureSharpening?: number;
   enableXmpSync?: boolean;
   createXmpIfMissing?: boolean;
   writeJpegMetadata?: boolean;

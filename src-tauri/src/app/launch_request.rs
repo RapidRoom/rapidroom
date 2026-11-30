@@ -209,20 +209,21 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                             EXPECTED
                         ));
                     };
-                    color_space = Some(match value.to_ascii_lowercase().replace(['-', '_'], "").as_str()
-                    {
-                        "srgb" => OutputColorSpace::Srgb,
-                        "displayp3" | "p3" => OutputColorSpace::DisplayP3,
-                        "adobergb" => OutputColorSpace::AdobeRgb,
-                        "prophotorgb" | "prophoto" => OutputColorSpace::ProPhotoRgb,
-                        "rec2020" => OutputColorSpace::Rec2020,
-                        _ => {
-                            return LaunchRequest::InvalidHeadless(format!(
-                                "Invalid color space '{}'; expected {}.",
-                                value, EXPECTED
-                            ));
-                        }
-                    });
+                    color_space = Some(
+                        match value.to_ascii_lowercase().replace(['-', '_'], "").as_str() {
+                            "srgb" => OutputColorSpace::Srgb,
+                            "displayp3" | "p3" => OutputColorSpace::DisplayP3,
+                            "adobergb" => OutputColorSpace::AdobeRgb,
+                            "prophotorgb" | "prophoto" => OutputColorSpace::ProPhotoRgb,
+                            "rec2020" => OutputColorSpace::Rec2020,
+                            _ => {
+                                return LaunchRequest::InvalidHeadless(format!(
+                                    "Invalid color space '{}'; expected {}.",
+                                    value, EXPECTED
+                                ));
+                            }
+                        },
+                    );
                 }
                 "--hdr" => hdr = Some(true),
                 "--hdr-headroom" => {

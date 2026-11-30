@@ -526,7 +526,7 @@ export default function MetadataPanel() {
                 <div className="flex flex-col gap-2">
                   {shownGridSettings.length > 0 && (
                     <div className="grid grid-cols-2 gap-2">
-                      {shownGridSettings.map((item: any) => {
+                      {shownGridSettings.map((item) => {
                         const Icon = CAMERA_ICONS[item.key];
                         return (
                           <div

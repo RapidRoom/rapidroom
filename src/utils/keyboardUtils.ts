@@ -554,6 +554,15 @@ export function getDefaultCombo(def: KeybindDefinition, osPlatform?: string): st
   return (osPlatform === 'macos' && def.macDefaultCombo) || def.defaultCombo;
 }
 
+export function getEffectiveCombo(
+  def: KeybindDefinition,
+  keybinds: Record<string, string[]> | undefined,
+  osPlatform?: string,
+): string[] {
+  const custom = keybinds?.[def.action];
+  return custom?.length ? custom : getDefaultCombo(def, osPlatform);
+}
+
 // User bindings take priority over defaults introduced by a later version.
 export function resolveKeybindMap(
   keybinds: Record<string, string[]> | undefined,

@@ -1,4 +1,4 @@
-import { formatFocalLength, formatShutterSpeed } from '../../../utils/shootingInfo';
+import { formatFocalLength as formatStillFocalLength, formatShutterSpeed } from '../../../utils/shootingInfo';
 import { DenoiseBadge } from '../DenoiseQueue';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -604,7 +604,7 @@ const ListItemComponent = ({
       shutter: formatShutterSpeed(e.ExposureTime),
       fNumber: formatAperture(e.FNumber),
       iso: e.PhotographicSensitivity || e.ISOSpeedRatings || '',
-      focal: formatFocalLength(e.FocalLengthIn35mmFilm || e.FocalLength),
+      focal: formatStillFocalLength(e.FocalLengthIn35mmFilm || e.FocalLength),
     };
   }, [exif]);
 

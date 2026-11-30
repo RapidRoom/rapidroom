@@ -481,7 +481,7 @@ export function useTauriListeners({
         if (payload?.instagramOutputFolder) showInstagramExportComplete(payload.instagramOutputFolder);
         refreshAfterExport();
       }),
-      listen('export-error', (event: any) => {
+      listen('export-error', (event) => {
         if (!isEffectActive) return;
         useProcessStore.getState().setExportState({
           status: Status.Error,
@@ -694,7 +694,7 @@ export function useTauriListeners({
           editorState.setEditor({ displayRevision: editorState.displayRevision + 1 });
         }
       }),
-      listen('wgpu-frame-ready', (event: any) => {
+      listen('wgpu-frame-ready', (event) => {
         const editorState = useEditorStore.getState();
         const selected = editorState.selectedImage;
         if (
@@ -714,7 +714,7 @@ export function useTauriListeners({
           });
         }
       }),
-      listen('culling-start', (event: any) => {
+      listen('culling-start', (event) => {
         if (isEffectActive) {
           useUIStore.getState().setUI((state) => ({
             cullingModalState: {
@@ -766,7 +766,9 @@ export function useTauriListeners({
       if (path !== selected?.path && path !== getVideo().session?.path) return;
       if (path === selected?.path && loadGeneration !== selected.loadGeneration) return;
       latestAppliedAnalytics = sequence;
-      const update: { histogram?: any; waveform?: WaveformData; scopeWhite: number } = { scopeWhite: sdrWhite };
+      const update: { histogram?: HistogramData; waveform?: WaveformData; scopeWhite: number } = {
+        scopeWhite: sdrWhite,
+      };
       if (histogram) update.histogram = histogram;
       if (waveform) update.waveform = waveform;
       useEditorStore.getState().setEditor(update);

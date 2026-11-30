@@ -662,6 +662,9 @@ export interface MaskContainer {
   opacity: number;
   subMasks: Array<SubMask>;
   visible: boolean;
+  // Video compositor fields. Still masks leave them unset.
+  cutout?: boolean;
+  key?: { color: string; tolerance: number; softness: number; spill: number } | null;
 }
 
 export interface Sections {
@@ -1312,7 +1315,7 @@ export const withNewGroupKeys = (included: Array<string>): Array<string> => {
   ];
 };
 
-const hasKey = (adjustments: Adjustments, key: string) => Object.prototype.hasOwnProperty.call(adjustments, key);
+const hasKey = (adjustments: object, key: string) => Object.prototype.hasOwnProperty.call(adjustments, key);
 
 export const copyableAdjustments = (source: Adjustments): Adjustments =>
   Object.fromEntries(
@@ -1323,7 +1326,7 @@ export const copyableAdjustments = (source: Adjustments): Adjustments =>
   ) as Adjustments;
 
 export const pastePatch = (
-  copied: Adjustments,
+  copied: Partial<Adjustments>,
   defaults: Adjustments | null,
   settings?: Pick<CopyPasteSettings, 'mode' | 'includedAdjustments'>,
 ): Partial<Adjustments> => {

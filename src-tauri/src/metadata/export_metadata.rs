@@ -1024,7 +1024,6 @@ const EXIF_DATETIME_FORMAT: &str = "%Y:%m:%d %H:%M:%S";
 const EXIF_COLOR_SPACE_SRGB: u16 = 1;
 const EXIF_COLOR_SPACE_UNCALIBRATED: u16 = 0xFFFF;
 
-
 #[cfg(test)]
 fn find_png_chunk(bytes: &[u8], wanted: &[u8; 4]) -> Option<usize> {
     let mut pos = 8usize;

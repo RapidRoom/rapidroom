@@ -10,9 +10,7 @@ use tauri::{AppHandle, Manager};
 use crate::app::settings::load_settings;
 use crate::app::state::{AppState, PreviewTask};
 use crate::decode::formats::{is_audio_file, is_raw_file, is_video_file};
-use crate::decode::image_loader::{
-    PristineCachePolicy, get_or_decode_pristine, still_dimensions,
-};
+use crate::decode::image_loader::{PristineCachePolicy, get_or_decode_pristine, still_dimensions};
 use crate::decode::white_balance::WhiteBalance;
 use crate::library::sidecars::parse_virtual_path;
 use crate::render::color_space::OutputColorSpace;
@@ -68,13 +66,8 @@ pub async fn video_probe(path: String, app_handle: AppHandle) -> Result<MediaInf
             return Ok(MediaInfo::still(width, height, is_raw_file(&source)));
         }
         let state = app_handle.state::<AppState>();
-        let (image, _, _) = get_or_decode_pristine(
-            &state,
-            &source,
-            &settings,
-            None,
-            PristineCachePolicy::Reuse,
-        )?;
+        let (image, _, _) =
+            get_or_decode_pristine(&state, &source, &settings, None, PristineCachePolicy::Reuse)?;
         let (width, height) = image.dimensions();
         Ok(MediaInfo::still(width, height, is_raw_file(&source)))
     })

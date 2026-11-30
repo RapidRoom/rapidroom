@@ -78,22 +78,6 @@ pub fn read_from_prefix<T>(
     read(file_bytes, true)
 }
 
-pub fn extract_embedded_preview(file_bytes: &[u8]) -> Option<DynamicImage> {
-    read_from_prefix(file_bytes, |bytes, whole_file| {
-        let source = RawSource::new_from_slice(bytes);
-        let decoder = rawler::get_decoder(&source).ok()?;
-        let orientation = match metadata_orientation(decoder.as_ref(), &source) {
-            Ok(orientation) => orientation,
-            Err(_) if whole_file => Orientation::Normal,
-            Err(_) => return None,
-        };
-        let preview = decoder
-            .full_image(&source, &RawDecodeParams::default())
-            .ok()??;
-        Some(apply_orientation(preview, orientation))
-    })
-}
-
 #[inline]
 fn smootherstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);

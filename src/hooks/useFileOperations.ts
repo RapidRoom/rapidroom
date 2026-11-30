@@ -349,17 +349,19 @@ export function useFileOperations(
 
       if (renameTargetPaths.length > 0 && nameTemplate) {
         try {
-          let outcome: RenameOutcome | undefined;
+          let renamed: RenameOutcome | undefined;
           await followProjectRename(renameTargetPaths, async () => {
-            outcome = await invoke(Invokes.RenameFiles, {
+            const outcome = await invoke<RenameOutcome>(Invokes.RenameFiles, {
               nameTemplate,
               options,
               paths: renameTargetPaths,
             });
+            renamed = outcome;
             const byFrom = new Map(outcome.files.map((file) => [file.from, file.to]));
             return renameTargetPaths.map((path) => byFrom.get(path) ?? path);
           });
-          if (!outcome) throw new Error('Rename produced no outcome');
+          if (!renamed) throw new Error('Rename produced no outcome');
+          const outcome = renamed;
           await applyRenameOutcome(outcome);
           toast.success(({ closeToast }) =>
             createElement(UndoToast, {

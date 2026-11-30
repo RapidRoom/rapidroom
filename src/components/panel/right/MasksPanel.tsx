@@ -110,6 +110,7 @@ import { isPanelVisible, useUIStore } from '../../../store/useUIStore';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
 import { useShortcut } from '../../../hooks/useShortcuts';
 import MaskTrackingControls, { MaskCutoutControls } from '../../video/MaskTracking';
+import type { Trackable, TrackedContainer } from '../../../utils/video/maskTracking';
 import LookSliderKeyframes from '../../video/inspector/LookSliderKeyframes';
 import type { ParseKeys } from 'i18next';
 
@@ -2272,7 +2273,10 @@ function SettingsPanel({
       className={`space-y-2 transition-opacity duration-300 ${!isActive ? 'opacity-50 pointer-events-none' : ''}`}
       onClick={(e) => e.stopPropagation()}
     >
-      <MaskTrackingControls container={container} updateContainer={updateContainer} />
+      <MaskTrackingControls
+        container={(container ?? null) as Trackable | null}
+        updateContainer={updateContainer}
+      />
       <CollapsibleSection
         title={
           isComponentMode
@@ -2373,7 +2377,9 @@ function SettingsPanel({
             }
           />
 
-          {!isComponentMode && <MaskCutoutControls container={displayContainer} onChange={handleMaskPropertyChange} />}
+          {!isComponentMode && (
+            <MaskCutoutControls container={displayContainer as TrackedContainer} onChange={handleMaskPropertyChange} />
+          )}
 
           {!isComponentMode && (
             <div className="flex justify-between items-center">
@@ -2519,7 +2525,7 @@ function SettingsPanel({
                 isContentVisible={isToolActive(activeTools, sectionName)}
                 onToggle={() => handleToggleSection(sectionName)}
                 onToggleVisibility={() => handleToggleVisibility(sectionName)}
-                onContextMenu={(e: any) => handleSectionContextMenu(e, sectionName)}
+                onContextMenu={(e: React.MouseEvent) => handleSectionContextMenu(e, sectionName)}
               >
                 <AdjustmentSection
                   sectionName={sectionName}

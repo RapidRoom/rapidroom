@@ -246,7 +246,7 @@ const KeybindRow = ({
   return (
     <div className="flex justify-between items-center py-2">
       <Text variant={TextVariants.label}>
-        <TooltipLabel tooltip={def.tooltip && t(def.tooltip)}>{t(def.description as any)}</TooltipLabel>
+        <TooltipLabel tooltip={def.tooltip && t(def.tooltip)}>{t(def.description as ParseKeys)}</TooltipLabel>
       </Text>
       <div className="flex items-center gap-1">
         {isConflicting && <span className="text-yellow-400 text-xs">⚠</span>}
@@ -2322,7 +2322,11 @@ export default function SettingsPanel({
                         status={displayColorStatus}
                       >
                         <Dropdown
-                          onChange={(value: any) => onSettingsChange({ ...appSettings, displayColorMode: value })}
+                          onChange={(value: string) => {
+                            if (value === 'auto' || value === 'off' || value === 'custom') {
+                              onSettingsChange({ ...appSettings, displayColorMode: value });
+                            }
+                          }}
                           options={displayColorOptions}
                           value={displayColorMode}
                           triggerClassName="bg-bg-primary"
@@ -2775,7 +2779,7 @@ export default function SettingsPanel({
                           <div key={section.id}>
                             <Text variant={settingTitle}>
                               <TooltipLabel tooltip={section.tooltip && t(section.tooltip)}>
-                                {t(section.label as any)}
+                                {t(section.label as ParseKeys)}
                               </TooltipLabel>
                             </Text>
                             <div className="divide-y divide-border-color">

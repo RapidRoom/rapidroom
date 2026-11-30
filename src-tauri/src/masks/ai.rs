@@ -66,8 +66,6 @@ pub fn generate_ai_sky_bitmap(
     Some(mask)
 }
 
-const UPSAMPLED_DEPTH_SMOOTHING: f32 = 0.5;
-
 pub fn generate_ai_depth_bitmap(
     params_value: &Value,
     width: u32,
@@ -94,8 +92,8 @@ pub fn generate_ai_depth_bitmap(
 
     // The range is nonlinear: filtering depth first could invent selected
     // mid-range values between two excluded depths. Transform coverage instead.
-    // Upstream blurs an upsampled depth mask here; that blur stays off until
-    // a maintainer decides it is safe on this nonlinear range.
+    // Upstream blurs an upsampled depth mask here with smoothing 0.5. That
+    // blur stays off until a maintainer decides it is safe on this nonlinear range.
     let depth_map = decode_ai_bitmap(&data_url)?;
 
     let (w, h) = depth_map.dimensions();

@@ -12,7 +12,14 @@ import {
   MergePreview,
   MergeSettings,
 } from '../types/library';
-import { Panel, UiVisibility, PanelRegion, SidebarRegion, CollapsibleSectionsState } from '../types/ui';
+import {
+  Panel,
+  UiVisibility,
+  PanelRegion,
+  SidebarRegion,
+  SavedRegions,
+  CollapsibleSectionsState,
+} from '../types/ui';
 import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
 import { clampDockHeight, DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
@@ -135,6 +142,28 @@ const VIDEO_PANELS: Panel[] = [
 
 const SIDEBAR_REGIONS: SidebarRegion[] = ['leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
 const PANEL_REGIONS: PanelRegion[] = [...SIDEBAR_REGIONS, 'bottom'];
+
+const DEFAULT_SWITCHER_PLACEMENT: Record<PanelRegion, SwitcherPlacement> = {
+  leftTop: 'bottom',
+  leftBottom: 'bottom',
+  rightTop: 'right',
+  rightBottom: 'right',
+  bottom: 'top',
+};
+
+// Saved layouts may omit the bottom dock. Copy the fallback, then keep a saved region only when it is set.
+const completeRegions = <T>(
+  saved: SavedRegions<T> | undefined,
+  fallback: Record<PanelRegion, T>,
+): Record<PanelRegion, T> => {
+  const next: Record<PanelRegion, T> = { ...fallback };
+  if (!saved) return next;
+  for (const region of PANEL_REGIONS) {
+    const value = saved[region];
+    if (value !== undefined) next[region] = value;
+  }
+  return next;
+};
 
 const SIBLING_REGION: Partial<Record<PanelRegion, SidebarRegion>> = {
   leftTop: 'leftBottom',
@@ -274,13 +303,7 @@ export function reconcileWorkspace(
     leftTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
     rightTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
     ...defaultLayout(mode, isTetheringSupported, isTerminalSupported),
-    panelSwitcherPlacement: {
-      leftTop: 'bottom',
-      leftBottom: 'bottom',
-      rightTop: 'right',
-      rightBottom: 'right',
-      bottom: 'top',
-    },
+    panelSwitcherPlacement: { ...DEFAULT_SWITCHER_PLACEMENT },
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
     bottomDockHeight: DEFAULT_DOCK_HEIGHT,
     filmstripColumns: DEFAULT_FILMSTRIP_COLUMNS,
@@ -354,10 +377,10 @@ export function reconcileWorkspace(
     rightTopHeight: savedWorkspace.rightTopHeight || defaultWorkspace.rightTopHeight,
     panelLayout: sanitizedLayout,
     activePanels: sanitizedActive,
-    panelSwitcherPlacement: {
-      ...defaultWorkspace.panelSwitcherPlacement,
-      ...(savedWorkspace.panelSwitcherPlacement || {}),
-    },
+    panelSwitcherPlacement: completeRegions(
+      savedWorkspace.panelSwitcherPlacement,
+      defaultWorkspace.panelSwitcherPlacement,
+    ),
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
     // Clamp against a fixed reference viewport, not window.innerHeight, which can be unsettled at load; BottomDock applies the live bounds when it renders.
     bottomDockHeight: clampDockHeight(
@@ -446,8 +469,30 @@ const SLOT_SETTINGS = {
 
 export const workspaceSettingsKey = (slot: LayoutSlot) => SLOT_SETTINGS[slot];
 
+const uiLayoutFrom = (workspace: WorkspaceLayout): Partial<UIState> => {
+  const layout = layoutOf(workspace);
+  return {
+    ...layout,
+    panelLayout: completeRegions(layout.panelLayout, {
+      leftTop: [],
+      leftBottom: [],
+      rightTop: [],
+      rightBottom: [],
+      bottom: [],
+    }),
+    activePanels: completeRegions(layout.activePanels, {
+      leftTop: null,
+      leftBottom: null,
+      rightTop: null,
+      rightBottom: null,
+      bottom: null,
+    }),
+    panelSwitcherPlacement: completeRegions(layout.panelSwitcherPlacement, DEFAULT_SWITCHER_PLACEMENT),
+  };
+};
+
 const applyWorkspace = (workspace: WorkspaceLayout): Partial<UIState> => ({
-  ...layoutOf(workspace),
+  ...uiLayoutFrom(workspace),
   activePanel: workspace.activePanels.rightTop || null,
   renderedPanel: workspace.activePanels.rightTop || null,
 });
@@ -898,7 +943,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   loadWorkspaces: (workspaces) =>
     set((state) => {
       const current = workspaces[layoutSlot(state.workspaceMode, state.videoLayout)];
-      return { storedWorkspaces: workspaces, ...(current ? layoutOf(current) : {}) };
+      return { storedWorkspaces: workspaces, ...(current ? uiLayoutFrom(current) : {}) };
     }),
 
   resetWorkspaceLayout: (isTetheringSupported = false) => {

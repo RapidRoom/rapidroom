@@ -60,6 +60,9 @@ describe('recorded history dropdown', () => {
           adjustmentsHistory: [INITIAL_ADJUSTMENTS, snapshot, last],
           adjustmentsHistoryIndex: 2,
           goToAdjustmentsHistoryIndex: jump,
+          showDateView: false,
+          onToggleDateView: noop,
+          onZoomChange: noop,
         }),
       ),
     );

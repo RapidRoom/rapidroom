@@ -318,7 +318,7 @@ const ORIGINAL_PRESERVED_KEYS = [...originalAdjustmentKeys.preserved, ...origina
 export const getOriginalAdjustments = (adjustments: Adjustments): Adjustments => {
   const original = { ...INITIAL_ADJUSTMENTS };
   ORIGINAL_PRESERVED_KEYS.forEach((key) => {
-    (original as any)[key] = adjustments[key];
+    original[key] = adjustments[key];
   });
   return original;
 };

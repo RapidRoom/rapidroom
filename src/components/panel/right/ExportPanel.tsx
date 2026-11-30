@@ -737,7 +737,7 @@ export default function ExportPanel({
             template,
           });
         } catch {
-          const originalFilename = pathsToExport[0].split(/[\/]/).pop() || '';
+          const originalFilename = pathsToExport[0].split('/').pop() || '';
           const stem = originalFilename.substring(0, originalFilename.lastIndexOf('.')) || originalFilename;
           suggestedName = template.replace('{original_filename}', stem);
         }

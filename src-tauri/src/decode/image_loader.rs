@@ -12,7 +12,9 @@ use crate::masks::generation::{MaskDefinition, SubMask, generate_mask_bitmap};
 use crate::metadata::sidecar;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::render::adjustment_utils::effective_baseline_exposure;
-use crate::render::cache_utils::{DecodeFingerprint, FlightRole, SharedDecode, clear_preview_slot, clear_source_caches};
+use crate::render::cache_utils::{
+    DecodeFingerprint, FlightRole, SharedDecode, clear_preview_slot, clear_source_caches,
+};
 use crate::render::color_space::{
     OutputColorSpace, fit_gamut, srgb_decode, srgb_encode, srgb_to_working, srgb_transfer,
     working_profile,
@@ -532,10 +534,9 @@ fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> 
     let (img, orientation) = tiff_preview.or_else(|| rawler_preview(bytes, min_dim))?;
 
     Some(match orientation {
-        Some(o) if o > 1 => apply_orientation(
-            img,
-            Orientation::from_u16(o).unwrap_or(Orientation::Normal),
-        ),
+        Some(o) if o > 1 => {
+            apply_orientation(img, Orientation::from_u16(o).unwrap_or(Orientation::Normal))
+        }
         _ => img,
     })
 }
@@ -1756,14 +1757,9 @@ pub fn decode_pristine(
         if is_cancelled(&cancel_token) {
             return Err("Load cancelled".to_string());
         }
-        let image = load_base_image_from_bytes(
-            bytes,
-            path_str,
-            false,
-            settings,
-            cancel_token.clone(),
-        )
-        .map_err(|e| e.to_string())?;
+        let image =
+            load_base_image_from_bytes(bytes, path_str, false, settings, cancel_token.clone())
+                .map_err(|e| e.to_string())?;
         crate::decode::as_shot::as_shot_from_bytes(path_str, bytes);
         Ok((image, sidecar::read_exif_data(path_str, bytes)))
     };

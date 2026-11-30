@@ -100,10 +100,9 @@ fn orient_crop_bounds(
 }
 
 pub(crate) fn orient_normalized_point(x: f64, y: f64, orientation: u16) -> (f64, f64) {
-    let (transpose, flip_x, flip_y) =
-        rawler::decoders::Orientation::from_u16(orientation)
-            .unwrap_or(rawler::decoders::Orientation::Normal)
-            .to_flips();
+    let (transpose, flip_x, flip_y) = rawler::decoders::Orientation::from_u16(orientation)
+        .unwrap_or(rawler::decoders::Orientation::Normal)
+        .to_flips();
     let x = if flip_x { 1.0 - x } else { x };
     let y = if flip_y { 1.0 - y } else { y };
     if transpose { (y, x) } else { (x, y) }

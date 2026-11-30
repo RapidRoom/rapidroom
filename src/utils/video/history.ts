@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { Track, TimelineItem, VideoProject } from '../../types/video';
 import { INITIAL_ADJUSTMENTS } from '../adjustments';
-import { describeHistoryChange, isSameValue } from '../editHistory';
+import { describeHistoryChange, sameAdjustmentValue as isSameValue } from '../editHistory';
 import { allItems, itemEnd } from './model';
 
 type ItemChange = 'move' | 'trim' | 'speed' | 'transition' | 'edit';
@@ -79,7 +79,13 @@ const itemLabel = (before: VideoProject, after: VideoProject, t: TFunction) => {
 
 const lookLabel = (before: VideoProject, after: VideoProject) => {
   const id = Object.keys(after.looks).find((key) => after.looks[key] !== before.looks[key]);
-  return id ? describeHistoryChange(before.looks[id] ?? INITIAL_ADJUSTMENTS, after.looks[id]) : null;
+  return id
+    ? describeHistoryChange(
+        before.looks[id] ?? INITIAL_ADJUSTMENTS,
+        after.looks[id] ?? INITIAL_ADJUSTMENTS,
+        'user',
+      ).label
+    : null;
 };
 
 const countLabel = (before: number, after: number, t: TFunction, kind: 'marker' | 'media') =>

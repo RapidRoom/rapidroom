@@ -332,9 +332,8 @@ fn orientation_tag(orientation: Option<rawler::decoders::Orientation>) -> u16 {
 }
 
 fn colour_matrix(raw: &RawImage) -> Result<Matrix3<f64>> {
-    let matrix = crate::decode::raw_processing::daylight_color_matrix(raw).ok_or_else(|| {
-        anyhow!("This camera has no daylight colour calibration for AI denoise.")
-    })?;
+    let matrix = crate::decode::raw_processing::daylight_color_matrix(raw)
+        .ok_or_else(|| anyhow!("This camera has no daylight colour calibration for AI denoise."))?;
     ensure!(
         matrix.len() == 9,
         "AI denoise requires a three-colour camera calibration."
@@ -607,7 +606,7 @@ fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetada
     use rawler::{
         dng::{
             CompressionParams, CropMode, DNG_VERSION_V1_4, DngCompression,
-        DngPhotometricConversion, writer::DngWriter,
+            DngPhotometricConversion, writer::DngWriter,
         },
         tags::{ExifTag, TiffCommonTag},
     };
@@ -926,7 +925,10 @@ mod tests {
             .unwrap();
         assert_eq!(restored.active_area, raw.active_area);
         assert_eq!(restored.crop_area, raw.crop_area);
-        assert_eq!(black_levels(&restored.blacklevel), black_levels(&raw.blacklevel));
+        assert_eq!(
+            black_levels(&restored.blacklevel),
+            black_levels(&raw.blacklevel)
+        );
         assert_eq!(restored.whitelevel.0, raw.whitelevel.0);
         assert_eq!(orientation_tag(restored.orientation), 6);
         assert_eq!(restored.data.as_f32().as_ref(), raw.data.as_f32().as_ref());
@@ -1128,7 +1130,10 @@ mod tests {
         assert_eq!((raw.width, raw.height), (original.width, original.height));
         assert_eq!(raw.active_area, original.active_area);
         assert_eq!(raw.crop_area, original.crop_area);
-        assert_eq!(black_levels(&raw.blacklevel), black_levels(&original.blacklevel));
+        assert_eq!(
+            black_levels(&raw.blacklevel),
+            black_levels(&original.blacklevel)
+        );
         assert_eq!(raw.whitelevel.0, original.whitelevel.0);
         assert!(
             raw.wb_coeffs

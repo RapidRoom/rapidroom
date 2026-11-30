@@ -87,7 +87,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
 
       const loadFullImageData = async () => {
         try {
-          const loadImageResult = await loadImage(selectedImage.path);
+          const loadImageResult = await loadImage<LoadedImageData>(selectedImage.path);
           if (!isEffectActive) return;
 
           const { width, height } = loadImageResult;

@@ -960,7 +960,7 @@ export const useKeyboardShortcuts = ({
         },
       },
       {
-        match: (e: KeyboardEvent, s: StoreState) =>
+        match: (e: KeyboardEvent, s: StoreState) => {
           const isDeleteKey = s.settings.osPlatform === 'macos' ? e.code === 'Backspace' : e.code === 'Delete';
           return (
             s.ui.activeView === 'editor' &&

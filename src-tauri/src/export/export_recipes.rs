@@ -281,13 +281,14 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         .map_err(|_| format!("Unknown watermark anchor '{anchor_name}'"))?;
         let (horizontal, vertical) = anchor.alignment();
         let margin = preset.watermark_spacing;
-        let offset_x = preset
-            .watermark_offset_x
-            .unwrap_or(if horizontal == WatermarkAlign::Center {
-                0.0
-            } else {
-                margin
-            });
+        let offset_x =
+            preset
+                .watermark_offset_x
+                .unwrap_or(if horizontal == WatermarkAlign::Center {
+                    0.0
+                } else {
+                    margin
+                });
         let offset_y = preset
             .watermark_offset_y
             .unwrap_or(if vertical == WatermarkAlign::Center {

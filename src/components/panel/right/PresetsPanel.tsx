@@ -268,79 +268,6 @@ const applyPresetAdjustments = (adjustments: Adjustments, preset: Preset): Adjus
   ...presetPatch(preset),
 });
 
-const mixAdjustments = (presetObj: any, intensity: number, initialObj: any = INITIAL_ADJUSTMENTS): any => {
-  const fraction = intensity / 100;
-
-  if (fraction === 1) return { ...presetObj };
-
-  const result: any = {};
-  const keys = Object.keys(presetObj);
-
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const presetVal = presetObj[key];
-    const initialVal = initialObj[key] !== undefined ? initialObj[key] : (INITIAL_ADJUSTMENTS as any)[key];
-
-    if (fraction === 0) {
-      result[key] = initialVal;
-    } else if (typeof presetVal === 'number') {
-      result[key] = typeof initialVal === 'number' ? initialVal + (presetVal - initialVal) * fraction : presetVal;
-    } else if (Array.isArray(presetVal)) {
-      if (!Array.isArray(initialVal)) {
-        result[key] = fraction > 0 ? presetVal : initialVal;
-        continue;
-      }
-
-      if (presetVal.length > 0 && presetVal[0].x !== undefined && presetVal[0].y !== undefined) {
-        const xVals: number[] = [];
-        let p1 = 0,
-          p2 = 0;
-        const len1 = initialVal.length,
-          len2 = presetVal.length;
-
-        while (p1 < len1 && p2 < len2) {
-          const x1 = initialVal[p1].x,
-            x2 = presetVal[p2].x;
-          if (x1 < x2) {
-            xVals.push(x1);
-            p1++;
-          } else if (x1 > x2) {
-            xVals.push(x2);
-            p2++;
-          } else {
-            xVals.push(x1);
-            p1++;
-            p2++;
-          }
-        }
-        while (p1 < len1) xVals.push(initialVal[p1++].x);
-        while (p2 < len2) xVals.push(presetVal[p2++].x);
-
-        const newCurve = new Array(xVals.length);
-
-        for (let j = 0; j < xVals.length; j++) {
-          const x = xVals[j];
-          const yInit = evaluateCurveY(initialVal, x);
-          const yPreset = evaluateCurveY(presetVal, x);
-          const yInterp = yInit + (yPreset - yInit) * fraction;
-
-          newCurve[j] = {
-            x,
-            y: yInterp < 0 ? 0 : yInterp > 255 ? 255 : yInterp,
-          };
-        }
-        result[key] = newCurve;
-      } else {
-        result[key] = fraction > 0 ? presetVal : initialVal;
-      }
-    } else if (presetVal !== null && typeof presetVal === 'object') {
-      result[key] = mixAdjustments(presetVal, intensity, initialVal || {});
-    } else {
-      result[key] = fraction > 0 ? presetVal : initialVal;
-    }
-  }
-  return result;
-};
 
 function PresetItemDisplay({
   preset,
@@ -732,7 +659,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   previewsRef.current = previews;
   const expandedFoldersRef = useRef(expandedFolders);
   expandedFoldersRef.current = expandedFolders;
-  const previewQueue = useRef<Array<any>>([]);
+  const previewQueue = useRef<Array<{ preset: Preset; folderId: string | null }>>([]);
   const isProcessingQueue = useRef(false);
   const currentImagePathRef = useRef<string | null>(selectedImage?.path || null);
   const [activeItem, setActiveItem] = useState<ActiveItem | null>(null);
@@ -893,10 +820,10 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   }, []);
 
   const enqueuePreviews = useCallback(
-    (presetsToGenerate: Array<UserPreset>, folderId: string | null = null) => {
+    (presetsToGenerate: Array<Preset>, folderId: string | null = null) => {
       const newItems = presetsToGenerate
-        .filter((p: any) => previewsRef.current[p?.id] === undefined)
-        .map((p: UserPreset) => ({ preset: p, folderId }));
+        .filter((preset) => previewsRef.current[preset.id] === undefined)
+        .map((preset) => ({ preset, folderId }));
       if (newItems.length > 0) {
         previewQueue.current.push(...newItems);
         processPreviewQueue();
@@ -938,7 +865,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       const pathAtStart = previewKeyRef.current;
 
       try {
-        const fullPresetAdjustments: any = { ...INITIAL_ADJUSTMENTS, ...preset.adjustments };
+        const fullPresetAdjustments: Adjustments = { ...INITIAL_ADJUSTMENTS, ...preset.adjustments };
         const imageData: Uint8Array = await invoke(Invokes.GeneratePresetPreview, {
           jsAdjustments: fullPresetAdjustments,
         });
@@ -974,12 +901,12 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         return;
       }
 
-      const folder = presets.find((item: any) => item.folder && item.folder.id === folderId);
+      const folder = presets.find((item) => item.folder?.id === folderId);
       if (!folder?.folder?.children?.length) {
         return;
       }
 
-      const presetsToGenerate = folder.folder.children.filter((p: any) => previewsRef.current[p.id] === undefined);
+      const presetsToGenerate = folder.folder.children.filter((preset) => previewsRef.current[preset.id] === undefined);
       if (presetsToGenerate.length > 0) {
         enqueuePreviews(presetsToGenerate, folderId);
       }
@@ -992,8 +919,8 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       return;
     }
 
-    const rootPresets = presets.filter((item: UserPreset) => item.preset).map((item) => item.preset);
-    const presetsToGenerate: any = rootPresets.filter((p: any) => previewsRef.current[p.id] === undefined);
+    const rootPresets = presets.flatMap((item) => (item.preset ? [item.preset] : []));
+    const presetsToGenerate = rootPresets.filter((preset) => previewsRef.current[preset.id] === undefined);
 
     if (presetsToGenerate.length > 0) {
       enqueuePreviews(presetsToGenerate);
@@ -1043,13 +970,14 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
 
       debouncedSave.flush();
       invoke(Invokes.ApplyAdjustmentsToPaths, { paths: [path], adjustments: { masks: presetMasks } })
-        .then(() => invoke<any>(Invokes.LoadMetadata, { path }))
+        .then(() => invoke<{ adjustments?: { masks?: MaskContainer[] } } | null>(Invokes.LoadMetadata, { path }))
         .then((meta) => {
-          if (!meta?.adjustments?.masks || useEditorStore.getState().selectedImage?.path !== path) return;
+          const masks = meta?.adjustments?.masks;
+          if (!masks || useEditorStore.getState().selectedImage?.path !== path) return;
           setEditor((state) => ({
             adjustments: {
               ...state.adjustments,
-              masks: mergeAiMaskResults(state.adjustments.masks || [], meta.adjustments.masks),
+              masks: mergeAiMaskResults(state.adjustments.masks || [], masks),
             },
           }));
         })
@@ -1404,7 +1332,7 @@ const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
           icon: Save,
           label: t('editor.presets.menu.overwrite'),
           onClick: async () => {
-            const updated = overwritePreset(data?.id ?? null);
+            const updated = await overwritePreset(data?.id ?? null);
             if (updated) {
               await generateSinglePreview(updated);
             }

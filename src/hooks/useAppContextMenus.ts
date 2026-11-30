@@ -1993,14 +1993,22 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               isDestructive: true,
               onClick: () => {
                 const newRoots = rootPaths.filter((r: string) => r !== targetPath);
-                const newFolderTrees = folderTrees.filter((t: any) => t.path !== targetPath);
+                const newFolderTrees = folderTrees.filter((tree) => tree.path !== targetPath);
 
                 const isCurrentInTarget =
                   currentFolderPath === targetPath ||
                   currentFolderPath?.startsWith(targetPath + '/') ||
                   currentFolderPath?.startsWith(targetPath + '\\');
 
-                const updates: any = {
+                const updates: {
+                  rootPaths: string[];
+                  folderTrees: typeof newFolderTrees;
+                  currentFolderPath?: null;
+                  imageList?: [];
+                  libraryActivePath?: null;
+                  multiSelectedPaths?: string[];
+                  selectionAnchorPath?: null;
+                } = {
                   rootPaths: newRoots,
                   folderTrees: newFolderTrees,
                 };
@@ -2018,7 +2026,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
                 const { appSettings, handleSettingsChange } = useSettingsStore.getState();
                 if (appSettings) {
-                  const newSettings = { ...appSettings, rootFolders: newRoots } as any;
+                  const newSettings = { ...appSettings, rootFolders: newRoots };
                   if (newRoots.length === 0) {
                     newSettings.lastRootPath = null;
                     newSettings.lastFolderState = null;
@@ -2065,7 +2073,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
                         const { appSettings, handleSettingsChange } = useSettingsStore.getState();
                         if (appSettings) {
-                          handleSettingsChange({ ...appSettings, lastFolderState: null } as any);
+                          handleSettingsChange({ ...appSettings, lastFolderState: null });
                         }
                       } else if (
                         currentFolderPath &&
