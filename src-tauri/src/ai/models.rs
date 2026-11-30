@@ -1177,25 +1177,33 @@ const SPEECH_DIR: &str = "parakeet-tdt-0.6b-v3";
 const SPEECH_ASSETS: [ModelAsset; 4] = [
     ModelAsset {
         filename: "parakeet-tdt-0.6b-v3/vocab.txt",
-        url: std::borrow::Cow::Borrowed("https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/vocab.txt?download=true"),
+        url: std::borrow::Cow::Borrowed(
+            "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/vocab.txt?download=true",
+        ),
         sha256: Some("d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
         name: "Speech Vocabulary",
     },
     ModelAsset {
         filename: "parakeet-tdt-0.6b-v3/nemo128.onnx",
-        url: std::borrow::Cow::Borrowed("https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/nemo128.onnx?download=true"),
+        url: std::borrow::Cow::Borrowed(
+            "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/nemo128.onnx?download=true",
+        ),
         sha256: Some("a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"),
         name: "Speech Preprocessor",
     },
     ModelAsset {
         filename: "parakeet-tdt-0.6b-v3/decoder_joint-model.int8.onnx",
-        url: std::borrow::Cow::Borrowed("https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/decoder_joint-model.int8.onnx?download=true"),
+        url: std::borrow::Cow::Borrowed(
+            "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/decoder_joint-model.int8.onnx?download=true",
+        ),
         sha256: Some("eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70"),
         name: "Speech Decoder",
     },
     ModelAsset {
         filename: "parakeet-tdt-0.6b-v3/encoder-model.int8.onnx",
-        url: std::borrow::Cow::Borrowed("https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/encoder-model.int8.onnx?download=true"),
+        url: std::borrow::Cow::Borrowed(
+            "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/parakeet-tdt-0.6b-v3/encoder-model.int8.onnx?download=true",
+        ),
         sha256: Some("6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09"),
         name: "Speech Encoder",
     },
@@ -1602,9 +1610,7 @@ mod runtime_compatibility_tests {
                     .unwrap()
                     .with_intra_threads(4)
                     .unwrap()
-                    .with_execution_providers([
-                        ort::ep::CPU::default().build().error_on_failure(),
-                    ])
+                    .with_execution_providers([ort::ep::CPU::default().build().error_on_failure()])
                     .unwrap()
                     .commit_from_file(path)
                     .unwrap(),

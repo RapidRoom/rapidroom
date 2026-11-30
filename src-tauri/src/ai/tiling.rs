@@ -1,5 +1,5 @@
 use crate::ai::denoising::DenoiseJob;
-use crate::ai::models::{DENOISE_OUTPUT, gpu_inference};
+use crate::ai::models::gpu_inference;
 use anyhow::Result;
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use ndarray::Array4;
@@ -49,13 +49,6 @@ struct TileParams {
     overlap: usize,
     output: &'static str,
 }
-
-const DENOISE_TILE: TileParams = TileParams {
-    cs: 504,
-    margin: 40,
-    overlap: 56,
-    output: DENOISE_OUTPUT,
-};
 
 pub const UPSCALE_TILE_SIZE: usize = 544;
 const UPSCALE_TILE: TileParams = TileParams {
