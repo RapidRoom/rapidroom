@@ -562,24 +562,6 @@ pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageM
     meta
 }
 
-pub fn fill_missing_exif(meta: &mut ImageMetadata, source_path: &Path) {
-    if meta.exif.is_some() {
-        return;
-    }
-
-    let exif = read_rrexif_sidecar(source_path).or_else(|| {
-        let source_path_str = source_path.to_string_lossy();
-        let extracted = if let Ok(mmap) = file_ops::read_file_mapped(source_path) {
-            read_exif_data_from_bytes(&source_path_str, &mmap)
-        } else {
-            read_exif_data_from_bytes(&source_path_str, &fs::read(source_path).ok()?)
-        };
-        (!extracted.is_empty()).then_some(extracted)
-    });
-
-    meta.exif = exif;
-}
-
 /// RapidRoom's locked, atomic sidecar updater.
 /// RapidRoom never deletes a sidecar that holds only defaults: RapidRoom sidecars also carry
 /// explicit unrated/unflagged choices, framing, denoise and stack membership.
@@ -636,13 +618,6 @@ pub fn get_primary_sidecar_path(image_path: &Path) -> PathBuf {
 pub fn load_primary_metadata(image_path: &Path) -> ImageMetadata {
     let primary = get_primary_sidecar_path(image_path);
     load_sidecar(&primary)
-}
-
-pub fn save_primary_metadata(image_path: &Path, metadata: &ImageMetadata) -> std::io::Result<()> {
-    let primary = get_primary_sidecar_path(image_path);
-    update_sidecar_file(&primary, |current| current.exif = metadata.exif.clone())
-        .map(|_| ())
-        .map_err(std::io::Error::other)
 }
 
 pub fn update_primary_metadata(
@@ -746,6 +721,12 @@ mod card_mode_tests {
         assert!(fs::read_to_string(&library_sidecar).unwrap().len() < 1000);
     }
 
+    fn save_exif(image_path: &Path, metadata: &ImageMetadata) -> std::io::Result<bool> {
+        update_primary_metadata(image_path, true, |current| {
+            current.exif = metadata.exif.clone()
+        })
+    }
+
     #[test]
     fn exif_sidecar_save_refuses_the_card() {
         let f = folders();
@@ -756,12 +737,12 @@ mod card_mode_tests {
         {
             let _mode = CardMode::on(&f.card);
             let before = snapshot(&f.card);
-            assert!(save_primary_metadata(&f.dcim.join("IMG_0001.jpg"), &metadata).is_err());
-            assert!(save_primary_metadata(&f.dcim.join("IMG_0002.jpg"), &metadata).is_err());
+            assert!(save_exif(&f.dcim.join("IMG_0001.jpg"), &metadata).is_err());
+            assert!(save_exif(&f.dcim.join("IMG_0002.jpg"), &metadata).is_err());
             assert_eq!(snapshot(&f.card), before);
         }
         let _mode = CardMode::off();
-        save_primary_metadata(&f.library.join("IMG_0001.jpg"), &metadata).unwrap();
+        save_exif(&f.library.join("IMG_0001.jpg"), &metadata).unwrap();
         assert!(
             fs::read_to_string(f.library.join("IMG_0001.jpg.rrdata"))
                 .unwrap()
