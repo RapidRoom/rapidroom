@@ -11,7 +11,12 @@ import { convertToPixelCrop } from 'react-image-crop';
 import { useTranslation } from 'react-i18next';
 import { TFunction } from 'i18next';
 import { SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
-import { useEditorStore, debouncedSetHistory, getZoomContentSize } from '../store/useEditorStore';
+import {
+  useEditorStore,
+  debouncedSetHistory,
+  getZoomContentSize,
+  resolvedCopiedDefaults,
+} from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
@@ -31,6 +36,8 @@ import {
   setToolActive,
 } from '../utils/adjustments';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
+import originalAdjustmentKeys from '../utils/originalAdjustmentKeys.json';
+import { registerHoverPreviewClearer } from '../utils/presetHoverPreview';
 import {
   calculateAutoCropForRotation,
   calculateCenteredCrop,
@@ -309,8 +316,6 @@ export const buildAutoAdjustModeOptions = (t: TFunction, onSelect: (mode: AutoAd
     onClick: () => onSelect(mode),
   }));
 
-import originalAdjustmentKeys from '../utils/originalAdjustmentKeys.json';
-
 const ORIGINAL_PRESERVED_KEYS = [...originalAdjustmentKeys.preserved, ...originalAdjustmentKeys.crop] as Array<
   keyof Adjustments
 >;
@@ -358,7 +363,7 @@ export const withLut = (
 type HoverBuild = (adjustments: Adjustments) => Adjustments;
 
 export function useHoverPreview() {
-  const isPreviewingRef = useRef(false);
+  const ownedOverrideRef = useRef<Adjustments | null>(null);
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const show = useCallback((build: HoverBuild | null) => {
@@ -366,21 +371,40 @@ export function useHoverPreview() {
       clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
     }
-    if (!build && !isPreviewingRef.current) return;
-    isPreviewingRef.current = !!build;
+    if (!build && !ownedOverrideRef.current) return;
     useEditorStore.getState().setEditor((state) => {
-      if (state.showOriginal || (build && (!state.selectedImage?.isReady || state.isSliderDragging))) return state;
-      const previewOverride = build ? withFrameOf(build(state.adjustments), state.adjustments) : null;
+      const owned = ownedOverrideRef.current;
+      if (!build) {
+        ownedOverrideRef.current = null;
+        return owned && state.previewOverride === owned ? { previewOverride: null } : state;
+      }
+      if (
+        state.showOriginal ||
+        !state.selectedImage?.isReady ||
+        state.isSliderDragging ||
+        (state.previewOverride && state.previewOverride !== owned)
+      ) {
+        return state;
+      }
+      const previewOverride = withFrameOf(build(state.adjustments), state.adjustments);
+      ownedOverrideRef.current = previewOverride;
       return previewOverride === state.previewOverride ? state : { previewOverride };
     });
   }, []);
 
   const leave = useCallback(() => {
-    if (leaveTimerRef.current || !isPreviewingRef.current) return;
+    if (leaveTimerRef.current || !ownedOverrideRef.current) return;
     leaveTimerRef.current = setTimeout(() => show(null), HOVER_LEAVE_DELAY_MS);
   }, [show]);
 
-  useEffect(() => () => show(null), [show]);
+  useEffect(() => {
+    const clear = () => show(null);
+    const unregister = registerHoverPreviewClearer(clear);
+    return () => {
+      unregister();
+      clear();
+    };
+  }, [show]);
 
   return useMemo(() => ({ show, leave }), [show, leave]);
 }
@@ -799,7 +823,8 @@ export function useEditorActions() {
   const handlePasteAdjustments = useCallback(
     (paths?: string[]) => {
       if (routeLookPaste()) return;
-      const { copiedAdjustments, copiedAdjustmentDefaults, selectedImage, adjustments } = useEditorStore.getState();
+      const editorState = useEditorStore.getState();
+      const { copiedAdjustments, selectedImage, adjustments } = editorState;
       const { multiSelectedPaths } = useLibraryStore.getState();
       const { appSettings } = useSettingsStore.getState();
       const { setProcess } = useProcessStore.getState();
@@ -810,10 +835,7 @@ export function useEditorActions() {
       const includedAdjustments = appSettings.copyPasteSettings?.includedAdjustments ?? COPYABLE_ADJUSTMENT_KEYS;
       // Old/programmatically supplied clipboards have no source provenance;
       // retain their previous baseline instead of borrowing the target photo's.
-      const defaults =
-        copiedAdjustmentDefaults?.adjustments === copiedAdjustments
-          ? copiedAdjustmentDefaults.defaults
-          : INITIAL_ADJUSTMENTS;
+      const defaults = resolvedCopiedDefaults(editorState);
       const adjustmentsToApply = captureAdjustments(
         copiedAdjustments,
         includedAdjustments,

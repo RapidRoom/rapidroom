@@ -3,12 +3,13 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ExportPanel from './ExportPanel';
+import { resetExportSessionSettings } from '../../../hooks/useExportSettings';
 import { useUIStore } from '../../../store/useUIStore';
 import { type SelectedImage } from '../../../types/editor';
 import { Invokes } from '../../../types/invokes';
 import { type AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
-import { Status, type ExportPreset } from '../../../types/export';
+import { ConflictAction, Status, type ExportPreset } from '../../../types/export';
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -93,6 +94,7 @@ function exportRequest() {
 }
 
 beforeEach(() => {
+  resetExportSessionSettings();
   mocks.platform = 'linux';
   mocks.save.mockResolvedValue('/exports/existing.jpg');
   mocks.open.mockResolvedValue('/exports');
@@ -122,7 +124,7 @@ it('authorizes atomic replacement only for the accepted desktop Save-As path wit
   expect(exportRequest()).toMatchObject({
     outputFolderOrFile: '/exports/existing.jpg',
     isExplicitFilePath: true,
-    exportSettings: { overwriteExisting: true },
+    exportSettings: { onConflict: ConflictAction.Overwrite },
   });
 });
 
@@ -144,7 +146,10 @@ it.each(['batch', 'originalFolder', 'preserveFolders'] as const)(
     );
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.confirm).not.toHaveBeenCalled();
-    expect(exportRequest()).toMatchObject({ isExplicitFilePath: false, exportSettings: { overwriteExisting: false } });
+    expect(exportRequest()).toMatchObject({
+      isExplicitFilePath: false,
+      exportSettings: { onConflict: ConflictAction.CreateUnique },
+    });
   },
 );
 
@@ -152,7 +157,7 @@ it('does not infer replacement consent from the Android generated filename', asy
   mocks.platform = 'android';
   await exportThroughPanel();
   expect(mocks.save).not.toHaveBeenCalled();
-  expect(exportRequest()).toMatchObject({ exportSettings: { overwriteExisting: false } });
+  expect(exportRequest()).toMatchObject({ exportSettings: { onConflict: ConflictAction.CreateUnique } });
 });
 
 it('preserves a destination-bearing backend failure in the visible export state', async () => {

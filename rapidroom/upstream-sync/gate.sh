@@ -48,7 +48,7 @@ import json, sys
 workflow, path = sys.argv[1:]
 jobs = json.load(open(path))["jobs"]
 required = {
-    "lint.yml": {"Frontend Lint & Format", "cargo fmt", "cargo clippy", "Headless CLI exit codes"},
+    "lint.yml": {"Lint & Format", "cargo clippy", "Headless CLI exit codes"},
     "csp.yml": {"csp"},
     "frontend-test.yml": {"Vitest"},
     "regression.yml": {"regression"},
@@ -65,6 +65,10 @@ for job in jobs:
     if workflow == "rapidroom-status.yml" and job["name"] == "refresh" and job["conclusion"] == "skipped":
         continue
     if job["conclusion"] != "success":
+        sys.exit(1)
+if workflow == "lint.yml":
+    steps = {step["name"]: step["conclusion"] for job in jobs for step in job.get("steps", [])}
+    if steps.get("cargo fmt") != "success":
         sys.exit(1)
 if workflow == "regression.yml":
     steps = {step["name"]: step["conclusion"] for job in jobs for step in job["steps"]}

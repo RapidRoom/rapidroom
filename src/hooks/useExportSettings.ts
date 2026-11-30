@@ -42,6 +42,10 @@ export const saveLastUsedPreset = (changes: Partial<ExportPreset>) => {
 
 const rememberSettings = debounce(saveLastUsedPreset, 500);
 
+export function resetExportSessionSettings() {
+  sessionSettings = null;
+}
+
 export function useExportSettings(settings?: AppSettings | null) {
   const [instagramRatio, setInstagramRatio] = useState<InstagramRatio | null>(null);
   const [restored] = useState(() => (settings === undefined ? sessionSettings : null));

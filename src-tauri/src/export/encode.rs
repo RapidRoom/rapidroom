@@ -120,7 +120,7 @@ pub fn save_image_with_metadata(
         write_export_bytes(
             output_path,
             &image_bytes,
-            export_settings.overwrite_existing,
+            export_settings.allows_overwrite(),
         )
         .map_err(|e| format!("Failed to write file to '{}': {}", output_path.display(), e))?;
     }

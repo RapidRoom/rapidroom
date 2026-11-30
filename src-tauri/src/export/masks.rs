@@ -162,7 +162,7 @@ pub fn export_masks_for_image(
                 stem,
                 i,
                 extension,
-                export_settings.overwrite_existing,
+                export_settings.allows_overwrite(),
                 source_paths,
                 &mut used_paths.lock().unwrap(),
             );
@@ -200,7 +200,7 @@ pub fn export_masks_for_image(
             write_export_bytes(
                 &mask_alpha_path,
                 &alpha_bytes,
-                export_settings.overwrite_existing,
+                export_settings.allows_overwrite(),
             )
             .map_err(|e| e.to_string())?;
             ensure_export_not_cancelled(cancellation_token)?;

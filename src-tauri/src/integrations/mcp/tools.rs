@@ -1085,7 +1085,6 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         instagram: None,
         dpi: None,
         output_sharpening: None,
-        overwrite_existing: false,
         export_original: None,
         jpeg_quality,
         tiff_bit_depth: TiffBitDepth::try_from(
@@ -1115,7 +1114,6 @@ fn default_export_settings() -> ExportSettings {
         instagram: None,
         dpi: None,
         output_sharpening: None,
-        overwrite_existing: false,
         export_original: None,
         jpeg_quality: 90,
         tiff_bit_depth: TiffBitDepth::default(),

@@ -27,7 +27,7 @@ impl DenoiseTileParams {
     }
 }
 
-const TILE_BALANCED: DenoiseTileParams = DenoiseTileParams::new(504, 448, 32);
+const TILE_BALANCED: DenoiseTileParams = DenoiseTileParams::new(504, 424, 56);
 const TILE_FASTER: DenoiseTileParams = DenoiseTileParams::new(504, 480, 24);
 const TILE_HIGHER_QUALITY: DenoiseTileParams = DenoiseTileParams::new(504, 376, 64);
 

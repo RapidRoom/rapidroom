@@ -11,7 +11,7 @@ afterEach(() => {
 
 function openPhoto(path: string, adjustments: Adjustments) {
   useEditorStore.getState().setEditor({ selectedImage: { path } as SelectedImage });
-  useEditorStore.getState().restoreHistory(adjustments);
+  useEditorStore.getState().resetHistory(adjustments, path);
 }
 
 describe('per-photo edit history', () => {
@@ -19,10 +19,10 @@ describe('per-photo edit history', () => {
     const edited = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
     openPhoto('/photos/loaded.NEF', INITIAL_ADJUSTMENTS);
     useEditorStore.getState().pushHistory(edited, 'Loaded edit');
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
 
     useEditorStore.getState().setEditor({ selectedImage: { path: '/photos/loading.NEF' } as SelectedImage });
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
     expect(useEditorStore.getState().photoHistories.has('/photos/loading.NEF')).toBe(false);
 
     openPhoto('/photos/loaded.NEF', edited);
@@ -37,10 +37,10 @@ describe('per-photo edit history', () => {
 
     openPhoto(originalPath, INITIAL_ADJUSTMENTS);
     useEditorStore.getState().pushHistory(originalEdit, 'Original edit');
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
     openPhoto(copyPath, INITIAL_ADJUSTMENTS);
     useEditorStore.getState().pushHistory(copyEdit, 'Copy edit');
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
 
     openPhoto(originalPath, originalEdit);
     expect(useEditorStore.getState().historyDetails[1]?.label).toBe('Original edit');
@@ -53,15 +53,15 @@ describe('per-photo edit history', () => {
     for (let index = 0; index < 50; index += 1) {
       openPhoto(`/photos/${index}.NEF`, INITIAL_ADJUSTMENTS);
       useEditorStore.getState().pushHistory(edited(index + 1), `Edit ${index}`);
-      useEditorStore.getState().saveHistory();
+      useEditorStore.getState().stashHistory();
     }
 
     openPhoto('/photos/0.NEF', edited(1));
     expect(useEditorStore.getState().history).toHaveLength(2);
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
     openPhoto('/photos/50.NEF', INITIAL_ADJUSTMENTS);
     useEditorStore.getState().pushHistory(edited(51), 'Edit 50');
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
 
     expect(useEditorStore.getState().photoHistories.size).toBe(50);
     expect(useEditorStore.getState().photoHistories.has('/photos/0.NEF')).toBe(true);

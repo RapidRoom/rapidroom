@@ -131,8 +131,6 @@ pub struct ExportSettings {
     pub export_original: Option<OriginalExportOptions>,
     #[serde(default)]
     pub output_sharpening: Option<crate::export::output_sharpening::OutputSharpening>,
-    #[serde(default)]
-    pub overwrite_existing: bool,
 }
 
 fn default_hdr_headroom() -> f32 {
@@ -146,6 +144,13 @@ pub enum HdrOutput {
 }
 
 impl ExportSettings {
+    pub fn allows_overwrite(&self) -> bool {
+        matches!(
+            self.on_conflict,
+            Some(ConflictAction::Overwrite | ConflictAction::OverwriteIfChanged)
+        )
+    }
+
     pub fn hdr_output(&self, output_format: &str) -> Option<HdrOutput> {
         match output_format.to_lowercase().as_str() {
             "jxl" if self.hdr => Some(HdrOutput::Pq),

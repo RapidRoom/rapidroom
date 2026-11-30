@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { save, open, confirm } from '@tauri-apps/plugin-dialog';
+import { save, open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { FileInput, ChevronDown, ChevronLeft, ChevronRight, Film, Settings } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -258,7 +258,6 @@ export default function ExportPanel({
 
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
 
-  const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(false);
   const activePanels = useUIStore((state) => state.activePanels);
   const isPanelReallyActive = Object.values(activePanels).includes(Panel.Export);
@@ -648,16 +647,6 @@ export default function ExportPanel({
 
       {source !== 'project' && (
         <PanelSection title={t('export.sections.fileNaming')}>
-          {source === 'photos' &&
-            !isAndroid &&
-            (instagramRatio || numImages > 1 || preserveFolders || destination === 'originalFolder') && (
-              <Switch
-                label={t('export.overwrite.label')}
-                checked={overwriteExisting}
-                onChange={setOverwriteExisting}
-                disabled={disabled}
-              />
-            )}
           <input
             className="w-full bg-surface border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
             disabled={disabled}
@@ -692,8 +681,6 @@ export default function ExportPanel({
     const exportSettings: ExportSettings = {
       instagram: instagramRatio ? { ratio: instagramRatio, framesByPath: instagramFrames } : null,
       filenameTemplate,
-      overwriteExisting:
-        overwriteExisting && (!!instagramRatio || numImages > 1 || preserveFolders || destination === 'originalFolder'),
       jpegQuality,
       tiffBitDepth,
       dpi: supportsDpi ? dpi : undefined,
@@ -743,7 +730,7 @@ export default function ExportPanel({
       } else if (isOriginalFolder) {
         outputFolderOrFile = 'originalFolderDummy';
       } else if (shouldChooseOutputFile) {
-        exportSettings.onConflict = ConflictAction.Overwrite;
+        if (!isAndroid) exportSettings.onConflict = ConflictAction.Overwrite;
         const suggestedName = await invoke<string>(Invokes.ResolveExportFileStem, {
           path: pathsToExport[0],
           filenameTemplate,
@@ -776,17 +763,6 @@ export default function ExportPanel({
       }
 
       if (isAndroid || outputFolderOrFile) {
-        if (
-          exportSettings.overwriteExisting &&
-          !(await confirm(t('export.overwrite.confirm'), {
-            title: t('export.overwrite.title'),
-            kind: 'warning',
-          }))
-        )
-          return;
-        // The desktop Save dialog already confirms replacement of this exact
-        // path. Automatic names still use the explicit overwrite toggle.
-        if (shouldChooseOutputFile && !isAndroid) exportSettings.overwriteExisting = true;
         if (!isAndroid) {
           rememberExport(
             isOriginalFolder || isImmich
