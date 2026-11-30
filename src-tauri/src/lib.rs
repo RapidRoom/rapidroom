@@ -22,188 +22,57 @@ macro_rules! cli_eprintln {
     }};
 }
 
-mod acr;
-mod adjustment_utils;
-mod ai_base_cache;
-mod ai_commands;
-mod ai_connector;
-mod ai_denoise;
-mod ai_jobs;
-mod ai_processing;
-mod ai_upscale;
-mod android_integration;
-mod app_settings;
-mod app_state;
-mod apple_raw;
-mod as_shot;
-#[cfg(any(feature = "mcp", feature = "terminal", test))]
-mod assistant_text;
-mod atomic_export;
-mod auto_straighten;
-mod baseline_exposure;
-mod batch_rename;
-mod bench;
-mod bm3d;
-mod cache_utils;
-mod camera_tethering;
-mod clone_heal;
-mod culling;
-mod culling_preview;
-mod dcp;
-mod demosaic;
-mod denoise_quality;
-mod denoise_selective;
-mod denoising;
-mod develop;
-mod edit_in;
-mod effect_maps;
-mod exif_processing;
-mod export_framing;
-mod export_processing;
-mod export_recipes;
-mod face_masking;
-mod file_management;
-mod file_naming;
-mod file_transfer;
-mod focus_stacking;
-mod fog;
-mod folder_counts;
-mod formats;
-mod gpu_compute;
-mod gpu_processing;
-mod guided_perspective;
-mod hdr_deghosting;
-#[cfg(test)]
-mod hdr_fixtures;
-mod image_loader;
-mod image_preload;
-mod image_processing;
-mod immich;
-mod inpainting;
-mod jpeg_culling;
-mod jpeg_metadata;
-mod launch_request;
-mod lens_blur;
-mod lens_correction;
-mod light_effects;
-mod lightroom;
-mod lightroom_acr;
-mod lightroom_brush_table;
-mod lightroom_masks;
-mod lightroom_report;
-mod lrtemplate;
-mod lut_processing;
-mod mask_generation;
-#[cfg(feature = "mcp")]
-mod mcp;
-mod mcp_control;
-mod memory_budget;
-mod motion_blur;
-mod multi_exposure;
-mod negative_conversion;
-#[cfg(all(
-    feature = "native-openvino",
-    target_os = "linux",
-    target_arch = "x86_64"
-))]
-mod openvino_runtime;
-mod output_sharpening;
-mod panorama_stitching;
-mod panorama_utils;
-mod perf_trace;
-mod photo_stacks;
-mod preset_application;
-mod preset_converter;
-mod preset_xmp;
-mod preview_jpeg;
-#[allow(dead_code)]
-mod rapidroom_lens;
-mod raw_processing;
-mod relight;
-mod render_source;
-mod sony_focus;
-mod starter_presets;
-mod storage;
-mod tagging;
-mod tagging_utils;
-mod terminal;
-#[cfg(all(
-    feature = "terminal",
-    any(target_os = "linux", target_os = "macos", target_os = "windows")
-))]
-mod terminal_pty;
-#[cfg(test)]
-mod test_support;
-mod tiff_metadata;
-mod touch_up;
-mod tree_denoise;
-mod two_phase_rename;
-mod video_notice;
-mod viewer_window;
-#[cfg(target_os = "linux")]
-mod wayland_subsurface;
-mod white_balance;
-mod window_customizer;
-mod xmp;
+mod adjustments;
+mod ai;
+mod app;
+mod decode;
+mod effects;
+mod export;
+mod integrations;
+mod library;
+mod masks;
+mod merge;
+mod metadata;
+mod platform;
+mod render;
+mod retouch;
 
-use std::collections::{HashMap, hash_map::DefaultHasher};
-use std::fs;
-use std::hash::{Hash, Hasher};
-use std::io::Cursor;
-use std::io::Write;
-use std::panic;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::collections::HashMap;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 
-use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use base64::{Engine as _, engine::general_purpose};
-use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, GenericImageView, ImageBuffer, ImageFormat, Luma, RgbImage};
-use image_hdr::hdr_merge_images;
-use image_hdr::input::HDRInput;
-use imgref::ImgRef;
-use mozjpeg_rs::{Encoder, Preset};
-use rgb::{FromSlice, RGBA8};
-
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use tauri::{
-    Emitter, Manager,
-    ipc::{Channel, InvokeResponseBody, Response},
-};
-use tempfile::NamedTempFile;
+use tauri::Manager;
 use tokio::sync::Mutex as TokioMutex;
 
-use crate::cache_utils::{
-    DecodedImageCache, calculate_full_job_hash, calculate_geometry_hash,
-    calculate_image_cache_hash, calculate_patch_hash, calculate_transform_hash,
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use crate::app::launch_request::emit_launch_request;
+use crate::app::launch_request::{
+    LaunchRequest, parse_launch_args, process_exit_code, resolve_exit_code,
+    resolve_gui_launch_paths, set_process_exit_code,
 };
-use crate::file_management::{parse_virtual_path, read_file_mapped};
-use crate::formats::is_raw_file;
-use crate::gpu_processing::DisplayLayer;
-use crate::hdr_deghosting::{align_hdr_frames, assert_uniform_dimensions, load_hdr_frames};
-use crate::image_loader::{load_and_composite, prepare_base_image_cow};
-use crate::image_processing::{
-    Crop, GpuContext, RenderRequest, apply_linear_to_srgb, downscale_f32_image,
-    get_all_adjustments_from_json, get_geometry_params_from_json, get_or_init_gpu_context,
-    is_geometry_identity, process_and_get_dynamic_image, resolve_render_options,
-    resolve_render_options_from_handle,
+use crate::app::logging::setup_logging;
+use crate::app::settings::{AppSettings, load_settings, save_settings};
+#[cfg(feature = "mcp")]
+use crate::app::state::McpRuntime;
+#[cfg(not(target_os = "android"))]
+use crate::app::state::WindowState;
+use crate::app::state::{
+    AppState, MetadataManager, ThumbnailManager, ThumbnailProgressTracker, ViewerSession,
+    ViewerState,
 };
-use crate::mask_generation::{
-    MaskDefinition, build_full_warped_image_rgb8, build_warped_image_for_masks,
-    generate_mask_bitmap, get_cached_or_generate_masks, resolve_warped_image_for_masks,
+#[cfg(not(target_os = "android"))]
+use crate::platform::main_window::{
+    MAIN_WINDOW_MIN_SIZE, MAIN_WINDOW_STATE_FILE, available_monitor_bounds, read_window_state,
+    saved_window_state_is_usable, write_window_state,
 };
-use crate::render_source::{Frame, RenderSource, SourceTransform};
-use crate::window_customizer::PinchZoomDisablePlugin;
-pub use adjustment_utils::*;
-pub use android_integration::*;
-pub use app_settings::*;
-pub use app_state::*;
-pub use launch_request::*;
-use tagging_utils::{candidates, hierarchy};
+use crate::platform::window_customizer::PinchZoomDisablePlugin;
+use crate::render::cache_utils::DecodedImageCache;
+use crate::render::gpu::context::get_or_init_gpu_context;
+use crate::render::preview_worker::{start_analytics_worker, start_preview_worker};
 
 #[cfg(target_os = "macos")]
 static SHUTTING_DOWN: AtomicBool = AtomicBool::new(false);
@@ -236,2544 +105,11 @@ pub fn register_exit_handler() {
 #[cfg(not(target_os = "macos"))]
 pub fn register_exit_handler() {}
 
-const PREVIEW_SOURCE_SUPERSAMPLE: f64 = 4.0;
-const WARPED_PREVIEW_MAX_PIXELS: f64 = 50_000_000.0;
-const WORKING_SCALE_STEPS_PER_OCTAVE: f64 = 2.0;
-
-fn working_scale_step(scale: f64) -> f64 {
-    if scale >= 1.0 {
-        return 1.0;
-    }
-    let steps = (scale.log2() * WORKING_SCALE_STEPS_PER_OCTAVE).ceil();
-    2f64.powf(steps / WORKING_SCALE_STEPS_PER_OCTAVE)
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct CommunityPreset {
-    pub name: String,
-    pub creator: String,
-    pub adjustments: Value,
-    #[serde(rename = "includeMasks")]
-    pub include_masks: Option<bool>,
-    #[serde(rename = "includeCropTransform")]
-    pub include_crop_transform: Option<bool>,
-}
-
-#[derive(serde::Serialize)]
-struct ImageDimensions {
-    width: u32,
-    height: u32,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WgpuTransformPayload {
-    pub window_width: f32,
-    pub window_height: f32,
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-    pub clip_x: f32,
-    pub clip_y: f32,
-    pub clip_width: f32,
-    pub clip_height: f32,
-    pub bg_primary: [f32; 4],
-    pub bg_secondary: [f32; 4],
-    pub pixelated: bool,
-    pub split_origin: [f32; 2],
-    pub split_normal: [f32; 2],
-    pub split_offset: [f32; 2],
-    #[serde(default)]
-    pub path: Option<String>,
-    #[serde(default)]
-    pub await_present: bool,
-}
-
-fn get_or_compute_stage<T>(
-    cache: &Mutex<Option<(u64, Arc<T>)>>,
-    key: u64,
-    compute: impl FnOnce() -> Result<Arc<T>, String>,
-) -> Result<Arc<T>, String> {
-    let mut cache_lock = cache.lock().unwrap_or_else(|e| e.into_inner());
-
-    if let Some((hash, img)) = cache_lock.as_ref()
-        && *hash == key
-    {
-        return Ok(Arc::clone(img));
-    }
-
-    *cache_lock = None;
-    let img = compute()?;
-    *cache_lock = Some((key, Arc::clone(&img)));
-    Ok(img)
-}
-
-pub fn prepare_preview_source(
-    state: &tauri::State<AppState>,
-    context: &GpuContext,
-    loaded_image: &LoadedImage,
-    adjustments: &serde_json::Value,
-    preview_dim: u32,
-) -> Result<PreviewSource, String> {
-    let patched_key = patched_cache_key(loaded_image, adjustments);
-
-    let patched = get_or_compute_stage(&state.patched_cache, patched_key, || {
-        compute_patched(loaded_image, adjustments)
-    })?;
-
-    let (full_w_px, full_h_px) = patched.dimensions();
-    let base_scale = crate::ai_upscale::scale_between(&loaded_image.image, &patched) as f64;
-    let orientation_steps = adjustments["orientationSteps"].as_u64().unwrap_or(0);
-    let (oriented_w, oriented_h) = if orientation_steps % 2 == 1 {
-        (full_h_px as f64, full_w_px as f64)
-    } else {
-        (full_w_px as f64, full_h_px as f64)
-    };
-
-    let (canon_w, canon_h) = if orientation_steps % 2 == 1 {
-        (
-            loaded_image.image.height() as f64,
-            loaded_image.image.width() as f64,
-        )
-    } else {
-        (
-            loaded_image.image.width() as f64,
-            loaded_image.image.height() as f64,
-        )
-    };
-    let canonical_crop = image_processing::crop_in_pixels(&adjustments["crop"], canon_w, canon_h);
-    let crop = canonical_crop.map(|c| Crop {
-        x: c.x * base_scale,
-        y: c.y * base_scale,
-        width: c.width * base_scale,
-        height: c.height * base_scale,
-    });
-    let (full_w, full_h) = crop
-        .as_ref()
-        .and_then(|c| {
-            let (x, y) = (c.x.round().max(0.0), c.y.round().max(0.0));
-            let (w, h) = (c.width.round(), c.height.round());
-            (w > 0.0 && h > 0.0 && x < oriented_w && y < oriented_h)
-                .then(|| ((oriented_w - x).min(w), (oriented_h - y).min(h)))
-        })
-        .unwrap_or((oriented_w, oriented_h));
-
-    let target_scale = (preview_dim as f64 / full_w.max(full_h)).min(1.0);
-    let target_w = ((full_w_px as f64 * target_scale).round() as u32).max(1);
-    let target_h = ((full_h_px as f64 * target_scale).round() as u32).max(1);
-
-    let geometry = get_geometry_params_from_json(&loaded_image.path, adjustments);
-    let warp = (!is_geometry_identity(&geometry)).then_some(geometry);
-    let texture_scale =
-        context.limits.max_texture_dimension_2d as f64 / full_w_px.max(full_h_px).max(1) as f64;
-    let budget_scale = if warp.is_some() {
-        (WARPED_PREVIEW_MAX_PIXELS / (full_w_px as f64 * full_h_px as f64).max(1.0)).sqrt()
-    } else {
-        1.0
-    };
-    let working_target_scale = working_scale_step(target_scale * PREVIEW_SOURCE_SUPERSAMPLE)
-        .min(budget_scale.max(working_scale_step(target_scale)))
-        .min(texture_scale);
-
-    let working = if working_target_scale < 1.0 {
-        let working_w = ((full_w_px as f64 * working_target_scale).round() as u32).max(1);
-        let working_h = ((full_h_px as f64 * working_target_scale).round() as u32).max(1);
-
-        let mut hasher = DefaultHasher::new();
-        patched_key.hash(&mut hasher);
-        (working_w, working_h).hash(&mut hasher);
-
-        get_or_compute_stage(&state.working_cache, hasher.finish(), || {
-            Ok(Arc::new(downscale_f32_image(
-                &patched, working_w, working_h,
-            )))
-        })?
-    } else {
-        *state
-            .working_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        Arc::clone(&patched)
-    };
-    drop(patched);
-
-    let working_size = working.dimensions();
-    let mut transform = SourceTransform {
-        working_fit: (working_size.0 > target_w).then_some((target_w, target_h)),
-        warp,
-        effects: true,
-        ..Default::default()
-    };
-    let working_scale = transform.working_size(working_size).0 as f64 / full_w_px.max(1) as f64;
-    let max_dim = preview_dim as f64;
-    transform.frame = Frame {
-        crop: crop.map(|c| Crop {
-            x: c.x * working_scale,
-            y: c.y * working_scale,
-            width: (c.width * working_scale).min(max_dim),
-            height: (c.height * working_scale).min(max_dim),
-        }),
-        ..Frame::from_adjustments(adjustments)
-    };
-
-    let scale = if full_w > 0.0 {
-        (transform.output_size(working_size).0 as f64 / full_w * base_scale) as f32
-    } else {
-        1.0
-    };
-
-    let mut hasher = DefaultHasher::new();
-    (patched_key, working_size).hash(&mut hasher);
-
-    Ok(PreviewSource {
-        image: working,
-        id: hasher.finish(),
-        transform,
-        scale,
-        unscaled_crop_offset: canonical_crop.map_or((0.0, 0.0), |c| (c.x as f32, c.y as f32)),
-    })
-}
-
-fn patched_cache_key(image: &LoadedImage, adjustments: &serde_json::Value) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    image.path.hash(&mut hasher);
-    image.source_epoch.hash(&mut hasher);
-    image.generation.hash(&mut hasher);
-    crate::cache_utils::calculate_patch_hash(adjustments).hash(&mut hasher);
-    hasher.finish()
-}
-
-pub fn cached_patched_image(
-    state: &AppState,
-    base_image: &DynamicImage,
-    adjustments: &serde_json::Value,
-) -> Option<Arc<DynamicImage>> {
-    let loaded_image = state
-        .original_image
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()?;
-    if !std::ptr::eq(&*loaded_image.image, base_image) {
-        return None;
-    }
-
-    let key = patched_cache_key(&loaded_image, adjustments);
-    let cache = state
-        .patched_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    match cache.as_ref() {
-        Some((hash, image)) if *hash == key => Some(Arc::clone(image)),
-        _ => None,
-    }
-}
-
-fn compute_patched(
-    loaded_image: &LoadedImage,
-    adjustments: &serde_json::Value,
-) -> Result<Arc<DynamicImage>, String> {
-    match prepare_base_image_cow(&loaded_image.image, &loaded_image.path, adjustments)
-        .map_err(|e| format!("Failed to composite AI patches: {}", e))?
-    {
-        Cow::Owned(img) => Ok(Arc::new(img)),
-        Cow::Borrowed(_) => Ok(Arc::clone(&loaded_image.image)),
-    }
-}
-
-#[tauri::command]
-fn get_image_dimensions(path: String) -> Result<ImageDimensions, String> {
-    let (source_path, _) = parse_virtual_path(&path);
-    image::image_dimensions(&source_path)
-        .map(|(width, height)| ImageDimensions { width, height })
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn cancel_thumbnail_generation(
-    state: tauri::State<AppState>,
-    app_handle: tauri::AppHandle,
-) -> Result<(), String> {
-    state
-        .thumbnail_cancellation_token
-        .store(true, Ordering::SeqCst);
-
-    let mut tracker = state.thumbnail_progress.lock().unwrap();
-    tracker.total = 0;
-    tracker.completed = 0;
-    drop(tracker);
-
-    let _ = app_handle.emit(
-        "thumbnail-progress",
-        serde_json::json!({ "current": 0, "total": 0 }),
-    );
-    Ok(())
-}
-
-pub fn build_ai_source_image(
-    image: &DynamicImage,
-    is_raw: bool,
-    path: &str,
-    js_adjustments: &serde_json::Value,
-) -> DynamicImage {
-    let source =
-        crate::negative_conversion::apply_negative_conversion(Cow::Borrowed(image), js_adjustments);
-    build_full_warped_image_rgb8(
-        &source,
-        crate::negative_conversion::effective_is_raw(is_raw, js_adjustments),
-        path,
-        js_adjustments,
-    )
-}
-
-pub fn get_cached_full_warped_image(
-    state: &tauri::State<AppState>,
-    js_adjustments: &serde_json::Value,
-) -> Result<Arc<DynamicImage>, String> {
-    get_cached_full_warped_image_for_path(state, None, js_adjustments)
-}
-
-pub fn get_cached_full_warped_image_for_path(
-    state: &tauri::State<AppState>,
-    path: Option<&str>,
-    js_adjustments: &serde_json::Value,
-) -> Result<Arc<DynamicImage>, String> {
-    let loaded_image = state
-        .original_image
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .ok_or("No original image loaded")?;
-
-    if let Some(path) = path
-        && parse_virtual_path(path).0 != parse_virtual_path(&loaded_image.path).0
-    {
-        return Err(format!("'{}' is not the loaded image", path));
-    }
-
-    get_cached_full_warped_image_for_loaded(state, &loaded_image, js_adjustments)
-}
-
-pub(crate) fn get_cached_full_warped_image_for_loaded(
-    state: &tauri::State<AppState>,
-    loaded_image: &LoadedImage,
-    js_adjustments: &serde_json::Value,
-) -> Result<Arc<DynamicImage>, String> {
-    let cache_key = loaded_image_cache_hash(loaded_image, calculate_geometry_hash(js_adjustments));
-
-    let cached = || {
-        let mut cache_lock = state
-            .full_warped_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        match cache_lock.as_ref() {
-            Some((hash, img)) if *hash == cache_key => Some(Arc::clone(img)),
-            _ => {
-                *cache_lock = None;
-                None
-            }
-        }
-    };
-
-    if let Some(img) = cached() {
-        return Ok(img);
-    }
-
-    let _build_guard = rayon::current_thread_index().is_none().then(|| {
-        state
-            .full_warped_build_lock
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-    });
-    if let Some(img) = cached() {
-        return Ok(img);
-    }
-
-    let warped_arc = Arc::new(build_ai_source_image(
-        &loaded_image.image,
-        loaded_image.is_raw,
-        &loaded_image.path,
-        js_adjustments,
-    ));
-    *state
-        .full_warped_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some((cache_key, Arc::clone(&warped_arc)));
-
-    Ok(warped_arc)
-}
-
-#[tauri::command]
-async fn update_wgpu_transform(
-    payload: WgpuTransformPayload,
-    state: tauri::State<'_, AppState>,
-    app_handle: tauri::AppHandle,
-) -> Result<bool, String> {
-    viewer_window::set_viewer_background(&app_handle, payload.bg_secondary);
-
-    let Some(context) = gpu_processing::current_gpu_context(&state) else {
-        return Ok(false);
-    };
-
-    tokio::task::spawn_blocking(move || {
-        let mut display_lock = context.display.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(display) = display_lock.as_mut() else {
-            return false;
-        };
-        display.apply_pending_size(&context);
-        let content = payload
-            .path
-            .as_deref()
-            .map(gpu_processing::display_content_key);
-        let rect_applied = display.place_editor_rect(
-            content,
-            [payload.x, payload.y, payload.width, payload.height],
-        );
-        display.latest_transform.clip = [
-            payload.clip_x,
-            payload.clip_y,
-            payload.clip_width,
-            payload.clip_height,
-        ];
-        display.latest_transform.window = [payload.window_width, payload.window_height];
-        display.latest_transform.bg_primary = payload.bg_primary;
-        display.latest_transform.bg_secondary = payload.bg_secondary;
-        display.latest_transform.pixelated = if payload.pixelated { 1.0 } else { 0.0 };
-        display.latest_transform.split_origin = payload.split_origin;
-        display.latest_transform.split_normal = payload.split_normal;
-        display.latest_transform.split_offset = payload.split_offset;
-        let presented = display.flush(&context.device, &context.queue);
-        drop(display_lock);
-        if presented && payload.await_present {
-            let _ = context.device.poll(wgpu::PollType::Wait {
-                submission_index: None,
-                timeout: Some(std::time::Duration::from_millis(250)),
-            });
-        }
-        rect_applied && presented
-    })
-    .await
-    .map_err(|e| format!("Task panicked: {}", e))
-}
-
-fn loaded_image_cache_hash(image: &LoadedImage, adjustments_hash: u64) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    calculate_image_cache_hash(&image.path, adjustments_hash, image.source_epoch).hash(&mut hasher);
-    image.generation.hash(&mut hasher);
-    hasher.finish()
-}
-
-#[tauri::command]
-async fn release_original_preview(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let Some(context) = state
-        .gpu_context
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-    else {
-        return Ok(());
-    };
-
-    tokio::task::spawn_blocking(move || {
-        if let Some(display) = context
-            .display
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_mut()
-        {
-            display.original_texture = None;
-            display.rebind(&context.device);
-        }
-    })
-    .await
-    .map_err(|e| format!("Task panicked: {}", e))
-}
-
-struct EditorRender {
-    adjustments: image_processing::AllAdjustments,
-    masks: mask_generation::GeneratedMasks,
-    mask_cache_key: u64,
-    lut: Option<Arc<lut_processing::Lut>>,
-    motion_blur: motion_blur::MotionBlurs,
-}
-
-impl EditorRender {
-    #[allow(clippy::too_many_arguments)]
-    fn prepare(
-        state: &tauri::State<AppState>,
-        loaded_image: &LoadedImage,
-        adjustments: &serde_json::Value,
-        (width, height): (u32, u32),
-        scale: f32,
-        unscaled_crop_offset: (f32, f32),
-        render: image_processing::RenderOptions,
-        image_generation: usize,
-    ) -> Self {
-        let mask_definitions: Vec<MaskDefinition> =
-            mask_generation::parse_mask_definitions(adjustments);
-        let crop_offset = (
-            unscaled_crop_offset.0 * scale,
-            unscaled_crop_offset.1 * scale,
-        );
-        let mask_span = perf_trace::span("job.masks");
-        let masks = mask_generation::get_cached_or_generate_masks_for_loaded(
-            state,
-            loaded_image,
-            &mask_definitions,
-            width,
-            height,
-            scale,
-            crop_offset,
-            adjustments,
-        );
-        drop(mask_span);
-        let parse_span = perf_trace::span("job.parse_adjustments");
-        let parsed = get_all_adjustments_from_json(
-            adjustments,
-            loaded_image.is_raw,
-            loaded_image.as_shot,
-            render,
-        );
-        drop(parse_span);
-        let (full_w, full_h) = loaded_image.image.dimensions();
-        Self {
-            adjustments: parsed,
-            mask_cache_key: masks.cache_key ^ image_generation as u64,
-            masks,
-            lut: adjustments["lutPath"]
-                .as_str()
-                .and_then(|p| lut_processing::get_or_load_lut(state, p).ok()),
-            motion_blur: motion_blur::MotionBlurs::new(
-                &loaded_image.path,
-                adjustments,
-                (width, height),
-                crop_offset,
-                full_w.max(full_h) as f32 * scale,
-            ),
-        }
-    }
-
-    fn request(&self, roi: Option<gpu_processing::Roi>, hsl_probe: bool) -> RenderRequest<'_> {
-        RenderRequest {
-            adjustments: self.adjustments,
-            mask_bitmaps: &self.masks.bitmaps,
-            mask_cache_key: Some(self.mask_cache_key),
-            lut: self.lut.clone(),
-            roi,
-            hsl_probe,
-            motion_blur: self.motion_blur.clone(),
-        }
-    }
-}
-
-#[tauri::command]
-async fn sample_hsl_mixer_area(
-    js_adjustments: serde_json::Value,
-    x: f32,
-    y: f32,
-    radius: f32,
-    app_handle: tauri::AppHandle,
-) -> Result<Response, String> {
-    tokio::task::spawn_blocking(move || {
-        let state = app_handle.state::<AppState>();
-        let context = get_or_init_gpu_context(&state, &app_handle)?;
-        let loaded_image = state
-            .original_image
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or("No original image loaded")?;
-        let mut adjustments = js_adjustments;
-        hydrate_adjustments(&state, &mut adjustments);
-
-        let transform_hash =
-            loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
-        let preview = state
-            .cached_preview_for(PreviewTarget::Editor)
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .filter(|cached| cached.transform_hash == transform_hash)
-            .map(|cached| cached.preview.clone())
-            .ok_or("Editor preview is not ready")?;
-        let source = preview.render_source(&adjustments);
-
-        let (width, height) = source.size();
-        let half = (radius * width as f32).max(1.0);
-        let x0 = (x * width as f32 - half).clamp(0.0, width as f32 - 1.0) as u32;
-        let y0 = (y * height as f32 - half).clamp(0.0, height as f32 - 1.0) as u32;
-        let x1 = ((x * width as f32 + half).ceil() as u32).clamp(x0 + 1, width);
-        let y1 = ((y * height as f32 + half).ceil() as u32).clamp(y0 + 1, height);
-
-        let editor_render = EditorRender::prepare(
-            &state,
-            &loaded_image,
-            &adjustments,
-            (width, height),
-            preview.scale,
-            preview.unscaled_crop_offset,
-            resolve_render_options_from_handle(&app_handle, loaded_image.is_raw),
-            state.load_image_generation.load(Ordering::SeqCst),
-        );
-        let roi = gpu_processing::Roi {
-            x: x0,
-            y: y0,
-            width: x1 - x0,
-            height: y1 - y0,
-        };
-        let probe = process_and_get_dynamic_image(
-            &context,
-            &state,
-            &source,
-            editor_render.request(Some(roi), true),
-            "sample_hsl_mixer_area",
-        )?;
-        Ok(Response::new(probe.into_bytes()))
-    })
-    .await
-    .map_err(|e| format!("Task panicked: {}", e))?
-}
-
-#[allow(clippy::too_many_arguments)]
-fn process_preview_job(
-    app_handle: &tauri::AppHandle,
-    state: tauri::State<AppState>,
-    mut adjustments_json: serde_json::Value,
-    layer: DisplayLayer,
-    is_interactive: bool,
-    target_resolution: Option<u32>,
-    roi: Option<(f32, f32, f32, f32)>,
-    request_analytics: bool,
-    compute_waveform: bool,
-    active_waveform_channel: Option<&str>,
-    source: Option<&PreviewSelection>,
-    target: PreviewTarget,
-) -> Result<Vec<u8>, String> {
-    let fn_start = std::time::Instant::now();
-    let loaded_image = {
-        // Pair identity and generation while load_image cannot invalidate the source.
-        let image = state
-            .original_image
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if source.is_some_and(|source| {
-            !source.matches(
-                state.load_image_generation.load(Ordering::SeqCst),
-                image.as_ref(),
-            )
-        }) {
-            return Ok(Vec::new());
-        }
-        let loaded = image.as_ref().ok_or("No original image loaded")?.clone();
-        let hydrate_span = perf_trace::span("job.hydrate_adjustments");
-        hydrate_adjustments(&state, &mut adjustments_json);
-        drop(hydrate_span);
-        loaded
-    };
-    let context = get_or_init_gpu_context(&state, app_handle)?;
-    let image_generation = loaded_image.generation;
-    let settings_span = perf_trace::span("job.load_settings");
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    drop(settings_span);
-    let is_raw = loaded_image.is_raw;
-    let render = resolve_render_options(&settings, is_raw);
-    let content = FrameContent {
-        job_hash: calculate_full_job_hash(&loaded_image.path, &adjustments_json),
-        patch_hash: calculate_patch_hash(&adjustments_json),
-        render,
-    };
-    let mirrors_editor = target == PreviewTarget::Editor && layer == DisplayLayer::Edited;
-    if mirrors_editor {
-        viewer_window::record_editor_source(
-            app_handle,
-            &loaded_image.path,
-            &adjustments_json,
-            content,
-            is_interactive,
-        );
-    }
-
-    let adjustments_clone = adjustments_json;
-    crate::ai_denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
-    crate::ai_upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
-
-    let new_transform_hash =
-        loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments_clone));
-    let live_quality = settings.live_preview_quality.as_deref().unwrap_or("high");
-
-    let default_preview_dim = settings.editor_preview_resolution.unwrap_or(1920);
-    let preview_dim = target_resolution.unwrap_or(default_preview_dim);
-    let use_wgpu_renderer = settings.wgpu_renderer_enabled();
-
-    let has_roi = roi.is_some();
-    let (interactive_divisor, interactive_quality) = match live_quality {
-        "performance" => (if has_roi { 1.4_f32 } else { 1.2_f32 }, 75_u8),
-        _ => (1.0_f32, 85_u8),
-    };
-    let interactive_divisor = match target {
-        PreviewTarget::Editor => interactive_divisor,
-        PreviewTarget::Viewer => 1.0,
-    };
-    let small_preview_dim = (preview_dim as f32 / interactive_divisor) as u32;
-
-    let mut cached_preview_lock = state
-        .cached_preview_for(target)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-
-    let preview = match cached_preview_lock
-        .as_ref()
-        .filter(|c| c.transform_hash == new_transform_hash && c.preview_dim == preview_dim)
-    {
-        Some(cached) => cached.preview.clone(),
-        None => {
-            if let Some(cache) = state
-                .gpu_image_cache_for(target)
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_mut()
-            {
-                cache.entries.clear();
-            }
-            let preview = prepare_preview_source(
-                &state,
-                &context,
-                &loaded_image,
-                &adjustments_clone,
-                preview_dim,
-            )?;
-            *cached_preview_lock = Some(CachedPreview {
-                preview: preview.clone(),
-                transform_hash: new_transform_hash,
-                preview_dim,
-            });
-            preview
-        }
-    };
-    drop(cached_preview_lock);
-
-    let full_size = preview.size();
-    if mirrors_editor {
-        viewer_window::sync_viewer_image(app_handle, &loaded_image.path, full_size, preview.scale);
-    }
-
-    let frame_resolution = if is_interactive {
-        small_preview_dim
-    } else {
-        preview_dim
-    };
-
-    let mut processing_transform = preview.transform.clone();
-    let jpeg_quality = if is_interactive {
-        if interactive_divisor > 1.0 {
-            let (w, h) = full_size;
-            processing_transform.output_fit = Some(if w > h {
-                let ratio = h as f32 / w as f32;
-                (small_preview_dim, (small_preview_dim as f32 * ratio) as u32)
-            } else {
-                let ratio = w as f32 / h as f32;
-                ((small_preview_dim as f32 * ratio) as u32, small_preview_dim)
-            });
-        }
-        interactive_quality
-    } else {
-        94
-    };
-    let processing_source = RenderSource::new(
-        &preview.image,
-        preview.id,
-        &adjustments_clone,
-        processing_transform,
-    );
-    let (preview_width, preview_height) = processing_source.size();
-    let effective_scale = if full_size.0 > 0 {
-        preview.scale * preview_width as f32 / full_size.0 as f32
-    } else {
-        preview.scale
-    };
-    let unscaled_crop_offset = preview.unscaled_crop_offset;
-
-    let pixel_roi = if is_interactive {
-        roi.map(|(nx, ny, nw, nh)| crate::gpu_processing::Roi {
-            x: (nx * preview_width as f32).round() as u32,
-            y: (ny * preview_height as f32).round() as u32,
-            width: (nw * preview_width as f32).round() as u32,
-            height: (nh * preview_height as f32).round() as u32,
-        })
-    } else {
-        None
-    };
-
-    let editor_render = EditorRender::prepare(
-        &state,
-        &loaded_image,
-        &adjustments_clone,
-        (preview_width, preview_height),
-        effective_scale,
-        unscaled_crop_offset,
-        render,
-        image_generation,
-    );
-
-    let wants_analytics = !(is_interactive && pixel_roi.is_some()) && request_analytics;
-    let channel_filter = if is_interactive {
-        active_waveform_channel.map(|s| s.to_string())
-    } else {
-        None
-    };
-
-    let analytics_config = if wants_analytics {
-        state
-            .analytics_worker_tx
-            .lock()
-            .unwrap()
-            .clone()
-            .map(|tx| crate::AnalyticsConfig {
-                generation: loaded_image.generation,
-                path: loaded_image.path.clone(),
-                compute_waveform,
-                active_waveform_channel: channel_filter,
-                sender: tx,
-            })
-    } else {
-        None
-    };
-
-    if source.is_some_and(|source| !source.is_current(&state)) {
-        return Ok(Vec::new());
-    }
-    if use_wgpu_renderer {
-        let _ = context.device.poll(wgpu::PollType::Wait {
-            submission_index: None,
-            timeout: Some(std::time::Duration::from_millis(500)),
-        });
-    }
-
-    let to_viewer = match target {
-        PreviewTarget::Viewer => true,
-        PreviewTarget::Editor => {
-            mirrors_editor
-                && pixel_roi.is_none()
-                && viewer_window::accepts_editor_frame(app_handle, &content, frame_resolution)
-        }
-    };
-    let caller_id = match target {
-        PreviewTarget::Editor => "apply_adjustments",
-        PreviewTarget::Viewer => "viewer_preview",
-    };
-
-    let final_processed_image_result =
-        crate::image_processing::process_and_get_dynamic_image_with_analytics(
-            &context,
-            &state,
-            &processing_source,
-            editor_render.request(pixel_roi, false),
-            caller_id,
-            use_wgpu_renderer.then_some(gpu_processing::DisplayOutput {
-                target,
-                layer,
-                to_viewer,
-                content: gpu_processing::display_content_key(&loaded_image.path),
-            }),
-            analytics_config,
-        );
-
-    if source.is_some_and(|source| !source.is_current(&state)) {
-        return Ok(Vec::new());
-    }
-    let deliver_to_viewer = |jpeg_bytes: Option<&[u8]>| {
-        if to_viewer {
-            viewer_window::record_viewer_frame(app_handle, content, frame_resolution, jpeg_bytes);
-        }
-        target == PreviewTarget::Viewer
-    };
-
-    if let Ok(final_processed_image) = final_processed_image_result {
-        if use_wgpu_renderer {
-            if deliver_to_viewer(None) {
-                return Ok(Vec::new());
-            }
-            if layer == DisplayLayer::Original {
-                return Ok(b"WGPU_RENDER".to_vec());
-            }
-            if state
-                .wgpu_presented_generation
-                .swap(image_generation, Ordering::SeqCst)
-                != image_generation
-            {
-                let _ = context.device.poll(wgpu::PollType::Wait {
-                    submission_index: None,
-                    timeout: Some(std::time::Duration::from_millis(500)),
-                });
-            }
-            let _ = app_handle.emit(
-                "wgpu-frame-ready",
-                serde_json::json!({ "path": loaded_image.path, "loadGeneration": loaded_image.generation }),
-            );
-            return Ok(b"WGPU_RENDER".to_vec());
-        }
-
-        let final_processed_image = Arc::new(final_processed_image);
-        let final_rgba_image = match &*final_processed_image {
-            DynamicImage::ImageRgba8(img) => img,
-            _ => return Err("Expected Rgba8 image from GPU for encoding".to_string()),
-        };
-
-        let raw_bytes: &[u8] = final_rgba_image.as_raw();
-        let rgba8_pixels: &[RGBA8] = raw_bytes.as_rgba();
-
-        let img_ref = ImgRef::new(
-            rgba8_pixels,
-            final_rgba_image.width() as usize,
-            final_rgba_image.height() as usize,
-        );
-
-        let step_start = std::time::Instant::now();
-
-        let _encode_span = perf_trace::span("job.jpeg_encode");
-        let encode_result = preview_jpeg::encode_rgba(img_ref, jpeg_quality, true);
-
-        match encode_result {
-            Ok(jpeg_bytes) => {
-                if deliver_to_viewer(Some(&jpeg_bytes)) {
-                    return Ok(Vec::new());
-                }
-                if is_interactive {
-                    let (roi_w, roi_h) = final_rgba_image.dimensions();
-                    let (rx, ry) = if let Some(r) = pixel_roi {
-                        (r.x, r.y)
-                    } else {
-                        (0, 0)
-                    };
-
-                    let mut response = Vec::with_capacity(24 + jpeg_bytes.len());
-                    response.extend_from_slice(&rx.to_le_bytes());
-                    response.extend_from_slice(&ry.to_le_bytes());
-                    response.extend_from_slice(&roi_w.to_le_bytes());
-                    response.extend_from_slice(&roi_h.to_le_bytes());
-                    response.extend_from_slice(&preview_width.to_le_bytes());
-                    response.extend_from_slice(&preview_height.to_le_bytes());
-                    response.extend_from_slice(&jpeg_bytes);
-
-                    log::info!(
-                        "[process_preview_job] interactive ROI {}x{} encode in {:.2?}, total {:.2?}",
-                        roi_w,
-                        roi_h,
-                        step_start.elapsed(),
-                        fn_start.elapsed()
-                    );
-                    Ok(response)
-                } else {
-                    let (width, height) = final_rgba_image.dimensions();
-                    log::info!(
-                        "[process_preview_job] full {}x{} q={} encode in {:.2?}, total {:.2?}",
-                        width,
-                        height,
-                        jpeg_quality,
-                        step_start.elapsed(),
-                        fn_start.elapsed()
-                    );
-                    Ok(jpeg_bytes)
-                }
-            }
-            Err(e) => Err(format!("Failed to encode preview: {}", e)),
-        }
-    } else {
-        log::error!(
-            "[process_preview_job] processing failed after {:.2?}",
-            fn_start.elapsed()
-        );
-        Err("Processing failed".to_string())
-    }
-}
-
-const ANALYTICS_MIN_INTERVAL: Duration = Duration::from_millis(16);
-
-fn start_analytics_worker(app_handle: tauri::AppHandle) {
-    let state = app_handle.state::<AppState>();
-    let (tx, rx): (Sender<AnalyticsJob>, Receiver<AnalyticsJob>) = mpsc::channel();
-    *state.analytics_worker_tx.lock().unwrap() = Some(tx);
-
-    std::thread::spawn(move || {
-        let mut last_run: Option<std::time::Instant> = None;
-        while let Ok(mut job) = rx.recv() {
-            if let Some(remaining) =
-                last_run.and_then(|t| ANALYTICS_MIN_INTERVAL.checked_sub(t.elapsed()))
-            {
-                std::thread::sleep(remaining);
-            }
-            while let Ok(latest) = rx.try_recv() {
-                job = latest;
-            }
-            last_run = Some(std::time::Instant::now());
-
-            let source = PreviewSelection {
-                path: job.path.clone(),
-                generation: job.generation,
-            };
-            if !source.is_current(&app_handle.state::<AppState>()) {
-                continue;
-            }
-
-            let histogram_data = image_processing::calculate_histogram(&job.frame).ok();
-
-            let waveform_data = if job.compute_waveform {
-                image_processing::calculate_waveform(
-                    &job.frame,
-                    job.active_waveform_channel.as_deref(),
-                )
-                .ok()
-            } else {
-                None
-            };
-
-            if (histogram_data.is_some() || waveform_data.is_some())
-                && source.is_current(&app_handle.state::<AppState>())
-            {
-                let state = app_handle.state::<AppState>();
-                let channel = state.analytics_channel.lock().unwrap().clone();
-                if let Some(channel) = channel {
-                    let packet = image_processing::encode_analytics_packet(
-                        &job.path,
-                        job.generation,
-                        histogram_data.as_ref(),
-                        waveform_data.as_ref(),
-                    );
-                    let _ = channel.send(InvokeResponseBody::Raw(packet));
-                }
-            }
-        }
-    });
-}
-
-#[tauri::command]
-fn subscribe_analytics(channel: Channel, state: tauri::State<AppState>) {
-    *state.analytics_channel.lock().unwrap() = Some(channel);
-}
-
-fn catch_render_panic(render: impl FnOnce() -> Result<Vec<u8>, String>) -> Result<Vec<u8>, String> {
-    panic::catch_unwind(panic::AssertUnwindSafe(render))
-        .unwrap_or_else(|_| Err("Preview rendering panicked".to_string()))
-}
-
-fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
-    let state = app_handle.state::<AppState>();
-    let responder = job.responder;
-    if !job.source.is_current(&state) {
-        let _ = responder.send(Ok(Vec::new()));
-        return;
-    }
-    let rendered_source = (job.layer == DisplayLayer::Edited
-        && state.image_preloader.is_awaiting_frame())
-    .then(|| {
-        let generation = state.load_image_generation.load(Ordering::SeqCst);
-        state
-            .original_image
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .map(|loaded| (generation, loaded.path.clone()))
-    })
-    .flatten();
-    let result = catch_render_panic(|| {
-        process_preview_job(
-            app_handle,
-            state,
-            job.adjustments,
-            job.layer,
-            job.is_interactive,
-            job.target_resolution,
-            job.roi,
-            job.request_analytics,
-            job.compute_waveform,
-            job.active_waveform_channel.as_deref(),
-            Some(&job.source),
-            PreviewTarget::Editor,
-        )
-    });
-    let result = if job.source.is_current(&app_handle.state::<AppState>()) {
-        if let Err(error) = &result {
-            log::error!("Preview worker error: {}", error);
-        }
-        if result.is_ok() {
-            let state = app_handle.state::<AppState>();
-            if let Some((generation, path)) = rendered_source
-                && state.load_image_generation.load(Ordering::SeqCst) == generation
-            {
-                state.image_preloader.frame_rendered(&path);
-            }
-            if job.layer == DisplayLayer::Edited && !job.is_interactive {
-                viewer_window::schedule_viewer_render(app_handle);
-            }
-        }
-        result
-    } else {
-        Ok(Vec::new())
-    };
-    let _ = responder.send(result);
-}
-
-fn run_viewer_job(app_handle: &tauri::AppHandle) {
-    let Some((adjustments, target_resolution)) = viewer_window::pending_viewer_render(app_handle)
-    else {
-        return;
-    };
-    let result = catch_render_panic(|| {
-        process_preview_job(
-            app_handle,
-            app_handle.state::<AppState>(),
-            adjustments,
-            DisplayLayer::Edited,
-            false,
-            Some(target_resolution),
-            None,
-            false,
-            false,
-            None,
-            None,
-            PreviewTarget::Viewer,
-        )
-    });
-    if let Err(e) = result {
-        log::error!("Viewer preview error: {}", e);
-    }
-}
-
-fn start_preview_worker(app_handle: tauri::AppHandle) {
-    let state = app_handle.state::<AppState>();
-    let (tx, rx): (Sender<PreviewTask>, Receiver<PreviewTask>) = mpsc::channel();
-
-    *state.preview_worker_tx.lock().unwrap() = Some(tx);
-
-    std::thread::spawn(move || {
-        let mut viewer_pending = false;
-        loop {
-            let first = if viewer_pending {
-                rx.try_recv().ok()
-            } else {
-                match rx.recv() {
-                    Ok(task) => Some(task),
-                    Err(_) => break,
-                }
-            };
-
-            let mut latest: [Option<PreviewJob>; 2] = [None, None];
-            for task in first.into_iter().chain(rx.try_iter()) {
-                match task {
-                    PreviewTask::Editor(job) => {
-                        let slot = job.layer as usize;
-                        if let Some(superseded) = latest[slot].replace(job) {
-                            let _ = superseded.responder.send(Ok(Vec::new()));
-                        }
-                    }
-                    PreviewTask::Viewer => viewer_pending = true,
-                }
-            }
-
-            if latest.iter().any(Option::is_some) {
-                for job in latest.into_iter().flatten() {
-                    run_editor_job(&app_handle, job);
-                }
-            } else if std::mem::take(&mut viewer_pending) {
-                run_viewer_job(&app_handle);
-            }
-        }
-    });
-}
-
-#[allow(clippy::too_many_arguments)]
-#[tauri::command]
-async fn apply_adjustments(
-    image_path: String,
-    load_generation: usize,
-    js_adjustments: serde_json::Value,
-    original: bool,
-    is_interactive: bool,
-    target_resolution: Option<u32>,
-    roi: Option<(f32, f32, f32, f32)>,
-    request_analytics: bool,
-    compute_waveform: bool,
-    active_waveform_channel: Option<String>,
-    state: tauri::State<'_, AppState>,
-) -> Result<Response, String> {
-    let source = {
-        let image = state
-            .original_image
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let generation = state.load_image_generation.load(Ordering::SeqCst);
-        let source = PreviewSelection {
-            path: image_path,
-            generation: load_generation,
-        };
-        if !source.matches(generation, image.as_ref()) {
-            return Ok(Response::new(Vec::<u8>::new()));
-        }
-        source
-    };
-    let (tx, rx) = tokio::sync::oneshot::channel();
-
-    {
-        let tx_guard = state.preview_worker_tx.lock().unwrap();
-        if let Some(worker_tx) = tx_guard.as_ref() {
-            let job = PreviewJob {
-                source,
-                adjustments: js_adjustments,
-                layer: if original {
-                    DisplayLayer::Original
-                } else {
-                    DisplayLayer::Edited
-                },
-                is_interactive,
-                target_resolution,
-                roi,
-                request_analytics,
-                compute_waveform,
-                active_waveform_channel,
-                responder: tx,
-            };
-            worker_tx
-                .send(PreviewTask::Editor(job))
-                .map_err(|e| format!("Failed to send to preview worker: {}", e))?;
-        } else {
-            return Err("Preview worker not running".to_string());
-        }
-    }
-
-    match rx.await {
-        Ok(result) => result.map(Response::new),
-        Err(_) => Err("Preview worker failed".to_string()),
-    }
-}
-
-#[tauri::command]
-async fn generate_uncropped_preview(
-    js_adjustments: serde_json::Value,
-    target_resolution: Option<u32>,
-    state: tauri::State<'_, AppState>,
-    app_handle: tauri::AppHandle,
-) -> Result<Response, String> {
-    let context = get_or_init_gpu_context(&state, &app_handle)?;
-    let mut adjustments_clone = js_adjustments.clone();
-    hydrate_adjustments(&state, &mut adjustments_clone);
-
-    let loaded_image = state
-        .original_image
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("No original image loaded")?;
-
-    tokio::task::spawn_blocking(move || {
-        let state = app_handle.state::<AppState>();
-        let path = loaded_image.path.clone();
-        let is_raw = loaded_image.is_raw;
-        let settings = load_settings(app_handle.clone()).unwrap_or_default();
-        let target_dim =
-            target_resolution.unwrap_or_else(|| settings.editor_preview_resolution.unwrap_or(1920));
-
-        let patched_key = patched_cache_key(&loaded_image, &adjustments_clone);
-
-        let mut hasher = DefaultHasher::new();
-        patched_key.hash(&mut hasher);
-        loaded_image.source_epoch.hash(&mut hasher);
-        crate::cache_utils::calculate_effects_hash(&adjustments_clone).hash(&mut hasher);
-        target_dim.hash(&mut hasher);
-        let source_key = hasher.finish();
-
-        let cached_source = state
-            .uncropped_source_cache
-            .lock()
-            .unwrap()
-            .get(&source_key)
-            .cloned();
-        let source_image = match cached_source {
-            Some(cached) => cached,
-            None => {
-                let patched = get_or_compute_stage(&state.patched_cache, patched_key, || {
-                    compute_patched(&loaded_image, &adjustments_clone)
-                })?;
-                let downscaled = Arc::new(downscale_f32_image(&patched, target_dim, target_dim));
-                drop(patched);
-
-                let mut cache = state.uncropped_source_cache.lock().unwrap();
-                if cache.len() > 2 {
-                    cache.clear();
-                }
-                cache.insert(source_key, Arc::clone(&downscaled));
-                downscaled
-            }
-        };
-
-        let scale_for_gpu = if loaded_image.image.width() > 0 {
-            source_image.width() as f32 / loaded_image.image.width() as f32
-        } else {
-            1.0
-        };
-
-        let geometry =
-            crate::image_processing::get_geometry_params_from_json(&path, &adjustments_clone);
-        let has_geometry = !is_geometry_identity(&geometry);
-        let source = RenderSource::new(
-            &source_image,
-            source_key,
-            &adjustments_clone,
-            SourceTransform {
-                warp: has_geometry.then_some(geometry),
-                effects: true,
-                frame: Frame {
-                    rotation: 0.0,
-                    crop: None,
-                    ..Frame::from_adjustments(&adjustments_clone)
-                },
-                ..Default::default()
-            },
-        );
-        let (preview_width, preview_height) = source.size();
-
-        let mask_definitions: Vec<MaskDefinition> =
-            mask_generation::parse_mask_definitions(&adjustments_clone);
-
-        let mask_bitmaps = get_cached_or_generate_masks(
-            &state,
-            &path,
-            &mask_definitions,
-            preview_width,
-            preview_height,
-            scale_for_gpu,
-            (0.0, 0.0),
-            &adjustments_clone,
-        )
-        .bitmaps;
-
-        let render = resolve_render_options_from_handle(&app_handle, is_raw);
-        let mut uncropped_adjustments =
-            get_all_adjustments_from_json(&adjustments_clone, is_raw, loaded_image.as_shot, render);
-        uncropped_adjustments.global.show_clipping = 0;
-        let lut_path = adjustments_clone["lutPath"].as_str();
-        let lut = lut_path.and_then(|p| lut_processing::get_or_load_lut(&state, p).ok());
-
-        if let Ok(processed_image) = process_and_get_dynamic_image(
-            &context,
-            &state,
-            &source,
-            RenderRequest {
-                adjustments: uncropped_adjustments,
-                mask_bitmaps: &mask_bitmaps,
-                mask_cache_key: None,
-                lut,
-                roi: None,
-                hsl_probe: false,
-                motion_blur: crate::motion_blur::MotionBlurs::new(
-                    &path,
-                    &adjustments_clone,
-                    (preview_width, preview_height),
-                    (0.0, 0.0),
-                    preview_width.max(preview_height) as f32,
-                ),
-            },
-            "generate_uncropped_preview",
-        ) {
-            let (width, height) = processed_image.dimensions();
-            let rgb_pixels = processed_image.to_rgb8().into_vec();
-
-            if let Ok(bytes) = Encoder::new(Preset::BaselineFastest)
-                .quality(80)
-                .encode_rgb(&rgb_pixels, width, height)
-            {
-                return Ok(Response::new(bytes));
-            }
-        }
-
-        Err("Failed to process uncropped preview".to_string())
-    })
-    .await
-    .map_err(|e| format!("Task execution failed: {}", e))?
-}
-
-pub fn get_original_image(
-    state: &tauri::State<AppState>,
-) -> Result<(std::sync::Arc<image::DynamicImage>, bool), String> {
-    let original_image_lock = state.original_image.lock().unwrap();
-    let loaded_image = original_image_lock
-        .as_ref()
-        .ok_or("No original image loaded")?;
-    Ok((
-        std::sync::Arc::clone(&loaded_image.image),
-        loaded_image.is_raw,
-    ))
-}
-
-#[tauri::command]
-async fn generate_preset_preview(
-    js_adjustments: serde_json::Value,
-    app_handle: tauri::AppHandle,
-) -> Result<Response, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app_handle.state::<AppState>();
-        let context = get_or_init_gpu_context(&state, &app_handle)?;
-
-        let loaded_image = state
-            .original_image
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or("No original image loaded for preset preview")?;
-        let is_raw = loaded_image.is_raw;
-
-        let mut js_adjustments = js_adjustments;
-        if ai_jobs::has_ai_results(&js_adjustments) {
-            let (source_path, sidecar_path) =
-                file_management::parse_virtual_path(&loaded_image.path);
-            if let Some(source_id) = ai_jobs::source_id(&source_path) {
-                let existing = exif_processing::load_sidecar(&sidecar_path).adjustments;
-                ai_jobs::reconcile_ai_results(&mut js_adjustments, &existing, &source_id, false);
-            }
-        }
-
-        const PRESET_PREVIEW_DIM: u32 = 400;
-
-        let preview = prepare_preview_source(
-            &state,
-            &context,
-            &loaded_image,
-            &js_adjustments,
-            PRESET_PREVIEW_DIM,
-        )?;
-        let source = preview.render_source(&js_adjustments);
-        let (scale_for_gpu, unscaled_crop_offset) = (preview.scale, preview.unscaled_crop_offset);
-        let (img_w, img_h) = source.size();
-
-        let mask_definitions: Vec<MaskDefinition> =
-            mask_generation::parse_mask_definitions(&js_adjustments);
-
-        let scaled_crop_offset = (
-            unscaled_crop_offset.0 * scale_for_gpu,
-            unscaled_crop_offset.1 * scale_for_gpu,
-        );
-
-        let mask_bitmaps = get_cached_or_generate_masks(
-            &state,
-            &loaded_image.path,
-            &mask_definitions,
-            img_w,
-            img_h,
-            scale_for_gpu,
-            scaled_crop_offset,
-            &js_adjustments,
-        )
-        .bitmaps;
-
-        let render = resolve_render_options_from_handle(&app_handle, is_raw);
-        let mut all_adjustments =
-            get_all_adjustments_from_json(&js_adjustments, is_raw, loaded_image.as_shot, render);
-        all_adjustments.global.show_clipping = 0;
-        let lut_path = js_adjustments["lutPath"].as_str();
-        let lut = lut_path.and_then(|p| lut_processing::get_or_load_lut(&state, p).ok());
-
-        let processed_image = process_and_get_dynamic_image(
-            &context,
-            &state,
-            &source,
-            RenderRequest {
-                adjustments: all_adjustments,
-                mask_bitmaps: &mask_bitmaps,
-                mask_cache_key: None,
-                lut,
-                roi: None,
-                hsl_probe: false,
-                motion_blur: crate::motion_blur::MotionBlurs::new(
-                    &loaded_image.path,
-                    &js_adjustments,
-                    (img_w, img_h),
-                    scaled_crop_offset,
-                    loaded_image.image.width().max(loaded_image.image.height()) as f32
-                        * scale_for_gpu,
-                ),
-            },
-            "generate_preset_preview",
-        )?;
-
-        let mut buf = Cursor::new(Vec::new());
-        processed_image
-            .to_rgb8()
-            .write_with_encoder(JpegEncoder::new_with_quality(&mut buf, 80))
-            .map_err(|e| e.to_string())?;
-
-        Ok(Response::new(buf.into_inner()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn fetch_community_presets() -> Result<Vec<CommunityPreset>, String> {
-    let client = reqwest::Client::new();
-    let url = "https://raw.githubusercontent.com/CyberTimon/RapidRAW-Presets/main/manifest.json";
-
-    let response = client
-        .get(url)
-        .header("User-Agent", "RapidRAW-App")
-        .send()
-        .await
-        .map_err(|e| format!("Failed to fetch manifest from GitHub: {}", e))?;
-
-    if !response.status().is_success() {
-        return Err(format!("GitHub returned an error: {}", response.status()));
-    }
-
-    let presets: Vec<CommunityPreset> = response
-        .json()
-        .await
-        .map_err(|e| format!("Failed to parse manifest.json: {}", e))?;
-
-    Ok(presets)
-}
-
-static COMMUNITY_PREVIEW_RUN: AtomicU64 = AtomicU64::new(0);
-
-#[tauri::command]
-async fn generate_all_community_previews(
-    image_paths: Vec<String>,
-    presets: Vec<CommunityPreset>,
-    on_preview: Channel,
-    app_handle: tauri::AppHandle,
-) -> Result<(), String> {
-    let run = COMMUNITY_PREVIEW_RUN.fetch_add(1, Ordering::SeqCst) + 1;
-    let is_superseded = move || COMMUNITY_PREVIEW_RUN.load(Ordering::SeqCst) != run;
-
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app_handle.state::<AppState>();
-        let context = get_or_init_gpu_context(&state, &app_handle)?;
-
-        const TILE_DIM: u32 = 360;
-        const PROCESSING_DIM: u32 = TILE_DIM * 2;
-
-        let settings = load_settings(app_handle.clone()).unwrap_or_default();
-
-        let mut base_thumbnails: Vec<(
-            DynamicImage,
-            bool,
-            crate::as_shot::AsShot,
-            f32,
-            u64,
-            String,
-        )> = Vec::new();
-        for image_path in image_paths.iter() {
-            if is_superseded() {
-                return Ok(());
-            }
-            let (source_path, _) = parse_virtual_path(image_path);
-            let source_path_str = source_path.to_string_lossy().to_string();
-            let image_bytes = fs::read(&source_path).map_err(|e| e.to_string())?;
-            let original_image = crate::image_loader::load_base_image_from_bytes(
-                &image_bytes,
-                &source_path_str,
-                true,
-                &settings,
-                None,
-            )
-            .map_err(|e| e.to_string())?;
-
-            let is_raw = is_raw_file(&source_path_str);
-            let (orig_w, orig_h) = original_image.dimensions();
-            let (base_image, base_scale) = if orig_w > PROCESSING_DIM || orig_h > PROCESSING_DIM {
-                let downscaled =
-                    downscale_f32_image(&original_image, PROCESSING_DIM, PROCESSING_DIM);
-                let scale = downscaled.width() as f32 / orig_w as f32;
-                (downscaled, scale)
-            } else {
-                (original_image, 1.0)
-            };
-
-            let mut sample_hasher = DefaultHasher::new();
-            image_path.hash(&mut sample_hasher);
-
-            base_thumbnails.push((
-                base_image,
-                is_raw,
-                crate::as_shot::as_shot(&source_path_str),
-                base_scale,
-                sample_hasher.finish(),
-                image_path.clone(),
-            ));
-        }
-
-        for preset in presets.iter() {
-            if is_superseded() {
-                return Ok(());
-            }
-
-            let mut processed_tiles: Vec<RgbImage> = Vec::new();
-            let js_adjustments = &preset.adjustments;
-
-            for (base_image, is_raw, as_shot, base_scale, sample_id, image_path) in
-                base_thumbnails.iter()
-            {
-                let mut scaled_adjustments = js_adjustments.clone();
-                if let Some(crop_val) = scaled_adjustments.get_mut("crop") {
-                    *crop_val = image_processing::scale_crop_value(crop_val, *base_scale as f64);
-                }
-
-                let converted = crate::negative_conversion::apply_negative_conversion(
-                    Cow::Borrowed(base_image),
-                    &scaled_adjustments,
-                );
-                let source_id = {
-                    let mut hasher = DefaultHasher::new();
-                    sample_id.hash(&mut hasher);
-                    calculate_patch_hash(&scaled_adjustments).hash(&mut hasher);
-                    hasher.finish()
-                };
-                let source =
-                    RenderSource::edited(&converted, source_id, image_path, &scaled_adjustments);
-                let (img_w, img_h) = source.size();
-
-                let mask_definitions: Vec<MaskDefinition> =
-                    mask_generation::parse_mask_definitions(&scaled_adjustments);
-
-                let actual_scaled_crop_offset = source.crop_offset();
-
-                let mask_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = mask_definitions
-                    .iter()
-                    .filter_map(|def| {
-                        generate_mask_bitmap(
-                            def,
-                            img_w,
-                            img_h,
-                            *base_scale,
-                            actual_scaled_crop_offset,
-                            None,
-                        )
-                    })
-                    .collect();
-
-                let render = resolve_render_options_from_handle(&app_handle, *is_raw);
-                let all_adjustments =
-                    get_all_adjustments_from_json(&scaled_adjustments, *is_raw, *as_shot, render);
-                let lut_path = js_adjustments["lutPath"].as_str();
-                let lut = lut_path.and_then(|p| lut_processing::get_or_load_lut(&state, p).ok());
-
-                let processed_image_dynamic =
-                    crate::image_processing::process_and_get_dynamic_image(
-                        &context,
-                        &state,
-                        &source,
-                        RenderRequest {
-                            adjustments: all_adjustments,
-                            mask_bitmaps: &mask_bitmaps,
-                            mask_cache_key: None,
-                            lut,
-                            roi: None,
-                            hsl_probe: false,
-                            motion_blur: crate::motion_blur::MotionBlurs::new(
-                                image_path,
-                                &scaled_adjustments,
-                                (img_w, img_h),
-                                actual_scaled_crop_offset,
-                                base_image.width().max(base_image.height()) as f32,
-                            ),
-                        },
-                        "generate_all_community_previews",
-                    )?;
-
-                let processed_image = processed_image_dynamic.to_rgb8();
-
-                let (proc_w, proc_h) = processed_image.dimensions();
-                let size = proc_w.min(proc_h);
-                let cropped_processed_image = image::imageops::crop_imm(
-                    &processed_image,
-                    (proc_w - size) / 2,
-                    (proc_h - size) / 2,
-                    size,
-                    size,
-                )
-                .to_image();
-
-                let final_tile = image::imageops::resize(
-                    &cropped_processed_image,
-                    TILE_DIM,
-                    TILE_DIM,
-                    image::imageops::FilterType::Lanczos3,
-                );
-                processed_tiles.push(final_tile);
-            }
-
-            let final_image_buffer = match processed_tiles.len() {
-                1 => processed_tiles.remove(0),
-                2 => {
-                    let mut canvas = RgbImage::new(TILE_DIM * 2, TILE_DIM);
-                    image::imageops::overlay(&mut canvas, &processed_tiles[0], 0, 0);
-                    image::imageops::overlay(&mut canvas, &processed_tiles[1], TILE_DIM as i64, 0);
-                    canvas
-                }
-                4 => {
-                    let mut canvas = RgbImage::new(TILE_DIM * 2, TILE_DIM * 2);
-                    image::imageops::overlay(&mut canvas, &processed_tiles[0], 0, 0);
-                    image::imageops::overlay(&mut canvas, &processed_tiles[1], TILE_DIM as i64, 0);
-                    image::imageops::overlay(&mut canvas, &processed_tiles[2], 0, TILE_DIM as i64);
-                    image::imageops::overlay(
-                        &mut canvas,
-                        &processed_tiles[3],
-                        TILE_DIM as i64,
-                        TILE_DIM as i64,
-                    );
-                    canvas
-                }
-                _ => continue,
-            };
-
-            let mut jpeg = Cursor::new(Vec::new());
-            if final_image_buffer
-                .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, 75))
-                .is_ok()
-            {
-                let jpeg = jpeg.into_inner();
-                let mut packet = Vec::with_capacity(4 + preset.name.len() + jpeg.len());
-                packet.extend_from_slice(&(preset.name.len() as u32).to_le_bytes());
-                packet.extend_from_slice(preset.name.as_bytes());
-                packet.extend_from_slice(&jpeg);
-                on_preview
-                    .send(InvokeResponseBody::Raw(packet))
-                    .map_err(|e| e.to_string())?;
-            }
-        }
-
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn save_temp_file(bytes: Vec<u8>) -> Result<String, String> {
-    let mut temp_file = NamedTempFile::new().map_err(|e| e.to_string())?;
-    temp_file.write_all(&bytes).map_err(|e| e.to_string())?;
-    let (_file, path) = temp_file.keep().map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-async fn merge_hdr(
-    paths: Vec<String>,
-    app_handle: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<(), String> {
-    if paths.len() < 2 {
-        return Err("Please select at least two images to merge.".to_string());
-    }
-
-    let paths: Vec<String> = paths
-        .iter()
-        .map(|p| {
-            crate::file_management::parse_virtual_path(p)
-                .0
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-
-    let hdr_result_handle = state.hdr_result.clone();
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
-
-    let mut frames = load_hdr_frames(&paths, &app_handle, &settings)?;
-    assert_uniform_dimensions(&frames)?;
-    align_hdr_frames(&mut frames, &app_handle);
-
-    let images: Vec<HDRInput> = frames
-        .iter()
-        .map(|(path, img, exposure, gains)| {
-            HDRInput::with_image(img, *exposure, *gains)
-                .map_err(|e| format!("Failed to prepare HDR input for {}: {}", path, e))
-        })
-        .collect::<Result<Vec<HDRInput>, String>>()?;
-
-    log::info!("Starting HDR merge of {} images", images.len());
-    let mut hdr_merged = hdr_merge_images(&mut images.into()).map_err(|e| e.to_string())?;
-    hdr_merged =
-        image_hdr::stretch::apply_histogram_stretch(&hdr_merged).map_err(|e| e.to_string())?;
-    hdr_merged = apply_linear_to_srgb(hdr_merged);
-    log::info!("HDR merge completed");
-
-    let mut buf = Cursor::new(Vec::new());
-    if let Err(e) = hdr_merged.to_rgb8().write_to(&mut buf, ImageFormat::Png) {
-        return Err(format!("Failed to encode hdr preview: {}", e));
-    }
-
-    let base64_str = general_purpose::STANDARD.encode(buf.get_ref());
-    let final_base64 = format!("data:image/png;base64,{}", base64_str);
-
-    let _ = app_handle.emit("hdr-progress", "Creating preview...");
-
-    *hdr_result_handle.lock().unwrap() = Some(hdr_merged);
-
-    let _ = app_handle.emit(
-        "hdr-complete",
-        serde_json::json!({
-            "base64": final_base64,
-        }),
-    );
-    Ok(())
-}
-
-#[tauri::command]
-async fn save_hdr(
-    first_path_str: String,
-    state: tauri::State<'_, AppState>,
-) -> Result<String, String> {
-    file_management::ensure_card_writable_for_paths(&[&first_path_str])?;
-    let hdr_image = state.hdr_result.lock().unwrap().take().ok_or_else(|| {
-        "No hdr image found in memory to save. It might have already been saved.".to_string()
-    })?;
-
-    let (first_path, _) = parse_virtual_path(&first_path_str);
-    let parent_dir = first_path
-        .parent()
-        .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("hdr");
-
-    let (extension, image_to_save): (&str, DynamicImage) = if hdr_image.color().has_alpha() {
-        ("png", DynamicImage::ImageRgba8(hdr_image.to_rgba8()))
-    } else if hdr_image.as_rgb32f().is_some() {
-        ("tiff", hdr_image)
-    } else {
-        ("png", DynamicImage::ImageRgb8(hdr_image.to_rgb8()))
-    };
-
-    let bytes = crate::exif_processing::encode_converted_image(
-        &image_to_save,
-        extension,
-        &first_path.to_string_lossy(),
-    )?;
-    let output_path = crate::file_management::write_unique_output(
-        parent_dir,
-        &format!("{}_Hdr", stem),
-        extension,
-        &bytes,
-    )
-    .map_err(|e| format!("Failed to save hdr image: {}", e))?;
-
-    let _ =
-        crate::exif_processing::write_rrexif_sidecar(&first_path.to_string_lossy(), &output_path);
-
-    Ok(output_path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-async fn save_collage(base64_data: String, first_path_str: String) -> Result<String, String> {
-    file_management::ensure_card_writable_for_paths(&[&first_path_str])?;
-    let data_url_prefix = "data:image/png;base64,";
-    if !base64_data.starts_with(data_url_prefix) {
-        return Err("Invalid base64 data format".to_string());
-    }
-    let encoded_data = &base64_data[data_url_prefix.len()..];
-
-    let decoded_bytes = general_purpose::STANDARD
-        .decode(encoded_data)
-        .map_err(|e| format!("Failed to decode base64: {}", e))?;
-
-    let (first_path, _) = parse_virtual_path(&first_path_str);
-    let parent_dir = first_path
-        .parent()
-        .ok_or_else(|| "Could not determine parent directory of the first image.".to_string())?;
-    let stem = first_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("collage");
-
-    let output_path = crate::file_management::write_unique_output(
-        parent_dir,
-        &format!("{}_Collage", stem),
-        "png",
-        &decoded_bytes,
-    )
-    .map_err(|e| format!("Failed to save collage image: {}", e))?;
-
-    Ok(output_path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-async fn generate_preview_for_path(
-    path: String,
-    js_adjustments: Value,
-    read_only: Option<bool>,
-    app_handle: tauri::AppHandle,
-) -> Result<Response, String> {
-    let options = PreviewRenderOptions {
-        read_only: read_only.unwrap_or(false),
-        ..PreviewRenderOptions::default()
-    };
-    match render_preview_for_path(path, js_adjustments, 0, options, app_handle).await? {
-        RenderedPreview::Jpeg { bytes, .. } => Ok(Response::new(bytes)),
-        #[cfg(feature = "mcp")]
-        RenderedPreview::Pixels(_) => Err("Expected encoded preview".into()),
-    }
-}
-
-#[tauri::command]
-async fn generate_culling_preview_for_path(
-    path: String,
-    js_adjustments: Value,
-    generation: usize,
-    app_handle: tauri::AppHandle,
-) -> Result<Response, String> {
-    match render_preview_for_path(
-        path,
-        js_adjustments,
-        0,
-        PreviewRenderOptions {
-            cancel_token: Some(culling_preview::token(generation)),
-            reuse_decoded: true,
-            ..PreviewRenderOptions::default()
-        },
-        app_handle,
-    )
-    .await?
-    {
-        RenderedPreview::Jpeg { bytes, .. } => Ok(Response::new(bytes)),
-        #[cfg(feature = "mcp")]
-        RenderedPreview::Pixels(_) => Err("Expected encoded preview".into()),
-    }
-}
-
-#[derive(Default)]
-struct PreviewRenderOptions {
-    reuse_decoded: bool,
-    #[cfg(feature = "mcp")]
-    mask_id: Option<String>,
-    native_region: Option<(u32, u32, u32, u32)>,
-    raw_pixels: bool,
-    cancel_token: Option<culling_preview::CancelToken>,
-    /// Comparison rendering must not cause source metadata/cache persistence.
-    read_only: bool,
-}
-
-enum RenderedPreview {
-    Jpeg {
-        bytes: Vec<u8>,
-        finished_dimensions: (u32, u32),
-    },
-    #[cfg(feature = "mcp")]
-    Pixels(DynamicImage),
-}
-
-pub async fn generate_preview_bytes_for_path(
-    path: String,
-    js_adjustments: Value,
-    target_resolution: u32,
-    app_handle: tauri::AppHandle,
-) -> Result<Vec<u8>, String> {
-    generate_preview_with_geometry_for_path(path, js_adjustments, target_resolution, app_handle)
-        .await
-        .map(|(bytes, _)| bytes)
-}
-
-// Framing belongs to the finished image, before rounding its thumbnail dimensions.
-// Keep the existing bytes-only API for callers that do not need geometry.
-pub(crate) async fn generate_preview_with_geometry_for_path(
-    path: String,
-    js_adjustments: Value,
-    target_resolution: u32,
-    app_handle: tauri::AppHandle,
-) -> Result<(Vec<u8>, (u32, u32)), String> {
-    match render_preview_for_path(
-        path,
-        js_adjustments,
-        target_resolution,
-        PreviewRenderOptions::default(),
-        app_handle,
-    )
-    .await?
-    {
-        RenderedPreview::Jpeg {
-            bytes,
-            finished_dimensions,
-        } => Ok((bytes, finished_dimensions)),
-        #[cfg(feature = "mcp")]
-        RenderedPreview::Pixels(_) => Err("Expected encoded preview".into()),
-    }
-}
-
-#[cfg(feature = "mcp")]
-pub(crate) async fn generate_mask_pixels_for_path(
-    path: String,
-    js_adjustments: Value,
-    mask_id: String,
-    target_resolution: u32,
-    app_handle: tauri::AppHandle,
-) -> Result<DynamicImage, String> {
-    match render_preview_for_path(
-        path,
-        js_adjustments,
-        target_resolution,
-        PreviewRenderOptions {
-            mask_id: Some(mask_id),
-            raw_pixels: true,
-            ..Default::default()
-        },
-        app_handle,
-    )
-    .await?
-    {
-        RenderedPreview::Pixels(image) => Ok(image),
-        _ => Err("Expected mask pixels".into()),
-    }
-}
-
-#[cfg(feature = "mcp")]
-pub(crate) async fn generate_measurement_pixels_for_path(
-    path: String,
-    js_adjustments: Value,
-    target_resolution: u32,
-    native_region: Option<(u32, u32, u32, u32)>,
-    app_handle: tauri::AppHandle,
-) -> Result<DynamicImage, String> {
-    match render_preview_for_path(
-        path,
-        js_adjustments,
-        target_resolution,
-        PreviewRenderOptions {
-            native_region,
-            raw_pixels: true,
-            ..PreviewRenderOptions::default()
-        },
-        app_handle,
-    )
-    .await?
-    {
-        RenderedPreview::Pixels(image) => Ok(image),
-        RenderedPreview::Jpeg { .. } => Err("Expected uncompressed rendered pixels".into()),
-    }
-}
-
-async fn render_preview_for_path(
-    path: String,
-    js_adjustments: Value,
-    target_resolution: u32,
-    options: PreviewRenderOptions,
-    app_handle: tauri::AppHandle,
-) -> Result<RenderedPreview, String> {
-    let PreviewRenderOptions {
-        reuse_decoded,
-        native_region,
-        raw_pixels,
-        cancel_token,
-        read_only,
-        #[cfg(feature = "mcp")]
-        mask_id,
-    } = options;
-    // Keep one full decode in flight, cancelling superseded culling requests
-    // before they acquire the permit. Otherwise navigation stacks up images — each
-    // holding the source image plus its f16 RGBA upload buffer (~190 MB for a
-    // 24MP frame) before it ever reaches the GPU mutex. Enough of them in
-    // flight exhausts system memory.
-    let decode_permit = app_handle.state::<AppState>().decode_permit.clone();
-    let decode_permit =
-        culling_preview::acquire_decode_permit(decode_permit, &cancel_token).await?;
-
-    tokio::task::spawn_blocking(move || {
-        let _decode_permit = decode_permit;
-        culling_preview::ensure_current(&cancel_token)?;
-        let state = app_handle.state::<AppState>();
-        let context = get_or_init_gpu_context(&state, &app_handle)?;
-        let (source_path, _) = parse_virtual_path(&path);
-        let source_path_str = source_path.to_string_lossy().to_string();
-        #[cfg(feature = "mcp")]
-        let js_adjustments = {
-            let mut adjustments = js_adjustments;
-            if mask_id.is_some() {
-                crate::adjustment_utils::hydrate_adjustments(&state, &mut adjustments);
-            }
-            adjustments
-        };
-        let is_raw = is_raw_file(&source_path_str);
-        let settings = load_settings(app_handle.clone()).unwrap_or_default();
-
-        let load_span = perf_trace::span("full.decode_raw");
-        let decoded = if reuse_decoded && !read_only {
-            Some(
-                image_loader::get_or_decode_pristine(
-                    &state,
-                    &source_path,
-                    &settings,
-                    cancel_token.clone(),
-                    image_loader::PristineCachePolicy::Store,
-                )?
-                .0,
-            )
-        } else {
-            None
-        };
-        let (base_image, base_scale) = if let Some(decoded) = &decoded {
-            let prepared = prepare_base_image_cow(decoded, &source_path_str, &js_adjustments)
-                .map_err(|e| e.to_string())?;
-            let scale = crate::ai_upscale::scale_between(decoded, &prepared);
-            (prepared, scale)
-        } else {
-            let (img, scale) = match read_file_mapped(&source_path) {
-                Ok(mmap) => (if read_only {
-                    image_loader::load_and_composite_read_only
-                } else {
-                    load_and_composite
-                })(
-                    &mmap,
-                    &source_path_str,
-                    &js_adjustments,
-                    false,
-                    &settings,
-                    cancel_token.clone(),
-                )
-                .map_err(|e| e.to_string())?,
-                Err(e) => {
-                    log::warn!(
-                        "Failed to memory-map file '{}': {}. Falling back to standard read.",
-                        source_path_str,
-                        e
-                    );
-                    let bytes = fs::read(&source_path).map_err(|io_err| io_err.to_string())?;
-                    (if read_only {
-                        image_loader::load_and_composite_read_only
-                    } else {
-                        load_and_composite
-                    })(
-                        &bytes,
-                        &source_path_str,
-                        &js_adjustments,
-                        false,
-                        &settings,
-                        cancel_token.clone(),
-                    )
-                    .map_err(|e| e.to_string())?
-                }
-            };
-            (Cow::Owned(img), scale)
-        };
-
-        culling_preview::ensure_current(&cancel_token)?;
-        drop(load_span);
-        let (fitted, fit_scale) = crate::render_source::fit_to_gpu(&context, &base_image);
-        let scale = fit_scale * base_scale;
-        let source = RenderSource::edited(
-            &fitted,
-            crate::render_source::source_id("preview-for-path", &source_path_str, &js_adjustments),
-            &path,
-            &js_adjustments,
-        )
-        .scaled(scale);
-        let crop_offset = source.crop_offset();
-        let (img_w, img_h) = source.size();
-        if raw_pixels && u64::from(img_w) * u64::from(img_h) > 100_000_000 {
-            return Err("Measurement source exceeds 100 million rendered pixels".into());
-        }
-        if let Some((x, y, width, height)) = native_region
-            && (width == 0
-                || height == 0
-                || width > 2048
-                || height > 2048
-                || x.checked_add(width).is_none_or(|end| end > img_w)
-                || y.checked_add(height).is_none_or(|end| end > img_h))
-        {
-            return Err(
-                "Native region must fit the rendered image and be at most 2048 pixels per edge"
-                    .into(),
-            );
-        }
-        let mask_definitions: Vec<MaskDefinition> =
-            mask_generation::parse_mask_definitions(&js_adjustments);
-
-        #[cfg(feature = "mcp")]
-        if let Some(mask_id) = mask_id {
-            let definition = mask_definitions
-                .iter()
-                .find(|m| m.id == mask_id)
-                .ok_or("Mask id not found")?;
-            let warped = build_warped_image_for_masks(
-                &base_image,
-                is_raw,
-                &path,
-                &js_adjustments,
-                std::slice::from_ref(definition),
-            );
-            let matte = generate_mask_bitmap(
-                definition,
-                img_w,
-                img_h,
-                scale,
-                crop_offset,
-                warped.as_deref(),
-            )
-            .unwrap_or_else(|| image::GrayImage::new(img_w, img_h));
-            let matte = DynamicImage::ImageLuma8(matte);
-            return Ok(RenderedPreview::Pixels(
-                if img_w > target_resolution || img_h > target_resolution {
-                    matte.thumbnail(target_resolution, target_resolution)
-                } else {
-                    matte
-                },
-            ));
-        }
-        let warped_image = build_warped_image_for_masks(
-            &base_image,
-            base_scale,
-            is_raw,
-            &path,
-            &js_adjustments,
-            &mask_definitions,
-        );
-        let mask_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = mask_definitions
-            .iter()
-            .filter_map(|def| {
-                generate_mask_bitmap(
-                    def,
-                    img_w,
-                    img_h,
-                    scale,
-                    crop_offset,
-                    warped_image.as_deref(),
-                )
-            })
-            .collect();
-
-        let render = resolve_render_options(&settings, is_raw);
-        let mut all_adjustments = get_all_adjustments_from_json(
-            &js_adjustments,
-            is_raw,
-            crate::as_shot::as_shot(&source_path_str),
-            render,
-        );
-        all_adjustments.global.show_clipping = 0;
-        let lut_path = js_adjustments["lutPath"].as_str();
-        let lut = lut_path.and_then(|p| lut_processing::get_or_load_lut(&state, p).ok());
-        culling_preview::ensure_current(&cancel_token)?;
-        let final_image = process_and_get_dynamic_image(
-            &context,
-            &state,
-            &source,
-            RenderRequest {
-                adjustments: all_adjustments,
-                mask_bitmaps: &mask_bitmaps,
-                mask_cache_key: None,
-                lut,
-                roi: None,
-                hsl_probe: false,
-                motion_blur: crate::motion_blur::MotionBlurs::new(
-                    &path,
-                    &js_adjustments,
-                    (img_w, img_h),
-                    crop_offset,
-                    base_image.width().max(base_image.height()) as f32 * fit_scale,
-                ),
-            },
-            "generate_preview_for_path",
-        )?;
-
-        let finished_dimensions = final_image.dimensions();
-        let (width, height) = finished_dimensions;
-        let final_image = if let Some((x, y, width, height)) = native_region {
-            final_image.crop_imm(x, y, width, height)
-        } else if target_resolution > 0 && (width > target_resolution || height > target_resolution)
-        {
-            downscale_f32_image(&final_image, target_resolution, target_resolution)
-        } else {
-            final_image
-        };
-        #[cfg(feature = "mcp")]
-        if raw_pixels {
-            return Ok(RenderedPreview::Pixels(DynamicImage::ImageRgb8(
-                final_image.to_rgb8(),
-            )));
-        }
-        let _encode_span = perf_trace::span("full.jpeg_encode");
-        let rgba = final_image.into_rgba8();
-        let (width, height) = rgba.dimensions();
-        let pixels = ImgRef::new(rgba.as_raw().as_rgba(), width as usize, height as usize);
-        let bytes = preview_jpeg::encode_rgba(pixels, 92, false)
-            .map_err(|e| format!("Failed to encode with mozjpeg-rs: {}", e))?;
-
-        culling_preview::ensure_current(&cancel_token)?;
-        Ok(RenderedPreview::Jpeg {
-            bytes,
-            finished_dimensions,
-        })
-    })
-    .await
-    .map_err(|e| format!("Task execution failed: {}", e))?
-}
-
-fn setup_logging(app_handle: &tauri::AppHandle) {
-    let log_dir = match app_handle.path().app_log_dir() {
-        Ok(dir) => dir,
-        Err(e) => {
-            eprintln!("Failed to get app log directory: {}", e);
-            return;
-        }
-    };
-
-    if let Err(e) = fs::create_dir_all(&log_dir) {
-        eprintln!("Failed to create log directory at {:?}: {}", log_dir, e);
-    }
-
-    let log_file_path = log_dir.join("app.log");
-
-    let log_file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&log_file_path)
-        .ok();
-
-    let var = std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string());
-    let level: log::LevelFilter = var.parse().unwrap_or(log::LevelFilter::Info);
-
-    let mut dispatch = fern::Dispatch::new()
-        .format(|out, message, record| {
-            out.finish(format_args!(
-                "{} [{}] {}",
-                chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
-                record.level(),
-                message
-            ))
-        })
-        .level(level.max(log::LevelFilter::Warn))
-        .filter(move |metadata| {
-            !raw_processing::swallow_prefix_log(metadata) && metadata.level() <= level
-        })
-        // fern panics when a stderr write fails (e.g. output piped into `head`),
-        // and the panic hook below logs again, which aborts the process.
-        .chain(fern::Output::call(|record| {
-            let _ = writeln!(std::io::stderr(), "{}", record.args());
-        }));
-
-    if let Some(file) = log_file {
-        dispatch = dispatch.chain(file);
-    } else {
-        eprintln!(
-            "Failed to open log file at {:?}. Logging to console only.",
-            log_file_path
-        );
-    }
-
-    if let Err(e) = dispatch.apply() {
-        eprintln!("Failed to apply logger configuration: {}", e);
-    }
-
-    panic::set_hook(Box::new(|info| {
-        if raw_processing::is_reading_prefix() {
-            return;
-        }
-        let message = if let Some(s) = info.payload().downcast_ref::<&'static str>() {
-            s.to_string()
-        } else if let Some(s) = info.payload().downcast_ref::<String>() {
-            s.clone()
-        } else {
-            format!("{:?}", info.payload())
-        };
-        let location = info.location().map_or_else(
-            || "at an unknown location".to_string(),
-            |loc| format!("at {}:{}:{}", loc.file(), loc.line(), loc.column()),
-        );
-        log::error!("PANIC! {} - {}", location, message.trim());
-    }));
-
-    log::info!(
-        "Logger initialized successfully. Log file at: {:?}",
-        log_file_path
-    );
-}
-
-#[tauri::command]
-fn get_log_file_path(app_handle: tauri::AppHandle) -> Result<String, String> {
-    let log_dir = app_handle.path().app_log_dir().map_err(|e| e.to_string())?;
-    let log_file_path = log_dir.join("app.log");
-    Ok(log_file_path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-fn frontend_log(level: String, message: String) -> Result<(), String> {
-    let trimmed = message.trim();
-    if trimmed.is_empty() {
-        return Ok(());
-    }
-
-    let log_line = |line: &str| match level.to_lowercase().as_str() {
-        "error" => log::error!("[frontend] {}", line),
-        "warn" => log::warn!("[frontend] {}", line),
-        "debug" => log::debug!("[frontend] {}", line),
-        "trace" => log::trace!("[frontend] {}", line),
-        _ => log::info!("[frontend] {}", line),
-    };
-
-    for line in trimmed
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-    {
-        log_line(line);
-    }
-
-    Ok(())
-}
-
-#[cfg(not(target_os = "android"))]
-const MAIN_WINDOW_STATE_FILE: &str = "window_state.json";
-#[cfg(not(target_os = "android"))]
-const MAIN_WINDOW_MIN_SIZE: (f64, f64) = (800.0, 600.0);
-
-#[cfg(not(target_os = "android"))]
-#[derive(Clone, Copy, Debug)]
-struct MonitorBounds {
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-}
-
-#[cfg(not(target_os = "android"))]
-fn available_monitor_bounds(window: &tauri::WebviewWindow) -> Vec<MonitorBounds> {
-    window
-        .available_monitors()
-        .map(|monitors| {
-            monitors
-                .into_iter()
-                .map(|monitor| {
-                    let position = monitor.position();
-                    let size = monitor.size();
-                    MonitorBounds {
-                        x: position.x,
-                        y: position.y,
-                        width: size.width,
-                        height: size.height,
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-#[cfg(not(target_os = "android"))]
-fn read_window_state(app_handle: &tauri::AppHandle, file_name: &str) -> Option<WindowState> {
-    let path = app_handle.path().app_config_dir().ok()?.join(file_name);
-    let contents = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&contents).ok()
-}
-
-#[cfg(not(target_os = "android"))]
-fn write_window_state(app_handle: &tauri::AppHandle, file_name: &str, state: &WindowState) {
-    if let Ok(config_dir) = app_handle.path().app_config_dir() {
-        let _ = std::fs::create_dir_all(&config_dir);
-        if let Ok(json) = serde_json::to_string(state) {
-            let _ = std::fs::write(config_dir.join(file_name), json);
-        }
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-fn saved_window_state_is_usable(
-    state: &WindowState,
-    monitors: &[MonitorBounds],
-    scale_factor: f64,
-    min_logical_size: (f64, f64),
-) -> bool {
-    let min_w = (min_logical_size.0 * scale_factor) as u32;
-    let min_h = (min_logical_size.1 * scale_factor) as u32;
-
-    if state.width < min_w || state.height < min_h {
-        return false;
-    }
-
-    if monitors.is_empty() {
-        return true;
-    }
-
-    let window_left = state.x as i64;
-    let window_top = state.y as i64;
-    let window_right = window_left + state.width as i64;
-    let window_bottom = window_top + state.height as i64;
-
-    monitors.iter().any(|monitor| {
-        let monitor_left = monitor.x as i64;
-        let monitor_top = monitor.y as i64;
-        let monitor_right = monitor_left + monitor.width as i64;
-        let monitor_bottom = monitor_top + monitor.height as i64;
-
-        let overlap_width = window_right.min(monitor_right) - window_left.max(monitor_left);
-        let overlap_height = window_bottom.min(monitor_bottom) - window_top.max(monitor_top);
-
-        overlap_width >= 100 && overlap_height >= 100
-    })
-}
-
-#[tauri::command]
-fn frontend_ready(
-    app_handle: tauri::AppHandle,
-    window: tauri::Window,
-    state: tauri::State<AppState>,
-) -> Result<LaunchPayload, String> {
-    let is_first_run = !state
-        .window_setup_complete
-        .swap(true, std::sync::atomic::Ordering::Relaxed);
-    #[cfg(target_os = "android")]
-    let _ = (is_first_run, &window, &app_handle);
-
-    #[cfg(not(target_os = "android"))]
-    {
-        #[cfg(any(windows, target_os = "linux"))]
-        let mut should_maximize = false;
-        #[cfg(any(windows, target_os = "linux"))]
-        let mut should_fullscreen = false;
-        #[cfg(not(any(windows, target_os = "linux")))]
-        let _ = (&app_handle, is_first_run);
-
-        #[cfg(any(windows, target_os = "linux"))]
-        if is_first_run
-            && let Some(saved_state) = read_window_state(&app_handle, MAIN_WINDOW_STATE_FILE)
-        {
-            should_maximize = saved_state.maximized;
-            should_fullscreen = saved_state.fullscreen;
-        }
-
-        if let Err(e) = window.show() {
-            log::error!("Failed to show window: {}", e);
-        }
-        if let Err(e) = window.set_focus() {
-            log::error!("Failed to focus window: {}", e);
-        }
-        #[cfg(any(windows, target_os = "linux"))]
-        if is_first_run {
-            if should_maximize {
-                let _ = window.maximize();
-            }
-            if should_fullscreen {
-                let _ = window.set_fullscreen(true);
-            }
-        }
-    }
-
-    let open_with_file = state.initial_file_path.lock().unwrap().take();
-    let edit_session = state.pending_edit_session.lock().unwrap().take();
-    if let Some(path) = &open_with_file {
-        log::info!("Frontend is ready, returning initial path: {}", path);
-    }
-    if let Some(session) = &edit_session {
-        log::info!(
-            "Frontend is ready, returning external edit session for: {}",
-            session.source
-        );
-    }
-    Ok(LaunchPayload {
-        open_with_file,
-        edit_session,
-    })
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("denoise-selective") {
-        std::process::exit(denoise_selective::run_cli(&args[1..]));
+        std::process::exit(ai::denoise_selective::run_cli(&args[1..]));
     }
     #[cfg(unix)]
     if args.first().map(String::as_str) == Some("denoise") {
@@ -2784,6 +120,7 @@ pub fn run() {
     let _ = rayon::ThreadPoolBuilder::new()
         .stack_size(8 * 1024 * 1024)
         .build_global();
+
     let launch_req = resolve_gui_launch_paths(
         parse_launch_args(&args),
         &std::env::current_dir().unwrap_or_default(),
@@ -2821,24 +158,24 @@ pub fn run() {
             .expect("RAPIDROOM_NATIVE_UI_TEST_PORT must be a nonzero u16");
         builder = builder.plugin(tauri_plugin_wdio_webdriver::init_with_port(port));
         builder = builder.plugin(
-                tauri::plugin::Builder::<_, ()>::new("native-ui-smoke-observer")
-                    .js_init_script(
-                        r#"(() => {
-                            const errors = window.__RAPIDROOM_SMOKE_ERRORS__ = [];
-                            const record = value => {
-                                if (errors.length < 200) errors.push(String(value));
-                            };
-                            window.addEventListener('error', event => record(event.message));
-                            window.addEventListener('unhandledrejection', event => record(event.reason));
-                            const original = console.error;
-                            console.error = (...args) => {
-                                record(args.join(' '));
-                                original.apply(console, args);
-                            };
-                        })();"#,
-                    )
-                    .build(),
-            );
+            tauri::plugin::Builder::<_, ()>::new("native-ui-smoke-observer")
+                .js_init_script(
+                    r#"(() => {
+                        const errors = window.__RAPIDROOM_SMOKE_ERRORS__ = [];
+                        const record = value => {
+                            if (errors.length < 200) errors.push(String(value));
+                        };
+                        window.addEventListener('error', event => record(event.message));
+                        window.addEventListener('unhandledrejection', event => record(event.reason));
+                        const original = console.error;
+                        console.error = (...args) => {
+                            record(args.join(' '));
+                            original.apply(console, args);
+                        };
+                    })();"#,
+                )
+                .build(),
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -2890,7 +227,7 @@ pub fn run() {
         feature = "terminal",
         any(target_os = "linux", target_os = "macos", target_os = "windows")
     ))]
-    let mut builder = builder.manage(terminal_pty::Sessions::default());
+    let mut builder = builder.manage(platform::terminal_pty::Sessions::default());
 
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     {
@@ -2914,26 +251,26 @@ pub fn run() {
         .plugin(PinchZoomDisablePlugin)
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::Resized(size) => {
-                gpu_processing::resize_display(window, *size);
-                if window.label() == viewer_window::VIEWER_LABEL {
-                    viewer_window::handle_viewer_resized(window, *size);
+                render::gpu::display::resize_display(window, *size);
+                if window.label() == platform::viewer_window::VIEWER_LABEL {
+                    platform::viewer_window::handle_viewer_resized(window, *size);
                 }
             }
             // Dragging the window to a display with a different backing scale
             // changes the physical size without ever emitting Resized.
             tauri::WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
-                gpu_processing::resize_display(window, *new_inner_size);
+                render::gpu::display::resize_display(window, *new_inner_size);
             }
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                viewer_window::handle_close_requested(window, api)
+                platform::viewer_window::handle_close_requested(window, api)
             }
             tauri::WindowEvent::Destroyed => {
                 #[cfg(feature = "mcp")]
                 if window.label() == "main" {
-                    mcp::cleanup_endpoint(window.app_handle());
+                    integrations::mcp::cleanup_endpoint(window.app_handle());
                 }
-                if window.label() == viewer_window::VIEWER_LABEL {
-                    viewer_window::handle_viewer_destroyed(window.app_handle())
+                if window.label() == platform::viewer_window::VIEWER_LABEL {
+                    platform::viewer_window::handle_viewer_destroyed(window.app_handle())
                 }
             }
             _ => {}
@@ -2976,18 +313,18 @@ pub fn run() {
             }
 
             let app_handle = app.handle().clone();
-            crate::gpu_processing::register_app_handle(&app_handle);
+            crate::render::gpu::context::register_app_handle(&app_handle);
 
             if !is_headless {
-                crate::immich::start(&app_handle);
+                crate::integrations::immich::start(&app_handle);
             }
 
             if let Ok(cache_dir) = app_handle.path().app_cache_dir() {
-                crate::ai_denoise::initialize_cache_dir(&cache_dir);
-                crate::ai_upscale::initialize_cache_dir(&cache_dir);
-                crate::effect_maps::initialize_cache_dir(cache_dir.clone());
-                crate::exif_processing::initialize_cache_dir(cache_dir.clone());
-                crate::storage::initialize_thumbnail_cache(cache_dir);
+                crate::ai::denoise::initialize_cache_dir(&cache_dir);
+                crate::ai::upscale::initialize_cache_dir(&cache_dir);
+                crate::effects::maps::initialize_cache_dir(cache_dir.clone());
+                crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
+                crate::app::storage::initialize_thumbnail_cache(cache_dir);
             }
 
             {
@@ -3014,16 +351,16 @@ pub fn run() {
                 let cache_size = settings.image_cache_size.unwrap_or(5) as usize;
                 state.decoded_image_cache.lock().unwrap().set_capacity(cache_size);
             }
-            crate::storage::apply_cache_limits(&settings);
+            crate::app::storage::apply_cache_limits(&settings);
 
             if crash_flag_path.exists() {
                 log::warn!("GPU Driver crash detected on last run! Falling back to OpenGL backend.");
                 settings.processing_backend = Some("gl".to_string());
-                let _ = crate::save_settings(settings.clone(), app_handle.clone());
+                let _ = save_settings(settings.clone(), app_handle.clone());
                 let _ = std::fs::remove_file(&crash_flag_path);
             }
 
-            lens_correction::init_lensfun_db(&app_handle);
+            adjustments::lens_correction::init_lensfun_db(&app_handle);
 
             unsafe {
                 if let Some(backend) = &settings.processing_backend
@@ -3058,7 +395,7 @@ pub fn run() {
                         { "libonnxruntime.so" }
                     };
                     #[cfg(all(feature = "native-openvino", target_os = "linux", target_arch = "x86_64"))]
-                    let accelerated = openvino_runtime::configure(&resource_path);
+                    let accelerated = ai::openvino_runtime::configure(&resource_path);
                     #[cfg(not(all(feature = "native-openvino", target_os = "linux", target_arch = "x86_64")))]
                     let accelerated: Option<std::path::PathBuf> = None;
                     let ort_library_path = accelerated.unwrap_or_else(|| resource_path.join(ort_library_name));
@@ -3090,7 +427,7 @@ pub fn run() {
                 LaunchRequest::HeadlessDenoise(session) => {
                     let handle = app_handle.clone();
                     tauri::async_runtime::spawn(async move {
-                        let code = crate::denoising::queue::headless(session, handle.clone()).await;
+                        let code = crate::ai::denoising::queue::headless(session, handle.clone()).await;
                         set_process_exit_code(code);
                         handle.exit(code);
                     });
@@ -3099,7 +436,7 @@ pub fn run() {
                 LaunchRequest::HeadlessExport(session) => {
                     let app_handle_clone = app_handle.clone();
                     let export = tauri::async_runtime::spawn(
-                        crate::export_processing::run_headless_export(session, app_handle.clone()),
+                        crate::export::run_headless_export(session, app_handle.clone()),
                     );
                     tauri::async_runtime::spawn(async move {
                         let result = export
@@ -3122,7 +459,7 @@ pub fn run() {
                 }
                 LaunchRequest::HeadlessBench(session) => {
                     let app_handle_clone = app_handle.clone();
-                    let bench = tauri::async_runtime::spawn(crate::bench::run_headless_bench(
+                    let bench = tauri::async_runtime::spawn(crate::app::bench::run_headless_bench(
                         session,
                         app_handle.clone(),
                     ));
@@ -3142,27 +479,29 @@ pub fn run() {
 
                     return Ok(());
                 }
-                LaunchRequest::InvalidHeadless(_) | LaunchRequest::InvalidBench(_) | LaunchRequest::InvalidDenoise(_) => unreachable!("invalid headless arguments exit before app setup"),
+                LaunchRequest::InvalidHeadless(_)
+                | LaunchRequest::InvalidBench(_)
+                | LaunchRequest::InvalidDenoise(_) => {
+                    unreachable!("invalid headless arguments exit before app setup")
+                }
                 _ => {}
             }
 
             #[cfg(feature = "mcp")]
             {
-                if let Err(error) = mcp::initialize_runtime(&app_handle) {
+                if let Err(error) = integrations::mcp::initialize_runtime(&app_handle) {
                     log::warn!("Unable to initialize MCP runtime: {}", error);
-                } else {
-                    if settings.mcp_enabled {
-                        mcp::start_server(app_handle.clone());
-                    }
+                } else if settings.mcp_enabled {
+                    integrations::mcp::start_server(app_handle.clone());
                 }
             }
 
             start_preview_worker(app_handle.clone());
             start_analytics_worker(app_handle.clone());
-            image_preload::start_preload_worker(app_handle.clone());
-            file_management::start_thumbnail_workers(app_handle.clone());
-            file_management::start_metadata_workers(app_handle.clone());
-            ai_jobs::start_worker(app_handle.clone());
+            decode::image_preload::start_preload_worker(app_handle.clone());
+            library::thumbnails::start_thumbnail_workers(app_handle.clone());
+            library::listing::start_metadata_workers(app_handle.clone());
+            ai::jobs::start_worker(app_handle.clone());
 
             let window_cfg = app.config().app.windows.first().unwrap().clone();
             let decorations = settings.decorations.unwrap_or(window_cfg.decorations);
@@ -3191,10 +530,10 @@ pub fn run() {
             let window = window_builder.build().expect("Failed to build window");
 
             #[cfg(not(target_os = "android"))]
-            app_settings::apply_saved_ui_scale(&window, &settings);
+            app::settings::apply_saved_ui_scale(&window, &settings);
 
             #[cfg(target_os = "android")]
-            android_integration::initialize_android(&window);
+            platform::android::initialize_android(&window);
 
             #[cfg(not(target_os = "android"))]
             {
@@ -3373,7 +712,7 @@ pub fn run() {
             panorama_result: Arc::new(Mutex::new(None)),
             focus_stack_result: Arc::new(Mutex::new(None)),
             denoise_result: Arc::new(Mutex::new(None)),
-            denoise_jobs: denoising::DenoiseJobs::default(),
+            denoise_jobs: ai::denoising::DenoiseJobs::default(),
             indexing_task_handle: Mutex::new(None),
             lut_cache: Mutex::new(HashMap::new()),
             initial_file_path: Mutex::new(None),
@@ -3400,311 +739,324 @@ pub fn run() {
             decode_flights: Default::default(),
             image_preloader: Default::default(),
             thumbnail_manager: ThumbnailManager::new(),
-            memory_budget: crate::memory_budget::MemoryBudget::from_total_ram(0.6),
+            memory_budget: crate::app::memory_budget::MemoryBudget::from_total_ram(0.6),
             metadata_manager: MetadataManager::new(),
             disks_cache: Mutex::new(None),
             disks_cache_refreshing: AtomicBool::new(false),
-            camera_session: Mutex::new(camera_tethering::CameraSession::new()),
+            camera_session: Mutex::new(integrations::tethering::CameraSession::new()),
             #[cfg(feature = "mcp")]
             mcp: McpRuntime::new(),
             viewer: Mutex::new(ViewerState {
-                background: gpu_processing::DisplayTransform::default().bg_secondary,
+                background: render::gpu::display::DisplayTransform::default().bg_secondary,
                 session: ViewerSession::default(),
             }),
         })
         .invoke_handler(tauri::generate_handler![
-            apply_adjustments,
-            subscribe_analytics,
-            generate_preview_for_path,
-            culling_preview::begin_culling_preview_batch,
-            generate_culling_preview_for_path,
-            generate_preset_preview,
-            generate_uncropped_preview,
-            get_log_file_path,
-            frontend_log,
-            save_collage,
-            merge_hdr,
-            save_hdr,
-            lut_processing::load_and_parse_lut,
-            lut_processing::list_luts,
-            lut_processing::import_luts,
-            lut_processing::remove_lut,
-            lut_processing::generate_lut_previews,
-            fetch_community_presets,
-            generate_all_community_previews,
-            save_temp_file,
-            get_image_dimensions,
-            frontend_ready,
-            video_notice::count_unshown_videos,
-            cancel_thumbnail_generation,
-            update_wgpu_transform,
-            release_original_preview,
-            viewer_window::open_viewer_window,
-            viewer_window::close_viewer_window,
-            viewer_window::set_viewer_view,
-            viewer_window::get_viewer_info,
-            viewer_window::get_viewer_frame,
-            sample_hsl_mixer_area,
-            android_integration::resolve_android_content_uri_name,
-            cache_utils::clear_session_caches,
-            cache_utils::clear_image_caches,
-            app_settings::load_settings,
-            app_settings::save_settings,
-            app_settings::set_ui_scale,
-            app_settings::is_tethering_supported,
-            mcp_control::mcp_control_status,
-            mcp_control::set_mcp_enabled,
-            app_settings::is_wgpu_renderer_supported,
-            ai_commands::generate_ai_subject_mask,
-            ai_commands::precompute_ai_subject_mask,
-            ai_commands::generate_ai_foreground_mask,
-            ai_commands::generate_ai_sky_mask,
-            ai_commands::generate_ai_text_mask,
-            ai_commands::generate_ai_face_mask,
-            ai_commands::generate_ai_depth_mask,
-            ai_commands::check_ai_connector_status,
-            ai_commands::test_ai_connector_connection,
-            ai_commands::generate_full_image_depth_map,
-            ai_commands::generate_relight_normal_map,
-            ai_commands::get_depth_preview,
-            ai_denoise::clear_ai_denoise_cache,
-            ai_upscale::clear_ai_upscale_cache,
-            apple_raw::is_raw9_available,
-            ai_jobs::get_ai_jobs_status,
-            ai_jobs::get_pending_ai_paths,
-            ai_jobs::pause_ai_jobs,
-            ai_jobs::resume_ai_jobs,
-            ai_jobs::discard_ai_jobs,
-            ai_jobs::queue_ai_jobs,
-            ai_jobs::retry_failed_ai_jobs,
-            ai_commands::cancel_ai_task,
-            inpainting::invoke_generative_replace_with_mask_def,
-            inpainting::generate_manual_cleanup_patch,
-            inpainting::generate_liquify_patch,
-            inpainting::generate_retouch_patch,
-            denoising::create_denoise_job,
-            denoising::cancel_denoise,
-            denoising::apply_denoising,
-            denoising::batch_denoise_images,
-            denoising::queue::set_denoise_mark,
-            denoising::queue::denoise_mark_status,
-            denoising::queue::denoise_queue_paths,
-            denoising::queue::run_denoise_queue,
-            denoising::save_denoised_image,
-            focus_stacking::stitch_focus_stack,
-            focus_stacking::save_focus_stack,
-            image_loader::load_image,
-            image_loader::is_image_cached,
-            image_preload::preload_images,
-            panorama_stitching::stitch_panorama,
-            panorama_stitching::save_panorama,
-            export_processing::export_images,
-            export_processing::cancel_export,
-            export_processing::estimate_export_sizes,
-            export_recipes::get_export_recipes,
-            edit_in::edit_in_app,
-            edit_in::cancel_edit_in_app,
-            image_processing::calculate_auto_adjustments,
-            image_processing::sample_white_balance,
-            auto_straighten::calculate_auto_straighten,
-            file_management::apply_auto_straighten_to_paths,
-            mask_generation::generate_mask_overlay,
-            file_management::update_exif_fields,
-            file_management::set_card_browse_root,
-            file_management::get_supported_file_types,
-            folder_counts::count_folder_photos,
-            file_management::read_exif_for_paths,
-            file_management::list_images_in_dir,
-            file_management::list_images_recursive,
-            file_management::get_folder_tree,
-            file_management::get_folder_children,
-            file_management::get_pinned_folder_trees,
-            file_management::update_thumbnail_queue,
-            file_management::create_folder,
-            file_management::delete_folder,
-            file_management::copy_files,
-            file_management::move_files,
-            file_management::rename_folder,
-            file_management::rename_files,
-            file_management::preview_rename_files,
-            file_management::get_last_rename,
-            file_management::undo_last_rename,
-            file_management::generate_export_filename,
-            file_management::duplicate_file,
-            file_management::show_in_finder,
-            file_management::instagram_export_folder,
-            file_management::open_export_folder,
-            terminal::open_terminal_here,
-            terminal::is_terminal_supported,
+            render::commands::apply_adjustments,
+            render::commands::subscribe_analytics,
+            render::commands::generate_preview_for_path,
+            library::culling_preview::begin_culling_preview_batch,
+            render::commands::generate_culling_preview_for_path,
+            library::presets::generate_preset_preview,
+            render::commands::generate_uncropped_preview,
+            app::logging::get_log_file_path,
+            app::logging::frontend_log,
+            merge::save_collage,
+            merge::hdr::merge_hdr,
+            merge::hdr::save_hdr,
+            adjustments::lut_processing::load_and_parse_lut,
+            adjustments::lut_processing::list_luts,
+            adjustments::lut_processing::import_luts,
+            adjustments::lut_processing::remove_lut,
+            adjustments::lut_processing::generate_lut_previews,
+            library::presets::fetch_community_presets,
+            library::presets::generate_all_community_previews,
+            library::file_ops::save_temp_file,
+            render::commands::get_image_dimensions,
+            platform::main_window::frontend_ready,
+            app::video_notice::count_unshown_videos,
+            library::thumbnails::cancel_thumbnail_generation,
+            render::commands::update_wgpu_transform,
+            render::commands::release_original_preview,
+            platform::viewer_window::open_viewer_window,
+            platform::viewer_window::close_viewer_window,
+            platform::viewer_window::set_viewer_view,
+            platform::viewer_window::get_viewer_info,
+            platform::viewer_window::get_viewer_frame,
+            render::commands::sample_hsl_mixer_area,
+            platform::android::resolve_android_content_uri_name,
+            render::cache_utils::clear_session_caches,
+            render::cache_utils::clear_image_caches,
+            app::settings::load_settings,
+            app::settings::save_settings,
+            app::settings::set_ui_scale,
+            app::settings::is_tethering_supported,
+            integrations::mcp_control::mcp_control_status,
+            integrations::mcp_control::set_mcp_enabled,
+            app::settings::is_wgpu_renderer_supported,
+            ai::commands::generate_ai_subject_mask,
+            ai::commands::precompute_ai_subject_mask,
+            ai::commands::generate_ai_foreground_mask,
+            ai::commands::generate_ai_sky_mask,
+            ai::commands::generate_ai_text_mask,
+            ai::commands::generate_ai_face_mask,
+            ai::commands::generate_ai_depth_mask,
+            ai::commands::check_ai_connector_status,
+            ai::commands::test_ai_connector_connection,
+            ai::commands::generate_full_image_depth_map,
+            ai::commands::generate_relight_normal_map,
+            ai::commands::get_depth_preview,
+            ai::denoise::clear_ai_denoise_cache,
+            ai::upscale::clear_ai_upscale_cache,
+            decode::apple_raw::is_raw9_available,
+            ai::jobs::get_ai_jobs_status,
+            ai::jobs::get_pending_ai_paths,
+            ai::jobs::pause_ai_jobs,
+            ai::jobs::resume_ai_jobs,
+            ai::jobs::discard_ai_jobs,
+            ai::jobs::queue_ai_jobs,
+            ai::jobs::retry_failed_ai_jobs,
+            ai::commands::cancel_ai_task,
+            retouch::inpainting::invoke_generative_replace_with_mask_def,
+            retouch::inpainting::generate_manual_cleanup_patch,
+            retouch::inpainting::generate_liquify_patch,
+            retouch::inpainting::generate_retouch_patch,
+            ai::denoising::create_denoise_job,
+            ai::denoising::cancel_denoise,
+            ai::denoising::apply_denoising,
+            ai::denoising::batch_denoise_images,
+            ai::denoising::queue::set_denoise_mark,
+            ai::denoising::queue::denoise_mark_status,
+            ai::denoising::queue::denoise_queue_paths,
+            ai::denoising::queue::run_denoise_queue,
+            ai::denoising::save_denoised_image,
+            merge::focus_stacking::stitch_focus_stack,
+            merge::focus_stacking::save_focus_stack,
+            decode::image_loader::load_image,
+            decode::image_loader::is_image_cached,
+            decode::image_preload::preload_images,
+            merge::panorama::stitch_panorama,
+            merge::panorama::save_panorama,
+            export::export_images,
+            export::tasks::cancel_export,
+            export::size_estimate::estimate_export_sizes,
+            export::export_recipes::get_export_recipes,
+            integrations::edit_in::edit_in_app,
+            integrations::edit_in::cancel_edit_in_app,
+            adjustments::auto_adjust::calculate_auto_adjustments,
+            adjustments::white_balance_picker::sample_white_balance,
+            adjustments::auto_straighten::calculate_auto_straighten,
+            library::sidecars::apply_auto_straighten_to_paths,
+            masks::generation::generate_mask_overlay,
+            library::listing::update_exif_fields,
+            library::file_ops::set_card_browse_root,
+            library::listing::get_supported_file_types,
+            library::folder_counts::count_folder_photos,
+            library::listing::read_exif_for_paths,
+            library::listing::list_images_in_dir,
+            library::listing::list_images_recursive,
+            library::folders::get_folder_tree,
+            library::folders::get_folder_children,
+            library::folders::get_pinned_folder_trees,
+            library::thumbnails::update_thumbnail_queue,
+            library::folders::create_folder,
+            library::folders::delete_folder,
+            library::file_ops::copy_files,
+            library::file_ops::move_files,
+            library::folders::rename_folder,
+            library::file_ops::rename_files,
+            library::file_ops::preview_rename_files,
+            library::file_ops::get_last_rename,
+            library::file_ops::undo_last_rename,
+            library::file_ops::generate_export_filename,
+            library::file_ops::duplicate_file,
+            library::file_ops::show_in_finder,
+            library::file_ops::instagram_export_folder,
+            library::file_ops::open_export_folder,
+            platform::terminal::open_terminal_here,
+            platform::terminal::is_terminal_supported,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal::launch_terminal_agent,
+            platform::terminal::launch_terminal_agent,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal::terminal_agent_command,
+            platform::terminal::terminal_agent_command,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal_pty::pty_open,
+            platform::terminal_pty::pty_open,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal_pty::pty_write,
+            platform::terminal_pty::pty_write,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal_pty::pty_resize,
+            platform::terminal_pty::pty_resize,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal_pty::pty_ack,
+            platform::terminal_pty::pty_ack,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal_pty::pty_detach,
+            platform::terminal_pty::pty_detach,
             #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            terminal_pty::pty_close,
-
-            file_management::delete_files_from_disk,
-            file_management::delete_files_with_associated,
-            file_management::save_metadata_and_update_thumbnail,
-            file_management::import_xmp_adjustments_for_image,
-            file_management::import_matching_xmp_sidecars_in_folder,
-            file_management::apply_adjustments_to_paths,
-            file_management::load_metadata,
-            file_management::read_compare_adjustments,
-            file_management::get_default_raw_lens_adjustments,
-            preset_application::load_applied_preset,
-            preset_application::save_applied_preset,
-            export_framing::get_instagram_framing_preview,
-            export_framing::save_instagram_framing,
-            file_management::load_presets,
-            file_management::save_presets,
-            file_management::get_or_create_internal_library_root,
-            file_management::reset_adjustments_for_paths,
-            file_management::apply_auto_lens_correction_to_paths,
-            file_management::apply_auto_adjustments_to_paths,
-            file_management::handle_import_presets_from_file,
-            file_management::handle_import_legacy_presets_from_file,
-            file_management::handle_import_presets_from_files,
-            file_management::handle_export_presets_to_file,
-            file_management::export_lightroom_preset,
-            file_management::save_community_preset,
-            file_management::clear_all_sidecars,
-            file_management::get_thumbnail_cache_usage,
-            file_management::clear_thumbnail_cache,
-            storage::get_storage_usage,
-            storage::clear_ai_maps_cache,
-            storage::clear_metadata_cache,
-            storage::clear_immich_cache,
-            storage::clear_ai_models,
-            file_management::set_color_label_for_paths,
-            file_management::set_rating_for_paths,
-            jpeg_culling::write_jpeg_metadata_for_paths,
-            jpeg_culling::undo_jpeg_metadata_write,
-            file_management::set_flag_for_paths,
-            photo_stacks::edit_photo_stack,
-            photo_stacks::preview_photo_stacks,
-            photo_stacks::apply_photo_stacks,
-            file_management::import_files,
-            file_management::create_virtual_copy,
-            file_management::get_albums,
-            file_management::save_albums,
-            file_management::add_to_album,
-            file_management::get_album_images,
-            lightroom::collections::preview_lightroom_collections,
-            lightroom::collections::import_lightroom_collections,
-            lightroom::develop::preview_lightroom_develop,
-            lightroom::develop::import_lightroom_develop,
-            tagging::start_background_indexing,
-            tagging::clear_ai_tags,
-            tagging::clear_all_tags,
-            tagging::add_tag_for_paths,
-            tagging::remove_tag_for_paths,
-            culling::cull_images,
-            lens_correction::get_lensfun_makers,
-            lens_correction::get_lensfun_lenses_for_maker,
-            lens_correction::get_lens_correction_info,
-            camera_tethering::tether_list_cameras,
-            camera_tethering::tether_connect,
-            camera_tethering::tether_get_settings,
-            camera_tethering::tether_set_setting,
-            camera_tethering::tether_capture,
-            camera_tethering::tether_get_preview,
-            camera_tethering::tether_autofocus,
-            guided_perspective::calculate_guided_perspective,
+            platform::terminal_pty::pty_close,
+            library::file_ops::delete_files_from_disk,
+            library::file_ops::delete_files_with_associated,
+            library::sidecars::save_metadata_and_update_thumbnail,
+            library::sidecars::import_xmp_adjustments_for_image,
+            library::sidecars::import_matching_xmp_sidecars_in_folder,
+            library::sidecars::apply_adjustments_to_paths,
+            library::sidecars::load_metadata,
+            library::sidecars::read_compare_adjustments,
+            library::sidecars::get_default_raw_lens_adjustments,
+            library::preset_application::load_applied_preset,
+            library::preset_application::save_applied_preset,
+            export::export_framing::get_instagram_framing_preview,
+            export::export_framing::save_instagram_framing,
+            library::presets::load_presets,
+            library::presets::save_presets,
+            library::folders::get_or_create_internal_library_root,
+            library::sidecars::reset_adjustments_for_paths,
+            library::sidecars::apply_auto_lens_correction_to_paths,
+            library::sidecars::apply_auto_adjustments_to_paths,
+            library::presets::handle_import_presets_from_file,
+            library::presets::handle_import_legacy_presets_from_file,
+            library::presets::handle_import_presets_from_files,
+            library::presets::handle_export_presets_to_file,
+            library::presets::export_lightroom_preset,
+            library::presets::save_community_preset,
+            library::sidecars::clear_all_sidecars,
+            library::thumbnails::get_thumbnail_cache_usage,
+            library::thumbnails::clear_thumbnail_cache,
+            app::storage::get_storage_usage,
+            app::storage::clear_ai_maps_cache,
+            app::storage::clear_metadata_cache,
+            app::storage::clear_immich_cache,
+            app::storage::clear_ai_models,
+            library::sidecars::set_color_label_for_paths,
+            library::sidecars::set_rating_for_paths,
+            library::jpeg_culling::write_jpeg_metadata_for_paths,
+            library::jpeg_culling::undo_jpeg_metadata_write,
+            library::sidecars::set_flag_for_paths,
+            library::photo_stacks::edit_photo_stack,
+            library::photo_stacks::preview_photo_stacks,
+            library::photo_stacks::apply_photo_stacks,
+            library::file_ops::import_files,
+            library::sidecars::create_virtual_copy,
+            library::albums::get_albums,
+            library::albums::save_albums,
+            library::albums::add_to_album,
+            library::albums::get_album_images,
+            integrations::lightroom::collections::preview_lightroom_collections,
+            integrations::lightroom::collections::import_lightroom_collections,
+            integrations::lightroom::develop::preview_lightroom_develop,
+            integrations::lightroom::develop::import_lightroom_develop,
+            library::tagging::start_background_indexing,
+            library::tagging::clear_ai_tags,
+            library::tagging::clear_all_tags,
+            library::tagging::add_tag_for_paths,
+            library::tagging::remove_tag_for_paths,
+            library::culling::cull_images,
+            adjustments::lens_correction::get_lensfun_makers,
+            adjustments::lens_correction::get_lensfun_lenses_for_maker,
+            adjustments::lens_correction::get_lens_correction_info,
+            integrations::tethering::tether_list_cameras,
+            integrations::tethering::tether_connect,
+            integrations::tethering::tether_get_settings,
+            integrations::tethering::tether_set_setting,
+            integrations::tethering::tether_capture,
+            integrations::tethering::tether_get_preview,
+            integrations::tethering::tether_autofocus,
+            adjustments::guided_perspective::calculate_guided_perspective,
             #[cfg(feature = "mcp")]
-            mcp::validate_mcp_adjustments,
+            integrations::mcp::validate_mcp_adjustments,
             #[cfg(feature = "mcp")]
-            mcp::create_mcp_virtual_copy,
+            integrations::mcp::create_mcp_virtual_copy,
             #[cfg(feature = "mcp")]
-            mcp::set_mcp_image_metadata,
+            integrations::mcp::set_mcp_image_metadata,
             #[cfg(feature = "mcp")]
-            mcp::ui_response,
+            integrations::mcp::ui_response,
             #[cfg(feature = "mcp")]
-            mcp::sync_editor_state,
+            integrations::mcp::sync_editor_state,
             #[cfg(feature = "mcp")]
-            mcp::clear_editor_session,
+            integrations::mcp::clear_editor_session,
             #[cfg(feature = "mcp")]
-            mcp::mcp_status,
-            immich::commands::immich_get_api_key,
-            immich::commands::immich_set_api_key,
-            immich::commands::immich_test_connection,
-            immich::commands::immich_list_albums,
-            immich::commands::immich_create_album,
-            immich::commands::immich_get_images,
-            immich::commands::immich_sync_status,
-            immich::commands::immich_flush,
-            immich::commands::immich_prepare_export,
-            immich::commands::immich_remove_from_album,
-            immich::commands::immich_timeline,
+            integrations::mcp::mcp_status,
+            integrations::immich::commands::immich_get_api_key,
+            integrations::immich::commands::immich_set_api_key,
+            integrations::immich::commands::immich_test_connection,
+            integrations::immich::commands::immich_list_albums,
+            integrations::immich::commands::immich_create_album,
+            integrations::immich::commands::immich_get_images,
+            integrations::immich::commands::immich_sync_status,
+            integrations::immich::commands::immich_flush,
+            integrations::immich::commands::immich_prepare_export,
+            integrations::immich::commands::immich_remove_from_album,
+            integrations::immich::commands::immich_timeline,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(#[allow(unused_variables)] |app_handle, event| {
             match event {
                 #[cfg(target_os = "macos")]
-				tauri::RunEvent::Opened { urls } => {
-				    if let Some(url) = urls.first()
-				        && let Ok(path) = url.to_file_path()
-				        && let Some(path_str) = path.to_str()
-				    {
-				        let state = app_handle.state::<AppState>();
+                tauri::RunEvent::Opened { urls } => {
+                    if let Some(url) = urls.first()
+                        && let Ok(path) = url.to_file_path()
+                        && let Some(path_str) = path.to_str()
+                    {
+                        let state = app_handle.state::<AppState>();
 
-				        if state
-				            .window_setup_complete
-				            .load(std::sync::atomic::Ordering::Relaxed)
-				        {
-				            if let Some(window) = app_handle.get_webview_window("main") {
-				                let _ = window.unminimize();
-				                let _ = window.show();
-				                let _ = window.set_focus();
-				            }
+                        if state
+                            .window_setup_complete
+                            .load(std::sync::atomic::Ordering::Relaxed)
+                        {
+                            if let Some(window) = app_handle.get_webview_window("main") {
+                                let _ = window.unminimize();
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
 
-				            log::info!("macOS runtime open: Opening {}.", path_str);
+                            log::info!("macOS runtime open: Opening {}.", path_str);
 
-				            emit_launch_request(
-				                app_handle,
-				                LaunchRequest::OpenFile(path_str.to_string()),
-				            );
-				        } else {
-				            *state.initial_file_path.lock().unwrap() =
-				                Some(path_str.to_string());
+                            emit_launch_request(
+                                app_handle,
+                                LaunchRequest::OpenFile(path_str.to_string()),
+                            );
+                        } else {
+                            *state.initial_file_path.lock().unwrap() =
+                                Some(path_str.to_string());
 
-				            log::info!(
-				                "macOS initial open: Stored path {} for later.",
-				                path_str
-				            );
-				        }
-				    }
-				}
+                            log::info!(
+                                "macOS initial open: Stored path {} for later.",
+                                path_str
+                            );
+                        }
+                    }
+                }
                 tauri::RunEvent::ExitRequested { api, code, .. } => {
                     api.prevent_exit();
                     let code = resolve_exit_code(code, process_exit_code());
-                    #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-                    app_handle.state::<terminal_pty::Sessions>().close_all();
+                    #[cfg(all(
+                        feature = "terminal",
+                        any(target_os = "linux", target_os = "macos", target_os = "windows")
+                    ))]
+                    app_handle
+                        .state::<platform::terminal_pty::Sessions>()
+                        .close_all();
 
                     #[cfg(target_os = "macos")]
-                    unsafe { libc::_exit(code); }
+                    unsafe {
+                        libc::_exit(code);
+                    }
 
                     #[cfg(not(target_os = "macos"))]
                     std::process::exit(code);
                 }
                 tauri::RunEvent::Exit => {
                     let code = process_exit_code();
-                    #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-                    app_handle.state::<terminal_pty::Sessions>().close_all();
+                    #[cfg(all(
+                        feature = "terminal",
+                        any(target_os = "linux", target_os = "macos", target_os = "windows")
+                    ))]
+                    app_handle
+                        .state::<platform::terminal_pty::Sessions>()
+                        .close_all();
 
                     #[cfg(target_os = "macos")]
-                    unsafe { libc::_exit(code); }
+                    unsafe {
+                        libc::_exit(code);
+                    }
 
                     #[cfg(not(target_os = "macos"))]
                     std::process::exit(code);

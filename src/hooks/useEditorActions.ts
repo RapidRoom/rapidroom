@@ -496,7 +496,7 @@ export function useEditorActions() {
 
   const handleResetAdjustments = useCallback(
     (paths?: string[]) => {
-      const { multiSelectedPaths, libraryActivePath, setLibrary } = useLibraryStore.getState();
+      const { multiSelectedPaths, setLibrary } = useLibraryStore.getState();
       const { selectedImage } = useEditorStore.getState();
       const pathsToReset = paths || multiSelectedPaths;
       if (!pathsToReset.length) return;
@@ -523,13 +523,14 @@ export function useEditorActions() {
       if (otherPaths.length) {
         operations.push(
           invoke(Invokes.ResetAdjustmentsForPaths, { paths: otherPaths }).then(async () => {
-            if (libraryActivePath && otherPaths.includes(libraryActivePath)) {
+            const currentLibraryActivePath = useLibraryStore.getState().libraryActivePath;
+            if (currentLibraryActivePath && otherPaths.includes(currentLibraryActivePath)) {
               const reset = await createResetAdjustmentsWithLensDefaults({
-                path: libraryActivePath,
+                path: currentLibraryActivePath,
                 width: 0,
                 height: 0,
               });
-              if (useLibraryStore.getState().libraryActivePath === libraryActivePath)
+              if (useLibraryStore.getState().libraryActivePath === currentLibraryActivePath)
                 setLibrary({ libraryActiveAdjustments: reset });
             }
           }),

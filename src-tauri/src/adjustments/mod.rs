@@ -1,0 +1,11 @@
+pub mod acr;
+pub mod auto_adjust;
+pub mod auto_straighten;
+pub mod dcp;
+pub mod guided_perspective;
+pub mod lens_correction;
+pub mod lut_processing;
+pub mod negative_conversion;
+#[allow(dead_code)]
+pub mod rapidroom_lens;
+pub mod white_balance_picker;
