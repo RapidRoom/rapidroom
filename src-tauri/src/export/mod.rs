@@ -721,8 +721,8 @@ pub(crate) async fn export_images_impl(
                         while is_taken(&output_path)
                             || (export_original && is_taken(&original_output_path(&output_path)))
                         {
-                            output_path =
-                                parent_dir.join(format!("{}_{}.{}", stem, counter, output_extension));
+                            output_path = parent_dir
+                                .join(format!("{}_{}.{}", stem, counter, output_extension));
                             counter += 1;
                         }
                         if export_original {

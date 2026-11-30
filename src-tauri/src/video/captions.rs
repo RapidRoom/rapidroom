@@ -146,12 +146,18 @@ mod card_mode_tests {
         let before = snapshot(&f.card);
 
         let err = video_write_subtitles(path_str(&card_srt), "replaced".to_string()).unwrap_err();
-        assert!(err.contains(CARD_READ_ONLY_ERROR), "unexpected error: {err}");
+        assert!(
+            err.contains(CARD_READ_ONLY_ERROR),
+            "unexpected error: {err}"
+        );
         assert_eq!(snapshot(&f.card), before);
 
         let lib_srt = f.library.join("clip.srt");
-        video_write_subtitles(path_str(&lib_srt), "1\n00:00:00,000 --> 00:00:01,000\nHi\n".to_string())
-            .unwrap();
+        video_write_subtitles(
+            path_str(&lib_srt),
+            "1\n00:00:00,000 --> 00:00:01,000\nHi\n".to_string(),
+        )
+        .unwrap();
         assert_eq!(
             std::fs::read_to_string(&lib_srt).unwrap(),
             "1\n00:00:00,000 --> 00:00:01,000\nHi\n"
