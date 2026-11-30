@@ -34,6 +34,10 @@ bytemuck = { version = "1.25", features = ["derive"] }
 anyhow = "1.0.104"
 kamadak-exif = "0.6.1"
 rawler = { git = "https://github.com/dnglab/dnglab.git", rev = "e3f7cded75f550efe4432ec99080464952d5bb16" }
+md5 = "=0.8.1"
+brotli-decompressor = "=5.0.3"
+jxl-oxide = { version = "0.12.6", features = ["image"] }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
 tokio = { version = "1", features = ["full"] }
 uuid = { version = "1.25", features = ["v4", "serde"] }
 walkdir = "2.5.0"
@@ -189,3 +193,9 @@ strip = true
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }
+
+# yojen7's rawler fork carries the RapidRoom patches mainline dnglab lacks
+# (Sony camera-aspect crops; RawImage.default_crop_area, which the Lightroom
+# import's crop scaling reads). Based on mainline e3f7cded.
+[patch."https://github.com/dnglab/dnglab.git"]
+rawler = { git = "https://github.com/yojen7/RapidRAW-DngLab.git", rev = "7ee1227d05cc09723595a3513872f1896e232b94" }
