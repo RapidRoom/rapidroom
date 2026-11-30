@@ -8,7 +8,8 @@ import { useEditorActions } from './useEditorActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
-import { Invokes, Theme } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { Theme } from '../types/settings';
 import { INITIAL_ADJUSTMENTS, PasteMode } from '../utils/adjustments';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

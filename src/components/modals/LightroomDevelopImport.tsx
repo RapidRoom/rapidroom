@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
-import { Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
 import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 

@@ -8,7 +8,8 @@ import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS } from '../utils/adjustments';
-import { Invokes, Panel } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { Panel } from '../types/ui';
 import { debouncedSave } from './useEditorActions';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
 import { comparisonReferencePath } from '../utils/referenceView';
@@ -124,7 +125,7 @@ export function useImageProcessing(
       const key = JSON.stringify([
         image.path,
         image.loadGeneration,
-        targetRes,
+        referencePath ? null : targetRes,
         referencePath,
         useWgpuRenderer,
         originalAdjustments,
@@ -409,8 +410,11 @@ export function useImageProcessing(
         : Math.max(displaySize.width, displaySize.height) || fittedDisplayMax,
     ) => {
       const dpr = getDevicePixelRatio();
+      const upscale = adjustments.aiUpscaleEnabled ? 2 : 1;
       const originalMax =
-        originalSize.width > 0 && originalSize.height > 0 ? Math.max(originalSize.width, originalSize.height) : 0;
+        originalSize.width > 0 && originalSize.height > 0
+          ? Math.max(originalSize.width, originalSize.height) * upscale
+          : 0;
       return calculateTargetResolution(
         appSettings,
         displayMax,
@@ -418,7 +422,15 @@ export function useImageProcessing(
         originalMax,
       );
     },
-    [appSettings, fittedDisplayMax, transformWrapperRef, originalSize, displaySize.width, displaySize.height],
+    [
+      appSettings,
+      fittedDisplayMax,
+      transformWrapperRef,
+      originalSize,
+      displaySize.width,
+      displaySize.height,
+      adjustments.aiUpscaleEnabled,
+    ],
   );
 
   const uncroppedTargetRes = useMemo(() => {

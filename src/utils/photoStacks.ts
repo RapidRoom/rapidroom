@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import i18next from 'i18next';
-import { ImageFile, Invokes, StackMember } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { ImageFile, StackMember } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';

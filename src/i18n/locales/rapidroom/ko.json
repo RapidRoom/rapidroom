@@ -186,7 +186,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "RAW 현상에 실패하여 내장 미리보기를 표시합니다.",
     "masks": {
       "params": {
         "intensity": "Intensity",

@@ -1,18 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, FC } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
-import { Option as AppOption, OPTION_SEPARATOR } from '../components/ui/AppProperties';
+import { Option as AppOption, OPTION_SEPARATOR } from '../types/ui';
 import clsx from 'clsx';
 
 interface ContextMenuProviderProps {
   children: any;
 }
 
-interface Option extends AppOption {
-  customComponent?: FC<any>;
-  customProps?: any;
-}
+type Option = AppOption;
 
 interface MenuItemProps {
   hideContextMenu(): void;
@@ -246,7 +243,7 @@ function MenuItem({ option, path, hideContextMenu }: MenuItemProps) {
       </button>
 
       <AnimatePresence>
-        {isSubmenuOpen && (
+        {isSubmenuOpen && option.submenu && (
           <SubMenu
             cancelCloseSubmenu={cancelCloseSubmenu}
             closeSubmenu={closeSubmenu}

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CullingPreview } from './CullingView';
 import { useProcessStore } from '../../../store/useProcessStore';
-import type { ImageFile } from '../../ui/AppProperties';
+import type { ImageFile } from '../../../types/library';
 
 const animation = vi.hoisted(() => ({ complete: undefined as (() => void) | undefined }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));

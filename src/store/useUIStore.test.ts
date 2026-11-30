@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useUIStore, reconcileWorkspace, WORKSPACE_LAYOUT_VERSION } from './useUIStore';
-import { Panel, WorkspaceState } from '../components/ui/AppProperties';
+import { WorkspaceState } from '../types/settings';
+import { Panel } from '../types/ui';
 
 const initialState = useUIStore.getState();
 
@@ -29,21 +30,24 @@ describe('useUIStore.cycleLightsOut', () => {
   });
 });
 
-const savedWorkspace = (overrides: Partial<WorkspaceState>): WorkspaceState => ({
-  leftPanelWidth: 300,
-  rightPanelWidth: 400,
-  leftTopHeight: 450,
-  rightTopHeight: 450,
-  panelLayout: {
-    leftTop: [Panel.Metadata, Panel.FolderTree, Panel.Export],
-    leftBottom: [],
-    rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai, Panel.Presets],
-    rightBottom: [],
-  },
-  activePanels: { leftTop: Panel.FolderTree, leftBottom: null, rightTop: Panel.Adjustments, rightBottom: null },
-  panelSwitcherPlacement: { leftTop: 'bottom', leftBottom: 'bottom', rightTop: 'right', rightBottom: 'right' },
-  ...overrides,
-});
+const savedWorkspace = (overrides: Partial<WorkspaceState>): WorkspaceState =>
+  ({
+    leftPanelWidth: 300,
+    rightPanelWidth: 400,
+    leftTopHeight: 450,
+    rightTopHeight: 450,
+    panelLayout: {
+      leftTop: [Panel.Metadata, Panel.FolderTree, Panel.Export],
+      leftBottom: [],
+      rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai, Panel.Presets],
+      rightBottom: [],
+    },
+    activePanels: { leftTop: Panel.FolderTree, leftBottom: null, rightTop: Panel.Adjustments, rightBottom: null },
+    panelSwitcherPlacement: { leftTop: 'bottom', leftBottom: 'bottom', rightTop: 'right', rightBottom: 'right' },
+    filmstripColumns: 1,
+    filmstripShowFileInfo: false,
+    ...overrides,
+  }) as WorkspaceState;
 
 describe('reconcileWorkspace', () => {
   it('starts a saved open bottom dock collapsed without changing its panel layout', () => {

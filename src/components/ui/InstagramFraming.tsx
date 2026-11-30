@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { debouncedSave, waitForPendingEditorSaves } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
 import InstagramFrameStrip from './InstagramFrameStrip';
-import type { InstagramFrame, InstagramRatio } from './ExportImportProperties';
+import type { InstagramFrame, InstagramRatio } from '../../types/export';
 
 export interface InstagramPreview {
   jpeg: string;

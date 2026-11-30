@@ -2,7 +2,10 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Invokes, SelectedImage, type ImageFile, type AppSettings } from '../components/ui/AppProperties';
+import { SelectedImage } from '../types/editor';
+import { Invokes } from '../types/invokes';
+import { type ImageFile } from '../types/library';
+import { type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
@@ -32,7 +35,7 @@ afterEach(() => {
   useSettingsStore.setState(initialSettingsState, true);
 });
 
-function selectedImage(path: string, usedEmbeddedPreview: boolean): SelectedImage {
+function selectedImage(path: string): SelectedImage {
   return {
     exif: {},
     height: 480,
@@ -40,26 +43,25 @@ function selectedImage(path: string, usedEmbeddedPreview: boolean): SelectedImag
     isReady: true,
     path,
     thumbnailUrl: '',
-    usedEmbeddedPreview,
     width: 640,
   };
 }
 
-function cacheImage(path: string, usedEmbeddedPreview: boolean) {
+function cacheImage(path: string) {
   globalImageCache.set(path, {
     adjustments: INITIAL_ADJUSTMENTS,
     histogram: null,
     waveform: null,
     finalPreviewUrl: null,
     uncroppedPreviewUrl: null,
-    selectedImage: selectedImage(path, usedEmbeddedPreview),
+    selectedImage: selectedImage(path),
     originalSize: { width: 640, height: 480 },
   });
 }
 
 function mockCachedImageLoads() {
   mockCommand('is_image_cached', () => true);
-  mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, used_embedded_preview: false }));
+  mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480 }));
   mockCommand(Invokes.LoadMetadata, ({ path } = {}) => ({
     adjustments: globalImageCache.get(path as string)?.adjustments ?? INITIAL_ADJUSTMENTS,
   }));
@@ -99,32 +101,10 @@ async function mountNavigation(refs: AppNavigationProps['refs']) {
 }
 
 describe('useAppNavigation cached image refresh', () => {
-  it('updates the preview warning from a fresh load result on a cache hit', async () => {
-    const path = '/photos/cached.NEF';
-    cacheImage(path, false);
-    mockCommand('is_image_cached', () => true);
-    mockCommand(Invokes.LoadImage, () => ({
-      width: 640,
-      height: 480,
-      used_embedded_preview: true,
-    }));
-    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { is_null: true } }));
-
-    const refs = createRefs();
-    const { navigation, unmount } = await mountNavigation(refs);
-    try {
-      await act(async () => navigation.handleImageSelect(path));
-      await waitUntil(() => useEditorStore.getState().selectedImage?.usedEmbeddedPreview === true);
-      expect(useEditorStore.getState().selectedImage?.path).toBe(path);
-    } finally {
-      await unmount();
-    }
-  });
-
   it('ignores a late cached load result after navigation to another photo', async () => {
     const pathA = '/photos/cached.NEF';
     const pathB = '/photos/next.NEF';
-    cacheImage(pathA, false);
+    cacheImage(pathA);
     mockCommand('is_image_cached', ({ path } = {}) => path === pathA);
     mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { is_null: true } }));
 
@@ -145,14 +125,14 @@ describe('useAppNavigation cached image refresh', () => {
       expect(useEditorStore.getState().selectedImage?.isReady).toBe(false);
 
       await act(async () => {
-        resolveLoadImage({ width: 640, height: 480, used_embedded_preview: true });
+        resolveLoadImage({ width: 111, height: 222 });
         await pendingLoad;
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
       await waitUntil(() => refs.selectedImagePathRef.current === pathB);
 
       expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
-      expect(useEditorStore.getState().selectedImage?.usedEmbeddedPreview).toBeUndefined();
+      expect(useEditorStore.getState().originalSize).not.toEqual({ width: 111, height: 222 });
     } finally {
       await unmount();
     }
@@ -163,8 +143,8 @@ describe('per-photo edit history', () => {
   it('restores the history and index when switching away and back', async () => {
     const pathA = '/photos/history-a.NEF';
     const pathB = '/photos/history-b.NEF';
-    cacheImage(pathA, false);
-    cacheImage(pathB, false);
+    cacheImage(pathA);
+    cacheImage(pathB);
     mockCachedImageLoads();
     const editedA = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
     const editedB = { ...INITIAL_ADJUSTMENTS, exposure: -1 };
@@ -193,8 +173,8 @@ describe('per-photo edit history', () => {
   it('keeps the saved stack when stale cache adjustments are followed by matching metadata', async () => {
     const pathA = '/photos/stale-cache-a.NEF';
     const pathB = '/photos/stale-cache-b.NEF';
-    cacheImage(pathA, false);
-    cacheImage(pathB, false);
+    cacheImage(pathA);
+    cacheImage(pathB);
     mockCachedImageLoads();
     const editedA = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
     const { navigation, unmount } = await mountNavigation(createRefs());
@@ -220,8 +200,8 @@ describe('per-photo edit history', () => {
   it('starts fresh when the loaded adjustments differ from the saved current step', async () => {
     const pathA = '/photos/external-a.NEF';
     const pathB = '/photos/external-b.NEF';
-    cacheImage(pathA, false);
-    cacheImage(pathB, false);
+    cacheImage(pathA);
+    cacheImage(pathB);
     mockCachedImageLoads();
     const editedA = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
     const external = { ...INITIAL_ADJUSTMENTS, exposure: 2 };

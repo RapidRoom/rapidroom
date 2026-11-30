@@ -56,15 +56,12 @@ import Button from '../../ui/Button';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import ConnectedWaveform from '../editor/ConnectedWaveform';
 import Resizer from '../../ui/Resizer';
-import { DepthRangePicker } from '../../ui/DepthRangePicker';
-import DepthScope from '../../ui/depthScope/DepthScope';
+import { DepthRangePicker } from '../../adjustments/DepthRangePicker';
+import DepthScope from '../../adjustments/depthScope/DepthScope';
 import AdjustmentSectionsSubMenu from './AdjustmentSectionsSubMenu';
 import FacePartsIllustration from './FacePartsIllustration';
 
 import {
-  Mask,
-  MaskType,
-  SubMask,
   type SubMaskConfig,
   type MaskParameterConfig,
   MASK_BASIC_TYPES,
@@ -73,14 +70,11 @@ import {
   ALL_MASK_TYPES,
   FACE_PARTS,
   MASK_ICON_MAP,
-  SubMaskMode,
-  ToolType,
-  formatMaskTypeName,
-  getSubMaskName,
-  getMaskTypeName,
   NewMaskDropZone,
 } from './Masks';
 import { getCreatedSubMaskDropOptions, insertSubMask, type CreatedSubMaskDropOptions } from './maskDropUtils';
+import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
+import { formatMaskTypeName, getSubMaskName, getMaskTypeName } from '../../../utils/maskNames';
 import {
   Adjustments,
   INITIAL_MASK_ADJUSTMENTS,
@@ -96,15 +90,9 @@ import {
   toggleToolActive,
 } from '../../../utils/adjustments';
 import { useContextMenu } from '../../../context/ContextMenuContext';
-import {
-  OPTION_SEPARATOR,
-  Orientation,
-  Panel,
-  type AppSettings,
-  type BrushSettings,
-  type Option,
-  type Preset,
-} from '../../ui/AppProperties';
+import { OPTION_SEPARATOR, Orientation, Panel, type Option } from '../../../types/ui';
+import type { AppSettings } from '../../../types/settings';
+import type { BrushSettings, Preset } from '../../../types/editor';
 import { createSubMask } from '../../../utils/maskUtils';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
@@ -116,6 +104,7 @@ import { useAiMasking } from '../../../hooks/useAiMasking';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { isPanelVisible, useUIStore } from '../../../store/useUIStore';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
+import type { ParseKeys } from 'i18next';
 
 interface DragData {
   type: 'Container' | 'SubMask' | 'Creation';
@@ -286,6 +275,10 @@ const SUB_MASK_CONFIG: Partial<Record<Mask, SubMaskConfig>> = {
     ],
   },
   [Mask.QuickEraser]: { parameters: [] },
+  [Mask.Clone]: {},
+  [Mask.Heal]: {},
+  [Mask.Liquify]: {},
+  [Mask.Retouch]: {},
 };
 
 const BrushTools = ({
@@ -1824,7 +1817,7 @@ function SubMaskRow({
     setNodeRef(node);
     setDroppableRef(node);
   };
-  const MaskIcon = MASK_ICON_MAP[subMask.type] || Circle;
+  const MaskIcon = MASK_ICON_MAP[subMask.type as Mask] || Circle;
   const { showContextMenu } = useContextMenu();
   const [isHovered, setIsHovered] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -2138,7 +2131,7 @@ function SettingsPanel({
     updateSubMask(activeSubMask.id, { parameters: newParams });
   };
 
-  const subMaskConfig = activeSubMask ? SUB_MASK_CONFIG[activeSubMask.type] || {} : {};
+  const subMaskConfig = activeSubMask ? SUB_MASK_CONFIG[activeSubMask.type as Mask] || {} : {};
   const isAiMask =
     activeSubMask &&
     [Mask.AiSubject, Mask.AiForeground, Mask.AiSky, Mask.AiDepth, Mask.AiText, Mask.AiFace].includes(

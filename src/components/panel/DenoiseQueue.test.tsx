@@ -6,7 +6,7 @@ import DenoiseQueue, { DenoiseBadge } from './DenoiseQueue';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useDenoiseQueueStore } from '../../store/useDenoiseQueueStore';
 import { computeSortedLibrary } from '../../hooks/useSortedLibrary';
-import { RawStatus, type ImageFile } from '../ui/AppProperties';
+import { RawStatus, type ImageFile } from '../../types/library';
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));

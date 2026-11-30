@@ -20,7 +20,7 @@ import {
   type PaletteParameter,
 } from '../../utils/commandPalette';
 import type { Adjustments } from '../../utils/adjustments';
-import type { Preset } from './AppProperties';
+import type { Preset } from '../../types/editor';
 import { calculateCenteredCrop, forceCropInBounds, getOrientedDimensions } from '../../utils/cropUtils';
 
 interface Entry {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../test/tauriMock';
-import { Invokes, type AppSettings } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { type AppSettings } from '../types/settings';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { ensureMcpControl } from './mcpControl';

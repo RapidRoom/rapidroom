@@ -6,7 +6,8 @@ import type { KonvaEventObject } from 'konva/lib/Node';
 import { mockCommand } from '../test/tauriMock';
 import { useHslMixerPicker } from './useHslMixerPicker';
 import { useEditorStore } from '../store/useEditorStore';
-import { Invokes, SelectedImage } from '../components/ui/AppProperties';
+import { SelectedImage } from '../types/editor';
+import { Invokes } from '../types/invokes';
 import { Adjustments, getActiveTools, INITIAL_ADJUSTMENTS, setToolActive } from '../utils/adjustments';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

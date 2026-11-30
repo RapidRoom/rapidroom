@@ -144,10 +144,10 @@
         }
       }
     },
-    "embeddedPreviewWarning": "RAW development failed; showing the embedded preview instead.",
     "metadata": {
       "camera": {
-        "focusDistance": "Focus Distance"
+        "focusDistance": "Focus Distance",
+        "model": "Model"
       }
     },
     "presets": {

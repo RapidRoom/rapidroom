@@ -9,7 +9,7 @@ import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
-import { Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
 import { useSettingsStore } from '../../store/useSettingsStore';
 
 export type DenoiseMethod = 'tree_best' | 'tree_fast' | 'ai' | 'bm3d' | 'raw9';

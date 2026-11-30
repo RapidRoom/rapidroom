@@ -10,21 +10,17 @@ import { THEMES, DEFAULT_THEME_ID, ThemeProps } from '../utils/themes';
 import { COPYABLE_ADJUSTMENT_KEYS, PasteMode, withAdjustmentLayout } from '../utils/adjustments';
 import { setLocalUiScale } from '../utils/displayScale';
 import {
-  AppSettings,
   FilterCriteria,
-  Invokes,
   ImageFile,
-  LibraryViewMode,
   RawStatus,
   EditedStatus,
   FlagStatus,
-  Theme,
-  ThumbnailSize,
-  ThumbnailAspectRatio,
   SupportedTypes,
-} from '../components/ui/AppProperties';
+  type FolderNode,
+} from '../types/library';
+import { Invokes } from '../types/invokes';
+import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
 import { useTranslation } from 'react-i18next';
-import type { FolderTree } from '../components/panel/right/FolderTree';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession } from '../store/useProcessStore';
 
@@ -32,7 +28,7 @@ interface PreloadedLibraryData {
   currentPath?: string;
   images?: Promise<ImageFile[]>;
   rootPaths?: string[];
-  trees?: Promise<FolderTree[]>;
+  trees?: Promise<FolderNode[]>;
 }
 
 interface LaunchArguments {
@@ -118,6 +114,8 @@ export const useAppInitialization = ({
       activePanels: state.activePanels,
       panelSwitcherPlacement: state.panelSwitcherPlacement,
       layoutVersion: WORKSPACE_LAYOUT_VERSION,
+      filmstripColumns: state.filmstripColumns,
+      filmstripShowFileInfo: state.filmstripShowFileInfo,
     })),
   );
 
@@ -240,6 +238,8 @@ export const useAppInitialization = ({
           panelLayout: reconciledWorkspace.panelLayout,
           activePanels: reconciledWorkspace.activePanels,
           panelSwitcherPlacement: reconciledWorkspace.panelSwitcherPlacement,
+          filmstripColumns: reconciledWorkspace.filmstripColumns,
+          filmstripShowFileInfo: reconciledWorkspace.filmstripShowFileInfo,
         });
 
         if (settings?.isWaveformVisible !== undefined) setEditor({ isWaveformVisible: settings.isWaveformVisible });
@@ -252,7 +252,7 @@ export const useAppInitialization = ({
 
         if (settings?.pinnedFolders && settings.pinnedFolders.length > 0) {
           try {
-            const trees = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+            const trees = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
               paths: settings.pinnedFolders,
               expandedFolders: settings.lastFolderState?.expandedFolders || [],
               showImageCounts: settings.enableFolderImageCounts || settings.folderTreeSort?.key === 'imageCount',
@@ -280,7 +280,7 @@ export const useAppInitialization = ({
           preloadedDataRef.current = {
             rootPaths: rootFolders,
             currentPath: currentPath,
-            trees: invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+            trees: invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
               paths: rootFolders,
               expandedFolders: settings.lastFolderState?.expandedFolders ?? rootFolders,
               showImageCounts: settings.enableFolderImageCounts || settings.folderTreeSort?.key === 'imageCount',
@@ -467,11 +467,11 @@ export const useAppInitialization = ({
 
       setLibrary({ isTreeLoading: true });
 
-      const promises: Promise<{ type: 'pinned' | 'root'; trees: FolderTree[] }>[] = [];
+      const promises: Promise<{ type: 'pinned' | 'root'; trees: FolderNode[] }>[] = [];
 
       if (pinnedFolders.length > 0) {
         promises.push(
-          invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+          invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
             paths: pinnedFolders,
             expandedFolders: currentExpanded,
             showImageCounts: needsImageCounts,
@@ -481,7 +481,7 @@ export const useAppInitialization = ({
 
       if (rootFolders.length > 0) {
         promises.push(
-          invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+          invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
             paths: rootFolders,
             expandedFolders: currentExpanded,
             showImageCounts: needsImageCounts,
@@ -492,7 +492,7 @@ export const useAppInitialization = ({
       Promise.all(promises)
         .then((results) => {
           useLibraryStore.getState().setLibrary((_state) => {
-            const updates: { isTreeLoading: boolean; folderTrees?: FolderTree[]; pinnedFolderTrees?: FolderTree[] } = {
+            const updates: { isTreeLoading: boolean; folderTrees?: FolderNode[]; pinnedFolderTrees?: FolderNode[] } = {
               isTreeLoading: false,
             };
             results.forEach((res) => {

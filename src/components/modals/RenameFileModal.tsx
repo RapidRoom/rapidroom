@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowRight, Undo2 } from 'lucide-react';
-import { RENAME_VARIABLES, isUniqueFilenameTemplate } from '../ui/ExportImportProperties';
-import { Invokes } from '../ui/AppProperties';
+import { RENAME_VARIABLES, isUniqueFilenameTemplate } from '../../types/export';
+import { Invokes } from '../../types/invokes';
 import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
 import {

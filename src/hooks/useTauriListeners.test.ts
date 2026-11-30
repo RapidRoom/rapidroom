@@ -9,7 +9,7 @@ import { Channel, emit, listen, listenerCount, mockCommand } from '../test/tauri
 import { useTauriListeners } from './useTauriListeners';
 import { useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { Status } from '../components/ui/ExportImportProperties';
+import { Status } from '../types/export';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,6 +27,7 @@ async function mountListeners() {
     handleSelectSubfolder: vi.fn(),
     refreshImageList: vi.fn(),
     markGenerated: vi.fn(),
+    prevAdjustmentsRef: { current: null },
   };
   function Harness() {
     useTauriListeners(props);

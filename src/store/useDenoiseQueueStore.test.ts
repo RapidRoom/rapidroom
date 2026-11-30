@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { setDenoiseMark, refreshDenoiseMarks } from './useDenoiseQueueStore';
 import { useLibraryStore } from './useLibraryStore';
 import { useEditorStore } from './useEditorStore';
-import { RawStatus, type ImageFile } from '../components/ui/AppProperties';
+import { RawStatus, type ImageFile } from '../types/library';
 import { computeSortedLibrary } from '../hooks/useSortedLibrary';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));

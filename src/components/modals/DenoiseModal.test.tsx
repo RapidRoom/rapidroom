@@ -7,7 +7,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useProductivityActions } from '../../hooks/useProductivityActions';
 import { useTauriListeners } from '../../hooks/useTauriListeners';
-import { Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
 import DenoiseModal from './DenoiseModal';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -52,6 +52,7 @@ async function mount(paths = ['/photos/a.raw']) {
     handleSelectSubfolder: vi.fn(),
     refreshImageList,
     markGenerated: vi.fn(),
+    prevAdjustmentsRef: { current: null },
   };
   let actions!: ReturnType<typeof useProductivityActions>;
   function Harness() {

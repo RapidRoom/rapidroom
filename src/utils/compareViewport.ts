@@ -1,4 +1,4 @@
-import type { TransformState } from '../components/ui/AppProperties';
+import type { TransformState } from '../types/editor';
 
 interface Viewport {
   width: number;

@@ -186,7 +186,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "RAW現像に失敗したため、埋め込みプレビューを表示しています。",
     "masks": {
       "params": {
         "intensity": "Intensity",

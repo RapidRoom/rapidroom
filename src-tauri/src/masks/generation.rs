@@ -1,0 +1,670 @@
+use image::{DynamicImage, GenericImageView, GrayImage, Luma};
+use rayon::prelude::*;
+use serde::Deserialize;
+use serde_json::Value;
+use std::borrow::Cow;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+use tauri::ipc::Response;
+
+use crate::app::state::AppState;
+use crate::masks::ai::{
+    generate_ai_depth_bitmap, generate_ai_foreground_bitmap, generate_ai_sky_bitmap,
+    generate_ai_subject_bitmap,
+};
+use crate::masks::match_brush::generate_match_brush_bitmap;
+use crate::masks::parametric::{generate_color_bitmap, generate_luminance_bitmap};
+use crate::masks::shapes::{
+    generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_radial_bitmap,
+};
+use crate::render::geometry::apply_geometry_warp;
+use crate::render::image_processing::apply_cpu_default_raw_processing;
+use crate::render::preview::{get_cached_full_warped_image, get_cached_full_warped_image_for_path};
+
+const MASK_CACHE_LIMIT_BYTES: usize = 128 * 1024 * 1024;
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(crate = "serde")]
+#[serde(rename_all = "camelCase")]
+pub enum SubMaskMode {
+    #[default]
+    Additive,
+    Subtractive,
+    Intersect,
+}
+
+/// Reads a sub-mask mode, falling back to additive rather than failing.
+///
+/// A mode this cannot read used to abort the whole `Vec<MaskDefinition>`, which
+/// every call site turns into an empty list, so one unreadable field silently
+/// removed every mask on the image while the panel went on listing them. A
+/// mask whose mode cannot be read is still a mask, and additive is the mode
+/// every one of them is created with.
+fn lenient_sub_mask_mode<'de, D>(deserializer: D) -> Result<SubMaskMode, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    match serde_json::from_value(value.clone()) {
+        Ok(mode) => Ok(mode),
+        Err(e) => {
+            log::warn!("sub-mask mode {value} is not a mode ({e}), reading it as additive");
+            Ok(SubMaskMode::Additive)
+        }
+    }
+}
+
+/// Reads the mask definitions out of an adjustments blob.
+///
+/// Every caller previously discarded the parse error and rendered with no
+/// masks at all, which looks identical to an image that has none.
+pub fn parse_mask_definitions(adjustments: &Value) -> Vec<MaskDefinition> {
+    let Some(masks) = adjustments.get("masks") else {
+        return Vec::new();
+    };
+    if masks.is_null() {
+        return Vec::new();
+    }
+    match serde_json::from_value(masks.clone()) {
+        Ok(definitions) => definitions,
+        Err(e) => {
+            log::error!("masks could not be read and were dropped from this render: {e}");
+            Vec::new()
+        }
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
+#[serde(rename_all = "camelCase")]
+pub struct SubMask {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub mask_type: String,
+    pub visible: bool,
+    #[serde(default)]
+    pub invert: bool,
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    #[serde(default, deserialize_with = "lenient_sub_mask_mode")]
+    pub mode: SubMaskMode,
+    pub parameters: Value,
+}
+
+fn default_opacity() -> f32 {
+    100.0
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
+#[serde(rename_all = "camelCase")]
+pub struct MaskDefinition {
+    pub id: String,
+    pub name: String,
+    pub visible: bool,
+    pub invert: bool,
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    pub adjustments: Value,
+    pub sub_masks: Vec<SubMask>,
+}
+
+impl MaskDefinition {
+    pub fn requires_warped_image(&self) -> bool {
+        self.sub_masks
+            .iter()
+            .any(|sm| matches!(sm.mask_type.as_str(), "color" | "luminance" | "match-brush"))
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
+#[serde(rename_all = "camelCase")]
+pub struct PatchData {
+    pub color: String,
+    pub mask: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
+#[serde(rename_all = "camelCase")]
+pub struct AiPatchDefinition {
+    pub id: String,
+    pub name: String,
+    pub visible: bool,
+    pub invert: bool,
+    pub prompt: String,
+    #[serde(default)]
+    pub patch_data: Option<PatchData>,
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    pub sub_masks: Vec<SubMask>,
+}
+
+fn generate_all_bitmap(width: u32, height: u32) -> GrayImage {
+    GrayImage::from_pixel(width, height, Luma([255]))
+}
+
+fn generate_sub_mask_bitmap(
+    sub_mask: &SubMask,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    warped_image: Option<&DynamicImage>,
+) -> Option<GrayImage> {
+    if !sub_mask.visible {
+        return None;
+    }
+
+    match sub_mask.mask_type.as_str() {
+        "radial" => Some(generate_radial_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+        )),
+        "linear" => Some(generate_linear_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+        )),
+        "brush" | "clone" | "heal" | "liquify" | "retouch" => Some(generate_brush_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+        )),
+        "flow" => Some(generate_flow_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+        )),
+        "color" => generate_color_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            warped_image,
+        ),
+        "luminance" => generate_luminance_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            warped_image,
+        ),
+        "match-brush" => generate_match_brush_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            warped_image,
+        ),
+        "ai-subject" => {
+            generate_ai_subject_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
+        }
+        "ai-foreground" => {
+            generate_ai_foreground_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
+        }
+        "ai-sky" | "ai-text" | "ai-face" => {
+            generate_ai_sky_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
+        }
+        "ai-depth" => {
+            generate_ai_depth_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
+        }
+        "quick-eraser" => {
+            generate_ai_subject_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
+        }
+        "all" => Some(generate_all_bitmap(width, height)),
+        _ => None,
+    }
+}
+
+pub fn generate_mask_bitmap(
+    mask_def: &MaskDefinition,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    warped_image: Option<&DynamicImage>,
+) -> Option<GrayImage> {
+    if !mask_def.visible || mask_def.sub_masks.is_empty() {
+        return None;
+    }
+
+    let mut final_mask = GrayImage::new(width, height);
+
+    for sub_mask in &mask_def.sub_masks {
+        if let Some(mut sub_bitmap) =
+            generate_sub_mask_bitmap(sub_mask, width, height, scale, crop_offset, warped_image)
+        {
+            let invert = sub_mask.invert;
+            let opacity_multiplier = (sub_mask.opacity / 100.0).clamp(0.0, 1.0);
+            let mode = sub_mask.mode;
+
+            final_mask
+                .par_iter_mut()
+                .zip(sub_bitmap.par_iter_mut())
+                .for_each(|(pixel, sub_pixel)| {
+                    if invert {
+                        *sub_pixel = 255 - *sub_pixel;
+                    }
+                    if opacity_multiplier < 1.0 {
+                        *sub_pixel = (*sub_pixel as f32 * opacity_multiplier) as u8;
+                    }
+                    *pixel = match mode {
+                        SubMaskMode::Additive => (*pixel).max(*sub_pixel),
+                        SubMaskMode::Subtractive => pixel.saturating_sub(*sub_pixel),
+                        SubMaskMode::Intersect => (*pixel).min(*sub_pixel),
+                    };
+                });
+        }
+    }
+
+    let invert = mask_def.invert;
+    let opacity_multiplier = (mask_def.opacity / 100.0).clamp(0.0, 1.0);
+    if invert || opacity_multiplier < 1.0 {
+        final_mask.par_iter_mut().for_each(|pixel| {
+            if invert {
+                *pixel = 255 - *pixel;
+            }
+            if opacity_multiplier < 1.0 {
+                *pixel = (*pixel as f32 * opacity_multiplier) as u8;
+            }
+        });
+    }
+
+    Some(final_mask)
+}
+
+#[tauri::command(async)]
+pub fn generate_mask_overlay(
+    mut mask_def: serde_json::Value,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    mut js_adjustments: Option<serde_json::Value>,
+    state: tauri::State<'_, AppState>,
+) -> Result<Response, String> {
+    if let Some(ref mut adj) = js_adjustments {
+        crate::render::adjustment_utils::hydrate_adjustments(&state, adj);
+    }
+
+    if let Some(sub_masks) = mask_def.get_mut("subMasks").and_then(|v| v.as_array_mut()) {
+        let mut cache = state.patch_cache.lock().unwrap_or_else(|e| e.into_inner());
+        crate::render::adjustment_utils::hydrate_sub_masks(sub_masks, &mut cache);
+    }
+
+    let parsed_mask_def: MaskDefinition = serde_json::from_value(mask_def)
+        .map_err(|e| format!("Failed to parse hydrated mask_def: {}", e))?;
+
+    let scaled_crop_offset = (crop_offset.0 * scale, crop_offset.1 * scale);
+
+    let warped_image = js_adjustments.as_ref().and_then(|adj| {
+        resolve_warped_image_for_masks(&state, adj, std::slice::from_ref(&parsed_mask_def))
+    });
+
+    if let Some(gray_mask) = generate_mask_bitmap(
+        &parsed_mask_def,
+        width,
+        height,
+        scale,
+        scaled_crop_offset,
+        warped_image.as_deref(),
+    ) {
+        let palette = [255u8, 0, 0].repeat(256);
+        let transparency: Vec<u8> = (0..=255u8).map(|i| (i as f32 * 0.5) as u8).collect();
+
+        let mut buf = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut buf, width, height);
+            encoder.set_color(png::ColorType::Indexed);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_palette(palette);
+            encoder.set_trns(transparency);
+            encoder.set_compression(png::Compression::Fast);
+            encoder.set_filter(png::Filter::Adaptive);
+            let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+            writer
+                .write_image_data(gray_mask.as_raw())
+                .map_err(|e| e.to_string())?;
+            writer.finish().map_err(|e| e.to_string())?;
+        }
+
+        Ok(Response::new(buf))
+    } else {
+        Ok(Response::new(Vec::new()))
+    }
+}
+
+pub fn resolve_warped_image_for_masks(
+    state: &tauri::State<AppState>,
+    adjustments: &serde_json::Value,
+    masks: &[MaskDefinition],
+) -> Option<Arc<DynamicImage>> {
+    if masks.iter().any(|m| m.requires_warped_image()) {
+        get_cached_full_warped_image(state, adjustments).ok()
+    } else {
+        None
+    }
+}
+
+fn build_full_source_image(base_image: &DynamicImage, is_raw: bool) -> Cow<'_, DynamicImage> {
+    let mut image = Cow::Borrowed(base_image);
+    if is_raw {
+        apply_cpu_default_raw_processing(image.to_mut());
+    }
+    image
+}
+
+pub fn build_converted_source_image<'a>(
+    base_image: &'a DynamicImage,
+    is_raw: bool,
+    adjustments: &serde_json::Value,
+) -> Cow<'a, DynamicImage> {
+    let mut image = crate::adjustments::negative_conversion::apply_negative_conversion(
+        Cow::Borrowed(base_image),
+        adjustments,
+    );
+    if crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments) {
+        apply_cpu_default_raw_processing(image.to_mut());
+    }
+    image
+}
+
+pub fn build_full_warped_image<'a>(
+    base_image: &'a DynamicImage,
+    is_raw: bool,
+    path: &str,
+    adjustments: &serde_json::Value,
+) -> Cow<'a, DynamicImage> {
+    apply_geometry_warp(
+        build_full_source_image(base_image, is_raw),
+        path,
+        adjustments,
+    )
+}
+
+pub fn build_full_warped_image_rgb8(
+    base_image: &DynamicImage,
+    is_raw: bool,
+    path: &str,
+    adjustments: &serde_json::Value,
+) -> DynamicImage {
+    let warped = build_full_warped_image(base_image, is_raw, path, adjustments);
+    let rgb8 = match warped.as_rgb32f() {
+        Some(buffer) => {
+            let data: Vec<u8> = buffer
+                .as_raw()
+                .par_iter()
+                .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+                .collect();
+            image::RgbImage::from_raw(buffer.width(), buffer.height(), data)
+                .expect("RGB8 buffer matches image dimensions")
+        }
+        None => warped.to_rgb8(),
+    };
+    DynamicImage::ImageRgb8(rgb8)
+}
+
+pub fn build_warped_image_for_masks<'a>(
+    base_image: &'a DynamicImage,
+    base_scale: f32,
+    is_raw: bool,
+    path: &str,
+    adjustments: &serde_json::Value,
+    masks: &[MaskDefinition],
+) -> Option<Cow<'a, DynamicImage>> {
+    if masks.iter().any(|m| m.requires_warped_image()) {
+        let canonical = (base_scale != 1.0).then(|| {
+            let (w, h) = base_image.dimensions();
+            crate::render::image_processing::downscale_f32_image(
+                base_image,
+                (w as f32 / base_scale).round() as u32,
+                (h as f32 / base_scale).round() as u32,
+            )
+        });
+        Some(Cow::Owned(build_full_warped_image_rgb8(
+            canonical.as_ref().unwrap_or(base_image),
+            crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments),
+            path,
+            adjustments,
+        )))
+    } else {
+        None
+    }
+}
+
+pub struct GeneratedMasks {
+    pub bitmaps: Vec<GrayImage>,
+    pub cache_key: u64,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn get_cached_or_generate_masks(
+    state: &tauri::State<AppState>,
+    path: &str,
+    definitions: &[MaskDefinition],
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    adjustments: &serde_json::Value,
+) -> GeneratedMasks {
+    cached_or_generate_masks(
+        state,
+        path,
+        None,
+        definitions,
+        width,
+        height,
+        scale,
+        crop_offset,
+        adjustments,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn get_cached_or_generate_masks_for_loaded(
+    state: &tauri::State<AppState>,
+    image: &crate::app::state::LoadedImage,
+    definitions: &[MaskDefinition],
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    adjustments: &serde_json::Value,
+) -> GeneratedMasks {
+    cached_or_generate_masks(
+        state,
+        &image.path,
+        Some(image),
+        definitions,
+        width,
+        height,
+        scale,
+        crop_offset,
+        adjustments,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cached_or_generate_masks(
+    state: &tauri::State<AppState>,
+    path: &str,
+    image: Option<&crate::app::state::LoadedImage>,
+    definitions: &[MaskDefinition],
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    adjustments: &serde_json::Value,
+) -> GeneratedMasks {
+    let mut combined_hasher = DefaultHasher::new();
+    let mut bitmaps = Vec::with_capacity(definitions.len());
+
+    for def in definitions {
+        let mut hasher = DefaultHasher::new();
+        let def_json = serde_json::to_string(&(
+            &def.id,
+            &def.name,
+            def.visible,
+            def.invert,
+            def.opacity,
+            &def.sub_masks,
+        ))
+        .unwrap_or_default();
+        def_json.hash(&mut hasher);
+        path.hash(&mut hasher);
+        image.map(|image| image.generation).hash(&mut hasher);
+        if def.requires_warped_image() {
+            crate::render::cache_utils::calculate_geometry_hash(adjustments).hash(&mut hasher);
+        }
+        width.hash(&mut hasher);
+        height.hash(&mut hasher);
+        scale.to_bits().hash(&mut hasher);
+        crop_offset.0.to_bits().hash(&mut hasher);
+        crop_offset.1.to_bits().hash(&mut hasher);
+        let key = hasher.finish();
+
+        let cached = state
+            .mask_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .cloned();
+
+        let bitmap = cached.or_else(|| {
+            let warped_image = def
+                .requires_warped_image()
+                .then(|| {
+                    if let Some(image) = image {
+                        crate::render::preview::get_cached_full_warped_image_for_loaded(
+                            state,
+                            image,
+                            adjustments,
+                        )
+                        .ok()
+                    } else {
+                        get_cached_full_warped_image_for_path(state, Some(path), adjustments).ok()
+                    }
+                })
+                .flatten();
+            let generated = generate_mask_bitmap(
+                def,
+                width,
+                height,
+                scale,
+                crop_offset,
+                warped_image.as_deref(),
+            )?;
+
+            let mut cache = state.mask_cache.lock().unwrap_or_else(|e| e.into_inner());
+            let cached_bytes: usize = cache.values().map(|m| m.as_raw().len()).sum();
+            if cache.len() > 50 || cached_bytes > MASK_CACHE_LIMIT_BYTES {
+                cache.clear();
+            }
+            cache.insert(key, generated.clone());
+            Some(generated)
+        });
+
+        (key, bitmap.is_some()).hash(&mut combined_hasher);
+        bitmaps.extend(bitmap);
+    }
+
+    GeneratedMasks {
+        bitmaps,
+        cache_key: combined_hasher.finish(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sub_mask(id: &str, mode: Value) -> Value {
+        json!({
+            "id": id,
+            "type": "radial",
+            "visible": true,
+            "invert": false,
+            "opacity": 100.0,
+            "mode": mode,
+            "parameters": { "centerX": 10.0, "centerY": 10.0 },
+        })
+    }
+
+    fn container(id: &str, sub_masks: Vec<Value>) -> Value {
+        json!({
+            "id": id,
+            "name": "Mask",
+            "visible": true,
+            "invert": false,
+            "opacity": 100.0,
+            "adjustments": {},
+            "subMasks": sub_masks,
+        })
+    }
+
+    #[test]
+    fn reads_ordinary_masks() {
+        let adjustments = json!({
+            "masks": [container("a", vec![sub_mask("s1", json!("subtractive"))])],
+        });
+        let parsed = parse_mask_definitions(&adjustments);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].sub_masks[0].mode, SubMaskMode::Subtractive);
+    }
+
+    /// A drag onto an existing sub-mask used to write the drop index into the
+    /// mode field. Serde cannot read a number as a mode, and the failure took
+    /// the whole array with it, so every mask on the image stopped applying
+    /// while the panel went on listing them.
+    #[test]
+    fn a_numeric_mode_does_not_remove_every_mask_on_the_image() {
+        let adjustments = json!({
+            "masks": [
+                container("a", vec![sub_mask("s1", json!("additive"))]),
+                container("b", vec![sub_mask("s2", json!(2))]),
+            ],
+        });
+        let parsed = parse_mask_definitions(&adjustments);
+        assert_eq!(parsed.len(), 2, "an unreadable mode dropped the other mask");
+        assert_eq!(parsed[1].sub_masks[0].mode, SubMaskMode::Additive);
+    }
+
+    #[test]
+    fn an_absent_mode_is_additive() {
+        let mut sub = sub_mask("s1", json!("additive"));
+        sub.as_object_mut().unwrap().remove("mode");
+        let parsed = parse_mask_definitions(&json!({ "masks": [container("a", vec![sub])] }));
+        assert_eq!(parsed[0].sub_masks[0].mode, SubMaskMode::Additive);
+    }
+
+    #[test]
+    fn no_masks_key_and_a_null_one_both_read_as_none() {
+        assert!(parse_mask_definitions(&json!({})).is_empty());
+        assert!(parse_mask_definitions(&json!({ "masks": Value::Null })).is_empty());
+    }
+
+    /// Something this cannot read at all still has to render, but the error is
+    /// reported rather than swallowed.
+    #[test]
+    fn unreadable_masks_leave_the_render_without_them() {
+        assert!(parse_mask_definitions(&json!({ "masks": "not a list" })).is_empty());
+        assert!(parse_mask_definitions(&json!({ "masks": [{ "id": "a" }] })).is_empty());
+    }
+}

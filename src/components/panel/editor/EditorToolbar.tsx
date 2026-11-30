@@ -16,7 +16,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { type CompareMode, SelectedImage, GroupingMode } from '../../ui/AppProperties';
+import { CompareMode, GroupingMode } from '../../../types/settings';
+import { SelectedImage } from '../../../types/editor';
 import { ToolbarMenu, ToolbarMenuItem, useMenuDismiss } from './ToolbarMenu';
 import ShootingInfo from '../../ui/ShootingInfo';
 import Text from '../../ui/Text';

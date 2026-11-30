@@ -2,14 +2,8 @@ import { captureSortTime } from '../utils/captureTime';
 import { useMemo } from 'react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import {
-  RawStatus,
-  EditedStatus,
-  ImageFlag,
-  SortDirection,
-  ImageFile,
-  GroupingMode,
-} from '../components/ui/AppProperties';
+import { RawStatus, EditedStatus, ImageFlag, SortDirection, ImageFile } from '../types/library';
+import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
 import { matchesFlagStatus } from '../utils/imageFlags';

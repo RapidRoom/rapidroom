@@ -189,7 +189,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "Die RAW-Entwicklung ist fehlgeschlagen. Stattdessen wird die eingebettete Vorschau angezeigt.",
     "masks": {
       "params": {
         "intensity": "Intensity",

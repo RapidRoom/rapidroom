@@ -192,7 +192,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "Ha fallat el revelatge RAW; es mostra la previsualització incrustada.",
     "masks": {
       "params": {
         "intensity": "Intensity",
