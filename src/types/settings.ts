@@ -176,7 +176,6 @@ export interface AppSettings {
   keybinds?: { [action: string]: string[] };
   speedEditAdjustments?: string[];
   enableBaselineExposure?: boolean;
-  autoLensCorrectionOnNewRaws?: boolean;
   baselineExposure?: number;
   compensateHighlightPreservation?: boolean;
   hdrDisplay?: boolean;

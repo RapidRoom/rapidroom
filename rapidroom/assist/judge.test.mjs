@@ -174,7 +174,7 @@ test('CLI works outside the checkout, outputs proposals only, and never echoes b
 });
 
 test('opaque revisions preserve real app strings and match the actual MCP expectedRevision schema', () => {
-  const tools = readFileSync(new URL('../../src-tauri/src/mcp/tools.rs', import.meta.url), 'utf8');
+  const tools = readFileSync(new URL('../../src-tauri/src/integrations/mcp/tools.rs', import.meta.url), 'utf8');
   const update = tools.split('"name": "update_adjustments"')[1].split('json!(')[0];
   const expectedRevisionSchema = JSON.parse(/"expectedRevision":\s*(\{[^}]+\})/.exec(update)[1]);
   for (const revision of [editRevision, '7', ' token ', 'a'.repeat(128), '🌈'.repeat(32)]) {

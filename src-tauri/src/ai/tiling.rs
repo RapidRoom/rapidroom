@@ -58,7 +58,42 @@ const UPSCALE_TILE: TileParams = TileParams {
     output: "output",
 };
 
+#[inline]
+fn mirror_coord(c: i32, size: i32) -> i32 {
+    if c < 0 {
+        (-c).min(size - 1)
+    } else if c >= size {
+        (2 * size - 1 - c).max(0)
+    } else {
+        c
+    }
+}
+
 fn extract_tile_mirror(img: &Rgb32FImage, x0: i32, y0: i32, cs: usize) -> Array4<f32> {
+    let (w, h) = (img.width() as i32, img.height() as i32);
+    let src = img.as_raw();
+    let plane = cs * cs;
+    let mut data = vec![0.0f32; 3 * plane];
+    let (r, rest) = data.split_at_mut(plane);
+    let (g, b) = rest.split_at_mut(plane);
+    r.par_chunks_exact_mut(cs)
+        .zip(g.par_chunks_exact_mut(cs))
+        .zip(b.par_chunks_exact_mut(cs))
+        .enumerate()
+        .for_each(|(dy, ((r, g), b))| {
+            let sy = mirror_coord(y0 + dy as i32, h) as usize;
+            let row = &src[sy * w as usize * 3..(sy + 1) * w as usize * 3];
+            for dx in 0..cs {
+                let sx = mirror_coord(x0 + dx as i32, w) as usize * 3;
+                r[dx] = row[sx];
+                g[dx] = row[sx + 1];
+                b[dx] = row[sx + 2];
+            }
+        });
+    Array4::from_shape_vec((1, 3, cs, cs), data).expect("tile buffer matches its shape")
+}
+
+fn extract_tile_reflect(img: &Rgb32FImage, x0: i32, y0: i32, cs: usize) -> Array4<f32> {
     let (w, h) = (img.width() as usize, img.height() as usize);
     let src = img.as_raw();
     let plane = cs * cs;
@@ -258,7 +293,7 @@ fn run_native_denoise(
             job.progress(format!("Denoising… {:.0}%", pct));
         }
 
-        let crop = extract_tile_mirror(img, x0, y0, params.cs);
+        let crop = extract_tile_reflect(img, x0, y0, params.cs);
         let input_values = crop.as_standard_layout().to_owned();
         let t_input = Tensor::from_array(input_values).map_err(|e| e.to_string())?;
 
@@ -403,7 +438,7 @@ mod denoise_quality_tests {
     #[test]
     fn extraction_reflects_repeatedly_on_tiny_images() {
         let input = Rgb32FImage::from_fn(3, 2, |x, y| Rgb([x as f32, y as f32, 0.0]));
-        let tile = extract_tile_mirror(&input, -32, -32, 504);
+        let tile = extract_tile_reflect(&input, -32, -32, 504);
         assert!(tile.iter().all(|p| p.is_finite()));
         for y in 0..504 {
             for x in 0..504 {
