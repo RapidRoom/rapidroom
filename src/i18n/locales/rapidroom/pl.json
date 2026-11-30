@@ -195,7 +195,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "Wywołanie RAW nie powiodło się; wyświetlany jest osadzony podgląd.",
     "masks": {
       "params": {
         "intensity": "Intensity",

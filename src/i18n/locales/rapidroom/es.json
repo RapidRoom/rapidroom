@@ -192,7 +192,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "Falló el revelado RAW; se muestra la vista previa incrustada.",
     "masks": {
       "params": {
         "intensity": "Intensity",

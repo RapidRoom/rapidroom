@@ -29,7 +29,6 @@ import {
   getCropViewLayout,
 } from '../../utils/cropUtils';
 import EditorToolbar from './editor/EditorToolbar';
-import EmbeddedPreviewWarning from './EmbeddedPreviewWarning';
 import ImageCanvas, { type ImageRegion, type MaskOverlayImage } from './editor/ImageCanvas';
 import { canvasBackgroundRgb, resolveEditorCanvasBackground } from '../../utils/editorCanvasBackground';
 import ReferencePane from './editor/ReferencePane';

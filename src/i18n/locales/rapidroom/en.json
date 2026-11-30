@@ -191,7 +191,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "RAW development failed; showing the embedded preview instead.",
     "masks": {
       "params": {
         "intensity": "Intensity",

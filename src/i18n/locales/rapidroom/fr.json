@@ -192,7 +192,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "Le développement RAW a échoué ; l’aperçu intégré est affiché à la place.",
     "masks": {
       "params": {
         "intensity": "Intensity",

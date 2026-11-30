@@ -27,7 +27,7 @@ interface LoadedImageData {
   height: number;
   is_raw: boolean;
   metadata: SelectedImage['metadata'];
-  used_embedded_preview: boolean;
+  is_embedded_preview?: boolean;
   width: number;
 }
 
@@ -105,7 +105,6 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
                   height: loadImageResult.height,
                   isRaw: loadImageResult.is_raw,
                   isReady: true,
-                  usedEmbeddedPreview: loadImageResult.used_embedded_preview,
                   metadata: loadImageResult.metadata,
                   width: loadImageResult.width,
                 },

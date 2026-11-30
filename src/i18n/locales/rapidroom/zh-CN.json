@@ -186,7 +186,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "RAW 显影失败；当前显示嵌入式预览。",
     "masks": {
       "params": {
         "intensity": "Intensity",

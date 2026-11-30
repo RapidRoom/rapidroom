@@ -195,7 +195,6 @@
         }
       }
     },
-    "embeddedPreviewWarning": "Обработка RAW не удалась; вместо неё показан встроенный предварительный просмотр.",
     "masks": {
       "params": {
         "intensity": "Intensity",

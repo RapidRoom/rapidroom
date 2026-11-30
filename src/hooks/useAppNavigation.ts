@@ -49,7 +49,7 @@ interface LoadedImageMetadata {
 interface LoadedImageResult {
   load_generation: number;
   height: number;
-  used_embedded_preview: boolean;
+  is_embedded_preview?: boolean;
   width: number;
 }
 
