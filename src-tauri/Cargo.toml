@@ -189,3 +189,10 @@ strip = true
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("cargo-clippy"))'] }
+
+# yojen7's rawler fork carries the RapidRoom patches mainline dnglab lacks:
+# editable Sony camera-aspect crops (SonyCropTopLeft/SonyCropSize into
+# crop_area, full area retained in default_crop_area). Based on mainline
+# e3f7cded. Keep until upstream includes these fixes.
+[patch."https://github.com/dnglab/dnglab.git"]
+rawler = { git = "https://github.com/yojen7/RapidRAW-DngLab.git", rev = "7ee1227d05cc09723595a3513872f1896e232b94" }
