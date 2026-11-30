@@ -482,6 +482,13 @@ pub const GPU_IMAGE_CACHE_ENTRIES: usize = 3;
 pub const GPU_IMAGE_CACHE_PIXELS: u64 = 50_000_000;
 pub const GPU_SOURCE_CACHE_ENTRIES: usize = 2;
 
+fn apply_lut_domain(adjustments: &mut AllAdjustments, lut: &Lut) {
+    let [r, g, b] = lut.domain_min;
+    adjustments.global.lut_domain_min = [r, g, b, 0.0];
+    let [r, g, b] = lut.domain_max;
+    adjustments.global.lut_domain_max = [r, g, b, 0.0];
+}
+
 impl GpuProcessor {
     pub fn new(context: GpuContext, max_width: u32, max_height: u32) -> Result<Self, String> {
         let device = &context.device;
@@ -1604,7 +1611,9 @@ impl GpuProcessor {
         output_to_display: bool,
         output_precision: RenderOutputPrecision,
     ) -> Result<(RenderedPixels, u32, u32, u32, u32), String> {
-        if request.lut.is_none() {
+        if let Some(lut) = &request.lut {
+            apply_lut_domain(&mut request.adjustments, lut);
+        } else {
             request.adjustments.global.has_lut = 0;
         }
         let input_texture_view = &input.texture_view;
@@ -2036,4 +2045,26 @@ pub struct DisplayTextures {
     pub working_texture: wgpu::Texture,
     pub output_texture: wgpu::Texture,
     pub output_texture_view: wgpu::TextureView,
+}
+
+#[cfg(test)]
+mod lut_tests {
+    use super::{AllAdjustments, apply_lut_domain};
+    use crate::adjustments::lut_processing::parse_cube;
+
+    #[test]
+    fn parsed_cube_domain_reaches_render_adjustments() {
+        let entries = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+        let cube = format!("DOMAIN_MIN -1.0 0.0 2.0\nDOMAIN_MAX 1.0 4.0 6.0\n{entries}");
+        let lut = parse_cube(cube.as_bytes()).unwrap();
+        let mut adjustments = AllAdjustments::default();
+        apply_lut_domain(&mut adjustments, &lut);
+        assert_eq!(adjustments.global.lut_domain_min, [-1.0, 0.0, 2.0, 0.0]);
+        assert_eq!(adjustments.global.lut_domain_max, [1.0, 4.0, 6.0, 0.0]);
+
+        let unit = parse_cube(entries.as_bytes()).unwrap();
+        apply_lut_domain(&mut adjustments, &unit);
+        assert_eq!(adjustments.global.lut_domain_min, [0.0; 4]);
+        assert_eq!(adjustments.global.lut_domain_max, [1.0, 1.0, 1.0, 0.0]);
+    }
 }
