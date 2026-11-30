@@ -80,9 +80,10 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   );
 
   const handleSaveMerge = useCallback(async (): Promise<string> => {
-    const { settings } = useUIStore.getState().mergeModalState;
+    const { settings, sourcePaths } = useUIStore.getState().mergeModalState;
     try {
       const savedPath: string = await invoke(Invokes.SaveMerge, { settings });
+      await stackMergedResult(savedPath, sourcePaths);
       await refreshImageList();
       return savedPath;
     } catch (err) {

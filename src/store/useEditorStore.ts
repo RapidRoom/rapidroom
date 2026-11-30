@@ -136,9 +136,11 @@ interface EditorState {
   pushHistory: (newAdjustments: Adjustments, details?: HistoryDetails | string) => void;
   undo: () => void;
   redo: () => void;
-  resetHistory: (initialState: Adjustments, path?: string | null) => void;
-  saveHistory: () => void;
-  restoreHistory: (initialState: Adjustments, options?: { keepSavedOnMismatch?: boolean }) => void;
+  resetHistory: (
+    initialState: Adjustments,
+    path?: string | null,
+    options?: { keepSavedOnMismatch?: boolean },
+  ) => void;
   stashHistory: () => void;
   goToHistoryIndex: (index: number) => void;
   dispatchReferenceView: (command: ReferenceViewCommand) => void;
@@ -352,29 +354,17 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     });
   },
 
-  resetHistory: (initialState, path) =>
+  resetHistory: (initialState, path, { keepSavedOnMismatch = false } = {}) =>
     set((state) => {
-      const fresh = () => {
-        const photoHistories = new Map(state.photoHistories);
-        const clearPath = path === undefined ? (state.selectedImage?.path ?? null) : path;
-        if (clearPath) photoHistories.delete(clearPath);
-        return {
-          history: [initialState],
-          historyDetails: [null],
-          historyIndex: 0,
-          historyPath: path === undefined ? (state.selectedImage?.path ?? null) : path,
-          adjustments: initialState,
-          photoHistories,
-          ...(state.cropSessionSnapshot
-            ? {
-                cropSessionSnapshot: {
-                  path: path === undefined ? (state.selectedImage?.path ?? null) : path,
-                  geometry: pickCropGeometry(initialState),
-                },
-              }
-            : {}),
-        };
-      };
+      const targetPath = path === undefined ? (state.selectedImage?.path ?? null) : path;
+      const cropUpdate = state.cropSessionSnapshot
+        ? {
+            cropSessionSnapshot: {
+              path: targetPath,
+              geometry: pickCropGeometry(initialState),
+            },
+          }
+        : {};
       if (typeof path === 'string') {
         const saved = state.photoHistories.get(path);
         if (saved && sameAdjustmentValue(saved.history[saved.historyIndex], initialState)) {
@@ -383,59 +373,38 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             historyPath: path,
             adjustments: initialState,
             photoHistories: rememberPhotoHistory(state.photoHistories, path, saved),
-            ...(state.cropSessionSnapshot
-              ? {
-                  cropSessionSnapshot: {
-                    path,
-                    geometry: pickCropGeometry(initialState),
-                  },
-                }
-              : {}),
+            ...cropUpdate,
           };
         }
       }
-      return fresh();
-    }),
-
-  saveHistory: () =>
-    set((state) => {
-      const path = state.selectedImage?.path;
-      if (!path || state.historyPath !== path) return state;
-      return {
-        photoHistories: rememberPhotoHistory(state.photoHistories, path, {
-          history: [...state.history],
-          historyDetails: [...state.historyDetails],
-          historyIndex: state.historyIndex,
-        }),
+      const freshEntry: PhotoHistory = {
+        history: [initialState],
+        historyDetails: [null],
+        historyIndex: 0,
       };
-    }),
-
-  restoreHistory: (initialState, { keepSavedOnMismatch = false } = {}) =>
-    set((state) => {
-      const path = state.selectedImage?.path;
-      const saved = path ? state.photoHistories.get(path) : undefined;
-      if (path && saved && sameAdjustmentValue(saved.history[saved.historyIndex], initialState)) {
-        return {
-          ...saved,
-          historyPath: path,
-          adjustments: initialState,
-          photoHistories: rememberPhotoHistory(state.photoHistories, path, saved),
-        };
+      let photoHistories = state.photoHistories;
+      if (path === undefined) {
+        if (targetPath && photoHistories.has(targetPath)) {
+          const next = new Map(photoHistories);
+          next.delete(targetPath);
+          photoHistories = next;
+        }
+      } else if (typeof path === 'string' && !keepSavedOnMismatch) {
+        photoHistories = rememberPhotoHistory(photoHistories, path, freshEntry);
       }
-      const fresh = { history: [initialState], historyDetails: [null], historyIndex: 0 };
       return {
-        ...fresh,
-        historyPath: path ?? null,
+        ...freshEntry,
+        historyPath: targetPath,
         adjustments: initialState,
-        photoHistories:
-          path && !keepSavedOnMismatch ? rememberPhotoHistory(state.photoHistories, path, fresh) : state.photoHistories,
+        photoHistories,
+        ...cropUpdate,
       };
     }),
 
   stashHistory: () => {
     debouncedSetHistory.flush();
     set((state) => {
-      const path = state.historyPath ?? state.selectedImage?.path;
+      const path = state.historyPath;
       if (!path) return state;
       return {
         photoHistories: rememberPhotoHistory(state.photoHistories, path, {

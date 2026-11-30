@@ -31,6 +31,7 @@ import {
   setToolActive,
 } from '../utils/adjustments';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
+import { registerHoverPreviewClearer } from '../utils/presetHoverPreview';
 import {
   calculateAutoCropForRotation,
   calculateCenteredCrop,
@@ -358,7 +359,7 @@ export const withLut = (
 type HoverBuild = (adjustments: Adjustments) => Adjustments;
 
 export function useHoverPreview() {
-  const isPreviewingRef = useRef(false);
+  const ownedOverrideRef = useRef<Adjustments | null>(null);
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const show = useCallback((build: HoverBuild | null) => {
@@ -366,21 +367,40 @@ export function useHoverPreview() {
       clearTimeout(leaveTimerRef.current);
       leaveTimerRef.current = null;
     }
-    if (!build && !isPreviewingRef.current) return;
-    isPreviewingRef.current = !!build;
+    if (!build && !ownedOverrideRef.current) return;
     useEditorStore.getState().setEditor((state) => {
-      if (state.showOriginal || (build && (!state.selectedImage?.isReady || state.isSliderDragging))) return state;
-      const previewOverride = build ? withFrameOf(build(state.adjustments), state.adjustments) : null;
+      const owned = ownedOverrideRef.current;
+      if (!build) {
+        ownedOverrideRef.current = null;
+        return owned && state.previewOverride === owned ? { previewOverride: null } : state;
+      }
+      if (
+        state.showOriginal ||
+        !state.selectedImage?.isReady ||
+        state.isSliderDragging ||
+        (state.previewOverride && state.previewOverride !== owned)
+      ) {
+        return state;
+      }
+      const previewOverride = withFrameOf(build(state.adjustments), state.adjustments);
+      ownedOverrideRef.current = previewOverride;
       return previewOverride === state.previewOverride ? state : { previewOverride };
     });
   }, []);
 
   const leave = useCallback(() => {
-    if (leaveTimerRef.current || !isPreviewingRef.current) return;
+    if (leaveTimerRef.current || !ownedOverrideRef.current) return;
     leaveTimerRef.current = setTimeout(() => show(null), HOVER_LEAVE_DELAY_MS);
   }, [show]);
 
-  useEffect(() => () => show(null), [show]);
+  useEffect(() => {
+    const clear = () => show(null);
+    const unregister = registerHoverPreviewClearer(clear);
+    return () => {
+      unregister();
+      clear();
+    };
+  }, [show]);
 
   return useMemo(() => ({ show, leave }), [show, leave]);
 }

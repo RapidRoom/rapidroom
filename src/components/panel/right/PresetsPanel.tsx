@@ -57,8 +57,9 @@ import Text from '../../ui/Text';
 import PanelHeader from '../../ui/PanelHeader';
 import Slider from '../../ui/Slider';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
-import { Adjustments, INITIAL_ADJUSTMENTS, ADJUSTMENT_GROUPS, MaskContainer } from '../../../utils/adjustments';
-import { hasAiSubMasks, mergeAiMaskResults, stripAiMaskResults } from '../../../utils/maskUtils';
+import { Adjustments, INITIAL_ADJUSTMENTS, ADJUSTMENT_GROUPS } from '../../../utils/adjustments';
+import { hasAiSubMasks, stripAiMaskResults } from '../../../utils/maskUtils';
+import { mixPresetAdjustments } from '../../../utils/presetAmount';
 import { Invokes } from '../../../types/invokes';
 import { cameraDisplayName, isSameCamera } from '../../../utils/developDefaults';
 import { useSettingsStore } from '../../../store/useSettingsStore';
@@ -68,7 +69,7 @@ import { Preset } from '../../../types/editor';
 import type { Folder } from '../../../types/library';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { debouncedSave, debouncedSetHistory, useEditorActions, useHoverPreview } from '../../../hooks/useEditorActions';
+import { debouncedSetHistory, useEditorActions, useHoverPreview } from '../../../hooks/useEditorActions';
 import {
   usePresetApplication,
   preparePresetApplication,
@@ -238,23 +239,6 @@ const handleActivationKey = (event: React.KeyboardEvent, activate: () => void) =
   activate();
 };
 
-const evaluateCurveY = (curve: Array<{ x: number; y: number }>, targetX: number): number => {
-  const len = curve.length;
-  if (len === 1) return curve[0].y;
-  if (targetX <= curve[0].x) return curve[0].y;
-  if (targetX >= curve[len - 1].x) return curve[len - 1].y;
-
-  for (let i = 0; i < len - 1; i++) {
-    const p2 = curve[i + 1];
-    if (targetX <= p2.x) {
-      const p1 = curve[i];
-      const range = p2.x - p1.x;
-      return range === 0 ? p1.y : p1.y + ((targetX - p1.x) / range) * (p2.y - p1.y);
-    }
-  }
-  return targetX;
-};
-
 const presetPatch = (preset: Preset): Partial<Adjustments> => {
   const presetMasks = preset.adjustments.masks || [];
   return {
@@ -262,11 +246,6 @@ const presetPatch = (preset: Preset): Partial<Adjustments> => {
     ...(hasAiSubMasks(presetMasks) ? { masks: stripAiMaskResults(presetMasks) } : {}),
   };
 };
-
-const applyPresetAdjustments = (adjustments: Adjustments, preset: Preset): Adjustments => ({
-  ...adjustments,
-  ...presetPatch(preset),
-});
 
 
 function PresetItemDisplay({
@@ -963,29 +942,6 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     expandedFolders,
   ]);
 
-  const resolvePresetAiMasks = useCallback(
-    (presetMasks: Array<MaskContainer>) => {
-      const path = useEditorStore.getState().selectedImage?.path;
-      if (!path) return;
-
-      debouncedSave.flush();
-      invoke(Invokes.ApplyAdjustmentsToPaths, { paths: [path], adjustments: { masks: presetMasks } })
-        .then(() => invoke<{ adjustments?: { masks?: MaskContainer[] } } | null>(Invokes.LoadMetadata, { path }))
-        .then((meta) => {
-          const masks = meta?.adjustments?.masks;
-          if (!masks || useEditorStore.getState().selectedImage?.path !== path) return;
-          setEditor((state) => ({
-            adjustments: {
-              ...state.adjustments,
-              masks: mergeAiMaskResults(state.adjustments.masks || [], masks),
-            },
-          }));
-        })
-        .catch((err) => console.error('Failed to resolve preset AI masks:', err));
-    },
-    [setEditor],
-  );
-
   const handlePresetHover = (preset: Preset) => {
     if (
       activeItem ||
@@ -996,7 +952,15 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       hoverPreview.show(null);
       return;
     }
-    hoverPreview.show((current) => applyPresetAdjustments(current, preset));
+    hoverPreview.show((current) => {
+      const patch = mixPresetAdjustments(preset, 100, current, selectedImage);
+      const masks = patch.masks;
+      return {
+        ...current,
+        ...patch,
+        ...(masks && hasAiSubMasks(masks) ? { masks: stripAiMaskResults(masks) } : {}),
+      };
+    });
   };
 
   const handleApplyPreset = (preset: Preset) => {

@@ -233,8 +233,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     });
 
     debouncedSave.flush();
-    debouncedSetHistory.flush();
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
 
     const lastActivePath = projectPath ?? selectedImage?.path ?? null;
     const isStillVisible =
@@ -264,8 +263,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     async (path: string, openInEditor: boolean = true) => {
       if (routeLibraryOpen(path, openInEditor)) return;
       externalOpenGenerationRef.current += 1;
-      const { selectedImage, isSliderDragging, saveHistory, resetHistory, stashHistory, setEditor } =
-        useEditorStore.getState();
+      const { selectedImage, resetHistory, stashHistory, setEditor } = useEditorStore.getState();
       const { setLibrary, multiSelectedPaths } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
       const wasEditorVisible = useUIStore.getState().activeView === 'editor';
@@ -288,7 +286,6 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       debouncedSave.flush();
       debouncedSetHistory.flush();
-      saveHistory();
 
       if (selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
@@ -363,7 +360,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         });
 
         setEditor({ adjustments: cached.adjustments });
-        resetHistory(cached.adjustments, path);
+        resetHistory(cached.adjustments, path, { keepSavedOnMismatch: true });
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
 
         setLibrary({ isViewLoading: false });
@@ -400,7 +397,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           .then((metadata) => {
             if (!isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
-            if (!isSliderDragging && !sameAdjustmentValue(cached.adjustments, freshAdjustments)) {
+            if (
+              !useEditorStore.getState().isSliderDragging &&
+              !sameAdjustmentValue(cached.adjustments, freshAdjustments)
+            ) {
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
