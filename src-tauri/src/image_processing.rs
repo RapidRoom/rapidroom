@@ -4860,6 +4860,7 @@ mod white_balance_sample_tests {
 
 #[cfg(test)]
 mod lens_tests {
+    use super::legacy_lens_warp::{LensDistortion, lens_vignetting_factor};
     use super::*;
 
     #[test]
@@ -5305,6 +5306,7 @@ mod ca_shader_tests;
 
 #[cfg(test)]
 mod polynomial_tca_tests {
+    use super::legacy_lens_warp::TcaContext;
     use super::*;
     use crate::lens_correction::LensDatabase;
     use serde_json::{Value, json};

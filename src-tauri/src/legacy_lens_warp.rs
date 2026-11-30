@@ -5,19 +5,19 @@ use super::{
 use image::{DynamicImage, Rgb32FImage};
 use rayon::prelude::*;
 
-struct TcaContext<'a> {
-    src_raw: &'a [f32],
-    src_width: usize,
-    src_height: usize,
-    cx: f32,
-    cy: f32,
-    polynomial: Option<&'a crate::lens_correction::TcaPolynomial>,
-    radius_norm: f64,
-    amount: f32,
+pub(super) struct TcaContext<'a> {
+    pub(super) src_raw: &'a [f32],
+    pub(super) src_width: usize,
+    pub(super) src_height: usize,
+    pub(super) cx: f32,
+    pub(super) cy: f32,
+    pub(super) polynomial: Option<&'a crate::lens_correction::TcaPolynomial>,
+    pub(super) radius_norm: f64,
+    pub(super) amount: f32,
 }
 
 impl TcaContext<'_> {
-    fn channel_scales(&self, x: f32, y: f32, vr: f32, vb: f32) -> (f32, f32) {
+    pub(super) fn channel_scales(&self, x: f32, y: f32, vr: f32, vb: f32) -> (f32, f32) {
         let Some(p) = self.polynomial else {
             return (vr, vb);
         };
@@ -131,7 +131,7 @@ fn solve_generic_distortion_inv(r_target: f64, k_scaled: f64) -> f64 {
 }
 
 /// Distortion values of a Lensfun profile, read from `lensDistortionParams`.
-struct LensDistortion {
+pub(super) struct LensDistortion {
     camera: Option<[i16; crate::camera_lens::SONY_KNOTS]>,
     k1: f64,
     k2: f64,
@@ -140,11 +140,11 @@ struct LensDistortion {
     /// 0.0 marks values from an older sidecar file.
     radius_scale: f64,
     amount: f64,
-    enabled: bool,
+    pub(super) enabled: bool,
 }
 
 impl LensDistortion {
-    fn new(params: &GeometryParams) -> Self {
+    pub(super) fn new(params: &GeometryParams) -> Self {
         let camera = params.camera_data.as_ref().and_then(|data| data.distortion);
         let k1 = params.lens_dist_k1 as f64;
         let k2 = params.lens_dist_k2 as f64;
@@ -176,14 +176,14 @@ impl LensDistortion {
 
     /// Factor from the output radius to the source radius, with the amount
     /// applied. The radius is normalized to the half diagonal.
-    fn scale(&self, ru_norm: f64) -> f64 {
+    pub(super) fn scale(&self, ru_norm: f64) -> f64 {
         let rd_norm = ru_norm * self.factor_and_slope(ru_norm).0;
         let effective_r_norm = ru_norm + (rd_norm - ru_norm) * self.amount;
         effective_r_norm / ru_norm
     }
 
     /// The ratio and the derivative of the distorted radius.
-    fn factor_and_slope(&self, ru_norm: f64) -> (f64, f64) {
+    pub(super) fn factor_and_slope(&self, ru_norm: f64) -> (f64, f64) {
         if let Some(table) = self.camera.as_ref() {
             return crate::camera_lens::SonyCameraData::distortion_factor_and_slope(table, ru_norm);
         }
@@ -228,7 +228,7 @@ impl LensDistortion {
 
 /// Darkening of the Lensfun model "pa" at a radius normalized to the half
 /// diagonal.
-fn lens_vignetting_factor(vk1: f64, vk2: f64, vk3: f64, ru_norm: f64) -> f64 {
+pub(super) fn lens_vignetting_factor(vk1: f64, vk2: f64, vk3: f64, ru_norm: f64) -> f64 {
     let ru_norm2 = ru_norm * ru_norm;
     1.0 + vk1 * ru_norm2 + vk2 * (ru_norm2 * ru_norm2) + vk3 * (ru_norm2 * ru_norm2 * ru_norm2)
 }
