@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use tauri::Manager;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub enum InstagramRatio {
@@ -263,13 +262,9 @@ pub async fn get_instagram_framing_preview(
 ) -> Result<FramingPreview, String> {
     let (source, sidecar) = crate::file_management::parse_virtual_path(&path);
     let settings = crate::app_settings::load_settings(app_handle.clone()).unwrap_or_default();
-    let state = app_handle.state::<crate::AppState>();
-    let lens_db = state.lens_db.lock().unwrap().clone();
+    let lens_db = crate::lens_correction::database();
     let metadata = crate::file_management::load_sidecar_with_raw_defaults(
-        &sidecar,
-        &source,
-        &settings,
-        lens_db.as_deref(),
+        &sidecar, &source, &settings, lens_db,
     );
     let signature = geometry_signature(&metadata.adjustments);
     let (bytes, finished_dimensions) = crate::generate_preview_with_geometry_for_path(
@@ -296,9 +291,8 @@ pub fn save_instagram_framing(
     }
     let (source, sidecar) = crate::file_management::parse_virtual_path(&path);
     let settings = crate::app_settings::load_settings(app_handle.clone()).unwrap_or_default();
-    let state = app_handle.state::<crate::AppState>();
-    let lens_db = state.lens_db.lock().unwrap().clone();
-    save_framing_for_source(&sidecar, &source, &settings, lens_db.as_deref(), framing)
+    let lens_db = crate::lens_correction::database();
+    save_framing_for_source(&sidecar, &source, &settings, lens_db, framing)
 }
 
 fn save_framing_for_source(

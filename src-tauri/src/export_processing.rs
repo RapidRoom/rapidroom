@@ -2190,12 +2190,12 @@ pub(crate) async fn export_images_impl(
                     ExportAdjustmentsMode::GlobalOverride(_) => false,
                 };
                 let sidecar = if uses_fresh_sidecar {
-                    let lens_db = state.lens_db.lock().unwrap().clone();
+                    let lens_db = crate::lens_correction::database();
                     crate::file_management::load_sidecar_with_raw_defaults(
                         &sidecar_path,
                         &source_path,
                         &settings,
-                        lens_db.as_deref(),
+                        lens_db,
                     )
                 } else {
                     crate::exif_processing::load_sidecar_with_camera_crop(
@@ -2255,7 +2255,6 @@ pub(crate) async fn export_images_impl(
                         &source_path,
                     );
                 }
-                crate::camera_lens::resolve_snapshot(&mut js_adjustments, &source_path_str, &state);
                 hydrate_adjustments(&state, &mut js_adjustments);
                 let is_raw = is_raw_file(&source_path_str);
                 let original_path = std::path::Path::new(&source_path_str);
@@ -2998,12 +2997,12 @@ pub async fn estimate_export_sizes(
             Some(first_path) != current_edit_path.as_ref() || current_edit_adjustments.is_none();
         let metadata = if uses_fresh_sidecar {
             let settings = load_settings(app_handle.clone()).unwrap_or_default();
-            let lens_db = state.lens_db.lock().unwrap().clone();
+            let lens_db = crate::lens_correction::database();
             crate::file_management::load_sidecar_with_raw_defaults(
                 &sidecar_path,
                 &source_path,
                 &settings,
-                lens_db.as_deref(),
+                lens_db,
             )
         } else {
             crate::exif_processing::load_sidecar_with_camera_crop(&sidecar_path, &source_path)
@@ -3071,7 +3070,6 @@ pub async fn estimate_export_sizes(
     let single_image_extrapolated_size: usize = if let Some((loaded_image, mut adjustments_clone)) =
         current_edit
     {
-        crate::camera_lens::resolve_snapshot(&mut adjustments_clone, &loaded_image.path, &state);
         hydrate_adjustments(&state, &mut adjustments_clone);
 
         const ESTIMATE_DIM: u32 = 1920;

@@ -2,7 +2,7 @@ use crate::as_shot::AsShot;
 use crate::baseline_exposure::BaselineOptions;
 use crate::gpu_processing::{GpuPipelines, WgpuDisplay};
 use crate::guided_perspective::{GuideLine, compute_guided_homography, count_valid_lines};
-use crate::lens_profile::{LensProfile, has_lens_selection, lens_profile};
+use crate::lens_correction::{LensProfile, has_lens_selection, lens_profile};
 use crate::white_balance::{self, WhiteBalance};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
@@ -281,10 +281,6 @@ pub fn scale_crop_value(value: &Value, scale: f64) -> Value {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct GeometryParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub camera_data: Option<crate::camera_lens::SonyCameraData>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lens_resolution: Option<serde_json::Value>,
     pub distortion: f32,
     pub vertical: f32,
     pub horizontal: f32,
@@ -299,22 +295,6 @@ pub struct GeometryParams {
     pub lens_distortion_enabled: bool,
     pub lens_tca_enabled: bool,
     pub lens_vignette_enabled: bool,
-    pub lens_dist_k1: f32,
-    pub lens_dist_k2: f32,
-    pub lens_dist_k3: f32,
-    pub lens_model: u32,
-    pub tca_vr: f32,
-    pub tca_vb: f32,
-    #[serde(default)]
-    pub tca_poly3: Option<crate::lens_correction::TcaPolynomial>,
-    pub vig_k1: f32,
-    pub vig_k2: f32,
-    pub vig_k3: f32,
-    /// Factor between the radius normalized to the half diagonal and the
-    /// radius that the Lensfun models expect. A value of 0.0 marks values
-    /// from an older sidecar file, which are evaluated the old way.
-    #[serde(default)]
-    pub lens_radius_scale: f32,
     #[serde(default)]
     pub lens: Option<LensProfile>,
     #[serde(default)]
@@ -326,8 +306,6 @@ pub struct GeometryParams {
 impl Default for GeometryParams {
     fn default() -> Self {
         Self {
-            camera_data: None,
-            lens_resolution: None,
             distortion: 0.0,
             vertical: 0.0,
             horizontal: 0.0,
@@ -342,17 +320,6 @@ impl Default for GeometryParams {
             lens_distortion_enabled: true,
             lens_tca_enabled: true,
             lens_vignette_enabled: true,
-            lens_dist_k1: 0.0,
-            lens_dist_k2: 0.0,
-            lens_dist_k3: 0.0,
-            lens_model: 0,
-            tca_vr: 1.0,
-            tca_vb: 1.0,
-            tca_poly3: None,
-            vig_k1: 0.0,
-            vig_k2: 0.0,
-            vig_k3: 0.0,
-            lens_radius_scale: 0.0,
             lens: None,
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
@@ -383,42 +350,17 @@ impl GeometryParams {
     }
 }
 
-#[path = "legacy_lens_warp.rs"]
-mod legacy_lens_warp;
-
-impl GeometryParams {
-    pub(crate) fn uses_saved_lens(&self) -> bool {
-        self.camera_data.is_some()
-            || self.lens_radius_scale > 0.0
-            || self.lens_dist_k1 != 0.0
-            || self.lens_dist_k2 != 0.0
-            || self.lens_dist_k3 != 0.0
-            || self.tca_vr != 1.0
-            || self.tca_vb != 1.0
-            || self.tca_poly3.is_some()
-            || self.vig_k1 != 0.0
-            || self.vig_k2 != 0.0
-            || self.vig_k3 != 0.0
-    }
-}
-
 pub fn get_geometry_params_from_json(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> GeometryParams {
-    let mut params = user_geometry_params(adjustments);
-    if !params.uses_saved_lens() {
-        params.lens = lens_profile(path, adjustments);
+    GeometryParams {
+        lens: lens_profile(path, adjustments),
+        ..user_geometry_params(adjustments)
     }
-    params
 }
 
 fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
-    let profile_from_exif = adjustments["lensCorrectionMode"].as_str() == Some("manual")
-        && adjustments["lensProfileFromExif"].as_bool() == Some(true);
-    let lens_params = adjustments
-        .get("lensDistortionParams")
-        .filter(|_| !profile_from_exif);
     let guided = adjustments.get("guidedPerspective");
     let guided_perspective_enabled = guided
         .and_then(|g| g.get("enabled"))
@@ -430,18 +372,6 @@ fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         .unwrap_or_default();
 
     GeometryParams {
-        camera_data: (adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
-            && adjustments["lensCorrectionMode"].as_str() == Some("auto"))
-        .then(|| {
-            lens_params
-                .and_then(|p| p.get("camera_data"))
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-        })
-        .flatten(),
-        lens_resolution: (adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
-            && adjustments["lensCorrectionMode"].as_str() == Some("auto"))
-        .then(|| lens_params.and_then(|p| p.get("resolution")).cloned())
-        .flatten(),
         distortion: adjustments["transformDistortion"].as_f64().unwrap_or(0.0) as f32,
         vertical: adjustments["transformVertical"].as_f64().unwrap_or(0.0) as f32,
         horizontal: adjustments["transformHorizontal"].as_f64().unwrap_or(0.0) as f32,
@@ -464,39 +394,6 @@ fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         lens_tca_enabled: adjustments["lensTcaEnabled"].as_bool().unwrap_or(true),
         lens_vignette_enabled: adjustments["lensVignetteEnabled"].as_bool().unwrap_or(true),
 
-        lens_dist_k1: lens_params
-            .and_then(|p| p.get("k1").and_then(|k| k.as_f64()))
-            .unwrap_or(0.0) as f32,
-        lens_dist_k2: lens_params
-            .and_then(|p| p.get("k2").and_then(|k| k.as_f64()))
-            .unwrap_or(0.0) as f32,
-        lens_dist_k3: lens_params
-            .and_then(|p| p.get("k3").and_then(|k| k.as_f64()))
-            .unwrap_or(0.0) as f32,
-        lens_model: lens_params
-            .and_then(|p| p.get("model").and_then(|m| m.as_u64()))
-            .unwrap_or(0) as u32,
-        tca_vr: lens_params
-            .and_then(|p| p.get("tca_vr").and_then(|k| k.as_f64()))
-            .unwrap_or(1.0) as f32,
-        tca_vb: lens_params
-            .and_then(|p| p.get("tca_vb").and_then(|k| k.as_f64()))
-            .unwrap_or(1.0) as f32,
-        tca_poly3: lens_params
-            .and_then(|p| p.get("tca_poly3"))
-            .and_then(|p| serde_json::from_value(p.clone()).ok()),
-        vig_k1: lens_params
-            .and_then(|p| p.get("vig_k1").and_then(|k| k.as_f64()))
-            .unwrap_or(0.0) as f32,
-        vig_k2: lens_params
-            .and_then(|p| p.get("vig_k2").and_then(|k| k.as_f64()))
-            .unwrap_or(0.0) as f32,
-        vig_k3: lens_params
-            .and_then(|p| p.get("vig_k3").and_then(|k| k.as_f64()))
-            .unwrap_or(0.0) as f32,
-        lens_radius_scale: lens_params
-            .and_then(|p| p.get("radius_scale").and_then(|k| k.as_f64()))
-            .unwrap_or(0.0) as f32,
         lens: None,
         guided_lines,
         guided_perspective_enabled,
@@ -728,34 +625,6 @@ impl BoxFilter<'_> {
 #[inline(always)]
 // Metadata-v1 clamps its source sample coordinates, including the final row
 // and column. Keep that rule local to camera correction without manual transforms.
-fn interpolate_camera_pixel(
-    raw: &[f32],
-    width: usize,
-    height: usize,
-    x: f32,
-    y: f32,
-    pixel: &mut [f32],
-) {
-    if width == 0 || height == 0 || !x.is_finite() || !y.is_finite() {
-        return;
-    }
-    let x = x.clamp(0.0, (width - 1) as f32);
-    let y = y.clamp(0.0, (height - 1) as f32);
-    let x0 = x.floor() as usize;
-    let y0 = y.floor() as usize;
-    let x1 = (x0 + 1).min(width - 1);
-    let y1 = (y0 + 1).min(height - 1);
-    let fx = x - x0 as f32;
-    let fy = y - y0 as f32;
-    for (channel, value) in pixel.iter_mut().enumerate().take(3) {
-        let top = raw[(y0 * width + x0) * 3 + channel] * (1.0 - fx)
-            + raw[(y0 * width + x1) * 3 + channel] * fx;
-        let bottom = raw[(y1 * width + x0) * 3 + channel] * (1.0 - fx)
-            + raw[(y1 * width + x1) * 3 + channel] * fx;
-        *value = top * (1.0 - fy) + bottom * fy;
-    }
-}
-
 fn interpolate_pixel(
     src_raw: &[f32],
     src_width: usize,
@@ -1125,9 +994,6 @@ impl WarpModel {
 }
 
 pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> DynamicImage {
-    if params.uses_saved_lens() {
-        return legacy_lens_warp::warp_image_geometry(image, params);
-    }
     let converted;
     let src_img = match image.as_rgb32f() {
         Some(buffer) => buffer,
@@ -1192,9 +1058,6 @@ pub fn warp_image_geometry(image: &DynamicImage, params: GeometryParams) -> Dyna
 }
 
 pub fn unwarp_image_geometry(warped_image: &DynamicImage, params: GeometryParams) -> DynamicImage {
-    if params.uses_saved_lens() {
-        return legacy_lens_warp::unwarp_image_geometry(warped_image, params);
-    }
     let converted;
     let src_img = match warped_image.as_rgb32f() {
         Some(buffer) => buffer,
@@ -1281,9 +1144,6 @@ pub fn inverse_transform_point(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> (f64, f64) {
-    if user_geometry_params(adjustments).uses_saved_lens() {
-        return legacy_lens_warp::inverse_transform_point(x, y, curr_w, curr_h, adjustments);
-    }
     let rotation_degrees = adjustments
         .get("rotation")
         .and_then(|v| v.as_f64())
@@ -1610,9 +1470,6 @@ pub fn apply_flip<'a>(
 }
 
 pub fn is_geometry_identity(params: &GeometryParams) -> bool {
-    if params.uses_saved_lens() {
-        return legacy_lens_warp::is_geometry_identity(params);
-    }
     if params.guided_perspective_enabled && params.guided_lines.len() >= 2 {
         return false;
     }
@@ -4862,314 +4719,6 @@ mod white_balance_sample_tests {
 }
 
 #[cfg(test)]
-mod lens_tests {
-    use super::legacy_lens_warp::{LensDistortion, lens_vignetting_factor};
-    use super::*;
-
-    #[test]
-    fn zero_strength_lensfun_controls_preserve_every_source_pixel_like_disabled_controls() {
-        let image = DynamicImage::ImageRgb32F(image::ImageBuffer::from_fn(17, 13, |x, y| {
-            image::Rgb([x as f32 / 17.0, y as f32 / 13.0, 0.25])
-        }));
-        let base = serde_json::json!({"lensDistortionParams":{
-            "k1":0.03,"k2":-0.02,"k3":0.005,"model":1,"radius_scale":1.5,
-            "tca_vr":1.0002,"tca_vb":0.9998,"vig_k1":0.1,"vig_k2":-0.02,"vig_k3":0.005}});
-        for component in ["lensDistortion", "lensTca", "lensVignette", "all"] {
-            let mut disabled = base.clone();
-            for key in ["lensDistortion", "lensTca", "lensVignette"] {
-                disabled[format!("{key}Enabled")] = serde_json::json!(false);
-            }
-            let mut zero = disabled.clone();
-            for key in ["lensDistortion", "lensTca", "lensVignette"] {
-                if component == "all" || component == key {
-                    zero[format!("{key}Enabled")] = serde_json::json!(true);
-                    zero[format!("{key}Amount")] = serde_json::json!(0);
-                }
-            }
-            assert_eq!(
-                apply_geometry_warp(&image, "", &zero).to_rgb32f(),
-                apply_geometry_warp(&image, "", &disabled).to_rgb32f(),
-                "Zero-strength {component} must preserve the last row and column too"
-            );
-        }
-    }
-
-    fn base_params() -> GeometryParams {
-        GeometryParams {
-            lens_distortion_amount: 1.0,
-            lens_tca_amount: 1.0,
-            lens_vignette_amount: 1.0,
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn lensfun_poly_model_uses_the_radius_scale() {
-        // m(t) = 1 + k1*t^2 + k2*t^4 with t = r * radius_scale.
-        let mut params = base_params();
-        params.lens_dist_k1 = -0.02;
-        params.lens_radius_scale = 1.8028;
-        let lens = LensDistortion::new(&params);
-        assert!(lens.enabled);
-
-        // The scale is stored as f32, so the test uses the stored value.
-        let t = params.lens_radius_scale as f64;
-        let expected = 1.0 + (params.lens_dist_k1 as f64) * t * t;
-        assert!(
-            (lens.scale(1.0) - expected).abs() < 1e-9,
-            "{} instead of {}",
-            lens.scale(1.0),
-            expected
-        );
-
-        // The amount blends between 1.0 and the model value, without the
-        // amplification that the old code applied.
-        params.lens_distortion_amount = 0.5;
-        let lens = LensDistortion::new(&params);
-        let half = 1.0 + (expected - 1.0) * 0.5;
-        assert!((lens.scale(1.0) - half).abs() < 1e-9);
-    }
-
-    #[test]
-    fn lensfun_ptlens_model_uses_the_radius_scale() {
-        // m(t) = 1 + k1*t + k2*t^2 + k3*t^3.
-        let mut params = base_params();
-        params.lens_model = 1;
-        params.lens_dist_k1 = -0.004;
-        params.lens_dist_k2 = -0.089;
-        params.lens_dist_k3 = 0.025;
-        params.lens_radius_scale = 1.8028;
-        let lens = LensDistortion::new(&params);
-
-        let t = params.lens_radius_scale as f64;
-        let expected = 1.0
-            + (params.lens_dist_k1 as f64) * t
-            + (params.lens_dist_k2 as f64) * t * t
-            + (params.lens_dist_k3 as f64) * t * t * t;
-        assert!(
-            (lens.scale(1.0) - expected).abs() < 1e-9,
-            "{} instead of {}",
-            lens.scale(1.0),
-            expected
-        );
-    }
-
-    #[derive(serde::Deserialize)]
-    struct OracleCase {
-        label: String,
-        lens_maker: String,
-        lens_model: String,
-        lens_crop: f32,
-        camera_maker: String,
-        camera_model: String,
-        camera_crop: f32,
-        focal: f32,
-        aperture: f32,
-        distance: f32,
-        distortion: Vec<[f64; 2]>,
-        vignetting: Vec<[f64; 2]>,
-    }
-
-    #[derive(serde::Deserialize)]
-    struct Oracle {
-        cases: Vec<OracleCase>,
-    }
-
-    fn oracle_cases() -> Vec<OracleCase> {
-        let json = include_str!("../tests/lensfun_oracle/expected.json");
-        serde_json::from_str::<Oracle>(json)
-            .expect("expected.json parses")
-            .cases
-    }
-
-    /// Resolves a case the way the app does and reads the values back from
-    /// the sidecar JSON.
-    fn oracle_params(
-        db: &crate::lens_correction::LensDatabase,
-        case: &OracleCase,
-    ) -> GeometryParams {
-        let camera_crop =
-            crate::lens_correction::camera_crop_factor(db, &case.camera_maker, &case.camera_model)
-                .unwrap_or_else(|| panic!("{}: camera not found", case.label));
-        assert!(
-            (camera_crop - case.camera_crop).abs() < 1e-6,
-            "{}: camera crop {} instead of {}",
-            case.label,
-            camera_crop,
-            case.camera_crop
-        );
-
-        let maker_lenses: Vec<&crate::lens_correction::Lens> = db
-            .lenses
-            .iter()
-            .filter(|l| l.get_maker() == case.lens_maker)
-            .collect();
-        let lens = maker_lenses
-            .iter()
-            .find(|l| {
-                l.get_canonical_model_name() == case.lens_model
-                    && (l.cropfactor.unwrap_or(1.0) - case.lens_crop).abs() < 1e-3
-            })
-            .unwrap_or_else(|| panic!("{}: lens not found", case.label));
-
-        let (aperture, distance) = if case.aperture > 0.0 {
-            (Some(case.aperture), Some(case.distance))
-        } else {
-            (None, None)
-        };
-        let params = crate::lens_correction::resolve_lens_params(
-            db,
-            &case.lens_maker,
-            &lens.get_display_name(&maker_lenses),
-            case.focal,
-            aperture,
-            distance,
-            Some(camera_crop),
-        )
-        .unwrap_or_else(|| panic!("{}: no profile", case.label));
-
-        let adjustments = serde_json::json!({ "lensDistortionParams": params });
-        get_geometry_params_from_json("", &adjustments)
-    }
-
-    #[test]
-    fn lensfun_oracle_distortion() {
-        let db = crate::lens_correction::load_bundled_db();
-        for case in oracle_cases().iter().filter(|c| !c.distortion.is_empty()) {
-            let lens = LensDistortion::new(&oracle_params(&db, case));
-            for [r, expected] in &case.distortion {
-                let actual = lens.scale(*r);
-                assert!(
-                    (actual - expected).abs() < 2e-5,
-                    "{} at r = {:.3}: {} instead of {}",
-                    case.label,
-                    r,
-                    actual,
-                    expected
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn lensfun_oracle_vignetting() {
-        let db = crate::lens_correction::load_bundled_db();
-        for case in oracle_cases().iter().filter(|c| !c.vignetting.is_empty()) {
-            let params = oracle_params(&db, case);
-            for [r, expected] in &case.vignetting {
-                let factor = lens_vignetting_factor(
-                    params.vig_k1 as f64,
-                    params.vig_k2 as f64,
-                    params.vig_k3 as f64,
-                    *r,
-                );
-                let actual = 1.0 / factor;
-                assert!(
-                    (actual / expected - 1.0).abs() < 2e-5,
-                    "{} at r = {:.3}: gain {} instead of {}",
-                    case.label,
-                    r,
-                    actual,
-                    expected
-                );
-            }
-        }
-    }
-
-    /// The evaluation before the radius scale existed, copied from the
-    /// previous version of the warp code.
-    fn previous_scale_and_newton_terms(params: &GeometryParams, ru_norm: f64) -> (f64, f64, f64) {
-        let lk1 = params.lens_dist_k1 as f64;
-        let lk2 = params.lens_dist_k2 as f64;
-        let lk3 = params.lens_dist_k3 as f64;
-        let lens_dist_amt = (params.lens_distortion_amount as f64) * 2.5;
-        let ru_norm2 = ru_norm * ru_norm;
-
-        let rd_norm = if params.lens_model == 1 {
-            let a = lk1;
-            let b = lk2;
-            let c = lk3;
-            let d = 1.0 - a - b - c;
-            ru_norm * (a * ru_norm2 * ru_norm + b * ru_norm2 + c * ru_norm + d)
-        } else {
-            ru_norm
-                * (1.0
-                    + lk1 * ru_norm2
-                    + lk2 * (ru_norm2 * ru_norm2)
-                    + lk3 * (ru_norm2 * ru_norm2 * ru_norm2))
-        };
-        let effective_r_norm = ru_norm + (rd_norm - ru_norm) * lens_dist_amt;
-        let scale = effective_r_norm / ru_norm;
-
-        let (poly, prime) = if params.lens_model == 1 {
-            let a = lk1;
-            let b = lk2;
-            let c = lk3;
-            let d = 1.0 - a - b - c;
-            let poly = a * ru_norm2 * ru_norm + b * ru_norm2 + c * ru_norm + d;
-            let prime = 4.0 * a * ru_norm2 * ru_norm + 3.0 * b * ru_norm2 + 2.0 * c * ru_norm + d;
-            (poly, prime)
-        } else {
-            let poly = 1.0
-                + lk1 * ru_norm2
-                + lk2 * (ru_norm2 * ru_norm2)
-                + lk3 * (ru_norm2 * ru_norm2 * ru_norm2);
-            let poly_prime = 2.0 * lk1 * ru_norm
-                + 4.0 * lk2 * ru_norm2 * ru_norm
-                + 6.0 * lk3 * (ru_norm2 * ru_norm2) * ru_norm;
-            (poly, poly + ru_norm * poly_prime)
-        };
-        (scale, poly, prime)
-    }
-
-    #[test]
-    fn old_sidecar_values_render_bit_for_bit_as_before() {
-        let mut ptlens = base_params();
-        ptlens.lens_model = 1;
-        ptlens.lens_dist_k1 = 0.0061844;
-        ptlens.lens_dist_k2 = -0.0313122;
-        ptlens.lens_dist_k3 = 0.0314815;
-        ptlens.lens_distortion_amount = 0.73;
-
-        let mut poly = base_params();
-        poly.lens_dist_k1 = -0.0215;
-        poly.lens_dist_k2 = 0.0042;
-        poly.lens_dist_k3 = -0.0007;
-
-        for params in [&ptlens, &poly] {
-            let lens = LensDistortion::new(params);
-            for i in 1..=2000 {
-                let ru_norm = i as f64 / 1700.0;
-                let (scale, factor, slope) = previous_scale_and_newton_terms(params, ru_norm);
-                assert_eq!(lens.scale(ru_norm).to_bits(), scale.to_bits());
-                let (new_factor, new_slope) = lens.factor_and_slope(ru_norm);
-                assert_eq!(new_factor.to_bits(), factor.to_bits());
-                assert_eq!(new_slope.to_bits(), slope.to_bits());
-            }
-        }
-    }
-
-    #[test]
-    fn old_sidecar_values_keep_the_old_behaviour() {
-        // Without a radius scale the values come from an older sidecar file.
-        // They keep the old evaluation, amplified by 2.5.
-        let mut params = base_params();
-        params.lens_dist_k1 = -0.02;
-        params.lens_radius_scale = 0.0;
-        let lens = LensDistortion::new(&params);
-        assert!(lens.enabled);
-
-        let expected = 1.0 + (params.lens_dist_k1 as f64) * 2.5;
-        assert!(
-            (lens.scale(1.0) - expected).abs() < 1e-9,
-            "{} instead of {}",
-            lens.scale(1.0),
-            expected
-        );
-    }
-}
-
-#[cfg(test)]
 mod color_tool_visibility_tests {
     use super::*;
     use serde_json::json;
@@ -5306,305 +4855,6 @@ mod tests {
 #[cfg(test)]
 #[path = "ca_shader_tests.rs"]
 mod ca_shader_tests;
-
-#[cfg(test)]
-mod polynomial_tca_tests {
-    use super::legacy_lens_warp::TcaContext;
-    use super::*;
-    use crate::lens_correction::LensDatabase;
-    use serde_json::{Value, json};
-
-    #[test]
-    fn small_legacy_tca_uses_fractional_coordinates_without_a_dead_band() {
-        let (w, h) = (160, 120);
-        let source = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_fn(w, h, |x, y| {
-            image::Rgb([
-                x as f32 / (w - 1) as f32,
-                y as f32 / (h - 1) as f32,
-                (x + y) as f32 / (w + h - 2) as f32,
-            ])
-        }));
-        for coefficient in [1.000008, 1.0000005] {
-            for amount in [0.0, 25.0, 50.0, 100.0] {
-                let adjustments = json!({"lensDistortionParams":{
-                    "tca_vr":coefficient,"tca_vb":2.0-coefficient},"lensTcaAmount":amount});
-                let params = get_geometry_params_from_json("", &adjustments);
-                assert_eq!(is_geometry_identity(&params), amount == 0.0);
-                let result = apply_geometry_warp(&source, "", &adjustments).to_rgb32f();
-                if amount == 0.0 {
-                    assert_eq!(result.as_raw(), source.to_rgb32f().as_raw());
-                    continue;
-                }
-                let (x, y) = (139, 99);
-                // Bilinear sampling reproduces an affine colour ramp exactly.
-                let scale = |v: f32| v + (1.0 - v) * (1.0 - params.lens_tca_amount);
-                let rx = 80.0 + (x as f64 - 80.0) * f64::from(scale(params.tca_vr));
-                let bx = 80.0 + (x as f64 - 80.0) * f64::from(scale(params.tca_vb));
-                let by = 60.0 + (y as f64 - 60.0) * f64::from(scale(params.tca_vb));
-                let expected = [rx / 159.0, y as f64 / 119.0, (bx + by) / 278.0];
-                let actual = result.get_pixel(x, y).0;
-                for i in 0..3 {
-                    assert!((f64::from(actual[i]) - expected[i]).abs() < 1.6e-7);
-                }
-                if amount == 100.0 {
-                    assert_ne!(actual[0], source.to_rgb32f().get_pixel(x, y).0[0]);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn fractional_tca_clamps_single_pixel_axes() {
-        for (w, h) in [(1, 1), (1, 3), (3, 1)] {
-            let source = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_pixel(
-                w,
-                h,
-                image::Rgb([0.25, 0.5, 1.0]),
-            ));
-            let adjustments = json!({"lensDistortionParams":{
-                "tca_vr":1.000008,"tca_vb":0.999992}});
-            let result = apply_geometry_warp(&source, "", &adjustments).to_rgb32f();
-            for pixel in result.pixels() {
-                for (actual, expected) in pixel.0.iter().zip([0.25, 0.5, 1.0]) {
-                    assert!((actual - expected).abs() < 1e-7);
-                }
-            }
-        }
-    }
-
-    fn fixture() -> (LensDatabase, Value) {
-        let db = quick_xml::de::from_str(include_str!(
-            "../../rapidroom/validation/lensfun-tca/fixture.xml"
-        ))
-        .unwrap();
-        let oracle = serde_json::from_str(include_str!(
-            "../../rapidroom/validation/lensfun-tca/coordinates.json"
-        ))
-        .unwrap();
-        (db, oracle)
-    }
-
-    fn assert_reference_coordinates(lens: &crate::lens_correction::Lens, oracle: &Value) {
-        for row in oracle["records"].as_array().unwrap() {
-            let width = row["width"].as_u64().unwrap() as u32;
-            let height = row["height"].as_u64().unwrap() as u32;
-            let params = lens
-                .get_distortion_params(
-                    row["focal"].as_f64().unwrap() as f32,
-                    None,
-                    None,
-                    Some(row["crop"].as_f64().unwrap() as f32),
-                )
-                .unwrap();
-            let encoded = serde_json::to_value(&params).unwrap();
-            let actual_coefficients = [
-                encoded["tca_vr"].as_f64().unwrap(),
-                encoded["tca_vb"].as_f64().unwrap(),
-                encoded["tca_poly3"]["cr"].as_f64().unwrap(),
-                encoded["tca_poly3"]["cb"].as_f64().unwrap(),
-                encoded["tca_poly3"]["br"].as_f64().unwrap(),
-                encoded["tca_poly3"]["bb"].as_f64().unwrap(),
-            ];
-            for (i, value) in actual_coefficients.iter().enumerate() {
-                assert!(
-                    (value - row["coefficients"][i].as_f64().unwrap()).abs() < 2e-7,
-                    "coefficient {i}, {row}"
-                );
-            }
-            let parsed =
-                get_geometry_params_from_json("", &json!({"lensDistortionParams": encoded}));
-            let cx = (width - 1) as f32 / 2.0;
-            let cy = (height - 1) as f32 / 2.0;
-            let ctx = TcaContext {
-                src_raw: &[],
-                src_width: width as usize,
-                src_height: height as usize,
-                cx,
-                cy,
-                polynomial: parsed.tca_poly3.as_ref(),
-                radius_norm: parsed.tca_poly3.as_ref().unwrap().radius_scale
-                    / (cx as f64).hypot(cy as f64),
-                amount: 1.0,
-            };
-            let x = row["input"][0].as_f64().unwrap() as f32;
-            let y = row["input"][1].as_f64().unwrap() as f32;
-            let (r, b) = ctx.channel_scales(x, y, parsed.tca_vr, parsed.tca_vb);
-            let actual = [
-                cx + (x - cx) * r,
-                cy + (y - cy) * r,
-                x,
-                y,
-                cx + (x - cx) * b,
-                cy + (y - cy) * b,
-            ];
-            for (i, value) in actual.iter().enumerate() {
-                assert!(
-                    (*value as f64 - row["output"][i].as_f64().unwrap()).abs() < 0.003,
-                    "channel coordinate {i}: {actual:?}, {row}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn polynomial_tca_matches_independent_lensfun_channel_coordinates() {
-        let (db, oracle) = fixture();
-        assert_reference_coordinates(&db.lenses[0], &oracle);
-    }
-
-    #[test]
-    fn polynomial_tca_matches_bundled_sony_trip_lens_reference() {
-        let db: LensDatabase =
-            quick_xml::de::from_str(include_str!("../lensfun_db/mil-sony.xml")).unwrap();
-        let oracle: Value = serde_json::from_str(include_str!(
-            "../../rapidroom/validation/lensfun-tca/trip-coordinates.json"
-        ))
-        .unwrap();
-        for entry in oracle["lenses"].as_array().unwrap() {
-            let name = entry["model"].as_str().unwrap();
-            let lens = db
-                .lenses
-                .iter()
-                .find(|lens| lens.get_canonical_model_name() == name)
-                .unwrap();
-            assert_reference_coordinates(lens, entry);
-        }
-    }
-
-    #[test]
-    fn polynomial_tca_renderer_uses_reference_coordinates_and_amount() {
-        let (db, oracle) = fixture();
-        let (w, h) = (160, 120);
-        let image = DynamicImage::ImageRgb32F(image::Rgb32FImage::from_fn(w, h, |x, y| {
-            image::Rgb([
-                x as f32 / (w - 1) as f32,
-                y as f32 / (h - 1) as f32,
-                (x + y) as f32 / (w + h - 2) as f32,
-            ])
-        }));
-        for focal in [20.0, 27.5, 70.0, 151.25, 200.0] {
-            let encoded = serde_json::to_value(
-                db.lenses[0]
-                    .get_distortion_params(focal, None, None, Some(1.0))
-                    .unwrap(),
-            )
-            .unwrap();
-            for amount in [0.0, 50.0, 100.0] {
-                let adjustments = json!({"lensDistortionParams":encoded,"lensTcaAmount":amount});
-                let params = get_geometry_params_from_json("", &adjustments);
-                assert_eq!(is_geometry_identity(&params), amount == 0.0);
-                let warped = apply_geometry_warp(&image, "", &adjustments).to_rgb32f();
-                for row in oracle["records"].as_array().unwrap().iter().filter(|r| {
-                    r["width"] == w && r["height"] == h && r["focal"] == focal && r["crop"] == 1
-                }) {
-                    let x = row["input"][0].as_f64().unwrap();
-                    let y = row["input"][1].as_f64().unwrap();
-                    if x.fract() != 0.0 || y.fract() != 0.0 {
-                        continue;
-                    }
-                    let coord = |i: usize| {
-                        let base = if i.is_multiple_of(2) { x } else { y };
-                        (base + amount / 100.0 * (row["output"][i].as_f64().unwrap() - base)).clamp(
-                            0.0,
-                            if i.is_multiple_of(2) {
-                                (w - 1) as f64
-                            } else {
-                                (h - 1) as f64
-                            },
-                        )
-                    };
-                    let expected = [
-                        coord(0) / (w - 1) as f64,
-                        coord(3) / (h - 1) as f64,
-                        (coord(4) + coord(5)) / (w + h - 2) as f64,
-                    ];
-                    let actual = warped.get_pixel(x as u32, y as u32).0;
-                    for i in 0..3 {
-                        assert!(
-                            (actual[i] as f64 - expected[i]).abs() < 0.000025,
-                            "amount{amount}, actual{actual:?}, expected{expected:?}, {row}"
-                        );
-                    }
-                }
-            }
-        }
-    }
-    #[test]
-    #[ignore = "writes labelled diagnostic images only to an explicitly supplied samples directory"]
-    fn polynomial_tca_write_synthetic_panels() {
-        use std::path::Path;
-        let directory = std::env::var("RAPIDROOM_TCA_INPUTS").expect("RAPIDROOM_TCA_INPUTS");
-        let output = std::env::var("RAPIDROOM_TCA_DIAGNOSTICS").expect("RAPIDROOM_TCA_DIAGNOSTICS");
-        let input = Path::new(&directory);
-        let out = Path::new(&output);
-        assert!(input.components().any(|c| c.as_os_str() == "samples"));
-        assert!(out.components().any(|c| c.as_os_str() == "samples"));
-        std::fs::create_dir_all(out).unwrap();
-        let manifest: Value =
-            serde_json::from_slice(&std::fs::read(input.join("inputs.json")).unwrap()).unwrap();
-        let w = manifest["width"].as_u64().unwrap() as u32;
-        let h = manifest["height"].as_u64().unwrap() as u32;
-        let read = |filename: &str| {
-            let bytes = std::fs::read(input.join(filename)).unwrap();
-            let pixels: Vec<f32> = bytes
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| f32::from_le_bytes(*c))
-                .collect();
-            assert_eq!(pixels.len(), (w * h * 3) as usize);
-            assert!(pixels.iter().all(|v| v.is_finite()));
-            DynamicImage::ImageRgb32F(image::Rgb32FImage::from_vec(w, h, pixels).unwrap())
-        };
-        let ideal = read(manifest["ideal_file"].as_str().unwrap());
-        ideal.to_rgb8().save(out.join("ideal.png")).unwrap();
-        let (db, _) = fixture();
-        let mut rows = Vec::new();
-        for record in manifest["records"].as_array().unwrap() {
-            let focal = record["focal"].as_f64().unwrap() as f32;
-            let original = read(record["file"].as_str().unwrap());
-            original
-                .to_rgb8()
-                .save(out.join(format!("{focal}-before.png")))
-                .unwrap();
-            let params = db.lenses[0]
-                .get_distortion_params(focal, None, None, Some(1.0))
-                .unwrap();
-            let mut encoded = serde_json::to_value(params).unwrap();
-            let full = apply_geometry_warp(&original, "", &json!({"lensDistortionParams":encoded}))
-                .to_rgb32f();
-            assert!(full.as_raw().iter().all(|v| v.is_finite()));
-            DynamicImage::ImageRgb32F(full.clone())
-                .to_rgb8()
-                .save(out.join(format!("{focal}-full.png")))
-                .unwrap();
-            encoded.as_object_mut().unwrap().remove("tca_poly3");
-            let legacy =
-                apply_geometry_warp(&original, "", &json!({"lensDistortionParams":encoded}))
-                    .to_rgb32f();
-            DynamicImage::ImageRgb32F(legacy.clone())
-                .to_rgb8()
-                .save(out.join(format!("{focal}-legacy.png")))
-                .unwrap();
-            let expected = ideal.to_rgb32f();
-            let mse = |image: &image::Rgb32FImage| {
-                image
-                    .as_raw()
-                    .iter()
-                    .zip(expected.as_raw())
-                    .map(|(a, b)| (*a as f64 - *b as f64).powi(2))
-                    .sum::<f64>()
-                    / image.as_raw().len() as f64
-            };
-            rows.push(json!({"focal":focal,"synthetic":true,"real_lens_quality":false,"full_mse":mse(&full),"legacy_mse":mse(&legacy)}));
-        }
-        std::fs::write(
-            out.join("diagnostics.json"),
-            serde_json::to_vec_pretty(&rows).unwrap(),
-        )
-        .unwrap();
-    }
-}
 
 #[cfg(test)]
 mod movable_centre_tests {

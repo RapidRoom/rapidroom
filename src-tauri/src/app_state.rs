@@ -424,7 +424,6 @@ pub struct AppState {
     /// loaded buffer is replaced in place by an exact re-decode.
     pub decoded_source_epoch: AtomicU64,
     pub wgpu_presented_generation: AtomicUsize,
-    pub lens_db: Mutex<Option<Arc<crate::lens_correction::LensDatabase>>>,
     pub full_warped_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,
     pub full_warped_build_lock: Mutex<()>,
     pub patched_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,

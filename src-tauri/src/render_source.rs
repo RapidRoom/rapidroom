@@ -243,20 +243,6 @@ impl<'a> RenderSource<'a> {
     }
 
     pub fn render(&self, context: &GpuContext, source: &Slot) -> Result<Slot, String> {
-        let legacy_source = self
-            .transform
-            .warp
-            .as_ref()
-            .filter(|warp| warp.uses_saved_lens())
-            .map(|warp| {
-                let image = crate::image_processing::warp_image_geometry(self.image, warp.clone());
-                crate::gpu_compute::upload_image(
-                    context,
-                    source.size,
-                    &crate::gpu_compute::rgba_halves(&image),
-                )
-            });
-        let source = legacy_source.as_ref().unwrap_or(source);
         crate::gpu_compute::encode(context, |enc| self.encode(enc, source))?
             .map_or_else(|| Ok(source.clone()), Ok)
     }
@@ -273,11 +259,7 @@ impl<'a> RenderSource<'a> {
             *current = Some(output);
         };
 
-        if let Some(geometry) = transform
-            .warp
-            .as_ref()
-            .filter(|warp| !warp.uses_saved_lens())
-        {
+        if let Some(geometry) = &transform.warp {
             let size = source.size;
             stage(enc, &mut current, size, &|enc, src, dst| {
                 warp(enc, geometry, src, dst)

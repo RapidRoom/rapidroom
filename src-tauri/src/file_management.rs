@@ -839,7 +839,7 @@ pub async fn update_exif_fields(
             }) {
                 log::error!("Failed to save EXIF edits: {error}");
             } else {
-                crate::lens_profile::forget_lens_profiles(path);
+                crate::lens_correction::forget_lens_profiles(path);
             }
         });
         Ok(())
@@ -2932,167 +2932,14 @@ pub fn resolve_lens_params_in_adjustments(
     adjustments: &mut Value,
     exif_data: &Option<HashMap<String, String>>,
     lens_db: Option<&crate::lens_correction::LensDatabase>,
-    source_path: &Path,
+    _source_path: &Path,
 ) {
-    if let Some(map) = adjustments.as_object_mut() {
-        let mut lensfun_components = [false; 3];
-        let modern_auto = map.get("lensCorrectionMode").and_then(Value::as_str) == Some("auto")
-            && map
-                .get("cameraLensCorrectionVersion")
-                .and_then(Value::as_u64)
-                == Some(1);
-        let mode = map
-            .get("lensCorrectionMode")
-            .and_then(|v| v.as_str())
-            .unwrap_or("manual");
-
-        if mode == "manual" && map.get("lensProfileFromExif").and_then(Value::as_bool) == Some(true)
-        {
-            map.remove("lensDistortionParams");
-            return;
-        }
-
-        if mode == "auto" {
-            if let Some(exif) = exif_data {
-                let exif_maker = exif.get("Make").map(|s| s.as_str()).unwrap_or("");
-                let exif_model = exif.get("LensModel").map(|s| s.as_str()).unwrap_or("");
-                let exif_camera_model = exif.get("Model").map(|s| s.as_str()).unwrap_or("");
-                if let Some(db) = lens_db {
-                    // The new identity alias must not change legacy Auto recipes.
-                    let detected =
-                        if !modern_auto && crate::lens_correction::is_sony_a058_alias(exif_model) {
-                            None
-                        } else {
-                            crate::lens_correction::find_best_lens_match(
-                                db,
-                                exif_maker,
-                                exif_model,
-                                exif_camera_model,
-                            )
-                        };
-                    if let Some((detected_maker, detected_model)) = detected {
-                        map.insert(
-                            "lensMaker".to_string(),
-                            serde_json::to_value(&detected_maker).unwrap(),
-                        );
-                        map.insert(
-                            "lensModel".to_string(),
-                            serde_json::to_value(&detected_model).unwrap(),
-                        );
-                    } else {
-                        map.remove("lensMaker");
-                        map.remove("lensModel");
-                    }
-                }
-            } else {
-                map.remove("lensMaker");
-                map.remove("lensModel");
-            }
-        }
-
-        // Lens values from an older version carry no radius scale. They keep
-        // the old evaluation when the edit is saved again, so that the image
-        // does not change. Choosing a lens again gives the current one.
-        let legacy = !modern_auto
-            && map
-                .get("lensDistortionParams")
-                .and_then(|v| v.as_object())
-                .is_some_and(|p| !p.contains_key("radius_scale"));
-
-        if let Some(db) = lens_db {
-            let has_valid_lens = match (
-                map.get("lensMaker").and_then(|v| v.as_str()),
-                map.get("lensModel").and_then(|v| v.as_str()),
-            ) {
-                (Some(maker), Some(model)) if !maker.is_empty() && !model.is_empty() => {
-                    let mut focal_length = 50.0;
-                    let mut aperture = None;
-                    let mut distance = None;
-
-                    if let Some(exif) = exif_data {
-                        if let Some(fl_str) = exif
-                            .get("FocalLength")
-                            .or(exif.get("FocalLengthIn35mmFilm"))
-                            && let Ok(fl) = fl_str.replace(" mm", "").trim().parse::<f32>()
-                        {
-                            focal_length = fl;
-                        }
-                        if let Some(ap_str) = exif.get("ApertureValue").or(exif.get("FNumber"))
-                            && let Ok(ap) = ap_str.replace("f/", "").trim().parse::<f32>()
-                        {
-                            aperture = Some(ap);
-                        }
-                        if let Some(dist_str) = exif.get("SubjectDistance")
-                            && let Ok(dist) = dist_str.replace(" m", "").trim().parse::<f32>()
-                        {
-                            distance = Some(dist);
-                        }
-                    }
-
-                    let camera_crop = exif_data.as_ref().and_then(|exif| {
-                        crate::lens_correction::camera_crop_factor(
-                            db,
-                            exif.get("Make").map(|s| s.as_str()).unwrap_or(""),
-                            exif.get("Model").map(|s| s.as_str()).unwrap_or(""),
-                        )
-                    });
-
-                    let eligible = !modern_auto
-                        || exif_data.as_ref().is_none_or(|exif| {
-                            crate::lens_correction::automatic_calibration_eligible(
-                                db,
-                                maker,
-                                model,
-                                exif.get("Make").map(String::as_str).unwrap_or(""),
-                            )
-                        });
-                    let resolved = if !eligible {
-                        None
-                    } else if legacy {
-                        crate::lens_correction::resolve_legacy_lens_params(
-                            db,
-                            maker,
-                            model,
-                            focal_length,
-                            aperture,
-                            distance,
-                        )
-                    } else {
-                        crate::lens_correction::resolve_lens_params(
-                            db,
-                            maker,
-                            model,
-                            focal_length,
-                            aperture,
-                            distance,
-                            camera_crop,
-                        )
-                    };
-
-                    if let Some(mut params) = resolved {
-                        lensfun_components = params.components;
-                        if let Some(saved) =
-                            map.get("lensDistortionParams").filter(|_| !modern_auto)
-                        {
-                            params.preserve_saved_tca(saved);
-                        }
-                        map.insert(
-                            "lensDistortionParams".to_string(),
-                            serde_json::to_value(params).unwrap(),
-                        );
-                        true
-                    } else {
-                        false
-                    }
-                }
-                _ => false,
-            };
-
-            if !has_valid_lens {
-                map.remove("lensDistortionParams");
-            }
-        }
-        crate::camera_lens::resolve_in_adjustments(map, source_path, exif_data, lensfun_components);
+    if adjustments["lensCorrectionMode"] == "auto"
+        && let (Some(db), Some(exif)) = (lens_db, exif_data)
+        && let Some((maker, model)) = crate::lens_correction::lens_identity_from_exif(db, exif)
+    {
+        adjustments["lensMaker"] = serde_json::json!(maker);
+        adjustments["lensModel"] = serde_json::json!(model);
     }
 }
 
@@ -3509,7 +3356,7 @@ fn save_metadata_and_update_thumbnail_blocking(
     let state = app_handle.state::<AppState>();
     let (source_path, sidecar_path) = parse_virtual_path(&path);
     ensure_card_writable(&source_path)?;
-    let lens_db = state.lens_db.lock().unwrap().clone();
+    let lens_db = crate::lens_correction::database();
     let source_id = crate::ai_jobs::source_id(&source_path);
 
     let settings = load_settings(app_handle.clone()).unwrap_or_else(|_| AppSettings {
@@ -3536,7 +3383,7 @@ fn save_metadata_and_update_thumbnail_blocking(
         resolve_lens_params_in_adjustments(
             &mut final_adjustments,
             &current.exif,
-            lens_db.as_deref(),
+            lens_db,
             &source_path,
         );
         current.adjustments = final_adjustments;
@@ -3921,15 +3768,15 @@ pub fn import_xmp_adjustments_for_image(
         .or_else(|| find_matching_xmp_sidecar(&path))
         .ok_or_else(|| "No matching XMP sidecar was found next to this image.".to_string())?;
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let lens_db = state.lens_db.lock().unwrap().clone();
+    let lens_db = crate::lens_correction::database();
     let mut imported = import_xmp_adjustments_to_sidecar_with_draft(
         &path,
         &xmp_path,
-        lens_db.as_deref(),
+        lens_db,
         pending_adjustments.as_ref(),
         &settings,
     )?;
-    hydrate_imported_xmp_exif(&path, &mut imported, lens_db.as_deref())?;
+    hydrate_imported_xmp_exif(&path, &mut imported, lens_db)?;
     let sidecar_path = imported.sidecar_path.clone();
     let not_transferred = imported.not_transferred;
     let brush_table_refusals = imported.brush_table_refusals;
@@ -3979,12 +3826,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
         let (matches, skipped, traversal_failures) = find_matching_xmp_sidecars_recursive(&folder);
         let total = matches.len();
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
-        let lens_db = app_handle
-            .state::<AppState>()
-            .lens_db
-            .lock()
-            .unwrap()
-            .clone();
+        let lens_db = crate::lens_correction::database();
 
         let mut result = XmpSidecarImportResult {
             matched: total,
@@ -4025,7 +3867,7 @@ pub async fn import_matching_xmp_sidecars_in_folder(
             match import_xmp_adjustments_to_sidecar_with_draft(
                 &path_string,
                 &xmp_path,
-                lens_db.as_deref(),
+                lens_db,
                 pending,
                 &settings,
             ) {
@@ -4167,12 +4009,7 @@ pub async fn apply_adjustments_to_paths(
         let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
         let create_xmp_if_missing = settings.create_xmp_if_missing.unwrap_or(false);
 
-        let lens_db = app_handle
-            .state::<AppState>()
-            .lens_db
-            .lock()
-            .unwrap()
-            .clone();
+        let lens_db = crate::lens_correction::database();
 
         let ai_work = std::sync::Mutex::new(Vec::new());
         let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
@@ -4181,12 +4018,8 @@ pub async fn apply_adjustments_to_paths(
             .for_each_with(thumbnails, |thumbnails, path| {
                 let (source_path, sidecar_path) = parse_virtual_path(path);
 
-                let mut existing_metadata = load_sidecar_with_raw_defaults(
-                    &sidecar_path,
-                    &source_path,
-                    &settings,
-                    lens_db.as_deref(),
-                );
+                let mut existing_metadata =
+                    load_sidecar_with_raw_defaults(&sidecar_path, &source_path, &settings, lens_db);
                 if existing_metadata.exif.is_none() {
                     existing_metadata.exif =
                         crate::exif_processing::load_sidecar_with_exif(&sidecar_path, &source_path)
@@ -4229,7 +4062,7 @@ pub async fn apply_adjustments_to_paths(
                 resolve_lens_params_in_adjustments(
                     &mut new_adjustments,
                     &existing_metadata.exif,
-                    lens_db.as_deref(),
+                    lens_db,
                     &source_path,
                 );
 
@@ -4280,12 +4113,7 @@ pub async fn reset_adjustments_for_paths(
         let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
         let create_xmp_if_missing = settings.create_xmp_if_missing.unwrap_or(false);
 
-        let lens_db = app_handle
-            .state::<AppState>()
-            .lens_db
-            .lock()
-            .unwrap()
-            .clone();
+        let lens_db = crate::lens_correction::database();
         let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
         paths
             .par_iter()
@@ -4300,7 +4128,7 @@ pub async fn reset_adjustments_for_paths(
                     &source_path,
                     &sidecar_path,
                     &settings,
-                    lens_db.as_deref(),
+                    lens_db,
                 );
 
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
@@ -4429,12 +4257,7 @@ pub async fn apply_auto_lens_correction_to_paths(
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
     let create_xmp_if_missing = settings.create_xmp_if_missing.unwrap_or(false);
-    let lens_db = app_handle
-        .state::<AppState>()
-        .lens_db
-        .lock()
-        .unwrap()
-        .clone();
+    let lens_db = crate::lens_correction::database();
 
     add_to_thumbnail_queue(&app_handle.state::<AppState>(), paths.len(), &app_handle);
     let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
@@ -4465,7 +4288,7 @@ pub async fn apply_auto_lens_correction_to_paths(
                 resolve_lens_params_in_adjustments(
                     &mut existing_metadata.adjustments,
                     &existing_metadata.exif,
-                    lens_db.as_deref(),
+                    lens_db,
                     &source_path,
                 );
 
@@ -4570,7 +4393,7 @@ async fn update_sidecars_from_images(
         let create_xmp_if_missing = settings.create_xmp_if_missing.unwrap_or(false);
 
         let state = app_handle.state::<AppState>();
-        let lens_db = state.lens_db.lock().unwrap().clone();
+        let lens_db = crate::lens_correction::database();
         let thumb_cache_dir = match resolve_thumbnail_cache_dir(&app_handle) {
             Ok(dir) => dir,
             Err(e) => {
@@ -4619,7 +4442,7 @@ async fn update_sidecars_from_images(
                             &source_path,
                             &sidecar_path,
                             &settings,
-                            lens_db.as_deref(),
+                            lens_db,
                         );
                     }
 
@@ -5008,9 +4831,6 @@ pub(crate) fn normalize_lens_policy_version(
         .as_object()
         .is_some_and(|source| source.contains_key("lensCorrectionMode"))
         && amount >= 100.0;
-    if replacing && source.get("lensProfileFromExif").is_none() {
-        map.remove("lensProfileFromExif");
-    }
     let version = if replacing { source } else { target }.get("cameraLensCorrectionVersion");
     if version.and_then(Value::as_u64) == Some(1) {
         map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(1));
@@ -5191,31 +5011,6 @@ pub(crate) fn load_sidecar_with_raw_defaults(
     metadata
 }
 
-#[tauri::command]
-pub async fn get_lens_correction_resolution(
-    path: String,
-    adjustments: Value,
-    app_handle: AppHandle,
-) -> Result<Value, String> {
-    if !adjustments.is_object() {
-        return Err("Lens correction resolution requires an adjustment object".into());
-    }
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app_handle.state::<AppState>();
-        let mut available = adjustments.clone();
-        available["lensCorrectionMode"] = serde_json::json!("auto");
-        available["cameraLensCorrectionVersion"] = serde_json::json!(1);
-        crate::camera_lens::resolve_snapshot(&mut available, &path, &state);
-        let resolution = crate::camera_lens::resolution_report(
-            &adjustments,
-            available["lensDistortionParams"]["resolution"].clone(),
-        );
-        Ok(resolution)
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
 fn resolve_auto_lens_query(
     source_path: &Path,
     sidecar_path: &Path,
@@ -5249,22 +5044,17 @@ pub async fn get_default_raw_lens_adjustments(
     app_handle: AppHandle,
 ) -> Result<Value, String> {
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let lens_db = app_handle
-        .state::<AppState>()
-        .lens_db
-        .lock()
-        .unwrap()
-        .clone();
+    let lens_db = crate::lens_correction::database();
     tauri::async_runtime::spawn_blocking(move || {
         let (source_path, sidecar_path) = parse_virtual_path(&path);
         let mut metadata = if force_auto.unwrap_or(false) {
             // An explicit active-editor action resolves a patch without reading
             // or writing the saved recipe. The GUI retains its captured draft.
-            resolve_auto_lens_query(&source_path, &sidecar_path, lens_db.as_deref(), false)
+            resolve_auto_lens_query(&source_path, &sidecar_path, lens_db, false)
         } else if crate::formats::is_raw_file(&source_path)
             && settings.auto_lens_correction_on_new_raws.unwrap_or(true)
         {
-            resolve_auto_lens_query(&source_path, &sidecar_path, lens_db.as_deref(), true)
+            resolve_auto_lens_query(&source_path, &sidecar_path, lens_db, true)
         } else {
             ImageMetadata::default()
         };
@@ -5289,18 +5079,9 @@ pub async fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageM
         let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
 
         let (source_path, sidecar_path) = parse_virtual_path(&path);
-        let lens_db = app_handle
-            .state::<AppState>()
-            .lens_db
-            .lock()
-            .unwrap()
-            .clone();
-        let mut metadata = load_sidecar_with_raw_defaults(
-            &sidecar_path,
-            &source_path,
-            &settings,
-            lens_db.as_deref(),
-        );
+        let lens_db = crate::lens_correction::database();
+        let mut metadata =
+            load_sidecar_with_raw_defaults(&sidecar_path, &source_path, &settings, lens_db);
 
         if enable_xmp_sync
             && sync_metadata_from_xmp(&source_path, &sidecar_path, &mut metadata)
@@ -5337,15 +5118,10 @@ pub fn read_compare_adjustments(
     app_handle: AppHandle,
 ) -> Result<serde_json::Value, String> {
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let lens_db = app_handle
-        .state::<AppState>()
-        .lens_db
-        .lock()
-        .unwrap()
-        .clone();
+    let lens_db = crate::lens_correction::database();
     let (source_path, sidecar_path) = parse_virtual_path(&path);
     let mut metadata = read_sidecar_report_snapshot(&sidecar_path)?;
-    apply_compare_defaults(&mut metadata, &source_path, &settings, lens_db.as_deref());
+    apply_compare_defaults(&mut metadata, &source_path, &settings, lens_db);
     serde_json::to_value(metadata.adjustments).map_err(|error| error.to_string())
 }
 

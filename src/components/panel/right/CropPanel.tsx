@@ -144,13 +144,12 @@ export default function CropPanel() {
 
   const isTransformExpanded = cropSectionsState.transform;
   const isLensExpanded = cropSectionsState.lens;
+  // TODO(piece C): Re-enable component status when the backend supports it again.
+  const showLensResolution = false;
   const { resolution: lensResolution, failed: lensResolutionFailed } = useLensCorrectionResolution(
     selectedImage?.path,
     adjustments,
-    isLensExpanded,
-  );
-  const hasAvailableAutoCorrection = Object.values(lensResolution?.components ?? {}).some(
-    (component) => component.available_source !== null,
+    isLensExpanded && showLensResolution,
   );
   const sourceName = (source: LensCorrectionSource) =>
     source === 'lensfun'
@@ -570,7 +569,6 @@ export default function CropPanel() {
       guidedPerspective: INITIAL_ADJUSTMENTS.guidedPerspective,
       lensMaker: INITIAL_ADJUSTMENTS.lensMaker,
       lensModel: INITIAL_ADJUSTMENTS.lensModel,
-      lensProfileFromExif: undefined,
       lensDistortionAmount: INITIAL_ADJUSTMENTS.lensDistortionAmount,
       lensVignetteAmount: INITIAL_ADJUSTMENTS.lensVignetteAmount,
       lensTcaAmount: INITIAL_ADJUSTMENTS.lensTcaAmount,
@@ -649,8 +647,6 @@ export default function CropPanel() {
         ...prev,
         lensMaker: maker,
         lensModel: null,
-        lensDistortionParams: null,
-        lensProfileFromExif: true,
       }));
       setLenses([]);
     },
@@ -658,8 +654,7 @@ export default function CropPanel() {
   );
 
   const handleModelChange = useCallback(
-    (model: string) =>
-      setAdjustments((prev) => ({ ...prev, lensModel: model, lensDistortionParams: null, lensProfileFromExif: true })),
+    (model: string) => setAdjustments((prev) => ({ ...prev, lensModel: model })),
     [setAdjustments],
   );
 
@@ -675,34 +670,14 @@ export default function CropPanel() {
         ...prev,
         lensMaker: selected.maker,
         lensModel: selected.model,
-        lensDistortionParams: null,
-        lensProfileFromExif: true,
       }));
     },
     [myLenses, setAdjustments],
   );
 
-  const hasDistortion =
-    !!lensInfo?.distortion ||
-    !!lensResolution?.components.distortion.available_source ||
-    Math.abs(adjustments.lensDistortionParams?.k1 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.k2 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.k3 || 0) > 1e-6;
-  const tcaParams = adjustments.lensDistortionParams;
-  const hasTca =
-    !!lensInfo?.tca ||
-    !!lensResolution?.components.tca.available_source ||
-    (tcaParams?.tca_poly3
-      ? tcaParams.tca_vr !== 1 ||
-        tcaParams.tca_vb !== 1 ||
-        Object.entries(tcaParams.tca_poly3).some(([key, value]) => key !== 'radius_scale' && value !== 0)
-      : Math.abs((tcaParams?.tca_vr || 1) - 1) > 1e-5 || Math.abs((tcaParams?.tca_vb || 1) - 1) > 1e-5);
-  const hasVignetting =
-    !!lensInfo?.vignetting ||
-    !!lensResolution?.components.vignetting.available_source ||
-    Math.abs(adjustments.lensDistortionParams?.vig_k1 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.vig_k2 || 0) > 1e-6 ||
-    Math.abs(adjustments.lensDistortionParams?.vig_k3 || 0) > 1e-6;
+  const hasDistortion = !!lensInfo?.distortion;
+  const hasTca = !!lensInfo?.tca;
+  const hasVignetting = !!lensInfo?.vignetting;
 
   const myLensOptions = useMemo(() => {
     if (myLenses.length === 0) {
@@ -739,7 +714,6 @@ export default function CropPanel() {
       setAdjustments((prev) => ({
         ...prev,
         lensCorrectionMode: mode,
-        ...(mode === 'auto' ? { cameraLensCorrectionVersion: 1 as const } : {}),
       }));
     },
     [setAdjustments],
@@ -786,7 +760,6 @@ export default function CropPanel() {
         ...prev,
         lensMaker: INITIAL_ADJUSTMENTS.lensMaker,
         lensModel: INITIAL_ADJUSTMENTS.lensModel,
-        lensProfileFromExif: undefined,
         lensDistortionAmount: INITIAL_ADJUSTMENTS.lensDistortionAmount,
         lensVignetteAmount: INITIAL_ADJUSTMENTS.lensVignetteAmount,
         lensTcaAmount: INITIAL_ADJUSTMENTS.lensTcaAmount,
@@ -1419,9 +1392,9 @@ export default function CropPanel() {
                           <div
                             className={clsx(
                               'w-full flex items-center justify-center gap-2 p-3 text-sm rounded-md border transition-colors',
-                              lensInfo === null && !hasAvailableAutoCorrection
+                              lensInfo === null
                                 ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                                : lensInfo || hasAvailableAutoCorrection
+                                : lensInfo
                                   ? 'bg-green-500/10 text-green-400 border-green-500/20'
                                   : 'bg-bg-primary border-surface text-text-secondary',
                             )}
@@ -1430,20 +1403,11 @@ export default function CropPanel() {
                               <>
                                 <Loader size={16} className="animate-spin" /> {t('modals.lensCorrection.detectingExif')}
                               </>
-                            ) : lensInfo === null && !hasAvailableAutoCorrection ? (
+                            ) : lensInfo === null ? (
                               t('modals.lensCorrection.lensProfileNotFound')
-                            ) : adjustments.lensMaker && adjustments.lensModel ? (
-                              <>
-                                <Check size={16} /> {adjustments.lensMaker} - {adjustments.lensModel}
-                              </>
-                            ) : hasAvailableAutoCorrection ? (
-                              <>
-                                <Check size={16} />{' '}
-                                {selectedImage?.exif?.LensModel || t('modals.lensCorrection.modeAuto')}
-                              </>
                             ) : (
                               <>
-                                <Check size={16} /> {lensInfo?.maker} - {lensInfo?.model}
+                                <Check size={16} /> {lensInfo.maker} - {lensInfo.model}
                               </>
                             )}
                           </div>
@@ -1472,7 +1436,7 @@ export default function CropPanel() {
                           </>
                         )}
 
-                        {lensMode === 'auto' && (
+                        {showLensResolution && lensMode === 'auto' && (
                           <div role="status" className="text-xs text-text-secondary space-y-1">
                             {lensResolution
                               ? (

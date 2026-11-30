@@ -43,7 +43,6 @@ mod batch_rename;
 mod bench;
 mod bm3d;
 mod cache_utils;
-mod camera_lens;
 mod camera_tethering;
 mod clone_heal;
 mod culling;
@@ -83,7 +82,6 @@ mod jpeg_metadata;
 mod launch_request;
 mod lens_blur;
 mod lens_correction;
-mod lens_profile;
 mod light_effects;
 mod lightroom;
 mod lightroom_acr;
@@ -115,6 +113,8 @@ mod preset_application;
 mod preset_converter;
 mod preset_xmp;
 mod preview_jpeg;
+#[allow(dead_code)]
+mod rapidroom_lens;
 mod raw_processing;
 mod relight;
 mod render_source;
@@ -538,8 +538,6 @@ pub(crate) fn get_cached_full_warped_image_for_loaded(
     loaded_image: &LoadedImage,
     js_adjustments: &serde_json::Value,
 ) -> Result<Arc<DynamicImage>, String> {
-    let resolved = crate::camera_lens::resolved_snapshot(js_adjustments, &loaded_image.path, state);
-    let js_adjustments = resolved.as_ref();
     let cache_key = loaded_image_cache_hash(loaded_image, calculate_geometry_hash(js_adjustments));
 
     let cached = || {
@@ -766,11 +764,6 @@ async fn sample_hsl_mixer_area(
             .ok_or("No original image loaded")?;
         let mut adjustments = js_adjustments;
         hydrate_adjustments(&state, &mut adjustments);
-        crate::camera_lens::resolve_snapshot_read_only(
-            &mut adjustments,
-            &loaded_image.path,
-            &state,
-        );
 
         let transform_hash =
             loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
@@ -879,12 +872,7 @@ fn process_preview_job(
         );
     }
 
-    let mut adjustments_clone = adjustments_json;
-    crate::camera_lens::resolve_snapshot_read_only(
-        &mut adjustments_clone,
-        &loaded_image.path,
-        &state,
-    );
+    let adjustments_clone = adjustments_json;
     crate::ai_denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
 
     let new_transform_hash =
@@ -1458,7 +1446,6 @@ async fn generate_uncropped_preview(
         let state = app_handle.state::<AppState>();
         let path = loaded_image.path.clone();
         let is_raw = loaded_image.is_raw;
-        crate::camera_lens::resolve_snapshot(&mut adjustments_clone, &path, &state);
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let target_dim =
             target_resolution.unwrap_or_else(|| settings.editor_preview_resolution.unwrap_or(1920));
@@ -1621,8 +1608,6 @@ async fn generate_preset_preview(
                 ai_jobs::reconcile_ai_results(&mut js_adjustments, &existing, &source_id, false);
             }
         }
-
-        crate::camera_lens::resolve_snapshot(&mut js_adjustments, &loaded_image.path, &state);
 
         const PRESET_PREVIEW_DIM: u32 = 400;
 
@@ -1804,7 +1789,6 @@ async fn generate_all_community_previews(
                 base_thumbnails.iter()
             {
                 let mut scaled_adjustments = js_adjustments.clone();
-                crate::camera_lens::resolve_snapshot(&mut scaled_adjustments, image_path, &state);
                 if let Some(crop_val) = scaled_adjustments.get_mut("crop") {
                     *crop_val = image_processing::scale_crop_value(crop_val, *base_scale as f64);
                 }
@@ -2245,7 +2229,7 @@ pub(crate) async fn generate_measurement_pixels_for_path(
 
 async fn render_preview_for_path(
     path: String,
-    mut js_adjustments: Value,
+    js_adjustments: Value,
     target_resolution: u32,
     options: PreviewRenderOptions,
     app_handle: tauri::AppHandle,
@@ -2275,19 +2259,14 @@ async fn render_preview_for_path(
         let context = get_or_init_gpu_context(&state, &app_handle)?;
         let (source_path, _) = parse_virtual_path(&path);
         let source_path_str = source_path.to_string_lossy().to_string();
-        if read_only {
-            crate::camera_lens::resolve_snapshot_read_only(
-                &mut js_adjustments,
-                &source_path_str,
-                &state,
-            );
-        } else {
-            crate::camera_lens::resolve_snapshot(&mut js_adjustments, &source_path_str, &state);
-        }
         #[cfg(feature = "mcp")]
-        if mask_id.is_some() {
-            crate::adjustment_utils::hydrate_adjustments(&state, &mut js_adjustments);
-        }
+        let js_adjustments = {
+            let mut adjustments = js_adjustments;
+            if mask_id.is_some() {
+                crate::adjustment_utils::hydrate_adjustments(&state, &mut adjustments);
+            }
+            adjustments
+        };
         let is_raw = is_raw_file(&source_path_str);
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
@@ -3015,9 +2994,7 @@ pub fn run() {
                 let _ = std::fs::remove_file(&crash_flag_path);
             }
 
-            lens_profile::init_lensfun_db(&app_handle);
-            *app_handle.state::<AppState>().lens_db.lock().unwrap() =
-                Some(Arc::new(lens_correction::load_lensfun_db(&app_handle)));
+            lens_correction::init_lensfun_db(&app_handle);
 
             unsafe {
                 if let Some(backend) = &settings.processing_backend
@@ -3383,7 +3360,6 @@ pub fn run() {
             thumbnail_source_cache: Mutex::new(HashMap::new()),
             load_image_generation: Arc::new(AtomicUsize::new(0)),
             decoded_source_epoch: AtomicU64::new(0),
-            lens_db: Mutex::new(None),
             full_warped_cache: Mutex::new(None),
             full_warped_build_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
@@ -3556,7 +3532,6 @@ pub fn run() {
             file_management::load_metadata,
             file_management::read_compare_adjustments,
             file_management::get_default_raw_lens_adjustments,
-            file_management::get_lens_correction_resolution,
             preset_application::load_applied_preset,
             preset_application::save_applied_preset,
             export_framing::get_instagram_framing_preview,
@@ -3605,9 +3580,9 @@ pub fn run() {
             tagging::add_tag_for_paths,
             tagging::remove_tag_for_paths,
             culling::cull_images,
-            lens_profile::get_lensfun_makers,
-            lens_profile::get_lensfun_lenses_for_maker,
-            lens_profile::get_lens_correction_info,
+            lens_correction::get_lensfun_makers,
+            lens_correction::get_lensfun_lenses_for_maker,
+            lens_correction::get_lens_correction_info,
             camera_tethering::tether_list_cameras,
             camera_tethering::tether_connect,
             camera_tethering::tether_get_settings,

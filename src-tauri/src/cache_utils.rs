@@ -26,7 +26,6 @@ pub const GEOMETRY_KEYS: &[&str] = &[
     "lensCorrectionMode",
     "lensMaker",
     "lensModel",
-    "lensProfileFromExif",
     "lensDistortionEnabled",
     "lensTcaEnabled",
     "lensVignetteEnabled",

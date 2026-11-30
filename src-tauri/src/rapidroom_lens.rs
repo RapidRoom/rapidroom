@@ -5,6 +5,8 @@
 //!
 //! These are native radial samples, not Lensfun polynomial coefficients.
 
+// piece B: wire into upstream geometry
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -79,80 +81,6 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
 fn is_camera_recipe(adjustments: &Value) -> bool {
     adjustments["lensCorrectionMode"].as_str() == Some("auto")
         && adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
-}
-
-pub fn resolved_snapshot<'a>(
-    adjustments: &'a Value,
-    path: &str,
-    state: &crate::AppState,
-) -> std::borrow::Cow<'a, Value> {
-    if !is_camera_recipe(adjustments) {
-        return std::borrow::Cow::Borrowed(adjustments);
-    }
-    let mut snapshot = adjustments.clone();
-    // Cached preview snapshots must not repair or migrate metadata on disk.
-    resolve_snapshot_read_only(&mut snapshot, path, state);
-    std::borrow::Cow::Owned(snapshot)
-}
-
-/// Resolve the immutable render snapshot against its explicit physical source.
-/// Global overrides and unsaved preview drafts must not borrow another photo's
-/// copied camera payload or rely on an eventual autosave to repair it.
-pub fn resolve_snapshot(adjustments: &mut Value, path: &str, state: &crate::AppState) {
-    if !is_camera_recipe(adjustments) {
-        return;
-    }
-    let (source, sidecar) = crate::file_management::parse_virtual_path(path);
-    let mut metadata = crate::exif_processing::load_sidecar_with_exif(&sidecar, &source);
-    if metadata
-        .exif
-        .as_ref()
-        .is_none_or(|exif| !exif.contains_key("Make"))
-    {
-        metadata.exif = crate::file_management::read_file_mapped(&source)
-            .ok()
-            .map(|bytes| {
-                crate::exif_processing::read_exif_data_from_bytes(&source.to_string_lossy(), &bytes)
-            });
-    }
-    let db = state.lens_db.lock().unwrap().clone();
-    crate::file_management::resolve_lens_params_in_adjustments(
-        adjustments,
-        &metadata.exif,
-        db.as_deref(),
-        &source,
-    );
-}
-
-/// Resolve a comparison render without healing its sidecar, persisting EXIF,
-/// or migrating legacy cache files. The returned lens values stay in the
-/// caller's render snapshot only.
-pub fn resolve_snapshot_read_only(adjustments: &mut Value, path: &str, state: &crate::AppState) {
-    if !is_camera_recipe(adjustments) {
-        return;
-    }
-    let (source, sidecar) = crate::file_management::parse_virtual_path(path);
-    let mut exif = crate::file_management::read_sidecar_report_snapshot(&sidecar)
-        .ok()
-        .and_then(|metadata| metadata.exif);
-    if exif
-        .as_ref()
-        .is_none_or(|fields| !fields.contains_key("Make"))
-    {
-        exif = crate::file_management::read_file_mapped(&source)
-            .ok()
-            .map(|bytes| {
-                crate::exif_processing::read_exif_data_from_bytes(&source.to_string_lossy(), &bytes)
-            })
-            .filter(|fields| !fields.is_empty());
-    }
-    let db = state.lens_db.lock().unwrap().clone();
-    crate::file_management::resolve_lens_params_in_adjustments(
-        adjustments,
-        &exif,
-        db.as_deref(),
-        &source,
-    );
 }
 
 pub fn resolution_report(adjustments: &Value, mut resolution: Value) -> Value {
@@ -378,6 +306,34 @@ fn interpolate_with(radius: f64, sample: impl Fn(usize) -> f64) -> (f64, f64) {
         low + (position - left as f64) * delta,
         delta * (SONY_KNOTS - 1) as f64,
     )
+}
+
+fn interpolate_camera_pixel(
+    raw: &[f32],
+    width: usize,
+    height: usize,
+    x: f32,
+    y: f32,
+    pixel: &mut [f32],
+) {
+    if width == 0 || height == 0 || !x.is_finite() || !y.is_finite() {
+        return;
+    }
+    let x = x.clamp(0.0, (width - 1) as f32);
+    let y = y.clamp(0.0, (height - 1) as f32);
+    let x0 = x.floor() as usize;
+    let y0 = y.floor() as usize;
+    let x1 = (x0 + 1).min(width - 1);
+    let y1 = (y0 + 1).min(height - 1);
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    for (channel, value) in pixel.iter_mut().enumerate().take(3) {
+        let top = raw[(y0 * width + x0) * 3 + channel] * (1.0 - fx)
+            + raw[(y0 * width + x1) * 3 + channel] * fx;
+        let bottom = raw[(y1 * width + x0) * 3 + channel] * (1.0 - fx)
+            + raw[(y1 * width + x1) * 3 + channel] * fx;
+        *value = top * (1.0 - fy) + bottom * fy;
+    }
 }
 
 #[cfg(test)]
@@ -654,3 +610,152 @@ mod tests {
         assert!(corrected.get_pixel(0, 0)[0] > 0.3);
     }
 }
+
+// Previous snapshot hooks and A058 policy, parked for the next pieces.
+#[cfg(any())]
+mod parked_lookup {
+    use super::*;
+    pub fn resolved_snapshot<'a>(
+        adjustments: &'a Value,
+        path: &str,
+        state: &crate::AppState,
+    ) -> std::borrow::Cow<'a, Value> {
+        if !is_camera_recipe(adjustments) {
+            return std::borrow::Cow::Borrowed(adjustments);
+        }
+        let mut snapshot = adjustments.clone();
+        // Cached preview snapshots must not repair or migrate metadata on disk.
+        resolve_snapshot_read_only(&mut snapshot, path, state);
+        std::borrow::Cow::Owned(snapshot)
+    }
+
+    /// Resolve the immutable render snapshot against its explicit physical source.
+    /// Global overrides and unsaved preview drafts must not borrow another photo's
+    /// copied camera payload or rely on an eventual autosave to repair it.
+    pub fn resolve_snapshot(adjustments: &mut Value, path: &str, state: &crate::AppState) {
+        if !is_camera_recipe(adjustments) {
+            return;
+        }
+        let (source, sidecar) = crate::file_management::parse_virtual_path(path);
+        let mut metadata = crate::exif_processing::load_sidecar_with_exif(&sidecar, &source);
+        if metadata
+            .exif
+            .as_ref()
+            .is_none_or(|exif| !exif.contains_key("Make"))
+        {
+            metadata.exif = crate::file_management::read_file_mapped(&source)
+                .ok()
+                .map(|bytes| {
+                    crate::exif_processing::read_exif_data_from_bytes(
+                        &source.to_string_lossy(),
+                        &bytes,
+                    )
+                });
+        }
+        let db = state.lens_db.lock().unwrap().clone();
+        crate::file_management::resolve_lens_params_in_adjustments(
+            adjustments,
+            &metadata.exif,
+            db.as_deref(),
+            &source,
+        );
+    }
+
+    /// Resolve a comparison render without healing its sidecar, persisting EXIF,
+    /// or migrating legacy cache files. The returned lens values stay in the
+    /// caller's render snapshot only.
+    pub fn resolve_snapshot_read_only(
+        adjustments: &mut Value,
+        path: &str,
+        state: &crate::AppState,
+    ) {
+        if !is_camera_recipe(adjustments) {
+            return;
+        }
+        let (source, sidecar) = crate::file_management::parse_virtual_path(path);
+        let mut exif = crate::file_management::read_sidecar_report_snapshot(&sidecar)
+            .ok()
+            .and_then(|metadata| metadata.exif);
+        if exif
+            .as_ref()
+            .is_none_or(|fields| !fields.contains_key("Make"))
+        {
+            exif = crate::file_management::read_file_mapped(&source)
+                .ok()
+                .map(|bytes| {
+                    crate::exif_processing::read_exif_data_from_bytes(
+                        &source.to_string_lossy(),
+                        &bytes,
+                    )
+                })
+                .filter(|fields| !fields.is_empty());
+        }
+        let db = state.lens_db.lock().unwrap().clone();
+        crate::file_management::resolve_lens_params_in_adjustments(
+            adjustments,
+            &exif,
+            db.as_deref(),
+            &source,
+        );
+    }
+
+    const SONY_A058_EXIF_ALIAS: &str = "E 35-150mm F2.0-F2.8 A058";
+    const A058_CANONICAL_MODEL: &str = "Tamron E 35-150mm f/2-2.8 2.0-2.8 Di III VXD A058Z";
+
+    pub(crate) fn is_sony_a058_alias(model: &str) -> bool {
+        model
+            .trim()
+            .trim_matches('"')
+            .trim()
+            .eq_ignore_ascii_case(SONY_A058_EXIF_ALIAS)
+    }
+
+    fn find_sony_a058_alias(
+        db: &LensDatabase,
+        camera_maker: &str,
+        camera_model: &str,
+    ) -> Option<(String, String)> {
+        let camera = find_camera(db, camera_maker, camera_model)?;
+        if !any_name_matches(&camera.maker, "Sony")
+            || !camera.mount.trim().eq_ignore_ascii_case("Sony E")
+        {
+            return None;
+        }
+        let mut candidates = db.lenses.iter().filter(|lens| {
+            lens.get_maker().eq_ignore_ascii_case("Tamron")
+                && lens.get_canonical_model_name() == A058_CANONICAL_MODEL
+                && lens
+                    .mount
+                    .iter()
+                    .any(|mount| mount.trim().eq_ignore_ascii_case("Sony E"))
+        });
+        let candidate = candidates.next()?;
+        // Refuse ambiguity rather than falling through to an arbitrary fuzzy hit.
+        if candidates.next().is_some() {
+            return None;
+        }
+        Some(lens_result(db, candidate))
+    }
+
+    /// Identity is not calibration eligibility: the bundled A058 coefficients
+    /// were measured on a Nikon Z8. Sony Auto can still use its physical ARW
+    /// distortion table, without newly applying Nikon-derived shading or geometry.
+    pub(crate) fn automatic_calibration_eligible(
+        db: &LensDatabase,
+        maker: &str,
+        model: &str,
+        camera_maker: &str,
+    ) -> bool {
+        !camera_maker
+            .trim()
+            .trim_matches('"')
+            .eq_ignore_ascii_case("Sony")
+            || find_lens(db, maker, model).is_none_or(|lens| {
+                !lens.get_maker().eq_ignore_ascii_case("Tamron")
+                    || lens.get_canonical_model_name() != A058_CANONICAL_MODEL
+            })
+    }
+}
+
+pub(crate) const SIGMA_20_200_FILENAME: &str = "local-sigma-20-200.xml";
+const SIGMA_20_200_XML: &str = include_str!("../lensfun_db/local-sigma-20-200.xml");
