@@ -126,7 +126,7 @@
           "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
           "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
           "notConverted": "No corresponding adjustment was produced by the converter",
-          "parametricCurve": "Lightroom parametric curves are not imported",
+          "parametricCurve": "Imported as an approximation baked before the point curve; Adobe response parity is not claimed",
           "perspective": "Lightroom perspective/Upright transforms are not imported",
           "pointColor": "Lightroom Point Color is not imported",
           "retouch": "Lightroom retouch/spot removal is not imported",

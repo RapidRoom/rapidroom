@@ -138,6 +138,7 @@
       }
     ]
   },
+  "nestedLookCurves": [],
   "parametricCurve": {
     "luma": {
       "darks": 0,
