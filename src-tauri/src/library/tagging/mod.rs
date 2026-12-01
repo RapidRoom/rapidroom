@@ -580,7 +580,7 @@ fn clear_tags_in_tree(
                 }
                 document["tags"] = serde_json::json!(metadata.tags);
                 if let Ok(bytes) = serde_json::to_vec_pretty(&document)
-                    && crate::library::file_ops::write_file_atomically_unmerged(path, bytes).is_ok()
+                    && crate::library::file_ops::write_file_atomic_unmerged(path, &bytes).is_ok()
                 {
                     updated_count += 1;
                     drop(guard);

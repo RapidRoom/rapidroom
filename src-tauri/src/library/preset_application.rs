@@ -218,11 +218,8 @@ mod tests {
         let mut stale = original.clone();
         stale["rating"] = json!(5);
         stale.as_object_mut().unwrap().remove("exportFraming");
-        crate::library::file_ops::write_file_atomically(
-            &sidecar,
-            serde_json::to_vec(&stale).unwrap(),
-        )
-        .unwrap();
+        crate::library::file_ops::write_file_atomic(&sidecar, &serde_json::to_vec(&stale).unwrap())
+            .unwrap();
         let saved: Value = serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(read_record(&sidecar).unwrap(), Some(record()));
         assert_eq!(saved["exportFraming"], original["exportFraming"]);
@@ -266,9 +263,9 @@ mod tests {
             });
             start.wait();
             for _ in 0..12 {
-                crate::library::file_ops::write_file_atomically(
+                crate::library::file_ops::write_file_atomic(
                     &sidecar,
-                    serde_json::to_vec(&original).unwrap(),
+                    &serde_json::to_vec(&original).unwrap(),
                 )
                 .unwrap();
             }

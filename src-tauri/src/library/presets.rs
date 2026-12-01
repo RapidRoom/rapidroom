@@ -1,7 +1,7 @@
 use crate::app::settings::load_settings;
 use crate::app::state::AppState;
 use crate::decode::formats::is_raw_file;
-use crate::library::file_ops::{ensure_card_writable, write_file_atomically};
+use crate::library::file_ops::{ensure_card_writable, write_file_atomic};
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::{lrtemplate, preset_converter};
 use crate::masks::generation::{
@@ -582,10 +582,10 @@ fn load_presets_at(path: &Path) -> Result<Vec<PresetItem>, String> {
         }
         // Persist before markers; a prior Styles marker protects deletions.
         let content = serde_json::to_vec_pretty(&raw).map_err(|e| e.to_string())?;
-        write_file_atomically(path, content).map_err(|e| e.to_string())?;
-        write_file_atomically(&replacement_marker, "1\n").map_err(|e| e.to_string())?;
-        write_file_atomically(&marker, "1\n").map_err(|e| e.to_string())?;
-        write_file_atomically(&replacement_v2, "1\n").map_err(|e| e.to_string())?;
+        write_file_atomic(path, &content).map_err(|e| e.to_string())?;
+        write_file_atomic(&replacement_marker, b"1\n").map_err(|e| e.to_string())?;
+        write_file_atomic(&marker, b"1\n").map_err(|e| e.to_string())?;
+        write_file_atomic(&replacement_v2, b"1\n").map_err(|e| e.to_string())?;
     }
     Ok(presets)
 }
@@ -600,7 +600,7 @@ pub fn save_presets(presets: Vec<PresetItem>, app_handle: AppHandle) -> Result<(
     let path = get_presets_path(&app_handle)?;
     let _guard = PRESET_LIBRARY_LOCK.lock().map_err(|e| e.to_string())?;
     let json_string = serde_json::to_string_pretty(&presets).map_err(|e| e.to_string())?;
-    write_file_atomically(path, json_string).map_err(|e| e.to_string())?;
+    write_file_atomic(&path, json_string.as_bytes()).map_err(|e| e.to_string())?;
     crate::adjustments::develop_defaults::refresh(&app_handle);
     Ok(())
 }

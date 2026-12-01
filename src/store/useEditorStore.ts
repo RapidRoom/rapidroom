@@ -59,8 +59,6 @@ interface EditorState {
   history: Adjustments[];
   historyDetails: Array<HistoryDetails | null>;
   historyIndex: number;
-  historyPath: string | null;
-  photoHistories: ReadonlyMap<string, PhotoHistory>;
 
   // Previews & Overlays
   finalPreviewUrl: string | null;
@@ -136,33 +134,25 @@ interface EditorState {
   pushHistory: (newAdjustments: Adjustments, details?: HistoryDetails | string) => void;
   undo: () => void;
   redo: () => void;
-  resetHistory: (initialState: Adjustments, path?: string | null, options?: { keepSavedOnMismatch?: boolean }) => void;
+  resetHistory: (initialState: Adjustments, path?: string | null) => void;
   stashHistory: () => void;
   goToHistoryIndex: (index: number) => void;
   dispatchReferenceView: (command: ReferenceViewCommand) => void;
 }
 
-interface PhotoHistory {
-  history: Adjustments[];
-  historyDetails: Array<HistoryDetails | null>;
-  historyIndex: number;
-}
+type StoredHistory = Pick<EditorState, 'history' | 'historyDetails' | 'historyIndex'>;
 
-const MAX_PHOTO_HISTORIES = 50;
+const MAX_STORED_HISTORIES = 20;
+const storedHistories = new Map<string, StoredHistory>();
+let historyPath: string | null = null;
 
-const rememberPhotoHistory = (
-  photoHistories: ReadonlyMap<string, PhotoHistory>,
-  path: string,
-  photoHistory: PhotoHistory,
-) => {
-  const next = new Map(photoHistories);
-  next.delete(path);
-  next.set(path, photoHistory);
-  if (next.size > MAX_PHOTO_HISTORIES) {
-    const oldest = next.keys().next().value;
-    if (oldest !== undefined) next.delete(oldest);
-  }
-  return next;
+const restoreStoredHistory = (path: string, initialState: Adjustments): StoredHistory | null => {
+  const stored = storedHistories.get(path);
+  if (!stored || !sameAdjustmentValue(stored.history[stored.historyIndex], initialState)) return null;
+  storedHistories.delete(path);
+  const history = [...stored.history];
+  history[stored.historyIndex] = initialState;
+  return { ...stored, history };
 };
 
 export const croppedImageSize = (
@@ -234,8 +224,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   history: [INITIAL_ADJUSTMENTS],
   historyDetails: [null],
   historyIndex: 0,
-  historyPath: null,
-  photoHistories: new Map(),
 
   finalPreviewUrl: null,
   uncroppedAdjustedPreviewUrl: null,
@@ -358,66 +346,35 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     });
   },
 
-  resetHistory: (initialState, path, { keepSavedOnMismatch = false } = {}) =>
-    set((state) => {
-      const targetPath = path === undefined ? (state.selectedImage?.path ?? null) : path;
-      const cropUpdate = state.cropSessionSnapshot
+  resetHistory: (initialState, path) => {
+    if (path !== undefined) historyPath = path;
+    const restored = path ? restoreStoredHistory(path, initialState) : null;
+    set((state) => ({
+      ...(restored ?? { history: [initialState], historyDetails: [null], historyIndex: 0 }),
+      adjustments: initialState,
+      ...(state.cropSessionSnapshot
         ? {
             cropSessionSnapshot: {
-              path: targetPath,
+              path: state.selectedImage?.path ?? null,
               geometry: pickCropGeometry(initialState),
             },
           }
-        : {};
-      if (typeof path === 'string') {
-        const saved = state.photoHistories.get(path);
-        if (saved && sameAdjustmentValue(saved.history[saved.historyIndex], initialState)) {
-          return {
-            ...saved,
-            historyPath: path,
-            adjustments: initialState,
-            photoHistories: rememberPhotoHistory(state.photoHistories, path, saved),
-            ...cropUpdate,
-          };
-        }
-      }
-      const freshEntry: PhotoHistory = {
-        history: [initialState],
-        historyDetails: [null],
-        historyIndex: 0,
-      };
-      let photoHistories = state.photoHistories;
-      if (path === undefined) {
-        if (targetPath && photoHistories.has(targetPath)) {
-          const next = new Map(photoHistories);
-          next.delete(targetPath);
-          photoHistories = next;
-        }
-      } else if (typeof path === 'string' && !keepSavedOnMismatch) {
-        photoHistories = rememberPhotoHistory(photoHistories, path, freshEntry);
-      }
-      return {
-        ...freshEntry,
-        historyPath: targetPath,
-        adjustments: initialState,
-        photoHistories,
-        ...cropUpdate,
-      };
-    }),
+        : {}),
+    }));
+  },
 
   stashHistory: () => {
     debouncedSetHistory.flush();
-    set((state) => {
-      const path = state.historyPath;
-      if (!path) return state;
-      return {
-        photoHistories: rememberPhotoHistory(state.photoHistories, path, {
-          history: [...state.history],
-          historyDetails: [...state.historyDetails],
-          historyIndex: state.historyIndex,
-        }),
-      };
-    });
+    if (!historyPath) return;
+    const { history, historyDetails, historyIndex } = get();
+    storedHistories.delete(historyPath);
+    if (history.length > 1) {
+      storedHistories.set(historyPath, { history, historyDetails, historyIndex });
+      if (storedHistories.size > MAX_STORED_HISTORIES) {
+        storedHistories.delete(storedHistories.keys().next().value!);
+      }
+    }
+    historyPath = null;
   },
 
   goToHistoryIndex: (index) => {
