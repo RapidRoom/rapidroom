@@ -171,10 +171,11 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
   } = refs;
 
   const goHome = useCallback(() => {
+    const rapidRoomHomeState = rapidRoom.leaveHome();
     enterLibrary();
     useLibraryStore.getState().setLibrary({
       rootPaths: [],
-      ...rapidRoom.leaveHome(),
+      ...rapidRoomHomeState,
       currentFolderPath: null,
       activeAlbumId: null,
       imageList: [],
