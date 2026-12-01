@@ -1,0 +1,14 @@
+{
+  "id": "glue-thumbnails",
+  "title": "Move RapidRoom thumbnail helpers out of upstream's thumbnails module",
+  "category": "fix",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Glue extraction #512 item 9: cache-hash inputs, the embedded raw preview path with the culling size floor, AI-patch detection, the rename cache migration, cache usage reporting, raw-header prefetching, and the single-thumbnail entry points move from src-tauri/src/library/thumbnails.rs into a RapidRoom-only library/rapidroom_thumbnails.rs; upstream's module keeps orchestration with one-line calls at the decision points. The embedded-preview size floor and thumbnail bytes are unchanged (verified by generating thumbnails for 3 corpus raws with the step-5 binary and with this build: identical). cargo check/clippy/test --lib and the full Vitest suite pass."
+}
