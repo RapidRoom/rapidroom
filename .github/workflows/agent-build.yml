@@ -57,6 +57,7 @@ jobs:
         with:
           rustflags: ''
           cache: false
+          components: rustfmt, clippy
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
