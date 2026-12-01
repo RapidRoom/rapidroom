@@ -522,7 +522,7 @@ fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<(
         _ => bytes,
     };
     // The regular atomic writer preserves any queue state already owned by the target.
-    crate::library::file_ops::write_file_atomically(destination, contents)?;
+    crate::library::file_ops::write_file_atomic(destination, &contents)?;
     fs::set_permissions(destination, fs::metadata(source)?.permissions())
 }
 

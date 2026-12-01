@@ -3,7 +3,7 @@ use crate::app::state::{AppState, PendingMetadata};
 use crate::decode::formats::{is_supported_media_file, is_video_file, is_video_project_file};
 use crate::library::file_ops::{
     ensure_card_writable_for_paths, is_cloud_placeholder, read_file_mapped,
-    write_file_atomically_unmerged,
+    write_file_atomic_unmerged,
 };
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{
@@ -67,7 +67,7 @@ pub(crate) fn resolve_image_metadata(
             if sync_metadata_from_xmp(image_path, sidecar_path, &mut metadata)
                 && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar_path, &metadata)
             {
-                let _ = write_file_atomically_unmerged(sidecar_path, bytes);
+                let _ = write_file_atomic_unmerged(sidecar_path, &bytes);
             }
         } else {
             // Card mode (and an unwritable directory) can still read XMP.

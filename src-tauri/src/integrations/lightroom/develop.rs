@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::catalog::{Catalog, text};
-use crate::library::file_ops::{is_card_read_only_path, write_file_atomically_unmerged};
+use crate::library::file_ops::{is_card_read_only_path, write_file_atomic_unmerged};
 use crate::library::lrtemplate::{catalog_as_shot_white_balance, catalog_develop_to_xmp};
 use crate::library::preset_converter::{
     convert_xmp_sidecar_to_preset_for_image, extract_namespaced_scalar,
@@ -698,7 +698,7 @@ fn apply_import(
         replace_edits,
         import_ratings,
         replace_ratings,
-        |path, bytes| write_file_atomically_unmerged(path, bytes),
+        write_file_atomic_unmerged,
     )
 }
 
@@ -1126,7 +1126,7 @@ mod tests {
                 |path, bytes| {
                     entered_tx.send(()).unwrap();
                     allow_rx.lock().unwrap().recv().unwrap();
-                    write_file_atomically_unmerged(path, bytes)
+                    write_file_atomic_unmerged(path, bytes)
                 },
             )
             .unwrap()
