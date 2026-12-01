@@ -5,16 +5,32 @@ import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { Invokes } from '../types/invokes';
 import { ImageFile, DEFAULT_MERGE_SETTINGS, MergeKind, MergePreview, MergeSettings } from '../types/library';
-import { Panel, UiVisibility, PanelRegion, SidebarRegion, SavedRegions, CollapsibleSectionsState } from '../types/ui';
+import { Panel, UiVisibility, PanelRegion, SidebarRegion, CollapsibleSectionsState } from '../types/ui';
 import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
-import { clampDockHeight, DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
+import {
+  createRapidRoomSlices,
+  isActiveDenoiseEventFor,
+  type ActiveDenoiseEvent,
+  type RapidRoomUIState,
+} from './rapidroomUISlices';
+import {
+  completeLayoutRegions,
+  completeRegions,
+  DEFAULT_SWITCHER_PLACEMENT,
+  loadedBottomDockHeight,
+  PANEL_REGIONS,
+  panelsMovedByLayoutVersion,
+  WORKSPACE_LAYOUT_VERSION,
+  type NormalizedWorkspace,
+} from './rapidroomWorkspace';
+import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
 
-const DOCK_LOAD_VIEWPORT = 1000;
+export * from './rapidroomUISlices';
+export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
 
 export type SwitcherPlacement = 'bottom' | 'right' | 'left' | 'top';
-export type LightsOutMode = 'off' | 'dim' | 'black';
 
 export interface CropSectionsState {
   transform: boolean;
@@ -61,18 +77,6 @@ export const CLOSED_MERGE_MODAL_STATE: MergeModalState = {
   settings: DEFAULT_MERGE_SETTINGS.panorama,
   sourcePaths: [],
 };
-
-interface DenoiseModalState {
-  isOpen: boolean;
-  isProcessing: boolean;
-  previewBase64: string | null;
-  originalBase64?: string | null;
-  error: string | null;
-  targetPaths: string[];
-  progressMessage: string | null;
-  isRaw: boolean;
-  jobId: number | null;
-}
 
 interface CullingModalState {
   isOpen: boolean;
@@ -123,31 +127,6 @@ const VIDEO_PANELS: Panel[] = [
   Panel.Mixer,
 ];
 
-const SIDEBAR_REGIONS: SidebarRegion[] = ['leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
-const PANEL_REGIONS: PanelRegion[] = [...SIDEBAR_REGIONS, 'bottom'];
-
-const DEFAULT_SWITCHER_PLACEMENT: Record<PanelRegion, SwitcherPlacement> = {
-  leftTop: 'bottom',
-  leftBottom: 'bottom',
-  rightTop: 'right',
-  rightBottom: 'right',
-  bottom: 'top',
-};
-
-// Saved layouts may omit the bottom dock. Copy the fallback, then keep a saved region only when it is set.
-const completeRegions = <T>(
-  saved: SavedRegions<T> | undefined,
-  fallback: Record<PanelRegion, T>,
-): Record<PanelRegion, T> => {
-  const next: Record<PanelRegion, T> = { ...fallback };
-  if (!saved) return next;
-  for (const region of PANEL_REGIONS) {
-    const value = saved[region];
-    if (value !== undefined) next[region] = value;
-  }
-  return next;
-};
-
 const SIBLING_REGION: Partial<Record<PanelRegion, SidebarRegion>> = {
   leftTop: 'leftBottom',
   leftBottom: 'leftTop',
@@ -172,9 +151,6 @@ const DEFAULT_PANEL_DEFAULT_REGIONS: Partial<Record<Panel, PanelRegion>> = {
   [Panel.Effects]: 'rightTop',
   [Panel.Mixer]: 'rightTop',
 };
-
-// Bump when a default panel moves; saved layouts below it get that panel moved once in reconcileWorkspace.
-export const WORKSPACE_LAYOUT_VERSION = 1;
 
 export const DEFAULT_PANEL_WIDTH = 350;
 export const DEFAULT_PANEL_SECTION_HEIGHT = 450;
@@ -212,13 +188,6 @@ const videoArrangement = (saved?: WorkspaceState) => ({
 
 export const getReopenedPanelWidth = (width: number) =>
   width < MIN_REOPENED_PANEL_WIDTH ? DEFAULT_PANEL_WIDTH : width;
-
-export interface NormalizedWorkspace extends WorkspaceState {
-  panelLayout: Record<PanelRegion, Panel[]>;
-  activePanels: Record<PanelRegion, Panel | null>;
-  panelSwitcherPlacement: Record<PanelRegion, SwitcherPlacement>;
-  bottomDockHeight: number;
-}
 
 const defaultLayout = (mode: WorkspaceMode, isTetheringSupported: boolean, isTerminalSupported: boolean) =>
   mode === 'video'
@@ -301,14 +270,7 @@ export function reconcileWorkspace(
     return defaultWorkspace;
   }
 
-  // v1 moved Presets to the left sidebar; dropping its saved spot lets it land in its default region below.
-  // Only a Presets panel still in its old default region moves, so a deliberate placement elsewhere is kept.
-  const savedRightTop = savedWorkspace.panelLayout.rightTop;
-  const movedPanels = new Set<Panel>(
-    (savedWorkspace.layoutVersion ?? 0) < 1 && Array.isArray(savedRightTop) && savedRightTop.includes(Panel.Presets)
-      ? [Panel.Presets]
-      : [],
-  );
+  const movedPanels = panelsMovedByLayoutVersion(savedWorkspace);
 
   const seenPanels = new Set<Panel>();
   const sanitizedLayout: Record<PanelRegion, Panel[]> = {
@@ -368,12 +330,7 @@ export function reconcileWorkspace(
       defaultWorkspace.panelSwitcherPlacement,
     ),
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
-    // Clamp against a fixed reference viewport, not window.innerHeight, which can be unsettled at load; BottomDock applies the live bounds when it renders.
-    bottomDockHeight: clampDockHeight(
-      savedWorkspace.bottomDockHeight ?? DEFAULT_DOCK_HEIGHT,
-      DOCK_LOAD_VIEWPORT,
-      DOCK_LOAD_VIEWPORT,
-    ),
+    bottomDockHeight: loadedBottomDockHeight(savedWorkspace),
     filmstripColumns: Math.min(
       MAX_FILMSTRIP_COLUMNS,
       Math.max(1, savedWorkspace.filmstripColumns || DEFAULT_FILMSTRIP_COLUMNS),
@@ -455,27 +412,7 @@ const SLOT_SETTINGS = {
 
 export const workspaceSettingsKey = (slot: LayoutSlot) => SLOT_SETTINGS[slot];
 
-const uiLayoutFrom = (workspace: WorkspaceLayout): Partial<UIState> => {
-  const layout = layoutOf(workspace);
-  return {
-    ...layout,
-    panelLayout: completeRegions(layout.panelLayout, {
-      leftTop: [],
-      leftBottom: [],
-      rightTop: [],
-      rightBottom: [],
-      bottom: [],
-    }),
-    activePanels: completeRegions(layout.activePanels, {
-      leftTop: null,
-      leftBottom: null,
-      rightTop: null,
-      rightBottom: null,
-      bottom: null,
-    }),
-    panelSwitcherPlacement: completeRegions(layout.panelSwitcherPlacement, DEFAULT_SWITCHER_PLACEMENT),
-  };
-};
+const uiLayoutFrom = (workspace: WorkspaceLayout): Partial<UIState> => completeLayoutRegions(layoutOf(workspace));
 
 const applyWorkspace = (workspace: WorkspaceLayout): Partial<UIState> => ({
   ...uiLayoutFrom(workspace),
@@ -576,7 +513,7 @@ const placePanel = (
   };
 };
 
-export interface UIState {
+export interface UIState extends RapidRoomUIState {
   activeView: string;
   isFullScreen: boolean;
   isWindowFullScreen: boolean;
@@ -585,9 +522,7 @@ export interface UIState {
   isLayoutReady: boolean;
   uiVisibility: UiVisibility;
   isLibraryExportPanelVisible: boolean;
-  instagramExportRequest: number | null;
   isSettingsOpen: boolean;
-  lightsOutMode: LightsOutMode;
   settingsCategory: string | null;
   workspaceMode: WorkspaceMode;
   videoLayout: VideoLayout;
@@ -599,10 +534,6 @@ export interface UIState {
   leftPanelWidth: number;
   rightPanelWidth: number;
   bottomPanelHeight: number;
-  bottomDockHeight: number;
-  bottomDockExpanded: boolean;
-  toggleDockHeight: () => void;
-  terminalSupported: boolean;
   timelineHeight: number;
   viewerWidth: number | null;
   portraitSplit: number;
@@ -649,20 +580,14 @@ export interface UIState {
   isCreateAlbumGroupModalOpen: boolean;
   isRenameAlbumModalOpen: boolean;
   albumActionTarget: string | null;
-  lightroomImportCatalog: string | null;
 
   confirmModalState: ConfirmModalState;
   mergeModalState: MergeModalState;
-  denoiseModalState: DenoiseModalState;
-  denoiseRun: number;
-  openDenoiseModal: (paths: string[], isRaw: boolean) => void;
-  closeDenoiseModal: () => void;
   cullingModalState: CullingModalState;
   collageModalState: CollageModalState;
   openModals: number;
 
   setUI: (updater: Partial<UIState> | ((state: UIState) => Partial<UIState>)) => void;
-  presetCreationRequested: boolean;
   setPanel: (panel: Panel | null) => void;
   customEscapeHandler: (() => void) | null;
   setCustomEscapeHandler: (handler: (() => void) | null) => void;
@@ -672,13 +597,13 @@ export interface UIState {
   setLibraryRefreshHandler: (handler: (() => Promise<void>) | null) => void;
   searchFocusRequest: number;
   requestSearchFocus: () => void;
-  cycleLightsOut: (direction?: 1 | -1) => void;
   toggleFullScreen: () => void;
   toggleViewerWindow: () => void;
   resetWorkspaceLayout: (isTetheringSupported?: boolean) => WorkspaceState;
 }
 
 export const useUIStore = create<UIState>((set, get) => ({
+  ...createRapidRoomSlices(set, get),
   activeView: 'library',
   isFullScreen: false,
   isWindowFullScreen: false,
@@ -687,9 +612,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   isLayoutReady: false,
   uiVisibility: { filmstrip: true, leftPanel: true, rightPanel: true, quickFilter: false },
   isLibraryExportPanelVisible: false,
-  instagramExportRequest: null,
   isSettingsOpen: false,
-  lightsOutMode: 'off',
   settingsCategory: null,
   workspaceMode: 'photo',
   videoLayout: 'landscape',
@@ -698,15 +621,6 @@ export const useUIStore = create<UIState>((set, get) => ({
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
   rightPanelWidth: DEFAULT_PANEL_WIDTH,
   bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
-  bottomDockHeight: 240,
-  bottomDockExpanded: false,
-  toggleDockHeight: () => {
-    const state = get();
-    const panel = state.activePanels.bottom ?? state.panelLayout.bottom[0];
-    if (!panel) return;
-    set({ bottomDockExpanded: !state.bottomDockExpanded, activePanels: { ...state.activePanels, bottom: panel } });
-  },
-  terminalSupported: false,
   timelineHeight: defaultTimelineHeight(),
   viewerWidth: null,
   portraitSplit: DEFAULT_PORTRAIT_SPLIT,
@@ -762,55 +676,9 @@ export const useUIStore = create<UIState>((set, get) => ({
   isCreateAlbumGroupModalOpen: false,
   isRenameAlbumModalOpen: false,
   albumActionTarget: null,
-  lightroomImportCatalog: null,
 
   confirmModalState: { isOpen: false },
   mergeModalState: CLOSED_MERGE_MODAL_STATE,
-  denoiseModalState: {
-    isOpen: false,
-    isProcessing: false,
-    previewBase64: null,
-    error: null,
-    targetPaths: [],
-    progressMessage: null,
-    isRaw: false,
-    jobId: null,
-  },
-  denoiseRun: 0,
-  openDenoiseModal: (paths, isRaw) =>
-    set((state) => {
-      if (state.denoiseModalState.isProcessing) return state;
-      return {
-        denoiseModalState: {
-          isOpen: true,
-          isProcessing: false,
-          previewBase64: null,
-          originalBase64: null,
-          error: null,
-          targetPaths: paths,
-          progressMessage: null,
-          isRaw,
-          jobId: null,
-        },
-      };
-    }),
-  closeDenoiseModal: () =>
-    set((state) => {
-      const { isProcessing, jobId } = state.denoiseModalState;
-      if (isProcessing && jobId !== null) invoke(Invokes.CancelDenoise, { jobId }).catch(console.error);
-      return {
-        denoiseModalState: {
-          ...state.denoiseModalState,
-          isOpen: false,
-          isProcessing: false,
-          previewBase64: null,
-          originalBase64: null,
-          error: null,
-          progressMessage: null,
-          jobId: null,
-        },
-      };
-    }),
   cullingModalState: { isOpen: false, pathsToCull: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
@@ -875,7 +743,6 @@ export const useUIStore = create<UIState>((set, get) => ({
       return updates;
     }),
 
-  presetCreationRequested: false,
   setPanel: (panelId) => {
     const state = get();
     if (!panelId) return;
@@ -963,42 +830,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   setLibraryRefreshHandler: (handler) => set({ libraryRefreshHandler: handler }),
   searchFocusRequest: 0,
   requestSearchFocus: () => set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })),
-  cycleLightsOut: (direction = 1) =>
-    set((state) => {
-      const modes: LightsOutMode[] = ['off', 'dim', 'black'];
-      const currentIndex = modes.indexOf(state.lightsOutMode);
-      return { lightsOutMode: modes[(currentIndex + direction + modes.length) % modes.length] };
-    }),
 }));
 
-export interface DenoiseCompleteEvent {
-  denoised: string;
-  jobId: number;
-  original?: string | null;
-}
-
-export interface DenoiseErrorEvent {
-  jobId: number;
-  message: string;
-}
-
-export interface DenoiseProgressEvent {
-  jobId: number;
-  message: string;
-}
-
-export type ActiveDenoiseEvent = DenoiseCompleteEvent | DenoiseErrorEvent | DenoiseProgressEvent;
-
 export function isActiveDenoiseEvent(payload: unknown): payload is ActiveDenoiseEvent {
-  const { isOpen, isProcessing, jobId } = useUIStore.getState().denoiseModalState;
-  return (
-    isOpen &&
-    isProcessing &&
-    jobId !== null &&
-    typeof payload === 'object' &&
-    payload !== null &&
-    (payload as { jobId?: unknown }).jobId === jobId
-  );
+  return isActiveDenoiseEventFor(useUIStore.getState().denoiseModalState, payload);
 }
 
 useUIStore.subscribe((state, prev) => {
