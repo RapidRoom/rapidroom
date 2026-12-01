@@ -476,7 +476,12 @@ mod xmp_and_compare_tests {
             serde_json::json!({"temperature": 3771.0, "tint": 20.0})
         );
         assert_eq!(absolute.metadata.adjustments["exposure"], 0.5);
-        assert!(!absolute.not_transferred.contains(&"whiteBalance"));
+        assert!(
+            !absolute
+                .not_transferred
+                .iter()
+                .any(|item| item == "whiteBalance")
+        );
 
         fs::write(
             &xmp,
@@ -497,7 +502,12 @@ mod xmp_and_compare_tests {
         );
         assert_eq!(relative.metadata.adjustments["tint"], -4.0);
         assert_eq!(relative.metadata.adjustments["whiteBalance"], Value::Null);
-        assert!(!relative.not_transferred.contains(&"whiteBalance"));
+        assert!(
+            !relative
+                .not_transferred
+                .iter()
+                .any(|item| item == "whiteBalance")
+        );
 
         fs::write(&sidecar, serde_json::to_string(&existing).unwrap()).unwrap();
         fs::write(
@@ -512,7 +522,12 @@ mod xmp_and_compare_tests {
         assert_eq!(as_shot.metadata.adjustments["tint"], 0.0);
         assert_eq!(as_shot.metadata.adjustments["whiteBalance"], Value::Null);
         assert_eq!(as_shot.metadata.adjustments["exposure"], 0.5);
-        assert!(!as_shot.not_transferred.contains(&"whiteBalance"));
+        assert!(
+            !as_shot
+                .not_transferred
+                .iter()
+                .any(|item| item == "whiteBalance")
+        );
     }
 
     #[test]
@@ -545,7 +560,12 @@ mod xmp_and_compare_tests {
         assert_eq!(imported.metadata.adjustments["tint"], 0.0);
         assert_eq!(imported.metadata.adjustments["whiteBalance"], Value::Null);
         assert_eq!(imported.metadata.adjustments["exposure"], 0.5);
-        assert!(!imported.not_transferred.contains(&"whiteBalance"));
+        assert!(
+            !imported
+                .not_transferred
+                .iter()
+                .any(|item| item == "whiteBalance")
+        );
     }
 
     #[test]
@@ -713,6 +733,152 @@ mod lightroom_xmp_import_tests {
                     .is_some_and(|name| name.to_string_lossy().starts_with(".rapidraw-"))
             })
             .collect()
+    }
+
+    #[test]
+    fn native_payload_round_trip_is_exact_and_invalid_or_mismatched_payload_uses_crs() {
+        let _mode = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("photo.ARW");
+        let xmp = dir.path().join("photo.xmp");
+        fs::write(&raw, b"raw bytes").unwrap();
+        let adjustments = serde_json::json!({
+            "exposure": 0.1234567,
+            "halationAmount": 23,
+            "lensCorrectionMode": "auto",
+            "masks": [{"id":"native","name":"Paint","subMasks":[]}]
+        });
+        let document = crate::metadata::xmp_roundtrip::serialize(
+            crate::metadata::xmp_dom::SKELETON,
+            &adjustments,
+            &raw,
+        )
+        .unwrap();
+        fs::write(&xmp, &document.xml).unwrap();
+        let imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        assert!(imported.restored_payload);
+        assert_eq!(imported.metadata.adjustments, adjustments);
+
+        fs::remove_file(&imported.sidecar_path).unwrap();
+        fs::write(&raw, b"different raw bytes").unwrap();
+        let mismatched = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        assert!(!mismatched.restored_payload);
+        assert_eq!(adjustment(&mismatched.metadata, "exposure"), 0.1234567);
+        assert!(
+            mismatched
+                .metadata
+                .adjustments
+                .get("halationAmount")
+                .is_none()
+        );
+
+        fs::remove_file(&mismatched.sidecar_path).unwrap();
+        fs::write(&raw, b"raw bytes").unwrap();
+        let corrupt = crate::metadata::xmp_dom::replace_image_properties(
+            &document.xml,
+            crate::metadata::xmp_payload::URI,
+            "rr",
+            &["RecipeSha256"],
+            &[("RecipeSha256", "wrong".into())],
+        )
+        .unwrap();
+        fs::write(&xmp, corrupt).unwrap();
+        let fallback = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        assert!(!fallback.restored_payload);
+        assert_eq!(adjustment(&fallback.metadata, "exposure"), 0.1234567);
+        assert!(
+            fallback
+                .metadata
+                .adjustments
+                .get("halationAmount")
+                .is_none()
+        );
+        assert!(mismatched.not_transferred.iter().any(|item| {
+            item.starts_with("RapidRoom full edit ignored:") && item.contains("SHA-256")
+        }));
+        assert!(
+            fallback
+                .not_transferred
+                .iter()
+                .any(|item| item.starts_with("RapidRoom full edit ignored:")
+                    && item.contains("checksum"))
+        );
+    }
+
+    #[test]
+    fn invalid_native_adjustments_fail_closed_before_replacing_the_sidecar() {
+        let _mode = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("photo.ARW");
+        let xmp = dir.path().join("photo.xmp");
+        fs::write(&raw, b"raw bytes").unwrap();
+        let document = crate::metadata::xmp_roundtrip::serialize(
+            crate::metadata::xmp_dom::SKELETON,
+            &serde_json::json!({"exposure":0.5}),
+            &raw,
+        )
+        .unwrap();
+        let mut payload = crate::metadata::xmp_payload::read(&document.xml)
+            .unwrap()
+            .unwrap();
+        payload.adjustments = serde_json::json!({"unsupportedSetting":1});
+        fs::write(
+            &xmp,
+            crate::metadata::xmp_payload::embed(&document.xml, &payload).unwrap(),
+        )
+        .unwrap();
+        let error = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap_err();
+        assert!(error.contains("unsupported adjustment key"));
+        assert!(!raw.with_extension("ARW.rrdata").exists());
+    }
+
+    #[test]
+    fn already_applied_native_payload_cannot_replace_the_live_draft() {
+        let _mode = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("photo.ARW");
+        let xmp = dir.path().join("photo.xmp");
+        fs::write(&raw, b"raw bytes").unwrap();
+        let payload = serde_json::json!({"exposure": 3.0, "halationAmount": 25});
+        let document = crate::metadata::xmp_roundtrip::serialize(
+            crate::metadata::xmp_dom::SKELETON,
+            &payload,
+            &raw,
+        )
+        .unwrap();
+        let applied = crate::metadata::xmp_dom::replace_image_properties(
+            &document.xml,
+            "http://ns.adobe.com/camera-raw-settings/1.0/",
+            "crs",
+            &["AlreadyApplied"],
+            &[("AlreadyApplied", "True".into())],
+        )
+        .unwrap();
+        let applied = crate::metadata::xmp_dom::replace_image_properties(
+            &applied,
+            "http://ns.adobe.com/xap/1.0/",
+            "xmp",
+            &["Rating"],
+            &[("Rating", "5".into())],
+        )
+        .unwrap();
+        fs::write(&xmp, &applied).unwrap();
+        let pending = serde_json::json!({"exposure": 0.75, "contrast": 12});
+        let imported = import_xmp_adjustments_to_sidecar_with_draft(
+            &path_str(&raw),
+            &xmp,
+            None,
+            Some(&pending),
+            &AppSettings::default(),
+        )
+        .unwrap();
+        assert!(imported.already_applied);
+        assert!(!imported.restored_payload);
+        assert!(!imported.adjustments_applied);
+        assert!(imported.draft_preserved);
+        assert_eq!(imported.metadata.adjustments, pending);
+        assert_eq!(imported.metadata.rating, 5);
+        assert_eq!(fs::read_to_string(&xmp).unwrap(), applied);
     }
 
     #[test]

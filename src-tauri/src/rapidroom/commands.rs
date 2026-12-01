@@ -68,6 +68,7 @@ macro_rules! commands {
             ))]
             crate::platform::terminal_pty::pty_close,
             crate::library::sidecars::import_xmp_adjustments_for_image,
+            crate::metadata::xmp_roundtrip::export_xmp_round_trip,
             crate::library::sidecars::import_matching_xmp_sidecars_in_folder,
             crate::library::sidecars::read_compare_adjustments,
             crate::library::sidecars::get_default_raw_lens_adjustments,

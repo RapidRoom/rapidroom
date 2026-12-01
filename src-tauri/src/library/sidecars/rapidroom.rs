@@ -12,6 +12,7 @@ use crate::metadata::xmp::{
     extract_xmp_label, extract_xmp_rating, extract_xmp_tags, is_xmp_sidecar_path,
     merge_xmp_metadata_fields, resolve_xmp_path,
 };
+use crate::metadata::xmp_roundtrip;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read;
@@ -21,7 +22,8 @@ use tauri::Emitter;
 pub(super) struct ImportedXmpSidecar {
     pub(super) sidecar_path: PathBuf,
     pub(super) metadata: ImageMetadata,
-    pub(super) not_transferred: Vec<&'static str>,
+    pub(super) not_transferred: Vec<String>,
+    pub(super) restored_payload: bool,
     pub(super) adjustments_applied: bool,
     pub(super) metadata_applied: bool,
     pub(super) already_applied: bool,
@@ -59,7 +61,7 @@ pub struct XmpSidecarImportResult {
 #[serde(rename_all = "camelCase")]
 pub struct XmpNotTransferred {
     pub path: String,
-    pub items: Vec<&'static str>,
+    pub items: Vec<String>,
     pub settings_report: crate::integrations::lightroom_report::Report,
     pub brush_table_refusals: Vec<crate::integrations::lightroom_masks::BrushTableRefusal>,
     pub mask_failures: Vec<crate::integrations::lightroom_masks::MaskFailure>,
@@ -70,7 +72,7 @@ pub struct XmpNotTransferred {
 pub struct XmpImageImportResult {
     #[serde(flatten)]
     pub metadata: ImageMetadata,
-    pub not_transferred: Vec<&'static str>,
+    pub not_transferred: Vec<String>,
     pub adjustments_applied: bool,
     pub already_applied: bool,
     pub draft_preserved: bool,
@@ -238,22 +240,41 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
             &source_path,
         )?;
     let already_applied = preset_converter::adobe_camera_raw_already_applied(&xmp_content)?;
-
-    let has_supported_adjustments = converted_preset
-        .adjustments
-        .as_object()
-        .is_some_and(|adjustments| !adjustments.is_empty());
+    let settings_report =
+        crate::integrations::lightroom_report::settings_report(&xmp_content, &converted_preset);
+    let mut not_transferred: Vec<String> =
+        preset_converter::lightroom_settings_not_transferred_with_mask_summary(
+            &xmp_content,
+            &converted_preset,
+            &mask_summary,
+        )
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let restored = if already_applied {
+        xmp_roundtrip::Restore::Absent
+    } else {
+        xmp_roundtrip::restore(&xmp_content, &source_path)?
+    };
+    if let xmp_roundtrip::Restore::Ignored(reason) = &restored {
+        log::warn!("Ignoring RapidRoom XMP payload: {reason}");
+        not_transferred.push(format!("RapidRoom full edit ignored: {reason}"));
+    }
+    let restored_payload = matches!(restored, xmp_roundtrip::Restore::Restored(_));
+    let imported_adjustments = match restored {
+        xmp_roundtrip::Restore::Restored(adjustments) => adjustments,
+        xmp_roundtrip::Restore::Absent | xmp_roundtrip::Restore::Ignored(_) => {
+            converted_preset.adjustments.clone()
+        }
+    };
+    let has_supported_adjustments = restored_payload
+        || imported_adjustments
+            .as_object()
+            .is_some_and(|adjustments| !adjustments.is_empty());
     let has_supported_metadata = extract_xmp_rating(&xmp_content).is_some()
         || extract_xmp_label(&xmp_content).is_some()
         || !extract_xmp_tags(&xmp_content).is_empty();
-    let settings_report =
-        crate::integrations::lightroom_report::settings_report(&xmp_content, &converted_preset);
     let unchanged = !has_supported_adjustments && !has_supported_metadata;
-    let not_transferred = preset_converter::lightroom_settings_not_transferred_with_mask_summary(
-        &xmp_content,
-        &converted_preset,
-        &mask_summary,
-    );
     if unchanged
         && !already_applied
         && settings_report.settings.is_empty()
@@ -271,6 +292,7 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
             not_transferred,
             brush_table_refusals: mask_summary.brush_table_refusals,
             mask_failures: mask_summary.failures,
+            restored_payload,
             adjustments_applied: false,
             metadata_applied: false,
             already_applied,
@@ -299,39 +321,48 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
             settings,
             lens_db,
         );
-        let before = metadata.adjustments.clone();
-        let imported = converted_preset.adjustments;
-        merge_imported_adjustments(&mut metadata.adjustments, imported.clone());
-        normalize_lens_policy_version(&before, &imported, &mut metadata.adjustments, 100.0);
-        let imported_exposure_without_policy = imported.get("exposure").is_some()
-            && imported.get("cameraExposureCompensation").is_none();
-        if imported_exposure_without_policy
-            && metadata
-                .adjustments
-                .get("cameraExposureCompensation")
-                .and_then(Value::as_bool)
-                == Some(true)
-        {
-            metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
-        }
-        let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
-        if imported_auto {
-            if let Some(stored) = stored_auto {
-                restore_stored_auto_profile(&mut metadata.adjustments, &stored);
-                kept_stored_auto_profile = true;
-            } else {
-                // Fresh defaults may have stored a profile before the source
-                // EXIF was the one this import should resolve against.
-                clear_lens_identity(&mut metadata.adjustments);
-                resolve_unresolved_auto_lens(&mut metadata, &source_path, &sidecar_path, lens_db);
-            }
+        if restored_payload {
+            metadata.adjustments = imported_adjustments;
         } else {
-            resolve_lens_params_in_adjustments(
-                &mut metadata.adjustments,
-                &metadata.exif,
-                lens_db,
-                &source_path,
-            );
+            let before = metadata.adjustments.clone();
+            let imported = imported_adjustments;
+            merge_imported_adjustments(&mut metadata.adjustments, imported.clone());
+            normalize_lens_policy_version(&before, &imported, &mut metadata.adjustments, 100.0);
+            let imported_exposure_without_policy = imported.get("exposure").is_some()
+                && imported.get("cameraExposureCompensation").is_none();
+            if imported_exposure_without_policy
+                && metadata
+                    .adjustments
+                    .get("cameraExposureCompensation")
+                    .and_then(Value::as_bool)
+                    == Some(true)
+            {
+                metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
+            }
+            let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
+            if imported_auto {
+                if let Some(stored) = stored_auto {
+                    restore_stored_auto_profile(&mut metadata.adjustments, &stored);
+                    kept_stored_auto_profile = true;
+                } else {
+                    // Fresh defaults may have stored a profile before the source
+                    // EXIF was the one this import should resolve against.
+                    clear_lens_identity(&mut metadata.adjustments);
+                    resolve_unresolved_auto_lens(
+                        &mut metadata,
+                        &source_path,
+                        &sidecar_path,
+                        lens_db,
+                    );
+                }
+            } else {
+                resolve_lens_params_in_adjustments(
+                    &mut metadata.adjustments,
+                    &metadata.exif,
+                    lens_db,
+                    &source_path,
+                );
+            }
         }
     }
     let draft_preserved = !has_supported_adjustments && pending_adjustments.is_some();
@@ -355,6 +386,7 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
         not_transferred,
         brush_table_refusals: mask_summary.brush_table_refusals,
         mask_failures: mask_summary.failures,
+        restored_payload,
         adjustments_applied: has_supported_adjustments,
         metadata_applied: has_supported_metadata,
         already_applied,
@@ -380,7 +412,7 @@ pub(super) fn hydrate_imported_xmp_exif(
         crate::metadata::sidecar::load_sidecar_with_exif(&imported.sidecar_path, &source_path);
     // Rebuilding a restored profile replaces saved coefficients with a fresh
     // database lookup. EXIF is still attached above.
-    if !imported.kept_stored_auto_profile {
+    if !imported.restored_payload && !imported.kept_stored_auto_profile {
         resolve_lens_params_in_adjustments(
             &mut metadata.adjustments,
             &metadata.exif,

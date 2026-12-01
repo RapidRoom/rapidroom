@@ -39,6 +39,7 @@ import { AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
 import ExportPresetsList from './ExportPresetsList';
 import RapidRoomExportOptions, { RapidRoomOutputSharpening } from '../../rapidroom/export/RapidRoomExportOptions';
+import XmpSidecarExport from '../../rapidroom/export/XmpSidecarExport';
 import {
   captureClickedEditorEdit,
   flushAndResolveCurrentEdit,
@@ -779,6 +780,7 @@ export default function ExportPanel({
     <div className={panelClassName}>
       {panelHeader}
       <div className="grow overflow-y-auto p-3 space-y-8">
+        <XmpSidecarExport disabled={isExporting} />
         {numImages > 0 ? (
           <>
             {videoPaths.length > 0 && (
