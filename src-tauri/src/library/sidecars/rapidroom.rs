@@ -1,0 +1,1158 @@
+//! RapidRoom-only sidecar features, split out of upstream's `library::sidecars`: XMP sidecar
+//! import, raw lens-default policy, compare recipes, develop/JPEG metadata saves, batch-analysis
+//! publication and draft virtual copies. `library::sidecars` re-exports everything here, so
+//! callers and command registrations keep using `library::sidecars::*`.
+
+use super::*;
+use crate::decode::formats::is_supported_image_file;
+use crate::library::file_ops::{ensure_card_tree_writable, write_file_atomic_unmerged};
+use crate::library::preset_converter;
+use crate::metadata::sidecar::{lock_sidecar, update_sidecar_file as update_sidecar};
+use crate::metadata::xmp::{
+    extract_xmp_label, extract_xmp_rating, extract_xmp_tags, is_xmp_sidecar_path,
+    merge_xmp_metadata_fields, resolve_xmp_path,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::Read;
+use tauri::Emitter;
+
+#[derive(Debug)]
+pub(super) struct ImportedXmpSidecar {
+    pub(super) sidecar_path: PathBuf,
+    pub(super) metadata: ImageMetadata,
+    pub(super) not_transferred: Vec<&'static str>,
+    pub(super) adjustments_applied: bool,
+    pub(super) metadata_applied: bool,
+    pub(super) already_applied: bool,
+    pub(super) draft_preserved: bool,
+    pub(super) settings_report: crate::integrations::lightroom_report::Report,
+    pub(super) unchanged: bool,
+    pub(super) brush_table_refusals: Vec<crate::integrations::lightroom_masks::BrushTableRefusal>,
+    pub(super) mask_failures: Vec<crate::integrations::lightroom_masks::MaskFailure>,
+    /// The sidecar already had an Auto parameter object, and this import put
+    /// that object back. A later EXIF hydrate must not rebuild it.
+    pub(super) kept_stored_auto_profile: bool,
+}
+
+pub(super) const NO_SUPPORTED_XMP_CONTENT_ERROR: &str =
+    "No supported Lightroom adjustments or metadata were found in the selected XMP file.";
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct XmpSidecarImportResult {
+    pub matched: usize,
+    pub imported: usize,
+    pub unchanged: usize,
+    pub skipped: usize,
+    pub failed: usize,
+    pub failures: Vec<String>,
+    pub imported_paths: Vec<String>,
+    pub adjustments_imported_paths: Vec<String>,
+    pub already_applied_paths: Vec<String>,
+    pub preserved_draft_paths: Vec<String>,
+    pub unchanged_paths: Vec<String>,
+    pub not_transferred: Vec<XmpNotTransferred>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct XmpNotTransferred {
+    pub path: String,
+    pub items: Vec<&'static str>,
+    pub settings_report: crate::integrations::lightroom_report::Report,
+    pub brush_table_refusals: Vec<crate::integrations::lightroom_masks::BrushTableRefusal>,
+    pub mask_failures: Vec<crate::integrations::lightroom_masks::MaskFailure>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct XmpImageImportResult {
+    #[serde(flatten)]
+    pub metadata: ImageMetadata,
+    pub not_transferred: Vec<&'static str>,
+    pub adjustments_applied: bool,
+    pub already_applied: bool,
+    pub draft_preserved: bool,
+    pub settings_report: crate::integrations::lightroom_report::Report,
+    pub unchanged: bool,
+    pub brush_table_refusals: Vec<crate::integrations::lightroom_masks::BrushTableRefusal>,
+    pub mask_failures: Vec<crate::integrations::lightroom_masks::MaskFailure>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct XmpEditorDraft {
+    path: String,
+    adjustments: Value,
+}
+
+/// A virtual copy id in `IMG.ARW.<id>.rrdata`: six lowercase hex characters
+/// from RapidRoom, or a full UUID from the Lightroom catalog importer.
+pub fn is_virtual_copy_id(id: &str) -> bool {
+    (id.len() == 6 && id.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')))
+        || (id.len() == 36 && Uuid::parse_str(id).is_ok())
+}
+
+pub fn resolve_lens_params_in_adjustments(
+    adjustments: &mut Value,
+    exif_data: &Option<HashMap<String, String>>,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    _source_path: &Path,
+) {
+    if adjustments["lensCorrectionMode"] == "auto"
+        && let (Some(db), Some(exif)) = (lens_db, exif_data)
+        && let Some((maker, model)) =
+            crate::adjustments::lens_correction::lens_identity_from_exif(db, exif)
+    {
+        adjustments["lensMaker"] = serde_json::json!(maker);
+        adjustments["lensModel"] = serde_json::json!(model);
+    }
+}
+
+pub(super) fn find_matching_xmp_sidecar(path: &str) -> Option<PathBuf> {
+    let (source_path, _) = parse_virtual_path(path);
+    resolve_xmp_path(&source_path)
+}
+
+pub(super) fn find_matching_xmp_sidecars_recursive(
+    folder: &Path,
+) -> (Vec<(PathBuf, PathBuf)>, usize, Vec<String>) {
+    let mut matches = Vec::new();
+    let mut skipped = 0;
+    let mut failures = Vec::new();
+
+    for entry in WalkDir::new(folder) {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(format!("Failed to inspect folder entry: {}", error));
+                continue;
+            }
+        };
+
+        let path = entry.path();
+        if !entry.file_type().is_file() || !is_supported_image_file(path) {
+            continue;
+        }
+
+        if let Some(xmp_path) = resolve_xmp_path(path) {
+            matches.push((path.to_path_buf(), xmp_path));
+        } else {
+            skipped += 1;
+        }
+    }
+
+    matches.sort_by(|(left, _), (right, _)| left.cmp(right));
+    (matches, skipped, failures)
+}
+
+pub(crate) fn read_sidecar_report_snapshot(path: &Path) -> Result<ImageMetadata, String> {
+    const MAX_REPORT_SIDECAR_BYTES: usize = 16 * 1024 * 1024;
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = match options.open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(ImageMetadata::default());
+        }
+        Err(_) => return Err("Could not read native edits for the import report".into()),
+    };
+    let metadata = file
+        .metadata()
+        .map_err(|_| "Could not inspect native edits for the import report")?;
+    if !metadata.is_file() || metadata.len() > MAX_REPORT_SIDECAR_BYTES as u64 {
+        return Err("Import reports require a regular native sidecar of at most 16 MiB".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_REPORT_SIDECAR_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Could not read native edits for the import report")?;
+    if bytes.len() > MAX_REPORT_SIDECAR_BYTES {
+        return Err("Native sidecar exceeds the import report size limit".into());
+    }
+    // Older or hand-written sidecars may lack the bookkeeping fields the editor
+    // fills in when it next saves; reading them must not require a write.
+    let mut value: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| "Could not parse native edits for the import report".to_string())?;
+    if let Some(object) = value.as_object_mut() {
+        object.entry("version").or_insert(serde_json::json!(1));
+        object.entry("rating").or_insert(serde_json::json!(0));
+    }
+    serde_json::from_value(value)
+        .map_err(|_| "Could not parse native edits for the import report".into())
+}
+
+pub(super) fn merge_imported_adjustments(existing: &mut Value, imported: Value) {
+    if let (Some(target), Some(source)) = (existing.as_object_mut(), imported.as_object()) {
+        for (key, value) in source {
+            if let Some(current) = target.get_mut(key) {
+                merge_imported_adjustments(current, value.clone());
+            } else {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+    } else {
+        *existing = imported;
+    }
+}
+
+#[cfg(test)]
+pub(super) fn import_xmp_adjustments_to_sidecar(
+    path: &str,
+    xmp_path: &Path,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) -> Result<ImportedXmpSidecar, String> {
+    import_xmp_adjustments_to_sidecar_with_draft(
+        path,
+        xmp_path,
+        lens_db,
+        None,
+        &AppSettings::default(),
+    )
+}
+
+pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
+    path: &str,
+    xmp_path: &Path,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    pending_adjustments: Option<&Value>,
+    settings: &AppSettings,
+) -> Result<ImportedXmpSidecar, String> {
+    if !is_xmp_sidecar_path(xmp_path) {
+        return Err("Selected file is not an XMP sidecar.".to_string());
+    }
+
+    let (source_path, sidecar_path) = parse_virtual_path(path);
+    ensure_card_writable(&source_path)?;
+    let xmp_content = crate::metadata::xmp_dom::read(xmp_path)
+        .map_err(|error| format!("Failed to read XMP file: {}", error))?;
+    let (converted_preset, mask_summary) =
+        preset_converter::convert_xmp_sidecar_to_preset_for_image_with_mask_report(
+            &xmp_content,
+            &source_path,
+        )?;
+    let already_applied = preset_converter::adobe_camera_raw_already_applied(&xmp_content)?;
+
+    let has_supported_adjustments = converted_preset
+        .adjustments
+        .as_object()
+        .is_some_and(|adjustments| !adjustments.is_empty());
+    let has_supported_metadata = extract_xmp_rating(&xmp_content).is_some()
+        || extract_xmp_label(&xmp_content).is_some()
+        || !extract_xmp_tags(&xmp_content).is_empty();
+    let settings_report =
+        crate::integrations::lightroom_report::settings_report(&xmp_content, &converted_preset);
+    let unchanged = !has_supported_adjustments && !has_supported_metadata;
+    let not_transferred = preset_converter::lightroom_settings_not_transferred_with_mask_summary(
+        &xmp_content,
+        &converted_preset,
+        &mask_summary,
+    );
+    if unchanged
+        && !already_applied
+        && settings_report.settings.is_empty()
+        && not_transferred.is_empty()
+        && mask_summary.brush_table_refusals.is_empty()
+        && mask_summary.failures.is_empty()
+    {
+        return Err(NO_SUPPORTED_XMP_CONTENT_ERROR.to_string());
+    }
+    if unchanged {
+        let metadata = read_sidecar_report_snapshot(&sidecar_path)?;
+        return Ok(ImportedXmpSidecar {
+            sidecar_path,
+            metadata,
+            not_transferred,
+            brush_table_refusals: mask_summary.brush_table_refusals,
+            mask_failures: mask_summary.failures,
+            adjustments_applied: false,
+            metadata_applied: false,
+            already_applied,
+            draft_preserved: false,
+            settings_report,
+            unchanged,
+            kept_stored_auto_profile: false,
+        });
+    }
+    let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+    if let Some(pending) = pending_adjustments {
+        if !pending.is_object() {
+            return Err("Pending editor adjustments must be an object".to_string());
+        }
+        metadata.adjustments = pending.clone();
+    }
+    let mut kept_stored_auto_profile = false;
+    if has_supported_adjustments {
+        // Captured before fresh defaults invent a profile. A later Auto import
+        // must not replace coefficients that were already resolved.
+        let stored_auto = stored_auto_profile(&metadata.adjustments);
+        apply_fresh_raw_defaults(
+            &mut metadata,
+            &source_path,
+            &sidecar_path,
+            settings,
+            lens_db,
+        );
+        let before = metadata.adjustments.clone();
+        let imported = converted_preset.adjustments;
+        merge_imported_adjustments(&mut metadata.adjustments, imported.clone());
+        normalize_lens_policy_version(&before, &imported, &mut metadata.adjustments, 100.0);
+        let imported_exposure_without_policy = imported.get("exposure").is_some()
+            && imported.get("cameraExposureCompensation").is_none();
+        if imported_exposure_without_policy
+            && metadata
+                .adjustments
+                .get("cameraExposureCompensation")
+                .and_then(Value::as_bool)
+                == Some(true)
+        {
+            metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
+        }
+        let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
+        if imported_auto {
+            if let Some(stored) = stored_auto {
+                restore_stored_auto_profile(&mut metadata.adjustments, &stored);
+                kept_stored_auto_profile = true;
+            } else {
+                // Fresh defaults may have stored a profile before the source
+                // EXIF was the one this import should resolve against.
+                clear_lens_identity(&mut metadata.adjustments);
+                resolve_unresolved_auto_lens(&mut metadata, &source_path, &sidecar_path, lens_db);
+            }
+        } else {
+            resolve_lens_params_in_adjustments(
+                &mut metadata.adjustments,
+                &metadata.exif,
+                lens_db,
+                &source_path,
+            );
+        }
+    }
+    let draft_preserved = !has_supported_adjustments && pending_adjustments.is_some();
+    let preserved_adjustments =
+        (!has_supported_adjustments).then(|| std::mem::take(&mut metadata.adjustments));
+    merge_xmp_metadata_fields(&xmp_content, &mut metadata);
+    if let Some(preserved) = preserved_adjustments {
+        metadata.adjustments = preserved;
+    }
+
+    if has_supported_adjustments || has_supported_metadata || draft_preserved {
+        let json_string =
+            serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
+        write_file_atomic(&sidecar_path, json_string.as_bytes())
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(ImportedXmpSidecar {
+        sidecar_path,
+        metadata,
+        not_transferred,
+        brush_table_refusals: mask_summary.brush_table_refusals,
+        mask_failures: mask_summary.failures,
+        adjustments_applied: has_supported_adjustments,
+        metadata_applied: has_supported_metadata,
+        already_applied,
+        draft_preserved,
+        settings_report,
+        unchanged,
+        kept_stored_auto_profile,
+    })
+}
+
+pub(super) fn hydrate_imported_xmp_exif(
+    path: &str,
+    imported: &mut ImportedXmpSidecar,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) -> Result<(), String> {
+    if !imported.adjustments_applied {
+        return Ok(());
+    }
+    // Keep the single-photo import's existing EXIF/lens resolution without
+    // invoking ordinary autosave, which would sync into the incoming XMP.
+    let (source_path, _) = parse_virtual_path(path);
+    let mut metadata =
+        crate::metadata::sidecar::load_sidecar_with_exif(&imported.sidecar_path, &source_path);
+    // Rebuilding a restored profile replaces saved coefficients with a fresh
+    // database lookup. EXIF is still attached above.
+    if !imported.kept_stored_auto_profile {
+        resolve_lens_params_in_adjustments(
+            &mut metadata.adjustments,
+            &metadata.exif,
+            lens_db,
+            &source_path,
+        );
+    }
+    let json = serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
+    write_file_atomic(&imported.sidecar_path, json.as_bytes())
+        .map_err(|error| error.to_string())?;
+    imported.metadata = metadata;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn import_xmp_adjustments_for_image(
+    path: String,
+    xmp_path: Option<String>,
+    pending_adjustments: Option<Value>,
+    app_handle: AppHandle,
+    state: tauri::State<AppState>,
+) -> Result<XmpImageImportResult, String> {
+    ensure_card_writable_for_paths(&[&path])?;
+    let xmp_path = xmp_path
+        .map(PathBuf::from)
+        .or_else(|| find_matching_xmp_sidecar(&path))
+        .ok_or_else(|| "No matching XMP sidecar was found next to this image.".to_string())?;
+    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    let lens_db = crate::adjustments::lens_correction::database();
+    let mut imported = import_xmp_adjustments_to_sidecar_with_draft(
+        &path,
+        &xmp_path,
+        lens_db,
+        pending_adjustments.as_ref(),
+        &settings,
+    )?;
+    hydrate_imported_xmp_exif(&path, &mut imported, lens_db)?;
+    let sidecar_path = imported.sidecar_path.clone();
+    let not_transferred = imported.not_transferred;
+    let brush_table_refusals = imported.brush_table_refusals;
+    let mask_failures = imported.mask_failures;
+    let adjustments_applied = imported.adjustments_applied;
+    let already_applied = imported.already_applied;
+    let settings_report = imported.settings_report;
+    let unchanged = imported.unchanged;
+
+    let draft_preserved = imported.draft_preserved;
+    if adjustments_applied || imported.metadata_applied || draft_preserved {
+        queue_import_thumbnail_refresh(path, app_handle.clone(), &state);
+    }
+
+    log::info!(
+        "Imported XMP adjustments from {} to {}",
+        xmp_path.display(),
+        sidecar_path.display()
+    );
+
+    Ok(XmpImageImportResult {
+        metadata: imported.metadata,
+        not_transferred,
+        brush_table_refusals,
+        mask_failures,
+        adjustments_applied,
+        already_applied,
+        draft_preserved,
+        settings_report,
+        unchanged,
+    })
+}
+
+#[tauri::command]
+pub async fn import_matching_xmp_sidecars_in_folder(
+    folder_path: String,
+    pending_draft: Option<XmpEditorDraft>,
+    app_handle: AppHandle,
+) -> Result<XmpSidecarImportResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = PathBuf::from(&folder_path);
+        if !folder.is_dir() {
+            return Err(format!("Folder not found: {}", folder.display()));
+        }
+        ensure_card_tree_writable(&folder)?;
+
+        let (matches, skipped, traversal_failures) = find_matching_xmp_sidecars_recursive(&folder);
+        let total = matches.len();
+        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let lens_db = crate::adjustments::lens_correction::database();
+
+        let mut result = XmpSidecarImportResult {
+            matched: total,
+            imported: 0,
+            unchanged: 0,
+            skipped,
+            failed: traversal_failures.len(),
+            failures: traversal_failures,
+            imported_paths: Vec::new(),
+            adjustments_imported_paths: Vec::new(),
+            already_applied_paths: Vec::new(),
+            preserved_draft_paths: Vec::new(),
+            unchanged_paths: Vec::new(),
+            not_transferred: Vec::new(),
+        };
+
+        let emit_progress = |current: usize, result: &XmpSidecarImportResult| {
+            let _ = app_handle.emit(
+                "xmp-sidecar-import-progress",
+                serde_json::json!({
+                    "folderPath": folder_path,
+                    "current": current,
+                    "total": total,
+                    "imported": result.imported,
+                    "unchanged": result.unchanged,
+                    "failed": result.failed,
+                }),
+            );
+        };
+        emit_progress(0, &result);
+
+        for (index, (path, xmp_path)) in matches.into_iter().enumerate() {
+            let path_string = path.to_string_lossy().to_string();
+            let pending = pending_draft
+                .as_ref()
+                .filter(|draft| draft.path == path_string)
+                .map(|draft| &draft.adjustments);
+            match import_xmp_adjustments_to_sidecar_with_draft(
+                &path_string,
+                &xmp_path,
+                lens_db,
+                pending,
+                &settings,
+            ) {
+                Ok(imported) => {
+                    if imported.already_applied {
+                        result.already_applied_paths.push(path_string.clone());
+                    }
+                    if imported.draft_preserved {
+                        result.preserved_draft_paths.push(path_string.clone());
+                        let state = app_handle.state::<AppState>();
+                        queue_import_thumbnail_refresh(
+                            path_string.clone(),
+                            app_handle.clone(),
+                            &state,
+                        );
+                    }
+                    if !imported.adjustments_applied && !imported.metadata_applied {
+                        result.unchanged += 1;
+                        result.unchanged_paths.push(path_string.clone());
+                    } else {
+                        result.imported += 1;
+                        result.imported_paths.push(path_string.clone());
+                        if imported.adjustments_applied {
+                            result
+                                .adjustments_imported_paths
+                                .push(path.to_string_lossy().to_string());
+                        }
+                    }
+                    if !imported.not_transferred.is_empty()
+                        || !imported.settings_report.settings.is_empty()
+                        || !imported.mask_failures.is_empty()
+                    {
+                        result.not_transferred.push(XmpNotTransferred {
+                            path: path_string.clone(),
+                            items: imported.not_transferred,
+                            brush_table_refusals: imported.brush_table_refusals,
+                            mask_failures: imported.mask_failures,
+                            settings_report: imported.settings_report,
+                        });
+                    }
+                }
+                Err(error) if error == NO_SUPPORTED_XMP_CONTENT_ERROR => {
+                    result.unchanged += 1;
+                    result.unchanged_paths.push(path_string);
+                    log::debug!(
+                        "Skipping unchanged Lightroom XMP sidecar for {}",
+                        path.display()
+                    );
+                }
+                Err(error) => {
+                    result.failed += 1;
+                    log::warn!(
+                        "Failed to import Lightroom XMP sidecar {} for {}: {}",
+                        xmp_path.display(),
+                        path.display(),
+                        error
+                    );
+                    result
+                        .failures
+                        .push(format!("{}: {}", path.display(), error));
+                }
+            }
+            emit_progress(index + 1, &result);
+        }
+
+        if !result.imported_paths.is_empty() {
+            let imported_paths = result.imported_paths.clone();
+            let app_handle_clone = app_handle.clone();
+            let state = app_handle.state::<AppState>();
+            add_to_thumbnail_queue(&state, imported_paths.len(), &app_handle);
+
+            thread::spawn(move || {
+                let state = app_handle_clone.state::<AppState>();
+                let settings = load_settings(app_handle_clone.clone()).unwrap_or_default();
+                let thumbnail_cache_dir = match resolve_thumbnail_cache_dir(&app_handle_clone) {
+                    Ok(directory) => directory,
+                    Err(error) => {
+                        log::warn!("Unable to initialize thumbnail cache directory: {}", error);
+                        for path in &imported_paths {
+                            emit_thumbnail_cache_setup_error(&app_handle_clone, path, &error);
+                            increment_thumbnail_progress(&state, &app_handle_clone);
+                        }
+                        return;
+                    }
+                };
+                let gpu_context = get_or_init_gpu_context(&state, &app_handle_clone).ok();
+
+                imported_paths.par_iter().for_each(|path| {
+                    let generated = generate_single_thumbnail_and_cache(
+                        path,
+                        &thumbnail_cache_dir,
+                        gpu_context.as_ref(),
+                        None,
+                        true,
+                        &app_handle_clone,
+                        &settings,
+                    );
+
+                    if let Some((small_path, medium_path, rating, is_edited)) = generated {
+                        emit_thumbnail_generated(
+                            &app_handle_clone,
+                            path,
+                            &small_path,
+                            &medium_path,
+                            rating,
+                            is_edited,
+                        );
+                    }
+
+                    increment_thumbnail_progress(&state, &app_handle_clone);
+                });
+            });
+        }
+
+        Ok(result)
+    })
+    .await
+    .unwrap_or_else(|error| Err(format!("Task failed: {}", error)))
+}
+
+pub(super) fn read_analysis_sidecar(path: &Path) -> Result<Value, String> {
+    let value = match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    if !value.is_object() {
+        return Err("Invalid photo metadata".into());
+    }
+    Ok(value)
+}
+
+pub(super) fn snapshot_analysis_sidecar(path: &Path) -> Result<Value, String> {
+    let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
+    read_analysis_sidecar(path)
+}
+
+pub(super) fn publish_analyzed_adjustments(
+    sidecar: &Path,
+    source: &Path,
+    source_hash: blake3::Hash,
+    snapshot: &Value,
+    analyzed: ImageMetadata,
+) -> Result<ImageMetadata, String> {
+    let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
+    let mut latest = read_analysis_sidecar(sidecar)?;
+    // Analysis runs without either lock. Recheck its inputs before publishing,
+    // and change only adjustments in the latest document, never a stale copy.
+    if ["adjustments", "exif", "denoise"]
+        .iter()
+        .any(|key| latest.get(*key) != snapshot.get(*key))
+    {
+        return Err("Skipped analysis because the photo recipe changed".into());
+    }
+    let mut file = fs::File::open(source).map_err(|e| e.to_string())?;
+    let mut hasher = blake3::Hasher::new();
+    let mut buffer = [0; 128 * 1024];
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    if hasher.finalize() != source_hash {
+        return Err("Skipped analysis because the source image changed".into());
+    }
+    latest["adjustments"] = analyzed.adjustments;
+    if latest.get("exif").is_none_or(Value::is_null)
+        && let Some(exif) = analyzed.exif
+    {
+        latest["exif"] = serde_json::to_value(exif).map_err(|e| e.to_string())?;
+    }
+    let metadata = serde_json::from_value(latest.clone()).map_err(|e| e.to_string())?;
+    let bytes = serde_json::to_vec_pretty(&latest).map_err(|e| e.to_string())?;
+    write_file_atomic_unmerged(sidecar, &bytes).map_err(|e| e.to_string())?;
+    Ok(metadata)
+}
+
+/// Serialize ordinary develop autosaves with JPEG culling Undo before reading
+/// the sidecar, so a queued save merges into the restored culling state.
+pub(crate) fn save_develop_metadata(
+    source: &Path,
+    sidecar: &Path,
+    settings: &AppSettings,
+    update: impl FnOnce(&mut ImageMetadata),
+) -> Result<ImageMetadata, String> {
+    let _guard = crate::library::jpeg_culling::action_guard()?;
+    let metadata = update_sidecar(sidecar, update)?;
+    if settings.enable_xmp_sync.unwrap_or(false) {
+        sync_metadata_to_xmp(
+            source,
+            sidecar,
+            &metadata,
+            settings.create_xmp_if_missing.unwrap_or(false),
+        );
+    }
+    Ok(metadata)
+}
+
+/// `xmp_sync` is `Some(create_if_missing)` when XMP sync is on.
+#[cfg(test)]
+pub(super) fn update_metadata(
+    paths: &[String],
+    xmp_sync: Option<bool>,
+    update: impl Fn(&mut ImageMetadata) + Sync,
+) -> Result<(), String> {
+    update_metadata_with_jpeg(paths, xmp_sync, false, update)
+}
+
+pub(super) fn update_metadata_with_jpeg(
+    paths: &[String],
+    xmp_sync: Option<bool>,
+    embed_jpeg: bool,
+    update: impl Fn(&mut ImageMetadata) + Sync,
+) -> Result<(), String> {
+    ensure_card_writable_for_paths(paths)?;
+    paths.par_iter().try_for_each(|path| {
+        let (source_path, sidecar_path) = parse_virtual_path(path);
+
+        let metadata = update_sidecar(&sidecar_path, |metadata| {
+            if embed_jpeg && crate::library::jpeg_culling::is_jpeg(&source_path) {
+                // Preserve a camera rating before a reject replaces its embedded value with -1.
+                metadata.rating =
+                    crate::metadata::exif_processing::resolve_rating(&source_path, metadata);
+            }
+            update(metadata);
+        })?;
+
+        if let Some(create_xmp_if_missing) = xmp_sync {
+            sync_metadata_to_xmp(
+                &source_path,
+                &sidecar_path,
+                &metadata,
+                create_xmp_if_missing,
+            );
+        }
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn store_user_rating(sidecar_path: &Path, rating: u8) -> ImageMetadata {
+    update_sidecar(sidecar_path, |metadata| apply_user_rating(metadata, rating)).unwrap()
+}
+
+pub(crate) fn normalize_lens_policy_version(
+    target: &Value,
+    source: &Value,
+    merged: &mut Value,
+    amount: f64,
+) {
+    let Some(map) = merged.as_object_mut() else {
+        return;
+    };
+    let replacing = source
+        .as_object()
+        .is_some_and(|source| source.contains_key("lensCorrectionMode"))
+        && amount >= 100.0;
+    let version = if replacing { source } else { target }.get("cameraLensCorrectionVersion");
+    if version.and_then(Value::as_u64) == Some(1) {
+        map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(1));
+    } else if target.get("cameraLensCorrectionVersion").is_some() {
+        map.insert("cameraLensCorrectionVersion".into(), serde_json::json!(0));
+    } else {
+        map.remove("cameraLensCorrectionVersion");
+    }
+}
+
+pub(crate) fn apply_default_raw_lens_policy(
+    metadata: &mut ImageMetadata,
+    source_path: &Path,
+    sidecar_path: &Path,
+    settings: &AppSettings,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) {
+    if !crate::decode::formats::is_raw_file(source_path)
+        || !settings.develop_defaults.auto_lens_correction
+    {
+        return;
+    }
+    if metadata.exif.is_none() {
+        metadata.exif =
+            crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
+    }
+    if !metadata.adjustments.is_object() {
+        metadata.adjustments = default_adjustments(source_path);
+    }
+    metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
+    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    resolve_lens_params_in_adjustments(
+        &mut metadata.adjustments,
+        &metadata.exif,
+        lens_db,
+        source_path,
+    );
+}
+
+pub(crate) fn apply_fresh_raw_defaults(
+    metadata: &mut ImageMetadata,
+    source_path: &Path,
+    sidecar_path: &Path,
+    settings: &AppSettings,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) {
+    if metadata.adjustments.is_null() {
+        metadata.adjustments = default_adjustments(source_path);
+        crate::decode::raw_processing::apply_camera_crop_default_from_path(
+            &mut metadata.adjustments,
+            source_path,
+        );
+        apply_default_raw_lens_policy(metadata, source_path, sidecar_path, settings, lens_db);
+    }
+}
+
+pub(super) fn stored_auto_profile(adjustments: &Value) -> Option<Value> {
+    if adjustments["lensCorrectionMode"].as_str() != Some("auto")
+        || !adjustments["lensDistortionParams"].is_object()
+    {
+        return None;
+    }
+    Some(serde_json::json!({
+        "lensMaker": adjustments.get("lensMaker").cloned().unwrap_or(Value::Null),
+        "lensModel": adjustments.get("lensModel").cloned().unwrap_or(Value::Null),
+        "lensDistortionParams": adjustments["lensDistortionParams"].clone(),
+        "cameraLensCorrectionVersion": adjustments
+            .get("cameraLensCorrectionVersion")
+            .cloned()
+            .unwrap_or(Value::Null),
+    }))
+}
+
+pub(super) fn restore_stored_auto_profile(adjustments: &mut Value, stored: &Value) {
+    let (Some(map), Some(stored)) = (adjustments.as_object_mut(), stored.as_object()) else {
+        return;
+    };
+    for (key, value) in stored {
+        if value.is_null() {
+            map.remove(key);
+        } else {
+            map.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+pub(super) fn clear_lens_identity(adjustments: &mut Value) {
+    let Some(map) = adjustments.as_object_mut() else {
+        return;
+    };
+    map.remove("lensMaker");
+    map.remove("lensModel");
+    map.remove("lensDistortionParams");
+}
+
+pub(super) fn auto_resolution_matched(adjustments: &Value) -> bool {
+    adjustments["lensMaker"]
+        .as_str()
+        .is_some_and(|maker| !maker.is_empty())
+}
+
+/// Resolve Auto at import time when the sidecar has no stored profile.
+/// Imported enable flags and amounts are left as they are. A lens the
+/// database does not support, and that has no embedded camera correction,
+/// stays without a maker, model, or parameter object. Open and export do not
+/// call this: a version-absent or version-0 Auto recipe cannot be told apart
+/// from a pre-fix Lightroom import, and those recipes must stay as saved.
+pub(super) fn resolve_unresolved_auto_lens(
+    metadata: &mut ImageMetadata,
+    source_path: &Path,
+    sidecar_path: &Path,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) {
+    if metadata.adjustments["lensCorrectionMode"].as_str() != Some("auto")
+        || metadata.adjustments["lensDistortionParams"].is_object()
+    {
+        return;
+    }
+    if metadata.exif.is_none() {
+        metadata.exif =
+            crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
+    }
+    let mut resolved = metadata.adjustments.clone();
+    resolved["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    resolve_lens_params_in_adjustments(&mut resolved, &metadata.exif, lens_db, source_path);
+    if auto_resolution_matched(&resolved)
+        || metadata.exif.as_ref().is_some_and(|exif| {
+            crate::adjustments::rapidroom_lens::validated_distortion(source_path, exif).is_some()
+        })
+    {
+        metadata.adjustments = resolved;
+    }
+}
+
+pub(crate) fn apply_raw_defaults_and_resolve_auto_lens(
+    metadata: &mut ImageMetadata,
+    source_path: &Path,
+    sidecar_path: &Path,
+    settings: &AppSettings,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) {
+    apply_fresh_raw_defaults(metadata, source_path, sidecar_path, settings, lens_db);
+    if metadata.adjustments["lensCorrectionMode"].as_str() == Some("auto")
+        && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1)
+    {
+        if metadata.exif.is_none() {
+            metadata.exif =
+                crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path);
+        }
+        resolve_lens_params_in_adjustments(
+            &mut metadata.adjustments,
+            &metadata.exif,
+            lens_db,
+            source_path,
+        );
+    }
+}
+
+pub(crate) fn load_sidecar_with_raw_defaults(
+    sidecar_path: &Path,
+    source_path: &Path,
+    settings: &AppSettings,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) -> ImageMetadata {
+    let mut metadata = crate::metadata::sidecar::load_sidecar(sidecar_path);
+    apply_raw_defaults_and_resolve_auto_lens(
+        &mut metadata,
+        source_path,
+        sidecar_path,
+        settings,
+        lens_db,
+    );
+    metadata
+}
+
+pub(super) fn resolve_auto_lens_query(
+    source_path: &Path,
+    sidecar_path: &Path,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+    fresh_defaults: bool,
+) -> ImageMetadata {
+    let mut metadata = ImageMetadata {
+        exif: crate::metadata::exif_processing::read_exif_for_query(sidecar_path, source_path),
+        adjustments: if fresh_defaults {
+            default_adjustments(source_path)
+        } else {
+            serde_json::json!({})
+        },
+        ..Default::default()
+    };
+    metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
+    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    resolve_lens_params_in_adjustments(
+        &mut metadata.adjustments,
+        &metadata.exif,
+        lens_db,
+        source_path,
+    );
+    metadata
+}
+
+#[tauri::command]
+pub async fn get_default_raw_lens_adjustments(
+    path: String,
+    force_auto: Option<bool>,
+    app_handle: AppHandle,
+) -> Result<Value, String> {
+    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    let lens_db = crate::adjustments::lens_correction::database();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (source_path, sidecar_path) = parse_virtual_path(&path);
+        let mut metadata = if force_auto.unwrap_or(false) {
+            // An explicit active-editor action resolves a patch without reading
+            // or writing the saved recipe. The GUI retains its captured draft.
+            resolve_auto_lens_query(&source_path, &sidecar_path, lens_db, false)
+        } else if crate::decode::formats::is_raw_file(&source_path)
+            && settings.develop_defaults.auto_lens_correction
+        {
+            resolve_auto_lens_query(&source_path, &sidecar_path, lens_db, true)
+        } else {
+            ImageMetadata::default()
+        };
+        if let Some(patch) = metadata.adjustments.as_object_mut() {
+            // Send the reset path the same selection and controls as the renderer.
+            patch.retain(|key, _| {
+                matches!(
+                    key.as_str(),
+                    "lensCorrectionMode"
+                        | "lensMaker"
+                        | "lensModel"
+                        | "lensDistortionEnabled"
+                        | "lensTcaEnabled"
+                        | "lensVignetteEnabled"
+                        | "lensDistortionAmount"
+                        | "lensTcaAmount"
+                        | "lensVignetteAmount"
+                        | "cameraLensCorrectionVersion"
+                )
+            });
+            metadata.adjustments
+        } else {
+            serde_json::json!({})
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Read a recipe without XMP synchronization, repair, or any filesystem write.
+/// Missing sidecars receive the same read-only fresh RAW defaults as the editor;
+/// malformed existing sidecars refuse comparison instead of being misrepresented as empty.
+#[tauri::command]
+pub fn read_compare_adjustments(
+    path: String,
+    app_handle: AppHandle,
+) -> Result<serde_json::Value, String> {
+    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    let lens_db = crate::adjustments::lens_correction::database();
+    let (source_path, sidecar_path) = parse_virtual_path(&path);
+    let mut metadata = read_sidecar_report_snapshot(&sidecar_path)?;
+    apply_compare_defaults(&mut metadata, &source_path, &settings, lens_db);
+    serde_json::to_value(metadata.adjustments).map_err(|error| error.to_string())
+}
+
+pub(super) fn apply_compare_defaults(
+    metadata: &mut ImageMetadata,
+    source_path: &Path,
+    settings: &AppSettings,
+    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
+) {
+    let fresh = metadata.adjustments.is_null();
+    if fresh {
+        metadata.adjustments = default_adjustments(source_path);
+        crate::decode::raw_processing::apply_camera_crop_default_from_path(
+            &mut metadata.adjustments,
+            source_path,
+        );
+    }
+    let saved_auto_recipe = metadata.adjustments["lensCorrectionMode"].as_str() == Some("auto")
+        && metadata.adjustments["cameraLensCorrectionVersion"].as_u64() == Some(1);
+    let auto_lens = crate::decode::formats::is_raw_file(source_path)
+        && ((fresh && settings.develop_defaults.auto_lens_correction) || saved_auto_recipe);
+    if !auto_lens {
+        return;
+    }
+    if metadata.exif.is_none() {
+        let source = source_path.to_string_lossy();
+        let exif = if let Ok(bytes) = read_file_mapped(source_path) {
+            crate::metadata::exif_processing::read_exif_data_from_bytes(&source, &bytes)
+        } else if let Ok(bytes) = fs::read(source_path) {
+            crate::metadata::exif_processing::read_exif_data_from_bytes(&source, &bytes)
+        } else {
+            Default::default()
+        };
+        if !exif.is_empty() {
+            metadata.exif = Some(exif);
+        }
+    }
+    metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
+    metadata.adjustments["cameraLensCorrectionVersion"] = serde_json::json!(1);
+    resolve_lens_params_in_adjustments(
+        &mut metadata.adjustments,
+        &metadata.exif,
+        lens_db,
+        source_path,
+    );
+}
+
+/// Snapshot the active draft without flushing it over the source photo's sidecar.
+/// Keep all other sidecar metadata, including fields introduced by newer versions.
+#[cfg(feature = "mcp")]
+pub(crate) fn create_virtual_copy_from_draft(
+    path: &str,
+    adjustments: Value,
+) -> Result<String, String> {
+    use std::io::Write;
+    let (source, sidecar) = parse_virtual_path(path);
+    ensure_card_writable(&source)?;
+    if !source.is_file() {
+        return Err("Virtual copy source is not a file".into());
+    }
+    let mut metadata = match fs::read(&sidecar) {
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    let object = metadata
+        .as_object_mut()
+        .ok_or("Invalid source sidecar metadata")?;
+    object.insert("adjustments".into(), adjustments);
+    let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
+    for _ in 0..16 {
+        let id = Uuid::new_v4().to_string()[..6].to_string();
+        let copy = format!("{}?vc={id}", source.to_string_lossy());
+        let (_, target) = parse_virtual_path(&copy);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
+            Ok(mut file) => {
+                if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+                    let _ = fs::remove_file(&target);
+                    return Err(error.to_string());
+                }
+                return Ok(copy);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err("Could not allocate a unique virtual copy ID".into())
+}
+
+#[cfg(feature = "mcp")]
+pub(crate) fn set_assistant_metadata(
+    paths: &[String],
+    changes: &Value,
+    app: &AppHandle,
+) -> Result<(), String> {
+    update_metadata_for_paths(paths, app, |metadata| {
+        if let Some(rating) = changes.get("rating").and_then(Value::as_u64) {
+            apply_user_rating(metadata, rating as u8);
+        }
+        if let Some(flag) = changes.get("flag") {
+            apply_user_flag(
+                metadata,
+                match flag.as_str() {
+                    Some("pick") => Some(ImageFlag::Pick),
+                    Some("reject") => Some(ImageFlag::Reject),
+                    _ => None,
+                },
+            );
+        }
+        if let Some(color) = changes.get("colorLabel") {
+            let mut tags = metadata.tags.take().unwrap_or_default();
+            tags.retain(|tag| !tag.starts_with(COLOR_TAG_PREFIX));
+            if let Some(color) = color.as_str() {
+                tags.push(format!("{COLOR_TAG_PREFIX}{color}"));
+            }
+            metadata.tags = (!tags.is_empty()).then_some(tags);
+        }
+    })
+}
