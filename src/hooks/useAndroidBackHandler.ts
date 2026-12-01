@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { closeMergeModal, useUIStore } from '../store/useUIStore';
+import { closeTopModal, useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 
 type AndroidBackWindow = Window & { __handleAndroidBack?: () => void };
@@ -11,65 +11,16 @@ export function useAndroidBackHandler() {
 
     const androidWindow = window as AndroidBackWindow;
     androidWindow.__handleAndroidBack = () => {
-      const ui = useUIStore.getState();
+      if (closeTopModal()) return;
 
-      if (ui.confirmModalState.isOpen) {
-        ui.setUI((state) => ({ confirmModalState: { ...state.confirmModalState, isOpen: false } }));
-        return;
-      }
-      if (ui.isCreateFolderModalOpen) {
-        ui.setUI({ isCreateFolderModalOpen: false });
-        return;
-      }
-      if (ui.isRenameFolderModalOpen) {
-        ui.setUI({ isRenameFolderModalOpen: false });
-        return;
-      }
-      if (ui.isRenameFileModalOpen) {
-        ui.setUI({ isRenameFileModalOpen: false });
-        return;
-      }
-      if (ui.isImportModalOpen) {
-        ui.setUI({ isImportModalOpen: false });
-        return;
-      }
-      if (ui.isCopyPasteSettingsModalOpen) {
-        ui.setUI({ isCopyPasteSettingsModalOpen: false });
-        return;
-      }
-      if (ui.isCreateAlbumModalOpen) {
-        ui.setUI({ isCreateAlbumModalOpen: false });
-        return;
-      }
-      if (ui.isCreateAlbumGroupModalOpen) {
-        ui.setUI({ isCreateAlbumGroupModalOpen: false });
-        return;
-      }
-      if (ui.isRenameAlbumModalOpen) {
-        ui.setUI({ isRenameAlbumModalOpen: false });
-        return;
-      }
+      const ui = useUIStore.getState();
       if (ui.lightroomImportCatalog) {
         ui.setUI({ lightroomImportCatalog: null });
         return;
       }
-      if (ui.mergeModalState.isOpen) {
-        closeMergeModal();
-        return;
-      }
       if (ui.denoiseModalState.isOpen) {
         if (ui.denoiseModalState.isProcessing) return;
-        ui.setUI((state) => ({ denoiseModalState: { ...state.denoiseModalState, isOpen: false } }));
-        return;
-      }
-      if (ui.cullingModalState.isOpen) {
-        ui.setUI({
-          cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-        });
-        return;
-      }
-      if (ui.collageModalState.isOpen) {
-        ui.setUI({ collageModalState: { isOpen: false, sourceImages: [] } });
+        ui.closeDenoiseModal();
         return;
       }
 

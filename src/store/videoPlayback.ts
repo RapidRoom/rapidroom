@@ -18,7 +18,16 @@ import { showError } from '../utils/errors';
 import { Adjustments } from '../utils/adjustments';
 import { debouncedSave, useEditorStore } from './useEditorStore';
 import { useUIStore } from './useUIStore';
-import { ViewerSource, playbackViewRequest, showsCrop, viewerSource, viewerSourceKey } from './videoView';
+import {
+  ViewerSource,
+  playbackViewRequest,
+  showsCrop,
+  showsCutout,
+  viewerMode,
+  viewerSource,
+  viewerSourceKey,
+} from './videoView';
+import { showPlaybackFollows } from './videoMotion';
 import {
   clampPlayhead,
   clipTrim,
@@ -215,6 +224,8 @@ const onPlaybackMessage = (message: PlaybackEvent) => {
     else finish();
   } else if (message.type === 'clip') {
     if (isProjectSession()) void presentItem(message.itemId);
+  } else if (message.type === 'follows') {
+    showPlaybackFollows(message.time, message.follows);
   } else if (message.type === 'ended') {
     finish();
   } else if (message.type === 'error') {
@@ -428,10 +439,15 @@ useUIStore.subscribe((state, prev) => {
 });
 
 useEditorStore.subscribe((state, prev) => {
-  if (state.adjustments === prev.adjustments || !getVideo().isPlaying) return;
+  const look = state.previewOverride ?? state.adjustments;
+  if (look === (prev.previewOverride ?? prev.adjustments) || !getVideo().isPlaying) return;
+  if (showsCutout(state) !== showsCutout(prev) && viewerMode().clipOnly) {
+    queueMicrotask(restartPlayback);
+    return;
+  }
   const { session, editorItemId, project } = getVideo();
   if (session?.kind === 'clip' && state.adjustments.video !== prev.adjustments.video) void updatePlayback();
   const itemId = session?.kind === 'clip' ? (project ? mainTrack(project).items[0]?.id : null) : editorItemId;
   if (!itemId) return;
-  sendUpdate(nextSeq(), { looks: { [itemId]: state.adjustments } }).catch(updateFailed);
+  sendUpdate(nextSeq(), { looks: { [itemId]: look } }).catch(updateFailed);
 });

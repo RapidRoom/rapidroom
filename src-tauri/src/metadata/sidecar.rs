@@ -650,6 +650,18 @@ pub fn update_primary_metadata(
 }
 
 pub fn read_exif_data(path: &str, file_bytes: &[u8]) -> HashMap<String, String> {
+    read_exif_data_with_options(path, file_bytes, false)
+}
+
+pub fn read_exif_data_read_only(path: &str, file_bytes: &[u8]) -> HashMap<String, String> {
+    read_exif_data_with_options(path, file_bytes, true)
+}
+
+fn read_exif_data_with_options(
+    path: &str,
+    file_bytes: &[u8],
+    read_only: bool,
+) -> HashMap<String, String> {
     let source_path = Path::new(path);
 
     if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
@@ -663,7 +675,8 @@ pub fn read_exif_data(path: &str, file_bytes: &[u8]) -> HashMap<String, String> 
     } else {
         read_exif_data_from_bytes(path, file_bytes)
     };
-    if !exif_map.is_empty()
+    if !read_only
+        && !exif_map.is_empty()
         && let Ok(false) = update_primary_metadata(source_path, false, |metadata| {
             metadata.exif = Some(exif_map.clone());
         })

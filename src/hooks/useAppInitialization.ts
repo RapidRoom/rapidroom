@@ -2,7 +2,13 @@ import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useShallow } from 'zustand/react/shallow';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { layoutSlot, useUIStore, reconcileWorkspace, workspaceSettingsKey, WORKSPACE_LAYOUT_VERSION } from '../store/useUIStore';
+import {
+  layoutSlot,
+  useUIStore,
+  reconcileWorkspace,
+  workspaceSettingsKey,
+  WORKSPACE_LAYOUT_VERSION,
+} from '../store/useUIStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useProcessStore } from '../store/useProcessStore';
@@ -22,7 +28,7 @@ import { Invokes } from '../types/invokes';
 import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
 import { useTranslation } from 'react-i18next';
 import type { i18n as I18n } from 'i18next';
-import type { ExternalEditSession } from '../store/useProcessStore';
+import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -33,7 +39,7 @@ interface PreloadedLibraryData {
 
 interface LaunchArguments {
   editSession?: ExternalEditSession;
-  openWithFile?: string;
+  openWithFiles?: OpenedFiles;
 }
 
 interface UseAppInitializationProps {
@@ -315,8 +321,8 @@ export const useAppInitialization = ({
           .then((launch) => {
             if (launch?.editSession) {
               useProcessStore.getState().setProcess({ externalEditSession: launch.editSession });
-            } else if (launch?.openWithFile) {
-              useProcessStore.getState().setProcess({ initialFileToOpen: launch.openWithFile });
+            } else if (launch?.openWithFiles) {
+              useProcessStore.getState().setProcess({ filesToOpen: launch.openWithFiles });
             }
           })
           .catch((e) => console.error('Failed to notify backend of readiness:', e));

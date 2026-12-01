@@ -5,6 +5,7 @@ import Button from '../ui/Button';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { useModalGate } from '../../store/useUIStore';
+import { modalRoot } from '../../utils/modalRoot';
 
 interface ConfirmModalProps {
   cancelText?: string;
@@ -35,7 +36,7 @@ export default function ConfirmModal({
 }: ConfirmModalProps) {
   const { t } = useTranslation();
   const [isMounted, setIsMounted] = useState(false);
-  useModalGate(isOpen);
+  useModalGate(isOpen, onClose);
   const [show, setShow] = useState(false);
 
   const resolvedCancelText = cancelText || t('modals.confirm.cancel');
@@ -76,14 +77,9 @@ export default function ConfirmModal({
         e.stopPropagation();
         e.nativeEvent.stopImmediatePropagation();
         handleConfirm();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        e.nativeEvent.stopImmediatePropagation();
-        onClose();
       }
     },
-    [handleConfirm, onClose],
+    [handleConfirm],
   );
 
   if (!isMounted) {
@@ -115,9 +111,7 @@ export default function ConfirmModal({
         <Text variant={TextVariants.title} id="confirm-modal-title" className="mb-4">
           {title}
         </Text>
-        {message && (
-          <Text className={`mb-6 whitespace-pre-wrap ${messageClassName || ''}`}>{message}</Text>
-        )}
+        {message && <Text className={`mb-6 whitespace-pre-wrap ${messageClassName || ''}`}>{message}</Text>}
         <div className="flex justify-end gap-3 mt-5">
           {secondaryText && (
             <Button
@@ -144,5 +138,5 @@ export default function ConfirmModal({
     </div>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+  return typeof document !== 'undefined' ? createPortal(modalContent, modalRoot()) : modalContent;
 }

@@ -100,7 +100,9 @@ beforeEach(() => {
   mocks.open.mockResolvedValue('/exports');
   mocks.confirm.mockResolvedValue(true);
   mocks.invoke.mockImplementation((command: string) =>
-    Promise.resolve(command === Invokes.ResolveExportFileStem ? 'source_edited' : 0),
+    Promise.resolve(
+      command === Invokes.ResolveExportFileStem ? 'source_edited' : command === Invokes.GetExportRecipes ? [] : 0,
+    ),
   );
   useUIStore.setState({
     activePanels: { ...useUIStore.getState().activePanels, rightTop: Panel.Export },
@@ -163,7 +165,9 @@ it('preserves a destination-bearing backend failure in the visible export state'
   mocks.invoke.mockImplementation((command: string) =>
     command === Invokes.ExportImages
       ? Promise.reject(error)
-      : Promise.resolve(command === Invokes.ResolveExportFileStem ? 'source_edited' : 0),
+      : Promise.resolve(
+          command === Invokes.ResolveExportFileStem ? 'source_edited' : command === Invokes.GetExportRecipes ? [] : 0,
+        ),
   );
   await exportThroughPanel();
   expect(mocks.state).toHaveBeenLastCalledWith(expect.objectContaining({ status: Status.Error, errorMessage: error }));

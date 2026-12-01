@@ -429,5 +429,19 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=RAPIDRAW_RUNTIME_DIR");
 
-    tauri_build::build()
+    // tauri-build puts the Common-Controls v6 manifest in a resource that only
+    // binaries link. The lib's unit-test exe then loads comctl32 5.82, which
+    // lacks TaskDialogIndirect, and dies with STATUS_ENTRYPOINT_NOT_FOUND.
+    // On MSVC, embed the same manifest through the linker for every target.
+    if target_os == "windows" && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        let manifest = manifest_dir.join("windows-app-manifest.xml");
+        println!("cargo:rerun-if-changed={}", manifest.display());
+        println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+        println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
+        let windows = tauri_build::WindowsAttributes::new_without_app_manifest();
+        tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+            .expect("failed to run tauri-build");
+    } else {
+        tauri_build::build()
+    }
 }

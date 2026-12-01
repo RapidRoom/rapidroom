@@ -157,7 +157,7 @@ pub async fn immich_get_images(
     }
 
     let mut files =
-        crate::library::albums::get_album_images(local_paths, app_handle.clone()).await?;
+        crate::library::albums::get_album_images(local_paths, None, app_handle.clone()).await?;
     files.extend(placeholders);
     Ok(files)
 }

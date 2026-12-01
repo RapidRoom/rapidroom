@@ -4,7 +4,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { dirname, homeDir, resolve } from '@tauri-apps/api/path';
 import { toast } from 'react-toastify';
 import i18n from 'i18next';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbum, selectionWith, useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
@@ -24,7 +24,7 @@ import { debouncedSave, debouncedSetHistory } from './useEditorActions';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
-import { isPathInCardRoot } from '../utils/cardMode';
+import { CARD_OPENED_ALBUM_ID, isPathInCardRoot } from '../utils/cardMode';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 
@@ -91,6 +91,7 @@ const loadExifForImages = async (
   sortKey: string,
   setLibrary: ReturnType<typeof useLibraryStore.getState>['setLibrary'],
   canCommit = () => useLibraryStore.getState().currentFolderPath === expectedFolderPath,
+  readOnly = false,
 ) => {
   const exifSortKeys = ['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
   const isExifSortActive = exifSortKeys.includes(sortKey);
@@ -119,6 +120,7 @@ const loadExifForImages = async (
       try {
         const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
           paths: chunk,
+          readOnly,
         });
         Object.assign(knownExif, chunkExif);
       } catch (err) {
@@ -145,6 +147,7 @@ const loadExifForImages = async (
           try {
             const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
               paths: chunk,
+              readOnly,
             });
             if (!isCurrent()) break;
             setLibrary((state) => {
@@ -658,7 +661,15 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
   );
 
   const handleSelectAlbum = useCallback(
-    async (albumId: string, albumName: string, imagePaths: string[], preserveEditor = false, skipHistory = false) => {
+    async (
+      albumId: string,
+      albumName: string,
+      imagePaths: string[],
+      preserveEditor = false,
+      skipHistory = false,
+      readOnly = false,
+      expectedCardRoot?: string | null,
+    ) => {
       if (!preserveEditor && !(await confirmProjectLeave())) return;
       libraryContextGenerationRef.current += 1;
       externalOpenGenerationRef.current += 1;
@@ -680,8 +691,12 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       const albumFolderPath = `Album: ${albumName}`;
       const isCurrentAlbum = () => {
-        const { currentFolderPath, activeAlbumId } = useLibraryStore.getState();
-        return currentFolderPath === albumFolderPath && activeAlbumId === albumId;
+        const { currentFolderPath, activeAlbumId, cardBrowseRoot } = useLibraryStore.getState();
+        return (
+          currentFolderPath === albumFolderPath &&
+          activeAlbumId === albumId &&
+          (expectedCardRoot === undefined || cardBrowseRoot === expectedCardRoot)
+        );
       };
 
       setLibrary({
@@ -693,7 +708,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       try {
         const files: ImageFile[] = isImmichAlbumId(albumId)
           ? await getImmichAlbumImages(albumId)
-          : await invoke(Invokes.GetAlbumImages, { paths: imagePaths });
+          : await invoke(Invokes.GetAlbumImages, { paths: imagePaths, readOnly });
         if (!isCurrentAlbum()) return true;
 
         if (imagePaths.length > 0 && files.length === 0) {
@@ -710,7 +725,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           ...(preserveEditor ? {} : { multiSelectedPaths: [], libraryActivePath: null }),
         });
 
-        await loadExifForImages(files, albumFolderPath, sortCriteria.key, setLibrary);
+        await loadExifForImages(files, albumFolderPath, sortCriteria.key, setLibrary, isCurrentAlbum, readOnly);
         return true;
       } catch (err) {
         console.error('Failed to load album images:', err);
@@ -725,40 +740,35 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     [clearThumbnailQueue],
   );
 
-  const handleNavBack = useCallback(async () => {
-    const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
-
-    if (navIndex > 0) {
-      const targetIndex = navIndex - 1;
+  const revisit = useCallback(
+    (targetIndex: number) => {
+      const { navHistory, albumTree, setLibrary } = useLibraryStore.getState();
       const target = navHistory[targetIndex];
+      if (!target) return;
       setLibrary({ navIndex: targetIndex });
 
       if (target.type === 'folder') {
         handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
+      } else {
+        const album = findAlbum(albumTree, target.path);
+        handleSelectAlbum(target.path, album?.name ?? target.albumName!, album?.images ?? target.images!, false, true);
       }
-    }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
+    },
+    [handleSelectSubfolder, handleSelectAlbum],
+  );
 
-  const handleNavForward = useCallback(async () => {
-    const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
+  const handleNavBack = useCallback(async () => revisit(useLibraryStore.getState().navIndex - 1), [revisit]);
 
-    if (navIndex < navHistory.length - 1) {
-      const targetIndex = navIndex + 1;
-      const target = navHistory[targetIndex];
-      setLibrary({ navIndex: targetIndex });
+  const handleNavForward = useCallback(async () => revisit(useLibraryStore.getState().navIndex + 1), [revisit]);
 
-      if (target.type === 'folder') {
-        handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
-      }
-    }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
+  const cardTeardownState = () =>
+    useLibraryStore.getState().activeAlbumId === CARD_OPENED_ALBUM_ID
+      ? { currentFolderPath: null, activeAlbumId: null, imageList: [], multiSelectedPaths: [], libraryActivePath: null }
+      : {};
 
   // Card mode replaced the library roots with the card, so put the saved roots back.
   const leaveCardMode = async () => {
+    externalOpenGenerationRef.current += 1;
     const { appSettings } = useSettingsStore.getState();
     const rootFolders: string[] = appSettings?.rootFolders ?? [];
     await invoke(Invokes.SetCardBrowseRoot, { path: null });
@@ -771,6 +781,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       }).catch(() => []);
     }
     useLibraryStore.getState().setLibrary({
+      ...cardTeardownState(),
       cardBrowseRoot: null,
       rootPaths: rootFolders,
       folderTrees,
@@ -779,9 +790,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
   };
 
   const handleOpenFolder = useCallback(async () => {
-    const { osPlatform, appSettings, handleSettingsChange } = useSettingsStore.getState();
-    const { setLibrary } = useLibraryStore.getState();
-    const isAndroid = osPlatform === 'android';
+    const isAndroid = useSettingsStore.getState().osPlatform === 'android';
 
     try {
       let selectedPath = '';
@@ -798,7 +807,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         if (useLibraryStore.getState().cardBrowseRoot) {
           await leaveCardMode();
         }
-        const { rootPaths, folderTrees } = useLibraryStore.getState();
+        const { appSettings, handleSettingsChange } = useSettingsStore.getState();
+        const { rootPaths, setLibrary } = useLibraryStore.getState();
         if (!rootPaths.includes(selectedPath)) {
           const newRootPaths = [...rootPaths, selectedPath];
           setLibrary({ rootPaths: newRootPaths });
@@ -815,7 +825,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
               showImageCounts:
                 appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
             });
-            setLibrary({ folderTrees: [...folderTrees, newTree] });
+            setLibrary({ folderTrees: [...useLibraryStore.getState().folderTrees, newTree] });
           } catch (e) {
             toast.error(`Failed to load folder tree: ${e}`);
           } finally {
@@ -838,6 +848,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       const selected = await open({ directory: true, multiple: false });
       if (typeof selected !== 'string' || !selected) return;
 
+      externalOpenGenerationRef.current += 1;
       await invoke(Invokes.SetCardBrowseRoot, { path: selected });
       const newTree = await invoke<FolderNode>(Invokes.GetFolderTree, {
         path: selected,
@@ -873,8 +884,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (rootFolders.length === 0) return;
 
+      externalOpenGenerationRef.current += 1;
       await invoke(Invokes.SetCardBrowseRoot, { path: null });
-      setLibrary({ cardBrowseRoot: null });
+      setLibrary({ ...cardTeardownState(), cardBrowseRoot: null });
 
       const folderState = appSettings?.lastFolderState;
       const pathToSelect = folderState?.currentFolderPath || rootFolders[0];
@@ -927,22 +939,11 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         const activeAlbumId = folderState?.activeAlbumId;
         if (activeAlbumId) {
           try {
-            const albumTree = await invoke<AlbumItem[]>(Invokes.GetAlbums);
+            const albumTree = await invoke<Array<AlbumItem>>(Invokes.GetAlbums);
             setLibrary({ albumTree });
 
-            const findObj = (nodes: AlbumItem[]): AlbumItem | null => {
-              for (const n of nodes) {
-                if (n.id === activeAlbumId) return n;
-                if (n.type === 'group') {
-                  const f = findObj(n.children);
-                  if (f) return f;
-                }
-              }
-              return null;
-            };
-
-            const album = findObj(albumTree);
-            if (album?.type === 'album') {
+            const album = findAlbum(albumTree, activeAlbumId);
+            if (album) {
               await handleSelectAlbum(album.id, album.name, album.images);
             } else if (
               !isImmichAlbumId(activeAlbumId) ||
@@ -982,5 +983,6 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     handleNavForward,
     handleBrowseCard,
     handleContinueSession,
+    externalOpenGenerationRef,
   };
 }
