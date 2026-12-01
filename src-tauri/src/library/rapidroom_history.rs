@@ -32,7 +32,7 @@ pub(crate) enum Actor {
     Imported,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct HistoryDisplay {
     pub name: String,
@@ -40,7 +40,7 @@ pub(crate) struct HistoryDisplay {
     pub value: String,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct HistoryStep {
     pub id: Uuid,
@@ -55,7 +55,7 @@ pub(crate) struct HistoryStep {
     pub source: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct HistorySnapshot {
     pub id: Uuid,
@@ -220,7 +220,7 @@ impl HistoryDocument {
             .expect("validated current history step")
     }
 
-    fn current(&self) -> &HistoryStep {
+    pub(crate) fn current(&self) -> &HistoryStep {
         &self.steps[self.current_index()]
     }
 
@@ -291,16 +291,12 @@ fn write_document(sidecar: &Path, history: &mut HistoryDocument) -> Result<(), S
         .map_err(|error| format!("Edit saved but history could not be updated: {error}"))
 }
 
-/// Saved history is returned only when its current step equals the sidecar's root adjustments.
-pub(crate) fn read_history(sidecar: &Path, root_adjustments: &Value) -> HistoryRead {
+/// The saved history, also when its current step no longer equals the sidecar's root
+/// adjustments: the Editor then restores only its named snapshots, not its steps.
+pub(crate) fn read_history(sidecar: &Path) -> HistoryRead {
     match read_document(&history_path(sidecar)) {
-        Ok(Some(history)) if history.current().adjustments == *root_adjustments => HistoryRead {
-            history: Some(history),
-            warning: None,
-            writable: true,
-        },
-        Ok(_) => HistoryRead {
-            history: None,
+        Ok(history) => HistoryRead {
+            history,
             warning: None,
             writable: true,
         },
@@ -347,54 +343,68 @@ pub(crate) fn append_history_locked(
         return Ok(());
     }
     let timestamp = now_ms();
+    let before = if before.is_object() {
+        before.clone()
+    } else {
+        json!({})
+    };
+    let step = |label: &str, actor: Actor, from: &Value, to: &Value| HistoryStep {
+        id: Uuid::new_v4(),
+        label: bounded_label(label),
+        actor,
+        timestamp: Some(timestamp),
+        changed_keys: changed_keys(from, to),
+        adjustments: to.clone(),
+        display: None,
+        source: None,
+    };
     let mut history = match read_document(&history_path(sidecar))? {
-        Some(history) if history.current().adjustments == *before => history,
-        _ => {
-            let id = Uuid::new_v4();
+        Some(mut history) => {
+            // An existing history is never replaced: its steps and named snapshots stay. The
+            // sidecar may have changed without it (an older or another application, a crash
+            // between the two writes, or a library action racing an Editor autosave), so that
+            // state becomes its own step and every state stays reachable.
+            history.steps.truncate(history.current_index() + 1);
+            if history.current().adjustments != before {
+                let current = history.current().adjustments.clone();
+                history.steps.push(step(
+                    "Edited outside History",
+                    Actor::System,
+                    &current,
+                    &before,
+                ));
+            }
+            history
+        }
+        None => {
+            let initial = step("Initial state", Actor::System, &before, &before);
             HistoryDocument {
                 version: 1,
-                current_step_id: id,
+                current_step_id: initial.id,
                 compacted_steps: 0,
-                steps: vec![HistoryStep {
-                    id,
-                    label: "Initial state".into(),
-                    actor: Actor::System,
-                    timestamp: Some(timestamp),
-                    changed_keys: vec![],
-                    adjustments: if before.is_object() {
-                        before.clone()
-                    } else {
-                        json!({})
-                    },
-                    display: None,
-                    source: None,
-                }],
+                steps: vec![initial],
                 snapshots: vec![],
             }
         }
     };
-    history.steps.truncate(history.current_index() + 1);
-    let changed_keys = after
-        .as_object()
-        .unwrap()
-        .iter()
-        .filter(|(key, value)| before.get(*key) != Some(*value))
-        .map(|(key, _)| key.clone())
-        .take(MAX_CHANGED_KEYS)
-        .collect();
-    let id = Uuid::new_v4();
-    history.steps.push(HistoryStep {
-        id,
-        label: bounded_label(label),
-        actor,
-        timestamp: Some(timestamp),
-        changed_keys,
-        adjustments: after.clone(),
-        display: None,
-        source: None,
-    });
-    history.current_step_id = id;
+    let new_step = step(label, actor, &before, after);
+    history.current_step_id = new_step.id;
+    history.steps.push(new_step);
     write_document(sidecar, &mut history)
+}
+
+fn changed_keys(from: &Value, to: &Value) -> Vec<String> {
+    let (Some(from), Some(to)) = (from.as_object(), to.as_object()) else {
+        return vec![];
+    };
+    let mut keys: Vec<String> = to
+        .iter()
+        .filter(|(key, value)| from.get(*key) != Some(*value))
+        .map(|(key, _)| key.clone())
+        .collect();
+    keys.extend(from.keys().filter(|key| !to.contains_key(*key)).cloned());
+    keys.truncate(MAX_CHANGED_KEYS);
+    keys
 }
 
 fn emit_warning(app: &AppHandle, path: &str, warning: Option<String>) {
@@ -452,8 +462,8 @@ pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, 
 pub(crate) fn read_edit_history(path: String) -> Result<HistoryRead, String> {
     let (_, sidecar) = parse_virtual_path(&path);
     let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
-    let metadata = crate::library::sidecars::read_sidecar_report_snapshot(&sidecar)?;
-    Ok(read_history(&sidecar, &metadata.adjustments))
+    crate::library::sidecars::read_sidecar_report_snapshot(&sidecar)?;
+    Ok(read_history(&sidecar))
 }
 
 /// The Editor autosave with its History: the sidecar is written first, then the history,
@@ -476,7 +486,7 @@ pub(crate) async fn save_metadata_and_edit_history(
                 app_handle,
             )?;
         Ok(HistorySaveReport {
-            history: read_history(&sidecar, &metadata.adjustments).history,
+            history: read_history(&sidecar).history,
             adjustments: metadata.adjustments,
             history_warning,
         })
@@ -564,7 +574,7 @@ mod reference_checks {
             metadata.adjustments["exposure"] = json!(0.8)
         });
         assert!(warning.is_none());
-        let mut history = read_history(&path, &saved.adjustments).history.unwrap();
+        let mut history = read_history(&path).history.unwrap();
         assert_eq!(history.steps[0].adjustments, root["adjustments"]);
         history.snapshots.push(HistorySnapshot {
             id: Uuid::new_v4(),
@@ -580,7 +590,8 @@ mod reference_checks {
                 metadata.adjustments["contrast"] = json!(12)
             });
         assert!(warning.is_none());
-        let history = read_history(&path, &branched.adjustments).history.unwrap();
+        let history = read_history(&path).history.unwrap();
+        assert_eq!(history.current().adjustments, branched.adjustments);
         assert_eq!(history.steps.len(), 2);
         assert_eq!(history.steps[1].actor, Actor::Assistant);
         assert_eq!(history.snapshots[0].adjustments, saved.adjustments);
@@ -591,14 +602,88 @@ mod reference_checks {
         let mut crash = disk;
         crash["adjustments"]["exposure"] = json!(-1);
         fs::write(&path, serde_json::to_vec(&crash).unwrap()).unwrap();
-        assert!(read_history(&path, &crash["adjustments"]).history.is_none());
+        let stale = read_history(&path).history.unwrap();
+        assert_ne!(stale.current().adjustments, crash["adjustments"]);
         let (recovered, warning) = update_recorded(&path, "After crash", Actor::User, |metadata| {
             metadata.adjustments["contrast"] = json!(13)
         });
         assert!(warning.is_none());
-        let history = read_history(&path, &recovered.adjustments).history.unwrap();
-        assert_eq!(history.steps.len(), 2);
-        assert_eq!(history.steps[0].adjustments, crash["adjustments"]);
+        let history = read_history(&path).history.unwrap();
+        // The crashed edit becomes its own step; earlier steps and the snapshot are kept.
+        assert_eq!(history.steps.len(), 4);
+        assert_eq!(history.steps[1].id, stale.steps[1].id);
+        assert_eq!(history.steps[2].label, "Edited outside History");
+        assert_eq!(history.steps[2].adjustments, crash["adjustments"]);
+        assert_eq!(history.current().adjustments, recovered.adjustments);
+        assert_eq!(history.snapshots, stale.snapshots);
+    }
+
+    /// A library action reads the sidecar without the lock, an Editor autosave lands, and the
+    /// action then writes a root computed from its stale read. Recording that step must keep
+    /// the History and its named snapshots, and the autosaved state must stay reachable.
+    #[test]
+    fn library_step_racing_an_editor_autosave_keeps_steps_and_snapshots() {
+        let (_dir, path) = fixture();
+        let (autosaved, warning) = update_recorded(&path, "Exposure", Actor::User, |metadata| {
+            metadata.adjustments["exposure"] = json!(0.5)
+        });
+        assert!(warning.is_none());
+        let mut history = read_history(&path).history.unwrap();
+        history.snapshots.push(HistorySnapshot {
+            id: Uuid::new_v4(),
+            name: "Keep me".into(),
+            created_at: 1,
+            adjustments: autosaved.adjustments.clone(),
+        });
+        assert!(save_with_history(&path, autosaved.adjustments.clone(), &history).is_none());
+
+        // The batch read the root before the autosave and writes Reset from that read.
+        let stale_before = history.steps[0].adjustments.clone();
+        let mut reset = stale_before.clone();
+        reset["exposure"] = json!(0);
+        reset["contrast"] = json!(0);
+        update_sidecar_file_with(
+            &path,
+            |metadata| metadata.adjustments = reset.clone(),
+            |_| (),
+        )
+        .unwrap();
+        let _guard = lock_sidecar(&path).unwrap();
+        append_history_locked(&path, &stale_before, &reset, "Reset (Library)", Actor::User)
+            .unwrap();
+
+        let recorded = read_history(&path).history.unwrap();
+        assert_eq!(recorded.snapshots, history.snapshots);
+        assert_eq!(recorded.steps[..2], history.steps[..]);
+        assert_eq!(recorded.steps[2].label, "Edited outside History");
+        assert_eq!(recorded.steps[2].adjustments, stale_before);
+        assert_eq!(recorded.current().label, "Reset (Library)");
+        assert_eq!(recorded.current().adjustments, reset);
+        assert!(
+            recorded
+                .steps
+                .iter()
+                .any(|step| step.adjustments == autosaved.adjustments)
+        );
+    }
+
+    #[test]
+    fn reset_on_a_photo_without_a_history_starts_from_its_saved_state() {
+        let (_dir, path) = fixture();
+        let root: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let _guard = lock_sidecar(&path).unwrap();
+        append_history_locked(
+            &path,
+            &Value::Null,
+            &root["adjustments"],
+            "Reset",
+            Actor::User,
+        )
+        .unwrap();
+        let history = read_history(&path).history.unwrap();
+        assert_eq!(history.steps[0].label, "Initial state");
+        assert_eq!(history.steps[0].adjustments, json!({}));
+        assert_eq!(history.current().adjustments, root["adjustments"]);
     }
 
     #[test]
@@ -606,11 +691,11 @@ mod reference_checks {
         for bytes in [b"{broken".as_slice(), b"{\"version\":2}".as_slice()] {
             let (_dir, path) = fixture();
             fs::write(history_path(&path), bytes).unwrap();
-            let (saved, warning) = update_recorded(&path, "Exposure", Actor::User, |metadata| {
+            let (_, warning) = update_recorded(&path, "Exposure", Actor::User, |metadata| {
                 metadata.adjustments["exposure"] = json!(2)
             });
             assert!(warning.is_some());
-            let read = read_history(&path, &saved.adjustments);
+            let read = read_history(&path);
             assert!(!read.writable);
             assert!(read.warning.is_some());
             assert_eq!(fs::read(history_path(&path)).unwrap(), bytes);
@@ -629,7 +714,7 @@ mod reference_checks {
             assert!(warning.is_none());
         }
         let root: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        let mut history = read_history(&path, &root["adjustments"]).history.unwrap();
+        let mut history = read_history(&path).history.unwrap();
         assert_eq!(history.steps.len(), 50);
         assert!(history.compacted_steps >= 15);
         let snapshot = root["adjustments"].clone();

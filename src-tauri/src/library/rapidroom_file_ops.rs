@@ -1427,10 +1427,13 @@ mod history_companion_reference_checks {
         let new_path = renamed.images[0].to.clone();
         let new_sidecar = parse_virtual_path(&new_path).1;
         assert_eq!(fs::read(history_path(&new_sidecar)).unwrap(), bytes);
-        assert!(
-            read_history(&new_sidecar, &saved.adjustments)
+        assert_eq!(
+            read_history(&new_sidecar)
                 .history
-                .is_some()
+                .unwrap()
+                .current()
+                .adjustments,
+            saved.adjustments
         );
         let copy_id = copy_sidecar.file_stem().unwrap().to_string_lossy();
         let copy_id = copy_id.rsplit('.').next().unwrap();

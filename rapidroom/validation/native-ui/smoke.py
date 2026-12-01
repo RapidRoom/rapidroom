@@ -453,6 +453,10 @@ class Smoke:
             from compare_modes import run_compare_modes
             run_compare_modes(self, wait_for)
             baseline = self.stable_preview("post-compare-modes")
+        if (self.case / "saved-history-test.json").exists():
+            from saved_history import run_saved_history
+            run_saved_history(self, wait_for)
+            baseline = self.stable_preview("post-saved-history")
         edits = [self.drag("Exposure", 1), self.drag("Contrast", 20)]
         edited = self.stable_preview("edited")
         difference = ImageStat.Stat(ImageChops.difference(self.crop(baseline), self.crop(edited)))
@@ -631,6 +635,8 @@ def launch(args):
                SDL_VIDEODRIVER="wayland", GIO_USE_VFS="local", NO_AT_BRIDGE="1")
     (case / "input").mkdir()
     shutil.copy2(raw, case / "input/smoke.ARW")
+    if args.saved_history:
+        save(case / "saved-history-test.json", {"issue": 306})
     if args.compare_modes:
         save(case / "compare-modes-test.json", {"issue": 492, "upstream_modes": True})
     if args.culling_precision:
@@ -855,6 +861,7 @@ def main():
     parser.add_argument("--viewport", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"), help="Zoom-test native viewport")
     parser.add_argument("--style-stack", action="store_true", help="Check ordered Style stack, manual edits, shared MCP, Undo and reload")
     parser.add_argument("--presets", action="store_true", help="Check grouped preset search, hover, Amount and creation")
+    parser.add_argument("--saved-history", action="store_true", help="Check saved History, snapshots, branching, numeric labels and a WebView restart")
     parser.add_argument("--compare-modes", action="store_true", help="Check upstream compare modes, persisted selection and zoom preservation")
     parser.add_argument("--culling-precision", action="store_true", help="Compare automatic-lens ordinary/Culling IPC renders beyond the three-photo f32 window")
     parser.add_argument("--jpeg-metadata", action="store_true", help="Check opt-in JPEG culling writes and Undo with independent ExifTool/pixel checks")

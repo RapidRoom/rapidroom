@@ -83,7 +83,6 @@ describe('portable saved History', () => {
     const saved: SavedHistory = {
       version: 1,
       currentStepId: 'b',
-      compactedSteps: 0,
       steps: [
         {
           id: 'a',
@@ -102,12 +101,27 @@ describe('portable saved History', () => {
           adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 },
         },
       ],
-      snapshots: [],
+      compactedSteps: 3,
+      snapshots: [{ id: 's', name: 'Keep me', createdAt: 3, adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 } }],
     };
     // The sidecar was edited elsewhere after this history was written.
-    await openPhoto(path, { ...INITIAL_ADJUSTMENTS, exposure: 1 }, saved);
+    const current = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
+    await openPhoto(path, current, saved);
     expect(useEditorStore.getState().history).toHaveLength(1);
     expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+
+    // Its steps are stale, but its named snapshots survive the next save.
+    expect(useSavedHistoryStore.getState().snapshots).toEqual(saved.snapshots);
+    expect(useSavedHistoryStore.getState().compacted).toBe(0);
+    const next = { ...current, contrast: 5 };
+    edit(next);
+    vi.mocked(invoke).mockResolvedValueOnce({ history: null, adjustments: next, historyWarning: null });
+    await editorDraftWrite(path, next)();
+    const request = vi.mocked(invoke).mock.lastCall?.[1] as { history: SavedHistory };
+    expect(vi.mocked(invoke).mock.lastCall?.[0]).toBe('save_metadata_and_edit_history');
+    expect(request.history.snapshots).toEqual(saved.snapshots);
+    expect(request.history.compactedSteps).toBe(0);
+    expect(request.history.steps.map((step) => step.id)).not.toContain('a');
   });
 
   it('saves the sidecar alone when the History file is unreadable or newer', async () => {

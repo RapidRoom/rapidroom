@@ -125,7 +125,7 @@ export async function loadSavedHistory(path: string): Promise<void> {
     index >= 0 &&
     editor.history.length <= 1 &&
     sameAdjustmentValue(normalizeLoadedAdjustments(history.steps[index].adjustments), editor.adjustments);
-  if (history && restorable) {
+  if (restorable) {
     useEditorStore.setState({
       history: history.steps.map((step) => normalizeLoadedAdjustments(step.adjustments)),
       historyDetails: history.steps.map(({ id, label, actor, timestamp, changedKeys, display, source }) => ({
@@ -140,12 +140,13 @@ export async function loadSavedHistory(path: string): Promise<void> {
       historyIndex: index,
     });
   }
+  // A history edited outside RapidRoom keeps its named snapshots; only its steps are stale.
   useSavedHistoryStore.setState({
     warning: read.warning,
     writable: read.writable,
     snapshots: history?.snapshots ?? [],
-    compacted: history?.compactedSteps ?? 0,
-    stepIds: history?.steps.map((step) => step.id) ?? [],
+    compacted: restorable ? history.compactedSteps : 0,
+    stepIds: restorable ? history.steps.map((step) => step.id) : [],
   });
 }
 
@@ -248,5 +249,6 @@ export function recordAiCompletion(before: Adjustments) {
 /** The edit was saved but its History step was not (unreadable, newer or oversized `.rrhistory`). */
 export function showHistoryWarning(path: string, warning: string) {
   if (useSavedHistoryStore.getState().path === path) useSavedHistoryStore.setState({ warning });
-  toast.warning(warning, { autoClose: false });
+  // One sticky toast per distinct message, not one per photo of a library batch.
+  toast.warning(warning, { autoClose: false, toastId: warning });
 }
