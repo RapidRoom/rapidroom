@@ -1,20 +1,21 @@
 use crate::adjustments::capture_sharpening::Capture;
 use crate::app::settings::{AppSettings, load_settings};
-use crate::app::state::{AppState, LoadedImage, PreviewTarget};
+use crate::app::state::{AppState, LoadedImage};
 use crate::decode::avif::ContainerColor;
 use crate::decode::baseline_exposure::BaselineOptions;
-use crate::decode::formats::{has_non_raw_image_signature, is_raw_file, is_video_file};
+use crate::decode::formats::{is_raw_file, is_video_file};
 use crate::decode::hdr_source::{self, GainMap, HdrTransfer};
+use crate::decode::rapidroom_image_loader as rapidroom;
+pub use crate::decode::rapidroom_image_loader::{PristineCachePolicy, safe_embedded_preview};
 use crate::decode::white_balance::WhiteBalance;
+
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{MaskDefinition, SubMask, generate_mask_bitmap};
-use crate::metadata::sidecar;
 use crate::metadata::sidecar::ImageMetadata;
+use crate::metadata::{exif_processing, sidecar};
 use crate::render::adjustment_utils::effective_baseline_exposure;
-use crate::render::cache_utils::{
-    DecodeFingerprint, FlightRole, SharedDecode, clear_preview_slot, clear_source_caches,
-};
+use crate::render::cache_utils::{DecodeFingerprint, FlightRole, clear_source_caches};
 use crate::render::color_space::{
     OutputColorSpace, fit_gamut, srgb_decode, srgb_encode, srgb_to_working, srgb_transfer,
     working_profile,
@@ -48,8 +49,6 @@ use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{AtomicUsize, Ordering},
 };
-use std::time::Instant;
-use tauri::{Emitter, Manager};
 
 #[derive(serde::Serialize)]
 pub struct LoadImageResult {
@@ -103,28 +102,7 @@ pub fn load_and_composite(
     )
 }
 
-/// Decode a render source without persisting EXIF or migrating any legacy cache.
-/// Comparison rendering calls this so merely looking at a photo cannot edit it.
-pub fn load_and_composite_read_only(
-    bytes: &[u8],
-    path: &str,
-    adjustments: &Value,
-    use_fast_raw_dev: bool,
-    settings: &AppSettings,
-    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
-) -> Result<(DynamicImage, f32)> {
-    load_and_composite_inner(
-        bytes,
-        path,
-        adjustments,
-        use_fast_raw_dev,
-        settings,
-        cancel_token,
-        false,
-    )
-}
-
-fn load_and_composite_inner(
+pub(crate) fn load_and_composite_inner(
     bytes: &[u8],
     path: &str,
     adjustments: &Value,
@@ -269,14 +247,7 @@ fn decode_base_image(
         );
     }
 
-    let mut decode_as_raw = is_raw_file(path_for_ext_check);
-    if decode_as_raw && has_non_raw_image_signature(bytes) {
-        log::info!(
-            "'{}' has a RAW extension but contains a standard image, decoding it as such",
-            path_for_ext_check
-        );
-        decode_as_raw = false;
-    }
+    let decode_as_raw = rapidroom::decode_as_raw(bytes, path_for_ext_check);
 
     let record_embedded_preview = |used: bool| {
         if !use_fast_raw_dev {
@@ -379,9 +350,7 @@ fn classify_raw_develop_error(path: &str, err: anyhow::Error) -> anyhow::Error {
     err
 }
 
-type TiffJpegPreviews = (Vec<(u64, u64)>, Option<u16>);
-
-fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
+fn largest_tiff_jpeg_preview(buf: &[u8]) -> Option<DynamicImage> {
     let le = match buf.get(..4)? {
         [0x49, 0x49, 0x2A, 0x00] => true,
         [0x4D, 0x4D, 0x00, 0x2A] => false,
@@ -405,9 +374,7 @@ fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
     };
 
     let mut candidates: Vec<(u64, u64)> = Vec::new();
-    let root_ifd = rd32(4)?;
-    let mut orientation = None;
-    let mut queue: Vec<u64> = vec![root_ifd];
+    let mut queue: Vec<u64> = vec![rd32(4)?];
     let mut seen = HashMap::new();
 
     while let Some(ifd) = queue.pop() {
@@ -424,15 +391,10 @@ fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
 
         for i in 0..n {
             let e = ifd as usize + 2 + (i as usize) * 12;
-            let (Some(tag), Some(typ), Some(count)) = (rd16(e), rd16(e + 2), rd32(e + 4)) else {
-                continue;
-            };
-            // A SHORT is left-aligned in the value field; reading it as LONG breaks big-endian files.
-            let Some(val) = (if typ == 3 { rd16(e + 8) } else { rd32(e + 8) }) else {
+            let (Some(tag), Some(count), Some(val)) = (rd16(e), rd32(e + 4), rd32(e + 8)) else {
                 continue;
             };
             match tag {
-                274 if ifd == root_ifd => orientation = Some(val as u16),
                 259 => compression = val,
                 273 if count == 1 => strip = Some((val, strip.map_or(0, |s| s.1))),
                 279 if count == 1 => strip = strip.map(|s| (s.0, val)).or(Some((0, val))),
@@ -468,95 +430,43 @@ fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
         }
     }
 
-    Some((candidates, orientation))
-}
+    candidates.sort_by_key(|&(_, len)| std::cmp::Reverse(len));
 
-fn preview_max_dim(img: &DynamicImage) -> u32 {
-    img.width().max(img.height())
-}
-
-fn preview_rank(max_dim: u32, min_dim: Option<u32>) -> (bool, i64) {
-    match min_dim {
-        Some(min) if max_dim >= min => (false, max_dim as i64),
-        _ => (true, -(max_dim as i64)),
-    }
-}
-
-fn tiff_jpeg_preview(
-    buf: &[u8],
-    candidates: &[(u64, u64)],
-    min_dim: Option<u32>,
-) -> Option<DynamicImage> {
-    let mut sized: Vec<(u32, &[u8])> = candidates
-        .iter()
-        .filter_map(|&(off, len)| {
-            let bytes = buf.get(off as usize..(off + len) as usize)?;
-            let (w, h) = ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Jpeg)
-                .into_dimensions()
-                .ok()?;
-            Some((w.max(h), bytes))
-        })
-        .collect();
-    sized.sort_by_key(|&(max_dim, _)| preview_rank(max_dim, min_dim));
-
-    sized.into_iter().find_map(|(_, bytes)| {
-        image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg).ok()
-    })
-}
-
-fn rawler_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<(DynamicImage, Option<u16>)> {
-    crate::decode::raw_processing::with_raw_source(bytes, |source| {
-        let decoder = rawler::get_decoder(source).ok()?;
-        let params = rawler::decoders::RawDecodeParams::default();
-        let orientation = decoder
-            .raw_metadata(source, &params)
-            .ok()
-            .and_then(|m| m.exif.orientation);
-        let preview = decoder.preview_image(source, &params).ok().flatten();
-        let img = match (preview, min_dim) {
-            (Some(p), Some(min)) if preview_max_dim(&p) >= min => p,
-            (preview, _) => decoder
-                .full_image(source, &params)
-                .ok()
-                .flatten()
-                .into_iter()
-                .chain(preview)
-                .min_by_key(|img| preview_rank(preview_max_dim(img), min_dim))?,
-        };
-        Some((img, orientation))
-    })
-}
-
-fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> {
-    let tiff_preview = tiff_jpeg_previews(bytes).and_then(|(candidates, orientation)| {
-        Some((tiff_jpeg_preview(bytes, &candidates, min_dim)?, orientation))
-    });
-    let (img, orientation) = tiff_preview.or_else(|| rawler_preview(bytes, min_dim))?;
-
-    Some(match orientation {
-        Some(o) if o > 1 => {
-            apply_orientation(img, Orientation::from_u16(o).unwrap_or(Orientation::Normal))
+    for (off, len) in candidates {
+        if let Some(bytes) = buf.get(off as usize..(off + len) as usize)
+            && let Ok(img) = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
+        {
+            return Some(img);
         }
-        _ => img,
-    })
+    }
+
+    None
 }
 
-pub fn safe_embedded_preview(
-    bytes: &[u8],
-    path: &str,
-    min_dim: Option<u32>,
-) -> Option<DynamicImage> {
-    match panic::catch_unwind(panic::AssertUnwindSafe(|| embedded_preview(bytes, min_dim))) {
+#[allow(dead_code)]
+pub fn tiff_embedded_preview(bytes: &[u8]) -> Option<DynamicImage> {
+    let img = largest_tiff_jpeg_preview(bytes)?;
+
+    Some(
+        match exif_orientation(exif_processing::read_exif(bytes).as_ref()) {
+            Some(orientation) => apply_orientation(img, orientation),
+            None => img,
+        },
+    )
+}
+
+fn embedded_preview_fallback(bytes: &[u8]) -> Option<DynamicImage> {
+    rapidroom::embedded_preview(bytes, None)
+}
+
+pub fn safe_embedded_preview_fallback(bytes: &[u8], path: &str) -> Option<DynamicImage> {
+    match panic::catch_unwind(panic::AssertUnwindSafe(|| embedded_preview_fallback(bytes))) {
         Ok(preview) => preview,
         Err(_) => {
             log::warn!("Embedded RAW preview extraction panicked for '{}'", path);
             None
         }
     }
-}
-
-pub fn safe_embedded_preview_fallback(bytes: &[u8], path: &str) -> Option<DynamicImage> {
-    safe_embedded_preview(bytes, path, None)
 }
 
 fn embedded_preview_paths() -> &'static Mutex<HashSet<String>> {
@@ -1250,22 +1160,7 @@ fn convert_to_working(image: &mut Rgb32FImage, from_profile: Option<&ProfileToWo
     );
 }
 
-/// Composites only the saved AI patches, without upstream's AI denoise or negative conversion.
-pub fn composite_patches_on_image(
-    base_image: &DynamicImage,
-    path: &str,
-    current_adjustments: &Value,
-) -> Result<DynamicImage> {
-    composite_patches_cow(
-        Cow::Borrowed(base_image),
-        base_image.dimensions(),
-        path,
-        current_adjustments,
-    )
-    .map(Cow::into_owned)
-}
-
-fn composite_patches_cow<'a>(
+pub(crate) fn composite_patches_cow<'a>(
     base_image: Cow<'a, DynamicImage>,
     (canon_w, canon_h): (u32, u32),
     path: &str,
@@ -1712,30 +1607,10 @@ fn composite_patches_cow<'a>(
     Ok(Cow::Owned(composited_image))
 }
 
-/// A background re-decode may replace the open photo only when it is still
-/// the same file. Tethering reuses paths, so the size and the fingerprint
-/// both have to agree with the provisional buffer.
-fn exact_redecode_can_replace(
-    current_dimensions: (u32, u32),
-    decoded_dimensions: (u32, u32),
-    fingerprint_before: &Option<DecodeFingerprint>,
-    fingerprint_after: &Option<DecodeFingerprint>,
-) -> bool {
-    current_dimensions == decoded_dimensions && fingerprint_before == fingerprint_after
-}
-
 fn is_cancelled(cancel_token: &Option<(Arc<AtomicUsize>, usize)>) -> bool {
     cancel_token
         .as_ref()
         .is_some_and(|(tracker, generation)| tracker.load(Ordering::SeqCst) != *generation)
-}
-
-/// Editor opens store a full-precision entry. Background work may reuse one,
-/// or join a decode that is already running, without entering the window.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PristineCachePolicy {
-    Store,
-    Reuse,
 }
 
 pub fn decode_pristine(
@@ -1784,14 +1659,17 @@ pub fn cache_pristine(
     fingerprint: Option<DecodeFingerprint>,
     image: DynamicImage,
     exif: HashMap<String, String>,
-) {
+) -> (Arc<DynamicImage>, HashMap<String, String>) {
+    let image = Arc::new(image);
     if let Some(fp) = fingerprint {
-        state
-            .decoded_image_cache
-            .lock()
-            .unwrap()
-            .insert(path_str, fp, Arc::new(image), exif);
+        state.decoded_image_cache.lock().unwrap().insert(
+            path_str,
+            fp,
+            Arc::clone(&image),
+            exif.clone(),
+        );
     }
+    (image, exif)
 }
 
 pub fn get_or_decode_pristine(
@@ -1806,7 +1684,7 @@ pub fn get_or_decode_pristine(
     let cached = || {
         fingerprint
             .as_ref()
-            .and_then(|fp| lookup_pristine(state, &path_str, fp, policy))
+            .and_then(|fp| rapidroom::lookup_pristine(state, &path_str, fp, policy))
     };
     loop {
         if let Some(hit) = cached() {
@@ -1818,17 +1696,10 @@ pub fn get_or_decode_pristine(
         let flight = match state.decode_flights.begin(&path_str) {
             FlightRole::Follower(flight) => {
                 flight.wait();
-                if let Some(Ok(shared)) = flight.outcome() {
-                    let mut cache = state.decoded_image_cache.lock().unwrap();
-                    if let Some(hit) = shared_decode_for_fingerprint(
-                        &shared,
-                        &fingerprint,
-                        policy,
-                        &mut cache,
-                        &path_str,
-                    ) {
-                        return Ok(hit);
-                    }
+                if let Some(hit) =
+                    rapidroom::follower_hit(state, &flight, &fingerprint, policy, &path_str)
+                {
+                    return Ok(hit);
                 }
                 continue;
             }
@@ -1837,71 +1708,17 @@ pub fn get_or_decode_pristine(
         if let Some(hit) = cached() {
             return Ok(hit);
         }
+
         let (image, exif) = decode_pristine(source_path, &path_str, settings, cancel_token)?;
-
-        let image = Arc::new(image);
-        // A flip during demosaic used to throw this buffer away. The caller
-        // still refuses to install it once the generation has moved, and the
-        // next visit can reuse it. Background jobs keep that buffer to
-        // themselves so they do not push viewed photos out of the window.
-        if policy == PristineCachePolicy::Store
-            && let Some(fp) = fingerprint.clone()
-        {
-            state.decoded_image_cache.lock().unwrap().insert(
-                path_str.clone(),
-                fp,
-                Arc::clone(&image),
-                exif.clone(),
-            );
-        }
-        flight.publish(Ok(Arc::new(SharedDecode {
-            image: Arc::clone(&image),
-            exif: exif.clone(),
-            fingerprint: fingerprint.clone(),
-        })));
-        return Ok((image, exif, true));
-    }
-}
-
-/// A path-keyed flight can finish a decode of the previous file or the
-/// previous raw settings. The follower uses that buffer only when the
-/// fingerprint matches, and both missing counts as a match.
-fn shared_decode_for_fingerprint(
-    shared: &SharedDecode,
-    fingerprint: &Option<DecodeFingerprint>,
-    policy: PristineCachePolicy,
-    cache: &mut crate::render::cache_utils::DecodedImageCache,
-    path: &str,
-) -> Option<crate::render::cache_utils::DecodedImageCacheHit> {
-    if shared.fingerprint != *fingerprint {
-        return None;
-    }
-    if policy == PristineCachePolicy::Store
-        && let Some(fp) = fingerprint
-        && cache.peek_exact(path, fp).is_none()
-    {
-        cache.insert(
-            path.to_string(),
-            fp.clone(),
-            Arc::clone(&shared.image),
-            shared.exif.clone(),
-        );
-    }
-    Some((Arc::clone(&shared.image), shared.exif.clone(), true))
-}
-
-fn lookup_pristine(
-    state: &AppState,
-    path: &str,
-    fingerprint: &DecodeFingerprint,
-    policy: PristineCachePolicy,
-) -> Option<crate::render::cache_utils::DecodedImageCacheHit> {
-    let mut cache = state.decoded_image_cache.lock().unwrap();
-    match policy {
-        // The editor is opening this photo, so it becomes the newest entry.
-        PristineCachePolicy::Store => cache.get_exact(path, fingerprint),
-        // A background hit must not move the entry to the end of the window.
-        PristineCachePolicy::Reuse => cache.peek_exact(path, fingerprint),
+        return Ok(rapidroom::publish_decode(
+            state,
+            &flight,
+            path_str,
+            fingerprint,
+            image,
+            exif,
+            policy,
+        ));
     }
 }
 
@@ -1977,48 +1794,16 @@ pub async fn load_image(
         .unwrap()
         .promote(&source_path_str);
 
-    // Kept for the background re-decode. A fingerprint taken after the permit
-    // wait can already describe a tethered replacement of this path.
-    let lookup_fingerprint = DecodeFingerprint::for_file(&source_path, &settings);
-    let cached = lookup_fingerprint.as_ref().and_then(|fingerprint| {
-        state
-            .decoded_image_cache
-            .lock()
-            .unwrap()
-            .get(&source_path_str, fingerprint)
-    });
-
-    let (pristine_arc, exif_data, source_exact) = if let Some(hit) = cached {
-        hit
-    } else {
-        // Serialise full-resolution decodes and skip superseded waiters.
-        let decode_permit = state
-            .decode_permit
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|e| e.to_string())?;
-        if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
-            return Err("Load cancelled".to_string());
-        }
-
-        let app_handle = app_handle.clone();
-        let source_path = source_path.clone();
-        let settings = settings.clone();
-        tokio::task::spawn_blocking(move || {
-            let _decode_permit = decode_permit;
-            let state = app_handle.state::<AppState>();
-            get_or_decode_pristine(
-                &state,
-                &source_path,
-                &settings,
-                cancel_token,
-                PristineCachePolicy::Store,
-            )
-        })
-        .await
-        .map_err(|e| e.to_string())??
-    };
+    let ((pristine_arc, exif_data, source_exact), lookup_fingerprint) = rapidroom::load_pristine(
+        &app_handle,
+        &state,
+        &source_path,
+        &source_path_str,
+        &settings,
+        my_generation,
+        cancel_token,
+    )
+    .await?;
 
     if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
         return Err("Load cancelled".to_string());
@@ -2070,7 +1855,7 @@ pub async fn load_image(
     if !source_exact {
         // The flip already has the expanded f16 buffer. Re-decode off the
         // navigation path and swap the preview once the original pixels are back.
-        spawn_exact_redecode(
+        rapidroom::spawn_exact_redecode(
             app_handle.clone(),
             source_path,
             path.clone(),
@@ -2094,442 +1879,4 @@ pub async fn load_image(
         source_exact,
         is_embedded_preview: is_embedded_preview(&source_path_str),
     })
-}
-
-fn spawn_exact_redecode(
-    app_handle: tauri::AppHandle,
-    source_path: PathBuf,
-    virtual_path: String,
-    my_generation: usize,
-    settings: AppSettings,
-    fingerprint_before: Option<DecodeFingerprint>,
-) {
-    tauri::async_runtime::spawn(async move {
-        let state = app_handle.state::<AppState>();
-        if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
-            return;
-        }
-        // Take the decode slot only after the generation check, and drop it
-        // before doing any further work if this photo is no longer current.
-        // A cold open of the next photo must not wait out this re-decode.
-        let Ok(decode_permit) = state.decode_permit.clone().acquire_owned().await else {
-            return;
-        };
-        if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
-            return;
-        }
-
-        let started = Instant::now();
-        let app_for_decode = app_handle.clone();
-        let path_for_decode = source_path.clone();
-        let settings_for_decode = settings.clone();
-        let generation = state.load_image_generation.clone();
-        let decoded = tauri::async_runtime::spawn_blocking(move || {
-            let _decode_permit = decode_permit;
-            let state = app_for_decode.state::<AppState>();
-            get_or_decode_pristine(
-                &state,
-                &path_for_decode,
-                &settings_for_decode,
-                Some((generation, my_generation)),
-                PristineCachePolicy::Store,
-            )
-        })
-        .await;
-
-        let Ok(Ok((image, _, exact))) = decoded else {
-            return;
-        };
-        if !exact || state.load_image_generation.load(Ordering::SeqCst) != my_generation {
-            return;
-        }
-        // Tethering reuses the path. A changed file must not replace the open photo.
-        let fingerprint_after = DecodeFingerprint::for_file(&source_path, &settings);
-        let decoded_dimensions = image.dimensions();
-
-        let epoch = {
-            let mut loaded = state
-                .original_image
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
-                return;
-            }
-            let Some(current) = loaded.as_mut() else {
-                return;
-            };
-            if current.path != virtual_path
-                || !exact_redecode_can_replace(
-                    current.image.dimensions(),
-                    decoded_dimensions,
-                    &fingerprint_before,
-                    &fingerprint_after,
-                )
-            {
-                return;
-            }
-            let epoch = state.decoded_source_epoch.fetch_add(1, Ordering::SeqCst) + 1;
-            current.image = image;
-            current.source_epoch = epoch;
-            epoch
-        };
-
-        for target in PreviewTarget::ALL {
-            clear_preview_slot(&state, target);
-        }
-        *state
-            .full_warped_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-        crate::render::cache_utils::clear_preview_stage_caches(&state);
-        state
-            .mask_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
-        // patch_cache holds AI masks, patch pixels and effect maps. Those are
-        // not derived from this buffer, and the frontend will not send them
-        // again until the photo changes. Leave them in place.
-
-        if state.load_image_generation.load(Ordering::SeqCst) != my_generation {
-            return;
-        }
-
-        log::info!(
-            "Exact re-decode for '{}' finished in {:?} (source epoch {epoch})",
-            virtual_path,
-            started.elapsed()
-        );
-        let _ = app_handle.emit(
-            "decoded-source-ready",
-            serde_json::json!({ "path": virtual_path }),
-        );
-    });
-}
-
-#[cfg(test)]
-mod embedded_preview_tests {
-    use super::*;
-
-    fn jpeg(w: u32, h: u32) -> Vec<u8> {
-        let img = image::RgbImage::from_pixel(w, h, image::Rgb([200, 100, 50]));
-        let mut out = Vec::new();
-        image::codecs::jpeg::JpegEncoder::new(&mut out)
-            .encode_image(&img)
-            .unwrap();
-        out
-    }
-
-    fn png(w: u32, h: u32) -> Vec<u8> {
-        let img = image::RgbImage::from_pixel(w, h, image::Rgb([50, 100, 200]));
-        let mut out = std::io::Cursor::new(Vec::new());
-        DynamicImage::ImageRgb8(img)
-            .write_to(&mut out, image::ImageFormat::Png)
-            .unwrap();
-        out.into_inner()
-    }
-
-    #[test]
-    fn standard_images_with_raw_extensions_use_standard_decoder() {
-        let settings = crate::app::settings::AppSettings::default();
-        for (path, bytes, expected) in [
-            ("photo.ARW", jpeg(80, 48), (80, 48)),
-            ("photo.NEF", png(72, 40), (72, 40)),
-        ] {
-            let decoded = load_base_image_from_bytes(&bytes, path, false, &settings, None)
-                .unwrap_or_else(|error| panic!("failed to decode {path}: {error}"));
-            assert_eq!((decoded.width(), decoded.height()), expected);
-        }
-    }
-
-    #[test]
-    fn read_only_decode_does_not_heal_an_auto_recipe_or_migrate_legacy_exif() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("compare.NEF");
-        let sidecar = dir.path().join("compare.NEF.rrdata");
-        let legacy = dir.path().join("compare.NEF.rrexif");
-        let bytes = jpeg(80, 48);
-        let recipe = r#"{ "adjustments": { "lensCorrectionMode": "auto", "cameraLensCorrectionVersion": 1 }, "unknown": { "mustStay": true } }"#;
-        let legacy_exif = r#"{ "Make": "Example Camera" }"#;
-        std::fs::write(&source, &bytes).unwrap();
-        std::fs::write(&sidecar, recipe).unwrap();
-        std::fs::write(&legacy, legacy_exif).unwrap();
-        let sidecar_mtime = std::fs::metadata(&sidecar).unwrap().modified().unwrap();
-        let legacy_mtime = std::fs::metadata(&legacy).unwrap().modified().unwrap();
-
-        let (decoded, _) = load_and_composite_read_only(
-            &bytes,
-            source.to_str().unwrap(),
-            &serde_json::json!({
-                "lensCorrectionMode": "auto",
-                "cameraLensCorrectionVersion": 1
-            }),
-            false,
-            &crate::app::settings::AppSettings::default(),
-            None,
-        )
-        .unwrap();
-
-        assert_eq!(decoded.dimensions(), (80, 48));
-        assert_eq!(std::fs::read_to_string(&sidecar).unwrap(), recipe);
-        assert_eq!(
-            std::fs::metadata(&sidecar).unwrap().modified().unwrap(),
-            sidecar_mtime
-        );
-        assert_eq!(std::fs::read_to_string(&legacy).unwrap(), legacy_exif);
-        assert_eq!(
-            std::fs::metadata(&legacy).unwrap().modified().unwrap(),
-            legacy_mtime
-        );
-    }
-
-    #[test]
-    fn reports_when_raw_decode_uses_embedded_preview() {
-        let settings = crate::app::settings::AppSettings::default();
-        let image = jpeg(64, 32);
-        load_base_image_from_bytes(&image, "photo.NEF", false, &settings, None).unwrap();
-        assert!(!is_embedded_preview("photo.NEF"));
-
-        let fallback_fixture = tiff(true, 1, &jpeg(64, 32), &jpeg(320, 160));
-        load_base_image_from_bytes(&fallback_fixture, "fallback.NEF", false, &settings, None)
-            .expect("failed RAW decode should use the embedded preview");
-        assert!(is_embedded_preview("fallback.NEF"));
-    }
-
-    fn tiff(le: bool, orientation: u16, ifd0_jpeg: &[u8], sub_jpeg: &[u8]) -> Vec<u8> {
-        let w16 = |v: u16| if le { v.to_le_bytes() } else { v.to_be_bytes() };
-        let w32 = |v: u32| if le { v.to_le_bytes() } else { v.to_be_bytes() };
-        let entry = |tag: u16, typ: u16, val: u32| {
-            let mut e = Vec::new();
-            e.extend_from_slice(&w16(tag));
-            e.extend_from_slice(&w16(typ));
-            e.extend_from_slice(&w32(1));
-            if typ == 3 {
-                e.extend_from_slice(&w16(val as u16));
-                e.extend_from_slice(&[0, 0]);
-            } else {
-                e.extend_from_slice(&w32(val));
-            }
-            e
-        };
-        let ifd0_off = 8u32;
-        let ifd0_len = 2 + 4 * 12 + 4;
-        let sub_off = ifd0_off + ifd0_len;
-        let sub_len = 2 + 3 * 12 + 4;
-        let jpeg0_off = sub_off + sub_len;
-        let jpeg1_off = jpeg0_off + ifd0_jpeg.len() as u32;
-
-        let mut f = if le {
-            b"II*\0".to_vec()
-        } else {
-            b"MM\0*".to_vec()
-        };
-        f.extend_from_slice(&w32(ifd0_off));
-        f.extend_from_slice(&w16(4));
-        f.extend(entry(274, 3, orientation as u32));
-        f.extend(entry(330, 4, sub_off));
-        f.extend(entry(513, 4, jpeg0_off));
-        f.extend(entry(514, 4, ifd0_jpeg.len() as u32));
-        f.extend_from_slice(&w32(0));
-        f.extend_from_slice(&w16(3));
-        f.extend(entry(259, 3, 6));
-        f.extend(entry(273, 4, jpeg1_off));
-        f.extend(entry(279, 4, sub_jpeg.len() as u32));
-        f.extend_from_slice(&w32(0));
-        f.extend_from_slice(ifd0_jpeg);
-        f.extend_from_slice(sub_jpeg);
-        f
-    }
-
-    fn dims(img: Option<DynamicImage>) -> Option<(u32, u32)> {
-        img.map(|i| (i.width(), i.height()))
-    }
-
-    #[test]
-    fn picks_smallest_preview_meeting_min_dim() {
-        for le in [true, false] {
-            let f = tiff(le, 1, &jpeg(64, 32), &jpeg(320, 160));
-            assert_eq!(
-                dims(embedded_preview(&f, Some(50))),
-                Some((64, 32)),
-                "le={le}"
-            );
-            assert_eq!(
-                dims(embedded_preview(&f, Some(100))),
-                Some((320, 160)),
-                "le={le}"
-            );
-            assert_eq!(
-                dims(embedded_preview(&f, Some(5000))),
-                Some((320, 160)),
-                "le={le}"
-            );
-            assert_eq!(
-                dims(embedded_preview(&f, None)),
-                Some((320, 160)),
-                "le={le}"
-            );
-        }
-    }
-
-    #[test]
-    fn applies_ifd0_orientation_in_both_endians() {
-        for le in [true, false] {
-            for (orientation, expected) in [
-                (1, (320, 160)),
-                (3, (320, 160)),
-                (6, (160, 320)),
-                (8, (160, 320)),
-            ] {
-                let f = tiff(le, orientation, &jpeg(64, 32), &jpeg(320, 160));
-                assert_eq!(
-                    dims(embedded_preview(&f, None)),
-                    Some(expected),
-                    "le={le} orientation={orientation}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn skips_candidates_that_are_not_jpegs() {
-        let f = tiff(true, 1, &jpeg(64, 32), &[0x42; 4000]);
-        assert_eq!(dims(embedded_preview(&f, Some(100))), Some((64, 32)));
-    }
-
-    #[test]
-    fn truncated_jpeg_still_decodes_leniently() {
-        let large = jpeg(320, 160);
-        let f = tiff(true, 1, &jpeg(64, 32), &large[..large.len() / 3]);
-        assert_eq!(dims(embedded_preview(&f, Some(100))), Some((320, 160)));
-    }
-
-    #[test]
-    fn malformed_tiffs_do_not_panic() {
-        let good = tiff(true, 6, &jpeg(64, 32), &jpeg(320, 160));
-        let mut self_loop = good.clone();
-        let next_ptr = 8 + 2 + 4 * 12;
-        self_loop[next_ptr..next_ptr + 4].copy_from_slice(&8u32.to_le_bytes());
-        self_loop[8 + 2 + 12 + 8..8 + 2 + 12 + 12].copy_from_slice(&8u32.to_le_bytes());
-        let mut huge_count = good.clone();
-        huge_count[8..10].copy_from_slice(&u16::MAX.to_le_bytes());
-        let mut bad_ifd = good.clone();
-        bad_ifd[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
-        let mut bad_strip = good.clone();
-        bad_strip[8 + 2 + 2 * 12 + 8..8 + 2 + 2 * 12 + 12]
-            .copy_from_slice(&(u32::MAX - 4).to_le_bytes());
-
-        let cases: Vec<(&str, Vec<u8>)> = vec![
-            ("empty", vec![]),
-            ("magic only", b"II*\0".to_vec()),
-            ("ifd past eof", bad_ifd),
-            ("ifd loops", self_loop),
-            ("entry count past eof", huge_count),
-            ("jpeg offset past eof", bad_strip),
-            ("truncated", good[..good.len() / 2].to_vec()),
-            ("not a raw", b"this is not an image at all".to_vec()),
-            ("plain jpeg", jpeg(64, 32)),
-        ];
-        for (name, case) in cases {
-            let result = panic::catch_unwind(|| embedded_preview(&case, Some(100)));
-            assert!(result.is_ok(), "{name} panicked");
-        }
-    }
-
-    #[test]
-    fn exact_redecode_requires_matching_dimensions_and_fingerprint() {
-        assert!(exact_redecode_can_replace((8, 8), (8, 8), &None, &None));
-        assert!(!exact_redecode_can_replace((8, 8), (7, 8), &None, &None));
-
-        let dir = tempfile::tempdir().unwrap();
-        let first = dir.path().join("same-name.ARW");
-        let second = dir.path().join("other-name.ARW");
-        std::fs::write(&first, [1u8, 2, 3, 4]).unwrap();
-        std::fs::write(&second, [1u8, 2, 3, 4, 5]).unwrap();
-        let settings = AppSettings::default();
-        let before = DecodeFingerprint::for_file(&first, &settings);
-        let after = DecodeFingerprint::for_file(&second, &settings);
-        assert!(before.is_some());
-        assert_ne!(before, after);
-        assert!(exact_redecode_can_replace((4, 4), (4, 4), &before, &before));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &after));
-        assert!(!exact_redecode_can_replace(
-            (4, 4),
-            (5, 4),
-            &before,
-            &before
-        ));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &None));
-    }
-
-    #[test]
-    fn a_flight_follower_with_a_different_fingerprint_does_not_keep_the_buffer() {
-        let dir = tempfile::tempdir().unwrap();
-        let leader_file = dir.path().join("leader.bin");
-        let follower_file = dir.path().join("follower.bin");
-        std::fs::write(&leader_file, [1u8, 2, 3]).unwrap();
-        std::fs::write(&follower_file, [1u8, 2, 3, 4]).unwrap();
-        let settings = AppSettings::default();
-        let leader_fp = DecodeFingerprint::for_file(&leader_file, &settings);
-        let follower_fp = DecodeFingerprint::for_file(&follower_file, &settings);
-        assert_ne!(leader_fp, follower_fp);
-
-        let image = std::sync::Arc::new(image::DynamicImage::ImageRgb8(image::RgbImage::new(1, 1)));
-        let shared = SharedDecode {
-            image: std::sync::Arc::clone(&image),
-            exif: std::collections::HashMap::new(),
-            fingerprint: leader_fp.clone(),
-        };
-        let mut cache = crate::render::cache_utils::DecodedImageCache::new(5);
-        assert!(
-            super::shared_decode_for_fingerprint(
-                &shared,
-                &follower_fp,
-                super::PristineCachePolicy::Store,
-                &mut cache,
-                "photo.ARW",
-            )
-            .is_none()
-        );
-        for fp in [leader_fp.as_ref().unwrap(), follower_fp.as_ref().unwrap()] {
-            assert!(cache.peek_exact("photo.ARW", fp).is_none());
-        }
-
-        let same = super::shared_decode_for_fingerprint(
-            &shared,
-            &leader_fp,
-            super::PristineCachePolicy::Store,
-            &mut cache,
-            "photo.ARW",
-        )
-        .expect("matching fingerprint");
-        assert!(std::sync::Arc::ptr_eq(&same.0, &image));
-        assert!(std::sync::Arc::ptr_eq(
-            &cache
-                .peek_exact("photo.ARW", leader_fp.as_ref().unwrap())
-                .unwrap()
-                .0,
-            &image
-        ));
-
-        let mut empty = crate::render::cache_utils::DecodedImageCache::new(5);
-        let missing = SharedDecode {
-            fingerprint: None,
-            ..shared
-        };
-        let hit = super::shared_decode_for_fingerprint(
-            &missing,
-            &None,
-            super::PristineCachePolicy::Store,
-            &mut empty,
-            "photo.ARW",
-        )
-        .expect("two missing fingerprints match");
-        assert!(std::sync::Arc::ptr_eq(&hit.0, &image));
-        assert!(
-            empty
-                .peek_exact("photo.ARW", leader_fp.as_ref().unwrap())
-                .is_none()
-        );
-    }
 }
