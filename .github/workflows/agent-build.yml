@@ -57,7 +57,6 @@ jobs:
         with:
           rustflags: ''
           cache: false
-          components: rustfmt, clippy
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
@@ -75,6 +74,8 @@ jobs:
         working-directory: src-tauri
         run: |
           set -euo pipefail
+          # Branches may pin a toolchain (rust-toolchain); add the components to whichever is active here.
+          rustup component add rustfmt clippy
           cargo fmt --all -- --check
           cargo clippy --all-targets --all-features -- -D warnings
           cargo test --lib
