@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": true,
   "highlight": "2× AI super-resolution (RapidRes), default adjustments per camera, and a filmstrip you can dock into the side panels.",
-  "notes": "Catch-up step 2 of 4. Brings upstream's GPU demosaic and develop pass, 2× AI super-resolution, the backend module restructure, configurable default adjustments with per-camera presets, the docked filmstrip and split side-panel drops, crop rotation from the margin, compressed AI caches, DNG BaselineExposure, and retuned highlights, shadows, whites, blacks, contrast and sharpening. The embedded-preview warning is now upstream's toast. Render changes require maintainer review."
+  "notes": "Catch-up step 2 of 4. Brings upstream's GPU demosaic and develop pass, 2× AI super-resolution, the backend module restructure, configurable default adjustments with per-camera presets, the docked filmstrip and split side-panel drops, crop rotation from the margin, compressed AI caches, DNG BaselineExposure, and retuned highlights, shadows, whites, blacks, contrast and sharpening. The embedded-preview warning is now upstream's toast. The auto lens correction for new RAWs now follows upstream's develop-defaults switch (existing RapidRoom settings migrate into it). Render changes require maintainer review."
 }
