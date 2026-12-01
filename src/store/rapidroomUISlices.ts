@@ -1,0 +1,139 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { StoreApi } from 'zustand';
+import { Invokes } from '../types/invokes';
+import type { UIState } from './useUIStore';
+
+export type LightsOutMode = 'off' | 'dim' | 'black';
+
+export interface DenoiseModalState {
+  isOpen: boolean;
+  isProcessing: boolean;
+  previewBase64: string | null;
+  originalBase64?: string | null;
+  error: string | null;
+  targetPaths: string[];
+  progressMessage: string | null;
+  isRaw: boolean;
+  jobId: number | null;
+}
+
+export interface DenoiseCompleteEvent {
+  denoised: string;
+  jobId: number;
+  original?: string | null;
+}
+
+export interface DenoiseErrorEvent {
+  jobId: number;
+  message: string;
+}
+
+export interface DenoiseProgressEvent {
+  jobId: number;
+  message: string;
+}
+
+export type ActiveDenoiseEvent = DenoiseCompleteEvent | DenoiseErrorEvent | DenoiseProgressEvent;
+
+export function isActiveDenoiseEventFor(
+  denoiseModalState: DenoiseModalState,
+  payload: unknown,
+): payload is ActiveDenoiseEvent {
+  const { isOpen, isProcessing, jobId } = denoiseModalState;
+  return (
+    isOpen &&
+    isProcessing &&
+    jobId !== null &&
+    typeof payload === 'object' &&
+    payload !== null &&
+    (payload as { jobId?: unknown }).jobId === jobId
+  );
+}
+
+export interface RapidRoomUIState {
+  instagramExportRequest: number | null;
+  lightsOutMode: LightsOutMode;
+  bottomDockHeight: number;
+  bottomDockExpanded: boolean;
+  toggleDockHeight: () => void;
+  terminalSupported: boolean;
+  lightroomImportCatalog: string | null;
+  denoiseModalState: DenoiseModalState;
+  denoiseRun: number;
+  openDenoiseModal: (paths: string[], isRaw: boolean) => void;
+  closeDenoiseModal: () => void;
+  presetCreationRequested: boolean;
+  cycleLightsOut: (direction?: 1 | -1) => void;
+}
+
+export function createRapidRoomSlices(
+  set: StoreApi<UIState>['setState'],
+  get: StoreApi<UIState>['getState'],
+): RapidRoomUIState {
+  return {
+    instagramExportRequest: null,
+    lightsOutMode: 'off',
+    bottomDockHeight: 240,
+    bottomDockExpanded: false,
+    toggleDockHeight: () => {
+      const state = get();
+      const panel = state.activePanels.bottom ?? state.panelLayout.bottom[0];
+      if (!panel) return;
+      set({ bottomDockExpanded: !state.bottomDockExpanded, activePanels: { ...state.activePanels, bottom: panel } });
+    },
+    terminalSupported: false,
+    lightroomImportCatalog: null,
+    denoiseModalState: {
+      isOpen: false,
+      isProcessing: false,
+      previewBase64: null,
+      error: null,
+      targetPaths: [],
+      progressMessage: null,
+      isRaw: false,
+      jobId: null,
+    },
+    denoiseRun: 0,
+    openDenoiseModal: (paths, isRaw) =>
+      set((state) => {
+        if (state.denoiseModalState.isProcessing) return state;
+        return {
+          denoiseModalState: {
+            isOpen: true,
+            isProcessing: false,
+            previewBase64: null,
+            originalBase64: null,
+            error: null,
+            targetPaths: paths,
+            progressMessage: null,
+            isRaw,
+            jobId: null,
+          },
+        };
+      }),
+    closeDenoiseModal: () =>
+      set((state) => {
+        const { isProcessing, jobId } = state.denoiseModalState;
+        if (isProcessing && jobId !== null) invoke(Invokes.CancelDenoise, { jobId }).catch(console.error);
+        return {
+          denoiseModalState: {
+            ...state.denoiseModalState,
+            isOpen: false,
+            isProcessing: false,
+            previewBase64: null,
+            originalBase64: null,
+            error: null,
+            progressMessage: null,
+            jobId: null,
+          },
+        };
+      }),
+    presetCreationRequested: false,
+    cycleLightsOut: (direction = 1) =>
+      set((state) => {
+        const modes: LightsOutMode[] = ['off', 'dim', 'black'];
+        const currentIndex = modes.indexOf(state.lightsOutMode);
+        return { lightsOutMode: modes[(currentIndex + direction + modes.length) % modes.length] };
+      }),
+  };
+}
