@@ -476,7 +476,7 @@ impl RenderedRecipe {
         }
         let state = app.state::<AppState>();
         let context = crate::render::gpu::context::get_or_init_gpu_context(&state, app)?;
-        let base = crate::decode::image_loader::composite_patches_on_image(
+        let base = crate::decode::rapidroom_image_loader::composite_patches_on_image(
             image,
             path,
             &self.snapshot.adjustments,
