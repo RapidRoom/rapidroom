@@ -7,7 +7,8 @@ import { CloudAuthProvider, useCloudAuth } from './CloudAuthContext';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useCloudStore } from '../store/useCloudStore';
 import { setMcpControl } from '../utils/mcpControl';
-import { AppSettings, Invokes } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { AppSettings } from '../types/settings';
 
 const mocks = vi.hoisted(() => ({ init: vi.fn(), provider: vi.fn(), token: vi.fn() }));
 vi.mock('tauri-plugin-clerk', () => ({ initClerk: mocks.init }));

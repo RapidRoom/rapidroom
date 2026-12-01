@@ -1,26 +1,21 @@
 import { snapshotLibraryMetadata, showFilterExitUndo, filterExitScope } from '../utils/filterExitUndo';
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import {
-  Invokes,
-  ImageFile,
-  ImageFlag,
-  LibraryViewMode,
-  AlbumItem,
-  Album,
-  AlbumGroup,
-} from '../components/ui/AppProperties';
+import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
+import { Invokes } from '../types/invokes';
+import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
+import { LibraryViewMode } from '../types/settings';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { computeSortedLibrary } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
-import type { FolderTree } from '../components/panel/right/FolderTree';
 import { getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
 import {
   afterPendingLibraryMetadataWrites,
@@ -30,10 +25,11 @@ import {
 
 const resolveTargetPaths = (paths?: string[]) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
-  const { selectedImage } = useEditorStore.getState();
+  const selectedImage = photoEditorImage();
 
-  const selectedPaths =
-    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+  const selectedPaths = (
+    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : [])
+  ).filter((path) => !isProjectPath(path));
 
   const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
@@ -59,6 +55,8 @@ export const clearLibrarySelection = () => {
     libraryActivePath: null,
     selectionAnchorPath: null,
   });
+
+  if (videoKind() === 'project') return;
 
   useEditorStore.getState().setEditor({
     selectedImage: null,
@@ -166,7 +164,7 @@ const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
 };
 
 export function useLibraryActions(handleImageSelect?: (path: string, openInEditor?: boolean) => void) {
-  const handleRate = useCallback((newRating: number, paths?: string[]) => {
+  const handleRate = useCallback((newRating: number, paths?: string[], toggle = true) => {
     const { imageRatings, imageList, setLibrary } = useLibraryStore.getState();
 
     const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = resolveTargetPaths(paths);
@@ -174,7 +172,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const isRejected = getImageFlag(imageList, selectedPaths[0]) === ImageFlag.Reject;
     const currentRating = imageRatings[selectedPaths[0]] || 0;
-    const finalRating = newRating === currentRating && !isRejected ? 0 : newRating;
+    const finalRating = toggle && newRating === currentRating && !isRejected ? 0 : newRating;
 
     const exit = trackMetadataExit(pathsToRate);
     enqueueLibraryMetadataWrite({
@@ -267,7 +265,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleSetColorLabel = useCallback((color: string | null, paths?: string[]) => {
     const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
-    const { selectedImage } = useEditorStore.getState();
+    const selectedImage = photoEditorImage();
 
     const { selectedPaths, expandedPaths: pathsToUpdate } = resolveTargetPaths(paths);
     if (selectedPaths.length === 0) return;
@@ -547,10 +545,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const expandedArray = Array.from(expandedFolders);
 
     try {
-      const updates: { folderTrees?: FolderTree[]; pinnedFolderTrees?: FolderTree[] } = {};
+      const updates: { folderTrees?: FolderNode[]; pinnedFolderTrees?: FolderNode[] } = {};
 
       if (rootPaths && rootPaths.length > 0) {
-        const treesData = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+        const treesData = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
           paths: rootPaths,
           expandedFolders: expandedArray,
           showImageCounts,
@@ -561,7 +559,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       }
 
       if (pinnedFolders && pinnedFolders.length > 0) {
-        const pinnedTreesData = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+        const pinnedTreesData = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
           paths: pinnedFolders,
           expandedFolders: expandedArray,
           showImageCounts,
@@ -593,7 +591,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     handleSettingsChange({ ...appSettings, pinnedFolders: newPins });
 
     try {
-      const trees = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+      const trees = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
         paths: newPins,
         expandedFolders: Array.from(expandedFolders),
         showImageCounts: appSettings.enableFolderImageCounts ?? false,

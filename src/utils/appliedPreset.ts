@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { create } from 'zustand';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { isPathInCardRoot } from './cardMode';
 import { useEditorStore } from '../store/useEditorStore';

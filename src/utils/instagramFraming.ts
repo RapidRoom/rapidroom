@@ -1,5 +1,5 @@
-import type { AppSettings } from '../components/ui/AppProperties';
-import type { InstagramRatio } from '../components/ui/ExportImportProperties';
+import type { AppSettings } from '../types/settings';
+import type { InstagramRatio } from '../types/export';
 
 export const INSTAGRAM_DIMENSIONS: Record<InstagramRatio, readonly [number, number]> = {
   '4:5': [1080, 1350],

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { TerminalSettings, TerminalTab } from '../components/ui/AppProperties';
+import type { TerminalSettings, TerminalTab } from '../types/settings';
 import { normalizeTerminalSettings, TERMINAL_TAB_LIMIT } from '../utils/terminalSettings';
 import { useSettingsStore } from './useSettingsStore';
 

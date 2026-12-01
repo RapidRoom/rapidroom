@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../../test/tauriMock';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { AppSettings, Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
+import { AppSettings } from '../../types/settings';
 import LightroomImportModal, { LightroomImportPreview } from './LightroomImportModal';
 
 const pickFolder = vi.hoisted(() => vi.fn());

@@ -49,7 +49,7 @@ export const useCloudStore = create<CloudStoreState>((set, get) => ({
     }
     if (authStatus === 'loading' || authStatus === 'unsupported') return;
 
-    let os = '';
+    let os: string;
     try {
       os = platform();
     } catch (_error) {

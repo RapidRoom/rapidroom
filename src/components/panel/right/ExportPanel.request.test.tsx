@@ -3,16 +3,20 @@ import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import ExportPanel from './ExportPanel';
+import { resetExportSessionSettings } from '../../../hooks/useExportSettings';
 import { useUIStore } from '../../../store/useUIStore';
-import { Panel, Invokes, type AppSettings, type SelectedImage } from '../../ui/AppProperties';
-import { Status, type ExportPreset } from '../../ui/ExportImportProperties';
+import { type SelectedImage } from '../../../types/editor';
+import { Invokes } from '../../../types/invokes';
+import { type AppSettings } from '../../../types/settings';
+import { Panel } from '../../../types/ui';
+import { Status, type ExportPreset } from '../../../types/export';
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), error: vi.fn(), save: vi.fn(), open: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: mocks.save, open: mocks.open, confirm: vi.fn(async () => true) }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('react-toastify', () => ({ toast: { error: mocks.error } }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../../ui/ExportPresetsList', () => ({
+vi.mock('./ExportPresetsList', () => ({
   default: ({ onApplyPreset }: { onApplyPreset: (preset: ExportPreset) => void }) => (
     <button onClick={() => onApplyPreset(ordinary)}>{ordinary.name}</button>
   ),
@@ -83,12 +87,14 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = undefined;
   host?.remove();
+  resetExportSessionSettings();
   useUIStore.setState({ instagramExportRequest: null });
   vi.clearAllMocks();
 });
 
 it.each(['disable', 'ordinary'] as const)('%s supersedes late direct-entry success and error', async (choice) => {
   for (const outcome of ['success', 'error']) {
+    resetExportSessionSettings();
     let resolve!: (value: ExportPreset[]) => void;
     let reject!: (reason: Error) => void;
     const pending = new Promise<ExportPreset[]>((yes, no) => {

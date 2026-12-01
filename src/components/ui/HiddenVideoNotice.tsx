@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
-import { Invokes } from './AppProperties';
+import { Invokes } from '../../types/invokes';
 
 interface HiddenVideoNoticeProps {
   path: string | null;

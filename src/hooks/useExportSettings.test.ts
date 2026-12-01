@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { useExportSettings } from './useExportSettings';
-import { ExportPreset, SharpenAmount, SharpenTarget } from '../components/ui/ExportImportProperties';
+import { ExportPreset, SharpenAmount, SharpenTarget } from '../types/export';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,7 +57,9 @@ describe('useExportSettings print resolution', () => {
     await act(async () => settings.current.setDpi(240));
     const saved = { ...settings.current.currentSettingsObject, id: 'print', name: 'Print' } as ExportPreset;
     expect(saved.dpi).toBe(240);
-    await act(async () => settings.current.handleApplyPreset({ ...saved, id: '__last_used__', dpi: 600 }));
+    await act(async () =>
+      settings.current.handleApplyPreset({ ...saved, id: '__last_used__', dpi: 600 } as ExportPreset),
+    );
     expect(settings.current.dpi).toBe(600);
     await act(async () => settings.current.handleApplyPreset(saved));
     expect(settings.current.dpi).toBe(240);

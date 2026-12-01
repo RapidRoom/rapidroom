@@ -1,5 +1,5 @@
 import { usePresetCatalog, loadPresetCatalog } from '../store/usePresetCatalog';
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 import { useEditorStore } from '../store/useEditorStore';
 import { ADJUSTMENT_GROUPS } from './adjustments';
 import { presetUnavailableReason } from './presetBrowser';

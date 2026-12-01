@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { KEYBIND_DEFINITIONS, getDefaultCombo, normalizeCombo } from './keyboardUtils';
+import { KEYBIND_DEFINITIONS, getDefaultCombo, keybindContext, normalizeCombo } from './keyboardUtils';
 
 describe('KEYBIND_DEFINITIONS', () => {
   it('has no two actions sharing a default shortcut', () => {
     const seen = new Map<string, string>();
     for (const def of KEYBIND_DEFINITIONS) {
       const combo = def.defaultCombo.join('+');
-      expect(seen.get(combo), `${def.action} reuses ${combo}`).toBeUndefined();
-      seen.set(combo, def.action);
+      const slot = `${keybindContext(def)}:${combo}`;
+      expect(seen.get(slot), `${def.action} reuses ${combo}`).toBeUndefined();
+      seen.set(slot, def.action);
     }
   });
 
@@ -39,8 +40,9 @@ describe('flag shortcuts', () => {
       for (const def of KEYBIND_DEFINITIONS) {
         const combo = getDefaultCombo(def, os).join('+');
         if (!combo) continue;
-        expect(seen.get(combo), `${os}: ${def.action} and ${seen.get(combo)} both use ${combo}`).toBeUndefined();
-        seen.set(combo, def.action);
+        const slot = `${keybindContext(def)}:${combo}`;
+        expect(seen.get(slot), `${os}: ${def.action} and ${seen.get(slot)} both use ${combo}`).toBeUndefined();
+        seen.set(slot, def.action);
       }
     }
   });

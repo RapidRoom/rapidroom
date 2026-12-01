@@ -12,16 +12,10 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { useLibraryActions } from './useLibraryActions';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
-import {
-  ImageFile,
-  LibraryViewMode,
-  SelectedImage,
-  Theme,
-  ImageFlag,
-  FlagStatus,
-  RawStatus,
-  Invokes,
-} from '../components/ui/AppProperties';
+import { SelectedImage } from '../types/editor';
+import { Invokes } from '../types/invokes';
+import { ImageFile, ImageFlag, FlagStatus, RawStatus } from '../types/library';
+import { LibraryViewMode, Theme } from '../types/settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -126,6 +120,7 @@ describe('filtered selection after atomic metadata writes', () => {
         is_raw: true,
         is_edited: false,
         is_virtual_copy: false,
+        is_video: false,
         is_cloud_placeholder: false,
         rating: 0,
         exif: null,

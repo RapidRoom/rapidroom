@@ -4,6 +4,7 @@ import {
   calculateCenteredCrop,
   calculateAreaPreservingCrop,
   calculateAutoCropForRotation,
+  getCroppedDimensions,
   getOrientedDimensions,
   isCropWithinBounds,
   normalizeCropChange,
@@ -122,5 +123,18 @@ describe('saved percentage crop geometry regression', () => {
     expect(changed.width).toBeGreaterThan(1000);
     expect(changed.height).toBeGreaterThan(1500);
     expect(isCropWithinBounds(changed, 6000, 4000, 1)).toBe(true);
+  });
+});
+
+describe('getCroppedDimensions', () => {
+  it('measures percent crops against the oriented image', () => {
+    const crop: Crop = { unit: '%', x: 10, y: 10, width: 50, height: 25 };
+    expect(getCroppedDimensions(4000, 3000, 0, crop)).toEqual({ width: 2000, height: 750 });
+    expect(getCroppedDimensions(4000, 3000, 1, crop)).toEqual({ width: 1500, height: 1000 });
+  });
+
+  it('uses pixel crops as they are', () => {
+    const crop: Crop = { unit: 'px', x: 0, y: 0, width: 800, height: 600 };
+    expect(getCroppedDimensions(4000, 3000, 0, crop)).toEqual({ width: 800, height: 600 });
   });
 });

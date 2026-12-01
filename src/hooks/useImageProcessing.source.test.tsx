@@ -2,7 +2,8 @@
 import { act, createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Invokes, type SelectedImage } from '../components/ui/AppProperties';
+import { type SelectedImage } from '../types/editor';
+import { Invokes } from '../types/invokes';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { mockCommand } from '../test/tauriMock';

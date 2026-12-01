@@ -1,14 +1,12 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useTranslation } from 'react-i18next';
-import { useUIStore } from '../../store/useUIStore';
+import { closeMergeModal, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
 import { useEditorStore } from '../../store/useEditorStore';
 import CopyPasteSettingsModal from './CopyPasteSettingsModal';
-import PanoramaModal from './PanoramaModal';
-import HdrModal from './HdrModal';
-import FocusStackModal from './FocusStackModal';
+import MergeModal from './MergeModal';
 import DenoiseModal from './DenoiseModal';
 import type { DenoiseMethod } from './DenoiseModal';
 import CreateFolderModal from './CreateFolderModal';
@@ -19,19 +17,17 @@ import ConfirmModal from './ConfirmModal';
 import ImportSettingsModal from './ImportSettingsModal';
 import CullingModal from './CullingModal';
 import CollageModal from './CollageModal';
+import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
 import LightroomImportModal from './LightroomImportModal';
-import { AppSettings, Invokes, ImageFlag, AlbumItem, Album, AlbumGroup } from '../ui/AppProperties';
+import { AppSettings } from '../../types/settings';
+import { ImageFlag, AlbumItem, AlbumGroup, MergeSettings } from '../../types/library';
 import { CopyPasteSettings } from '../../utils/adjustments';
 
 export interface AppModalsProps {
   handleImageSelect: (path: string) => void;
-  handleSavePanorama: () => Promise<string>;
-  handleStartPanorama: (paths: string[]) => void;
-  handleSaveHdr: () => Promise<string>;
-  handleStartHdr: (paths: string[]) => void;
-  handleStartFocusStack: (paths: string[]) => void;
-  handleSaveFocusStack: () => Promise<string>;
-  refreshImageList: () => Promise<void>;
+  handleMergeSettingsChange: (settings: MergeSettings) => void;
+  handleSaveMerge: () => Promise<string>;
+  handleStartMerge: () => void;
   handleApplyDenoise: (intensity: number, method: DenoiseMethod) => Promise<void>;
   handleBatchDenoise: (intensity: number, method: DenoiseMethod, paths: string[]) => Promise<string[]>;
   handleSaveDenoisedImage: () => Promise<string>;
@@ -41,12 +37,13 @@ export interface AppModalsProps {
   handleUndoRename: () => Promise<void>;
   handleStartImport: (settings: any) => Promise<void>;
   handleSetFlag: (flag: ImageFlag | null, paths?: string[]) => void;
-  handleRate: (rating: number, paths?: string[]) => void;
+  handleRate: (rating: number, paths?: string[], toggle?: boolean) => void;
   executeDelete: (paths: string[], options: any) => Promise<void>;
   handleSaveCollage: (base64Data: string, firstPath: string) => Promise<string>;
   handleCreateAlbumItem: (name: string, type: 'album' | 'group') => Promise<void>;
   handleRenameAlbumItem: (newName: string) => Promise<void>;
   refreshAllFolderTrees: () => Promise<void>;
+  refreshImageList: () => Promise<void>;
 }
 
 export default function AppModals(props: AppModalsProps) {
@@ -73,9 +70,7 @@ export default function AppModals(props: AppModalsProps) {
     albumActionTarget,
     lightroomImportCatalog,
     confirmModalState,
-    panoramaModalState,
-    hdrModalState,
-    focusStackModalState,
+    mergeModalState,
     denoiseModalState,
     closeDenoiseModal,
     cullingModalState,
@@ -97,9 +92,7 @@ export default function AppModals(props: AppModalsProps) {
       albumActionTarget: state.albumActionTarget,
       lightroomImportCatalog: state.lightroomImportCatalog,
       confirmModalState: state.confirmModalState,
-      panoramaModalState: state.panoramaModalState,
-      hdrModalState: state.hdrModalState,
-      focusStackModalState: state.focusStackModalState,
+      mergeModalState: state.mergeModalState,
       denoiseModalState: state.denoiseModalState,
       closeDenoiseModal: state.closeDenoiseModal,
       cullingModalState: state.cullingModalState,
@@ -108,22 +101,17 @@ export default function AppModals(props: AppModalsProps) {
     })),
   );
 
-  const middlePath = (paths: string[]) => (paths.length > 0 ? paths[Math.floor(paths.length / 2)] : null);
-  const panoramaLoadingPath = middlePath(panoramaModalState.stitchingSourcePaths);
-  const hdrLoadingPath = middlePath(hdrModalState.stitchingSourcePaths);
-  const focusStackLoadingPath = middlePath(focusStackModalState.sourcePaths);
+  const mergeSourcePaths = mergeModalState.sourcePaths;
+  const mergeLoadingPath =
+    mergeSourcePaths.length > 0 ? mergeSourcePaths[Math.floor(mergeSourcePaths.length / 2)] : null;
+  const mergeThumbnail = useProcessStore((state) =>
+    mergeLoadingPath ? state.thumbnails[mergeLoadingPath] : undefined,
+  );
   const denoiseLoadingPath = denoiseModalState.targetPaths.length > 0 ? denoiseModalState.targetPaths[0] : null;
-
-  const { panoramaThumbnail, hdrThumbnail, focusStackThumbnail, denoiseThumbnail } = useProcessStore(
-    useShallow((state) => ({
-      panoramaThumbnail: panoramaLoadingPath ? state.thumbnails[panoramaLoadingPath] : undefined,
-      hdrThumbnail: hdrLoadingPath ? state.thumbnails[hdrLoadingPath] : undefined,
-      focusStackThumbnail: focusStackLoadingPath ? state.thumbnails[focusStackLoadingPath] : undefined,
-      denoiseThumbnail: denoiseLoadingPath ? state.thumbnails[denoiseLoadingPath] : undefined,
-    })),
+  const denoiseThumbnail = useProcessStore((state) =>
+    denoiseLoadingPath ? state.thumbnails[denoiseLoadingPath] : undefined,
   );
   const aiModelDownloadStatus = useProcessStore(selectAiModelDownloadStatus);
-
   const { selectedImage, finalPreviewUrl } = useEditorStore(
     useShallow((state) => ({
       selectedImage: state.selectedImage,
@@ -164,79 +152,14 @@ export default function AppModals(props: AppModalsProps) {
           handleSettingsChange({ ...appSettings, copyPasteSettings: newSettings } as AppSettings)
         }
       />
-      <PanoramaModal
-        error={panoramaModalState.error}
-        finalImageBase64={panoramaModalState.finalImageBase64}
-        imageCount={panoramaModalState.stitchingSourcePaths.length}
-        isOpen={panoramaModalState.isOpen}
-        isProcessing={panoramaModalState.isProcessing}
-        loadingImageUrl={panoramaModalState.stitchingSourcePaths.length > 0 ? panoramaThumbnail || null : null}
-        onClose={() =>
-          setUI({
-            panoramaModalState: {
-              isOpen: false,
-              isProcessing: false,
-              progressMessage: '',
-              finalImageBase64: null,
-              error: null,
-              stitchingSourcePaths: [],
-            },
-          })
-        }
+      <MergeModal
+        loadingImageUrl={mergeThumbnail || null}
+        onClose={closeMergeModal}
         onOpenFile={(path: string) => props.handleImageSelect(path)}
-        onSave={props.handleSavePanorama}
-        onStitch={() => props.handleStartPanorama(panoramaModalState.stitchingSourcePaths)}
-        progressMessage={panoramaModalState.progressMessage}
-      />
-      <HdrModal
-        error={hdrModalState.error}
-        finalImageBase64={hdrModalState.finalImageBase64}
-        imageCount={hdrModalState.stitchingSourcePaths.length}
-        isOpen={hdrModalState.isOpen}
-        isProcessing={hdrModalState.isProcessing}
-        loadingImageUrl={hdrModalState.stitchingSourcePaths.length > 0 ? hdrThumbnail || null : null}
-        onClose={() =>
-          setUI({
-            hdrModalState: {
-              isOpen: false,
-              isProcessing: false,
-              progressMessage: '',
-              finalImageBase64: null,
-              error: null,
-              stitchingSourcePaths: [],
-            },
-          })
-        }
-        onOpenFile={(path: string) => props.handleImageSelect(path)}
-        onSave={props.handleSaveHdr}
-        onMerge={() => props.handleStartHdr(hdrModalState.stitchingSourcePaths)}
-        progressMessage={hdrModalState.progressMessage}
-      />
-      <FocusStackModal
-        error={focusStackModalState.error}
-        finalImageBase64={focusStackModalState.finalImageBase64}
-        imageCount={focusStackModalState.sourcePaths.length}
-        isOpen={focusStackModalState.isOpen}
-        isProcessing={focusStackModalState.isProcessing}
-        loadingImageUrl={focusStackModalState.sourcePaths.length > 0 ? focusStackThumbnail || null : null}
-        depthMapBase64={focusStackModalState.depthMapBase64}
-        onClose={() =>
-          setUI({
-            focusStackModalState: {
-              isOpen: false,
-              isProcessing: false,
-              progressMessage: '',
-              finalImageBase64: null,
-              depthMapBase64: null,
-              error: null,
-              sourcePaths: [],
-            },
-          })
-        }
-        onOpenFile={(path: string) => props.handleImageSelect(path)}
-        onSave={props.handleSaveFocusStack}
-        onMerge={() => props.handleStartFocusStack(focusStackModalState.sourcePaths)}
-        progressMessage={focusStackModalState.progressMessage}
+        onSave={props.handleSaveMerge}
+        onSettingsChange={props.handleMergeSettingsChange}
+        onStart={props.handleStartMerge}
+        state={mergeModalState}
       />
       <DenoiseModal
         isOpen={denoiseModalState.isOpen}
@@ -317,29 +240,17 @@ export default function AppModals(props: AppModalsProps) {
       />
       <CullingModal
         isOpen={cullingModalState.isOpen}
-        onClose={() =>
-          setUI({
-            cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-          })
-        }
-        progress={cullingModalState.progress}
-        suggestions={cullingModalState.suggestions}
-        error={cullingModalState.error}
+        onClose={() => setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } })}
         imagePaths={cullingModalState.pathsToCull}
         onApply={(action, paths) => {
           if (action === 'reject') {
             props.handleSetFlag(ImageFlag.Reject, paths);
-          } else if (action === 'rate_zero') {
-            props.handleRate(1, paths);
+          } else if (action === 'rate_one') {
+            props.handleRate(1, paths, false);
           } else if (action === 'delete') {
             props.executeDelete(paths, { includeAssociated: false });
           }
-          setUI({
-            cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-          });
-        }}
-        onError={(err) => {
-          setUI((state) => ({ cullingModalState: { ...state.cullingModalState, error: err, progress: null } }));
+          setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } });
         }}
       />
       <CollageModal
@@ -348,6 +259,8 @@ export default function AppModals(props: AppModalsProps) {
         onSave={props.handleSaveCollage}
         sourceImages={collageModalState.sourceImages}
       />
+      <TimelapseModal />
+      <ProjectSwitcher />
     </>
   );
 }

@@ -1,17 +1,12 @@
+import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
-import {
-  Invokes,
-  ImageFile,
-  Panel,
-  UiVisibility,
-  CullingSuggestions,
-  PanelRegion,
-  WorkspaceState,
-  CollapsibleSectionsState,
-} from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { ImageFile, DEFAULT_MERGE_SETTINGS, MergeKind, MergePreview, MergeSettings } from '../types/library';
+import { Panel, UiVisibility, PanelRegion, SidebarRegion, SavedRegions, CollapsibleSectionsState } from '../types/ui';
+import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
 import { clampDockHeight, DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
@@ -33,6 +28,8 @@ interface ConfirmModalState {
   message?: string;
   messageClassName?: string;
   onConfirm?(): void;
+  onSecondary?(): void;
+  secondaryText?: string;
   title?: string;
 }
 
@@ -41,33 +38,29 @@ interface CollageModalState {
   sourceImages: Array<Pick<ImageFile, 'path'>>;
 }
 
-interface PanoramaModalState {
+export interface MergeModalState {
   error: string | null;
-  finalImageBase64: string | null;
   isOpen: boolean;
   isProcessing: boolean;
+  isUpdatingPreview: boolean;
+  kind: MergeKind;
+  preview: MergePreview | null;
   progressMessage: string | null;
-  stitchingSourcePaths: Array<string>;
-}
-
-interface FocusStackModalState {
-  error: string | null;
-  finalImageBase64: string | null;
-  depthMapBase64: string | null;
-  isOpen: boolean;
-  isProcessing: boolean;
-  progressMessage: string | null;
+  settings: MergeSettings;
   sourcePaths: Array<string>;
 }
 
-interface HdrModalState {
-  error: string | null;
-  finalImageBase64: string | null;
-  isOpen: boolean;
-  isProcessing: boolean;
-  progressMessage: string | null;
-  stitchingSourcePaths: Array<string>;
-}
+export const CLOSED_MERGE_MODAL_STATE: MergeModalState = {
+  error: null,
+  isOpen: false,
+  isProcessing: false,
+  isUpdatingPreview: false,
+  kind: 'panorama',
+  preview: null,
+  progressMessage: null,
+  settings: DEFAULT_MERGE_SETTINGS.panorama,
+  sourcePaths: [],
+};
 
 interface DenoiseModalState {
   isOpen: boolean;
@@ -83,13 +76,17 @@ interface DenoiseModalState {
 
 interface CullingModalState {
   isOpen: boolean;
-  suggestions: CullingSuggestions | null;
-  progress: { current: number; total: number; stage: string } | null;
-  error: string | null;
   pathsToCull: Array<string>;
 }
 
-const ALL_PANELS: Panel[] = [
+export type WorkspaceMode = 'photo' | 'video';
+export type VideoLayout = 'landscape' | 'portrait';
+export type LayoutSlot = WorkspaceMode | 'videoPortrait';
+
+export const layoutSlot = (mode: WorkspaceMode, videoLayout: VideoLayout): LayoutSlot =>
+  mode === 'video' && videoLayout === 'portrait' ? 'videoPortrait' : mode;
+
+const PHOTO_PANELS: Panel[] = [
   Panel.Metadata,
   Panel.FolderTree,
   Panel.Export,
@@ -102,10 +99,68 @@ const ALL_PANELS: Panel[] = [
   Panel.Terminal,
 ];
 
-const DEFAULT_PANEL_DEFAULT_REGIONS: Record<Panel, PanelRegion> = {
+export const VIDEO_ONLY_PANELS: Panel[] = [
+  Panel.MediaPool,
+  Panel.Inspector,
+  Panel.Effects,
+  Panel.Captions,
+  Panel.Mixer,
+];
+
+const VIDEO_PANELS: Panel[] = [
+  Panel.MediaPool,
+  Panel.FolderTree,
+  Panel.Metadata,
+  Panel.Export,
+  Panel.Inspector,
+  Panel.Adjustments,
+  Panel.Crop,
+  Panel.Masks,
+  Panel.Ai,
+  Panel.Presets,
+  Panel.Effects,
+  Panel.Captions,
+  Panel.Mixer,
+];
+
+const SIDEBAR_REGIONS: SidebarRegion[] = ['leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
+const PANEL_REGIONS: PanelRegion[] = [...SIDEBAR_REGIONS, 'bottom'];
+
+const DEFAULT_SWITCHER_PLACEMENT: Record<PanelRegion, SwitcherPlacement> = {
+  leftTop: 'bottom',
+  leftBottom: 'bottom',
+  rightTop: 'right',
+  rightBottom: 'right',
+  bottom: 'top',
+};
+
+// Saved layouts may omit the bottom dock. Copy the fallback, then keep a saved region only when it is set.
+const completeRegions = <T>(
+  saved: SavedRegions<T> | undefined,
+  fallback: Record<PanelRegion, T>,
+): Record<PanelRegion, T> => {
+  const next: Record<PanelRegion, T> = { ...fallback };
+  if (!saved) return next;
+  for (const region of PANEL_REGIONS) {
+    const value = saved[region];
+    if (value !== undefined) next[region] = value;
+  }
+  return next;
+};
+
+const SIBLING_REGION: Partial<Record<PanelRegion, SidebarRegion>> = {
+  leftTop: 'leftBottom',
+  leftBottom: 'leftTop',
+  rightTop: 'rightBottom',
+  rightBottom: 'rightTop',
+};
+
+const DEFAULT_PANEL_DEFAULT_REGIONS: Partial<Record<Panel, PanelRegion>> = {
   [Panel.Metadata]: 'leftTop',
   [Panel.FolderTree]: 'leftTop',
   [Panel.Export]: 'leftTop',
+  [Panel.MediaPool]: 'leftTop',
+  [Panel.Captions]: 'leftTop',
   [Panel.Tethering]: 'leftTop',
   [Panel.Adjustments]: 'rightTop',
   [Panel.Crop]: 'rightTop',
@@ -113,6 +168,9 @@ const DEFAULT_PANEL_DEFAULT_REGIONS: Record<Panel, PanelRegion> = {
   [Panel.Ai]: 'rightTop',
   [Panel.Presets]: 'leftTop',
   [Panel.Terminal]: 'bottom',
+  [Panel.Inspector]: 'rightTop',
+  [Panel.Effects]: 'rightTop',
+  [Panel.Mixer]: 'rightTop',
 };
 
 // Bump when a default panel moves; saved layouts below it get that panel moved once in reconcileWorkspace.
@@ -121,7 +179,36 @@ export const WORKSPACE_LAYOUT_VERSION = 1;
 export const DEFAULT_PANEL_WIDTH = 350;
 export const DEFAULT_PANEL_SECTION_HEIGHT = 450;
 export const DEFAULT_BOTTOM_PANEL_HEIGHT = 144;
+const MAX_DEFAULT_TIMELINE_HEIGHT = 320;
+const DEFAULT_TIMELINE_SHARE = 0.38;
+export const MIN_VIEWER_WIDTH = 280;
+export const MAX_VIEWER_SHARE = 0.6;
+export const DEFAULT_PORTRAIT_SPLIT = 0.5;
+const MIN_PORTRAIT_SPLIT = 0.2;
+const MAX_PORTRAIT_SPLIT = 0.8;
+export const MAX_PANEL_WIDTH = 600;
+export const MAX_TIMELINE_SHARE = 0.7;
+export const DEFAULT_FILMSTRIP_COLUMNS = 2;
+export const MAX_FILMSTRIP_COLUMNS = 6;
 const MIN_REOPENED_PANEL_WIDTH = 250;
+
+export const isPortraitLayout = (state: Pick<UIState, 'workspaceMode' | 'videoLayout'>) =>
+  layoutSlot(state.workspaceMode, state.videoLayout) === 'videoPortrait';
+
+export const defaultTimelineHeight = () =>
+  Math.min(
+    MAX_DEFAULT_TIMELINE_HEIGHT,
+    Math.round((typeof window === 'undefined' ? 900 : window.innerHeight) * DEFAULT_TIMELINE_SHARE),
+  );
+
+export const clampPortraitSplit = (split: number) => Math.min(MAX_PORTRAIT_SPLIT, Math.max(MIN_PORTRAIT_SPLIT, split));
+
+const videoArrangement = (saved?: WorkspaceState) => ({
+  timelineHeight: saved?.timelineHeight || defaultTimelineHeight(),
+  timelineCollapsed: saved?.timelineCollapsed ?? false,
+  viewerWidth: saved?.viewerWidth ?? null,
+  portraitSplit: clampPortraitSplit(saved?.portraitSplit ?? DEFAULT_PORTRAIT_SPLIT),
+});
 
 export const getReopenedPanelWidth = (width: number) =>
   width < MIN_REOPENED_PANEL_WIDTH ? DEFAULT_PANEL_WIDTH : width;
@@ -133,51 +220,81 @@ export interface NormalizedWorkspace extends WorkspaceState {
   bottomDockHeight: number;
 }
 
+const defaultLayout = (mode: WorkspaceMode, isTetheringSupported: boolean, isTerminalSupported: boolean) =>
+  mode === 'video'
+    ? {
+        panelLayout: {
+          leftTop: [Panel.MediaPool, Panel.Captions, Panel.FolderTree, Panel.Metadata, Panel.Export],
+          leftBottom: [],
+          rightTop: [
+            Panel.Inspector,
+            Panel.Adjustments,
+            Panel.Crop,
+            Panel.Masks,
+            Panel.Ai,
+            Panel.Presets,
+            Panel.Effects,
+            Panel.Mixer,
+          ],
+          rightBottom: [],
+          bottom: [],
+        },
+        activePanels: {
+          leftTop: Panel.MediaPool,
+          leftBottom: null,
+          rightTop: Panel.Inspector,
+          rightBottom: null,
+          bottom: null,
+        },
+      }
+    : {
+        panelLayout: {
+          leftTop: [
+            Panel.Metadata,
+            Panel.FolderTree,
+            Panel.Presets,
+            Panel.Export,
+            ...(isTetheringSupported ? [Panel.Tethering] : []),
+          ],
+          leftBottom: [],
+          rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai],
+          rightBottom: [],
+          bottom: isTerminalSupported ? [Panel.Terminal] : [],
+        },
+        activePanels: {
+          leftTop: Panel.FolderTree,
+          leftBottom: null,
+          rightTop: Panel.Adjustments,
+          rightBottom: null,
+          bottom: null,
+        },
+      };
+
 export function reconcileWorkspace(
   savedWorkspace: WorkspaceState | undefined,
   isTetheringSupported: boolean,
-  isTerminalSupported = false,
+  modeOrTerminal: WorkspaceMode | boolean = 'photo',
+  terminalFlag?: boolean,
 ): NormalizedWorkspace {
-  const allowedPanels = new Set(
-    ALL_PANELS.filter(
-      (p) => (p !== Panel.Tethering || isTetheringSupported) && (p !== Panel.Terminal || isTerminalSupported),
-    ),
+  const mode: WorkspaceMode = typeof modeOrTerminal === 'string' ? modeOrTerminal : 'photo';
+  const isTerminalSupported = typeof modeOrTerminal === 'boolean' ? modeOrTerminal : (terminalFlag ?? false);
+  const defaultPlacedPanels = (mode === 'video' ? VIDEO_PANELS : PHOTO_PANELS).filter(
+    (panel) => (panel !== Panel.Tethering || isTetheringSupported) && (panel !== Panel.Terminal || isTerminalSupported),
   );
+  const allowedPanels = new Set(mode === 'video' ? defaultPlacedPanels : [...defaultPlacedPanels, Panel.Filmstrip]);
 
   const defaultWorkspace: NormalizedWorkspace = {
     leftPanelWidth: DEFAULT_PANEL_WIDTH,
     rightPanelWidth: DEFAULT_PANEL_WIDTH,
     leftTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
     rightTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
-    panelLayout: {
-      leftTop: [
-        Panel.Metadata,
-        Panel.FolderTree,
-        Panel.Presets,
-        Panel.Export,
-        ...(isTetheringSupported ? [Panel.Tethering] : []),
-      ],
-      leftBottom: [],
-      rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai],
-      rightBottom: [],
-      bottom: isTerminalSupported ? [Panel.Terminal] : [],
-    },
-    activePanels: {
-      leftTop: Panel.FolderTree,
-      leftBottom: null,
-      rightTop: Panel.Adjustments,
-      rightBottom: null,
-      bottom: null,
-    },
-    panelSwitcherPlacement: {
-      leftTop: 'bottom',
-      leftBottom: 'bottom',
-      rightTop: 'right',
-      rightBottom: 'right',
-      bottom: 'top',
-    },
+    ...defaultLayout(mode, isTetheringSupported, isTerminalSupported),
+    panelSwitcherPlacement: { ...DEFAULT_SWITCHER_PLACEMENT },
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
     bottomDockHeight: DEFAULT_DOCK_HEIGHT,
+    filmstripColumns: DEFAULT_FILMSTRIP_COLUMNS,
+    filmstripShowFileInfo: false,
+    ...(mode === 'video' ? videoArrangement() : {}),
   };
 
   if (!savedWorkspace || !savedWorkspace.panelLayout) {
@@ -202,7 +319,7 @@ export function reconcileWorkspace(
     bottom: [],
   };
 
-  (['leftTop', 'leftBottom', 'rightTop', 'rightBottom', 'bottom'] as PanelRegion[]).forEach((region) => {
+  PANEL_REGIONS.forEach((region) => {
     const list = savedWorkspace.panelLayout[region];
     (Array.isArray(list) ? list : []).forEach((panel) => {
       if (allowedPanels.has(panel) && !seenPanels.has(panel) && !movedPanels.has(panel)) {
@@ -212,7 +329,7 @@ export function reconcileWorkspace(
     });
   });
 
-  allowedPanels.forEach((panel) => {
+  defaultPlacedPanels.forEach((panel) => {
     if (!seenPanels.has(panel)) {
       const targetRegion = DEFAULT_PANEL_DEFAULT_REGIONS[panel] || 'leftTop';
       sanitizedLayout[targetRegion].push(panel);
@@ -228,7 +345,7 @@ export function reconcileWorkspace(
     bottom: null,
   };
 
-  (['leftTop', 'leftBottom', 'rightTop', 'rightBottom', 'bottom'] as PanelRegion[]).forEach((region) => {
+  PANEL_REGIONS.forEach((region) => {
     const currentActive = savedWorkspace.activePanels?.[region];
     if (region === 'bottom') {
       sanitizedActive.bottom = null;
@@ -246,10 +363,10 @@ export function reconcileWorkspace(
     rightTopHeight: savedWorkspace.rightTopHeight || defaultWorkspace.rightTopHeight,
     panelLayout: sanitizedLayout,
     activePanels: sanitizedActive,
-    panelSwitcherPlacement: {
-      ...defaultWorkspace.panelSwitcherPlacement,
-      ...(savedWorkspace.panelSwitcherPlacement || {}),
-    },
+    panelSwitcherPlacement: completeRegions(
+      savedWorkspace.panelSwitcherPlacement,
+      defaultWorkspace.panelSwitcherPlacement,
+    ),
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
     // Clamp against a fixed reference viewport, not window.innerHeight, which can be unsettled at load; BottomDock applies the live bounds when it renders.
     bottomDockHeight: clampDockHeight(
@@ -257,15 +374,207 @@ export function reconcileWorkspace(
       DOCK_LOAD_VIEWPORT,
       DOCK_LOAD_VIEWPORT,
     ),
+    filmstripColumns: Math.min(
+      MAX_FILMSTRIP_COLUMNS,
+      Math.max(1, savedWorkspace.filmstripColumns || DEFAULT_FILMSTRIP_COLUMNS),
+    ),
+    filmstripShowFileInfo: savedWorkspace.filmstripShowFileInfo ?? false,
+    ...(mode === 'video' ? videoArrangement(savedWorkspace) : {}),
   };
 }
 
 export const isPanelVisible = (state: UIState, panel: Panel) =>
-  (Object.keys(state.activePanels) as PanelRegion[]).some(
+  PANEL_REGIONS.some(
     (region) =>
       state.activePanels[region] === panel &&
-      state.uiVisibility[region.startsWith('left') ? 'leftPanel' : 'rightPanel'],
+      (region === 'bottom' || state.uiVisibility[region.startsWith('left') ? 'leftPanel' : 'rightPanel']),
   );
+
+export const isFilmstripDocked = (state: UIState) =>
+  PANEL_REGIONS.some((region) => state.panelLayout[region].includes(Panel.Filmstrip));
+
+export const isPanelAvailable = (state: UIState, panel: Panel) => {
+  if (panel === Panel.Filmstrip) return state.activeView === 'editor';
+  if (VIDEO_ONLY_PANELS.includes(panel)) return state.workspaceMode === 'video';
+  return true;
+};
+
+const WORKSPACE_KEYS = [
+  'leftPanelWidth',
+  'rightPanelWidth',
+  'leftTopHeight',
+  'rightTopHeight',
+  'panelLayout',
+  'activePanels',
+  'panelSwitcherPlacement',
+  'filmstripColumns',
+  'filmstripShowFileInfo',
+  'timelineHeight',
+  'timelineCollapsed',
+  'viewerWidth',
+  'portraitSplit',
+] as const;
+
+type WorkspaceLayout = Pick<WorkspaceState, (typeof WORKSPACE_KEYS)[number]>;
+
+const layoutOf = (source: WorkspaceLayout): WorkspaceLayout =>
+  Object.fromEntries(
+    WORKSPACE_KEYS.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]),
+  ) as WorkspaceLayout;
+
+export const isLastOpenPanel = (state: UIState, side: 'left' | 'right') =>
+  isPortraitLayout(state) &&
+  state.uiVisibility[side === 'left' ? 'leftPanel' : 'rightPanel'] &&
+  !state.uiVisibility[side === 'left' ? 'rightPanel' : 'leftPanel'];
+
+export const toggleSidePanel = (side: 'left' | 'right') =>
+  useUIStore.getState().setUI((state) => {
+    if (isLastOpenPanel(state, side)) return {};
+    const visibility = side === 'left' ? 'leftPanel' : 'rightPanel';
+    const width = side === 'left' ? 'leftPanelWidth' : 'rightPanelWidth';
+    const isOpening = !state.uiVisibility[visibility];
+    return {
+      uiVisibility: { ...state.uiVisibility, [visibility]: isOpening },
+      [width]: isOpening ? getReopenedPanelWidth(state[width]) : state[width],
+    };
+  });
+
+export const toggleBottomPanel = () =>
+  useUIStore
+    .getState()
+    .setUI((state) => ({ uiVisibility: { ...state.uiVisibility, filmstrip: !state.uiVisibility.filmstrip } }));
+
+export const toggleTimeline = () =>
+  useUIStore.getState().setUI((state) => ({ timelineCollapsed: !state.timelineCollapsed }));
+
+const SLOT_SETTINGS = {
+  photo: 'workspace',
+  video: 'videoWorkspace',
+  videoPortrait: 'videoPortraitWorkspace',
+} as const;
+
+export const workspaceSettingsKey = (slot: LayoutSlot) => SLOT_SETTINGS[slot];
+
+const uiLayoutFrom = (workspace: WorkspaceLayout): Partial<UIState> => {
+  const layout = layoutOf(workspace);
+  return {
+    ...layout,
+    panelLayout: completeRegions(layout.panelLayout, {
+      leftTop: [],
+      leftBottom: [],
+      rightTop: [],
+      rightBottom: [],
+      bottom: [],
+    }),
+    activePanels: completeRegions(layout.activePanels, {
+      leftTop: null,
+      leftBottom: null,
+      rightTop: null,
+      rightBottom: null,
+      bottom: null,
+    }),
+    panelSwitcherPlacement: completeRegions(layout.panelSwitcherPlacement, DEFAULT_SWITCHER_PLACEMENT),
+  };
+};
+
+const applyWorkspace = (workspace: WorkspaceLayout): Partial<UIState> => ({
+  ...uiLayoutFrom(workspace),
+  activePanel: workspace.activePanels.rightTop || null,
+  renderedPanel: workspace.activePanels.rightTop || null,
+});
+
+const switchSlot = (state: UIState, mode: WorkspaceMode, videoLayout: VideoLayout): Partial<UIState> => {
+  const current = layoutSlot(state.workspaceMode, state.videoLayout);
+  const target = layoutSlot(mode, videoLayout);
+  if (current === target) return { workspaceMode: mode, videoLayout };
+  const storedWorkspaces = { ...state.storedWorkspaces, [current]: layoutOf(state) };
+  const next = storedWorkspaces[target] ?? reconcileWorkspace(undefined, false, mode, state.terminalSupported);
+  const { leftPanel, rightPanel } = state.uiVisibility;
+  const reopen = target === 'videoPortrait' && !leftPanel && !rightPanel;
+  return {
+    ...applyWorkspace(next),
+    ...(reopen && {
+      uiVisibility: { ...state.uiVisibility, rightPanel: true },
+      rightPanelWidth: getReopenedPanelWidth(next.rightPanelWidth),
+    }),
+    workspaceMode: mode,
+    videoLayout,
+    storedWorkspaces,
+  };
+};
+
+export const usableActivePanel = (state: UIState) =>
+  state.activePanel && isPanelAvailable(state, state.activePanel) ? state.activePanel : null;
+
+export const getRegionActivePanel = (state: UIState, region: PanelRegion) => {
+  const panels = state.panelLayout[region];
+  const active = state.activePanels[region];
+  const index = active ? panels.indexOf(active) : -1;
+  if (active && index >= 0 && isPanelAvailable(state, active)) return active;
+  const candidates = index < 0 ? panels : [...panels.slice(index + 1), ...panels.slice(0, index).reverse()];
+  const preferred = state.workspaceMode === 'video' && panels.includes(Panel.Inspector) ? [Panel.Inspector] : [];
+  return [...preferred, ...candidates].find((panel) => isPanelAvailable(state, panel)) ?? null;
+};
+
+const removePanelFromLayout = (state: UIState, panel: Panel) => {
+  const layout = Object.fromEntries(
+    PANEL_REGIONS.map((region) => [region, state.panelLayout[region].filter((p) => p !== panel)]),
+  ) as Record<PanelRegion, Panel[]>;
+  const active = { ...state.activePanels };
+  const fromRegion = PANEL_REGIONS.find((region) => state.panelLayout[region].includes(panel));
+  let revealedPanel: Panel | null = null;
+  if (fromRegion && active[fromRegion] === panel) {
+    const original = state.panelLayout[fromRegion];
+    const index = original.indexOf(panel);
+    revealedPanel = original[index + 1] ?? original[index - 1] ?? null;
+    active[fromRegion] = revealedPanel;
+  }
+  return { layout, active, fromRegion, revealedPanel };
+};
+
+const resolveGlobalPanel = (current: Panel | null, displaced: Panel | null, panel: Panel) => {
+  if (panel !== Panel.Filmstrip) return panel;
+  return displaced === current ? null : current;
+};
+
+interface PlacePanelOptions {
+  index?: number;
+  split?: boolean;
+  placement?: SwitcherPlacement | null;
+}
+
+const placePanel = (
+  state: UIState,
+  panel: Panel,
+  region: PanelRegion,
+  { index = Number.MAX_SAFE_INTEGER, split = false, placement = null }: PlacePanelOptions,
+) => {
+  const { layout, active, fromRegion, revealedPanel } = removePanelFromLayout(state, panel);
+  const placements = { ...state.panelSwitcherPlacement };
+
+  const sibling = SIBLING_REGION[region];
+  if (split && sibling && layout[region].length > 0 && layout[sibling].length === 0) {
+    [layout[region], layout[sibling]] = [layout[sibling], layout[region]];
+    [active[region], active[sibling]] = [active[sibling], active[region]];
+    [placements[region], placements[sibling]] = [placements[sibling], placements[region]];
+  }
+
+  const displacedPanel = active[region];
+  layout[region].splice(Math.max(0, Math.min(index, layout[region].length)), 0, panel);
+  active[region] = panel;
+  if (placement) placements[region] = placement;
+
+  const globalPanel =
+    resolveGlobalPanel(state.activePanel, displacedPanel, panel) ?? (fromRegion !== region ? revealedPanel : null);
+  return {
+    panelLayout: layout,
+    activePanels: active,
+    panelSwitcherPlacement: placements,
+    activeLayoutDragItem: null,
+    activePanel: globalPanel,
+    renderedPanel: globalPanel,
+  };
+};
 
 export interface UIState {
   activeView: string;
@@ -279,6 +588,13 @@ export interface UIState {
   instagramExportRequest: number | null;
   isSettingsOpen: boolean;
   lightsOutMode: LightsOutMode;
+  settingsCategory: string | null;
+  workspaceMode: WorkspaceMode;
+  videoLayout: VideoLayout;
+  storedWorkspaces: Record<LayoutSlot, WorkspaceLayout | null>;
+  enterWorkspace: (mode: WorkspaceMode) => void;
+  setVideoLayout: (layout: VideoLayout) => void;
+  loadWorkspaces: (workspaces: Record<LayoutSlot, WorkspaceLayout | null>) => void;
 
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -287,20 +603,29 @@ export interface UIState {
   bottomDockExpanded: boolean;
   toggleDockHeight: () => void;
   terminalSupported: boolean;
+  timelineHeight: number;
+  viewerWidth: number | null;
+  portraitSplit: number;
+  timelineCollapsed: boolean;
   leftTopHeight: number;
   rightTopHeight: number;
+  filmstripColumns: number;
+  filmstripShowFileInfo: boolean;
   compactEditorPanelHeightOverride: number | null;
 
   panelLayout: Record<PanelRegion, Panel[]>;
   activePanels: Record<PanelRegion, Panel | null>;
   activeLayoutDragItem: Panel | null;
   setLayoutDragItem: (panel: Panel | null) => void;
-  movePanel: (panel: Panel, toRegion: PanelRegion) => void;
+  dropPanel: (
+    panel: Panel,
+    target: { region: PanelRegion; split: boolean; placement: SwitcherPlacement | null },
+  ) => void;
   movePanelToIndex: (panel: Panel, toRegion: PanelRegion, index: number) => void;
+  dockFilmstripToBottom: () => void;
   setActivePanel: (region: PanelRegion, panel: Panel | null) => void;
 
   panelSwitcherPlacement: Record<PanelRegion, SwitcherPlacement>;
-  setPanelSwitcherPlacement: (region: PanelRegion, placement: SwitcherPlacement) => void;
 
   activePanel: Panel | null;
   renderedPanel: Panel | null;
@@ -327,15 +652,14 @@ export interface UIState {
   lightroomImportCatalog: string | null;
 
   confirmModalState: ConfirmModalState;
-  panoramaModalState: PanoramaModalState;
-  focusStackModalState: FocusStackModalState;
-  hdrModalState: HdrModalState;
+  mergeModalState: MergeModalState;
   denoiseModalState: DenoiseModalState;
   denoiseRun: number;
   openDenoiseModal: (paths: string[], isRaw: boolean) => void;
   closeDenoiseModal: () => void;
   cullingModalState: CullingModalState;
   collageModalState: CollageModalState;
+  openModals: number;
 
   setUI: (updater: Partial<UIState> | ((state: UIState) => Partial<UIState>)) => void;
   presetCreationRequested: boolean;
@@ -344,6 +668,8 @@ export interface UIState {
   setCustomEscapeHandler: (handler: (() => void) | null) => void;
   imageSelectHandler: ((path: string, openInEditor?: boolean) => void) | null;
   setImageSelectHandler: (handler: ((path: string, openInEditor?: boolean) => void) | null) => void;
+  libraryRefreshHandler: (() => Promise<void>) | null;
+  setLibraryRefreshHandler: (handler: (() => Promise<void>) | null) => void;
   searchFocusRequest: number;
   requestSearchFocus: () => void;
   cycleLightsOut: (direction?: 1 | -1) => void;
@@ -364,6 +690,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   instagramExportRequest: null,
   isSettingsOpen: false,
   lightsOutMode: 'off',
+  settingsCategory: null,
+  workspaceMode: 'photo',
+  videoLayout: 'landscape',
+  storedWorkspaces: { photo: null, video: null, videoPortrait: null },
 
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
   rightPanelWidth: DEFAULT_PANEL_WIDTH,
@@ -377,8 +707,14 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ bottomDockExpanded: !state.bottomDockExpanded, activePanels: { ...state.activePanels, bottom: panel } });
   },
   terminalSupported: false,
+  timelineHeight: defaultTimelineHeight(),
+  viewerWidth: null,
+  portraitSplit: DEFAULT_PORTRAIT_SPLIT,
+  timelineCollapsed: false,
   leftTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
   rightTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
+  filmstripColumns: DEFAULT_FILMSTRIP_COLUMNS,
+  filmstripShowFileInfo: false,
   compactEditorPanelHeightOverride: null,
 
   panelLayout: {
@@ -404,10 +740,6 @@ export const useUIStore = create<UIState>((set, get) => ({
     rightBottom: 'right',
     bottom: 'top',
   },
-  setPanelSwitcherPlacement: (region, placement) =>
-    set((state) => ({
-      panelSwitcherPlacement: { ...state.panelSwitcherPlacement, [region]: placement },
-    })),
 
   activePanel: Panel.Adjustments,
   renderedPanel: Panel.Adjustments,
@@ -433,31 +765,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   lightroomImportCatalog: null,
 
   confirmModalState: { isOpen: false },
-  panoramaModalState: {
-    error: null,
-    finalImageBase64: null,
-    isOpen: false,
-    isProcessing: false,
-    progressMessage: '',
-    stitchingSourcePaths: [],
-  },
-  focusStackModalState: {
-    error: null,
-    finalImageBase64: null,
-    depthMapBase64: null,
-    isOpen: false,
-    isProcessing: false,
-    progressMessage: '',
-    sourcePaths: [],
-  },
-  hdrModalState: {
-    error: null,
-    finalImageBase64: null,
-    isOpen: false,
-    isProcessing: false,
-    progressMessage: '',
-    stitchingSourcePaths: [],
-  },
+  mergeModalState: CLOSED_MERGE_MODAL_STATE,
   denoiseModalState: {
     isOpen: false,
     isProcessing: false,
@@ -503,92 +811,48 @@ export const useUIStore = create<UIState>((set, get) => ({
         },
       };
     }),
-  cullingModalState: { isOpen: false, suggestions: null, progress: null, error: null, pathsToCull: [] },
+  cullingModalState: { isOpen: false, pathsToCull: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
+  openModals: 0,
 
   setUI: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
 
   setLayoutDragItem: (panel) => set({ activeLayoutDragItem: panel }),
 
-  movePanel: (panel, toRegion) =>
+  dropPanel: (panel, { region, split, placement }) =>
     set((state) => {
-      const layout = {
-        leftTop: [...state.panelLayout.leftTop],
-        leftBottom: [...state.panelLayout.leftBottom],
-        rightTop: [...state.panelLayout.rightTop],
-        rightBottom: [...state.panelLayout.rightBottom],
-        bottom: [...state.panelLayout.bottom],
-      };
-      const active = { ...state.activePanels };
-
-      let fromRegion: PanelRegion | null = null;
-      for (const r of Object.keys(layout) as PanelRegion[]) {
-        if (layout[r].includes(panel)) {
-          fromRegion = r;
-          layout[r] = layout[r].filter((p) => p !== panel);
-        }
-      }
-
-      if (!layout[toRegion].includes(panel)) layout[toRegion].push(panel);
-
-      if (fromRegion && active[fromRegion] === panel) {
-        active[fromRegion] = layout[fromRegion].length > 0 ? layout[fromRegion][0] : null;
-      }
-
-      active[toRegion] = panel;
-
-      return {
-        panelLayout: layout,
-        activePanels: active,
-        activeLayoutDragItem: null,
-        activePanel: panel,
-        renderedPanel: panel,
-      };
+      const currentIndex = state.panelLayout[region].indexOf(panel);
+      return placePanel(state, panel, region, {
+        index: !split && currentIndex >= 0 ? currentIndex : undefined,
+        split,
+        placement,
+      });
     }),
 
-  movePanelToIndex: (panel, toRegion, index) =>
+  movePanelToIndex: (panel, toRegion, index) => set((state) => placePanel(state, panel, toRegion, { index })),
+
+  dockFilmstripToBottom: () =>
     set((state) => {
-      const layout = {
-        leftTop: [...state.panelLayout.leftTop],
-        leftBottom: [...state.panelLayout.leftBottom],
-        rightTop: [...state.panelLayout.rightTop],
-        rightBottom: [...state.panelLayout.rightBottom],
-        bottom: [...state.panelLayout.bottom],
-      };
-      const active = { ...state.activePanels };
-
-      let fromRegion: PanelRegion | null = null;
-      for (const r of Object.keys(layout) as PanelRegion[]) {
-        if (layout[r].includes(panel)) {
-          fromRegion = r;
-          layout[r] = layout[r].filter((p) => p !== panel);
-        }
-      }
-
-      const clampedIndex = Math.max(0, Math.min(index, layout[toRegion].length));
-      layout[toRegion].splice(clampedIndex, 0, panel);
-
-      if (fromRegion && active[fromRegion] === panel) {
-        active[fromRegion] = layout[fromRegion].length > 0 ? layout[fromRegion][0] : null;
-      }
-      active[toRegion] = panel;
-
+      const { layout, active, revealedPanel } = removePanelFromLayout(state, Panel.Filmstrip);
+      const globalPanel = state.activePanel ?? revealedPanel;
       return {
         panelLayout: layout,
         activePanels: active,
         activeLayoutDragItem: null,
-        activePanel: panel,
-        renderedPanel: panel,
+        activePanel: globalPanel,
+        renderedPanel: globalPanel,
+        uiVisibility: { ...state.uiVisibility, filmstrip: true },
       };
     }),
 
   setActivePanel: (region, panel) =>
     set((state) => {
       if (!panel) return state;
+      const globalPanel = resolveGlobalPanel(state.activePanel, state.activePanels[region], panel);
       const updates: Partial<UIState> = {
         activePanels: { ...state.activePanels, [region]: panel },
-        activePanel: panel,
-        renderedPanel: panel,
+        activePanel: globalPanel,
+        renderedPanel: globalPanel,
       };
 
       const isLeft = region === 'leftTop' || region === 'leftBottom';
@@ -656,8 +920,21 @@ export const useUIStore = create<UIState>((set, get) => ({
       .catch((err) => toast.error(i18n.t('editor.viewer.openFailed', { error: String(err) })));
   },
 
+  enterWorkspace: (mode) =>
+    set((state) => (state.workspaceMode === mode ? state : switchSlot(state, mode, state.videoLayout))),
+
+  setVideoLayout: (layout) =>
+    set((state) => (state.videoLayout === layout ? state : switchSlot(state, state.workspaceMode, layout))),
+
+  loadWorkspaces: (workspaces) =>
+    set((state) => {
+      const current = workspaces[layoutSlot(state.workspaceMode, state.videoLayout)];
+      return { storedWorkspaces: workspaces, ...(current ? uiLayoutFrom(current) : {}) };
+    }),
+
   resetWorkspaceLayout: (isTetheringSupported = false) => {
-    const defaultWorkspace = reconcileWorkspace(undefined, isTetheringSupported, get().terminalSupported);
+    const { workspaceMode, terminalSupported } = get();
+    const defaultWorkspace = reconcileWorkspace(undefined, isTetheringSupported, workspaceMode, terminalSupported);
     set({
       bottomDockHeight: defaultWorkspace.bottomDockHeight,
       bottomDockExpanded: false,
@@ -668,6 +945,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       panelLayout: defaultWorkspace.panelLayout,
       activePanels: defaultWorkspace.activePanels,
       panelSwitcherPlacement: defaultWorkspace.panelSwitcherPlacement,
+      filmstripColumns: defaultWorkspace.filmstripColumns,
+      filmstripShowFileInfo: defaultWorkspace.filmstripShowFileInfo,
+      ...(workspaceMode === 'video' ? videoArrangement() : {}),
       uiVisibility: { filmstrip: true, leftPanel: true, rightPanel: true, quickFilter: false },
       activePanel: defaultWorkspace.activePanels.rightTop || null,
       renderedPanel: defaultWorkspace.activePanels.rightTop || null,
@@ -679,6 +959,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   setCustomEscapeHandler: (handler) => set({ customEscapeHandler: handler }),
   imageSelectHandler: null,
   setImageSelectHandler: (handler) => set({ imageSelectHandler: handler }),
+  libraryRefreshHandler: null,
+  setLibraryRefreshHandler: (handler) => set({ libraryRefreshHandler: handler }),
   searchFocusRequest: 0,
   requestSearchFocus: () => set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })),
   cycleLightsOut: (direction = 1) =>
@@ -730,3 +1012,60 @@ useUIStore.subscribe((state, prev) => {
     setEditor({ cropSessionSnapshot: null });
   }
 });
+
+export const openMergeModal = (kind: MergeKind, sourcePaths: Array<string>) => {
+  useUIStore.getState().setUI({
+    mergeModalState: {
+      ...CLOSED_MERGE_MODAL_STATE,
+      isOpen: true,
+      kind,
+      settings: DEFAULT_MERGE_SETTINGS[kind],
+      sourcePaths,
+    },
+  });
+};
+
+export const closeMergeModal = () => {
+  useUIStore.getState().setUI({ mergeModalState: CLOSED_MERGE_MODAL_STATE });
+  invoke(Invokes.DiscardMerge).catch((err) => console.error('Failed to discard the merge:', err));
+};
+
+const MODAL_FADE_MS = 300;
+
+const countModal = (change: number) => useUIStore.setState((state) => ({ openModals: state.openModals + change }));
+
+const modalClosers: Array<{ current: () => void }> = [];
+
+export const closeTopModal = () => {
+  const top = modalClosers.at(-1);
+  top?.current();
+  return top !== undefined;
+};
+
+const closeModalOnEscape = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || modalClosers.length === 0) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (!event.repeat) closeTopModal();
+};
+
+export const useModalGate = (isOpen: boolean, onClose: () => void) => {
+  const closer = useRef(onClose);
+  closer.current = onClose;
+  useEffect(() => {
+    if (!isOpen) return;
+    countModal(1);
+    modalClosers.push(closer);
+    if (modalClosers.length === 1) document.addEventListener('keydown', closeModalOnEscape, true);
+    return () => {
+      modalClosers.splice(modalClosers.lastIndexOf(closer), 1);
+      if (modalClosers.length === 0) document.removeEventListener('keydown', closeModalOnEscape, true);
+      setTimeout(() => countModal(-1), MODAL_FADE_MS);
+    };
+  }, [isOpen]);
+};
+
+export const showPanel = (panel: Panel) => {
+  const ui = useUIStore.getState();
+  if (isPanelAvailable(ui, panel)) ui.setPanel(panel);
+};
