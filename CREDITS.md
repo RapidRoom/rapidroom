@@ -258,3 +258,15 @@ Before/after comparison modes are restored from Timon Käch / CyberTimon's
 and [8913b91c](https://github.com/CyberTimon/RapidRAW/commit/8913b91c8e49ab12b5ad21d8105aa94744187fab).
 Yojen with Codex retained RapidRoom's pinned virtual-copy/reference sources and
 read-only MCP workflow on the upstream comparison canvas.
+
+### Quick noise reduction evaluation fixtures
+
+Synthetic Y/Cb/Cr texture, thin-line, edge and gradient families and centered
+paired residual metric formulas are adapted from RustRunner's
+[RapidRAW-MKII qualification fixtures](https://github.com/RustRunner/RapidRAW-MKII/blob/555f7c6ddd5b6b5d219f87e3552a334968e9ddd9/src-tauri/src/gpu_processing/denoise_tests/qualification.rs),
+AGPL-3.0. The [evaluation](rapidroom/validation/quick-noise/README.md) retains
+pinned provenance and separates donor reports from local fixture checks.
+Counter-based noise, clipping/quantization controls, star/LED fixtures and the
+RapidRoom integration design are original work by Yojen with Codex. No donor
+estimator, fitted tables, candidate shader, photographs or model weights are
+included.
