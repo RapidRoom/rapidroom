@@ -189,8 +189,5 @@ enum UpstreamInvokes {
   TetherGetPreview = 'tether_get_preview',
 }
 
-export type Invokes = UpstreamInvokes | RapidRoomInvokes;
-export const Invokes: Readonly<Record<keyof typeof UpstreamInvokes | keyof typeof RapidRoomInvokes, Invokes>> = {
-  ...UpstreamInvokes,
-  ...RapidRoomInvokes,
-};
+export const Invokes = { ...UpstreamInvokes, ...RapidRoomInvokes };
+export type Invokes = (typeof Invokes)[keyof typeof Invokes];
