@@ -1,0 +1,121 @@
+# Build a release binary of any branch, tag or commit on a hosted runner, so
+# agents can download it instead of spending ~45 minutes building locally.
+# Also builds upstream-PR branches from a fork (repo input).
+#
+#   gh workflow run agent-build.yml -R RapidRoom/rapidroom -f ref=<branch|tag|sha> [-f repo=yojen7/RapidRAW] [-f features=mcp] [-f mode=check]
+#   gh run download <run-id> -R RapidRoom/rapidroom -n rapidroom-<label>
+#
+# Built on Ubuntu 22.04 so the binary runs on newer glibc systems (e.g. Fedora).
+name: Agent build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit to build (default: the ref the workflow was started on)'
+        required: false
+        default: ''
+      repo:
+        description: Repository to check out (owner/name)
+        required: false
+        default: RapidRoom/rapidroom
+      features:
+        description: 'Extra Cargo features, comma-separated (e.g. mcp)'
+        required: false
+        default: ''
+      mode:
+        description: 'build = release binary artifact; check = cargo fmt, clippy -D warnings and cargo test --lib (no artifact)'
+        required: false
+        type: choice
+        options: [build, check]
+        default: build
+
+run-name: Agent ${{ inputs.mode }} ${{ inputs.repo }}@${{ inputs.ref || github.ref_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl file libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf pkg-config libgphoto2-dev
+
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ''
+          cache: false
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: agent-build-ubuntu-22.04
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Check (fmt, clippy, library tests)
+        if: inputs.mode == 'check'
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          cargo clippy --all-targets --all-features -- -D warnings
+          cargo test --lib
+
+      - name: Build
+        if: inputs.mode != 'check'
+        env:
+          FEATURES: ${{ inputs.features }}
+        run: |
+          set -euo pipefail
+          npm ci
+          args=(--no-bundle)
+          if [[ -n "$FEATURES" ]]; then args+=(--features "$FEATURES"); fi
+          start=$(date +%s)
+          npm run tauri build -- "${args[@]}"
+          echo "build took $(( $(date +%s) - start )) s"
+
+      - name: Collect binaries
+        if: inputs.mode != 'check'
+        id: collect
+        env:
+          REPO: ${{ inputs.repo }}
+          REF: ${{ inputs.ref || github.ref_name }}
+          FEATURES: ${{ inputs.features }}
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          label="$(echo "$REPO" | tr '/' '-')-${sha:0:12}"
+          mkdir -p out
+          for bin in src-tauri/target/release/rapidroom src-tauri/target/release/rapidraw src-tauri/target/release/rapidroom-mcp-stdio; do
+            if [[ -f "$bin" ]]; then cp "$bin" out/; fi
+          done
+          ls out/* >/dev/null
+          printf '{"repo":"%s","ref":"%s","sha":"%s","features":"%s"}\n' \
+            "$REPO" "$REF" "$sha" "$FEATURES" > out/BUILD.json
+          (cd out && sha256sum * > SHA256SUMS)
+          cat out/BUILD.json out/SHA256SUMS
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode != 'check'
+        with:
+          name: rapidroom-${{ steps.collect.outputs.label }}
+          path: out/
+          retention-days: 7
