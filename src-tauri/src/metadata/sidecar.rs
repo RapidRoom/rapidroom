@@ -936,7 +936,6 @@ mod unreadable_sidecar_tests {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

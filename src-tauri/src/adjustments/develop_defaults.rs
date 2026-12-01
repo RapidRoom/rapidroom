@@ -384,7 +384,6 @@ pub async fn get_default_adjustments(path: String) -> Result<ImageDefaults, Stri
     .map_err(|e| e.to_string())
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
