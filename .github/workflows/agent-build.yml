@@ -105,7 +105,7 @@ jobs:
           sha="$(git rev-parse HEAD)"
           label="$(echo "$REPO" | tr '/' '-')-${sha:0:12}"
           mkdir -p out
-          for bin in src-tauri/target/release/rapidroom src-tauri/target/release/rapidraw src-tauri/target/release/rapidroom-mcp-stdio; do
+          for bin in src-tauri/target/release/rapidroom src-tauri/target/release/RapidRoom src-tauri/target/release/rapidraw src-tauri/target/release/RapidRAW src-tauri/target/release/rapidroom-mcp-stdio; do
             if [[ -f "$bin" ]]; then cp "$bin" out/; fi
           done
           ls out/* >/dev/null
