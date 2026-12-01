@@ -6,7 +6,7 @@ use std::sync::{LazyLock, Mutex};
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
-use crate::library::file_ops::{ensure_card_writable_for_paths, write_file_atomically_unmerged};
+use crate::library::file_ops::{ensure_card_writable_for_paths, write_file_atomic_unmerged};
 use crate::library::sidecars::parse_virtual_path;
 use crate::metadata::sidecar::ImageMetadata;
 
@@ -56,7 +56,7 @@ fn source(path: &str) -> Result<PathBuf, String> {
 // an I/O error and report any rollback failures rather than claiming success.
 fn persist(updates: &[(PathBuf, Option<StackMember>)]) -> Result<Vec<StackUpdate>, String> {
     persist_with(updates, |path, bytes| {
-        write_file_atomically_unmerged(path, bytes)
+        write_file_atomic_unmerged(path, bytes)
     })
 }
 
@@ -484,7 +484,7 @@ fn apply_photo_stacks_on_disk(groups: Vec<Vec<String>>) -> Result<Vec<StackUpdat
 mod tests {
     use super::*;
     use crate::library::file_ops::card_mode_test_support::{CardMode, folders, snapshot};
-    use crate::library::file_ops::write_file_atomically;
+    use crate::library::file_ops::write_file_atomic;
 
     fn time(date: &str, sub: &str) -> NaiveDateTime {
         capture_time(&HashMap::from([
@@ -633,16 +633,16 @@ mod tests {
         ];
         let (_, sidecar) = parse_virtual_path(&paths[0]);
         let original = serde_json::json!({"version":1,"rating":4,"adjustments":{"exposure":0.7},"appliedPreset":{"name":"trip"},"futureField":{"preserve":true}});
-        write_file_atomically(&sidecar, serde_json::to_vec(&original).unwrap()).unwrap();
+        write_file_atomic(&sidecar, &serde_json::to_vec(&original).unwrap()).unwrap();
         edit_photo_stack_on_disk(paths.clone(), StackAction::Stack).unwrap();
         let stacked: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(stacked["futureField"], original["futureField"]);
-        write_file_atomically(&sidecar, serde_json::to_vec(&original).unwrap()).unwrap();
+        write_file_atomic(&sidecar, &serde_json::to_vec(&original).unwrap()).unwrap();
         assert!(metadata(&sidecar).unwrap().stack.is_some());
         edit_photo_stack_on_disk(vec![paths[0].clone()], StackAction::Unstack).unwrap();
         crate::metadata::sidecar::update_sidecar_file(&sidecar, |m| m.rating = 5).unwrap();
-        write_file_atomically(&sidecar, serde_json::to_vec(&stacked).unwrap()).unwrap();
+        write_file_atomic(&sidecar, &serde_json::to_vec(&stacked).unwrap()).unwrap();
         let cleared: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(cleared.get("stack"), Some(&serde_json::Value::Null));
@@ -708,7 +708,7 @@ mod tests {
         let worker = std::thread::spawn(move || {
             persist_with(&updates, |path, bytes| {
                 tx.send(()).unwrap();
-                write_file_atomically_unmerged(path, bytes)
+                write_file_atomic_unmerged(path, bytes)
             })
             .unwrap()
         });
@@ -740,7 +740,7 @@ mod tests {
             adjustments: serde_json::json!({"exposure": 1.2}),
             ..Default::default()
         };
-        write_file_atomically(&sidecar, serde_json::to_vec(&original).unwrap()).unwrap();
+        write_file_atomic(&sidecar, &serde_json::to_vec(&original).unwrap()).unwrap();
         let updates = edit_photo_stack_on_disk(paths.clone(), StackAction::Stack).unwrap();
         assert_eq!(updates[0].stack.as_ref().unwrap().position, 0);
         assert_eq!(
@@ -815,7 +815,7 @@ mod failure_tests {
             if path == last {
                 return Err(std::io::Error::other("injected I/O failure"));
             }
-            write_file_atomically_unmerged(path, bytes)
+            write_file_atomic_unmerged(path, bytes)
         })
         .err()
         .unwrap();
@@ -899,7 +899,7 @@ mod concurrency_tests {
                     entered_tx.send(()).unwrap();
                     allow_rx.lock().unwrap().recv().unwrap();
                 }
-                write_file_atomically_unmerged(path, bytes)
+                write_file_atomic_unmerged(path, bytes)
             })
             .unwrap()
         });

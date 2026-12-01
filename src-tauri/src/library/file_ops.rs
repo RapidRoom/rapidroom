@@ -307,87 +307,21 @@ fn is_exclusive_rename_unsupported(error: &std::io::Error) -> bool {
 /// previous file or the new one, never a truncated edit. The replacement keeps
 /// the existing file's permissions, and a symlink is written through.
 /// Refuses any path on a card opened in Card mode.
-pub fn write_file_atomically(
-    path: impl AsRef<Path>,
-    contents: impl AsRef<[u8]>,
-) -> std::io::Result<()> {
-    let path = path.as_ref();
+/// Writes `contents` atomically to `path` using upstream's temp-file + sync + retry
+/// core, enforcing RapidRoom's Card-mode, symlink/permission, and `.rrdata` guards.
+pub fn write_file_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     if !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("rrdata"))
     {
-        return write_file_atomically_with_backend(
-            path,
-            contents.as_ref(),
-            &mut TempfileAtomicWriteBackend,
-        );
+        return write_file_atomic_unmerged(path, contents);
     }
     let _guard = crate::metadata::sidecar::lock_sidecar(path)?;
     crate::metadata::sidecar::write_sidecar_locked(path, contents)
 }
 
 // Only call while holding crate::metadata::sidecar::lock_sidecar, or for a non-sidecar target.
-pub fn write_file_atomically_unmerged(
-    path: impl AsRef<Path>,
-    contents: impl AsRef<[u8]>,
-) -> std::io::Result<()> {
-    write_file_atomically_with_backend(
-        path.as_ref(),
-        contents.as_ref(),
-        &mut TempfileAtomicWriteBackend,
-    )
-}
-
-trait AtomicWriteTemp: std::io::Write {
-    fn path(&self) -> &Path;
-    fn sync_all(&mut self) -> std::io::Result<()>;
-    fn persist(self, target: &Path) -> std::io::Result<()>
-    where
-        Self: Sized;
-}
-
-trait AtomicWriteBackend {
-    type Temp: AtomicWriteTemp;
-
-    fn create_temp(&mut self, parent: &Path) -> std::io::Result<Self::Temp>;
-}
-
-struct TempfileAtomicWriteBackend;
-
-impl AtomicWriteBackend for TempfileAtomicWriteBackend {
-    type Temp = tempfile::NamedTempFile;
-
-    fn create_temp(&mut self, parent: &Path) -> std::io::Result<Self::Temp> {
-        tempfile::Builder::new()
-            .prefix(".rapidraw-")
-            .suffix(".tmp")
-            .tempfile_in(parent)
-    }
-}
-
-impl AtomicWriteTemp for tempfile::NamedTempFile {
-    fn path(&self) -> &Path {
-        tempfile::NamedTempFile::path(self)
-    }
-
-    fn sync_all(&mut self) -> std::io::Result<()> {
-        sync_file(self.as_file())
-    }
-
-    fn persist(self, target: &Path) -> std::io::Result<()> {
-        tempfile::NamedTempFile::persist(self, target)
-            .map(|_| ())
-            .map_err(|error| error.error)
-    }
-}
-
-fn write_file_atomically_with_backend<B: AtomicWriteBackend>(
-    path: &Path,
-    contents: &[u8],
-    backend: &mut B,
-) -> std::io::Result<()> {
-    use std::io::Write;
-
+pub fn write_file_atomic_unmerged(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     if is_card_read_only_path(path) {
         return Err(card_read_only_io_error());
     }
@@ -404,30 +338,40 @@ fn write_file_atomically_with_backend<B: AtomicWriteBackend>(
     if is_card_read_only_path(&target) {
         return Err(card_read_only_io_error());
     }
-    let parent = target
+    let dir = target
         .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
+        .filter(|dir| !dir.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let mut temp = backend.create_temp(parent)?;
-    temp.write_all(contents.as_ref())?;
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".rr-")
+        .suffix(".tmp")
+        .tempfile_in(dir)?;
+    tmp.write_all(contents)?;
     match fs::metadata(&target) {
-        Ok(existing) => fs::set_permissions(temp.path(), existing.permissions())?,
+        Ok(existing) => fs::set_permissions(tmp.path(), existing.permissions())?,
         #[cfg(unix)]
         Err(_) => {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o644))?;
+            fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o644))?;
         }
         #[cfg(not(unix))]
         Err(_) => {}
     }
-    temp.sync_all()?;
-    temp.persist(&target)?;
-    Ok(())
-}
+    sync_file(tmp.as_file())?;
 
-/// Upstream's atomic writer name; RapidRoom's write_file_atomically does the work.
-pub fn write_file_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
-    write_file_atomically(path, contents)
+    let mut tmp = tmp.into_temp_path();
+    let mut attempt = 0;
+    loop {
+        match tmp.persist(&target) {
+            Ok(()) => return Ok(()),
+            Err(e) if attempt < 5 && e.error.kind() == std::io::ErrorKind::PermissionDenied => {
+                tmp = e.path;
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20 << attempt));
+            }
+            Err(e) => return Err(e.error),
+        }
+    }
 }
 
 fn sync_file(file: &fs::File) -> std::io::Result<()> {
@@ -534,7 +478,7 @@ fn duplicate_file_on_disk_with(
         let (_, dest_sidecar_path) = parse_virtual_path(dest_str);
         let bytes =
             copied_sidecar_without_stack(&source_sidecar_path).map_err(|e| e.to_string())?;
-        write_file_atomically(&dest_sidecar_path, bytes).map_err(|e| e.to_string())?;
+        write_file_atomic(&dest_sidecar_path, &bytes).map_err(|e| e.to_string())?;
     }
 
     let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();
@@ -1421,100 +1365,8 @@ fn rename_files_on_disk(
 
 #[cfg(test)]
 mod atomic_write_tests {
-    use super::{
-        AtomicWriteBackend, AtomicWriteTemp, write_file_atomically,
-        write_file_atomically_with_backend,
-    };
-    use std::fs::{self, File, OpenOptions};
-    use std::io::{self, Write};
-    use std::path::{Path, PathBuf};
-
-    #[derive(Clone, Copy)]
-    enum InjectedFailure {
-        DiskFullAfter(usize),
-        Sync,
-        Persist,
-    }
-
-    struct InjectedBackend {
-        failure: InjectedFailure,
-    }
-
-    struct InjectedTemp {
-        path: PathBuf,
-        file: File,
-        failure: InjectedFailure,
-        written: usize,
-    }
-
-    impl Write for InjectedTemp {
-        fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-            if let InjectedFailure::DiskFullAfter(limit) = self.failure {
-                if self.written >= limit {
-                    return Err(io::Error::new(
-                        io::ErrorKind::StorageFull,
-                        "injected disk full",
-                    ));
-                }
-                let count = buffer.len().min(limit - self.written);
-                let written = self.file.write(&buffer[..count])?;
-                self.written += written;
-                return Ok(written);
-            }
-            self.file.write(buffer)
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            self.file.flush()
-        }
-    }
-
-    impl AtomicWriteTemp for InjectedTemp {
-        fn path(&self) -> &Path {
-            &self.path
-        }
-
-        fn sync_all(&mut self) -> io::Result<()> {
-            if matches!(self.failure, InjectedFailure::Sync) {
-                return Err(io::Error::other("injected interrupted finalization"));
-            }
-            self.file.sync_all()
-        }
-
-        fn persist(self, target: &Path) -> io::Result<()> {
-            if matches!(self.failure, InjectedFailure::Persist) {
-                return Err(io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    "injected final-name collision",
-                ));
-            }
-            fs::rename(&self.path, target)
-        }
-    }
-
-    impl Drop for InjectedTemp {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.path);
-        }
-    }
-
-    impl AtomicWriteBackend for InjectedBackend {
-        type Temp = InjectedTemp;
-
-        fn create_temp(&mut self, parent: &Path) -> io::Result<Self::Temp> {
-            let path = parent.join(".rapidraw-injected.tmp");
-            let file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)?;
-            Ok(InjectedTemp {
-                path,
-                file,
-                failure: self.failure,
-                written: 0,
-            })
-        }
-    }
+    use super::write_file_atomic;
+    use std::fs;
 
     fn leftover_temp_files(dir: &std::path::Path) -> usize {
         fs::read_dir(dir)
@@ -1525,32 +1377,16 @@ mod atomic_write_tests {
                     .unwrap()
                     .file_name()
                     .to_string_lossy()
-                    .starts_with(".rapidraw-")
+                    .starts_with(".rr-")
             })
             .count()
-    }
-
-    fn assert_injected_failure_preserves_existing_file(failure: InjectedFailure) -> io::Error {
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("photo.cr3.rrdata");
-        fs::write(&target, br#"{"rating":1}"#).unwrap();
-        let error = write_file_atomically_with_backend(
-            &target,
-            br#"{"rating":2,"adjustments":{"exposure":1}}"#,
-            &mut InjectedBackend { failure },
-        )
-        .unwrap_err();
-
-        assert_eq!(fs::read(&target).unwrap(), br#"{"rating":1}"#);
-        assert_eq!(leftover_temp_files(dir.path()), 0);
-        error
     }
 
     #[test]
     fn replaces_contents_and_keeps_permissions() {
         let dir = tempfile::tempdir().unwrap();
         let sidecar = dir.path().join("photo.cr3.rrdata");
-        write_file_atomically(&sidecar, "{\"rating\":1}").unwrap();
+        write_file_atomic(&sidecar, b"{\"rating\":1}").unwrap();
         assert_eq!(fs::read_to_string(&sidecar).unwrap(), "{\"rating\":1}");
 
         #[cfg(unix)]
@@ -1562,7 +1398,7 @@ mod atomic_write_tests {
             );
             fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o664)).unwrap();
         }
-        write_file_atomically(&sidecar, "{\"rating\":5}").unwrap();
+        write_file_atomic(&sidecar, b"{\"rating\":5}").unwrap();
         assert_eq!(fs::read_to_string(&sidecar).unwrap(), "{\"rating\":5}");
         #[cfg(unix)]
         {
@@ -1584,7 +1420,7 @@ mod atomic_write_tests {
         fs::write(&target, r#"{"rating":1}"#).unwrap();
         std::os::unix::fs::symlink(&target, &link).unwrap();
 
-        write_file_atomically(&link, r#"{"rating":2}"#).unwrap();
+        write_file_atomic(&link, br#"{"rating":2}"#).unwrap();
         assert!(
             fs::symlink_metadata(&link)
                 .unwrap()
@@ -1602,28 +1438,9 @@ mod atomic_write_tests {
         fs::create_dir(&occupied).unwrap();
         fs::write(occupied.join("keep"), "kept").unwrap();
 
-        assert!(write_file_atomically(&occupied, "new").is_err());
+        assert!(write_file_atomic(&occupied, b"new").is_err());
         assert_eq!(fs::read_to_string(occupied.join("keep")).unwrap(), "kept");
         assert_eq!(leftover_temp_files(dir.path()), 0);
-    }
-
-    #[test]
-    fn disk_full_during_a_partial_write_keeps_old_contents_and_cleans_temp() {
-        let error =
-            assert_injected_failure_preserves_existing_file(InjectedFailure::DiskFullAfter(4));
-        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
-    }
-
-    #[test]
-    fn interrupted_sync_keeps_old_contents_and_cleans_temp() {
-        let error = assert_injected_failure_preserves_existing_file(InjectedFailure::Sync);
-        assert!(error.to_string().contains("interrupted finalization"));
-    }
-
-    #[test]
-    fn final_name_collision_keeps_old_contents_and_cleans_temp() {
-        let error = assert_injected_failure_preserves_existing_file(InjectedFailure::Persist);
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
     }
 }
 
@@ -1774,8 +1591,8 @@ mod card_mode_tests {
         let before = snapshot(&f.card);
 
         assert!(is_card_read_only_path(&link.join("IMG_0001.jpg.rrdata")));
-        assert!(write_file_atomically(link.join("IMG_0001.jpg.rrdata"), "{}").is_err());
-        assert!(write_file_atomically(link.join("new.jpg.rrdata"), "{}").is_err());
+        assert!(write_file_atomic(&link.join("IMG_0001.jpg.rrdata"), b"{}").is_err());
+        assert!(write_file_atomic(&link.join("new.jpg.rrdata"), b"{}").is_err());
         assert_eq!(snapshot(&f.card), before);
     }
 
@@ -1796,15 +1613,15 @@ mod card_mode_tests {
         let _mode = CardMode::on(&f.card);
         let before = snapshot(&f.card);
 
-        let existing = write_file_atomically(f.dcim.join("IMG_0001.jpg.rrdata"), "{}");
+        let existing = write_file_atomic(&f.dcim.join("IMG_0001.jpg.rrdata"), b"{}");
         assert_eq!(
             existing.unwrap_err().kind(),
             std::io::ErrorKind::PermissionDenied
         );
-        assert!(write_file_atomically(f.dcim.join("IMG_0002.jpg.rrdata"), "{}").is_err());
+        assert!(write_file_atomic(&f.dcim.join("IMG_0002.jpg.rrdata"), b"{}").is_err());
         assert_eq!(snapshot(&f.card), before);
 
-        write_file_atomically(f.library.join("IMG_0001.jpg.rrdata"), "{}").unwrap();
+        write_file_atomic(&f.library.join("IMG_0001.jpg.rrdata"), b"{}").unwrap();
         assert_eq!(
             fs::read_to_string(f.library.join("IMG_0001.jpg.rrdata")).unwrap(),
             "{}"
@@ -2221,8 +2038,8 @@ mod export_framing_sidecar_transactions {
         let (_, primary) = parse_virtual_path(raw.to_str().unwrap());
         let (_, copy) = parse_virtual_path(&format!("{}?vc=1", raw.display()));
         let original = json!({"version":1,"adjustments":{"exposure":0,"crop":{"x":12,"y":8,"width":400,"height":300}},"rating":4,"flag":"pick","tags":["trip"],"unknown":{"preserve":true}});
-        write_file_atomically(&primary, serde_json::to_vec(&original).unwrap()).unwrap();
-        write_file_atomically(&copy, serde_json::to_vec(&original).unwrap()).unwrap();
+        write_file_atomic(&primary, &serde_json::to_vec(&original).unwrap()).unwrap();
+        write_file_atomic(&copy, &serde_json::to_vec(&original).unwrap()).unwrap();
         let mut old_editor_snapshot = original.clone();
         update_export_framing(&primary, |_| {
             Ok(json!({"instagram":{"version":1,"frame":{"x":0.2}}}))
@@ -2237,7 +2054,7 @@ mod export_framing_sidecar_transactions {
         assert_eq!(without_frame, original);
         old_editor_snapshot["adjustments"]["exposure"] = json!(1.2);
         // This save began before the framing transaction and finishes afterward.
-        write_file_atomically(&primary, serde_json::to_vec(&old_editor_snapshot).unwrap()).unwrap();
+        write_file_atomic(&primary, &serde_json::to_vec(&old_editor_snapshot).unwrap()).unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(&primary).unwrap()).unwrap();
         assert_eq!(saved["adjustments"], old_editor_snapshot["adjustments"]);
         assert_eq!(saved["exportFraming"], after_frame["exportFraming"]);

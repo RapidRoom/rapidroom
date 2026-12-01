@@ -16,7 +16,7 @@ pub(crate) fn persist_enabled(app: &AppHandle, enabled: bool) -> Result<(), Stri
         .as_object_mut()
         .ok_or("Settings must be a JSON object")?
         .insert("mcpEnabled".into(), json!(enabled));
-    crate::library::file_ops::write_file_atomically(
+    crate::library::file_ops::write_file_atomic(
         &path,
         serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?,
     )

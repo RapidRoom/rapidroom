@@ -323,7 +323,7 @@ pub fn lock_sidecar_as_external_writer(path: &Path) -> std::io::Result<fs::File>
     lock_sidecar_file(path)
 }
 
-/// The `.rrdata` half of [`file_ops::write_file_atomically`] for a caller that already holds
+/// The `.rrdata` half of [`file_ops::write_file_atomic`] for a caller that already holds
 /// `lock_sidecar`/`lock_sidecars` for `path`: keeps the RapidRoom-owned fields.
 pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     let mut bytes = contents.as_ref().to_vec();
@@ -343,7 +343,7 @@ pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io:
         bytes = serde_json::to_vec_pretty(&incoming).map_err(std::io::Error::other)?;
     }
     // Retain the exact-byte/non-JSON contract when there are no owned fields.
-    file_ops::write_file_atomically_unmerged(path, bytes)
+    file_ops::write_file_atomic_unmerged(path, &bytes)
 }
 
 pub fn metadata_bytes_preserving_owned(
@@ -387,7 +387,7 @@ pub fn update_applied_preset_with_adjustments(
             .insert("adjustments".into(), adjustments);
     }
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
-    file_ops::write_file_atomically_unmerged(path, bytes).map_err(|e| e.to_string())
+    file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())
 }
 
 pub fn update_export_framing(
@@ -408,7 +408,7 @@ pub fn update_export_framing(
         .ok_or("Invalid photo metadata")?
         .insert("exportFraming".into(), framing);
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
-    file_ops::write_file_atomically_unmerged(path, bytes).map_err(|e| e.to_string())
+    file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())
 }
 
 fn warn_unreadable(path: &Path, reason: &str) {
@@ -577,7 +577,7 @@ pub fn update_sidecar_file(
     update(&mut metadata);
     let bytes =
         metadata_bytes_preserving_owned(sidecar_path, &metadata).map_err(|e| e.to_string())?;
-    file_ops::write_file_atomically_unmerged(sidecar_path, bytes).map_err(|error| {
+    file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|error| {
         format!(
             "Failed to save metadata to {}: {error}",
             sidecar_path.display()
@@ -645,7 +645,7 @@ pub fn update_primary_metadata(
     let mut metadata = load_sidecar_unlocked(&primary);
     update(&mut metadata);
     let bytes = metadata_bytes_preserving_owned(&primary, &metadata)?;
-    file_ops::write_file_atomically_unmerged(&primary, bytes)?;
+    file_ops::write_file_atomic_unmerged(&primary, &bytes)?;
     Ok(true)
 }
 
@@ -710,7 +710,7 @@ pub fn persist_exif_if_missing(source_path: &Path, source_path_str: &str, file_b
         if metadata.exif.is_none() {
             metadata.exif = Some(exif_map);
             if let Ok(bytes) = metadata_bytes_preserving_owned(&primary, &metadata) {
-                let _ = file_ops::write_file_atomically_unmerged(&primary, bytes);
+                let _ = file_ops::write_file_atomic_unmerged(&primary, &bytes);
             }
         }
     } else {
@@ -792,8 +792,8 @@ mod export_framing_sidecar_transactions {
         let (_, primary) = parse_virtual_path(raw.to_str().unwrap());
         let (_, copy) = parse_virtual_path(&format!("{}?vc=1", raw.display()));
         let original = json!({"version":1,"adjustments":{"exposure":0,"crop":{"x":12,"y":8,"width":400,"height":300}},"rating":4,"flag":"pick","tags":["trip"],"unknown":{"preserve":true}});
-        file_ops::write_file_atomically(&primary, serde_json::to_vec(&original).unwrap()).unwrap();
-        file_ops::write_file_atomically(&copy, serde_json::to_vec(&original).unwrap()).unwrap();
+        file_ops::write_file_atomic(&primary, &serde_json::to_vec(&original).unwrap()).unwrap();
+        file_ops::write_file_atomic(&copy, &serde_json::to_vec(&original).unwrap()).unwrap();
         let mut old_editor_snapshot = original.clone();
         update_export_framing(&primary, |_| {
             Ok(json!({"instagram":{"version":1,"frame":{"x":0.2}}}))
@@ -808,11 +808,8 @@ mod export_framing_sidecar_transactions {
         assert_eq!(without_frame, original);
         old_editor_snapshot["adjustments"]["exposure"] = json!(1.2);
         // This save began before the framing transaction and finishes afterward.
-        file_ops::write_file_atomically(
-            &primary,
-            serde_json::to_vec(&old_editor_snapshot).unwrap(),
-        )
-        .unwrap();
+        file_ops::write_file_atomic(&primary, &serde_json::to_vec(&old_editor_snapshot).unwrap())
+            .unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(&primary).unwrap()).unwrap();
         assert_eq!(saved["adjustments"], old_editor_snapshot["adjustments"]);
         assert_eq!(saved["exportFraming"], after_frame["exportFraming"]);
@@ -923,7 +920,7 @@ mod unreadable_sidecar_tests {
 
     fn set_sidecar_flag_for_test(sidecar: &Path) -> std::io::Result<()> {
         let _guard = lock_sidecar(sidecar)?;
-        file_ops::write_file_atomically_unmerged(sidecar, b"{}")
+        file_ops::write_file_atomic_unmerged(sidecar, b"{}")
     }
 
     #[test]

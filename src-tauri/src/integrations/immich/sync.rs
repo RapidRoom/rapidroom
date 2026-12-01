@@ -499,9 +499,9 @@ mod tests {
         };
         std::thread::sleep(Duration::from_millis(200));
         let local = json!({"rating": 3, "adjustments": {"exposure": 1.0}});
-        crate::library::file_ops::write_file_atomically_unmerged(
+        crate::library::file_ops::write_file_atomic_unmerged(
             &sidecar,
-            serde_json::to_vec_pretty(&local).unwrap(),
+            &serde_json::to_vec_pretty(&local).unwrap(),
         )
         .unwrap();
         drop(editor);

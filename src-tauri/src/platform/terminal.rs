@@ -240,7 +240,7 @@ pub fn terminal_agent_command(agent: Agent, app_handle: AppHandle) -> Result<Str
                         .map_err(|e| e.to_string())?
                         .join("claude-mcp.json");
                     let data = serde_json::json!({"mcpServers":{"rapidroom":{"command":adapter}}});
-                    crate::library::file_ops::write_file_atomically(
+                    crate::library::file_ops::write_file_atomic(
                         &config,
                         serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?,
                     )

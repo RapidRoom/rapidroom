@@ -10,8 +10,7 @@ use crate::decode::image_loader;
 use crate::library::albums::add_to_album;
 use crate::library::file_ops::{
     ensure_card_tree_writable, ensure_card_writable, ensure_card_writable_for_paths,
-    is_card_read_only_path, read_file_mapped, write_file_atomically,
-    write_file_atomically_unmerged,
+    is_card_read_only_path, read_file_mapped, write_file_atomic, write_file_atomic_unmerged,
 };
 use crate::library::preset_converter;
 use crate::library::tagging::COLOR_TAG_PREFIX;
@@ -546,7 +545,8 @@ fn import_xmp_adjustments_to_sidecar_with_draft(
     if has_supported_adjustments || has_supported_metadata || draft_preserved {
         let json_string =
             serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
-        write_file_atomically(&sidecar_path, json_string).map_err(|error| error.to_string())?;
+        write_file_atomic(&sidecar_path, json_string.as_bytes())
+            .map_err(|error| error.to_string())?;
     }
 
     Ok(ImportedXmpSidecar {
@@ -589,7 +589,8 @@ fn hydrate_imported_xmp_exif(
         );
     }
     let json = serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
-    write_file_atomically(&imported.sidecar_path, json).map_err(|error| error.to_string())?;
+    write_file_atomic(&imported.sidecar_path, json.as_bytes())
+        .map_err(|error| error.to_string())?;
     imported.metadata = metadata;
     Ok(())
 }
@@ -917,7 +918,7 @@ pub async fn apply_adjustments_to_paths(
                 existing_metadata.adjustments = new_adjustments;
 
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
-                    let _ = write_file_atomically(&sidecar_path, json_string);
+                    let _ = write_file_atomic(&sidecar_path, json_string.as_bytes());
                 }
 
                 if enable_xmp_sync {
@@ -981,7 +982,7 @@ pub async fn reset_adjustments_for_paths(
                 }
 
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
-                    let _ = write_file_atomically(&sidecar_path, json_string);
+                    let _ = write_file_atomic(&sidecar_path, json_string.as_bytes());
                 }
                 // Reset is an explicit removal of Styles, including on unopened photos.
                 let _ = update_applied_preset(&sidecar_path, serde_json::Value::Null);
@@ -1076,7 +1077,7 @@ pub async fn apply_auto_lens_correction_to_paths(
                 );
 
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
-                    let _ = write_file_atomically(&sidecar_path, json_string);
+                    let _ = write_file_atomic(&sidecar_path, json_string.as_bytes());
                 }
 
                 if enable_xmp_sync {
@@ -1155,7 +1156,7 @@ fn publish_analyzed_adjustments(
     }
     let metadata = serde_json::from_value(latest.clone()).map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec_pretty(&latest).map_err(|e| e.to_string())?;
-    write_file_atomically_unmerged(sidecar, bytes).map_err(|e| e.to_string())?;
+    write_file_atomic_unmerged(sidecar, &bytes).map_err(|e| e.to_string())?;
     Ok(metadata)
 }
 
@@ -1817,7 +1818,7 @@ pub async fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageM
             && sync_metadata_from_xmp(&source_path, &sidecar_path, &mut metadata)
             && let Ok(json) = serde_json::to_string_pretty(&metadata)
         {
-            let _ = write_file_atomically(&sidecar_path, json);
+            let _ = write_file_atomic(&sidecar_path, json.as_bytes());
         }
 
         // AI results computed for another photo (for example after a copy) are dropped here
@@ -2055,7 +2056,7 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
             .ok_or("Virtual-copy sidecar must be an object")?
             .remove("stack");
         let json_string = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-        write_file_atomically(&new_sidecar_path, json_string).map_err(|e| e.to_string())?;
+        write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
 
         // The library hides the original when only virtual copy sidecars exist.
         let primary_sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(&source_path);
@@ -2117,7 +2118,7 @@ mod batch_analysis_publication_tests {
         let mut initial = serde_json::to_value(ImageMetadata::default()).unwrap();
         initial["adjustments"] = json!({"rotation": 0, "exposure": 0.5});
         initial["futureMetadata"] = json!({"preserve": true});
-        write_file_atomically(&sidecar, serde_json::to_vec(&initial).unwrap()).unwrap();
+        write_file_atomic(&sidecar, &serde_json::to_vec(&initial).unwrap()).unwrap();
         let (ready_tx, ready_rx) = mpsc::channel();
         let (publish_tx, publish_rx) = mpsc::channel();
         let source_copy = source.clone();
@@ -2152,7 +2153,7 @@ mod batch_analysis_publication_tests {
             let mut latest = read_analysis_sidecar(&sidecar).unwrap();
             latest["futureMetadata"] = json!({"preserve": "latest"});
             latest["exportFraming"] = json!({"aspect": "4:5"});
-            write_file_atomically_unmerged(&sidecar, serde_json::to_vec(&latest).unwrap()).unwrap();
+            write_file_atomic_unmerged(&sidecar, &serde_json::to_vec(&latest).unwrap()).unwrap();
         }
         publish_tx.send(()).unwrap();
         let metadata = worker.join().unwrap().unwrap();
@@ -4540,7 +4541,7 @@ mod unreadable_sidecar_tests {
 
     fn set_sidecar_flag_for_test(sidecar: &Path) -> std::io::Result<()> {
         let _guard = lock_sidecar(sidecar)?;
-        write_file_atomically_unmerged(sidecar, b"{}")
+        write_file_atomic_unmerged(sidecar, b"{}")
     }
 
     #[test]
