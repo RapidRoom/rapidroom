@@ -1,106 +1,22 @@
-import { showInstagramExportComplete } from '../utils/instagramExportToast';
-import { showTransferSummary, type TransferSummary } from '../utils/fileTransfers';
 import { useEffect, useRef } from 'react';
-import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
+import { listen, useRapidRoomListeners } from './useRapidRoomListeners';
+import { showInstagramExportComplete } from '../utils/instagramExportToast';
+import { showTransferSummary } from '../utils/fileTransfers';
+import type { ImageFile } from '../types/library';
+import type { HistogramData } from '../types/editor';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { Status } from '../types/export';
 import { Invokes } from '../types/invokes';
-import type { ImageFile, ImageFlag, StackMember } from '../types/library';
 import { Progress } from '../types/library';
-import type { HistogramData, ImageDefaults, WaveformData } from '../types/editor';
-import type { Adjustments, MaskContainer } from '../utils/adjustments';
-import { type AiJobsStatus, JobKind, JobStatus, type OpenedFiles, useProcessStore } from '../store/useProcessStore';
+import { ImageDefaults, WaveformData } from '../types/editor';
+import { Adjustments, MaskContainer } from '../utils/adjustments';
+import { AiJobsStatus, JobKind, JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
-import {
-  isActiveDenoiseEvent,
-  useUIStore,
-  type DenoiseCompleteEvent,
-  type DenoiseErrorEvent,
-  type DenoiseProgressEvent,
-} from '../store/useUIStore';
+import { useUIStore } from '../store/useUIStore';
 import { useLibraryStore } from '../store/useLibraryStore';
-import type { ExternalEditSession } from '../store/useProcessStore';
 import { getVideo } from '../store/useVideoStore';
 import { photoEditorImage, shownContent } from '../store/videoIntegration';
-
-interface TauriEventPayloads {
-  'ai-denoise-error': { path: string; error: string };
-  'ai-denoise-progress': { path: string; progress: number };
-  'ai-denoise-ready': string;
-  'ai-upscale-error': { path: string; error: string };
-  'ai-upscale-progress': { path: string; progress: number };
-  'ai-upscale-ready': string;
-  'ai-model-download-finish': { name: string; error: string | null; cancelled?: boolean };
-  'ai-model-download-progress': { name: string; current: number; total: number };
-  'ai-jobs-status': AiJobsStatus;
-  'ai-jobs-pending': { added: string[]; removed: string[]; resolved: boolean };
-  'ai-job-result': {
-    path: string;
-    subMasks: Record<string, any>;
-    maps: Record<string, string>;
-    noResults: string[];
-  };
-  'ai-model-download-start': string;
-  'batch-export-progress': Progress & { path?: string };
-  'denoise-complete': DenoiseCompleteEvent;
-  'denoise-error': DenoiseErrorEvent;
-  'denoise-progress': DenoiseProgressEvent;
-  'develop-defaults-changed': null;
-  'external-edit-session': ExternalEditSession;
-  'export-cancelled': null;
-  'export-cancelling': null;
-  'export-complete': {
-    exported?: number;
-    skipped?: number;
-    instagramOutputFolder?: string | null;
-  } | null;
-  'display-changed': null;
-  'merge-progress': string;
-  'export-error': string;
-  'image-metadata-loaded': {
-    flag: ImageFlag | null;
-    is_edited: boolean;
-    path: string;
-    rating: number;
-    tags: string[] | null;
-    stack?: StackMember | null;
-    needs_ai: boolean;
-  };
-  'import-complete': TransferSummary;
-  'import-error': string;
-  'import-progress': { current: number; path: string; total: number };
-  'import-start': { total: number };
-  'indexing-finished': null;
-  'indexing-progress': Progress;
-  'indexing-started': Progress;
-  'indexing-cancelled': null;
-  'open-with-files': OpenedFiles;
-  'panorama-complete': { base64: string };
-  'panorama-error': string;
-  'panorama-progress': string;
-  'preview-update-uncropped': string;
-  'thumbnail-generated': {
-    data?: string;
-    is_edited?: boolean;
-    path: string;
-    previewPath?: string;
-    rating?: number;
-    thumbnailPath?: string;
-  };
-  'thumbnail-generation-complete': boolean;
-  'thumbnail-progress': Progress;
-  'video-frame-exported': string;
-  'viewer-closed': null;
-  'wgpu-frame-ready': { path: string; loadGeneration: number };
-}
-
-function listen<T extends keyof TauriEventPayloads>(
-  eventName: T,
-  handler: (event: Event<TauriEventPayloads[T]>) => void,
-): Promise<UnlistenFn> {
-  return tauriListen<TauriEventPayloads[T]>(eventName, handler);
-}
 import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
 import { globalImageCache } from '../utils/ImageLRUCache';
 
@@ -405,18 +321,18 @@ export function useTauriListeners({
         metadataBuffer.current[path] = { flag, tags, stack, needs_ai };
         scheduleFlush();
       }),
-      listen('ai-model-download-start', (event) => {
+      listen<string>('ai-model-download-start', (event) => {
         if (isEffectActive)
           modelDownloadJobIds[event.payload] = useProcessStore
             .getState()
             .startJob(JobKind.ModelDownload, { detail: event.payload });
       }),
-      listen('ai-model-download-progress', (event) => {
+      listen<{ name: string; current: number; total: number }>('ai-model-download-progress', (event) => {
         const { name, current, total } = event.payload;
         const jobId = modelDownloadJobIds[name];
         if (isEffectActive && jobId) useProcessStore.getState().updateJob(jobId, { progress: { current, total } });
       }),
-      listen('ai-model-download-finish', (event) => {
+      listen<{ name: string; error: string | null; cancelled?: boolean }>('ai-model-download-finish', (event) => {
         if (!isEffectActive) return;
         const { name, error, cancelled } = event.payload;
         const jobId = modelDownloadJobIds[name];
@@ -433,13 +349,13 @@ export function useTauriListeners({
                   : { status: JobStatus.Success },
             );
       }),
-      listen('indexing-started', (event) => {
+      listen<Progress>('indexing-started', (event) => {
         if (!isEffectActive) return;
         const { removeJob, startJob } = useProcessStore.getState();
         if (aiTaggingJobId) removeJob(aiTaggingJobId);
         aiTaggingJobId = startJob(JobKind.AiTagging, { progress: event.payload });
       }),
-      listen('indexing-progress', (event) => {
+      listen<Progress>('indexing-progress', (event) => {
         if (isEffectActive && aiTaggingJobId)
           useProcessStore.getState().updateJob(aiTaggingJobId, { progress: event.payload });
       }),
@@ -487,7 +403,7 @@ export function useTauriListeners({
         useProcessStore.getState().setExportState({ status: Status.Cancelled });
         refreshAfterExport();
       }),
-      listen('video-frame-exported', (event) => {
+      listen<string>('video-frame-exported', (event) => {
         if (isEffectActive) refreshIfInside(event.payload);
       }),
       listen('import-start', (event) => {
@@ -527,49 +443,14 @@ export function useTauriListeners({
             errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
           });
       }),
-      listen('denoise-progress', (event) => {
-        if (isEffectActive && isActiveDenoiseEvent(event.payload))
-          useUIStore.getState().setUI((state) => ({
-            denoiseModalState: { ...state.denoiseModalState, progressMessage: event.payload.message },
-          }));
-      }),
-      listen('denoise-complete', (event) => {
-        if (
-          isEffectActive &&
-          useUIStore.getState().denoiseModalState.targetPaths.length === 1 &&
-          isActiveDenoiseEvent(event.payload)
-        ) {
-          useUIStore.getState().setUI((state) => ({
-            denoiseModalState: {
-              ...state.denoiseModalState,
-              isProcessing: false,
-              previewBase64: event.payload.denoised,
-              originalBase64: event.payload.original ?? null,
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
-      listen('denoise-error', (event) => {
-        if (isEffectActive && isActiveDenoiseEvent(event.payload)) {
-          useUIStore.getState().setUI((state) => ({
-            denoiseModalState: {
-              ...state.denoiseModalState,
-              isProcessing: state.denoiseModalState.targetPaths.length > 1,
-              error: String(event.payload.message),
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
-      listen('ai-denoise-progress', (event) => {
+      listen<{ path: string; progress: number }>('ai-denoise-progress', (event) => {
         if (!isEffectActive) return;
         const { path, progress } = event.payload;
         useEditorStore
           .getState()
           .setEditor((state) => ({ aiDenoiseProgress: { ...state.aiDenoiseProgress, [path]: progress } }));
       }),
-      listen('ai-denoise-ready', (event) => {
+      listen<string>('ai-denoise-ready', (event) => {
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
           const { [event.payload]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
@@ -579,7 +460,7 @@ export function useTauriListeners({
           };
         });
       }),
-      listen('ai-denoise-error', (event) => {
+      listen<{ path: string; error: string }>('ai-denoise-error', (event) => {
         if (!isEffectActive) return;
         const { path, error } = event.payload;
         toast.error(`AI denoise failed: ${error}`);
@@ -593,14 +474,14 @@ export function useTauriListeners({
           };
         });
       }),
-      listen('ai-upscale-progress', (event) => {
+      listen<{ path: string; progress: number }>('ai-upscale-progress', (event) => {
         if (!isEffectActive) return;
         const { path, progress } = event.payload;
         useEditorStore
           .getState()
           .setEditor((state) => ({ aiUpscaleProgress: { ...state.aiUpscaleProgress, [path]: progress } }));
       }),
-      listen('ai-upscale-ready', (event) => {
+      listen<string>('ai-upscale-ready', (event) => {
         if (!isEffectActive) return;
         useEditorStore.getState().setEditor((state) => {
           const { [event.payload]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
@@ -610,7 +491,7 @@ export function useTauriListeners({
           };
         });
       }),
-      listen('ai-upscale-error', (event) => {
+      listen<{ path: string; error: string }>('ai-upscale-error', (event) => {
         if (!isEffectActive) return;
         const { path, error } = event.payload;
         toast.error(`RapidRes failed: ${error}`);
@@ -624,7 +505,7 @@ export function useTauriListeners({
           };
         });
       }),
-      listen('ai-jobs-status', (event) => {
+      listen<AiJobsStatus>('ai-jobs-status', (event) => {
         if (!isEffectActive) return;
         const { aiJobs, setProcess } = useProcessStore.getState();
         const selectedPath = useEditorStore.getState().selectedImage?.path;
@@ -633,7 +514,7 @@ export function useTauriListeners({
           .forEach((job) => toast.error(`AI Processing Failed: ${job.error}`));
         setProcess({ aiJobs: event.payload });
       }),
-      listen('ai-jobs-pending', (event) => {
+      listen<{ added: string[]; removed: string[]; resolved: boolean }>('ai-jobs-pending', (event) => {
         if (!isEffectActive) return;
         const { added, removed, resolved } = event.payload;
         useProcessStore.getState().setProcess((state) => {
@@ -651,28 +532,31 @@ export function useTauriListeners({
           });
         }
       }),
-      listen('ai-job-result', (event) => {
-        const { path, subMasks, maps, noResults } = event.payload;
-        const { patchesSentToBackend, setEditor } = useEditorStore.getState();
-        if (!isEffectActive || photoEditorImage()?.path !== path) return;
+      listen<{ path: string; subMasks: Record<string, any>; maps: Record<string, string>; noResults: string[] }>(
+        'ai-job-result',
+        (event) => {
+          const { path, subMasks, maps, noResults } = event.payload;
+          const { patchesSentToBackend, setEditor } = useEditorStore.getState();
+          if (!isEffectActive || photoEditorImage()?.path !== path) return;
 
-        noResults.forEach((noResult) => toast.error(`AI Mask: ${noResult}`));
-        Object.keys(subMasks).forEach((id) => patchesSentToBackend.delete(id));
-        setEditor((state) => ({
-          adjustments: {
-            ...state.adjustments,
-            ...maps,
-            masks: state.adjustments.masks?.map((container: MaskContainer) => ({
-              ...container,
-              subMasks: container.subMasks.map((subMask) =>
-                subMasks[subMask.id]
-                  ? { ...subMask, parameters: { ...subMask.parameters, ...subMasks[subMask.id] } }
-                  : subMask,
-              ),
-            })),
-          },
-        }));
-      }),
+          noResults.forEach((noResult) => toast.error(`AI Mask: ${noResult}`));
+          Object.keys(subMasks).forEach((id) => patchesSentToBackend.delete(id));
+          setEditor((state) => ({
+            adjustments: {
+              ...state.adjustments,
+              ...maps,
+              masks: state.adjustments.masks?.map((container: MaskContainer) => ({
+                ...container,
+                subMasks: container.subMasks.map((subMask) =>
+                  subMasks[subMask.id]
+                    ? { ...subMask, parameters: { ...subMask.parameters, ...subMasks[subMask.id] } }
+                    : subMask,
+                ),
+              })),
+            },
+          }));
+        },
+      ),
       listen('viewer-closed', () => {
         if (isEffectActive) {
           useUIStore.getState().setUI({ isViewerOpen: false });
@@ -758,4 +642,6 @@ export function useTauriListeners({
       listeners.forEach((p) => p.then((unlisten) => unlisten()));
     };
   }, []);
+
+  useRapidRoomListeners();
 }
