@@ -1,5 +1,4 @@
 import { useEffect, useCallback, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import {
   usePresetCatalog,
@@ -8,13 +7,7 @@ import {
   loadPresetCatalog,
   flushCatalogWrites,
 } from '../store/usePresetCatalog';
-import {
-  Adjustments,
-  COPYABLE_ADJUSTMENT_KEYS,
-  CURVE_ADJUSTMENT_KEYS,
-  ADJUSTMENT_GROUPS,
-  INITIAL_ADJUSTMENTS,
-} from '../utils/adjustments';
+import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, ADJUSTMENT_GROUPS, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { Folder } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { Preset } from '../types/editor';
@@ -23,6 +16,7 @@ import { captureAdjustments } from '../utils/adjustmentCapture';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { toast } from 'react-toastify';
+import { curvePresetOverwriteKeys, useRapidRoomCurvePresets } from './useRapidRoomCurvePresets';
 
 export enum PresetListType {
   Folder = 'folder',
@@ -60,7 +54,6 @@ function arrayMove<T>(array: T[], from: number, to: number): T[] {
 }
 
 export function usePresets(currentAdjustments: Adjustments) {
-  const { t } = useTranslation();
   const { presets, isLoading } = usePresetCatalog();
   const presetsRef = useRef(presets);
   presetsRef.current = presets;
@@ -111,6 +104,12 @@ export function usePresets(currentAdjustments: Adjustments) {
   const setIsLoading = (value: boolean) => usePresetCatalog.setState({ isLoading: value });
   const loadPresets = useCallback(() => loadPresetCatalog(true), []);
   const savePresetsToBackend = saveCatalogPresets;
+  const { addCurvePreset, isEmptyCurveOverwrite } = useRapidRoomCurvePresets(
+    captureCurrent,
+    presetsRef,
+    setPresets,
+    savePresetsToBackend,
+  );
 
   useEffect(() => {
     void loadPresetCatalog().catch((error) => console.error('Failed to load presets:', error));
@@ -162,28 +161,6 @@ export function usePresets(currentAdjustments: Adjustments) {
       updatedPresets = [...currentPresets, { preset: newPresetData }];
     }
 
-    setPresets(updatedPresets);
-    savePresetsToBackend(updatedPresets);
-    return newPresetData;
-  };
-
-  const addCurvePreset = async (name: string) => {
-    const capture = await captureCurrent(false, false, true, CURVE_ADJUSTMENT_KEYS);
-    if (!capture?.isCurrent()) return null;
-    if (Object.keys(capture.adjustments).length === 0) {
-      toast.info(t('adjustments.curves.presets.empty'));
-      return null;
-    }
-    const newPresetData: Preset = {
-      adjustments: capture.adjustments,
-      id: crypto.randomUUID(),
-      name,
-      includeMasks: false,
-      includeCropTransform: false,
-      presetType: 'tool',
-      curvePreset: true,
-    };
-    const updatedPresets = [...presetsRef.current, { preset: newPresetData }];
     setPresets(updatedPresets);
     savePresetsToBackend(updatedPresets);
     return newPresetData;
@@ -417,13 +394,9 @@ export function usePresets(currentAdjustments: Adjustments) {
       includeMasks,
       includeCropTransform,
       presetType === 'tool',
-      existingPreset.curvePreset ? CURVE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS,
+      curvePresetOverwriteKeys(existingPreset),
     );
-    if (!capture?.isCurrent()) return null;
-    if (existingPreset.curvePreset && Object.keys(capture.adjustments).length === 0) {
-      toast.info(t('adjustments.curves.presets.empty'));
-      return null;
-    }
+    if (!capture?.isCurrent() || isEmptyCurveOverwrite(existingPreset, capture.adjustments)) return null;
     const presetAdjustments = capture.adjustments;
 
     if (presetAdjustments.exposure !== undefined) {
