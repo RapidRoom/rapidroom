@@ -34,6 +34,7 @@ mod masks;
 mod merge;
 mod metadata;
 mod platform;
+mod rapidroom;
 mod render;
 mod retouch;
 mod video;
@@ -62,8 +63,6 @@ use crate::app::launch_request::{
 };
 use crate::app::logging::setup_logging;
 use crate::app::settings::{AppSettings, load_settings};
-#[cfg(feature = "mcp")]
-use crate::app::state::McpRuntime;
 #[cfg(not(target_os = "android"))]
 use crate::app::state::WindowState;
 use crate::app::state::{
@@ -128,15 +127,7 @@ pub fn run() {
     force_c_numeric_locale();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("denoise-selective") {
-        std::process::exit(ai::denoise_selective::run_cli(&args[1..]));
-    }
-    #[cfg(unix)]
-    if args.first().map(String::as_str) == Some("denoise") {
-        unsafe {
-            libc::setpriority(libc::PRIO_PROCESS, 0, 10);
-        }
-    }
+    rapidroom::launch::handle_cli(&args);
     let _ = rayon::ThreadPoolBuilder::new()
         .stack_size(8 * 1024 * 1024)
         .build_global();
@@ -149,59 +140,16 @@ pub fn run() {
         eprintln!("Headless export failed: {}", error);
         std::process::exit(2);
     }
-    if let LaunchRequest::InvalidBench(error) = &launch_req {
-        cli_eprintln!("Invalid bench arguments: {}", error);
-        std::process::exit(2);
-    }
-    if let LaunchRequest::InvalidDenoise(error) = &launch_req {
-        cli_eprintln!("Invalid denoise arguments: {error}");
-        std::process::exit(2);
-    }
-    let is_headless = matches!(
-        launch_req,
-        LaunchRequest::HeadlessExport(_)
-            | LaunchRequest::HeadlessBench(_)
-            | LaunchRequest::HeadlessDenoise(_)
-    );
+    let is_headless = rapidroom::launch::validate_launch(&launch_req);
 
     #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]
     let mut builder = tauri::Builder::default();
 
-    // The native smoke harness opts in explicitly. Ordinary builds do not
-    // include the driver, and headless export/benchmark never starts it.
-    #[cfg(all(target_os = "linux", feature = "native-ui-test"))]
-    if !is_headless && let Ok(port) = std::env::var("RAPIDROOM_NATIVE_UI_TEST_PORT") {
-        let port = port
-            .parse::<u16>()
-            .ok()
-            .filter(|port| *port != 0)
-            .expect("RAPIDROOM_NATIVE_UI_TEST_PORT must be a nonzero u16");
-        builder = builder.plugin(tauri_plugin_wdio_webdriver::init_with_port(port));
-        builder = builder.plugin(
-            tauri::plugin::Builder::<_, ()>::new("native-ui-smoke-observer")
-                .js_init_script(
-                    r#"(() => {
-                        const errors = window.__RAPIDROOM_SMOKE_ERRORS__ = [];
-                        const record = value => {
-                            if (errors.length < 200) errors.push(String(value));
-                        };
-                        window.addEventListener('error', event => record(event.message));
-                        window.addEventListener('unhandledrejection', event => record(event.reason));
-                        const original = console.error;
-                        console.error = (...args) => {
-                            record(args.join(' '));
-                            original.apply(console, args);
-                        };
-                    })();"#,
-                )
-                .build(),
-        );
-    }
+    builder = rapidroom::plugins::configure(builder, is_headless);
 
     #[cfg(target_os = "linux")]
     {
-        // Window class and Wayland app ID, so desktops match RapidRoom.desktop, not RapidRAW's.
-        gtk::glib::set_prgname(Some("RapidRoom"));
+        rapidroom::plugins::set_process_name();
         if !is_headless {
             builder = builder.plugin(tauri_plugin_wayland_nvidia_quirk::init());
         }
@@ -210,7 +158,7 @@ pub fn run() {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         if !is_headless {
-            let focus_main = |app: &tauri::AppHandle, argv: Vec<String>, cwd: String| {
+            builder = builder.plugin(rapidroom::plugins::single_instance(|app, argv, cwd| {
                 log::info!(
                     "New instance launched with args: {:?}. Focusing main window.",
                     argv
@@ -232,22 +180,11 @@ pub fn run() {
                         std::path::Path::new(&cwd),
                     ),
                 );
-            };
-            // The default D-Bus name comes from the identifier, which RapidRoom still shares with RapidRAW.
-            builder = builder.plugin(
-                tauri_plugin_single_instance::Builder::new()
-                    .dbus_id("io.github.RapidRoom.RapidRoom")
-                    .callback(focus_main)
-                    .build(),
-            );
+            }));
         }
     }
 
-    #[cfg(all(
-        feature = "terminal",
-        any(target_os = "linux", target_os = "macos", target_os = "windows")
-    ))]
-    let mut builder = builder.manage(platform::terminal_pty::Sessions::default());
+    builder = rapidroom::plugins::manage_terminal(builder);
 
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     {
@@ -276,29 +213,21 @@ pub fn run() {
                     platform::viewer_window::handle_viewer_resized(window, *size);
                 }
             }
-            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Focused(true) => {
-                render::gpu::display::request_display_refresh(window.app_handle());
-            }
-            // Dragging the window to a display with a different backing scale
-            // changes the physical size without ever emitting Resized.
-            tauri::WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
-                render::gpu::display::resize_display(window, *new_inner_size);
+            tauri::WindowEvent::Moved(_)
+            | tauri::WindowEvent::Focused(true)
+            | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                rapidroom::runtime::handle_display_event(window, event);
                 render::gpu::display::request_display_refresh(window.app_handle());
             }
             tauri::WindowEvent::CloseRequested { api, .. } => {
                 platform::viewer_window::handle_close_requested(window, api)
             }
-            tauri::WindowEvent::Destroyed => {
-                #[cfg(feature = "mcp")]
-                if window.label() == "main" {
-                    integrations::mcp::cleanup_endpoint(window.app_handle());
-                }
-                if window.label() == "main" {
-                    platform::viewer_window::close_viewer_later(window.app_handle())
-                }
-                if window.label() == platform::viewer_window::VIEWER_LABEL {
-                    platform::viewer_window::handle_viewer_destroyed(window.app_handle())
-                }
+            tauri::WindowEvent::Destroyed if window.label() == platform::viewer_window::VIEWER_LABEL => {
+                platform::viewer_window::handle_viewer_destroyed(window.app_handle())
+            }
+            tauri::WindowEvent::Destroyed if window.label() == "main" => {
+                rapidroom::runtime::cleanup_mcp(window);
+                platform::viewer_window::close_viewer_later(window.app_handle())
             }
             _ => {}
         })
@@ -420,11 +349,10 @@ pub fn run() {
                         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
                         { "libonnxruntime.so" }
                     };
-                    #[cfg(all(feature = "native-openvino", target_os = "linux", target_arch = "x86_64"))]
-                    let accelerated = ai::openvino_runtime::configure(&resource_path);
-                    #[cfg(not(all(feature = "native-openvino", target_os = "linux", target_arch = "x86_64")))]
-                    let accelerated: Option<std::path::PathBuf> = None;
-                    let ort_library_path = accelerated.unwrap_or_else(|| resource_path.join(ort_library_name));
+                    let ort_library_path = rapidroom::runtime::ort_library_path(
+                        &resource_path,
+                        ort_library_name,
+                    );
                     std::env::set_var("ORT_DYLIB_PATH", &ort_library_path);
                     cli_println!("Set ORT_DYLIB_PATH to: {}", ort_library_path.display());
                 }
@@ -453,23 +381,14 @@ pub fn run() {
 
             match launch_req {
                 LaunchRequest::HeadlessDenoise(session) => {
-                    let handle = app_handle.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let code = crate::ai::denoising::queue::headless(session, handle.clone()).await;
-                        set_process_exit_code(code);
-                        handle.exit(code);
-                    });
+                    rapidroom::launch::headless_denoise(session, app_handle.clone());
                     return Ok(());
                 }
                 LaunchRequest::HeadlessExport(session) => {
                     let app_handle_clone = app_handle.clone();
-                    let export = tauri::async_runtime::spawn(
-                        crate::export::run_headless_export(session, app_handle.clone()),
-                    );
+                    let export = rapidroom::launch::start_headless_export(session, app_handle.clone());
                     tauri::async_runtime::spawn(async move {
-                        let result = export
-                            .await
-                            .unwrap_or_else(|e| Err(format!("Export task panicked: {}", e)));
+                        let result = rapidroom::launch::await_headless_export(export).await;
                         match result {
                             Ok(_) => {
                                 cli_println!("Headless export completed successfully.");
@@ -486,25 +405,7 @@ pub fn run() {
                     return Ok(());
                 }
                 LaunchRequest::HeadlessBench(session) => {
-                    let app_handle_clone = app_handle.clone();
-                    let bench = tauri::async_runtime::spawn(crate::app::bench::run_headless_bench(
-                        session,
-                        app_handle.clone(),
-                    ));
-                    tauri::async_runtime::spawn(async move {
-                        let result = bench
-                            .await
-                            .unwrap_or_else(|e| Err(format!("Bench task panicked: {}", e)));
-                        match result {
-                            Ok(_) => app_handle_clone.exit(0),
-                            Err(e) => {
-                                cli_eprintln!("Bench failed: {}", e);
-                                set_process_exit_code(1);
-                                app_handle_clone.exit(1);
-                            }
-                        }
-                    });
-
+                    rapidroom::launch::headless_bench(session, app_handle.clone());
                     return Ok(());
                 }
                 LaunchRequest::InvalidHeadless(_)
@@ -515,14 +416,7 @@ pub fn run() {
                 _ => {}
             }
 
-            #[cfg(feature = "mcp")]
-            {
-                if let Err(error) = integrations::mcp::initialize_runtime(&app_handle) {
-                    log::warn!("Unable to initialize MCP runtime: {}", error);
-                } else if settings.mcp_enabled {
-                    integrations::mcp::start_server(app_handle.clone());
-                }
-            }
+            rapidroom::runtime::start_mcp(&app_handle, &settings);
 
             start_preview_worker(app_handle.clone());
             start_analytics_worker(app_handle.clone());
@@ -774,7 +668,7 @@ pub fn run() {
             disks_cache_refreshing: AtomicBool::new(false),
             camera_session: Mutex::new(integrations::tethering::CameraSession::new()),
             #[cfg(feature = "mcp")]
-            mcp: McpRuntime::new(),
+            mcp: Default::default(),
             viewer: Mutex::new(ViewerState {
                 background: render::gpu::display::DisplayTransform::default().bg_secondary,
                 session: ViewerSession::default(),
@@ -782,14 +676,12 @@ pub fn run() {
         })
         .manage(video::VideoState::default())
         .manage(crate::video::jobs::JobManager::default())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(rapidroom::commands![
             render::gpu::fallback::get_gpu_fallbacks,
             render::gpu::fallback::reset_gpu_fallback,
             render::commands::apply_adjustments,
             render::commands::subscribe_analytics,
             render::commands::generate_preview_for_path,
-            library::culling_preview::begin_culling_preview_batch,
-            render::commands::generate_culling_preview_for_path,
             library::presets::generate_preset_preview,
             render::commands::generate_uncropped_preview,
             app::logging::get_log_file_path,
@@ -809,7 +701,6 @@ pub fn run() {
             library::file_ops::save_temp_file,
             render::commands::get_image_dimensions,
             platform::main_window::frontend_ready,
-            app::video_notice::count_unshown_videos,
             platform::haptics::haptic,
             library::thumbnails::cancel_thumbnail_generation,
             render::commands::update_wgpu_transform,
@@ -828,8 +719,6 @@ pub fn run() {
             app::settings::save_settings,
             app::settings::set_ui_scale,
             app::settings::is_tethering_supported,
-            integrations::mcp_control::mcp_control_status,
-            integrations::mcp_control::set_mcp_enabled,
             app::settings::is_wgpu_renderer_supported,
             app::settings::get_display_status,
             ai::commands::generate_ai_subject_mask,
@@ -846,7 +735,6 @@ pub fn run() {
             ai::commands::get_depth_preview,
             ai::denoise::clear_ai_denoise_cache,
             ai::upscale::clear_ai_upscale_cache,
-            decode::apple_raw::is_raw9_available,
             ai::jobs::get_ai_jobs_status,
             ai::jobs::get_pending_ai_paths,
             ai::jobs::pause_ai_jobs,
@@ -860,15 +748,6 @@ pub fn run() {
             retouch::inpainting::find_clone_source,
             retouch::inpainting::generate_liquify_patch,
             retouch::inpainting::generate_retouch_patch,
-            ai::denoising::create_denoise_job,
-            ai::denoising::cancel_denoise,
-            ai::denoising::apply_denoising,
-            ai::denoising::batch_denoise_images,
-            ai::denoising::queue::set_denoise_mark,
-            ai::denoising::queue::denoise_mark_status,
-            ai::denoising::queue::denoise_queue_paths,
-            ai::denoising::queue::run_denoise_queue,
-            ai::denoising::save_denoised_image,
             decode::image_loader::load_image,
             decode::image_loader::is_image_cached,
             decode::image_preload::preload_images,
@@ -876,7 +755,6 @@ pub fn run() {
             export::resolve_export_file_stem,
             export::tasks::cancel_export,
             export::size_estimate::estimate_export_sizes,
-            export::export_recipes::get_export_recipes,
             export::watermark::load_watermark_preview,
             render::text::system_fonts,
             render::text::font_weights,
@@ -889,9 +767,7 @@ pub fn run() {
             masks::generation::generate_mask_overlay,
             masks::generation::sample_mask_reference,
             library::listing::update_exif_fields,
-            library::file_ops::set_card_browse_root,
             library::listing::get_supported_file_types,
-            library::folder_counts::count_folder_photos,
             library::listing::read_exif_for_paths,
             library::listing::list_images_in_dir,
             library::listing::list_images_recursive,
@@ -905,44 +781,13 @@ pub fn run() {
             library::file_ops::move_files,
             library::folders::rename_folder,
             library::file_ops::rename_files,
-            library::file_ops::preview_rename_files,
-            library::file_ops::get_last_rename,
-            library::file_ops::undo_last_rename,
             library::file_ops::duplicate_file,
             library::file_ops::show_in_finder,
-            library::file_ops::instagram_export_folder,
-            library::file_ops::open_export_folder,
-            platform::terminal::open_terminal_here,
-            platform::terminal::is_terminal_supported,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal::launch_terminal_agent,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal::terminal_agent_command,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal_pty::pty_open,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal_pty::pty_write,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal_pty::pty_resize,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal_pty::pty_ack,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal_pty::pty_detach,
-            #[cfg(all(feature = "terminal", any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-            platform::terminal_pty::pty_close,
             library::file_ops::delete_files_from_disk,
             library::file_ops::delete_files_with_associated,
             library::sidecars::save_metadata_and_update_thumbnail,
-            library::sidecars::import_xmp_adjustments_for_image,
-            library::sidecars::import_matching_xmp_sidecars_in_folder,
             library::sidecars::apply_adjustments_to_paths,
             library::sidecars::load_metadata,
-            library::sidecars::read_compare_adjustments,
-            library::sidecars::get_default_raw_lens_adjustments,
-            library::preset_application::load_applied_preset,
-            library::preset_application::save_applied_preset,
-            export::export_framing::get_instagram_framing_preview,
-            export::export_framing::save_instagram_framing,
             library::presets::load_presets,
             library::presets::save_presets,
             library::folders::get_or_create_internal_library_root,
@@ -954,10 +799,8 @@ pub fn run() {
             library::presets::handle_import_legacy_presets_from_file,
             library::presets::handle_import_presets_from_files,
             library::presets::handle_export_presets_to_file,
-            library::presets::export_lightroom_preset,
             library::presets::save_community_preset,
             library::sidecars::clear_all_sidecars,
-            library::thumbnails::get_thumbnail_cache_usage,
             library::thumbnails::clear_thumbnail_cache,
             app::storage::get_storage_usage,
             app::storage::clear_ai_maps_cache,
@@ -966,12 +809,7 @@ pub fn run() {
             app::storage::clear_ai_models,
             library::sidecars::set_color_label_for_paths,
             library::sidecars::set_rating_for_paths,
-            library::jpeg_culling::write_jpeg_metadata_for_paths,
-            library::jpeg_culling::undo_jpeg_metadata_write,
             library::sidecars::set_flag_for_paths,
-            library::photo_stacks::edit_photo_stack,
-            library::photo_stacks::preview_photo_stacks,
-            library::photo_stacks::apply_photo_stacks,
             library::file_ops::import_files,
             library::sidecars::create_virtual_copy,
             library::albums::get_albums,
@@ -979,10 +817,6 @@ pub fn run() {
             library::albums::add_to_album,
             library::albums::set_opened_album,
             library::albums::get_album_images,
-            integrations::lightroom::collections::preview_lightroom_collections,
-            integrations::lightroom::collections::import_lightroom_collections,
-            integrations::lightroom::develop::preview_lightroom_develop,
-            integrations::lightroom::develop::import_lightroom_develop,
             library::tagging::start_background_indexing,
             library::tagging::clear_ai_tags,
             library::tagging::clear_all_tags,
@@ -1000,20 +834,6 @@ pub fn run() {
             integrations::tethering::tether_get_preview,
             integrations::tethering::tether_autofocus,
             adjustments::guided_perspective::calculate_guided_perspective,
-            #[cfg(feature = "mcp")]
-            integrations::mcp::validate_mcp_adjustments,
-            #[cfg(feature = "mcp")]
-            integrations::mcp::create_mcp_virtual_copy,
-            #[cfg(feature = "mcp")]
-            integrations::mcp::set_mcp_image_metadata,
-            #[cfg(feature = "mcp")]
-            integrations::mcp::ui_response,
-            #[cfg(feature = "mcp")]
-            integrations::mcp::sync_editor_state,
-            #[cfg(feature = "mcp")]
-            integrations::mcp::clear_editor_session,
-            #[cfg(feature = "mcp")]
-            integrations::mcp::mcp_status,
             integrations::immich::commands::immich_get_api_key,
             integrations::immich::commands::immich_set_api_key,
             integrations::immich::commands::immich_test_connection,
@@ -1105,13 +925,7 @@ pub fn run() {
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
                     let code = resolve_exit_code(code, process_exit_code());
-                    #[cfg(all(
-                        feature = "terminal",
-                        any(target_os = "linux", target_os = "macos", target_os = "windows")
-                    ))]
-                    app_handle
-                        .state::<platform::terminal_pty::Sessions>()
-                        .close_all();
+                    rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
                     #[cfg(target_os = "macos")]
@@ -1126,13 +940,7 @@ pub fn run() {
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
                     let code = process_exit_code();
-                    #[cfg(all(
-                        feature = "terminal",
-                        any(target_os = "linux", target_os = "macos", target_os = "windows")
-                    ))]
-                    app_handle
-                        .state::<platform::terminal_pty::Sessions>()
-                        .close_all();
+                    rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
 
                     #[cfg(target_os = "macos")]
@@ -1146,35 +954,4 @@ pub fn run() {
                 _ => {}
             }
         });
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod allocator_tests {
-    /// mimalloc must not madvise(MADV_HUGEPAGE): on fragmented Linux systems, page faults in
-    /// large image buffers then stall on synchronous memory compaction (see Cargo.toml).
-    #[test]
-    fn large_allocations_do_not_request_transparent_huge_pages() {
-        let buffers: Vec<Vec<u8>> = (0..4)
-            .map(|_| {
-                let mut buffer = vec![0u8; 64 << 20];
-                for byte in buffer.iter_mut().step_by(4096) {
-                    *byte = 1;
-                }
-                buffer
-            })
-            .collect();
-
-        let smaps = std::fs::read_to_string("/proc/self/smaps").expect("read /proc/self/smaps");
-        let marked = smaps
-            .lines()
-            .filter(|line| line.starts_with("VmFlags:"))
-            .filter(|line| line.split_whitespace().any(|flag| flag == "hg"))
-            .count();
-        std::hint::black_box(&buffers);
-
-        assert_eq!(
-            marked, 0,
-            "{marked} memory mappings are marked MADV_HUGEPAGE; build mimalloc with the `no_thp` feature"
-        );
-    }
 }
