@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { open } from '@tauri-apps/plugin-dialog';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
+import { useTranslation } from 'react-i18next';
+import {
+  ExportPreset,
+  ExportSettings,
+  FileFormats,
+  InstagramFrame,
+  InstagramRatio,
+  LAST_USED_PRESET_ID,
+  OutputSharpening,
+} from '../../../types/export';
+import { Invokes } from '../../../types/invokes';
+import { AppSettings } from '../../../types/settings';
+import { debouncedSave, waitForPendingEditorSaves } from '../../../hooks/useEditorActions';
+import { useEditorStore } from '../../../store/useEditorStore';
+import { useUIStore } from '../../../store/useUIStore';
+import { photoEditorImage } from '../../../store/videoIntegration';
+
+export interface RapidRoomExportPanelParams {
+  appSettings: AppSettings | null;
+  onSettingsChange: (settings: AppSettings) => void;
+  handleApplyPreset: (preset: ExportPreset) => void;
+  currentSettingsObject: Omit<ExportPreset, 'id' | 'name'>;
+  instagramRatio: InstagramRatio | null;
+  fileFormat: string;
+  dpi: number;
+  dpiParsed: number | null;
+  outputSharpening: OutputSharpening | null;
+  isVisible: boolean;
+  isPanelReallyActive: boolean;
+  isLibraryContext: boolean;
+  isAndroid: boolean;
+}
+
+export interface CapturedEditorEdit {
+  path: string | null;
+  adjustments: ReturnType<typeof useEditorStore.getState>['adjustments'] | null;
+}
+
+export function captureClickedEditorEdit(): CapturedEditorEdit {
+  const clickedEditor = useEditorStore.getState();
+  const path = photoEditorImage()?.path || null;
+  const adjustments =
+    path && clickedEditor.selectedImage?.path === path ? structuredClone(clickedEditor.adjustments) : null;
+  return { path, adjustments };
+}
+
+export async function flushAndResolveCurrentEdit(
+  captured: CapturedEditorEdit,
+): Promise<ReturnType<typeof useEditorStore.getState>['adjustments'] | null> {
+  debouncedSave.flush();
+  await waitForPendingEditorSaves();
+  const latestEditor = useEditorStore.getState();
+  return captured.path &&
+    photoEditorImage()?.path === captured.path &&
+    latestEditor.selectedImage?.path === captured.path
+    ? latestEditor.adjustments
+    : captured.adjustments;
+}
+
+export function useRapidRoomExportPanel({
+  appSettings,
+  onSettingsChange,
+  handleApplyPreset,
+  currentSettingsObject,
+  instagramRatio,
+  fileFormat,
+  dpi,
+  dpiParsed,
+  outputSharpening,
+  isVisible,
+  isPanelReallyActive,
+  isLibraryContext,
+  isAndroid,
+}: RapidRoomExportPanelParams) {
+  const { t } = useTranslation();
+  const instagramExportRequest = useUIStore((state) => state.instagramExportRequest);
+  const appliedInstagramRequest = useRef<number | null>(null);
+  const [recipes, setRecipes] = useState<ExportPreset[]>([]);
+  const [instagramFrames, setInstagramFrames] = useState<Record<string, InstagramFrame>>({});
+  const [showInstagramFraming, setShowInstagramFraming] = useState(false);
+  const [instagramFolder, setInstagramFolder] = useState('');
+
+  const rememberRecipe = useCallback(
+    (preset: ExportPreset) => {
+      useUIStore.getState().setUI({ instagramExportRequest: null });
+      setShowInstagramFraming(false);
+      handleApplyPreset(preset);
+      if (!appSettings) return;
+      const prior = appSettings.exportPresets?.find((p) => p.id === LAST_USED_PRESET_ID);
+      const lastUsed: ExportPreset = {
+        ...preset,
+        id: LAST_USED_PRESET_ID,
+        name: LAST_USED_PRESET_ID,
+        lastExportPath: prior?.lastExportPath,
+      };
+      onSettingsChange({
+        ...appSettings,
+        lastSelectedExportPresetId: preset.id,
+        lastInstagramExportPresetId: preset.instagramRatio ? preset.id : appSettings.lastInstagramExportPresetId,
+        exportPresets: [...(appSettings.exportPresets ?? []).filter((p) => p.id !== LAST_USED_PRESET_ID), lastUsed],
+      });
+    },
+    [appSettings, handleApplyPreset, onSettingsChange],
+  );
+
+  useEffect(() => {
+    invoke<ExportPreset[]>(Invokes.GetExportRecipes)
+      .then(setRecipes)
+      .catch((err) => console.error('Failed to load export recipes:', err));
+  }, []);
+
+  useEffect(() => {
+    if (
+      instagramExportRequest === null ||
+      appSettings === null ||
+      !isVisible ||
+      (!isLibraryContext && !isPanelReallyActive) ||
+      appliedInstagramRequest.current === instagramExportRequest
+    )
+      return;
+    appliedInstagramRequest.current = instagramExportRequest;
+    let cancelled = false;
+    void invoke<ExportPreset[]>(Invokes.GetExportRecipes)
+      .then((loadedRecipes) => {
+        if (cancelled || useUIStore.getState().instagramExportRequest !== instagramExportRequest) return;
+        const candidates = [...(appSettings.exportPresets ?? []), ...loadedRecipes];
+        const recipe =
+          candidates.find((p) => p.id === appSettings.lastInstagramExportPresetId && p.instagramRatio) ??
+          loadedRecipes.find((p) => p.id === 'recipe-instagram-crop-3x4');
+        if (!recipe) throw new Error('Instagram export recipe unavailable');
+        rememberRecipe(recipe);
+        useUIStore.getState().setUI({ instagramExportRequest: null });
+      })
+      .catch((error: unknown) => {
+        if (cancelled || useUIStore.getState().instagramExportRequest !== instagramExportRequest) return;
+        appliedInstagramRequest.current = null;
+        console.error('Failed to open Instagram export:', error);
+        toast.error(String(error));
+      });
+    return () => {
+      cancelled = true;
+      appliedInstagramRequest.current = null;
+    };
+  }, [instagramExportRequest, appSettings, isVisible, isPanelReallyActive, isLibraryContext, rememberRecipe]);
+
+  useEffect(() => {
+    setInstagramFrames({});
+    setShowInstagramFraming(false);
+  }, [instagramRatio]);
+
+  useEffect(() => {
+    if (!instagramRatio || !isVisible) return;
+    let cancelled = false;
+    void invoke<string>('instagram_export_folder', {
+      folder: appSettings?.instagramExportFolder ?? null,
+      create: false,
+    })
+      .then((folder) => {
+        if (!cancelled) setInstagramFolder(folder);
+      })
+      .catch(() => {
+        if (!cancelled) setInstagramFolder('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [instagramRatio, isVisible, appSettings?.instagramExportFolder]);
+
+  const chooseInstagramFolder = async () => {
+    try {
+      const folder = await open({
+        directory: true,
+        title: t('export.instagram.chooseFolder'),
+        defaultPath: instagramFolder || undefined,
+      });
+      if (typeof folder === 'string' && appSettings)
+        onSettingsChange({ ...appSettings, instagramExportFolder: folder });
+    } catch (error) {
+      toast.error(String(error));
+    }
+  };
+
+  const resetInstagramFolder = () => {
+    if (appSettings) onSettingsChange({ ...appSettings, instagramExportFolder: null });
+  };
+
+  const resolveInstagramExportFolder = async (): Promise<string> => {
+    const folder = await invoke<string>('instagram_export_folder', {
+      folder: appSettings?.instagramExportFolder ?? null,
+      create: true,
+    });
+    setInstagramFolder(folder);
+    return folder;
+  };
+
+  const onInstagramFrame = useCallback((path: string, frame: InstagramFrame) => {
+    setInstagramFrames((frames) => ({ ...frames, [path]: frame }));
+  }, []);
+
+  const disableInstagram = () => rememberRecipe({ ...currentSettingsObject, id: '', name: '', instagramRatio: null });
+
+  const supportsDpi = [FileFormats.Jpeg, FileFormats.Png, FileFormats.Tiff].includes(fileFormat as FileFormats);
+  const isDpiValid = !supportsDpi || dpiParsed !== null;
+  const isInstagramFolder = !!instagramRatio && !isAndroid;
+
+  const exportSettingsExtras = (destination: string, subfolder: string): Partial<ExportSettings> => ({
+    instagram: instagramRatio ? { ratio: instagramRatio, framesByPath: instagramFrames } : null,
+    dpi: supportsDpi ? dpi : undefined,
+    destinationType: isInstagramFolder ? 'customFolder' : destination,
+    subfolder: isInstagramFolder ? '' : subfolder,
+    outputSharpening,
+  });
+
+  const builtIns = recipes.map((preset) => ({ label: preset.name, value: preset.id }));
+  const builtIn = appSettings?.lastSelectedExportPresetId ?? '';
+  const onApplyBuiltIn = (id: string) => {
+    const recipe = recipes.find((preset) => preset.id === id);
+    if (recipe) rememberRecipe(recipe);
+  };
+
+  return {
+    instagramExportRequest,
+    instagramRatio,
+    instagramFrames,
+    resolveInstagramExportFolder,
+    isDpiValid,
+    isInstagramFolder,
+    exportSettingsExtras,
+    presetListProps: {
+      onApplyPreset: rememberRecipe,
+      builtIns,
+      builtIn,
+      onApplyBuiltIn,
+    },
+    optionsProps: {
+      instagramExportRequest,
+      instagramRatio,
+      instagramFolder,
+      hasCustomInstagramFolder: !!appSettings?.instagramExportFolder,
+      showInstagramFraming,
+      setShowInstagramFraming,
+      chooseInstagramFolder,
+      resetInstagramFolder,
+      onInstagramFrame,
+      disableInstagram,
+      isAndroid,
+      isFramingActive: isVisible && isPanelReallyActive,
+    },
+  };
+}
