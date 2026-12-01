@@ -296,7 +296,11 @@ impl PreviewSelection {
 pub enum PreviewTask {
     Editor(PreviewJob),
     Viewer,
-    InstallFrame(LoadedImage, usize, tokio::sync::oneshot::Sender<bool>),
+    InstallFrame(
+        LoadedImage,
+        usize,
+        tokio::sync::oneshot::Sender<Option<usize>>,
+    ),
 }
 
 pub struct AnalyticsJob {

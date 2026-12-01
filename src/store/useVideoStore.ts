@@ -528,6 +528,8 @@ export const goToProjectHistory = (index: number) => restoreHistory(() => index)
 interface InstalledFrame {
   width: number;
   height: number;
+  // Generation of the frame now loaded in the backend; editor preview requests must carry it.
+  load_generation?: number;
   is_raw?: boolean;
   exif?: Record<string, string> | null;
   metadata?: unknown;
@@ -568,6 +570,7 @@ const showInEditor = (
     selectedImage: {
       path,
       isReady: true,
+      loadGeneration: loaded?.load_generation ?? editor.selectedImage?.loadGeneration,
       isRaw: loaded?.is_raw ?? info.isRaw,
       exif: loaded?.exif ?? info.exif ?? null,
       metadata: loaded?.metadata ?? null,
@@ -608,7 +611,19 @@ export const reloadMediaFrame = (path: string) => {
 
 const installedFrameOf = (path: string) => (installed?.path === path ? installed.frame : undefined);
 
+// A newly installed frame replaces the backend source under a new generation. The editor
+// keeps showing the same item, so hand it the generation or its preview requests are dropped.
+const adoptInstalledGeneration = () => {
+  const generation = installed?.frame.load_generation;
+  const editor = useEditorStore.getState();
+  const image = editor.selectedImage;
+  if (generation === undefined || !image || image.path !== installed?.path || image.loadGeneration === generation)
+    return;
+  editor.setEditor({ selectedImage: { ...image, loadGeneration: generation } });
+};
+
 const redrawInstalled = () => {
+  adoptInstalledGeneration();
   const drawn = installed?.key ?? null;
   if (drawn !== drawnFrame || editorStale) redrawEditor();
   drawnFrame = drawn;
