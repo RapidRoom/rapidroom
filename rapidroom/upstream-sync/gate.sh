@@ -49,6 +49,8 @@ workflow, path = sys.argv[1:]
 jobs = json.load(open(path))["jobs"]
 required = {
     "lint.yml": {"Frontend Lint & Format", "cargo fmt", "cargo clippy", "Headless CLI exit codes"},
+    # Upstream folded cargo fmt into one "Lint & Format" job (a step there, checked below).
+    "lint.yml:merged": {"Lint & Format", "cargo clippy", "Headless CLI exit codes"},
     "csp.yml": {"csp"},
     "frontend-test.yml": {"Vitest"},
     "regression.yml": {"regression"},
@@ -59,12 +61,19 @@ names = {job["name"] for job in jobs}
 if workflow == "pr-ci.yml":
     if not any(name.startswith("build") and name.endswith(" / build") for name in names):
         sys.exit(1)
+elif workflow == "lint.yml" and "Lint & Format" in names:
+    if not required["lint.yml:merged"].issubset(names):
+        sys.exit(1)
 elif not required[workflow].issubset(names):
     sys.exit(1)
 for job in jobs:
     if workflow == "rapidroom-status.yml" and job["name"] == "refresh" and job["conclusion"] == "skipped":
         continue
     if job["conclusion"] != "success":
+        sys.exit(1)
+if workflow == "lint.yml" and "Lint & Format" in names:
+    steps = {step["name"]: step["conclusion"] for job in jobs for step in job.get("steps", [])}
+    if steps.get("cargo fmt") != "success":
         sys.exit(1)
 if workflow == "regression.yml":
     steps = {step["name"]: step["conclusion"] for job in jobs for step in job["steps"]}
