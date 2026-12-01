@@ -2,6 +2,7 @@ pub mod exif_cache;
 pub mod exif_processing;
 pub mod export_metadata;
 pub mod jpeg_metadata;
+pub mod rapidroom_sidecar;
 pub mod sidecar;
 pub mod sony_focus;
 pub mod tiff_metadata;
