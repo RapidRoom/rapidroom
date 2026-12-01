@@ -234,6 +234,7 @@ export function useRapidRoomExportPanel({
       onApplyPreset: rememberRecipe,
       builtIns,
       builtIn,
+      syncSelection: true,
       onApplyBuiltIn,
     },
     optionsProps: {

@@ -18,6 +18,8 @@ interface ExportPresetsListProps<T extends NamedPreset, B extends string> {
   builtIn?: B;
   onApplyBuiltIn?: (id: B) => void;
   disabled?: boolean;
+  /** Re-sync the selection from `builtIn` whenever it changes (image export only). */
+  syncSelection?: boolean;
 }
 
 export default function ExportPresetsList<T extends NamedPreset, B extends string = string>({
@@ -29,6 +31,7 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
   builtIn,
   onApplyBuiltIn,
   disabled = false,
+  syncSelection = false,
 }: ExportPresetsListProps<T, B>) {
   const { t } = useTranslation();
   const [isCreating, setIsCreating] = useState(false);
@@ -37,8 +40,8 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
   const [isSaved, setIsSaved] = useState(false);
 
   useEffect(() => {
-    setSelectedPresetId(builtIn ?? '');
-  }, [builtIn]);
+    if (syncSelection) setSelectedPresetId(builtIn ?? '');
+  }, [builtIn, syncSelection]);
 
   const handleSelect = (id: string) => {
     const preset = presets.find((p) => p.id === id);
