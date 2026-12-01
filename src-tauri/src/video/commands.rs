@@ -46,6 +46,8 @@ pub struct FrameSize {
     #[serde(skip_serializing_if = "Option::is_none")]
     is_raw: Option<bool>,
     as_shot_white_balance: WhiteBalance,
+    /// Generation of the installed frame; editor preview requests must carry it.
+    load_generation: usize,
 }
 
 fn source_path(path: &str) -> std::path::PathBuf {
@@ -153,12 +155,8 @@ pub async fn install_image(
         .clone()
         .ok_or("Preview worker not running")?;
     let source = crate::video::frame_source(path, image, time, deflicker, footage);
-    let size = FrameSize {
-        width,
-        height,
-        is_raw: source.is_raw.then_some(true),
-        as_shot_white_balance: source.as_shot.white_balance,
-    };
+    let is_raw = source.is_raw.then_some(true);
+    let as_shot_white_balance = source.as_shot.white_balance;
     let (installed, done) = tokio::sync::oneshot::channel();
     worker
         .send(PreviewTask::InstallFrame(source, load_epoch, installed))
@@ -166,10 +164,14 @@ pub async fn install_image(
     let installed = done
         .await
         .map_err(|_| "The preview worker dropped the frame".to_string())?;
-    if !installed {
-        return Err("Frame install cancelled".to_string());
-    }
-    Ok(size)
+    let load_generation = installed.ok_or("Frame install cancelled")?;
+    Ok(FrameSize {
+        width,
+        height,
+        is_raw,
+        as_shot_white_balance,
+        load_generation,
+    })
 }
 
 struct Waiter {

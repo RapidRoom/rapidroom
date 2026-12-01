@@ -406,15 +406,23 @@ pub fn frame_adjustments(
     }
 }
 
-pub fn install_frame(state: &AppState, frame: LoadedImage, load_epoch: usize) -> bool {
+/// Install a decoded video frame as the editor's source and return its load generation.
+///
+/// Editor preview jobs only run when their `loadGeneration` matches both the loaded
+/// image and the current generation (`PreviewSelection`), so the frame takes the
+/// bumped generation and the caller hands it to the frontend. A frame left at
+/// generation 0 made every later edit, and the pickers, miss the paused frame.
+pub fn install_frame(state: &AppState, mut frame: LoadedImage, load_epoch: usize) -> Option<usize> {
     if state.image_load_epoch.load(Ordering::SeqCst) != load_epoch {
-        return false;
+        return None;
     }
     crate::render::cache_utils::clear_source_caches(state);
-    state.load_image_generation.fetch_add(1, Ordering::SeqCst);
-    *state
+    let mut image = state
         .original_image
         .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(frame);
-    true
+        .unwrap_or_else(|e| e.into_inner());
+    let generation = state.load_image_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    frame.generation = generation;
+    *image = Some(frame);
+    Some(generation)
 }

@@ -216,7 +216,7 @@ pub(super) fn adjustments_schema() -> Value {
     for key in ["fogEnabled", "relightEnabled", "relightShadows"] {
         properties.insert(key.to_string(), json!({ "type": "boolean" }));
     }
-    for key in ["fogDepthMap", "relightNormalMap"] {
+    for key in ["fogDepthMap", "relightNormalMap", "motionBlurDepthMap"] {
         properties.insert(key.to_string(), json!({ "type": ["string", "null"] }));
     }
     properties.insert("relightLights".to_string(), json!({
@@ -438,6 +438,19 @@ pub(super) fn adjustments_schema() -> Value {
     ] {
         properties.insert(key.to_string(), json!({ "type": "boolean" }));
     }
+
+    properties.insert(
+        "motionBlurFootage".to_string(),
+        json!({ "type": "boolean" }),
+    );
+    properties.insert(
+        "motionBlurShutter".to_string(),
+        numeric_schema(
+            "motionBlurShutter",
+            "Optical-flow shutter angle in degrees.",
+        ),
+    );
+    properties.insert("video".to_string(), json!({ "type": "null" }));
 
     properties.insert("crop".to_string(), super::masks::crop_schema());
     properties.insert("sectionVisibility".to_string(), json!({ "type": "object" }));
@@ -727,6 +740,10 @@ fn adjustment_keys() -> Vec<String> {
                 "lensBlurMinDepth",
                 "lensBlurMinFade",
                 "lensDistortionParams",
+                "motionBlurDepthMap",
+                "motionBlurFootage",
+                "motionBlurShutter",
+                "video",
             ]
             .into_iter()
             .map(String::from),
@@ -781,15 +798,19 @@ pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
                 | "cameraExposureCompensation"
                 | "fogEnabled"
                 | "relightEnabled"
-                | "relightShadows" => {
+                | "relightShadows"
+                | "motionBlurFootage" => {
                     if !value.is_boolean() {
                         return Err(format!("adjustment {key} must be a boolean"));
                     }
                 }
-                "fogDepthMap" | "relightNormalMap" => {
+                "fogDepthMap" | "relightNormalMap" | "motionBlurDepthMap" => {
                     if !value.is_null() && !value.is_string() {
                         return Err(format!("adjustment {key} must be a string or null"));
                     }
+                }
+                "video" if !value.is_null() => {
+                    return Err("adjustment video must be null".to_string());
                 }
                 "activeTools" | "sectionVisibility" => {
                     if !value
@@ -1260,6 +1281,7 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "halationAmount"
         | "flareAmount" => Some((0.0, 100.0)),
         "orientationSteps" => Some((0.0, 3.0)),
+        "motionBlurShutter" => Some((0.0, 720.0)),
         "transformScale" => Some((0.0, 500.0)),
         "lutIntensity" | "aiDenoiseAmount" | "aiDenoiseDetail" => Some((0.0, 100.0)),
         "negativeRedWeight" | "negativeGreenWeight" | "negativeBlueWeight" => Some((0.5, 2.0)),
@@ -1416,7 +1438,7 @@ mod tests {
                 assert!(validate_adjustments(&changes).is_err());
             }
         }
-        for key in ["fogDepthMap", "relightNormalMap"] {
+        for key in ["fogDepthMap", "relightNormalMap", "motionBlurDepthMap"] {
             for value in [json!(null), json!("data:image/png;base64,encoded")] {
                 let mut changes = json!({});
                 changes[key] = value;
