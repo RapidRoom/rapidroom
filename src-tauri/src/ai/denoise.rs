@@ -675,7 +675,7 @@ mod tests {
         ));
         let raw = env("RAPIDROOM_AI_DENOISE_RAW");
         let bytes = std::fs::read(&raw).unwrap();
-        let base = crate::decode::image_loader::load_and_composite_read_only(
+        let base = crate::decode::rapidroom_image_loader::load_and_composite_read_only(
             &bytes,
             &raw,
             &serde_json::Value::Null,

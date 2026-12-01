@@ -664,7 +664,7 @@ async fn render_preview_for_path(
         } else {
             let (img, scale) = match read_file_mapped(&source_path) {
                 Ok(mmap) => (if read_only {
-                    image_loader::load_and_composite_read_only
+                    crate::decode::rapidroom_image_loader::load_and_composite_read_only
                 } else {
                     load_and_composite
                 })(
@@ -684,7 +684,7 @@ async fn render_preview_for_path(
                     );
                     let bytes = fs::read(&source_path).map_err(|io_err| io_err.to_string())?;
                     (if read_only {
-                        image_loader::load_and_composite_read_only
+                        crate::decode::rapidroom_image_loader::load_and_composite_read_only
                     } else {
                         load_and_composite
                     })(
