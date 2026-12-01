@@ -319,7 +319,7 @@ export default function ExportPanel({
     outputSharpening,
     isVisible,
     isPanelReallyActive,
-    isLibraryContext,
+    onClose,
     isAndroid,
   });
 

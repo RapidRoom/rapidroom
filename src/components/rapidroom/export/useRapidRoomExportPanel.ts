@@ -31,7 +31,7 @@ export interface RapidRoomExportPanelParams {
   outputSharpening: OutputSharpening | null;
   isVisible: boolean;
   isPanelReallyActive: boolean;
-  isLibraryContext: boolean;
+  onClose?: () => void;
   isAndroid: boolean;
 }
 
@@ -73,7 +73,7 @@ export function useRapidRoomExportPanel({
   outputSharpening,
   isVisible,
   isPanelReallyActive,
-  isLibraryContext,
+  onClose,
   isAndroid,
 }: RapidRoomExportPanelParams) {
   const { t } = useTranslation();
@@ -118,7 +118,7 @@ export function useRapidRoomExportPanel({
       instagramExportRequest === null ||
       appSettings === null ||
       !isVisible ||
-      (!isLibraryContext && !isPanelReallyActive) ||
+      (!onClose && !isPanelReallyActive) ||
       appliedInstagramRequest.current === instagramExportRequest
     )
       return;
@@ -145,7 +145,7 @@ export function useRapidRoomExportPanel({
       cancelled = true;
       appliedInstagramRequest.current = null;
     };
-  }, [instagramExportRequest, appSettings, isVisible, isPanelReallyActive, isLibraryContext, rememberRecipe]);
+  }, [instagramExportRequest, appSettings, isVisible, isPanelReallyActive, onClose, rememberRecipe]);
 
   useEffect(() => {
     setInstagramFrames({});
