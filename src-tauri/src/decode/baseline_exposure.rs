@@ -1,10 +1,12 @@
 use crate::app::settings::AppSettings;
 use rawler::bits::Endian;
-use rawler::decoders::{Decoder, FormatHint, WellKnownIFD};
+use rawler::decoders::{Decoder, FormatHint, RawDecodeParams, WellKnownIFD};
 use rawler::formats::bmff::Bmff;
 use rawler::formats::tiff::reader::TiffReader;
 use rawler::formats::tiff::{IFD, Value, ifd::OffsetMode};
+use rawler::rawsource::RawSource;
 use rawler::tags::{DngTag, ExifTag};
+use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -25,7 +27,7 @@ const RAF_JPEG_TIFF_HEADER: u32 = 12;
 const FUJI_MAKERNOTE_HEADER: &[u8] = b"FUJIFILM";
 const FUJI_MAKERNOTE_IFD_OFFSET: u32 = 12;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct RawExposure {
     pub scene_referred: bool,
     pub dng_baseline: Option<f32>,
@@ -88,7 +90,7 @@ pub fn read(
         highlight_preservation(decoder.format_hint(), file_bytes)
     }))
     .unwrap_or(0.0);
-    let dng_baseline = dng_baseline(decoder);
+    let dng_baseline = dng_baseline(decoder, file_bytes);
     RawExposure {
         scene_referred: !is_monochrome,
         dng_baseline,
@@ -110,8 +112,14 @@ fn camera_baseline(make: &str, model: &str) -> Option<f32> {
     }
 }
 
-fn dng_baseline(decoder: &dyn Decoder) -> Option<f32> {
-    let tags = decoder.ifd(WellKnownIFD::VirtualDngRootTags).ok()??;
+fn dng_baseline(decoder: &dyn Decoder, file_bytes: &[u8]) -> Option<f32> {
+    let tags = decoder
+        .ifd(
+            &RawSource::new_from_slice(file_bytes),
+            &RawDecodeParams::default(),
+            WellKnownIFD::Root,
+        )
+        .ok()??;
     [DngTag::BaselineExposure, DngTag::BaselineExposureOffset]
         .into_iter()
         .filter_map(|tag| tags.get_entry(tag)?.value.get_f32(0).ok().flatten())

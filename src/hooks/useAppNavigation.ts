@@ -9,12 +9,15 @@ import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { LibraryViewMode } from '../types/settings';
 import { ImageFile, AlbumItem, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
+import { loadImage } from '../utils/backendPayload';
 import { adjustmentsFromMetadata } from '../utils/developDefaults';
+import { sameAdjustmentValue } from '../utils/editHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
 import { debouncedSave, debouncedSetHistory } from './useEditorActions';
@@ -184,9 +187,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
   const externalOpenGenerationRef = useRef(0);
   const libraryContextGenerationRef = useRef(0);
 
-  const handleGoHome = useCallback(() => {
+  const goHome = useCallback(() => {
     libraryContextGenerationRef.current += 1;
     externalOpenGenerationRef.current += 1;
+    enterLibrary();
     void invoke(Invokes.SetCardBrowseRoot, { path: null });
     useLibraryStore.getState().setLibrary({
       rootPaths: [],
@@ -203,13 +207,20 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     useUIStore.getState().setUI({ isLibraryExportPanelVisible: false });
   }, []);
 
-  const handleBackToLibrary = useCallback(() => {
+  const handleGoHome = useCallback(() => {
+    void confirmProjectLeave().then((confirmed) => {
+      if (confirmed) goHome();
+    });
+  }, [goHome]);
+
+  const backToLibrary = useCallback(() => {
     externalOpenGenerationRef.current += 1;
+    const projectPath = enterLibrary();
     const { selectedImage } = useEditorStore.getState();
     const { setLibrary } = useLibraryStore.getState();
     const { setUI } = useUIStore.getState();
 
-    if (selectedImage?.path && cachedEditStateRef.current) {
+    if (!projectPath && selectedImage?.path && cachedEditStateRef.current) {
       globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
     }
     if (transformWrapperRef.current) {
@@ -222,10 +233,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     });
 
     debouncedSave.flush();
-    debouncedSetHistory.flush();
-    useEditorStore.getState().saveHistory();
+    useEditorStore.getState().stashHistory();
 
-    const lastActivePath = selectedImage?.path ?? null;
+    const lastActivePath = projectPath ?? selectedImage?.path ?? null;
     const isStillVisible =
       lastActivePath !== null &&
       computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).some(
@@ -234,19 +244,26 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
     if (isStillVisible) {
       setLibrary({ libraryActivePath: lastActivePath });
-    } else {
+    } else if (!projectPath) {
       clearLibrarySelection();
     }
     setUI({ activeView: 'library', slideDirection: 1 });
   }, [refs]);
+
+  const handleBackToLibrary = useCallback(() => {
+    void confirmProjectLeave().then((confirmed) => {
+      if (confirmed) backToLibrary();
+    });
+  }, [backToLibrary]);
 
   const imageSelectionGenerationRef = useRef(0);
   const committedImageGenerationRef = useRef(0);
 
   const handleImageSelect = useCallback(
     async (path: string, openInEditor: boolean = true) => {
+      if (routeLibraryOpen(path, openInEditor)) return;
       externalOpenGenerationRef.current += 1;
-      const { selectedImage, isSliderDragging, restoreHistory, saveHistory, setEditor } = useEditorStore.getState();
+      const { selectedImage, resetHistory, stashHistory, setEditor } = useEditorStore.getState();
       const { setLibrary, multiSelectedPaths } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
       const wasEditorVisible = useUIStore.getState().activeView === 'editor';
@@ -267,10 +284,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (selectedImage?.path === path) return;
 
-      useEditorStore.getState().patchesSentToBackend.clear();
       debouncedSave.flush();
       debouncedSetHistory.flush();
-      saveHistory();
 
       if (selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
@@ -310,6 +325,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         setEditor({ wgpuPhase: 'hidden' });
       }
 
+      stashHistory();
       selectedImagePathRef.current = path;
 
       setEditor({
@@ -344,7 +360,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         });
 
         setEditor({ adjustments: cached.adjustments });
-        restoreHistory(cached.adjustments, { keepSavedOnMismatch: true });
+        resetHistory(cached.adjustments, path, { keepSavedOnMismatch: true });
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
 
         setLibrary({ isViewLoading: false });
@@ -353,7 +369,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         isBackendReadyRef.current = false;
         currentResRef.current = Infinity;
 
-        invoke<LoadedImageResult>(Invokes.LoadImage, { path })
+        loadImage<LoadedImageResult>(path)
           .then((_result) => {
             if (!isCurrentSelection()) return;
             isBackendReadyRef.current = true;
@@ -381,9 +397,12 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           .then((metadata) => {
             if (!isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
-            if (!isSliderDragging && JSON.stringify(cached.adjustments) !== JSON.stringify(freshAdjustments)) {
+            if (
+              !useEditorStore.getState().isSliderDragging &&
+              !sameAdjustmentValue(cached.adjustments, freshAdjustments)
+            ) {
               setEditor({ adjustments: freshAdjustments });
-              restoreHistory(freshAdjustments);
+              resetHistory(freshAdjustments, path);
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
               globalImageCache.set(path, { ...cached, adjustments: freshAdjustments });
             }
@@ -446,6 +465,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       preserveEditor = false,
       skipHistory = false,
     ) => {
+      if (!preserveEditor && !(await confirmProjectLeave())) return;
       libraryContextGenerationRef.current += 1;
       externalOpenGenerationRef.current += 1;
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
@@ -453,12 +473,14 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       const { setLibrary, sortCriteria } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
       const { setProcess } = useProcessStore.getState();
-      const { selectedImage, resetHistory, setEditor } = useEditorStore.getState();
+      const { selectedImage, resetHistory, stashHistory, setEditor } = useEditorStore.getState();
       const libraryViewMode = appSettings?.libraryViewMode;
 
       if (!skipHistory && path) {
         useLibraryStore.getState().pushNavHistory({ type: 'folder', path });
       }
+
+      const projectPath = preserveEditor ? null : enterLibrary();
 
       if (!preserveEditor) {
         await invoke('cancel_thumbnail_generation');
@@ -511,14 +533,12 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           ...(preserveEditor ? {} : { imageList: [], multiSelectedPaths: [], libraryActivePath: null }),
         });
 
-        if (!preserveEditor && selectedImage) {
+        if (!preserveEditor && !projectPath && selectedImage) {
           debouncedSave.flush();
-          debouncedSetHistory.flush();
-          useEditorStore.getState().saveHistory();
+          stashHistory();
           setEditor({ selectedImage: null, finalPreviewUrl: null, uncroppedAdjustedPreviewUrl: null, histogram: null });
           setEditor({ adjustments: INITIAL_ADJUSTMENTS });
-          resetHistory(INITIAL_ADJUSTMENTS);
-          useEditorStore.getState().patchesSentToBackend.clear();
+          resetHistory(INITIAL_ADJUSTMENTS, null);
         }
 
         const command =
@@ -639,6 +659,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
   const handleSelectAlbum = useCallback(
     async (albumId: string, albumName: string, imagePaths: string[], preserveEditor = false, skipHistory = false) => {
+      if (!preserveEditor && !(await confirmProjectLeave())) return;
       libraryContextGenerationRef.current += 1;
       externalOpenGenerationRef.current += 1;
       const { setLibrary, sortCriteria } = useLibraryStore.getState();
@@ -649,6 +670,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       }
 
       if (!preserveEditor) {
+        enterLibrary();
         await invoke('cancel_thumbnail_generation');
         clearThumbnailQueue();
         setLibrary({ libraryScrollTop: 0 });

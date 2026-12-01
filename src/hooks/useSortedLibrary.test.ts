@@ -11,6 +11,7 @@ const makeImage = (path: string, modified: number, flag: ImageFile['flag'] = nul
   is_edited: false,
   is_raw: true,
   is_virtual_copy: false,
+  is_video: false,
   modified,
   path,
   rating: 0,

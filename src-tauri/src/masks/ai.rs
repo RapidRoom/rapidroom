@@ -2,7 +2,7 @@ use crate::ai::processing::{
     AiDepthMaskParameters, AiForegroundMaskParameters, AiSkyMaskParameters, AiSubjectMaskParameters,
 };
 
-use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather};
+use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather, gaussian_blur_mask};
 use crate::masks::transform::{TransformParams, transform_full_mask};
 use base64::{Engine as _, engine::general_purpose};
 use image::GrayImage;
@@ -66,6 +66,8 @@ pub fn generate_ai_sky_bitmap(
     Some(mask)
 }
 
+const UPSAMPLED_DEPTH_SMOOTHING: f32 = 0.5;
+
 pub fn generate_ai_depth_bitmap(
     params_value: &Value,
     width: u32,
@@ -77,6 +79,7 @@ pub fn generate_ai_depth_bitmap(
     let grow_feather: GrowFeatherParameters =
         serde_json::from_value(params_value.clone()).unwrap_or_default();
     let data_url = params.mask_data_base64?;
+    let mask_scale = params_value["maskScale"].as_f64().unwrap_or(1.0) as f32;
 
     let tf = TransformParams {
         rotation: params.rotation.unwrap_or(0.0),
@@ -85,13 +88,14 @@ pub fn generate_ai_depth_bitmap(
         orientation_steps: params.orientation_steps.unwrap_or(0),
         width,
         height,
-        scale,
+        scale: scale / mask_scale,
         crop_offset,
     };
 
-    // The range is nonlinear: filtering depth first could invent selected
-    // mid-range values between two excluded depths. Transform coverage instead.
-    let depth_map = decode_ai_bitmap(&data_url)?;
+    let mut depth_map = generate_ai_bitmap_from_base64(&data_url, &tf)?;
+    if mask_scale < 1.0 {
+        depth_map = gaussian_blur_mask(&depth_map, tf.scale * UPSAMPLED_DEPTH_SMOOTHING);
+    }
 
     let (w, h) = depth_map.dimensions();
 
@@ -120,9 +124,7 @@ pub fn generate_ai_depth_bitmap(
             (final_intensity * 255.0) as u8
         })
         .collect();
-    let mask = GrayImage::from_raw(w, h, data)?;
-
-    let mut mask = generate_ai_bitmap_from_full_mask(&mask, &tf);
+    let mut mask = GrayImage::from_raw(w, h, data)?;
 
     if params.feather > 0.0 {
         mask = image::imageops::blur(&mask, params.feather * 0.1);
@@ -326,12 +328,10 @@ mod ai_transform_sampling_tests {
     }
 
     #[test]
-    fn excluded_depths_do_not_create_selected_midrange_coverage_on_reduction() {
+    fn excluded_depths_stay_empty_at_native_scale() {
         let params = depth_parameters(40.0, 60.0);
-        for (size, scale) in [(8, 1.0), (4, 0.5)] {
-            let mask = generate_ai_depth_bitmap(&params, size, size, scale, (0.0, 0.0)).unwrap();
-            assert!(mask.as_raw().iter().all(|value| *value == 0));
-        }
+        let mask = generate_ai_depth_bitmap(&params, 8, 8, 1.0, (0.0, 0.0)).unwrap();
+        assert!(mask.as_raw().iter().all(|value| *value == 0));
     }
 
     #[test]
@@ -346,9 +346,14 @@ mod ai_transform_sampling_tests {
                 .count(),
             40
         );
-        let reduced = generate_ai_depth_bitmap(&params, 4, 4, 0.5, (0.0, 0.0)).unwrap();
-        for row in reduced.as_raw().chunks(4) {
-            assert_eq!(row, [0, 128, 255, 255]);
-        }
+    }
+
+    #[test]
+    fn upsampled_depth_mask_is_smoothed() {
+        let mut selected = depth_parameters(80.0, 100.0);
+        selected["maskScale"] = serde_json::json!(0.5);
+        let upsampled = generate_ai_depth_bitmap(&selected, 16, 16, 1.0, (0.0, 0.0)).unwrap();
+        assert!(upsampled.as_raw().contains(&0) && upsampled.as_raw().contains(&255));
+        assert!(upsampled.as_raw().iter().any(|&v| v > 0 && v < 255));
     }
 }

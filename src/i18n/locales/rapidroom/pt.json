@@ -545,7 +545,21 @@
         "failedToGetPath": "Não foi possível recuperar o caminho do arquivo de log.",
         "processing": "Processando...",
         "resettingLayout": "Redefinando espaço de trabalho..."
-      }
+      },
+      "storage": {
+        "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+        "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+        "videoWorkspace": "Video Workspace Layout",
+        "videoWorkspaceDesc": "Panel layout for video editing.",
+        "workspace": "Workspace Layout",
+        "workspaceDesc": "Panel layout for photo editing."
+      },
+      "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+      "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+      "videoWorkspace": "Video Workspace Layout",
+      "videoWorkspaceDesc": "Panel layout for video editing.",
+      "workspace": "Workspace Layout",
+      "workspaceDesc": "Panel layout for photo editing."
     },
     "general": {
       "autoAdvance": "Avançar após classificar",
@@ -664,5 +678,15 @@
     "startIn": "Start Claude/Codex in",
     "tabs": "Terminal tabs",
     "toggleDockHeightHint": "Double-click to expand or restore the panel"
+  },
+  "video": {
+    "history": {
+      "speed_many": "Alterar velocidade",
+      "speed_one": "Alterar velocidade",
+      "speed_other": "Alterar velocidade",
+      "transition_many": "Editar transição",
+      "transition_one": "Editar transição",
+      "transition_other": "Editar transição"
+    }
   }
 }

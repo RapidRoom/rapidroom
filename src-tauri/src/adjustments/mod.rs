@@ -1,6 +1,7 @@
 pub mod acr;
 pub mod auto_adjust;
 pub mod auto_straighten;
+pub mod capture_sharpening;
 pub mod dcp;
 pub mod develop_defaults;
 pub mod guided_perspective;

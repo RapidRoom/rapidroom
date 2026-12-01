@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import type { PenPoint } from '../utils/maskShapes';
 
 export enum Mask {
   AiDepth = 'ai-depth',
@@ -14,8 +15,10 @@ export enum Mask {
   Color = 'color',
   Linear = 'linear',
   Luminance = 'luminance',
+  Pen = 'pen',
   QuickEraser = 'quick-eraser',
   Radial = 'radial',
+  Rectangle = 'rectangle',
   Clone = 'clone',
   Heal = 'heal',
   Liquify = 'liquify',
@@ -79,6 +82,11 @@ export interface MaskParameters {
   targetY?: number;
   tolerance?: number;
   orientationSteps?: number;
+  plane?: unknown;
+  points?: Array<PenPoint>;
+  roundness?: number;
+  width?: number;
+  height?: number;
   pressure?: number;
   intensity?: number;
 }
@@ -97,7 +105,8 @@ export interface SubMask {
   mode: SubMaskMode;
   name?: string;
   opacity: number;
-  parameters?: MaskParameters;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  parameters?: any;
   type: Mask;
   visible: boolean;
 }

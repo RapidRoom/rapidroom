@@ -2,7 +2,8 @@ import type { CopyPasteSettings } from '../utils/adjustments';
 import type { WhiteBalanceMode } from '../utils/whiteBalance';
 import type { ExportPreset } from './export';
 import type { FilterCriteria, SortCriteria, SortDirection } from './library';
-import type { CollapsibleSectionsState, Panel, SavedRegions, UiVisibility } from './ui';
+import type { CollapsibleSectionsState, Panel, PanelRegion, SavedRegions, UiVisibility } from './ui';
+import type { MediaPoolView, VideoExportSettings } from './video';
 
 export enum ExifOverlay {
   Off = 'off',
@@ -46,6 +47,10 @@ export interface WorkspaceState {
   layoutVersion?: number;
   filmstripColumns: number;
   filmstripShowFileInfo: boolean;
+  timelineHeight?: number;
+  timelineCollapsed?: boolean;
+  viewerWidth?: number | null;
+  portraitSplit?: number;
 }
 
 export interface CustomAspectRatio {
@@ -100,6 +105,7 @@ export interface AppSettings {
   aiMapsCacheLimitGb?: number;
   aiUpscaleCacheLimitGb?: number;
   thumbnailCacheLimitGb?: number;
+  videoCacheLimitGb?: number;
   aiConnectorAddress?: string;
   aiGpuAcceleration?: boolean;
   aiProvider?: string;
@@ -136,6 +142,7 @@ export interface AppSettings {
   uiVisibility?: UiVisibility;
   rawHighlightCompression?: number;
   processingBackend?: string;
+  rawDecoding?: string;
   linuxGpuOptimization?: boolean;
   exportPresets?: ExportPreset[];
   lastSelectedExportPresetId?: string | null;
@@ -149,7 +156,8 @@ export interface AppSettings {
   adjustmentDensity?: 'comfortable' | 'compact';
   enableFolderImageCounts?: boolean;
   displayEditIcon?: boolean;
-  linearRawMode?: string;
+  removeHotPixels?: boolean;
+  captureSharpening?: number;
   enableXmpSync?: boolean;
   createXmpIfMissing?: boolean;
   writeJpegMetadata?: boolean;
@@ -170,6 +178,11 @@ export interface AppSettings {
   enableBaselineExposure?: boolean;
   baselineExposure?: number;
   compensateHighlightPreservation?: boolean;
+  hdrDisplay?: boolean;
+  gainMapMode?: 'auto' | 'never';
+  displayColorMode?: 'auto' | 'off' | 'custom';
+  displayIccProfile?: string | null;
+  wideGamutPreview?: boolean;
   tonemapperOverrideEnabled?: boolean;
   defaultRawTonemapper?: string;
   defaultNonRawTonemapper?: string;
@@ -197,6 +210,11 @@ export interface AppSettings {
   groupPreferredType?: GroupPreference; // legacy
   alwaysDecodeRawThumbnails?: boolean;
   workspace?: WorkspaceState;
+  videoWorkspace?: WorkspaceState;
+  videoPortraitWorkspace?: WorkspaceState;
+  videoLayout?: 'landscape' | 'portrait';
+  videoExport?: VideoExportSettings;
+  videoMediaPool?: Partial<MediaPoolView>;
   immich?: ImmichSettings;
 }
 

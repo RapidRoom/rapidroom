@@ -46,6 +46,14 @@ pub enum TransferOutcome {
     },
 }
 
+/// A copy that did not go through the photo bundle publisher, such as a video project.
+pub(crate) fn copied_plain() -> TransferOutcome {
+    TransferOutcome::Copied {
+        renamed: false,
+        files: Vec::new(),
+    }
+}
+
 pub struct CopiedFile {
     source: PathBuf,
     destination: PathBuf,

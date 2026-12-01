@@ -1675,7 +1675,7 @@ mod tests {
     fn real_nind_encoded_rgb_smoke() {
         let model = std::env::var("RAPIDROOM_NIND_MODEL").unwrap();
         let session = Mutex::new(
-            Session::builder()
+            crate::ai::models::session_builder()
                 .unwrap()
                 .with_intra_threads(4)
                 .unwrap()

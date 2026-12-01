@@ -2,6 +2,9 @@ import { RefObject } from 'react';
 import { describeHistoryChange, sameAdjustmentValue, type HistoryDetails } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
+import { Invokes } from '../types/invokes';
 import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, CropGeometry, pickCropGeometry } from '../utils/adjustments';
 import {
   SelectedImage,
@@ -22,6 +25,8 @@ import {
   ReferenceViewState,
   reduceReferenceView,
 } from '../utils/referenceView';
+import { getCroppedDimensions } from '../utils/cropUtils';
+import { getDevicePixelRatio } from '../utils/displayScale';
 
 export type CenterMarker = 'vignette' | 'centre';
 
@@ -73,6 +78,8 @@ interface EditorState {
   histogram: HistogramData | null;
   waveform: WaveformData | null;
   isWaveformVisible: boolean;
+  scopeWhite: number;
+  displayRevision: number;
   activeWaveformChannel: string;
   waveformHeight: number;
 
@@ -128,9 +135,12 @@ interface EditorState {
   pushHistory: (newAdjustments: Adjustments, details?: HistoryDetails | string) => void;
   undo: () => void;
   redo: () => void;
-  resetHistory: (initialState: Adjustments) => void;
-  saveHistory: () => void;
-  restoreHistory: (initialState: Adjustments, options?: { keepSavedOnMismatch?: boolean }) => void;
+  resetHistory: (
+    initialState: Adjustments,
+    path?: string | null,
+    options?: { keepSavedOnMismatch?: boolean },
+  ) => void;
+  stashHistory: () => void;
   goToHistoryIndex: (index: number) => void;
   dispatchReferenceView: (command: ReferenceViewCommand) => void;
 }
@@ -157,10 +167,54 @@ const rememberPhotoHistory = (
   }
   return next;
 };
+
+export const croppedImageSize = (
+  image: { width: number; height: number } | null | undefined,
+  orientationSteps: number | undefined,
+  crop: Adjustments['crop'],
+): ImageDimensions | null =>
+  image?.width && image?.height ? getCroppedDimensions(image.width, image.height, orientationSteps || 0, crop) : null;
+
+export const resolvedCopiedDefaults = (
+  state: Pick<EditorState, 'copiedAdjustments' | 'copiedAdjustmentDefaults'>,
+): Adjustments =>
+  state.copiedAdjustments !== null && state.copiedAdjustmentDefaults?.adjustments === state.copiedAdjustments
+    ? state.copiedAdjustmentDefaults.defaults
+    : INITIAL_ADJUSTMENTS;
+
+export const getZoomContentSize = (
+  state: Pick<EditorState, 'originalSize' | 'adjustments'>,
+  canvas: ImageDimensions | null = null,
+): ImageDimensions =>
+  canvas ??
+  getCroppedDimensions(
+    state.originalSize.width,
+    state.originalSize.height,
+    state.adjustments.orientationSteps || 0,
+    state.adjustments.crop,
+  );
+
+export const getZoomPercent = (
+  state: Pick<EditorState, 'originalSize' | 'adjustments' | 'displaySize'>,
+  canvas: ImageDimensions | null = null,
+): number => {
+  const contentWidth = getZoomContentSize(state, canvas).width;
+  return contentWidth > 0 && state.displaySize.width > 0
+    ? (state.displaySize.width * getDevicePixelRatio()) / contentWidth
+    : 1.0;
+};
+
 export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string) => {
   if (label) useEditorStore.getState().pushHistory(newAdj, label);
   else useEditorStore.getState().pushHistory(newAdj);
 }, 500);
+
+export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
+  invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }).catch((err) => {
+    console.error('Auto-save failed:', err);
+    toast.error(`Failed to save changes: ${err}`);
+  });
+}, 300);
 
 type CanvasToolState = Pick<
   EditorState,
@@ -175,7 +229,7 @@ export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): Canv
   ...activeTool,
 });
 
-export const useEditorStore = create<EditorState>((set) => ({
+export const useEditorStore = create<EditorState>((set, get) => ({
   selectedImage: null,
   adjustments: INITIAL_ADJUSTMENTS,
   previewOverride: null,
@@ -197,6 +251,8 @@ export const useEditorStore = create<EditorState>((set) => ({
   histogram: null,
   waveform: null,
   isWaveformVisible: false,
+  scopeWhite: 1,
+  displayRevision: 0,
   activeWaveformChannel: 'luma',
   waveformHeight: 220,
 
@@ -303,32 +359,58 @@ export const useEditorStore = create<EditorState>((set) => ({
     });
   },
 
-  resetHistory: (initialState) =>
+  resetHistory: (initialState, path, { keepSavedOnMismatch = false } = {}) =>
     set((state) => {
-      const photoHistories = new Map(state.photoHistories);
-      if (state.selectedImage) photoHistories.delete(state.selectedImage.path);
-      return {
+      const targetPath = path === undefined ? (state.selectedImage?.path ?? null) : path;
+      const cropUpdate = state.cropSessionSnapshot
+        ? {
+            cropSessionSnapshot: {
+              path: targetPath,
+              geometry: pickCropGeometry(initialState),
+            },
+          }
+        : {};
+      if (typeof path === 'string') {
+        const saved = state.photoHistories.get(path);
+        if (saved && sameAdjustmentValue(saved.history[saved.historyIndex], initialState)) {
+          return {
+            ...saved,
+            historyPath: path,
+            adjustments: initialState,
+            photoHistories: rememberPhotoHistory(state.photoHistories, path, saved),
+            ...cropUpdate,
+          };
+        }
+      }
+      const freshEntry: PhotoHistory = {
         history: [initialState],
         historyDetails: [null],
         historyIndex: 0,
-        historyPath: state.selectedImage?.path ?? null,
+      };
+      let photoHistories = state.photoHistories;
+      if (path === undefined) {
+        if (targetPath && photoHistories.has(targetPath)) {
+          const next = new Map(photoHistories);
+          next.delete(targetPath);
+          photoHistories = next;
+        }
+      } else if (typeof path === 'string' && !keepSavedOnMismatch) {
+        photoHistories = rememberPhotoHistory(photoHistories, path, freshEntry);
+      }
+      return {
+        ...freshEntry,
+        historyPath: targetPath,
         adjustments: initialState,
         photoHistories,
-        ...(state.cropSessionSnapshot
-          ? {
-              cropSessionSnapshot: {
-                path: state.selectedImage?.path ?? null,
-                geometry: pickCropGeometry(initialState),
-              },
-            }
-          : {}),
+        ...cropUpdate,
       };
     }),
 
-  saveHistory: () =>
+  stashHistory: () => {
+    debouncedSetHistory.flush();
     set((state) => {
-      const path = state.selectedImage?.path;
-      if (!path || state.historyPath !== path) return state;
+      const path = state.historyPath;
+      if (!path) return state;
       return {
         photoHistories: rememberPhotoHistory(state.photoHistories, path, {
           history: [...state.history],
@@ -336,29 +418,9 @@ export const useEditorStore = create<EditorState>((set) => ({
           historyIndex: state.historyIndex,
         }),
       };
-    }),
+    });
+  },
 
-  restoreHistory: (initialState, { keepSavedOnMismatch = false } = {}) =>
-    set((state) => {
-      const path = state.selectedImage?.path;
-      const saved = path ? state.photoHistories.get(path) : undefined;
-      if (path && saved && sameAdjustmentValue(saved.history[saved.historyIndex], initialState)) {
-        return {
-          ...saved,
-          historyPath: path,
-          adjustments: initialState,
-          photoHistories: rememberPhotoHistory(state.photoHistories, path, saved),
-        };
-      }
-      const fresh = { history: [initialState], historyDetails: [null], historyIndex: 0 };
-      return {
-        ...fresh,
-        historyPath: path ?? null,
-        adjustments: initialState,
-        photoHistories:
-          path && !keepSavedOnMismatch ? rememberPhotoHistory(state.photoHistories, path, fresh) : state.photoHistories,
-      };
-    }),
 
   goToHistoryIndex: (index) => {
     debouncedSetHistory.flush();
@@ -385,3 +447,17 @@ export const useEditorStore = create<EditorState>((set) => ({
       };
     }),
 }));
+
+export const canvasToolActive = (state: EditorState) =>
+  state.isWbPickerActive ||
+  state.isRelightPickerActive ||
+  state.activeCenterMarker !== null ||
+  state.mixerPickerProperty !== null ||
+  state.isStraightenActive;
+
+export const cancelCanvasTool = (): boolean => {
+  const state = useEditorStore.getState();
+  const isActive = canvasToolActive(state);
+  if (isActive) state.setEditor({ ...canvasToolState(), isStraightenActive: false });
+  return isActive;
+};

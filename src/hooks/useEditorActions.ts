@@ -3,7 +3,7 @@ import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
 import { getDpr, transformFromPercent } from '../utils/zoom';
-import { useCallback, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import debounce from 'lodash.debounce';
 import { toast } from 'react-toastify';
@@ -11,16 +11,21 @@ import { convertToPixelCrop } from 'react-image-crop';
 import { useTranslation } from 'react-i18next';
 import { TFunction } from 'i18next';
 import { SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
-import { useEditorStore, debouncedSetHistory } from '../store/useEditorStore';
+import {
+  useEditorStore,
+  debouncedSetHistory,
+  getZoomContentSize,
+  resolvedCopiedDefaults,
+} from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { adjustmentsFromMetadata, getDefaultAdjustmentsFor } from '../utils/developDefaults';
 import { useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
 import {
   Adjustments,
   AutoAdjustMode,
   INITIAL_ADJUSTMENTS,
+  isSameCropGeometry,
   COPYABLE_ADJUSTMENT_KEYS,
   PasteMode,
   CROP_GEOMETRY_KEYS,
@@ -31,6 +36,8 @@ import {
   setToolActive,
 } from '../utils/adjustments';
 import { originalComparisonAdjustments } from '../utils/originalAdjustments';
+import originalAdjustmentKeys from '../utils/originalAdjustmentKeys.json';
+import { registerHoverPreviewClearer } from '../utils/presetHoverPreview';
 import {
   calculateAutoCropForRotation,
   calculateCenteredCrop,
@@ -51,6 +58,14 @@ import {
   waitForPhotoWrites,
   pendingPhotoWriteDrafts,
 } from '../utils/photoWriteQueue';
+import { getDevicePixelRatio } from '../utils/displayScale';
+import {
+  photoEditorImage,
+  programCanvas,
+  routeLookCopy,
+  routeLookPaste,
+  routeLookPatch,
+} from '../store/videoIntegration';
 
 interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
@@ -256,17 +271,18 @@ export const reloadAdjustmentsForPaths = async (
   beforeBatch?: { path: string | undefined; adjustments: Adjustments },
 ) => {
   const editor = useEditorStore.getState();
+  const selectedImage = photoEditorImage();
   if (
-    editor.selectedImage &&
-    paths.includes(editor.selectedImage.path) &&
-    (!beforeBatch || (editor.selectedImage.path === beforeBatch.path && editor.adjustments === beforeBatch.adjustments))
+    selectedImage &&
+    paths.includes(selectedImage.path) &&
+    (!beforeBatch || (selectedImage.path === beforeBatch.path && editor.adjustments === beforeBatch.adjustments))
   ) {
-    const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: editor.selectedImage.path });
+    const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
     const current = useEditorStore.getState();
     if (
       meta.adjustments &&
       !meta.adjustments.is_null &&
-      current.selectedImage?.path === editor.selectedImage.path &&
+      current.selectedImage?.path === selectedImage.path &&
       current.adjustments === editor.adjustments
     ) {
       const normalized = normalizeLoadedAdjustments(meta.adjustments);
@@ -300,6 +316,99 @@ export const buildAutoAdjustModeOptions = (t: TFunction, onSelect: (mode: AutoAd
     onClick: () => onSelect(mode),
   }));
 
+const ORIGINAL_PRESERVED_KEYS = [...originalAdjustmentKeys.preserved, ...originalAdjustmentKeys.crop] as Array<
+  keyof Adjustments
+>;
+
+export const getOriginalAdjustments = (adjustments: Adjustments): Adjustments => {
+  const original = { ...INITIAL_ADJUSTMENTS };
+  ORIGINAL_PRESERVED_KEYS.forEach((key) => {
+    original[key] = adjustments[key];
+  });
+  return original;
+};
+
+const FRAME_KEYS = [
+  ...new Set([
+    ...CROP_GEOMETRY_KEYS,
+    ...originalAdjustmentKeys.crop,
+    'lensCorrectionMode',
+    'lensMaker',
+    'lensModel',
+    'lensDistortionAmount',
+    'lensDistortionEnabled',
+  ]),
+] as Array<keyof Adjustments>;
+
+const HOVER_LEAVE_DELAY_MS = 150;
+
+const withFrameOf = (next: Adjustments, frame: Adjustments): Adjustments => ({
+  ...next,
+  ...Object.fromEntries(FRAME_KEYS.map((key) => [key, frame[key]])),
+});
+
+export const withLut = (
+  adjustments: Adjustments,
+  lut: { path: string; name: string; isBuiltIn: boolean; size?: number },
+): Adjustments => ({
+  ...adjustments,
+  lutPath: lut.path,
+  lutName: lut.name,
+  lutSize: lut.size ?? adjustments.lutSize,
+  lutIntensity: adjustments.lutPath ? (adjustments.lutIntensity ?? 100) : 100,
+  lutIsSceneReferred: lut.isBuiltIn,
+  activeTools: setToolActive(getActiveTools(adjustments), 'lut', true),
+});
+
+type HoverBuild = (adjustments: Adjustments) => Adjustments;
+
+export function useHoverPreview() {
+  const ownedOverrideRef = useRef<Adjustments | null>(null);
+  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const show = useCallback((build: HoverBuild | null) => {
+    if (leaveTimerRef.current) {
+      clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
+    if (!build && !ownedOverrideRef.current) return;
+    useEditorStore.getState().setEditor((state) => {
+      const owned = ownedOverrideRef.current;
+      if (!build) {
+        ownedOverrideRef.current = null;
+        return owned && state.previewOverride === owned ? { previewOverride: null } : state;
+      }
+      if (
+        state.showOriginal ||
+        !state.selectedImage?.isReady ||
+        state.isSliderDragging ||
+        (state.previewOverride && state.previewOverride !== owned)
+      ) {
+        return state;
+      }
+      const previewOverride = withFrameOf(build(state.adjustments), state.adjustments);
+      ownedOverrideRef.current = previewOverride;
+      return previewOverride === state.previewOverride ? state : { previewOverride };
+    });
+  }, []);
+
+  const leave = useCallback(() => {
+    if (leaveTimerRef.current || !ownedOverrideRef.current) return;
+    leaveTimerRef.current = setTimeout(() => show(null), HOVER_LEAVE_DELAY_MS);
+  }, [show]);
+
+  useEffect(() => {
+    const clear = () => show(null);
+    const unregister = registerHoverPreviewClearer(clear);
+    return () => {
+      unregister();
+      clear();
+    };
+  }, [show]);
+
+  return useMemo(() => ({ show, leave }), [show, leave]);
+}
+
 const getCompareState = (mode: CompareMode, adjustments: Adjustments) =>
   mode === 'toggle'
     ? { showOriginal: true, previewOverride: originalComparisonAdjustments(adjustments), compareView: 'off' as const }
@@ -314,10 +423,7 @@ export const cancelCrop = () => {
   applyCrop();
   if (cropSessionSnapshot && cropSessionSnapshot.path === (selectedImage?.path ?? null)) {
     const { geometry } = cropSessionSnapshot;
-    const hasChanged = CROP_GEOMETRY_KEYS.some(
-      (key) => JSON.stringify(adjustments[key]) !== JSON.stringify(geometry[key]),
-    );
-    if (hasChanged) {
+    if (!isSameCropGeometry(adjustments, geometry)) {
       setEditor((state) => {
         const newAdjustments = { ...state.adjustments, ...geometry };
         debouncedSetHistory(newAdjustments);
@@ -328,6 +434,13 @@ export const cancelCrop = () => {
       });
     }
   }
+};
+
+export const adjustmentsCopySource = () => {
+  const selectedImage = photoEditorImage();
+  const { libraryActivePath, multiSelectedPaths } = useLibraryStore.getState();
+  const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
+  return editingPath || libraryActivePath || multiSelectedPaths[0] || selectedImage?.path;
 };
 
 export function useEditorActions() {
@@ -463,15 +576,7 @@ export function useEditorActions() {
           isAndroid && path.startsWith('content://')
             ? await invoke<string>('resolve_android_content_uri_name', { uriStr: path })
             : path.split(/[\\/]/).pop() || 'LUT';
-        setAdjustments((prev: Adjustments) => ({
-          ...prev,
-          lutPath: path,
-          lutName: name,
-          lutSize: result.size,
-          lutIntensity: 100,
-          lutIsSceneReferred: isBuiltIn,
-          activeTools: setToolActive(getActiveTools(prev), 'lut', true),
-        }));
+        setAdjustments((prev: Adjustments) => withLut(prev, { path, name, isBuiltIn, size: result.size }));
       } catch (err) {
         toast.error(`Failed to load LUT: ${err}`);
       }
@@ -479,29 +584,10 @@ export function useEditorActions() {
     [setAdjustments],
   );
 
-  const setLutPreviewOverride = useCallback(
-    (path: string | null, isBuiltIn: boolean = false) => {
-      setEditor((state) => {
-        if (!path) return { previewOverride: null };
-        const name = path.split(/[\\/]/).pop() || 'LUT';
-        return {
-          previewOverride: {
-            ...state.adjustments,
-            lutPath: path,
-            lutName: name,
-            lutIntensity: state.adjustments.lutIntensity,
-            lutIsSceneReferred: isBuiltIn,
-          },
-        };
-      });
-    },
-    [setEditor],
-  );
-
   const handleResetAdjustments = useCallback(
     (paths?: string[], toNeutral = false) => {
       const { multiSelectedPaths, setLibrary } = useLibraryStore.getState();
-      const { selectedImage } = useEditorStore.getState();
+      const selectedImage = photoEditorImage();
       const pathsToReset = paths || multiSelectedPaths;
       if (!pathsToReset.length) return;
       pathsToReset.forEach((path) => globalImageCache.delete(path));
@@ -639,6 +725,7 @@ export function useEditorActions() {
 
   const handleEnableAdjustments = useCallback(
     (paths: string[], patch: Partial<Adjustments>) => {
+      if (routeLookPatch(patch)) return;
       const beforeBatch = useEditorStore.getState();
       const { selectedImage } = beforeBatch;
       const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
@@ -658,6 +745,7 @@ export function useEditorActions() {
   );
 
   const handleCopyAdjustments = useCallback(async (pathOrEvent?: string | SyntheticEvent) => {
+    if (routeLookCopy()) return;
     const request = ++copyRequest;
     const pathOverride = typeof pathOrEvent === 'string' ? pathOrEvent : undefined;
     const { selectedImage, adjustments } = useEditorStore.getState();
@@ -734,7 +822,9 @@ export function useEditorActions() {
 
   const handlePasteAdjustments = useCallback(
     (paths?: string[]) => {
-      const { copiedAdjustments, copiedAdjustmentDefaults, selectedImage, adjustments } = useEditorStore.getState();
+      if (routeLookPaste()) return;
+      const editorState = useEditorStore.getState();
+      const { copiedAdjustments, selectedImage, adjustments } = editorState;
       const { multiSelectedPaths } = useLibraryStore.getState();
       const { appSettings } = useSettingsStore.getState();
       const { setProcess } = useProcessStore.getState();
@@ -745,10 +835,7 @@ export function useEditorActions() {
       const includedAdjustments = appSettings.copyPasteSettings?.includedAdjustments ?? COPYABLE_ADJUSTMENT_KEYS;
       // Old/programmatically supplied clipboards have no source provenance;
       // retain their previous baseline instead of borrowing the target photo's.
-      const defaults =
-        copiedAdjustmentDefaults?.adjustments === copiedAdjustments
-          ? copiedAdjustmentDefaults.defaults
-          : INITIAL_ADJUSTMENTS;
+      const defaults = resolvedCopiedDefaults(editorState);
       const adjustmentsToApply = captureAdjustments(
         copiedAdjustments,
         includedAdjustments,
@@ -862,6 +949,42 @@ export function useEditorActions() {
   }, [setAdjustments]);
 
   const handleZoomChange = useCallback((zoomValue: number, fitToWindow: boolean = false) => {
+    if (programCanvas()) {
+      const editorState = useEditorStore.getState();
+      const { baseRenderSize } = editorState;
+      const dpr = getDevicePixelRatio();
+      let targetZoomPercent: number;
+
+      const { width: contentWidth, height: contentHeight } = getZoomContentSize(editorState, programCanvas());
+
+      if (fitToWindow) {
+        if (contentWidth > 0 && contentHeight > 0 && baseRenderSize.width > 0 && baseRenderSize.height > 0) {
+          const contentAspect = contentWidth / contentHeight;
+          const baseAspect = baseRenderSize.width / baseRenderSize.height;
+          targetZoomPercent =
+            contentAspect > baseAspect ? baseRenderSize.width / contentWidth : baseRenderSize.height / contentHeight;
+        } else {
+          targetZoomPercent = 1.0;
+        }
+      } else {
+        targetZoomPercent = zoomValue / dpr;
+      }
+
+      targetZoomPercent = Math.max(0.1 / dpr, Math.min(2.0, targetZoomPercent));
+
+      let transformZoom = 1.0;
+      if (contentWidth > 0 && contentHeight > 0 && baseRenderSize.width > 0 && baseRenderSize.height > 0) {
+        const contentAspect = contentWidth / contentHeight;
+        const baseAspect = baseRenderSize.width / baseRenderSize.height;
+        if (contentAspect > baseAspect) {
+          transformZoom = (targetZoomPercent * contentWidth) / baseRenderSize.width;
+        } else {
+          transformZoom = (targetZoomPercent * contentHeight) / baseRenderSize.height;
+        }
+      }
+      useEditorStore.getState().setEditor({ zoom: transformZoom });
+      return;
+    }
     const { selectedImage, baseRenderSize, setEditor } = useEditorStore.getState();
     if (!selectedImage) return;
     const zoom =
@@ -881,7 +1004,6 @@ export function useEditorActions() {
     handleAutoStraighten,
     handleAutoStraightenPaths,
     handleLutSelect,
-    setLutPreviewOverride,
     handleResetAdjustments,
     handleAutoLensCorrection,
     handleEnableAdjustments,

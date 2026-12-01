@@ -19,10 +19,11 @@ fn geometry_session() -> Mutex<Session> {
         let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("resources")
             .join(name);
-        ort::init_from(runtime.to_string_lossy()).commit().unwrap();
+        // Load the bundled runtime before session_builder creates the one environment.
+        ort::init_from(&runtime).unwrap();
     });
     Mutex::new(
-        Session::builder()
+        crate::ai::models::session_builder()
             .unwrap()
             .with_intra_threads(1)
             .unwrap()

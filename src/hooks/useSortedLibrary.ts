@@ -2,11 +2,19 @@ import { captureSortTime } from '../utils/captureTime';
 import { useMemo } from 'react';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { RawStatus, EditedStatus, ImageFlag, SortDirection, ImageFile } from '../types/library';
+import {
+  RawStatus,
+  EditedStatus,
+  FlagStatus,
+  ImageFlag,
+  SortDirection,
+  ImageFile,
+  RatingOperator,
+} from '../types/library';
 import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
-import { matchesFlagStatus } from '../utils/imageFlags';
+
 
 export const ADVANCED_QUERY_REGEX =
   /^(iso|aperture|f|shutter|s|focal|mm|rating|color|camera|make|model|lens)(?=\s*[:<>=])\s*(?::)?\s*(>=|<=|>|<|=)?\s*(.+)$/i;
@@ -41,6 +49,9 @@ const parseFocalLength = (val: string | undefined): number => {
 
 const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
+const normalizeExifDate = (val: string | undefined): string =>
+  val ? val.trim().replace(/^(\d{4})[:-](\d{2})[:-](\d{2})[T ]?/, '$1-$2-$3 ') : '';
+
 const EXIF_SORT_KEYS = new Set(['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
 const EXIF_QUERY_FIELDS = new Set([
   'iso',
@@ -64,6 +75,31 @@ function usesExif(sortCriteria: { key: string }, searchCriteria: { tags: string[
     return !!match && EXIF_QUERY_FIELDS.has(match[1].toLowerCase());
   });
 }
+
+export const colorLabelOf = (tags: Array<string> | null | undefined) =>
+  tags?.find((tag) => tag.startsWith('color:'))?.substring(6);
+
+export const matchesRatingFilter = (rating: number, filter: number, operator: RatingOperator = 'gte') => {
+  if (filter === -1) return rating === 0;
+  if (filter <= 0) return true;
+  if (operator === 'eq') return rating === filter;
+  if (operator === 'lte') return rating <= filter;
+  return rating >= filter;
+};
+
+export const matchesFlagFilter = (flag: ImageFlag | null, status: FlagStatus | undefined) => {
+  if (status === FlagStatus.Picked) return flag === ImageFlag.Pick;
+  if (status === FlagStatus.Unflagged) return !flag;
+  if (status === FlagStatus.ExcludeRejected) return flag !== ImageFlag.Reject;
+  if (status === FlagStatus.Rejected) return flag === ImageFlag.Reject;
+  return true;
+};
+
+export const matchesColorFilter = (tags: Array<string> | null | undefined, colors: Array<string> | undefined) => {
+  if (!colors || colors.length === 0) return true;
+  const color = colorLabelOf(tags);
+  return color ? colors.includes(color) : colors.includes('none');
+};
 
 export interface GroupedLibrary {
   displayList: ImageFile[];
@@ -110,16 +146,14 @@ function computeGroupedLibrary(
   const matchesFilter = (image: ImageFile): boolean => {
     if (filterCriteria.denoiseStatus === 'marked' && !libraryState.denoiseStatuses?.[image.path]?.marked) return false;
     if (filterCriteria.denoiseStatus === 'done' && !libraryState.denoiseStatuses?.[image.path]?.denoised) return false;
-    if (filterCriteria.rating !== 0) {
-      const rating = imageRatings[image.path] || 0;
-      if (filterCriteria.rating === -1 && rating !== 0) return false;
-      if (filterCriteria.rating > 0) {
-        const op = filterCriteria.ratingOperator ?? (filterCriteria.ratingExact ? 'eq' : 'gte');
-        if (op === 'eq' && rating !== filterCriteria.rating) return false;
-        if (op === 'gte' && rating < filterCriteria.rating) return false;
-        if (op === 'lte' && rating > filterCriteria.rating) return false;
-      }
-    }
+    if (
+      !matchesRatingFilter(
+        imageRatings[image.path] || 0,
+        filterCriteria.rating,
+        filterCriteria.ratingOperator ?? (filterCriteria.ratingExact ? 'eq' : 'gte'),
+      )
+    )
+      return false;
 
     if (filterCriteria.rawStatus && filterCriteria.rawStatus !== RawStatus.All) {
       if (filterCriteria.rawStatus === RawStatus.RawOnly && !image.is_raw) return false;
@@ -131,17 +165,9 @@ function computeGroupedLibrary(
       if (filterCriteria.editedStatus === EditedStatus.UneditedOnly && image.is_edited) return false;
     }
 
-    if (!matchesFlagStatus(image.flag, filterCriteria.flagStatus)) return false;
+    if (!matchesFlagFilter(image.flag, filterCriteria.flagStatus)) return false;
 
-    if (filterCriteria.colors && filterCriteria.colors.length > 0) {
-      const imageColor = (image.tags || []).find((tag: string) => tag.startsWith('color:'))?.substring(6);
-      const hasMatchingColor = imageColor && filterCriteria.colors.includes(imageColor);
-      const matchesNone = !imageColor && filterCriteria.colors.includes('none');
-
-      if (!hasMatchingColor && !matchesNone) return false;
-    }
-
-    return true;
+    return matchesColorFilter(image.tags, filterCriteria.colors);
   };
 
   const { tags: searchTags, text: searchText, mode: searchMode } = searchCriteria;
@@ -288,9 +314,11 @@ function computeGroupedLibrary(
 
   const names = new Map<ImageFile, string>();
   const values = new Map<ImageFile, number>();
+  const dates = new Map<ImageFile, string>();
   for (const image of list) {
     names.set(image, image.path.split(/[\\/]/).pop() || image.path);
     values.set(image, getNumericSortValue(image));
+    if (key === 'date_taken') dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
   }
   const compareNames = (a: ImageFile, b: ImageFile) => {
     const nameA = names.get(a)!;
@@ -305,8 +333,8 @@ function computeGroupedLibrary(
       case 'date_taken': {
         const exifA = exifByPath[a.path] ?? a.exif;
         const exifB = exifByPath[b.path] ?? b.exif;
-        const dateA = exifA?.DateTimeOriginal || '';
-        const dateB = exifB?.DateTimeOriginal || '';
+        const dateA = dates.get(a)!;
+        const dateB = dates.get(b)!;
         const timeA = captureSortTime(exifA);
         const timeB = captureSortTime(exifB);
         if (timeA !== null && timeB !== null) comparison = timeA - timeB || a.modified - b.modified;

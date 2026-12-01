@@ -223,6 +223,7 @@ pub fn base_default_adjustments() -> Value {
 pub fn default_adjustments(path: &std::path::Path) -> Value {
     let mut adjustments = base_default_adjustments();
     crate::adjustments::develop_defaults::apply_overlay(&mut adjustments, path);
+    crate::decode::raw_processing::apply_camera_crop_default_from_path(&mut adjustments, path);
     adjustments
 }
 
@@ -408,6 +409,7 @@ const LEGACY_SECTION_TOOLS: &[(&str, &[&str])] = &[
         &[
             "creative",
             "motionBlur",
+            "pixelate",
             "lensBlur",
             "relight",
             "fog",
@@ -493,6 +495,7 @@ mod baseline_eligibility_tests {
                 highlight_preservation: 0.66,
                 camera_baseline: None,
             },
+            source_peak: 1.0,
         };
         let render = RenderOptions {
             tonemapper_override: None,
@@ -501,6 +504,8 @@ mod baseline_eligibility_tests {
                 baseline_exposure: Some(0.7),
                 compensate_highlight_preservation: true,
             },
+            output_space: crate::render::color_space::OutputColorSpace::default(),
+            headroom: crate::render::hdr::Headroom::SDR,
         };
         let legacy = json!({"exposure":0.8});
         let legacy_render = get_all_adjustments_from_json(&legacy, true, as_shot, render);

@@ -518,7 +518,21 @@
         "failedToGetPath": "Kon pad naar logboekbestand niet ophalen.",
         "processing": "Verwerken...",
         "resettingLayout": "Werkruimte herstellen..."
-      }
+      },
+      "storage": {
+        "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+        "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+        "videoWorkspace": "Video Workspace Layout",
+        "videoWorkspaceDesc": "Panel layout for video editing.",
+        "workspace": "Workspace Layout",
+        "workspaceDesc": "Panel layout for photo editing."
+      },
+      "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+      "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+      "videoWorkspace": "Video Workspace Layout",
+      "videoWorkspaceDesc": "Panel layout for video editing.",
+      "workspace": "Workspace Layout",
+      "workspaceDesc": "Panel layout for photo editing."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",
@@ -633,5 +647,13 @@
     "startIn": "Start Claude/Codex in",
     "tabs": "Terminal tabs",
     "toggleDockHeightHint": "Double-click to expand or restore the panel"
+  },
+  "video": {
+    "history": {
+      "speed_one": "Snelheid wijzigen",
+      "speed_other": "Snelheid wijzigen",
+      "transition_one": "Overgang bewerken",
+      "transition_other": "Overgang bewerken"
+    }
   }
 }

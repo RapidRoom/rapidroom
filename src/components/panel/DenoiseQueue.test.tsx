@@ -25,6 +25,7 @@ it('keeps badges and filters coherent across same-path backend refresh and then 
     tags: [],
     exif: null,
     is_virtual_copy: false,
+    is_video: false,
     is_cloud_placeholder: false,
     group_id: null,
     modified: 0,

@@ -1,5 +1,5 @@
 import type { ElementType } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { ShortcutAction } from '../utils/keyboardUtils';
 
 export const GLOBAL_KEYS = [
   ' ',
@@ -43,6 +43,11 @@ export enum Panel {
   Tethering = 'tethering',
   Filmstrip = 'filmstrip',
   Terminal = 'terminal',
+  MediaPool = 'mediaPool',
+  Inspector = 'inspector',
+  Effects = 'effects',
+  Captions = 'captions',
+  Mixer = 'mixer',
 }
 
 export type SidebarRegion = 'leftTop' | 'leftBottom' | 'rightTop' | 'rightBottom';
@@ -54,12 +59,14 @@ export interface Option {
   customComponent?: ElementType;
   customProps?: Record<string, unknown>;
   disabled?: boolean;
-  icon?: LucideIcon;
+  icon?: ElementType;
   isDestructive?: boolean;
   label?: string;
   onClick?(): void;
   onRightClick?(): void;
+  shortcut?: ShortcutAction;
   submenu?: Option[];
+  tooltip?: string;
   type?: string;
 }
 

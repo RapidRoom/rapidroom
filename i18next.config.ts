@@ -19,6 +19,7 @@ const locales = [
   'nl',
   'cs',
   'lt',
+  'sv',
 ];
 const overlays = overlayExtraction(locales);
 

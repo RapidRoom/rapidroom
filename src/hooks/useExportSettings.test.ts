@@ -57,7 +57,9 @@ describe('useExportSettings print resolution', () => {
     await act(async () => settings.current.setDpi(240));
     const saved = { ...settings.current.currentSettingsObject, id: 'print', name: 'Print' } as ExportPreset;
     expect(saved.dpi).toBe(240);
-    await act(async () => settings.current.handleApplyPreset({ ...saved, id: '__last_used__', dpi: 600 }));
+    await act(async () =>
+      settings.current.handleApplyPreset({ ...saved, id: '__last_used__', dpi: 600 } as ExportPreset),
+    );
     expect(settings.current.dpi).toBe(600);
     await act(async () => settings.current.handleApplyPreset(saved));
     expect(settings.current.dpi).toBe(240);

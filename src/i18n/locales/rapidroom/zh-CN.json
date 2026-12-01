@@ -528,7 +528,21 @@
         "failedToGetPath": "无法获取日志文件路径。",
         "processing": "处理中...",
         "resettingLayout": "正在重置工作区..."
-      }
+      },
+      "storage": {
+        "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+        "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+        "videoWorkspace": "Video Workspace Layout",
+        "videoWorkspaceDesc": "Panel layout for video editing.",
+        "workspace": "Workspace Layout",
+        "workspaceDesc": "Panel layout for photo editing."
+      },
+      "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+      "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+      "videoWorkspace": "Video Workspace Layout",
+      "videoWorkspaceDesc": "Panel layout for video editing.",
+      "workspace": "Workspace Layout",
+      "workspaceDesc": "Panel layout for photo editing."
     },
     "general": {
       "autoAdvance": "评分后自动前进",
@@ -643,5 +657,11 @@
     "startIn": "Start Claude/Codex in",
     "tabs": "Terminal tabs",
     "toggleDockHeightHint": "Double-click to expand or restore the panel"
+  },
+  "video": {
+    "history": {
+      "speed_other": "更改速度",
+      "transition_other": "编辑转场"
+    }
   }
 }

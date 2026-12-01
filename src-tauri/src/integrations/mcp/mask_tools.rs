@@ -466,6 +466,10 @@ mod tests {
             is_raw: true,
             as_shot: crate::decode::as_shot::AsShot::reference(),
             source_epoch: 0,
+            has_gain_map: false,
+            source_time: None,
+            footage: false,
+            lens_source: None,
         };
         let edit = json!({"orientationSteps":1,"crop":{"x":4,"y":8,"width":16,"height":32}});
         assert_eq!(

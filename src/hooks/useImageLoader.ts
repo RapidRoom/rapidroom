@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
+import { clearSessionCaches, loadImage } from '../utils/backendPayload';
 import { toast } from 'react-toastify';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -42,7 +43,6 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
   const wgpuPhase = useEditorStore((s) => s.wgpuPhase);
 
   const setEditor = useEditorStore((s) => s.setEditor);
-  const restoreHistory = useEditorStore((s) => s.restoreHistory);
   const setLibrary = useLibraryStore((s) => s.setLibrary);
   const appSettings = useSettingsStore((s) => s.appSettings);
 
@@ -71,8 +71,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
 
       const loadMetadataEarly = async () => {
         try {
-          useEditorStore.getState().patchesSentToBackend.clear();
-          await invoke('clear_session_caches').catch((e) => console.warn('Cache clear failed:', e));
+          await clearSessionCaches().catch((e) => console.warn('Cache clear failed:', e));
 
           const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
           if (!isEffectActive) return;
@@ -80,7 +79,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 
           setEditor({ adjustments: initialAdjusts });
-          restoreHistory(initialAdjusts);
+          useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
         } catch (err) {
           console.error('Failed to load metadata early:', err);
         }
@@ -88,7 +87,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
 
       const loadFullImageData = async () => {
         try {
-          const loadImageResult = await invoke<LoadedImageData>(Invokes.LoadImage, { path: selectedImage.path });
+          const loadImageResult = await loadImage<LoadedImageData>(selectedImage.path);
           if (!isEffectActive) return;
 
           const { width, height } = loadImageResult;
@@ -143,7 +142,6 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
     selectedImage?.path,
     selectedImage?.isReady,
     appSettings?.editorPreviewResolution,
-    restoreHistory,
     setEditor,
     setLibrary,
   ]);

@@ -17,6 +17,7 @@ pub mod models;
 ))]
 pub mod openvino_runtime;
 pub mod processing;
+pub mod speech;
 pub mod tiling;
 pub mod tree_denoise;
 pub mod upscale;

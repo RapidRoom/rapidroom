@@ -1,10 +1,25 @@
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { Invokes } from '../types/invokes';
-import { ImageFile, CullingSuggestions } from '../types/library';
-import { Panel, UiVisibility, PanelRegion, SidebarRegion, CollapsibleSectionsState } from '../types/ui';
+import {
+  ImageFile,
+  CullingSuggestions,
+  DEFAULT_MERGE_SETTINGS,
+  MergeKind,
+  MergePreview,
+  MergeSettings,
+} from '../types/library';
+import {
+  Panel,
+  UiVisibility,
+  PanelRegion,
+  SidebarRegion,
+  SavedRegions,
+  CollapsibleSectionsState,
+} from '../types/ui';
 import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
 import { clampDockHeight, DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
@@ -27,6 +42,8 @@ interface ConfirmModalState {
   message?: string;
   messageClassName?: string;
   onConfirm?(): void;
+  onSecondary?(): void;
+  secondaryText?: string;
   title?: string;
 }
 
@@ -35,33 +52,29 @@ interface CollageModalState {
   sourceImages: Array<Pick<ImageFile, 'path'>>;
 }
 
-interface PanoramaModalState {
+export interface MergeModalState {
   error: string | null;
-  finalImageBase64: string | null;
   isOpen: boolean;
   isProcessing: boolean;
+  isUpdatingPreview: boolean;
+  kind: MergeKind;
+  preview: MergePreview | null;
   progressMessage: string | null;
-  stitchingSourcePaths: Array<string>;
-}
-
-interface FocusStackModalState {
-  error: string | null;
-  finalImageBase64: string | null;
-  depthMapBase64: string | null;
-  isOpen: boolean;
-  isProcessing: boolean;
-  progressMessage: string | null;
+  settings: MergeSettings;
   sourcePaths: Array<string>;
 }
 
-interface HdrModalState {
-  error: string | null;
-  finalImageBase64: string | null;
-  isOpen: boolean;
-  isProcessing: boolean;
-  progressMessage: string | null;
-  stitchingSourcePaths: Array<string>;
-}
+export const CLOSED_MERGE_MODAL_STATE: MergeModalState = {
+  error: null,
+  isOpen: false,
+  isProcessing: false,
+  isUpdatingPreview: false,
+  kind: 'panorama',
+  preview: null,
+  progressMessage: null,
+  settings: DEFAULT_MERGE_SETTINGS.panorama,
+  sourcePaths: [],
+};
 
 interface DenoiseModalState {
   isOpen: boolean;
@@ -83,7 +96,14 @@ interface CullingModalState {
   pathsToCull: Array<string>;
 }
 
-const ALL_PANELS: Panel[] = [
+export type WorkspaceMode = 'photo' | 'video';
+export type VideoLayout = 'landscape' | 'portrait';
+export type LayoutSlot = WorkspaceMode | 'videoPortrait';
+
+export const layoutSlot = (mode: WorkspaceMode, videoLayout: VideoLayout): LayoutSlot =>
+  mode === 'video' && videoLayout === 'portrait' ? 'videoPortrait' : mode;
+
+const PHOTO_PANELS: Panel[] = [
   Panel.Metadata,
   Panel.FolderTree,
   Panel.Export,
@@ -96,8 +116,54 @@ const ALL_PANELS: Panel[] = [
   Panel.Terminal,
 ];
 
+export const VIDEO_ONLY_PANELS: Panel[] = [
+  Panel.MediaPool,
+  Panel.Inspector,
+  Panel.Effects,
+  Panel.Captions,
+  Panel.Mixer,
+];
+
+const VIDEO_PANELS: Panel[] = [
+  Panel.MediaPool,
+  Panel.FolderTree,
+  Panel.Metadata,
+  Panel.Export,
+  Panel.Inspector,
+  Panel.Adjustments,
+  Panel.Crop,
+  Panel.Masks,
+  Panel.Ai,
+  Panel.Presets,
+  Panel.Effects,
+  Panel.Captions,
+  Panel.Mixer,
+];
+
 const SIDEBAR_REGIONS: SidebarRegion[] = ['leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
 const PANEL_REGIONS: PanelRegion[] = [...SIDEBAR_REGIONS, 'bottom'];
+
+const DEFAULT_SWITCHER_PLACEMENT: Record<PanelRegion, SwitcherPlacement> = {
+  leftTop: 'bottom',
+  leftBottom: 'bottom',
+  rightTop: 'right',
+  rightBottom: 'right',
+  bottom: 'top',
+};
+
+// Saved layouts may omit the bottom dock. Copy the fallback, then keep a saved region only when it is set.
+const completeRegions = <T>(
+  saved: SavedRegions<T> | undefined,
+  fallback: Record<PanelRegion, T>,
+): Record<PanelRegion, T> => {
+  const next: Record<PanelRegion, T> = { ...fallback };
+  if (!saved) return next;
+  for (const region of PANEL_REGIONS) {
+    const value = saved[region];
+    if (value !== undefined) next[region] = value;
+  }
+  return next;
+};
 
 const SIBLING_REGION: Partial<Record<PanelRegion, SidebarRegion>> = {
   leftTop: 'leftBottom',
@@ -110,6 +176,8 @@ const DEFAULT_PANEL_DEFAULT_REGIONS: Partial<Record<Panel, PanelRegion>> = {
   [Panel.Metadata]: 'leftTop',
   [Panel.FolderTree]: 'leftTop',
   [Panel.Export]: 'leftTop',
+  [Panel.MediaPool]: 'leftTop',
+  [Panel.Captions]: 'leftTop',
   [Panel.Tethering]: 'leftTop',
   [Panel.Adjustments]: 'rightTop',
   [Panel.Crop]: 'rightTop',
@@ -117,6 +185,9 @@ const DEFAULT_PANEL_DEFAULT_REGIONS: Partial<Record<Panel, PanelRegion>> = {
   [Panel.Ai]: 'rightTop',
   [Panel.Presets]: 'leftTop',
   [Panel.Terminal]: 'bottom',
+  [Panel.Inspector]: 'rightTop',
+  [Panel.Effects]: 'rightTop',
+  [Panel.Mixer]: 'rightTop',
 };
 
 // Bump when a default panel moves; saved layouts below it get that panel moved once in reconcileWorkspace.
@@ -125,9 +196,36 @@ export const WORKSPACE_LAYOUT_VERSION = 1;
 export const DEFAULT_PANEL_WIDTH = 350;
 export const DEFAULT_PANEL_SECTION_HEIGHT = 450;
 export const DEFAULT_BOTTOM_PANEL_HEIGHT = 144;
+const MAX_DEFAULT_TIMELINE_HEIGHT = 320;
+const DEFAULT_TIMELINE_SHARE = 0.38;
+export const MIN_VIEWER_WIDTH = 280;
+export const MAX_VIEWER_SHARE = 0.6;
+export const DEFAULT_PORTRAIT_SPLIT = 0.5;
+const MIN_PORTRAIT_SPLIT = 0.2;
+const MAX_PORTRAIT_SPLIT = 0.8;
+export const MAX_PANEL_WIDTH = 600;
+export const MAX_TIMELINE_SHARE = 0.7;
 export const DEFAULT_FILMSTRIP_COLUMNS = 2;
 export const MAX_FILMSTRIP_COLUMNS = 6;
 const MIN_REOPENED_PANEL_WIDTH = 250;
+
+export const isPortraitLayout = (state: Pick<UIState, 'workspaceMode' | 'videoLayout'>) =>
+  layoutSlot(state.workspaceMode, state.videoLayout) === 'videoPortrait';
+
+export const defaultTimelineHeight = () =>
+  Math.min(
+    MAX_DEFAULT_TIMELINE_HEIGHT,
+    Math.round((typeof window === 'undefined' ? 900 : window.innerHeight) * DEFAULT_TIMELINE_SHARE),
+  );
+
+export const clampPortraitSplit = (split: number) => Math.min(MAX_PORTRAIT_SPLIT, Math.max(MIN_PORTRAIT_SPLIT, split));
+
+const videoArrangement = (saved?: WorkspaceState) => ({
+  timelineHeight: saved?.timelineHeight || defaultTimelineHeight(),
+  timelineCollapsed: saved?.timelineCollapsed ?? false,
+  viewerWidth: saved?.viewerWidth ?? null,
+  portraitSplit: clampPortraitSplit(saved?.portraitSplit ?? DEFAULT_PORTRAIT_SPLIT),
+});
 
 export const getReopenedPanelWidth = (width: number) =>
   width < MIN_REOPENED_PANEL_WIDTH ? DEFAULT_PANEL_WIDTH : width;
@@ -139,52 +237,81 @@ export interface NormalizedWorkspace extends WorkspaceState {
   bottomDockHeight: number;
 }
 
+const defaultLayout = (mode: WorkspaceMode, isTetheringSupported: boolean, isTerminalSupported: boolean) =>
+  mode === 'video'
+    ? {
+        panelLayout: {
+          leftTop: [Panel.MediaPool, Panel.Captions, Panel.FolderTree, Panel.Metadata, Panel.Export],
+          leftBottom: [],
+          rightTop: [
+            Panel.Inspector,
+            Panel.Adjustments,
+            Panel.Crop,
+            Panel.Masks,
+            Panel.Ai,
+            Panel.Presets,
+            Panel.Effects,
+            Panel.Mixer,
+          ],
+          rightBottom: [],
+          bottom: [],
+        },
+        activePanels: {
+          leftTop: Panel.MediaPool,
+          leftBottom: null,
+          rightTop: Panel.Inspector,
+          rightBottom: null,
+          bottom: null,
+        },
+      }
+    : {
+        panelLayout: {
+          leftTop: [
+            Panel.Metadata,
+            Panel.FolderTree,
+            Panel.Presets,
+            Panel.Export,
+            ...(isTetheringSupported ? [Panel.Tethering] : []),
+          ],
+          leftBottom: [],
+          rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai],
+          rightBottom: [],
+          bottom: isTerminalSupported ? [Panel.Terminal] : [],
+        },
+        activePanels: {
+          leftTop: Panel.FolderTree,
+          leftBottom: null,
+          rightTop: Panel.Adjustments,
+          rightBottom: null,
+          bottom: null,
+        },
+      };
+
 export function reconcileWorkspace(
   savedWorkspace: WorkspaceState | undefined,
   isTetheringSupported: boolean,
-  isTerminalSupported = false,
+  modeOrTerminal: WorkspaceMode | boolean = 'photo',
+  terminalFlag?: boolean,
 ): NormalizedWorkspace {
-  const defaultPlacedPanels = ALL_PANELS.filter(
-    (p) => (p !== Panel.Tethering || isTetheringSupported) && (p !== Panel.Terminal || isTerminalSupported),
+  const mode: WorkspaceMode = typeof modeOrTerminal === 'string' ? modeOrTerminal : 'photo';
+  const isTerminalSupported = typeof modeOrTerminal === 'boolean' ? modeOrTerminal : (terminalFlag ?? false);
+  const defaultPlacedPanels = (mode === 'video' ? VIDEO_PANELS : PHOTO_PANELS).filter(
+    (panel) => (panel !== Panel.Tethering || isTetheringSupported) && (panel !== Panel.Terminal || isTerminalSupported),
   );
-  const allowedPanels = new Set([...defaultPlacedPanels, Panel.Filmstrip]);
+  const allowedPanels = new Set(mode === 'video' ? defaultPlacedPanels : [...defaultPlacedPanels, Panel.Filmstrip]);
 
   const defaultWorkspace: NormalizedWorkspace = {
     leftPanelWidth: DEFAULT_PANEL_WIDTH,
     rightPanelWidth: DEFAULT_PANEL_WIDTH,
     leftTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
     rightTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
-    panelLayout: {
-      leftTop: [
-        Panel.Metadata,
-        Panel.FolderTree,
-        Panel.Presets,
-        Panel.Export,
-        ...(isTetheringSupported ? [Panel.Tethering] : []),
-      ],
-      leftBottom: [],
-      rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai],
-      rightBottom: [],
-      bottom: isTerminalSupported ? [Panel.Terminal] : [],
-    },
-    activePanels: {
-      leftTop: Panel.FolderTree,
-      leftBottom: null,
-      rightTop: Panel.Adjustments,
-      rightBottom: null,
-      bottom: null,
-    },
-    panelSwitcherPlacement: {
-      leftTop: 'bottom',
-      leftBottom: 'bottom',
-      rightTop: 'right',
-      rightBottom: 'right',
-      bottom: 'top',
-    },
+    ...defaultLayout(mode, isTetheringSupported, isTerminalSupported),
+    panelSwitcherPlacement: { ...DEFAULT_SWITCHER_PLACEMENT },
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
     bottomDockHeight: DEFAULT_DOCK_HEIGHT,
     filmstripColumns: DEFAULT_FILMSTRIP_COLUMNS,
     filmstripShowFileInfo: false,
+    ...(mode === 'video' ? videoArrangement() : {}),
   };
 
   if (!savedWorkspace || !savedWorkspace.panelLayout) {
@@ -253,10 +380,10 @@ export function reconcileWorkspace(
     rightTopHeight: savedWorkspace.rightTopHeight || defaultWorkspace.rightTopHeight,
     panelLayout: sanitizedLayout,
     activePanels: sanitizedActive,
-    panelSwitcherPlacement: {
-      ...defaultWorkspace.panelSwitcherPlacement,
-      ...(savedWorkspace.panelSwitcherPlacement || {}),
-    },
+    panelSwitcherPlacement: completeRegions(
+      savedWorkspace.panelSwitcherPlacement,
+      defaultWorkspace.panelSwitcherPlacement,
+    ),
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
     // Clamp against a fixed reference viewport, not window.innerHeight, which can be unsettled at load; BottomDock applies the live bounds when it renders.
     bottomDockHeight: clampDockHeight(
@@ -269,6 +396,7 @@ export function reconcileWorkspace(
       Math.max(1, savedWorkspace.filmstripColumns || DEFAULT_FILMSTRIP_COLUMNS),
     ),
     filmstripShowFileInfo: savedWorkspace.filmstripShowFileInfo ?? false,
+    ...(mode === 'video' ? videoArrangement(savedWorkspace) : {}),
   };
 }
 
@@ -282,8 +410,118 @@ export const isPanelVisible = (state: UIState, panel: Panel) =>
 export const isFilmstripDocked = (state: UIState) =>
   PANEL_REGIONS.some((region) => state.panelLayout[region].includes(Panel.Filmstrip));
 
-export const isPanelAvailable = (state: UIState, panel: Panel) =>
-  panel !== Panel.Filmstrip || state.activeView === 'editor';
+export const isPanelAvailable = (state: UIState, panel: Panel) => {
+  if (panel === Panel.Filmstrip) return state.activeView === 'editor';
+  if (VIDEO_ONLY_PANELS.includes(panel)) return state.workspaceMode === 'video';
+  return true;
+};
+
+const WORKSPACE_KEYS = [
+  'leftPanelWidth',
+  'rightPanelWidth',
+  'leftTopHeight',
+  'rightTopHeight',
+  'panelLayout',
+  'activePanels',
+  'panelSwitcherPlacement',
+  'filmstripColumns',
+  'filmstripShowFileInfo',
+  'timelineHeight',
+  'timelineCollapsed',
+  'viewerWidth',
+  'portraitSplit',
+] as const;
+
+type WorkspaceLayout = Pick<WorkspaceState, (typeof WORKSPACE_KEYS)[number]>;
+
+const layoutOf = (source: WorkspaceLayout): WorkspaceLayout =>
+  Object.fromEntries(
+    WORKSPACE_KEYS.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]),
+  ) as WorkspaceLayout;
+
+export const isLastOpenPanel = (state: UIState, side: 'left' | 'right') =>
+  isPortraitLayout(state) &&
+  state.uiVisibility[side === 'left' ? 'leftPanel' : 'rightPanel'] &&
+  !state.uiVisibility[side === 'left' ? 'rightPanel' : 'leftPanel'];
+
+export const toggleSidePanel = (side: 'left' | 'right') =>
+  useUIStore.getState().setUI((state) => {
+    if (isLastOpenPanel(state, side)) return {};
+    const visibility = side === 'left' ? 'leftPanel' : 'rightPanel';
+    const width = side === 'left' ? 'leftPanelWidth' : 'rightPanelWidth';
+    const isOpening = !state.uiVisibility[visibility];
+    return {
+      uiVisibility: { ...state.uiVisibility, [visibility]: isOpening },
+      [width]: isOpening ? getReopenedPanelWidth(state[width]) : state[width],
+    };
+  });
+
+export const toggleBottomPanel = () =>
+  useUIStore
+    .getState()
+    .setUI((state) => ({ uiVisibility: { ...state.uiVisibility, filmstrip: !state.uiVisibility.filmstrip } }));
+
+export const toggleTimeline = () =>
+  useUIStore.getState().setUI((state) => ({ timelineCollapsed: !state.timelineCollapsed }));
+
+const SLOT_SETTINGS = {
+  photo: 'workspace',
+  video: 'videoWorkspace',
+  videoPortrait: 'videoPortraitWorkspace',
+} as const;
+
+export const workspaceSettingsKey = (slot: LayoutSlot) => SLOT_SETTINGS[slot];
+
+const uiLayoutFrom = (workspace: WorkspaceLayout): Partial<UIState> => {
+  const layout = layoutOf(workspace);
+  return {
+    ...layout,
+    panelLayout: completeRegions(layout.panelLayout, {
+      leftTop: [],
+      leftBottom: [],
+      rightTop: [],
+      rightBottom: [],
+      bottom: [],
+    }),
+    activePanels: completeRegions(layout.activePanels, {
+      leftTop: null,
+      leftBottom: null,
+      rightTop: null,
+      rightBottom: null,
+      bottom: null,
+    }),
+    panelSwitcherPlacement: completeRegions(layout.panelSwitcherPlacement, DEFAULT_SWITCHER_PLACEMENT),
+  };
+};
+
+const applyWorkspace = (workspace: WorkspaceLayout): Partial<UIState> => ({
+  ...uiLayoutFrom(workspace),
+  activePanel: workspace.activePanels.rightTop || null,
+  renderedPanel: workspace.activePanels.rightTop || null,
+});
+
+const switchSlot = (state: UIState, mode: WorkspaceMode, videoLayout: VideoLayout): Partial<UIState> => {
+  const current = layoutSlot(state.workspaceMode, state.videoLayout);
+  const target = layoutSlot(mode, videoLayout);
+  if (current === target) return { workspaceMode: mode, videoLayout };
+  const storedWorkspaces = { ...state.storedWorkspaces, [current]: layoutOf(state) };
+  const next = storedWorkspaces[target] ?? reconcileWorkspace(undefined, false, mode, state.terminalSupported);
+  const { leftPanel, rightPanel } = state.uiVisibility;
+  const reopen = target === 'videoPortrait' && !leftPanel && !rightPanel;
+  return {
+    ...applyWorkspace(next),
+    ...(reopen && {
+      uiVisibility: { ...state.uiVisibility, rightPanel: true },
+      rightPanelWidth: getReopenedPanelWidth(next.rightPanelWidth),
+    }),
+    workspaceMode: mode,
+    videoLayout,
+    storedWorkspaces,
+  };
+};
+
+export const usableActivePanel = (state: UIState) =>
+  state.activePanel && isPanelAvailable(state, state.activePanel) ? state.activePanel : null;
 
 export const getRegionActivePanel = (state: UIState, region: PanelRegion) => {
   const panels = state.panelLayout[region];
@@ -291,7 +529,8 @@ export const getRegionActivePanel = (state: UIState, region: PanelRegion) => {
   const index = active ? panels.indexOf(active) : -1;
   if (active && index >= 0 && isPanelAvailable(state, active)) return active;
   const candidates = index < 0 ? panels : [...panels.slice(index + 1), ...panels.slice(0, index).reverse()];
-  return candidates.find((panel) => isPanelAvailable(state, panel)) ?? null;
+  const preferred = state.workspaceMode === 'video' && panels.includes(Panel.Inspector) ? [Panel.Inspector] : [];
+  return [...preferred, ...candidates].find((panel) => isPanelAvailable(state, panel)) ?? null;
 };
 
 const removePanelFromLayout = (state: UIState, panel: Panel) => {
@@ -366,6 +605,13 @@ export interface UIState {
   instagramExportRequest: number | null;
   isSettingsOpen: boolean;
   lightsOutMode: LightsOutMode;
+  settingsCategory: string | null;
+  workspaceMode: WorkspaceMode;
+  videoLayout: VideoLayout;
+  storedWorkspaces: Record<LayoutSlot, WorkspaceLayout | null>;
+  enterWorkspace: (mode: WorkspaceMode) => void;
+  setVideoLayout: (layout: VideoLayout) => void;
+  loadWorkspaces: (workspaces: Record<LayoutSlot, WorkspaceLayout | null>) => void;
 
   leftPanelWidth: number;
   rightPanelWidth: number;
@@ -374,6 +620,10 @@ export interface UIState {
   bottomDockExpanded: boolean;
   toggleDockHeight: () => void;
   terminalSupported: boolean;
+  timelineHeight: number;
+  viewerWidth: number | null;
+  portraitSplit: number;
+  timelineCollapsed: boolean;
   leftTopHeight: number;
   rightTopHeight: number;
   filmstripColumns: number;
@@ -419,15 +669,14 @@ export interface UIState {
   lightroomImportCatalog: string | null;
 
   confirmModalState: ConfirmModalState;
-  panoramaModalState: PanoramaModalState;
-  focusStackModalState: FocusStackModalState;
-  hdrModalState: HdrModalState;
+  mergeModalState: MergeModalState;
   denoiseModalState: DenoiseModalState;
   denoiseRun: number;
   openDenoiseModal: (paths: string[], isRaw: boolean) => void;
   closeDenoiseModal: () => void;
   cullingModalState: CullingModalState;
   collageModalState: CollageModalState;
+  openModals: number;
 
   setUI: (updater: Partial<UIState> | ((state: UIState) => Partial<UIState>)) => void;
   presetCreationRequested: boolean;
@@ -436,6 +685,8 @@ export interface UIState {
   setCustomEscapeHandler: (handler: (() => void) | null) => void;
   imageSelectHandler: ((path: string, openInEditor?: boolean) => void) | null;
   setImageSelectHandler: (handler: ((path: string, openInEditor?: boolean) => void) | null) => void;
+  libraryRefreshHandler: (() => Promise<void>) | null;
+  setLibraryRefreshHandler: (handler: (() => Promise<void>) | null) => void;
   searchFocusRequest: number;
   requestSearchFocus: () => void;
   cycleLightsOut: (direction?: 1 | -1) => void;
@@ -456,6 +707,10 @@ export const useUIStore = create<UIState>((set, get) => ({
   instagramExportRequest: null,
   isSettingsOpen: false,
   lightsOutMode: 'off',
+  settingsCategory: null,
+  workspaceMode: 'photo',
+  videoLayout: 'landscape',
+  storedWorkspaces: { photo: null, video: null, videoPortrait: null },
 
   leftPanelWidth: DEFAULT_PANEL_WIDTH,
   rightPanelWidth: DEFAULT_PANEL_WIDTH,
@@ -469,6 +724,10 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ bottomDockExpanded: !state.bottomDockExpanded, activePanels: { ...state.activePanels, bottom: panel } });
   },
   terminalSupported: false,
+  timelineHeight: defaultTimelineHeight(),
+  viewerWidth: null,
+  portraitSplit: DEFAULT_PORTRAIT_SPLIT,
+  timelineCollapsed: false,
   leftTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
   rightTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
   filmstripColumns: DEFAULT_FILMSTRIP_COLUMNS,
@@ -523,31 +782,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   lightroomImportCatalog: null,
 
   confirmModalState: { isOpen: false },
-  panoramaModalState: {
-    error: null,
-    finalImageBase64: null,
-    isOpen: false,
-    isProcessing: false,
-    progressMessage: '',
-    stitchingSourcePaths: [],
-  },
-  focusStackModalState: {
-    error: null,
-    finalImageBase64: null,
-    depthMapBase64: null,
-    isOpen: false,
-    isProcessing: false,
-    progressMessage: '',
-    sourcePaths: [],
-  },
-  hdrModalState: {
-    error: null,
-    finalImageBase64: null,
-    isOpen: false,
-    isProcessing: false,
-    progressMessage: '',
-    stitchingSourcePaths: [],
-  },
+  mergeModalState: CLOSED_MERGE_MODAL_STATE,
   denoiseModalState: {
     isOpen: false,
     isProcessing: false,
@@ -595,6 +830,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     }),
   cullingModalState: { isOpen: false, suggestions: null, progress: null, error: null, pathsToCull: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
+  openModals: 0,
 
   setUI: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
 
@@ -701,8 +937,21 @@ export const useUIStore = create<UIState>((set, get) => ({
       .catch((err) => toast.error(i18n.t('editor.viewer.openFailed', { error: String(err) })));
   },
 
+  enterWorkspace: (mode) =>
+    set((state) => (state.workspaceMode === mode ? state : switchSlot(state, mode, state.videoLayout))),
+
+  setVideoLayout: (layout) =>
+    set((state) => (state.videoLayout === layout ? state : switchSlot(state, state.workspaceMode, layout))),
+
+  loadWorkspaces: (workspaces) =>
+    set((state) => {
+      const current = workspaces[layoutSlot(state.workspaceMode, state.videoLayout)];
+      return { storedWorkspaces: workspaces, ...(current ? uiLayoutFrom(current) : {}) };
+    }),
+
   resetWorkspaceLayout: (isTetheringSupported = false) => {
-    const defaultWorkspace = reconcileWorkspace(undefined, isTetheringSupported, get().terminalSupported);
+    const { workspaceMode, terminalSupported } = get();
+    const defaultWorkspace = reconcileWorkspace(undefined, isTetheringSupported, workspaceMode, terminalSupported);
     set({
       bottomDockHeight: defaultWorkspace.bottomDockHeight,
       bottomDockExpanded: false,
@@ -715,6 +964,7 @@ export const useUIStore = create<UIState>((set, get) => ({
       panelSwitcherPlacement: defaultWorkspace.panelSwitcherPlacement,
       filmstripColumns: defaultWorkspace.filmstripColumns,
       filmstripShowFileInfo: defaultWorkspace.filmstripShowFileInfo,
+      ...(workspaceMode === 'video' ? videoArrangement() : {}),
       uiVisibility: { filmstrip: true, leftPanel: true, rightPanel: true, quickFilter: false },
       activePanel: defaultWorkspace.activePanels.rightTop || null,
       renderedPanel: defaultWorkspace.activePanels.rightTop || null,
@@ -726,6 +976,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   setCustomEscapeHandler: (handler) => set({ customEscapeHandler: handler }),
   imageSelectHandler: null,
   setImageSelectHandler: (handler) => set({ imageSelectHandler: handler }),
+  libraryRefreshHandler: null,
+  setLibraryRefreshHandler: (handler) => set({ libraryRefreshHandler: handler }),
   searchFocusRequest: 0,
   requestSearchFocus: () => set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })),
   cycleLightsOut: (direction = 1) =>
@@ -777,3 +1029,29 @@ useUIStore.subscribe((state, prev) => {
     setEditor({ cropSessionSnapshot: null });
   }
 });
+
+export const openMergeModal = (kind: MergeKind, sourcePaths: Array<string>) => {
+  useUIStore.getState().setUI({
+    mergeModalState: {
+      ...CLOSED_MERGE_MODAL_STATE,
+      isOpen: true,
+      kind,
+      settings: DEFAULT_MERGE_SETTINGS[kind],
+      sourcePaths,
+    },
+  });
+};
+
+export const closeMergeModal = () => {
+  useUIStore.getState().setUI({ mergeModalState: CLOSED_MERGE_MODAL_STATE });
+  invoke(Invokes.DiscardMerge).catch((err) => console.error('Failed to discard the merge:', err));
+};
+
+const countModal = (change: number) => useUIStore.setState((state) => ({ openModals: state.openModals + change }));
+
+export const useModalGate = (isOpen: boolean) =>
+  useEffect(() => {
+    if (!isOpen) return;
+    countModal(1);
+    return () => countModal(-1);
+  }, [isOpen]);

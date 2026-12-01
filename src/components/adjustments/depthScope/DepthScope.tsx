@@ -10,6 +10,7 @@ import { invoke } from '@tauri-apps/api/core';
 import clsx from 'clsx';
 import { Invokes } from '../../../types/invokes';
 import { useEditorStore } from '../../../store/useEditorStore';
+import { type VideoFrame, useVideoFrame } from '../../../store/videoIntegration';
 import { useCtrlClickMenuGuard } from '../../../hooks/useCtrlClickMenuGuard';
 import { Camera, DEPTH_SCALE, DepthPreview, DepthScopeRenderer, Frame, toDisplay } from './renderer';
 import {
@@ -110,8 +111,20 @@ const fingerprint = (value: string) => {
   return `${value.length}:${(hash >>> 0).toString(36)}`;
 };
 
-const fetchPreview = (mapKey: DepthMapKey | undefined, mapValue: string, signature: string, imagePath: string) => {
-  const key = `${imagePath}|${mapKey ? `${mapKey}|${mapValue}` : `data|${fingerprint(mapValue)}`}|${signature}`;
+type ShownFrame = VideoFrame & { time: number };
+
+const fetchPreview = (
+  mapKey: DepthMapKey | undefined,
+  mapValue: string,
+  signature: string,
+  imagePath: string,
+  frame: ShownFrame | null,
+) => {
+  const source = mapKey ? `${mapKey}|${mapValue}` : `data|${fingerprint(mapValue)}`;
+  const shown = frame
+    ? `${frame.path}@${frame.time}|${JSON.stringify(frame.log)}|${JSON.stringify(frame.lut)}|${frame.deflicker}`
+    : '';
+  const key = `${imagePath}|${source}|${signature}|${shown}`;
   const cached = previewCache.get(key);
   if (cached) {
     previewCache.delete(key);
@@ -121,7 +134,8 @@ const fetchPreview = (mapKey: DepthMapKey | undefined, mapValue: string, signatu
   const payload: Record<string, unknown> = { ...useEditorStore.getState().adjustments };
   for (const omitted of OMITTED_KEYS) delete payload[omitted];
   if (mapKey) payload[mapKey] = mapValue;
-  const request = invoke<ArrayBuffer>(Invokes.GetDepthPreview, {
+  const request = invoke<ArrayBuffer>(frame ? Invokes.VideoDepthPreview : Invokes.GetDepthPreview, {
+    ...frame,
     imagePath,
     jsAdjustments: payload,
     mapKey: mapKey ?? null,
@@ -144,6 +158,7 @@ const useDepthPreview = (mapKey: DepthMapKey | undefined, mapData: string | unde
     WARP_KEYS.map((key) => JSON.stringify((state.adjustments as Record<string, unknown>)[key] ?? null)).join('|'),
   );
   const imagePath = useEditorStore((state) => state.selectedImage?.path);
+  const video = useVideoFrame();
   const [preview, setPreview] = useState<DepthPreview | null>(null);
 
   useEffect(() => {
@@ -151,9 +166,14 @@ const useDepthPreview = (mapKey: DepthMapKey | undefined, mapData: string | unde
       setPreview(null);
       return;
     }
+    const frame =
+      video && video.time !== null
+        ? { path: video.path, time: video.time, log: video.log, lut: video.lut, deflicker: video.deflicker }
+        : null;
+    if (video && !frame) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      fetchPreview(mapKey, mapValue, signature, imagePath)
+      fetchPreview(mapKey, mapValue, signature, imagePath, frame)
         .then((next) => !cancelled && setPreview(next))
         .catch(() => {});
     }, 90);
@@ -161,7 +181,7 @@ const useDepthPreview = (mapKey: DepthMapKey | undefined, mapData: string | unde
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [mapKey, mapValue, signature, imagePath]);
+  }, [mapKey, mapValue, signature, imagePath, video?.path, video?.time, video?.log, video?.lut, video?.deflicker]);
 
   return preview;
 };

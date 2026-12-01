@@ -3,7 +3,7 @@ use crate::app::settings::load_settings;
 use crate::app::state::{AppState, PreviewJob, PreviewSelection, PreviewTarget, PreviewTask};
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::{
-    self, PristineCachePolicy, load_and_composite, prepare_base_image_cow,
+    self, PristineCachePolicy, load_and_composite, prepare_base_image,
 };
 use crate::library::culling_preview;
 use crate::library::file_ops::read_file_mapped;
@@ -106,6 +106,7 @@ pub async fn update_wgpu_transform(
             .as_deref()
             .map(crate::render::gpu::display::display_content_key);
         let rect_applied = display.place_editor_rect(
+            &context.device,
             content,
             [payload.x, payload.y, payload.width, payload.height],
         );
@@ -116,8 +117,7 @@ pub async fn update_wgpu_transform(
             payload.clip_height,
         ];
         display.latest_transform.window = [payload.window_width, payload.window_height];
-        display.latest_transform.bg_primary = payload.bg_primary;
-        display.latest_transform.bg_secondary = payload.bg_secondary;
+        display.set_backgrounds(payload.bg_primary, payload.bg_secondary);
         display.latest_transform.pixelated = if payload.pixelated { 1.0 } else { 0.0 };
         display.latest_transform.split_origin = payload.split_origin;
         display.latest_transform.split_normal = payload.split_normal;
@@ -365,7 +365,7 @@ pub async fn generate_uncropped_preview(
             1.0
         };
 
-        let geometry = get_geometry_params_from_json(&path, &adjustments_clone);
+        let geometry = get_geometry_params_from_json(loaded_image.lens_path(), &adjustments_clone);
         let has_geometry = !is_geometry_identity(&geometry);
         let source = RenderSource::new(
             &source_image,
@@ -418,7 +418,7 @@ pub async fn generate_uncropped_preview(
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                    &path,
+                    loaded_image.lens_path(),
                     &adjustments_clone,
                     (preview_width, preview_height),
                     (0.0, 0.0),
@@ -652,7 +652,7 @@ async fn render_preview_for_path(
             None
         };
         let (base_image, base_scale) = if let Some(decoded) = &decoded {
-            let prepared = prepare_base_image_cow(decoded, &source_path_str, &js_adjustments)
+            let prepared = prepare_base_image(decoded, &source_path_str, &js_adjustments)
                 .map_err(|e| e.to_string())?;
             let scale = crate::ai::upscale::scale_between(decoded, &prepared);
             (prepared, scale)

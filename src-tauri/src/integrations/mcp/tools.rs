@@ -8,8 +8,8 @@ use tauri::{AppHandle, Manager};
 use super::{adjustments, preview, ui};
 use crate::app::state::AppState;
 use crate::export::settings::{
-    ExportRequest, ExportSettings, ResizeMode, ResizeOptions, TiffBitDepth, WatermarkAnchor,
-    WatermarkSettings,
+    ExportRequest, ExportSettings, ResizeMode, ResizeOptions, TiffBitDepth, WatermarkAlign,
+    WatermarkAnchor, WatermarkSettings, WatermarkSource,
 };
 
 fn export_settings_schema() -> Value {
@@ -1085,12 +1085,14 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         instagram: None,
         dpi: None,
         output_sharpening: None,
-        overwrite_existing: false,
         export_original: None,
         jpeg_quality,
         tiff_bit_depth: TiffBitDepth::try_from(
             bounded_u64(object, "tiffBitDepth", 16, 8, 16)? as u8
         )?,
+        color_space: crate::render::color_space::OutputColorSpace::default(),
+        hdr: false,
+        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
         resize,
         border: None,
         pad: None,
@@ -1103,6 +1105,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         preserve_folders: optional_bool(object, "preserveFolders", false)?,
         destination_type,
         subfolder,
+        on_conflict: None,
     })
 }
 
@@ -1111,10 +1114,12 @@ fn default_export_settings() -> ExportSettings {
         instagram: None,
         dpi: None,
         output_sharpening: None,
-        overwrite_existing: false,
         export_original: None,
         jpeg_quality: 90,
         tiff_bit_depth: TiffBitDepth::default(),
+        color_space: crate::render::color_space::OutputColorSpace::default(),
+        hdr: false,
+        hdr_headroom: crate::render::hdr::Headroom::DEFAULT_STOPS,
         resize: None,
         border: None,
         pad: None,
@@ -1127,6 +1132,7 @@ fn default_export_settings() -> ExportSettings {
         preserve_folders: false,
         destination_type: None,
         subfolder: None,
+        on_conflict: None,
     }
 }
 
@@ -1189,11 +1195,27 @@ fn parse_watermark_settings(value: &Value) -> Result<WatermarkSettings, String> 
         None => return Err("exportSettings.watermark.anchor is required".to_string()),
     };
 
+    let spacing = bounded_f64(object, "spacing", 5.0, 0.0, 25.0)?;
+    let (horizontal, vertical) = anchor.alignment();
+    // Same margin rule as export recipes: a centered axis keeps a zero offset.
+    let offset_x = if horizontal == WatermarkAlign::Center {
+        0.0
+    } else {
+        spacing
+    };
+    let offset_y = if vertical == WatermarkAlign::Center {
+        0.0
+    } else {
+        spacing
+    };
     Ok(WatermarkSettings {
-        path: path.to_string(),
+        source: WatermarkSource::Image {
+            path: path.to_string(),
+        },
         anchor,
         scale: bounded_f64(object, "scale", 10.0, 1.0, 50.0)?,
-        spacing: bounded_f64(object, "spacing", 5.0, 0.0, 25.0)?,
+        offset_x,
+        offset_y,
         opacity: bounded_f64(object, "opacity", 75.0, 0.0, 100.0)?,
     })
 }

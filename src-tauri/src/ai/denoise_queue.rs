@@ -573,9 +573,10 @@ fn ensure_rendered_eligible_with_context(
     if ident["settings"]["toneOverride"] == true && ident["settings"]["nonRawTone"] == "agx" {
         return Err("Rendered-image AgX override would tone-map this TIFF again; use Fast or Best, or select Basic for rendered images in Processing settings.".into());
     }
+    // Capture sharpening only runs on RAW captures, so for non-RAW images the
+    // only preprocessing that touches the TIFF again is the colour noise pass.
     if ident["settings"]["applyToNonRaws"] == true
-        && (ident["settings"]["colorNR"].as_f64().unwrap_or(0.5) > 0.0
-            || ident["settings"]["preSharpen"].as_f64().unwrap_or(0.35) > 0.0)
+        && ident["settings"]["colorNR"].as_f64().unwrap_or(0.5) > 0.0
     {
         return Err("Rendered-image preprocessing would process this TIFF again; use Fast or Best, or disable preprocessing for non-RAW images in Processing settings.".into());
     }
@@ -734,9 +735,8 @@ fn processing_identity(settings: &crate::app::settings::AppSettings, options: &O
     }
     // Whitelist processing controls; never persist library paths, terminal settings or credentials.
     json!({"rawHighlightCompression":settings.raw_highlight_compression.unwrap_or(2.5),
-        "linearRawMode":settings.linear_raw_mode,
         "colorNR":settings.raw_preprocessing_color_nr.unwrap_or(0.5),
-        "preSharpen":settings.raw_preprocessing_sharpening.unwrap_or(0.35),
+        "captureSharpening":settings.capture_sharpening.unwrap_or(100.0),
         "applyToNonRaws":settings.apply_preprocessing_to_non_raws.unwrap_or(false),
         "appleRaw9":settings.use_apple_raw9.unwrap_or(false),
         "baselineEnabled":settings.enable_baseline_exposure,"baselineExposure":settings.baseline_exposure,
@@ -1606,6 +1606,7 @@ mod tests {
                 highlight_preservation: 2.,
                 camera_baseline: Some(0.35),
             },
+            source_peak: 1.0,
         };
         for compensate in [false, true] {
             settings.compensate_highlight_preservation = compensate;

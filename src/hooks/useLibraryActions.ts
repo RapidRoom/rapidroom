@@ -1,10 +1,12 @@
 import { snapshotLibraryMetadata, showFilterExitUndo, filterExitScope } from '../utils/filterExitUndo';
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
+import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
 import { LibraryViewMode } from '../types/settings';
@@ -23,10 +25,11 @@ import {
 
 const resolveTargetPaths = (paths?: string[]) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
-  const { selectedImage } = useEditorStore.getState();
+  const selectedImage = photoEditorImage();
 
-  const selectedPaths =
-    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+  const selectedPaths = (
+    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : [])
+  ).filter((path) => !isProjectPath(path));
 
   const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
@@ -52,6 +55,8 @@ export const clearLibrarySelection = () => {
     libraryActivePath: null,
     selectionAnchorPath: null,
   });
+
+  if (videoKind() === 'project') return;
 
   useEditorStore.getState().setEditor({
     selectedImage: null,
@@ -260,7 +265,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleSetColorLabel = useCallback((color: string | null, paths?: string[]) => {
     const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
-    const { selectedImage } = useEditorStore.getState();
+    const selectedImage = photoEditorImage();
 
     const { selectedPaths, expandedPaths: pathsToUpdate } = resolveTargetPaths(paths);
     if (selectedPaths.length === 0) return;

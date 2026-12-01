@@ -14,13 +14,15 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use wgpu::{Texture, TextureView};
 
-use crate::adjustments::lut_processing::Lut;
+use crate::adjustments::lut_processing::LutCache;
 use crate::ai::models::AiState;
 use crate::app::launch_request::ExternalEditSession;
 use crate::decode::as_shot::AsShot;
 use crate::integrations::tethering::CameraSession;
+use crate::merge::MergeSession;
 use crate::render::analytics::AnalyticsFrame;
 use crate::render::cache_utils::{DecodeFlights, DecodedImageCache};
+use crate::render::color_space::OutputColorSpace;
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::display::DisplayLayer;
 use crate::render::gpu::processor::GpuProcessor;
@@ -171,6 +173,16 @@ pub struct LoadedImage {
     /// same path. Preview caches key on this so the replacement cannot reuse
     /// pixels rendered from the half buffer.
     pub source_epoch: u64,
+    pub has_gain_map: bool,
+    pub source_time: Option<f64>,
+    pub footage: bool,
+    pub lens_source: Option<String>,
+}
+
+impl LoadedImage {
+    pub fn lens_path(&self) -> &str {
+        self.lens_source.as_deref().unwrap_or(&self.path)
+    }
 }
 
 #[derive(Clone)]
@@ -205,6 +217,8 @@ pub struct CachedPreview {
     pub preview: PreviewSource,
     pub transform_hash: u64,
     pub preview_dim: u32,
+    pub source: usize,
+    pub gain_weight: u32,
 }
 
 #[derive(Default)]
@@ -228,6 +242,8 @@ pub struct GpuImageEntry {
     pub haze_view: TextureView,
     pub airlight_view: TextureView,
     pub is_raw: u32,
+    pub footage: bool,
+    pub needs: crate::render::gpu::processor::GuidedNeeds,
     pub width: u32,
     pub height: u32,
     pub transform_key: u64,
@@ -280,6 +296,7 @@ impl PreviewSelection {
 pub enum PreviewTask {
     Editor(PreviewJob),
     Viewer,
+    InstallFrame(LoadedImage, usize, tokio::sync::oneshot::Sender<bool>),
 }
 
 pub struct AnalyticsJob {
@@ -296,6 +313,7 @@ pub struct AnalyticsConfig {
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
     pub sender: Sender<AnalyticsJob>,
+    pub space: OutputColorSpace,
 }
 
 pub struct ThumbnailProgressTracker {
@@ -393,7 +411,6 @@ impl Default for McpRuntime {
 
 pub struct AppState {
     pub window_setup_complete: AtomicBool,
-    pub gpu_crash_flag_path: Mutex<Option<PathBuf>>,
     pub original_image: Mutex<Option<LoadedImage>>,
     pub cached_preview: Mutex<Option<CachedPreview>>,
     pub viewer_cached_preview: Mutex<Option<CachedPreview>>,
@@ -405,13 +422,13 @@ pub struct AppState {
     pub ai_init_lock: TokioMutex<()>,
     pub active_ai_tasks: Mutex<HashMap<String, Arc<AiTaskToken>>>,
     pub export_task_token: Arc<Mutex<Option<Arc<AtomicBool>>>>,
-    pub hdr_result: Arc<Mutex<Option<DynamicImage>>>,
-    pub panorama_result: Arc<Mutex<Option<DynamicImage>>>,
-    pub focus_stack_result: Arc<Mutex<Option<DynamicImage>>>,
     pub denoise_result: crate::ai::denoising::DenoiseResult,
     pub denoise_jobs: crate::ai::denoising::DenoiseJobs,
+    pub merge_session: Arc<Mutex<Option<Box<dyn MergeSession>>>>,
+    pub merge_generation: Arc<AtomicU64>,
     pub indexing_task_handle: Mutex<Option<JoinHandle<()>>>,
-    pub lut_cache: Mutex<HashMap<String, Arc<Lut>>>,
+    pub lut_cache: Mutex<LutCache>,
+    pub swatch_lut_cache: Mutex<LutCache>,
     pub initial_file_path: Mutex<Option<String>>,
     pub pending_edit_session: Mutex<Option<ExternalEditSession>>,
     pub thumbnail_cancellation_token: Arc<AtomicBool>,
@@ -427,6 +444,7 @@ pub struct AppState {
     /// Paired with `LoadedImage::source_epoch`. Incremented only when the
     /// loaded buffer is replaced in place by an exact re-decode.
     pub decoded_source_epoch: AtomicU64,
+    pub image_load_epoch: AtomicUsize,
     pub wgpu_presented_generation: AtomicUsize,
     pub full_warped_cache: Mutex<Option<(u64, Arc<DynamicImage>)>>,
     pub full_warped_build_lock: Mutex<()>,

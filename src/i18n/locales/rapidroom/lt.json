@@ -179,6 +179,12 @@
       "tooltips": {
         "referenceView": "Reference View (Shift+R)"
       }
+    },
+    "masks": {
+      "params": {
+        "intensity": "Intensity",
+        "pressure": "Pressure"
+      }
     }
   },
   "export": {
@@ -486,6 +492,22 @@
       "onHover": "On hover",
       "shootingInfo": "Show shooting info in editor and culling",
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
+    },
+    "data": {
+      "storage": {
+        "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+        "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+        "videoWorkspace": "Video Workspace Layout",
+        "videoWorkspaceDesc": "Panel layout for video editing.",
+        "workspace": "Workspace Layout",
+        "workspaceDesc": "Panel layout for photo editing."
+      },
+      "videoPortraitWorkspace": "Portrait Video Workspace Layout",
+      "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
+      "videoWorkspace": "Video Workspace Layout",
+      "videoWorkspaceDesc": "Panel layout for video editing.",
+      "workspace": "Workspace Layout",
+      "workspaceDesc": "Panel layout for photo editing."
     }
   },
   "stacks": {
@@ -545,5 +567,17 @@
     "startIn": "Start Claude/Codex in",
     "tabs": "Terminal tabs",
     "toggleDockHeightHint": "Double-click to expand or restore the panel"
+  },
+  "video": {
+    "history": {
+      "speed_few": "Keisti greitį",
+      "speed_many": "Keisti greitį",
+      "speed_one": "Keisti greitį",
+      "speed_other": "Keisti greitį",
+      "transition_few": "Redaguoti perėjimą",
+      "transition_many": "Redaguoti perėjimą",
+      "transition_one": "Redaguoti perėjimą",
+      "transition_other": "Redaguoti perėjimą"
+    }
   }
 }

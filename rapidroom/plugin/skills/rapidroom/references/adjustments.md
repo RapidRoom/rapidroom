@@ -163,7 +163,7 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `aiDenoiseEnabled` | boolean | `false` |              |      |       | Turns on upstream non-destructive AI denoise: the model runs once per photo (cached on disk) and is blended into the base image. Global only. Separate from the Library denoise queue. |
 | `aiDenoiseMethod`  | string  | `"ai"`  |              |      |       | `ai` runs the NIND model; `bm3d` runs the model-free BM3D denoiser (upstream, the default in AI-free mode). Needs `aiDenoiseEnabled`.                                                  |
 | `aiDenoiseAmount`  | number  | `100`   | 0 to 100     | 1    |       | Blend of the AI-denoised base, 0–100; 0 leaves the image unchanged. Needs `aiDenoiseEnabled`.                                                                                          |
-| `aiDenoiseDetail`  | number  | `0`     | 0 to 100     | 1    |       | + keeps more of the original luminance texture while colour noise stays removed (0–100). Needs `aiDenoiseEnabled`.                                                                     |
+| `aiDenoiseDetail`  | number  | `15`    | 0 to 100     | 1    |       | + keeps more of the original luminance texture while colour noise stays removed (0–100). Needs `aiDenoiseEnabled`.                                                                     |
 
 ### RapidRes
 
@@ -264,10 +264,18 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `motionBlurAmount`       | number  | `0`        | 0 to 100     | 1    | yes   | Blur strength; 0 leaves the image unchanged. Also available per mask.                 |
 | `motionBlurAngle`        | number  | `0`        | -90 to 90    | 1    | yes   | Direction of linear blur, in degrees. Ignored by the other blur types.                |
 | `motionBlurType`         | string  | `"linear"` |              |      | yes   | `linear`, `zoom`, `spin` or `smooth`.                                                 |
+| `motionBlurShutter`      | number  | `0`        | 0 to 720     | 1    |       | Optical-flow shutter angle for video clip motion blur; 0 leaves footage unblurred.    |
+| `motionBlurFootage`      | boolean | `true`     |              |      |       | Enables optical-flow motion blur across video footage frames.                         |
 | `motionBlurLayer`        | string  | `"auto"`   |              |      | yes   | Which motion the blur simulates: `auto`, `subject`, `panning` or `uniform`.           |
 | `motionBlurHighlights`   | number  | `30`       | 0 to 100     | 1    | yes   | Boosts bright areas so they streak through the blur.                                  |
 | `motionBlurDepthEnabled` | boolean | `false`    |              |      | yes   | Scales the blur by distance using the generated depth map (parallax). Off by default. |
 | `motionBlurDepth`        | number  | `50`       | 0 to 100     | 1    | yes   | How strongly depth changes the blur length; applies when depth is enabled.            |
+
+### Pixelate
+
+| Key              | Type   | Default | Slider range | Step | Masks | Notes                                                                              |
+| ---------------- | ------ | ------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------- |
+| `pixelateAmount` | number | `0`     | 0 to 100     | 1    | yes   | Mosaic pixelation strength; 0 leaves the image unchanged. Also available per mask. |
 
 ### Relight
 
@@ -358,6 +366,7 @@ Not part of Copy & Paste; most are set by the editor itself.
 | `lensDistortionParams` | object \| null | `null`  |              |      |       | Lens profile coefficients, filled by the GUI from the lens database. Leave alone.                                                                                                                                                |
 | `masks`                | array          | `[]`    |              |      |       | Mask containers; see [Masks](#masks). Replacing the array replaces every mask.                                                                                                                                                   |
 | `showClipping`         | boolean        | `false` |              |      |       | Shows the clipping overlay in the editor. Display only; doesn’t change the photo.                                                                                                                                                |
+| `video`                | object \| null | `null`  |              |      |       | Per-clip trim and mute settings (`in`, `out`, `muted`) for standalone video files; `null` on still photos.                                                                                                                       |
 
 ## Masks
 
@@ -406,8 +415,10 @@ Default parameters below are for a 6000 × 4000 image; positions and radii are i
 | `color`         | `{}`                                                                                                        | `tolerance` 1 to 100, default 20; `grow` -100 to 100, default 0; `feather` 0 to 100, default 35 | Selects colours like the pixel at `targetX`, `targetY`; picked in the GUI.                                                                                 |
 | `linear`        | `{"startX":1500,"startY":2000,"endX":4500,"endY":2000,"range":50}`                                          |                                                                                                 | Gradient: the start → end line is the 50 % contour, `range` its half-width in pixels. Full effect left of the direction: above a line drawn left to right. |
 | `luminance`     | `{}`                                                                                                        | `tolerance` 1 to 100, default 20; `grow` -100 to 100, default 0; `feather` 0 to 100, default 35 | Selects tones like the pixel at `targetX`, `targetY`; picked in the GUI.                                                                                   |
+| `pen`           | `{"points":[],"closed":false,"feather":0.02}`                                                               | `feather` 0 to 100 (stored ÷ 100), default 2                                                    | Freeform vector path mask (`points`, `closed`, `feather` 0–1) drawn with Bezier handles in the GUI.                                                        |
 | `quick-eraser`  | `{"maskDataBase64":null,"grow":150,"feather":75}`                                                           |                                                                                                 | AI removal area for generative edits. GUI only.                                                                                                            |
 | `radial`        | `{"centerX":3000,"centerY":2000,"radiusX":1500,"radiusY":1500,"rotation":0,"feather":0.5}`                  | `feather` 0 to 100 (stored ÷ 100), default 50                                                   | Ellipse around `centerX`, `centerY` with `radiusX`, `radiusY` (pixels) and `rotation` (degrees); full effect inside. `feather` 0–1.                        |
+| `rectangle`     | `{"centerX":3000,"centerY":2000,"width":3000,"height":2000,"rotation":0,"roundness":0,"feather":0.1}`       | `roundness` 0 to 100 (stored ÷ 100), default 0; `feather` 0 to 100 (stored ÷ 100), default 10   | Axis-aligned or rotated rectangle (`centerX`, `centerY`, `width`, `height`, `rotation`, `roundness` 0–1, `feather` 0–1); full effect inside.               |
 | `clone`         | `{}`                                                                                                        |                                                                                                 | AI patch area (Clone). GUI only.                                                                                                                           |
 | `heal`          | `{}`                                                                                                        |                                                                                                 | AI patch area (Heal). GUI only.                                                                                                                            |
 | `liquify`       | `{}`                                                                                                        |                                                                                                 | AI patch area (Liquify). GUI only.                                                                                                                         |

@@ -21,7 +21,7 @@ fn definition(source: &str, kind: &str, name: &str) -> String {
 }
 
 fn run(cases: &[[f32; 12]]) -> Vec<[f32; 4]> {
-    let source = include_str!("../shaders/shader.wgsl");
+    let source = include_str!("../shaders/lut.wgsl");
     let mut shader = definition(source, "fn", "lut_domain_coordinates");
     shader.push_str(&definition(source, "fn", "sample_lut_tetrahedral"));
     shader.push_str(
