@@ -88,7 +88,9 @@ describe('pinned sources on upstream comparison', () => {
     expect(useEditorStore.getState().history).toBe(before.history);
     expect(
       invoke.mock.calls.some(([cmd]) =>
-        [Invokes.LoadImage, Invokes.LoadMetadata, Invokes.SaveMetadataAndUpdateThumbnail].includes(cmd as Invokes),
+        ([Invokes.LoadImage, Invokes.LoadMetadata, Invokes.SaveMetadataAndUpdateThumbnail] as Invokes[]).includes(
+          cmd as Invokes,
+        ),
       ),
     ).toBe(false);
   });
