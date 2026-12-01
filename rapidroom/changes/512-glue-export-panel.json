@@ -1,0 +1,14 @@
+{
+  "id": "512-glue-export-panel",
+  "title": "Move RapidRoom export panel options out of upstream ExportPanel.tsx into rapidroom/export components",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Structural refactor (#512) that extracts RapidRoom's Instagram recipe/framing state, output sharpening controls, export recipe loading, and editor-save capture helpers from src/components/panel/right/ExportPanel.tsx into RapidRoom-only src/components/rapidroom/export/ modules behind thin hook and slot props. ExportPresetsList.tsx only carries a 5-line upstream bugfix and was left untouched. No behavior changes."
+}
