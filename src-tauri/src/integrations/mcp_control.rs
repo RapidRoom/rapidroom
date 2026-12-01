@@ -18,7 +18,9 @@ pub(crate) fn persist_enabled(app: &AppHandle, enabled: bool) -> Result<(), Stri
         .insert("mcpEnabled".into(), json!(enabled));
     crate::library::file_ops::write_file_atomic(
         &path,
-        serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?,
+        serde_json::to_string_pretty(&settings)
+            .map_err(|e| e.to_string())?
+            .as_bytes(),
     )
     .map_err(|e| e.to_string())
 }
