@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "A manually started workflow builds the Linux release binary (no bundle) for a branch, tag or commit of RapidRoom or a fork such as yojen7/RapidRAW, with optional Cargo features, and uploads it as an artifact for seven days. Agents download it instead of running 45-minute local builds."
+  "notes": "A manually started workflow builds the Linux release binary (no bundle) for a branch, tag or commit of RapidRoom or a fork such as yojen7/RapidRAW, with optional Cargo features, and uploads it as an artifact for seven days. A check mode runs cargo fmt, clippy and the library tests instead, which also covers fork branches whose own Actions are disabled. Agents use it instead of running 45-minute local builds."
 }
