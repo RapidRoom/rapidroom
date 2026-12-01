@@ -1,10 +1,9 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { FileInput, ChevronDown, ChevronLeft, ChevronRight, Film, Settings } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'react-toastify';
 import { useShallow } from 'zustand/react/shallow';
 import debounce from 'lodash.debounce';
 import Switch from '../../ui/Switch';
@@ -19,15 +18,12 @@ import {
   ConflictAction,
   ExportPreset,
   ExportSettings,
-  InstagramFrame,
   FileFormat,
   FILE_FORMATS,
   FILENAME_VARIABLES,
   Status,
   ExportState,
   FileFormats,
-  SharpenAmount,
-  SharpenTarget,
   MAX_EXPORT_DPI,
   TiffBitDepth,
   COLOR_SPACE_FILE_FORMATS,
@@ -42,8 +38,12 @@ import { SelectedImage } from '../../../types/editor';
 import { AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
 import ExportPresetsList from './ExportPresetsList';
-import InstagramFraming from '../../ui/InstagramFraming';
-import { debouncedSave, waitForPendingEditorSaves } from '../../../hooks/useEditorActions';
+import RapidRoomExportOptions, { RapidRoomOutputSharpening } from '../../rapidroom/export/RapidRoomExportOptions';
+import {
+  captureClickedEditorEdit,
+  flushAndResolveCurrentEdit,
+  useRapidRoomExportPanel,
+} from '../../rapidroom/export/useRapidRoomExportPanel';
 import VideoExportSection from './VideoExportSection';
 import WatermarkSection from './WatermarkSection';
 import { lastUsedPreset, saveLastUsedPreset, useExportSettings } from '../../../hooks/useExportSettings';
@@ -135,23 +135,6 @@ export default function ExportPanel({
       { label: t('export.resize.modes.shortEdge'), value: 'shortEdge' },
       { label: t('export.resize.modes.width'), value: 'width' },
       { label: t('export.resize.modes.height'), value: 'height' },
-    ],
-    [t],
-  );
-
-  const sharpenTargetOptions = useMemo(
-    () => [
-      { label: t('export.sharpening.targets.screen'), value: SharpenTarget.Screen },
-      { label: t('export.sharpening.targets.print'), value: SharpenTarget.Print },
-    ],
-    [t],
-  );
-
-  const sharpenAmountOptions = useMemo(
-    () => [
-      { label: t('export.sharpening.amounts.low'), value: SharpenAmount.Low },
-      { label: t('export.sharpening.amounts.standard'), value: SharpenAmount.Standard },
-      { label: t('export.sharpening.amounts.high'), value: SharpenAmount.High },
     ],
     [t],
   );
@@ -259,75 +242,8 @@ export default function ExportPanel({
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
 
   const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(false);
-  const activePanels = useUIStore((state) => state.activePanels);
-  const isPanelReallyActive = Object.values(activePanels).includes(Panel.Export);
-  const instagramExportRequest = useUIStore((state) => state.instagramExportRequest);
-  const appliedInstagramRequest = useRef<number | null>(null);
-  const rememberRecipe = useCallback(
-    (preset: ExportPreset) => {
-      useUIStore.getState().setUI({ instagramExportRequest: null });
-      setShowInstagramFraming(false);
-      handleApplyPreset(preset);
-      if (!appSettings) return;
-      const prior = appSettings.exportPresets?.find((p) => p.id === LAST_USED_PRESET_ID);
-      const lastUsed: ExportPreset = {
-        ...preset,
-        id: LAST_USED_PRESET_ID,
-        name: LAST_USED_PRESET_ID,
-        lastExportPath: prior?.lastExportPath,
-      };
-      onSettingsChange({
-        ...appSettings,
-        lastSelectedExportPresetId: preset.id,
-        lastInstagramExportPresetId: preset.instagramRatio ? preset.id : appSettings.lastInstagramExportPresetId,
-        exportPresets: [...(appSettings.exportPresets ?? []).filter((p) => p.id !== LAST_USED_PRESET_ID), lastUsed],
-      });
-    },
-    [appSettings, handleApplyPreset, onSettingsChange],
-  );
   const exportPresets = appSettings?.exportPresets ?? [];
   const lastExportPath = lastUsedPreset(appSettings)?.lastExportPath ?? null;
-  const [recipes, setRecipes] = useState<ExportPreset[]>([]);
-
-  useEffect(() => {
-    invoke<ExportPreset[]>(Invokes.GetExportRecipes)
-      .then(setRecipes)
-      .catch((err) => console.error('Failed to load export recipes:', err));
-  }, []);
-
-  useEffect(() => {
-    if (
-      instagramExportRequest === null ||
-      appSettings === null ||
-      !isVisible ||
-      (!onClose && !isPanelReallyActive) ||
-      appliedInstagramRequest.current === instagramExportRequest
-    )
-      return;
-    appliedInstagramRequest.current = instagramExportRequest;
-    let cancelled = false;
-    void invoke<ExportPreset[]>(Invokes.GetExportRecipes)
-      .then((recipes) => {
-        if (cancelled || useUIStore.getState().instagramExportRequest !== instagramExportRequest) return;
-        const candidates = [...(appSettings.exportPresets ?? []), ...recipes];
-        const recipe =
-          candidates.find((p) => p.id === appSettings.lastInstagramExportPresetId && p.instagramRatio) ??
-          recipes.find((p) => p.id === 'recipe-instagram-crop-3x4');
-        if (!recipe) throw new Error('Instagram export recipe unavailable');
-        rememberRecipe(recipe);
-        useUIStore.getState().setUI({ instagramExportRequest: null });
-      })
-      .catch((error: unknown) => {
-        if (cancelled || useUIStore.getState().instagramExportRequest !== instagramExportRequest) return;
-        appliedInstagramRequest.current = null;
-        console.error('Failed to open Instagram export:', error);
-        toast.error(String(error));
-      });
-    return () => {
-      cancelled = true;
-      appliedInstagramRequest.current = null;
-    };
-  }, [instagramExportRequest, appSettings, isVisible, isPanelReallyActive, onClose, rememberRecipe]);
   const rememberExport = (folder: string | null) =>
     saveLastUsedPreset(
       !instagramRatio && folder ? { ...currentSettingsObject, lastExportPath: folder } : currentSettingsObject,
@@ -345,8 +261,6 @@ export default function ExportPanel({
       : null;
 
   const dpiField = useParsedTextField(dpi, setDpi, parseDpi);
-  const supportsDpi = [FileFormats.Jpeg, FileFormats.Png, FileFormats.Tiff].includes(fileFormat as FileFormats);
-  const isDpiValid = !supportsDpi || dpiField.parsed !== null;
   const resizeValueField = useParsedTextField(resizeValue, setResizeValue, parseResizeValue);
   const isResizeValid = !enableResize || resizeValueField.parsed !== null;
 
@@ -386,10 +300,28 @@ export default function ExportPanel({
   const videoOutput = useVideoExportStore(useShallow(videoOutputOf));
   const videoLastExportPath = useVideoExportStore((state) => state.lastExportPath);
   const immichExport = useImmichExportChoice();
+  const activePanels = useUIStore((state) => state.activePanels);
+  const isPanelReallyActive = Object.values(activePanels).includes(Panel.Export);
 
   const { status, progress, errorMessage, exportedCount, skippedCount } = exportState;
   const isExporting = [Status.Exporting, Status.Cancelling].includes(status);
   const isLibraryContext = !!onClose;
+
+  const rapidRoom = useRapidRoomExportPanel({
+    appSettings,
+    onSettingsChange,
+    handleApplyPreset,
+    currentSettingsObject,
+    instagramRatio,
+    fileFormat,
+    dpi,
+    dpiParsed: dpiField.parsed,
+    outputSharpening,
+    isVisible,
+    isPanelReallyActive,
+    onClose,
+    isAndroid,
+  });
 
   const selectionPaths = useMemo(() => {
     return isLibraryContext
@@ -401,51 +333,12 @@ export default function ExportPanel({
           : [];
   }, [isLibraryContext, multiSelectedPaths, selectedImage?.path]);
 
-  const [instagramFrames, setInstagramFrames] = useState<Record<string, InstagramFrame>>({});
-  const [showInstagramFraming, setShowInstagramFraming] = useState(false);
-  useEffect(() => {
-    setInstagramFrames({});
-    setShowInstagramFraming(false);
-  }, [instagramRatio]);
-  const [instagramFolder, setInstagramFolder] = useState('');
-  useEffect(() => {
-    if (!instagramRatio || !isVisible) return;
-    let cancelled = false;
-    void invoke<string>('instagram_export_folder', {
-      folder: appSettings?.instagramExportFolder ?? null,
-      create: false,
-    })
-      .then((folder) => {
-        if (!cancelled) setInstagramFolder(folder);
-      })
-      .catch(() => {
-        if (!cancelled) setInstagramFolder('');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [instagramRatio, isVisible, appSettings?.instagramExportFolder]);
-  const chooseInstagramFolder = async () => {
-    try {
-      const folder = await open({
-        directory: true,
-        title: t('export.instagram.chooseFolder'),
-        defaultPath: instagramFolder || undefined,
-      });
-      if (typeof folder === 'string' && appSettings)
-        onSettingsChange({ ...appSettings, instagramExportFolder: folder });
-    } catch (error) {
-      toast.error(String(error));
-    }
-  };
-  const onInstagramFrame = useCallback((path: string, frame: InstagramFrame) => {
-    setInstagramFrames((frames) => ({ ...frames, [path]: frame }));
-  }, []);
   const isEditorView = useUIStore((state) => state.activeView === 'editor');
   const isVideoProject = useVideoKind() === 'project' && isEditorView;
   const isVideoExporting = useVideoExportStore((state) => isVideoExportBusy(state.status));
   const [videoChoice, setVideoChoice] = useState<Array<string> | null>(null);
   const videoPaths = useMemo(() => selectionPaths.filter(isVideoPath), [selectionPaths]);
+
   const videoTarget = useMemo<VideoExportTarget | null>(() => {
     if (isVideoProject) return { kind: 'project' };
     const onlyVideos = videoPaths.length === selectionPaths.length;
@@ -453,6 +346,7 @@ export default function ExportPanel({
       ? { kind: 'videos', paths: videoPaths }
       : null;
   }, [isVideoProject, videoPaths, selectionPaths, videoChoice]);
+
   const pathsToExport = useMemo(
     () => (videoTarget ? [] : selectionPaths.filter((path) => !videoPaths.includes(path))),
     [videoTarget, selectionPaths, videoPaths],
@@ -490,7 +384,7 @@ export default function ExportPanel({
   );
 
   useEffect(() => {
-    if (!isPanelReallyActive || instagramRatio || instagramExportRequest !== null) {
+    if (!isPanelReallyActive || instagramRatio || rapidRoom.instagramExportRequest !== null) {
       debouncedEstimateSize.cancel();
       setIsEstimating(false);
       setEstimatedSize(null);
@@ -498,26 +392,24 @@ export default function ExportPanel({
     }
 
     const exportSettings: ExportSettings = {
-      instagram: instagramRatio ? { ratio: instagramRatio, framesByPath: instagramFrames } : null,
       filenameTemplate,
       jpegQuality,
       tiffBitDepth,
-      dpi: supportsDpi ? dpi : undefined,
       colorSpace,
       hdr,
       hdrHeadroom,
       keepMetadata,
       preserveTimestamps,
       preserveFolders,
-      destinationType: instagramRatio && !isAndroid ? 'customFolder' : destination,
-      subfolder: instagramRatio && !isAndroid ? '' : subfolder,
+      destinationType: destination,
+      subfolder,
       resize: enableResize ? { mode: resizeMode, value: resizeValue, dontEnlarge } : null,
       border: borderSettings,
       pad: padSettings,
       stripGps,
       exportMasks: exportMasks,
-      outputSharpening,
       watermark: watermarkExportSettings(watermark),
+      ...rapidRoom.exportSettingsExtras(destination, subfolder),
     };
     const format = FILE_FORMATS.find((f: FileFormat) => f.id === fileFormat)?.extensions[0] || 'jpeg';
     const runEstimate = () =>
@@ -547,9 +439,9 @@ export default function ExportPanel({
     };
   }, [
     isPanelReallyActive,
-    instagramExportRequest,
+    rapidRoom.instagramExportRequest,
     instagramRatio,
-    instagramFrames,
+    rapidRoom.instagramFrames,
     pathsToExport,
     selectedImage?.path,
     fileFormat,
@@ -676,8 +568,8 @@ export default function ExportPanel({
       numImages === 0 ||
       submittingExport.current ||
       isExporting ||
-      instagramExportRequest !== null ||
-      !isDpiValid ||
+      rapidRoom.instagramExportRequest !== null ||
+      !rapidRoom.isDpiValid ||
       !isResizeValid ||
       !isPadValid ||
       !isBorderValid
@@ -685,54 +577,42 @@ export default function ExportPanel({
       return;
 
     const exportSettings: ExportSettings = {
-      instagram: instagramRatio ? { ratio: instagramRatio, framesByPath: instagramFrames } : null,
       filenameTemplate,
       jpegQuality,
       tiffBitDepth,
-      dpi: supportsDpi ? dpi : undefined,
       colorSpace,
       hdr,
       hdrHeadroom,
       keepMetadata,
       preserveTimestamps,
       preserveFolders,
-      destinationType: instagramRatio && !isAndroid ? 'customFolder' : destination,
-      subfolder: instagramRatio && !isAndroid ? '' : subfolder,
+      destinationType: destination,
+      subfolder,
       onConflict: isAndroid ? ConflictAction.CreateUnique : onConflict,
       resize: enableResize ? { mode: resizeMode, value: resizeValue, dontEnlarge } : null,
       border: borderSettings,
       pad: padSettings,
       stripGps,
       exportMasks: exportMasks,
-      outputSharpening,
       exportOriginal: exportOriginal ? { crop: originalCrop, keepExposure: originalKeepExposure } : null,
       watermark: watermarkExportSettings(watermark),
+      ...rapidRoom.exportSettingsExtras(destination, subfolder),
     };
 
     submittingExport.current = true;
-    const clickedEditor = useEditorStore.getState();
-    const clickedEditPath = photoEditorImage()?.path || null;
-    const clickedEditAdjustments =
-      clickedEditPath && clickedEditor.selectedImage?.path === clickedEditPath
-        ? structuredClone(clickedEditor.adjustments)
-        : null;
+    const clickedEdit = captureClickedEditorEdit();
 
     try {
       const selectedFormat: FileFormat = FILE_FORMATS.find((format) => format.id === fileFormat) ?? FILE_FORMATS[0];
 
       let outputFolderOrFile = '';
-      const isInstagramFolder = !!instagramRatio && !isAndroid;
-      const isOriginalFolder = !isInstagramFolder && destination === 'originalFolder';
-      const isImmich = !isInstagramFolder && destination === 'immich';
+      const isOriginalFolder = !rapidRoom.isInstagramFolder && destination === 'originalFolder';
+      const isImmich = !rapidRoom.isInstagramFolder && destination === 'immich';
       const shouldChooseOutputFile =
-        !isInstagramFolder && numImages === 1 && !preserveFolders && !isOriginalFolder && !isImmich;
+        !rapidRoom.isInstagramFolder && numImages === 1 && !preserveFolders && !isOriginalFolder && !isImmich;
 
-      if (isInstagramFolder) {
-        outputFolderOrFile = await invoke<string>('instagram_export_folder', {
-          folder: appSettings?.instagramExportFolder ?? null,
-          create: true,
-        });
-        setInstagramFolder(outputFolderOrFile);
+      if (rapidRoom.isInstagramFolder) {
+        outputFolderOrFile = await rapidRoom.resolveInstagramExportFolder();
       } else if (isImmich) {
         exportSettings.preserveFolders = false;
         exportSettings.exportOriginal = null;
@@ -797,15 +677,7 @@ export default function ExportPanel({
           exportedCount: undefined,
           skippedCount: undefined,
         });
-        debouncedSave.flush();
-        await waitForPendingEditorSaves();
-        const latestEditor = useEditorStore.getState();
-        const currentEditAdjustments =
-          clickedEditPath &&
-          photoEditorImage()?.path === clickedEditPath &&
-          latestEditor.selectedImage?.path === clickedEditPath
-            ? latestEditor.adjustments
-            : clickedEditAdjustments;
+        const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
         await invoke(Invokes.ExportImages, {
           paths: pathsToExport,
           outputFolderOrFile: outputFolderOrFile,
@@ -813,7 +685,7 @@ export default function ExportPanel({
           baseOriginFolders: rootPaths,
           exportSettings,
           outputFormat: selectedFormat.extensions[0],
-          currentEditPath: clickedEditPath,
+          currentEditPath: clickedEdit.path,
           currentEditAdjustments,
         });
       }
@@ -843,7 +715,12 @@ export default function ExportPanel({
   };
 
   const canExport =
-    instagramExportRequest === null && numImages > 0 && isPadValid && isBorderValid && isDpiValid && isResizeValid;
+    rapidRoom.instagramExportRequest === null &&
+    numImages > 0 &&
+    isPadValid &&
+    isBorderValid &&
+    rapidRoom.isDpiValid &&
+    isResizeValid;
   const isLut = fileFormat === FileFormats.Cube;
   const itemLabel = isLut ? t('export.labels.lut') : t('export.labels.image');
   const itemLabelPlural = isLut ? t('export.labels.lut_plural') : t('export.labels.image_plural');
@@ -925,7 +802,6 @@ export default function ExportPanel({
               <ExportPresetsList<ExportPreset>
                 presets={exportPresets.filter((preset) => preset.id !== LAST_USED_PRESET_ID)}
                 currentSettings={currentSettingsObject}
-                onApplyPreset={rememberRecipe}
                 onPresetsChange={(presets) =>
                   appSettings &&
                   onSettingsChange({
@@ -933,74 +809,15 @@ export default function ExportPanel({
                     exportPresets: [...presets, ...exportPresets.filter((preset) => preset.id === LAST_USED_PRESET_ID)],
                   })
                 }
-                builtIns={recipes.map((preset) => ({ label: preset.name, value: preset.id }))}
-                builtIn={appSettings?.lastSelectedExportPresetId ?? ''}
-                syncSelection
-                onApplyBuiltIn={(id) => {
-                  const recipe = recipes.find((preset) => preset.id === id);
-                  if (recipe) rememberRecipe(recipe);
-                }}
+                {...rapidRoom.presetListProps}
               />
             </div>
 
-            {instagramExportRequest !== null && <p role="status">{t('export.instagram.loading')}</p>}
-            {instagramRatio && (
-              <PanelSection title={t('export.instagram.title')}>
-                {!isAndroid && (
-                  <div className="mb-3 space-y-2 text-xs">
-                    <p className="break-all" data-instagram-output-folder>
-                      {instagramFolder || t('export.instagram.defaultFolder')}
-                    </p>
-                    <div className="flex gap-3">
-                      <button
-                        type="button"
-                        className="underline"
-                        disabled={isExporting}
-                        onClick={() => void chooseInstagramFolder()}
-                      >
-                        {t('export.instagram.chooseFolder')}
-                      </button>
-                      {appSettings?.instagramExportFolder && (
-                        <button
-                          type="button"
-                          className="underline"
-                          disabled={isExporting}
-                          onClick={() => onSettingsChange({ ...appSettings, instagramExportFolder: null })}
-                        >
-                          {t('export.instagram.useDatedFolder')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="text-xs underline"
-                  aria-expanded={showInstagramFraming}
-                  disabled={isExporting}
-                  onClick={() => setShowInstagramFraming((visible) => !visible)}
-                >
-                  {t('export.instagram.adjustFrame')}
-                </button>
-                {showInstagramFraming && (
-                  <InstagramFraming
-                    paths={pathsToExport}
-                    ratio={instagramRatio}
-                    active={isVisible && isPanelReallyActive}
-                    disabled={isExporting}
-                    onFrame={onInstagramFrame}
-                  />
-                )}
-                <button
-                  type="button"
-                  className="text-xs underline mt-2"
-                  disabled={isExporting}
-                  onClick={() => rememberRecipe({ ...currentSettingsObject, id: '', name: '', instagramRatio: null })}
-                >
-                  {t('export.instagram.disable')}
-                </button>
-              </PanelSection>
-            )}
+            <RapidRoomExportOptions
+              {...rapidRoom.optionsProps}
+              pathsToExport={pathsToExport}
+              isExporting={isExporting}
+            />
 
             <fieldset disabled={!!instagramRatio} className={instagramRatio ? 'opacity-50 pointer-events-none' : ''}>
               <PanelSection title={t('export.sections.format')}>
@@ -1192,45 +1009,11 @@ export default function ExportPanel({
                       />
                     </div>
                   )}
-                  <Switch
-                    label={t('export.sharpening.outputSharpening')}
-                    checked={outputSharpening !== null}
-                    onChange={(checked: boolean) =>
-                      setOutputSharpening(
-                        checked ? { target: SharpenTarget.Screen, amount: SharpenAmount.Standard } : null,
-                      )
-                    }
+                  <RapidRoomOutputSharpening
+                    outputSharpening={outputSharpening}
+                    setOutputSharpening={setOutputSharpening}
                     disabled={isExporting}
-                    trackClassName="bg-surface"
                   />
-                  {outputSharpening && (
-                    <div className="space-y-4 pl-2 border-l-2 border-surface">
-                      <div className="flex items-center gap-2">
-                        <Text variant={TextVariants.label} className="w-20 shrink-0">
-                          {t('export.sharpening.target')}
-                        </Text>
-                        <Dropdown
-                          options={sharpenTargetOptions}
-                          value={outputSharpening.target}
-                          onChange={(target: SharpenTarget) => setOutputSharpening({ ...outputSharpening, target })}
-                          disabled={isExporting}
-                          className="w-full"
-                        />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Text variant={TextVariants.label} className="w-20 shrink-0">
-                          {t('export.sharpening.amount')}
-                        </Text>
-                        <Dropdown
-                          options={sharpenAmountOptions}
-                          value={outputSharpening.amount}
-                          onChange={(amount: SharpenAmount) => setOutputSharpening({ ...outputSharpening, amount })}
-                          disabled={isExporting}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-                  )}
                 </PanelSection>
 
                 {[FileFormats.Jpeg, FileFormats.Png, FileFormats.Tiff, FileFormats.Webp, FileFormats.Jxl].includes(
