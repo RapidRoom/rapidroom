@@ -515,6 +515,9 @@
     "categories": {
       "view": "View"
     },
+    "controls": {
+      "pressKey": "Bấm một phím... (Esc để huỷ)"
+    },
     "data": {
       "cacheUsage": "Thumbnails and previews: {{size}} · Files: {{files}}",
       "cacheUsageError": "Unable to read cache usage.",
