@@ -756,7 +756,17 @@ fn embed_jpeg_xmp(image_bytes: &mut Vec<u8>, packet: &str) {
         return;
     };
 
-    let insert_at = jpeg_xmp_insert_pos(image_bytes);
+    let mut insert_at = 2;
+    while insert_at + 4 <= image_bytes.len()
+        && image_bytes[insert_at] == 0xFF
+        && (0xE0..=0xEF).contains(&image_bytes[insert_at + 1])
+    {
+        let len = u16::from_be_bytes([image_bytes[insert_at + 2], image_bytes[insert_at + 3]]);
+        insert_at += 2 + len as usize;
+    }
+    if insert_at > image_bytes.len() {
+        return;
+    }
 
     let mut segment = Vec::with_capacity(2 + segment_len as usize);
     segment.extend_from_slice(&[0xFF, 0xE1]);
@@ -813,21 +823,6 @@ fn embed_webp_xmp(image_bytes: &mut Vec<u8>, packet: &str) {
         image_bytes.push(0);
     }
     update_riff_size(image_bytes);
-}
-
-fn jpeg_xmp_insert_pos(bytes: &[u8]) -> usize {
-    let mut pos = 2usize;
-    while pos + 4 <= bytes.len() && bytes[pos] == 0xFF {
-        let marker = bytes[pos + 1];
-        let length = u16::from_be_bytes([bytes[pos + 2], bytes[pos + 3]]) as usize;
-        let is_jfif = marker == 0xE0;
-        let is_exif = marker == 0xE1 && bytes[pos + 4..].starts_with(b"Exif\0\0");
-        if !(is_jfif || is_exif) || pos + 2 + length > bytes.len() {
-            break;
-        }
-        pos += 2 + length;
-    }
-    pos
 }
 
 pub fn embed_webp_icc(image_bytes: &mut Vec<u8>, icc: &[u8]) {
@@ -1236,7 +1231,6 @@ mod xmp_keyword_tests {
         if let Some(exif_pos) = find(&bytes, b"Exif\0\0") {
             assert!(exif_pos < xmp_pos);
         }
-        assert_eq!(jpeg_xmp_insert_pos(&bytes), xmp_pos - 4);
         assert!(find(&bytes, b"<rdf:li>Tom &amp; Jerry</rdf:li>").is_some());
         image::load_from_memory_with_format(&bytes, ImageFormat::Jpeg).unwrap();
     }
