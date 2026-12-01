@@ -20,7 +20,7 @@ use crate::app::launch_request::HeadlessExportSession;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::decode::as_shot::AsShot;
-#[cfg(not(target_os = "android"))]
+#[cfg(any(not(target_os = "android"), test))]
 use crate::export::encode::write_export_bytes;
 use crate::export::export_framing::InstagramFraming;
 use crate::export::original::original_output_path;
