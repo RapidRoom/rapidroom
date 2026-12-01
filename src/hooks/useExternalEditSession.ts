@@ -87,10 +87,7 @@ export function useExternalEditSession(
   useEffect(() => {
     if (!externalEditSession) return;
     setIsFinishing(false);
-    void handleOpenContainingFolderRef.current(externalEditSession.source).catch((error) => {
-      console.error('Failed to open external edit photo:', error);
-      toast.error('Could not load the opened photo folder.');
-    });
+    handleImageSelectRef.current(externalEditSession.source);
   }, [externalEditSession]);
 
   useEffect(() => {

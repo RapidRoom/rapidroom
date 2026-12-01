@@ -935,6 +935,7 @@ export default function ExportPanel({
                 }
                 builtIns={recipes.map((preset) => ({ label: preset.name, value: preset.id }))}
                 builtIn={appSettings?.lastSelectedExportPresetId ?? ''}
+                syncSelection
                 onApplyBuiltIn={(id) => {
                   const recipe = recipes.find((preset) => preset.id === id);
                   if (recipe) rememberRecipe(recipe);
