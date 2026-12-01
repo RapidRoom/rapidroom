@@ -74,6 +74,12 @@ const keyboardEvent = (parts: Partial<KeyboardEvent>): KeyboardEvent =>
   ({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, ...parts }) as KeyboardEvent;
 
 describe('layout-aware punctuation shortcuts', () => {
+  it('uses the Czech physical 1 key for ratings ahead of the Plus alias', () => {
+    const event = keyboardEvent({ code: 'Digit1', key: '+' });
+    expect(normalizeCombo(event, 'linux')).toEqual(defaultFor('rate_1', 'linux'));
+    expect(normalizeCombo(keyboardEvent({ ...event, ctrlKey: true }), 'linux')).toEqual(defaultFor('zoom_in', 'linux'));
+  });
+
   it('matches AZERTY Ctrl+- to the default Zoom out binding', () => {
     const event = keyboardEvent({ code: 'Digit6', key: '-', ctrlKey: true });
     expect(normalizeCombo(event, 'linux')).toEqual(defaultFor('zoom_out', 'linux'));
