@@ -19,6 +19,7 @@ import { CompareView } from '../types/settings';
 import { ImageDimensions } from '../hooks/useImageRenderSize';
 import { ToolType } from '../types/masks';
 import { HslMixerProperty } from '../utils/hslMixer';
+import type { InfluenceTarget } from '../utils/rapidroom/influencePreview';
 import {
   DEFAULT_REFERENCE_VIEW_STATE,
   ReferenceViewCommand,
@@ -83,6 +84,7 @@ interface EditorState {
 
   // Interaction State
   isSliderDragging: boolean;
+  influence: InfluenceTarget | null;
   speedEditTarget: RefObject<SpeedEditTarget | null> | null;
   isSpeedEditActive: boolean;
   zoom: number;
@@ -243,6 +245,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   waveformHeight: 220,
 
   isSliderDragging: false,
+  influence: null,
   speedEditTarget: null,
   isSpeedEditActive: false,
   interactivePatch: null,

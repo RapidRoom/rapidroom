@@ -16,6 +16,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { SPEED_EDIT_ADJUSTMENTS } from '../../utils/adjustments';
 import { SpeedEditTarget } from '../../types/editor';
 import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../../utils/fineAdjustment';
+import { InfluenceTarget, influenceAttributes } from '../../utils/rapidroom/influencePreview';
 import { detentHaptic } from '../../utils/haptics';
 import { useSliderResetResolver } from '../../context/SliderResetContext';
 import { useLiveValues, useSliderKeyframe } from '../../context/SliderKeyframeContext';
@@ -84,6 +85,7 @@ interface SliderProps {
   fillOrigin?: 'min' | 'default';
   suffix?: string;
   density?: SliderDensity;
+  influence?: InfluenceTarget;
 }
 
 const DOUBLE_CLICK_THRESHOLD_MS = 150;
@@ -127,6 +129,7 @@ const Slider = ({
   fillOrigin = 'default',
   suffix = '',
   density: densityProp,
+  influence,
 }: SliderProps) => {
   const resolveReset = useSliderResetResolver();
   const resetValue = (resolveReset && resetKey !== undefined ? resolveReset(resetKey) : undefined) ?? defaultValue;
@@ -881,6 +884,7 @@ const Slider = ({
         className={`mb-1 group flex items-center gap-2 min-w-0 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
         ref={containerRef}
         data-speed-edit-id={speedEditId}
+        {...influenceAttributes(disabled ? null : influence)}
         onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
       >
         <div
@@ -901,6 +905,7 @@ const Slider = ({
       className={`mb-2 group${keyframe ? ' relative group/keyframe' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       ref={containerRef}
       data-speed-edit-id={speedEditId}
+      {...influenceAttributes(disabled ? null : influence)}
       onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
     >
       <div className="flex justify-between items-center gap-2 mb-1">

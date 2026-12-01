@@ -90,7 +90,7 @@ struct GlobalAdjustments {
     lut_is_scene_referred: u32,
     vignette_center_x: f32,
     vignette_center_y: f32,
-    _pad_lut5: f32,
+    influence_kind: u32,
 
     hdr_headroom: f32,
     output_peak: f32,
@@ -104,7 +104,7 @@ struct GlobalAdjustments {
     source_peak: f32,
     grain_shift_x: f32,
     grain_shift_y: f32,
-    _pad_cg4: f32,
+    influence_index: u32,
     color_grading_shadows: ColorGradeSettings,
     color_grading_midtones: ColorGradeSettings,
     color_grading_highlights: ColorGradeSettings,
@@ -349,6 +349,7 @@ const F_AGX: u32 = 1024u;
 const F_MONOCHROME: u32 = 2048u;
 const F_FRAME_VIEW: u32 = 4096u;
 const F_GRAIN_SHIFT: u32 = 8192u;
+const F_INFLUENCE: u32 = 16384u;
 
 fn has_feature(f: u32) -> bool {
     return (FEATURES & f) != 0u;
@@ -1061,6 +1062,52 @@ fn color_grade_regions(lightness: f32, feather: f32, balance: f32) -> vec3<f32> 
     let shadow = 1.0 - smoothstep(shadow_split - feather, shadow_split + feather, lightness);
     let highlight = smoothstep(highlight_split - feather, highlight_split + feather, lightness);
     return vec3<f32>(shadow, max(1.0 - shadow - highlight, 0.0), highlight);
+}
+
+// Affected-areas view (Alt held on one control). Drawn instead of the photo for that
+// preview only. Kind 0, the default, leaves the photo path untouched.
+const INFLUENCE_HSL: u32 = 1u;
+const INFLUENCE_TONE: u32 = 2u;
+const INFLUENCE_GRADING: u32 = 3u;
+const INFLUENCE_TONE_PROBE: f32 = 0.5;
+const INFLUENCE_TONE_EV: f32 = 0.35;
+const INFLUENCE_TONE_BASE: f32 = 0.7;
+
+fn hsl_band_weight(color: vec3<f32>, index: u32) -> f32 {
+    let safe_color = max(color, vec3<f32>(0.0));
+    if (distance(safe_color.r, safe_color.g) < 0.001 && distance(safe_color.g, safe_color.b) < 0.001) {
+        return 0.0;
+    }
+    let hsv = working_to_hsv(safe_color);
+    let band = min(index / 3u, 7u);
+    var total = 0.0;
+    var own = 0.0;
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        let weight = get_raw_hsl_influence(hsv.x, HSL_RANGES[i].center, HSL_RANGES[i].width);
+        total += weight;
+        if (i == band) {
+            own = weight;
+        }
+    }
+    let gate = select(smoothstep(0.05, 0.20, hsv.y), smoothstep(0.0, 1.0, hsv.y), index % 3u == 2u);
+    return own / max(total, 1.0e-6) * gate;
+}
+
+fn grading_zone_weight(color: vec3<f32>, index: u32, blending: f32, balance: f32) -> f32 {
+    let scene_lightness = signed_cbrt(get_luma(max(color, vec3<f32>(0.0))));
+    let lightness = 0.5 * (display_lightness(scene_lightness - CG_SLOPE_STEP) + display_lightness(scene_lightness + CG_SLOPE_STEP));
+    let regions = color_grade_regions(lightness, CG_FEATHER_MIN + CG_FEATHER_RANGE * blending, balance);
+    let zone = min(index, 2u);
+    if (zone == 0u) { return regions.x; }
+    if (zone == 1u) { return regions.y; }
+    return regions.z;
+}
+
+fn tone_probe_weight(base: vec3<f32>, lower: vec3<f32>, upper: vec3<f32>) -> f32 {
+    let at = log2(max(get_luma(max(base, vec3<f32>(0.0))), TONE_FLOOR));
+    let down = abs(log2(max(get_luma(max(lower, vec3<f32>(0.0))), TONE_FLOOR)) - at);
+    let up = abs(log2(max(get_luma(max(upper, vec3<f32>(0.0))), TONE_FLOOR)) - at);
+    return 1.0 - exp(-0.5 * (down + up) / INFLUENCE_TONE_EV);
 }
 
 fn fit_grade_gamut(graded: vec3<f32>, lower_bound: f32) -> vec3<f32> {
@@ -2277,12 +2324,33 @@ fn main(
     let white_level = tone_stats.x + t_exposure;
     let tone_broad = sampled_base.tone_detail * max(detail_core(sampled_base.tone_detail, LC_BROAD_CORE), textured);
     let toned = apply_tonal_adjustments(composite_rgb_linear, detail_fine + lc_log_gain, detail_broad, tone_broad, sampled_base.clipped, t_highlights, t_shadows, white_level);
+    let influence_kind = select(0u, adjustments.global.influence_kind, has_feature(F_INFLUENCE));
+    let influence_index = adjustments.global.influence_index;
+    var influence_weight = 1.0;
+    if (influence_kind == INFLUENCE_TONE && influence_index < 2u) {
+        var nudge = vec2<f32>(INFLUENCE_TONE_PROBE, 0.0);
+        if (influence_index != 0u) {
+            nudge = vec2<f32>(0.0, INFLUENCE_TONE_PROBE);
+        }
+        let lower = apply_tonal_adjustments(composite_rgb_linear, detail_fine + lc_log_gain, detail_broad, tone_broad, sampled_base.clipped, t_highlights - nudge.x, t_shadows - nudge.y, white_level);
+        let upper = apply_tonal_adjustments(composite_rgb_linear, detail_fine + lc_log_gain, detail_broad, tone_broad, sampled_base.clipped, t_highlights + nudge.x, t_shadows + nudge.y, white_level);
+        influence_weight = tone_probe_weight(toned.rgb, lower.rgb, upper.rgb);
+    }
     var contrast_key = 0.0;
     if (t_contrast != 0.0) {
         contrast_key = toned_key(tone_stats.w + adjustments.global.exposure, tone_stats.x + adjustments.global.exposure);
     }
-    composite_rgb_linear = apply_contrast(toned.rgb, t_contrast, contrast_key);
-    composite_rgb_linear = apply_tone_ends(composite_rgb_linear, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites, t_blacks);
+    let contrasted = apply_contrast(toned.rgb, t_contrast, contrast_key);
+    composite_rgb_linear = apply_tone_ends(contrasted, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites, t_blacks);
+    if (influence_kind == INFLUENCE_TONE && influence_index >= 2u) {
+        var nudge = vec2<f32>(INFLUENCE_TONE_PROBE, 0.0);
+        if (influence_index != 2u) {
+            nudge = vec2<f32>(0.0, INFLUENCE_TONE_PROBE);
+        }
+        let lower = apply_tone_ends(contrasted, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites - nudge.x, t_blacks - nudge.y);
+        let upper = apply_tone_ends(contrasted, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites + nudge.x, t_blacks + nudge.y);
+        influence_weight = tone_probe_weight(composite_rgb_linear, lower, upper);
+    }
     let is_monochrome = has_feature(F_MONOCHROME) && adjustments.global.monochrome.enabled == 1u;
     if (!is_monochrome) {
         composite_rgb_linear = apply_color_calibration(composite_rgb_linear, adjustments.global.color_calibration);
@@ -2294,6 +2362,9 @@ fn main(
     if (is_monochrome) {
         composite_rgb_linear = apply_monochrome_mix(composite_rgb_linear, adjustments.global.monochrome, final_hsl);
     } else {
+        if (influence_kind == INFLUENCE_HSL) {
+            influence_weight = hsl_band_weight(composite_rgb_linear, influence_index);
+        }
         if (has_feature(F_HSL)) {
             composite_rgb_linear = apply_hsl_panel(composite_rgb_linear, final_hsl, absolute_coord_i);
         }
@@ -2301,6 +2372,9 @@ fn main(
         composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);
     }
 
+    if (influence_kind == INFLUENCE_GRADING) {
+        influence_weight = grading_zone_weight(composite_rgb_linear, influence_index, adjustments.global.color_grading_blending, adjustments.global.color_grading_balance);
+    }
     composite_rgb_linear = apply_color_grading(
         composite_rgb_linear,
         adjustments.global.color_grading_shadows,
@@ -2401,7 +2475,16 @@ fn main(
 
     final_rgb = output_transform(final_rgb);
 
-    if (adjustments.global.show_clipping == 1u) {
+    if (influence_kind != 0u) {
+        let weight = clamp(influence_weight, 0.0, 1.0);
+        let texture = get_luma(clamp(final_rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+        let tone_map = vec3<f32>(weight * (INFLUENCE_TONE_BASE + (1.0 - INFLUENCE_TONE_BASE) * texture));
+        if (influence_kind == INFLUENCE_TONE) {
+            final_rgb = tone_map;
+        } else {
+            final_rgb = final_rgb * weight;
+        }
+    } else if (adjustments.global.show_clipping == 1u) {
         let HIGHLIGHT_WARNING_COLOR = vec3<f32>(1.0, 0.0, 0.0);
         let SHADOW_WARNING_COLOR = vec3<f32>(0.0, 0.0, 1.0);
         let HIGHLIGHT_CLIP_THRESHOLD = 0.998;

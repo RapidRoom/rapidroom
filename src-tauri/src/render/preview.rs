@@ -419,8 +419,22 @@ impl EditorRender {
         roi: Option<crate::render::gpu::processor::Roi>,
         hsl_probe: bool,
     ) -> RenderRequest<'_> {
+        self.request_showing(roi, hsl_probe, None)
+    }
+
+    pub fn request_showing(
+        &self,
+        roi: Option<crate::render::gpu::processor::Roi>,
+        hsl_probe: bool,
+        influence: Option<crate::rapidroom::influence::Influence>,
+    ) -> RenderRequest<'_> {
+        let mut adjustments = self.adjustments;
+        if let Some((kind, index)) = influence.and_then(|item| item.uniform()) {
+            adjustments.global.influence_kind = kind;
+            adjustments.global.influence_index = index;
+        }
         RenderRequest {
-            adjustments: self.adjustments,
+            adjustments,
             mask_bitmaps: &self.masks.bitmaps,
             mask_cache_key: Some(self.mask_cache_key),
             lut: self.lut.clone(),
