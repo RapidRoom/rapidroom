@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { Invokes } from '../types/invokes';
 import { ImageFile, DEFAULT_MERGE_SETTINGS, MergeKind, MergePreview, MergeSettings } from '../types/library';
-import { Panel, UiVisibility, PanelRegion, SidebarRegion, SavedRegions, CollapsibleSectionsState } from '../types/ui';
+import { Panel, UiVisibility, PanelRegion, SidebarRegion, CollapsibleSectionsState } from '../types/ui';
 import { WorkspaceState } from '../types/settings';
 import { useEditorStore } from './useEditorStore';
 import {
@@ -14,12 +14,21 @@ import {
   type ActiveDenoiseEvent,
   type RapidRoomUIState,
 } from './rapidroomUISlices';
-import { clampDockHeight, DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
+import {
+  completeLayoutRegions,
+  completeRegions,
+  DEFAULT_SWITCHER_PLACEMENT,
+  loadedBottomDockHeight,
+  PANEL_REGIONS,
+  panelsMovedByLayoutVersion,
+  WORKSPACE_LAYOUT_VERSION,
+  type NormalizedWorkspace,
+} from './rapidroomWorkspace';
+import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
 
 export * from './rapidroomUISlices';
-
-const DOCK_LOAD_VIEWPORT = 1000;
+export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
 
 export type SwitcherPlacement = 'bottom' | 'right' | 'left' | 'top';
 
@@ -118,31 +127,6 @@ const VIDEO_PANELS: Panel[] = [
   Panel.Mixer,
 ];
 
-const SIDEBAR_REGIONS: SidebarRegion[] = ['leftTop', 'leftBottom', 'rightTop', 'rightBottom'];
-const PANEL_REGIONS: PanelRegion[] = [...SIDEBAR_REGIONS, 'bottom'];
-
-const DEFAULT_SWITCHER_PLACEMENT: Record<PanelRegion, SwitcherPlacement> = {
-  leftTop: 'bottom',
-  leftBottom: 'bottom',
-  rightTop: 'right',
-  rightBottom: 'right',
-  bottom: 'top',
-};
-
-// Saved layouts may omit the bottom dock. Copy the fallback, then keep a saved region only when it is set.
-const completeRegions = <T>(
-  saved: SavedRegions<T> | undefined,
-  fallback: Record<PanelRegion, T>,
-): Record<PanelRegion, T> => {
-  const next: Record<PanelRegion, T> = { ...fallback };
-  if (!saved) return next;
-  for (const region of PANEL_REGIONS) {
-    const value = saved[region];
-    if (value !== undefined) next[region] = value;
-  }
-  return next;
-};
-
 const SIBLING_REGION: Partial<Record<PanelRegion, SidebarRegion>> = {
   leftTop: 'leftBottom',
   leftBottom: 'leftTop',
@@ -167,9 +151,6 @@ const DEFAULT_PANEL_DEFAULT_REGIONS: Partial<Record<Panel, PanelRegion>> = {
   [Panel.Effects]: 'rightTop',
   [Panel.Mixer]: 'rightTop',
 };
-
-// Bump when a default panel moves; saved layouts below it get that panel moved once in reconcileWorkspace.
-export const WORKSPACE_LAYOUT_VERSION = 1;
 
 export const DEFAULT_PANEL_WIDTH = 350;
 export const DEFAULT_PANEL_SECTION_HEIGHT = 450;
@@ -207,13 +188,6 @@ const videoArrangement = (saved?: WorkspaceState) => ({
 
 export const getReopenedPanelWidth = (width: number) =>
   width < MIN_REOPENED_PANEL_WIDTH ? DEFAULT_PANEL_WIDTH : width;
-
-export interface NormalizedWorkspace extends WorkspaceState {
-  panelLayout: Record<PanelRegion, Panel[]>;
-  activePanels: Record<PanelRegion, Panel | null>;
-  panelSwitcherPlacement: Record<PanelRegion, SwitcherPlacement>;
-  bottomDockHeight: number;
-}
 
 const defaultLayout = (mode: WorkspaceMode, isTetheringSupported: boolean, isTerminalSupported: boolean) =>
   mode === 'video'
@@ -296,14 +270,7 @@ export function reconcileWorkspace(
     return defaultWorkspace;
   }
 
-  // v1 moved Presets to the left sidebar; dropping its saved spot lets it land in its default region below.
-  // Only a Presets panel still in its old default region moves, so a deliberate placement elsewhere is kept.
-  const savedRightTop = savedWorkspace.panelLayout.rightTop;
-  const movedPanels = new Set<Panel>(
-    (savedWorkspace.layoutVersion ?? 0) < 1 && Array.isArray(savedRightTop) && savedRightTop.includes(Panel.Presets)
-      ? [Panel.Presets]
-      : [],
-  );
+  const movedPanels = panelsMovedByLayoutVersion(savedWorkspace);
 
   const seenPanels = new Set<Panel>();
   const sanitizedLayout: Record<PanelRegion, Panel[]> = {
@@ -363,12 +330,7 @@ export function reconcileWorkspace(
       defaultWorkspace.panelSwitcherPlacement,
     ),
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
-    // Clamp against a fixed reference viewport, not window.innerHeight, which can be unsettled at load; BottomDock applies the live bounds when it renders.
-    bottomDockHeight: clampDockHeight(
-      savedWorkspace.bottomDockHeight ?? DEFAULT_DOCK_HEIGHT,
-      DOCK_LOAD_VIEWPORT,
-      DOCK_LOAD_VIEWPORT,
-    ),
+    bottomDockHeight: loadedBottomDockHeight(savedWorkspace),
     filmstripColumns: Math.min(
       MAX_FILMSTRIP_COLUMNS,
       Math.max(1, savedWorkspace.filmstripColumns || DEFAULT_FILMSTRIP_COLUMNS),
@@ -450,27 +412,7 @@ const SLOT_SETTINGS = {
 
 export const workspaceSettingsKey = (slot: LayoutSlot) => SLOT_SETTINGS[slot];
 
-const uiLayoutFrom = (workspace: WorkspaceLayout): Partial<UIState> => {
-  const layout = layoutOf(workspace);
-  return {
-    ...layout,
-    panelLayout: completeRegions(layout.panelLayout, {
-      leftTop: [],
-      leftBottom: [],
-      rightTop: [],
-      rightBottom: [],
-      bottom: [],
-    }),
-    activePanels: completeRegions(layout.activePanels, {
-      leftTop: null,
-      leftBottom: null,
-      rightTop: null,
-      rightBottom: null,
-      bottom: null,
-    }),
-    panelSwitcherPlacement: completeRegions(layout.panelSwitcherPlacement, DEFAULT_SWITCHER_PLACEMENT),
-  };
-};
+const uiLayoutFrom = (workspace: WorkspaceLayout): Partial<UIState> => completeLayoutRegions(layoutOf(workspace));
 
 const applyWorkspace = (workspace: WorkspaceLayout): Partial<UIState> => ({
   ...uiLayoutFrom(workspace),
