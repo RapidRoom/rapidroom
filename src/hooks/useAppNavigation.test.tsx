@@ -220,7 +220,10 @@ describe('per-photo edit history', () => {
       );
       expect(useEditorStore.getState().history).toEqual([external]);
       expect(useEditorStore.getState().historyIndex).toBe(0);
-      expect(useEditorStore.getState().photoHistories.get(pathA)?.history).toEqual([external]);
+      await act(async () => navigation.handleImageSelect(pathB));
+      await act(async () => navigation.handleImageSelect(pathA));
+      expect(useEditorStore.getState().history).toEqual([external]);
+      expect(useEditorStore.getState().historyIndex).toBe(0);
     } finally {
       await unmount();
     }

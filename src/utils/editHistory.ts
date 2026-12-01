@@ -7,22 +7,22 @@ export interface HistoryDetails {
   timestamp: number;
 }
 
+const definedKeys = (value: object) =>
+  Array.isArray(value)
+    ? Object.keys(value)
+    : Object.keys(value).filter((key) => (value as Record<string, unknown>)[key] !== undefined);
+
 export function sameAdjustmentValue(before: unknown, after: unknown): boolean {
   if (before === after) return true;
   if (!before || !after || typeof before !== 'object' || typeof after !== 'object') return false;
-  if (Array.isArray(before) || Array.isArray(after)) {
-    return (
-      Array.isArray(before) &&
-      Array.isArray(after) &&
-      before.length === after.length &&
-      before.every((value, index) => sameAdjustmentValue(value, after[index]))
-    );
-  }
-  const left = before as Record<string, unknown>;
-  const right = after as Record<string, unknown>;
+  if (Array.isArray(before) !== Array.isArray(after)) return false;
+  const leftKeys = definedKeys(before);
+  const rightKeys = definedKeys(after);
   return (
-    Object.keys(left).length === Object.keys(right).length &&
-    Object.keys(left).every((key) => Object.hasOwn(right, key) && sameAdjustmentValue(left[key], right[key]))
+    leftKeys.length === rightKeys.length &&
+    leftKeys.every((key) =>
+      sameAdjustmentValue((before as Record<string, unknown>)[key], (after as Record<string, unknown>)[key]),
+    )
   );
 }
 

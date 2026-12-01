@@ -135,9 +135,9 @@ fn mutate(
     let _guard = crate::metadata::sidecar::lock_sidecar(path).map_err(|e| e.to_string())?;
     let mut value = strict_json(path)?;
     change(&mut value)?;
-    crate::library::file_ops::write_file_atomically_unmerged(
+    crate::library::file_ops::write_file_atomic_unmerged(
         path,
-        serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
+        &serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())
 }
@@ -642,9 +642,9 @@ fn save_result_edits_with_context(
             source_edits.as_object_mut().unwrap(),
         );
     }
-    crate::library::file_ops::write_file_atomically_unmerged(
+    crate::library::file_ops::write_file_atomic_unmerged(
         &dest,
-        serde_json::to_vec_pretty(&source_edits).map_err(|e| e.to_string())?,
+        &serde_json::to_vec_pretty(&source_edits).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
     Ok(edit_hash(&source_edits))
@@ -1103,9 +1103,9 @@ fn run_item_with_context(
             edits_hash,
             completed_at: chrono::Utc::now().to_rfc3339(),
         };
-        crate::library::file_ops::write_file_atomically(
+        crate::library::file_ops::write_file_atomic(
             &provenance,
-            serde_json::to_vec_pretty(&receipt).map_err(|e| e.to_string())?,
+            &serde_json::to_vec_pretty(&receipt).map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
         committed = Some(receipt);
@@ -1266,7 +1266,7 @@ mod tests {
         let (_, sidecar) = parse_virtual_path(&path);
         let stale = fs::read(&sidecar).unwrap();
         let (out, _) = run_item(&path, &ident(), &DenoiseJob::testing(), output).unwrap();
-        crate::library::file_ops::write_file_atomically(&sidecar, stale).unwrap();
+        crate::library::file_ops::write_file_atomic(&sidecar, &stale).unwrap();
         assert_eq!(
             queue(&strict_json(&sidecar).unwrap()).unwrap()["completed"]
                 .as_array()
@@ -1446,9 +1446,9 @@ mod tests {
             });
             start.wait();
             for _ in 0..12 {
-                crate::library::file_ops::write_file_atomically(
+                crate::library::file_ops::write_file_atomic(
                     &sidecar,
-                    serde_json::to_vec(&stale).unwrap(),
+                    &serde_json::to_vec(&stale).unwrap(),
                 )
                 .unwrap();
             }
@@ -1488,9 +1488,9 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        crate::library::file_ops::write_file_atomically(
+        crate::library::file_ops::write_file_atomic(
             &destination,
-            serde_json::to_vec(&saved).unwrap(),
+            &serde_json::to_vec(&saved).unwrap(),
         )
         .unwrap();
         let target = strict_json(&destination).unwrap();
@@ -1505,10 +1505,9 @@ mod tests {
 
         let ordinary = destination.with_file_name("legacy.RRDATA");
         let bytes = b"{ \"adjustments\": null, \"rating\": 2 }\n";
-        crate::library::file_ops::write_file_atomically(&ordinary, bytes).unwrap();
+        crate::library::file_ops::write_file_atomic(&ordinary, bytes).unwrap();
         assert_eq!(fs::read(&ordinary).unwrap(), bytes);
-        crate::library::file_ops::write_file_atomically(&ordinary, b"older non-JSON sidecar")
-            .unwrap();
+        crate::library::file_ops::write_file_atomic(&ordinary, b"older non-JSON sidecar").unwrap();
         assert_eq!(fs::read(ordinary).unwrap(), b"older non-JSON sidecar");
     }
 
@@ -2060,9 +2059,9 @@ mod tests {
         }
         let mut user = strict_json(&dest).unwrap();
         user["adjustments"]["exposure"] = 3.into();
-        crate::library::file_ops::write_file_atomically_unmerged(
+        crate::library::file_ops::write_file_atomic_unmerged(
             &dest,
-            serde_json::to_vec(&user).unwrap(),
+            &serde_json::to_vec(&user).unwrap(),
         )
         .unwrap();
         drop(guard);

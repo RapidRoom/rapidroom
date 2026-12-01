@@ -591,7 +591,8 @@ pub fn save_journal(journal_path: &Path, outcome: &RenameOutcome) -> Result<(), 
     if let Some(parent) = journal_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    crate::library::file_ops::write_file_atomically(journal_path, json).map_err(|e| e.to_string())
+    crate::library::file_ops::write_file_atomic(journal_path, json.as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 pub fn load_journal(journal_path: &Path) -> Option<RenameJournal> {

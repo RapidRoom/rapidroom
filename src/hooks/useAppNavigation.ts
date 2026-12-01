@@ -236,7 +236,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     });
 
     debouncedSave.flush();
-    useEditorStore.getState().stashHistory();
+    debouncedSetHistory.flush();
 
     const lastActivePath = projectPath ?? selectedImage?.path ?? null;
     const isStillVisible =
@@ -363,7 +363,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         });
 
         setEditor({ adjustments: cached.adjustments });
-        resetHistory(cached.adjustments, path, { keepSavedOnMismatch: true });
+        resetHistory(cached.adjustments, path);
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
 
         setLibrary({ isViewLoading: false });
