@@ -1,8 +1,26 @@
-import React, { createContext, useContext, useId, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useId,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  memo,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import { GLOBAL_KEYS } from './AppProperties';
+import { GLOBAL_KEYS } from '../../types/ui';
+import { useEditorStore } from '../../store/useEditorStore';
+import { SPEED_EDIT_ADJUSTMENTS } from '../../utils/adjustments';
+import { SpeedEditTarget } from '../../types/editor';
+import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../../utils/fineAdjustment';
+import { detentHaptic } from '../../utils/haptics';
+import { useSliderResetResolver } from '../../context/SliderResetContext';
+import { useLiveValues, useSliderKeyframe } from '../../context/SliderKeyframeContext';
 
-type SliderChangeEvent =
+export type SliderChangeEvent =
   | React.ChangeEvent<HTMLInputElement>
   | {
       target: {
@@ -34,17 +52,32 @@ export interface SliderMarker {
   value: number;
 }
 
+export interface SliderScale {
+  fromPosition(position: number): number;
+  toPosition(value: number): number;
+}
+
+const LINEAR_SCALE: SliderScale = {
+  fromPosition: (position) => position,
+  toPosition: (value) => value,
+};
+
 interface SliderProps {
   animateValueChanges?: boolean;
   defaultValue?: number;
   disabled?: boolean;
   label: React.ReactNode;
+  liveScale?: number;
   markers?: Array<SliderMarker>;
   max: number;
   min: number;
+  minLabel?: string;
   onChange(event: SliderChangeEvent): void;
   onDragStateChange?(state: boolean): void;
   onPointerUp?(): void;
+  resetKey?: string;
+  scale?: SliderScale;
+  speedEditId?: string;
   step: number;
   value: number;
   trackClassName?: string;
@@ -54,47 +87,75 @@ interface SliderProps {
 }
 
 const DOUBLE_CLICK_THRESHOLD_MS = 150;
-export const FINE_ADJUSTMENT_MULTIPLIER = 0.2;
 const TOUCH_DRAG_THRESHOLD_PX = 10;
 const TOUCH_THUMB_HIT_RADIUS_PX = 24;
 
 const getFraction = (value: number, min: number, max: number) => (max !== min ? (value - min) / (max - min) : 0);
 
-const hasFineAdjustmentModifier = (event: MouseEvent | TouchEvent | React.MouseEvent | React.TouchEvent) =>
-  'shiftKey' in event && (event.shiftKey || event.altKey);
+const speedEditTargets = new WeakMap<Element, RefObject<SpeedEditTarget | null>>();
+
+const markTruncated = (label: HTMLElement) => {
+  if (label.scrollWidth > label.clientWidth) label.dataset.tooltip = label.textContent ?? '';
+  else delete label.dataset.tooltip;
+};
+
+const truncatedLabels = new ResizeObserver((entries) =>
+  entries.forEach((entry) => markTruncated(entry.target as HTMLElement)),
+);
+
+export const getSpeedEditTarget = (element: Element) => speedEditTargets.get(element) ?? null;
 
 const Slider = ({
   animateValueChanges = true,
   defaultValue = 0,
   disabled = false,
   label,
+  liveScale = 1,
   markers,
   max,
   min,
+  minLabel,
   onChange,
   onDragStateChange = () => {},
   onPointerUp,
+  resetKey,
+  scale = LINEAR_SCALE,
+  speedEditId,
   step = 1,
-  value,
+  value: storedValue,
   trackClassName,
   fillOrigin = 'default',
   suffix = '',
   density: densityProp,
 }: SliderProps) => {
+  const resolveReset = useSliderResetResolver();
+  const resetValue = (resolveReset && resetKey !== undefined ? resolveReset(resetKey) : undefined) ?? defaultValue;
+  const keyframes = useSliderKeyframe();
+  const keyframe = useMemo(
+    () => (keyframes && resetKey !== undefined ? keyframes.render(resetKey) : null),
+    [keyframes, resetKey],
+  );
   const { t } = useTranslation();
   const contextDensity = useContext(SliderDensityContext);
   const labelId = useId();
   const isCompact = (densityProp ?? contextDensity) === 'compact';
-  const [displayValue, setDisplayValue] = useState<number>(value);
+  const [displayValue, setDisplayValue] = useState<number>(storedValue);
   const [isDragging, setIsDragging] = useState(false);
   const animationFrameRef = useRef<number | undefined>(undefined);
   const [isEditing, setIsEditing] = useState(false);
-  const [inputValue, setInputValue] = useState<string>(String(value));
+  const [inputValue, setInputValue] = useState<string>(String(storedValue));
+  const [liveValue] = useLiveValues(resetKey === undefined ? null : [resetKey], isDragging);
+  const isLive = liveValue !== undefined;
+  const value = isLive ? liveValue * liveScale : storedValue;
+  const position = isLive ? value : displayValue;
+  const wasLiveRef = useRef(false);
+  const liveEditRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rangeInputRef = useRef<HTMLInputElement | null>(null);
   const [isLabelHovered, setIsLabelHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const labelTextRef = useRef<HTMLSpanElement>(null);
+  const labelRef = labelTextRef;
   const [isLabelTruncated, setIsLabelTruncated] = useState(false);
   const lastUpTime = useRef(0);
   const lastPointerXRef = useRef<number>(0);
@@ -103,11 +164,16 @@ const Slider = ({
     startX: number;
     startY: number;
     latestX: number;
-    startValue: number;
+    startPosition: number;
   } | null>(null);
   const suppressTouchChangeRef = useRef(false);
   const isWheelActivelyChangingRef = useRef(false);
   const wheelTimeoutRef = useRef<number | undefined>(undefined);
+  const dragFrameRef = useRef<number | undefined>(undefined);
+  const pendingDragValueRef = useRef<number | null>(null);
+  const lastEmittedValueRef = useRef<number | null>(null);
+  const isDraggingRef = useRef(false);
+  const hasReportedDragStateRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -117,13 +183,17 @@ const Slider = ({
     };
   }, []);
 
-  const fillPercentage = getFraction(displayValue, min, max) * 100;
+  const minPosition = scale.toPosition(min);
+  const maxPosition = scale.toPosition(max);
+  const getPositionFraction = (val: number) => getFraction(scale.toPosition(val), minPosition, maxPosition);
+
+  const fillPercentage = getPositionFraction(position) * 100;
   const originPercentage = useMemo(() => {
     if (fillOrigin === 'min') {
       return 0;
     }
-    return getFraction(defaultValue, min, max) * 100;
-  }, [fillOrigin, defaultValue, min, max]);
+    return getFraction(scale.toPosition(defaultValue), minPosition, maxPosition) * 100;
+  }, [fillOrigin, defaultValue, scale, minPosition, maxPosition]);
 
   const stepStr = String(step);
   const decimalPlaces = stepStr.includes('.') ? stepStr.split('.')[1].length : 0;
@@ -137,13 +207,19 @@ const Slider = ({
     [min, max, step, decimalPlaces],
   );
 
+  const numericValue = isNaN(Number(value)) ? 0 : Number(value);
+  const formatValue = (val: number) => (decimalPlaces > 0 && val === 0 ? '0' : val.toFixed(decimalPlaces));
+  const valueText = (val: number) => (minLabel !== undefined && val <= min ? minLabel : formatValue(val));
+
   const onChangeRef = useRef(onChange);
   const snapToStepRef = useRef(snapToStep);
-  const rangeRef = useRef({ min, max });
+  const rangeRef = useRef({ min: minPosition, max: maxPosition });
+  const scaleRef = useRef(scale);
 
   onChangeRef.current = onChange;
   snapToStepRef.current = snapToStep;
-  rangeRef.current = { min, max };
+  rangeRef.current = { min: minPosition, max: maxPosition };
+  scaleRef.current = scale;
 
   // Drag travel spans the whole row, which is the track width in the stacked
   // layout. Measuring the row in compact mode too keeps sensitivity the same in
@@ -172,10 +248,66 @@ const Slider = ({
 
   const onDragStateChangeRef = useRef(onDragStateChange);
   onDragStateChangeRef.current = onDragStateChange;
+  isDraggingRef.current = isDragging;
+
+  const speedEditLabel = SPEED_EDIT_ADJUSTMENTS.find((adjustment) => adjustment.id === speedEditId)?.label;
+  const speedEditTargetRef = useRef<SpeedEditTarget | null>(null);
+  speedEditTargetRef.current = disabled
+    ? null
+    : {
+        label: speedEditLabel ? t(speedEditLabel) : typeof label === 'string' ? label : null,
+        value: numericValue,
+        defaultValue: resetValue,
+        step,
+        minPosition,
+        maxPosition,
+        format: (val) => `${valueText(val)}${suffix}`,
+        toPosition: scale.toPosition,
+        toValue: (position) => snapToStep(scale.fromPosition(position)),
+        onChange: (val) => onChangeRef.current({ target: { value: val } }),
+        onDragStateChange: (state) => {
+          onDragStateChangeRef.current(state);
+          if (!state) onPointerUp?.();
+        },
+      };
+
+  const claimSpeedEdit = () => useEditorStore.getState().setEditor({ speedEditTarget: speedEditTargetRef });
 
   useEffect(() => {
+    if (containerRef.current) speedEditTargets.set(containerRef.current, speedEditTargetRef);
+    return () => {
+      const { speedEditTarget, setEditor } = useEditorStore.getState();
+      if (speedEditTarget === speedEditTargetRef) setEditor({ speedEditTarget: null });
+    };
+  }, []);
+
+  const labelText = typeof label === 'string' ? label : null;
+  useEffect(() => {
+    const element = labelRef.current;
+    if (!element) return;
+    truncatedLabels.observe(element);
+    return () => truncatedLabels.unobserve(element);
+  }, [labelText]);
+
+  useEffect(() => {
+    if (!hasReportedDragStateRef.current && !isDragging) return;
+    hasReportedDragStateRef.current = true;
     onDragStateChangeRef.current(isDragging);
   }, [isDragging]);
+
+  useEffect(() => {
+    return () => {
+      if (dragFrameRef.current !== undefined) {
+        cancelAnimationFrame(dragFrameRef.current);
+      }
+      if (isDraggingRef.current) {
+        onDragStateChangeRef.current(false);
+      }
+    };
+  }, []);
+
+  const wheelStateRef = useRef({ disabled, value, min, max, step, decimalPlaces });
+  wheelStateRef.current = { disabled, value, min, max, step, decimalPlaces };
 
   useEffect(() => {
     if (!disabled) return;
@@ -205,11 +337,13 @@ const Slider = ({
     if (!sliderElement) return;
 
     const handleWheel = (event: WheelEvent) => {
+      const { disabled, value, min, max, step, decimalPlaces } = wheelStateRef.current;
       if (disabled || !event.shiftKey) {
         return;
       }
 
       event.preventDefault();
+      claimSpeedEdit();
       const direction = -Math.sign(event.deltaY || event.deltaX);
       const newValue = value + direction * step;
       const roundedNewValue = parseFloat(newValue.toFixed(decimalPlaces));
@@ -233,7 +367,7 @@ const Slider = ({
             value: clampedValue,
           },
         };
-        onChange(syntheticEvent);
+        onChangeRef.current(syntheticEvent);
       }
     };
 
@@ -242,7 +376,7 @@ const Slider = ({
     return () => {
       sliderElement.removeEventListener('wheel', handleWheel);
     };
-  }, [disabled, value, min, max, step, onChange, decimalPlaces]);
+  }, []);
 
   // Handle Dragging
   useEffect(() => {
@@ -251,6 +385,19 @@ const Slider = ({
     const inputEl = rangeInputRef.current;
     if (!inputEl) return;
     const sliderWidth = getTravelWidth(inputEl);
+
+    const flushDragValue = () => {
+      dragFrameRef.current = undefined;
+      const nextValue = pendingDragValueRef.current;
+      pendingDragValueRef.current = null;
+      if (nextValue === null || nextValue === lastEmittedValueRef.current) return;
+
+      detentHaptic(lastEmittedValueRef.current, nextValue, resetValue, min, max);
+      lastEmittedValueRef.current = nextValue;
+      setDisplayValue(nextValue);
+      setInputValue(String(nextValue));
+      onChangeRef.current({ target: { value: nextValue } });
+    };
 
     const handlePointerMove = (e: MouseEvent | TouchEvent) => {
       let clientX: number;
@@ -282,14 +429,17 @@ const Slider = ({
         lastPointerXRef.current = clientX;
       }
 
-      const snappedValue = snapToStepRef.current(accumulatedValueRef.current);
-
-      setDisplayValue(snappedValue);
-      setInputValue(String(snappedValue));
-      onChangeRef.current({ target: { value: snappedValue } });
+      pendingDragValueRef.current = snapToStepRef.current(scaleRef.current.fromPosition(accumulatedValueRef.current));
+      if (dragFrameRef.current === undefined) {
+        dragFrameRef.current = requestAnimationFrame(flushDragValue);
+      }
     };
 
     const handlePointerUp = () => {
+      if (dragFrameRef.current !== undefined) {
+        cancelAnimationFrame(dragFrameRef.current);
+      }
+      flushDragValue();
       lastUpTime.current = Date.now();
       pendingTouchRef.current = null;
       suppressTouchChangeRef.current = false;
@@ -306,6 +456,11 @@ const Slider = ({
     window.addEventListener('touchcancel', handlePointerUp);
 
     return () => {
+      if (dragFrameRef.current !== undefined) {
+        cancelAnimationFrame(dragFrameRef.current);
+        dragFrameRef.current = undefined;
+      }
+      pendingDragValueRef.current = null;
       window.removeEventListener('mousemove', handlePointerMove);
       window.removeEventListener('mouseup', handlePointerUp);
       window.removeEventListener('touchmove', handlePointerMove);
@@ -315,14 +470,16 @@ const Slider = ({
   }, [disabled, isDragging, getTravelWidth]);
 
   useEffect(() => {
-    if (isDragging) {
+    const leftLive = wasLiveRef.current && !isLive;
+    wasLiveRef.current = isLive;
+    if (isDragging || isLive) {
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }
       return;
     }
 
-    if (isWheelActivelyChangingRef.current || !animateValueChanges) {
+    if (isWheelActivelyChangingRef.current || !animateValueChanges || leftLive) {
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }
@@ -360,13 +517,13 @@ const Slider = ({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [value, isDragging, animateValueChanges]);
+  }, [value, isDragging, animateValueChanges, isLive]);
 
   useEffect(() => {
-    if (!isEditing || isDragging) {
+    if (!isLive && (!isEditing || isDragging)) {
       setInputValue(String(value));
     }
-  }, [value, isEditing, isDragging]);
+  }, [value, isEditing, isDragging, isLive]);
 
   useEffect(() => {
     if (isEditing && inputRef.current) {
@@ -378,10 +535,10 @@ const Slider = ({
   const handleReset = () => {
     if (disabled) return;
 
-    setInputValue(String(defaultValue));
+    setInputValue(String(resetValue));
     const syntheticEvent = {
       target: {
-        value: defaultValue,
+        value: resetValue,
       },
     };
     onChange(syntheticEvent);
@@ -394,10 +551,11 @@ const Slider = ({
     }
 
     if (!isDragging) {
-      const numVal = Number(e.target.value);
+      const numVal =
+        scale === LINEAR_SCALE ? Number(e.target.value) : snapToStep(scale.fromPosition(Number(e.target.value)));
       setDisplayValue(numVal);
       setInputValue(String(numVal));
-      onChange(e);
+      onChange(scale === LINEAR_SCALE ? e : { target: { value: numVal } });
     }
   };
 
@@ -412,11 +570,12 @@ const Slider = ({
 
     const rect = e.currentTarget.getBoundingClientRect();
     const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const rawValue = min + fraction * (max - min);
-    const snappedValue = snapToStep(rawValue);
+    const rawPosition = minPosition + fraction * (maxPosition - minPosition);
+    const snappedValue = snapToStep(scale.fromPosition(rawPosition));
 
-    accumulatedValueRef.current = rawValue;
+    accumulatedValueRef.current = rawPosition;
     lastPointerXRef.current = e.clientX;
+    lastEmittedValueRef.current = snappedValue;
 
     setIsDragging(true);
     setDisplayValue(snappedValue);
@@ -436,7 +595,7 @@ const Slider = ({
     if (!inputEl) return;
 
     const rect = inputEl.getBoundingClientRect();
-    const thumbX = rect.left + Math.max(0, Math.min(1, getFraction(displayValue, min, max))) * rect.width;
+    const thumbX = rect.left + Math.max(0, Math.min(1, getPositionFraction(position))) * rect.width;
 
     if (Math.abs(touch.clientX - thumbX) > TOUCH_THUMB_HIT_RADIUS_PX) {
       pendingTouchRef.current = null;
@@ -447,7 +606,7 @@ const Slider = ({
       startX: touch.clientX,
       startY: touch.clientY,
       latestX: touch.clientX,
-      startValue: displayValue,
+      startPosition: scale.toPosition(position),
     };
   };
 
@@ -476,11 +635,13 @@ const Slider = ({
     if (!inputEl) return;
 
     const multiplier = hasFineAdjustmentModifier(e) ? FINE_ADJUSTMENT_MULTIPLIER : 1;
-    const rawValue = pendingTouch.startValue + (deltaX / getTravelWidth(inputEl)) * (max - min) * multiplier;
-    const snappedValue = snapToStep(rawValue);
+    const rawPosition =
+      pendingTouch.startPosition + (deltaX / getTravelWidth(inputEl)) * (maxPosition - minPosition) * multiplier;
+    const snappedValue = snapToStep(scale.fromPosition(rawPosition));
 
-    accumulatedValueRef.current = rawValue;
+    accumulatedValueRef.current = rawPosition;
     lastPointerXRef.current = touch.clientX;
+    lastEmittedValueRef.current = snappedValue;
     pendingTouchRef.current = null;
 
     if (e.cancelable) {
@@ -501,7 +662,16 @@ const Slider = ({
   const handleValueClick = () => {
     if (disabled) return;
 
+    const shown = formatValue(numericValue);
+    liveEditRef.current = isLive ? parseFloat(shown) : null;
+    if (isLive) setInputValue(shown);
     setIsEditing(true);
+  };
+
+  const applyTypedValue = (next: number) => {
+    if (next === liveEditRef.current) return;
+    if (liveEditRef.current !== null) liveEditRef.current = next;
+    onChange({ target: { value: next } });
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -515,12 +685,7 @@ const Slider = ({
     const parseableText = textVal.replace(',', '.');
     const parsedValue = parseFloat(parseableText);
     if (!isNaN(parsedValue)) {
-      const clampedValue = Math.max(min, Math.min(max, parsedValue));
-      onChange({
-        target: {
-          value: clampedValue,
-        },
-      });
+      applyTypedValue(Math.max(min, Math.min(max, parsedValue)));
     }
   };
 
@@ -532,6 +697,13 @@ const Slider = ({
     }
 
     let newValue = parseFloat(inputValue.replace(',', '.'));
+    if (
+      liveEditRef.current !== null &&
+      (isNaN(newValue) || Math.max(min, Math.min(max, newValue)) === liveEditRef.current)
+    ) {
+      setIsEditing(false);
+      return;
+    }
     if (isNaN(newValue)) {
       newValue = value;
     } else {
@@ -551,9 +723,11 @@ const Slider = ({
     if (disabled) return;
 
     if (e.key === 'Enter') {
+      e.stopPropagation();
       handleInputCommit();
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
+      e.stopPropagation();
       setInputValue(String(value));
       setIsEditing(false);
       e.currentTarget.blur();
@@ -567,11 +741,7 @@ const Slider = ({
       const newValue = currentNum + direction * step;
       const snappedNewValue = snapToStep(newValue);
       setInputValue(String(snappedNewValue));
-      onChange({
-        target: {
-          value: snappedNewValue,
-        },
-      });
+      applyTypedValue(snappedNewValue);
     }
   };
 
@@ -584,8 +754,6 @@ const Slider = ({
       e.currentTarget.blur();
     }
   };
-
-  const numericValue = isNaN(Number(value)) ? 0 : Number(value);
 
   const isStringLabel = typeof label === 'string';
   const canReset = isStringLabel && !disabled;
@@ -648,7 +816,7 @@ const Slider = ({
       onDoubleClick={disabled ? undefined : handleReset}
       data-tooltip={disabled ? undefined : t('ui.slider.clickToEdit')}
     >
-      {decimalPlaces > 0 && numericValue === 0 ? '0' : numericValue.toFixed(decimalPlaces)}
+      {valueText(numericValue)}
       {suffix && <span className="text-[10px] align-top inline-block mt-0.5 ml-0.5">{suffix}</span>}
     </span>
   );
@@ -673,7 +841,7 @@ const Slider = ({
           key={index}
           style={{
             backgroundColor: color,
-            left: `calc(8px + (100% - 16px) * ${Math.max(0, Math.min(1, getFraction(markerValue, min, max)))})`,
+            left: `calc(8px + (100% - 16px) * ${Math.max(0, Math.min(1, getPositionFraction(markerValue)))})`,
           }}
         />
       ))}
@@ -687,8 +855,8 @@ const Slider = ({
           isDragging ? 'slider-thumb-active' : ''
         } ${disabled ? 'cursor-not-allowed' : ''}`}
         style={{ margin: 0, touchAction: isDragging ? 'none' : 'pan-y' }}
-        max={String(max)}
-        min={String(min)}
+        max={String(maxPosition)}
+        min={String(minPosition)}
         onChange={handleChange}
         onDoubleClick={handleReset}
         onKeyDown={handleRangeKeyDown}
@@ -697,9 +865,9 @@ const Slider = ({
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchEnd}
-        step={String(step)}
+        step={scale === LINEAR_SCALE ? String(step) : 'any'}
         type="range"
-        value={displayValue}
+        value={scale.toPosition(position)}
       />
     </>
   );
@@ -712,6 +880,8 @@ const Slider = ({
       <div
         className={`mb-1 group flex items-center gap-2 min-w-0 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
         ref={containerRef}
+        data-speed-edit-id={speedEditId}
+        onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
       >
         <div
           className={`grid grid-cols-[minmax(0,1fr)] w-[clamp(4rem,34%,7rem)] shrink-0 min-w-0 ${canReset ? 'cursor-pointer' : ''}`}
@@ -727,17 +897,23 @@ const Slider = ({
   }
 
   return (
-    <div className={`mb-2 group ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`} ref={containerRef}>
-      <div className="flex justify-between items-center mb-1">
-        <div className={`grid ${canReset ? 'cursor-pointer' : ''}`} {...labelHandlers}>
+    <div
+      className={`mb-2 group${keyframe ? ' relative group/keyframe' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      ref={containerRef}
+      data-speed-edit-id={speedEditId}
+      onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
+    >
+      <div className="flex justify-between items-center gap-2 mb-1">
+        <div className={`grid min-w-0 ${canReset ? 'cursor-pointer' : ''}`} {...labelHandlers}>
           {labelSpans}
         </div>
-        <div className="w-12 text-right">{valueContent}</div>
+        <div className={`text-right shrink-0 ${isEditing || keyframe ? 'w-14' : 'w-12'}`}>{valueContent}</div>
       </div>
 
       <div className="relative w-full h-5">{trackContent}</div>
+      {keyframe}
     </div>
   );
 };
 
-export default Slider;
+export default memo(Slider);

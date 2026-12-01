@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { KEYBIND_DEFINITIONS, getDefaultCombo, normalizeCombo } from './keyboardUtils';
+import { KEYBIND_DEFINITIONS, getDefaultCombo, keybindContext, normalizeCombo } from './keyboardUtils';
 
 describe('KEYBIND_DEFINITIONS', () => {
   it('has no two actions sharing a default shortcut', () => {
     const seen = new Map<string, string>();
     for (const def of KEYBIND_DEFINITIONS) {
       const combo = def.defaultCombo.join('+');
-      expect(seen.get(combo), `${def.action} reuses ${combo}`).toBeUndefined();
-      seen.set(combo, def.action);
+      const slot = `${keybindContext(def)}:${combo}`;
+      expect(seen.get(slot), `${def.action} reuses ${combo}`).toBeUndefined();
+      seen.set(slot, def.action);
     }
   });
 
@@ -39,8 +40,9 @@ describe('flag shortcuts', () => {
       for (const def of KEYBIND_DEFINITIONS) {
         const combo = getDefaultCombo(def, os).join('+');
         if (!combo) continue;
-        expect(seen.get(combo), `${os}: ${def.action} and ${seen.get(combo)} both use ${combo}`).toBeUndefined();
-        seen.set(combo, def.action);
+        const slot = `${keybindContext(def)}:${combo}`;
+        expect(seen.get(slot), `${os}: ${def.action} and ${seen.get(slot)} both use ${combo}`).toBeUndefined();
+        seen.set(slot, def.action);
       }
     }
   });
@@ -54,6 +56,27 @@ describe('layout-aware punctuation shortcuts', () => {
     const event = keyboardEvent({ code: 'Digit6', key: '-', ctrlKey: true });
     expect(normalizeCombo(event, 'linux')).toEqual(defaultFor('zoom_out', 'linux'));
     expect(normalizeCombo(event, 'windows')).toEqual(defaultFor('zoom_out', 'windows'));
+  });
+
+  it.each([
+    ['Digit1', '&', 'rate_1'],
+    ['Digit2', 'é', 'rate_2'],
+    ['Digit3', '"', 'rate_3'],
+    ['Digit4', "'", 'rate_4'],
+    ['Digit5', '(', 'rate_5'],
+    ['Digit0', 'à', 'rate_0'],
+  ])('matches unmodified French %s (%s) to %s', (code, key, action) => {
+    for (const os of ['linux', 'windows', 'macos']) {
+      expect(normalizeCombo(keyboardEvent({ code, key }), os)).toEqual(defaultFor(action, os));
+    }
+  });
+
+  it('keeps modified number-row punctuation and shifted colour labels', () => {
+    expect(normalizeCombo(keyboardEvent({ code: 'Digit4', key: "'", ctrlKey: true }))).toEqual(['ctrl', 'Quote']);
+    expect(normalizeCombo(keyboardEvent({ code: 'Digit6', key: '-', ctrlKey: true }))).toEqual(defaultFor('zoom_out'));
+    expect(normalizeCombo(keyboardEvent({ code: 'Digit4', key: '4', shiftKey: true }))).toEqual(
+      defaultFor('color_label_blue'),
+    );
   });
 
   it('records and matches relocated punctuation without changing modifiers', () => {

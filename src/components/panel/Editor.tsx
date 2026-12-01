@@ -1,12 +1,32 @@
-import { useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect, useImperativeHandle } from 'react';
+import {
+  type RefObject,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  useLayoutEffect,
+  useImperativeHandle,
+} from 'react';
 import { Crop, PercentCrop } from 'react-image-crop';
 import { Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 
-import { ImageDimensions, RenderSize, useImageRenderSize } from '../../hooks/useImageRenderSize';
-import { Adjustments, AiPatch, MaskContainer, INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
+import { getFitRenderSize, ImageDimensions, RenderSize, useImageRenderSize } from '../../hooks/useImageRenderSize';
+import {
+  Adjustments,
+  AiPatch,
+  CropGeometry,
+  MaskContainer,
+  INITIAL_ADJUSTMENTS,
+  isSameCropGeometry,
+  omitTonalAdjustments,
+  pickCropGeometry,
+} from '../../utils/adjustments';
+import { useShallow } from 'zustand/react/shallow';
+import { prepareAdjustmentsPayload } from '../../utils/backendPayload';
 import {
   calculateCenteredCrop,
   getOrientedDimensions,
@@ -17,23 +37,39 @@ import {
   moveCropInsideBounds,
   zoomCrop,
   normalizeCropChange,
+  toPixelCrop,
 } from '../../utils/cropUtils';
 import EditorToolbar from './editor/EditorToolbar';
-import EmbeddedPreviewWarning from './EmbeddedPreviewWarning';
-import ImageCanvas from './editor/ImageCanvas';
+import ImageCanvas, { type ImageRegion, type MaskOverlayImage } from './editor/ImageCanvas';
+import { canvasBackgroundRgb, resolveEditorCanvasBackground } from '../../utils/editorCanvasBackground';
 import ReferencePane from './editor/ReferencePane';
-import { Mask, SubMask } from './right/Masks';
-import { Panel, TransformState, Invokes } from '../ui/AppProperties';
-import { useEditorStore } from '../../store/useEditorStore';
+import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
+import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
+import { Mask, SubMask } from '../../types/masks';
+import { CompareView } from '../../types/settings';
+import { Panel } from '../../types/ui';
+import { TransformState } from '../../types/editor';
+import { Invokes } from '../../types/invokes';
+import { cancelCanvasTool, croppedImageSize, useEditorStore, WgpuPhase } from '../../store/useEditorStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { useUIStore } from '../../store/useUIStore';
+import { usableActivePanel, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import {
+  displayContent,
+  shownContent,
+  useCutoutView,
+  useEditHistory,
+  useMaskFrameRevision,
+  useMaskFrameTime,
+  useProgramCanvas,
+  useVideoPlaying,
+} from '../../store/videoIntegration';
+import ViewerModePill from '../video/ViewerModePill';
 import { useAiMasking } from '../../hooks/useAiMasking';
-import { useEditorActions } from '../../hooks/useEditorActions';
+import { useEditorActions, withRotation } from '../../hooks/useEditorActions';
 import {
   getDpr,
   transformFromPercent,
-  zoomReferenceSize,
   zoomLimits,
   percentFromTransform,
   stepZoomIn,
@@ -42,7 +78,11 @@ import {
   isAtMaxZoom,
 } from '../../utils/zoom';
 import { useDevicePixelRatio } from '../../hooks/useDevicePixelRatio';
-import { getReferenceLabel, isReferenceViewActive } from '../../utils/referenceView';
+import { comparisonReferencePath, isReferenceViewActive } from '../../utils/referenceView';
+import { preserveCompareViewport } from '../../utils/compareViewport';
+import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
+import { getVisibleImageRegion } from '../../utils/previewResolution';
+import { getDevicePixelRatio } from '../../utils/displayScale';
 
 const parseRgb = (rgbStr: string): [number, number, number, number] => {
   const match = rgbStr.match(/[\d.]+/g);
@@ -52,7 +92,31 @@ const parseRgb = (rgbStr: string): [number, number, number, number] => {
   return [0, 0, 0, 1.0];
 };
 
-const NEUTRAL_GREY_RGB: [number, number, number, number] = [128 / 255, 128 / 255, 128 / 255, 1.0];
+const NO_SPLIT = { splitOrigin: [0, 0], splitNormal: [0, 0], splitOffset: [0, 0] };
+
+const CHECKER_CELL = 8;
+
+const MASK_OVERLAY_MARGIN = 0.1;
+
+interface MaskOverlayView {
+  width: number;
+  height: number;
+  scale: number;
+  origin: [number, number];
+  region: ImageRegion;
+}
+
+const containsRegion = ([x, y, w, h]: ImageRegion, [ix, iy, iw, ih]: ImageRegion, tolerance = 1e-3) =>
+  ix >= x - tolerance && iy >= y - tolerance && ix + iw <= x + w + tolerance && iy + ih <= y + h + tolerance;
+
+const withClientXShift = <T extends object>(event: T, shift: number): T =>
+  new Proxy(event, {
+    get: (target, key) => {
+      if (key === 'clientX') return (target as { clientX: number }).clientX + shift;
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 
 const checkCropValid = (pixelCrop: Partial<Crop>, imageW: number, imageH: number, rotation: number) => {
   if (pixelCrop.x === undefined || pixelCrop.y === undefined || !pixelCrop.width || !pixelCrop.height) {
@@ -83,15 +147,68 @@ const checkCropValid = (pixelCrop: Partial<Crop>, imageW: number, imageH: number
   return true;
 };
 
+interface SplitDividerProps {
+  boundsRef: React.Ref<HTMLDivElement>;
+  isVertical: boolean;
+  position: number;
+  onPositionChange(position: number): void;
+}
+
+function SplitDivider({ boundsRef, isVertical, position, onPositionChange }: SplitDividerProps) {
+  const updatePosition = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const rect = e.currentTarget.parentElement!.getBoundingClientRect();
+      const fraction = isVertical ? (e.clientX - rect.left) / rect.width : (e.clientY - rect.top) / rect.height;
+      onPositionChange(Math.min(1, Math.max(0, fraction)));
+    },
+    [isVertical, onPositionChange],
+  );
+
+  return (
+    <div ref={boundsRef} className="absolute pointer-events-none z-20">
+      <div
+        data-split-divider
+        className={clsx(
+          'absolute flex items-center justify-center pointer-events-auto touch-none group',
+          isVertical
+            ? 'inset-y-0 w-8 -translate-x-1/2 cursor-col-resize'
+            : 'inset-x-0 h-8 -translate-y-1/2 cursor-row-resize',
+        )}
+        style={isVertical ? { left: `${position * 100}%` } : { top: `${position * 100}%` }}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updatePosition(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) updatePosition(e);
+        }}
+      >
+        <div
+          className={clsx(
+            'absolute bg-accent/80 shadow-[0_0_3px_rgba(0,0,0,0.5)]',
+            isVertical ? 'inset-y-0 w-0.5' : 'inset-x-0 h-0.5',
+          )}
+        />
+        <div className="relative shrink-0 w-4 h-4 rounded-full bg-accent shadow-md transition-transform group-hover:scale-110 group-active:scale-125" />
+      </div>
+    </div>
+  );
+}
+
 interface WgpuRenderState {
   useWgpuRenderer: boolean | undefined;
+  path: string | null;
   isReady: boolean;
-  hasRenderedFirstFrame: boolean;
+  wgpuPhase: WgpuPhase;
   isCropping: boolean;
   uncroppedAdjustedPreviewUrl: string | null;
   showOriginal: boolean;
+  compareView: CompareView;
+  splitPosition: number;
   bgPrimary: [number, number, number, number];
   bgSecondary: [number, number, number, number];
+  checker: boolean;
 }
 
 interface EditorProps {
@@ -99,31 +216,43 @@ interface EditorProps {
   onContextMenu(event: any): void;
   onImageSelect?(path: string, event?: any): void;
   transformWrapperRef: any;
+  wgpuBackgroundRef: RefObject<HTMLDivElement | null>;
 }
 
-export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, transformWrapperRef }: EditorProps) {
+export default function Editor({
+  onBackToLibrary,
+  onContextMenu,
+  onImageSelect,
+  transformWrapperRef,
+  wgpuBackgroundRef,
+}: EditorProps) {
   const appSettings = useSettingsStore((s) => s.appSettings);
   const osPlatform = useSettingsStore((s) => s.osPlatform);
   const { t } = useTranslation();
   const isFullScreen = useUIStore((s) => s.isFullScreen);
-  const activePanel = useUIStore((s) => s.activePanel);
+  const activePanel = useUIStore(usableActivePanel);
   const isInstantTransition = useUIStore((s) => s.isInstantTransition);
   const isLightsOut = useUIStore((s) => s.lightsOutMode !== 'off');
-  const setUI = useUIStore((s) => s.setUI);
   const isLoading = useLibraryStore((s) => s.isViewLoading);
   const selectedImage = useEditorStore((s) => s.selectedImage);
-  const adjustments = useEditorStore((s) => s.adjustments);
+  const adjustments = useEditorStore(useShallow((s) => omitTonalAdjustments(s.adjustments)));
   const adjustmentsHistory = useEditorStore((s) => s.history);
   const adjustmentsHistoryIndex = useEditorStore((s) => s.historyIndex);
+  const goToHistoryIndex = useEditorStore((s) => s.goToHistoryIndex);
+  const [showExifDateView, setShowExifDateView] = useState(false);
   const finalPreviewUrl = useEditorStore((s) => s.finalPreviewUrl);
   const uncroppedAdjustedPreviewUrl = useEditorStore((s) => s.uncroppedAdjustedPreviewUrl);
-  const interactivePatch = useEditorStore((s) => s.interactivePatch);
   const showOriginal = useEditorStore((s) => s.showOriginal);
   const referenceView = useEditorStore((s) => s.referenceView);
   const dispatchReferenceView = useEditorStore((s) => s.dispatchReferenceView);
   const isReferenceViewOn = isReferenceViewActive(referenceView);
+  const comparisonSourcePath = comparisonReferencePath(referenceView);
+  const compareView = useEditorStore((s) => s.compareView);
+  const splitPosition = useEditorStore((s) => s.splitPosition);
+  const originalPreview = useEditorStore((s) => s.originalPreview);
   const isSliderDragging = useEditorStore((s) => s.isSliderDragging);
   const targetZoom = useEditorStore((s) => s.zoom);
+  const zoomRequest = useEditorStore((s) => s.zoomRequest);
   const dpr = useDevicePixelRatio();
   const isRotationActive = useEditorStore((s) => s.isRotationActive);
   const overlayMode = useEditorStore((s) => s.overlayMode);
@@ -131,6 +260,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   const isStraightenActive = useEditorStore((s) => s.isStraightenActive);
   const isWbPickerActive = useEditorStore((s) => s.isWbPickerActive);
   const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null);
+  const isRelightPickerActive = useEditorStore((s) => s.isRelightPickerActive);
+  const isKeyPickerActive = useEditorStore((s) => s.keyPickerMaskId !== null);
   const liveRotation = useEditorStore((s) => s.liveRotation);
   const brushSettings = useEditorStore((s) => s.brushSettings);
   const activeMaskContainerId = useEditorStore((s) => s.activeMaskContainerId);
@@ -138,20 +269,17 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   const activeAiPatchContainerId = useEditorStore((s) => s.activeAiPatchContainerId);
   const activeAiSubMaskId = useEditorStore((s) => s.activeAiSubMaskId);
   const isMaskControlHovered = useEditorStore((s) => s.isMaskControlHovered);
-  const hasRenderedFirstFrame = useEditorStore((s) => s.hasRenderedFirstFrame);
+  const wgpuPhase = useEditorStore((s) => s.wgpuPhase);
 
   const setEditor = useEditorStore((s) => s.setEditor);
+  useEffect(() => () => setEditor({ zoomRequest: null }), [setEditor]);
   const toggleFullScreen = useUIStore((s) => s.toggleFullScreen);
-  const undo = useEditorStore((s) => s.undo);
-  const redo = useEditorStore((s) => s.redo);
-  const goToHistoryIndex = useEditorStore((s) => s.goToHistoryIndex);
-  const canUndo = adjustmentsHistoryIndex > 0;
-  const canRedo = adjustmentsHistoryIndex < adjustmentsHistory.length - 1;
+  const editHistory = useEditHistory();
 
   const isAndroid = osPlatform === 'android';
 
   const { handleGenerateAiMask, handleQuickErase, handleDirectPatch } = useAiMasking();
-  const { setAdjustments, toggleShowOriginal } = useEditorActions();
+  const { setAdjustments, toggleCompare, selectCompareMode, handleZoomChange } = useEditorActions();
 
   const [crop, setCrop] = useState<Crop | null>(null);
   const prevCropParams = useRef<any>(null);
@@ -161,9 +289,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   const [isMaskHovered, setIsMaskHovered] = useState(false);
   const [isMaskTouchInteracting, setIsMaskTouchInteracting] = useState(false);
   const [isLoaderVisible, setIsLoaderVisible] = useState(false);
-  const [showExifDateView, setShowExifDateView] = useState(false);
-  const [maskOverlayUrl, setMaskOverlayUrl] = useState<string | null>(null);
-  const [transformState, setTransformState] = useState<TransformState>({ scale: 1, positionX: 0, positionY: 0 });
+  const [maskOverlay, setMaskOverlay] = useState<MaskOverlayImage | null>(null);
+  const [transformScale, setTransformScale] = useState(1);
 
   const [isShiftPressed, setIsShiftPressed] = useState(false);
   const [straightenDragLine, setStraightenDragLine] = useState<{
@@ -176,19 +303,30 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
   const imageContainerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const transformStateRef = useRef<TransformState>(transformState);
-  transformStateRef.current = transformState;
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const originalPaneRef = useRef<HTMLDivElement>(null);
+  const originalContentRef = useRef<HTMLDivElement>(null);
+  const originalClipRef = useRef<HTMLDivElement>(null);
+  const splitBoundsRef = useRef<HTMLDivElement>(null);
+  const splitLayoutRef = useRef<{ view: CompareView; position: number }>({ view: 'off', position: 0.5 });
+  const transformStateRef = useRef<TransformState>({ scale: 1, positionX: 0, positionY: 0 });
+  const viewTransformListenersRef = useRef(new Set<(state: TransformState) => void>());
+  const [overlayRoot, setOverlayRoot] = useState<HTMLDivElement | null>(null);
   const [isPanningState, setIsPanningState] = useState(false);
   const isClickAnimating = useRef(false);
   const clickAnimationTime = 250;
   const zoomDebounceTimeoutRef = useRef<number | null>(null);
   const mouseDownPos = useRef<{ x: number; y: number } | null>(null);
-  const savedZoomState = useRef<{ scale: number; positionX: number; positionY: number } | null>(null);
+  const animationZoomTargetRef = useRef<number | null>(null);
+  const clickAnimationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focalPointRef = useRef({ x: 0.5, y: 0.5 });
   const isTransitioningRef = useRef(false);
   const [toolbarOverflowVisible, setToolbarOverflowVisible] = useState(!isFullScreen);
   const isGeneratingOverlayRef = useRef(false);
   const pendingOverlayRequestRef = useRef<any>(null);
+  const lastOverlayRequestRef = useRef<any>(null);
+  const maskOverlayViewRef = useRef<MaskOverlayView | null>(null);
+  const refreshMaskOverlayRef = useRef<() => void>(() => {});
   const animationFrameId = useRef<number | null>(null);
   const physicsFrameId = useRef<number | null>(null);
   const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -205,6 +343,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     offsetX: 0,
     offsetY: 0,
     width: 0,
+    height: 0,
+    containerWidth: 0,
+    containerHeight: 0,
   });
   const transitionAnchorRef = useRef<{
     active: boolean;
@@ -212,6 +353,31 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     screenImageTop: number;
     physicalImageWidth: number;
   } | null>(null);
+  useLayoutEffect(() => {
+    const cancelPendingZoom = () => {
+      if (animationFrameId.current !== null) cancelAnimationFrame(animationFrameId.current);
+      if (physicsFrameId.current !== null) cancelAnimationFrame(physicsFrameId.current);
+      if (zoomDebounceTimeoutRef.current !== null) clearTimeout(zoomDebounceTimeoutRef.current);
+      if (wheelSnapTimeout.current !== null) clearTimeout(wheelSnapTimeout.current);
+      if (clickAnimationTimeoutRef.current !== null) clearTimeout(clickAnimationTimeoutRef.current);
+      animationFrameId.current = null;
+      animationZoomTargetRef.current = null;
+      physicsFrameId.current = null;
+      zoomDebounceTimeoutRef.current = null;
+      wheelSnapTimeout.current = null;
+      clickAnimationTimeoutRef.current = null;
+      isClickAnimating.current = false;
+      activePointers.current.clear();
+      lastPanPos.current = null;
+      lastPinch.current = null;
+      panVelocityHistory.current = [];
+      isMiddleMousePanning.current = false;
+    };
+    cancelPendingZoom();
+    setIsPanningState(false);
+    return cancelPendingZoom;
+  }, [selectedImage?.path]);
+
   const wgpuSyncRef = useRef<number | null>(null);
   const lastWgpuTransformRef = useRef<string | null>(null);
 
@@ -223,6 +389,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   const cropPanStartCropRef = useRef<Crop | null>(null);
   const cropWheelTimeoutRef = useRef<number | null>(null);
   const lastCtrlClickTimeRef = useRef<number>(0);
+  const suppressContextMenuRef = useRef(false);
 
   const getEffectiveCrop = useCallback(() => {
     if (!selectedImage) return null;
@@ -250,6 +417,13 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const editingText = target?.matches('input, textarea, [contenteditable="true"]');
+      if (!editingText && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        toggleCompare();
+        return;
+      }
       if (e.key === 'Shift') {
         setIsShiftPressed(true);
       }
@@ -286,7 +460,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, []);
+  }, [toggleCompare]);
 
   useEffect(() => {
     const clearCropResizeStart = () => {
@@ -324,34 +498,15 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
   const handleZoomed = useCallback(
     (state: TransformState) => {
+      if (useEditorStore.getState().selectedImage?.path !== selectedImage?.path) return;
       setEditor({ zoom: state.scale });
     },
-    [setEditor],
+    [setEditor, selectedImage?.path],
   );
 
   const handleStraighten = useCallback(
     (angleCorrection: number) => {
-      setAdjustments((prev: Adjustments) => {
-        const newRotation = (prev.rotation || 0) + angleCorrection;
-        const newCrop =
-          selectedImage?.width && selectedImage?.height
-            ? calculateAutoCropForRotation(
-                selectedImage.width,
-                selectedImage.height,
-                prev.orientationSteps || 0,
-                prev.aspectRatio,
-                newRotation,
-                prev.crop,
-                angleCorrection,
-              )
-            : prev.crop;
-
-        return {
-          ...prev,
-          rotation: newRotation,
-          crop: newCrop,
-        };
-      });
+      setAdjustments((prev: Adjustments) => withRotation(prev, selectedImage, (prev.rotation || 0) + angleCorrection));
       setEditor({ isStraightenActive: false });
     },
     [selectedImage, setAdjustments, setEditor],
@@ -359,16 +514,19 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
   const updateSubMaskLocal = useCallback(
     (subMaskId: string, updatedData: any) => {
+      const updateContainers = <T extends MaskContainer | AiPatch>(containers: T[]): T[] =>
+        containers.map((c) =>
+          c.subMasks.some((sm: SubMask) => sm.id === subMaskId)
+            ? {
+                ...c,
+                subMasks: c.subMasks.map((sm: SubMask) => (sm.id === subMaskId ? { ...sm, ...updatedData } : sm)),
+              }
+            : c,
+        );
       setAdjustments((prev: Adjustments) => ({
         ...prev,
-        masks: prev.masks.map((c: MaskContainer) => ({
-          ...c,
-          subMasks: c.subMasks.map((sm: SubMask) => (sm.id === subMaskId ? { ...sm, ...updatedData } : sm)),
-        })),
-        aiPatches: (prev.aiPatches || []).map((p: AiPatch) => ({
-          ...p,
-          subMasks: p.subMasks.map((sm: SubMask) => (sm.id === subMaskId ? { ...sm, ...updatedData } : sm)),
-        })),
+        masks: updateContainers(prev.masks),
+        aiPatches: updateContainers(prev.aiPatches || []),
       }));
     },
     [setAdjustments],
@@ -390,19 +548,47 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   const isCropping = activePanel === Panel.Crop;
   const isMasking = activePanel === Panel.Masks;
   const isAiEditing = activePanel === Panel.Ai;
+  const isVideoPlaying = useVideoPlaying();
+  const activeMaskContainer = isMasking
+    ? adjustments.masks?.find((c: MaskContainer) => c.id === activeMaskContainerId)
+    : isAiEditing
+      ? adjustments.aiPatches?.find((p: AiPatch) => p.id === activeAiPatchContainerId)
+      : null;
+  const maskFrameTime = useMaskFrameTime(activeMaskContainer);
+  const maskFrameRevision = useMaskFrameRevision(activeMaskContainer);
+  const maskFrameRef = useRef<{ time: number; width: number; height: number } | null>(null);
+  maskFrameRef.current =
+    maskFrameTime === null || !selectedImage
+      ? null
+      : { time: maskFrameTime, width: selectedImage.width, height: selectedImage.height };
+  const isSideBySide = compareView === 'sideBySide' && !isCropping;
 
-  const croppedDimensions = useMemo<ImageDimensions | null>(() => {
-    if (!selectedImage?.width || !selectedImage?.height) {
-      return null;
-    }
-    return zoomReferenceSize(
-      { width: selectedImage.width, height: selectedImage.height },
-      adjustments.orientationSteps || 0,
-      adjustments.crop,
-    );
-  }, [selectedImage, adjustments.crop, adjustments.orientationSteps]);
+  const getOriginalPaneShift = useCallback(
+    () =>
+      (imageContainerRef.current?.getBoundingClientRect().left ?? 0) -
+      (originalPaneRef.current?.getBoundingClientRect().left ?? 0),
+    [],
+  );
 
-  const imageRenderSize = useImageRenderSize(imageContainerRef, croppedDimensions);
+  const forwardFromOriginalPane = useCallback(
+    <E extends React.MouseEvent<HTMLDivElement>>(handler: (e: E) => void) =>
+      (e: E) =>
+        handler(withClientXShift(e, getOriginalPaneShift())),
+    [getOriginalPaneShift],
+  );
+
+  const programCanvas = useProgramCanvas();
+  const cutoutView = useCutoutView();
+  const croppedDimensions = useMemo<ImageDimensions | null>(
+    () => croppedImageSize(selectedImage, adjustments.orientationSteps, adjustments.crop),
+    [selectedImage, adjustments.crop, adjustments.orientationSteps],
+  );
+
+  const watermarkFitFrame = useWatermarkFitFrame(
+    programCanvas ? null : croppedDimensions,
+    isCropping || isMasking || isAiEditing,
+  );
+  const imageRenderSize = useImageRenderSize(imageContainerRef, programCanvas ?? croppedDimensions, watermarkFitFrame);
   const imageRenderSizeRef = useRef(imageRenderSize);
   imageRenderSizeRef.current = imageRenderSize;
 
@@ -411,10 +597,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   const minScaleRef = useRef(transformConfig.minScale);
   const maxScaleRef = useRef(transformConfig.maxScale);
 
-  useEffect(() => {
-    minScaleRef.current = transformConfig.minScale;
-    maxScaleRef.current = transformConfig.maxScale;
-  }, [transformConfig.minScale, transformConfig.maxScale]);
+  // Geometry-bound requests reconcile in a layout effect, before passive effects run.
+  minScaleRef.current = transformConfig.minScale;
+  maxScaleRef.current = transformConfig.maxScale;
 
   const getTransformBounds = useCallback((scale: number) => {
     const container = imageContainerRef.current;
@@ -464,15 +649,57 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     [getTransformBounds],
   );
 
+  const getVisibleImageRect = useCallback(() => {
+    const container = imageContainerRef.current;
+    if (!container) return null;
+    const { positionX, positionY, scale } = transformStateRef.current;
+    const { offsetX, offsetY, width, height } = imageRenderSizeRef.current;
+    const left = Math.max(0, positionX + offsetX * scale);
+    const top = Math.max(0, positionY + offsetY * scale);
+    const right = Math.min(container.clientWidth, positionX + (offsetX + width) * scale);
+    const bottom = Math.min(container.clientHeight, positionY + (offsetY + height) * scale);
+    return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  }, []);
+
+  const syncSplitOverlay = useCallback(() => {
+    const { view, position } = splitLayoutRef.current;
+    if (view !== 'vertical' && view !== 'horizontal') return;
+    const rect = getVisibleImageRect();
+    const container = imageContainerRef.current;
+    if (!rect || !container) return;
+
+    if (splitBoundsRef.current) {
+      Object.assign(splitBoundsRef.current.style, {
+        left: `${rect.left}px`,
+        top: `${rect.top}px`,
+        width: `${rect.width}px`,
+        height: `${rect.height}px`,
+      });
+    }
+    if (originalClipRef.current) {
+      originalClipRef.current.style.clipPath =
+        view === 'vertical'
+          ? `inset(0 ${container.clientWidth - rect.left - rect.width * position}px 0 0)`
+          : `inset(0 0 ${container.clientHeight - rect.top - rect.height * position}px 0)`;
+    }
+  }, [getVisibleImageRect]);
+
   const applyTransform = useCallback(
     (x: number, y: number, scale: number) => {
       scale = Math.min(Math.max(Number.isFinite(scale) ? scale : 1, minScaleRef.current), maxScaleRef.current);
       transformStateRef.current = { positionX: x, positionY: y, scale };
-      setTransformState({ scale, positionX: x, positionY: y });
+      setTransformScale(scale);
 
+      const transform = `translate(${x}px, ${y}px) scale(${scale})`;
       if (contentRef.current) {
-        contentRef.current.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        contentRef.current.style.transform = transform;
       }
+      if (originalContentRef.current) {
+        originalContentRef.current.style.transform = transform;
+      }
+      viewTransformListenersRef.current.forEach((listener) => listener(transformStateRef.current));
+      syncSplitOverlay();
+      syncWgpuRef.current();
 
       if (!isTransitioningRef.current) {
         if (scale > 1.01) {
@@ -493,16 +720,26 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       if (zoomDebounceTimeoutRef.current) clearTimeout(zoomDebounceTimeoutRef.current);
       zoomDebounceTimeoutRef.current = window.setTimeout(() => {
         handleZoomed({ scale, positionX: x, positionY: y });
+        refreshMaskOverlayRef.current();
       }, 100);
     },
-    [handleZoomed],
+    [handleZoomed, syncSplitOverlay],
   );
 
   useEffect(() => {
+    if (zoomRequest) return;
     const { positionX, positionY, scale } = transformStateRef.current;
     const bounded = clampToBounds(positionX, positionY, scale);
     if (bounded.scale !== scale) applyTransform(bounded.x, bounded.y, bounded.scale);
-  }, [transformConfig, clampToBounds, applyTransform]);
+  }, [transformConfig, clampToBounds, applyTransform, zoomRequest]);
+  const subscribeViewTransform = useCallback((listener: (state: TransformState) => void) => {
+    const listeners = viewTransformListenersRef.current;
+    listeners.add(listener);
+    listener(transformStateRef.current);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
 
   const animateTransform = useCallback(
     (targetX: number, targetY: number, targetScale: number, duration: number) => {
@@ -528,10 +765,18 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
         if (progress < 1) {
           animationFrameId.current = requestAnimationFrame(step);
+        } else {
+          animationFrameId.current = null;
+          animationZoomTargetRef.current = null;
         }
       };
 
-      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+        animationZoomTargetRef.current = null;
+      }
+      animationZoomTargetRef.current = boundedTarget.scale;
       animationFrameId.current = requestAnimationFrame(step);
     },
     [applyTransform, clampToBounds],
@@ -540,7 +785,11 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   const startPhysicsLoop = useCallback(
     (initialVx: number, initialVy: number) => {
       if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
-      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+        animationZoomTargetRef.current = null;
+      }
 
       let vx = initialVx;
       let vy = initialVy;
@@ -550,7 +799,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         const dt = Math.min(time - lastTime, 32);
         lastTime = time;
 
-        let { positionX: x, positionY: y, scale } = transformStateRef.current;
+        const { scale } = transformStateRef.current;
+        let { positionX: x, positionY: y } = transformStateRef.current;
         const bounds = getTransformBounds(scale);
 
         x += vx * dt;
@@ -631,9 +881,81 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     [animateTransform, applyTransform, clampToBounds],
   );
 
+  const wasCroppingRef = useRef(isCropping);
+  const preCropViewRef = useRef<{
+    path: string;
+    geometry: CropGeometry;
+    x: number;
+    y: number;
+    zoom: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (wasCroppingRef.current === isCropping) return;
+    wasCroppingRef.current = isCropping;
+
+    if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+    if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
+
+    const container = imageContainerRef.current;
+    if (!container || !selectedImage?.width || !selectedImage.height) {
+      preCropViewRef.current = null;
+      applyTransform(0, 0, 1);
+      return;
+    }
+
+    const orientationSteps = adjustments.orientationSteps || 0;
+    const { width: W, height: H } = getOrientedDimensions(selectedImage.width, selectedImage.height, orientationSteps);
+    const crop =
+      adjustments.crop?.width && adjustments.crop.height ? adjustments.crop : { x: 0, y: 0, width: W, height: H };
+    const layout = getFitRenderSize(container.clientWidth, container.clientHeight, crop.width, crop.height);
+    const centerX = container.clientWidth / 2;
+    const centerY = container.clientHeight / 2;
+
+    if (isCropping) {
+      const { positionX, positionY, scale } = transformStateRef.current;
+      preCropViewRef.current =
+        scale > 1.01
+          ? {
+              path: selectedImage.path,
+              geometry: pickCropGeometry(adjustments),
+              x: crop.x + ((centerX - positionX) / scale - layout.offsetX) / layout.scale,
+              y: crop.y + ((centerY - positionY) / scale - layout.offsetY) / layout.scale,
+              zoom: scale * layout.scale,
+            }
+          : null;
+      applyTransform(0, 0, 1);
+      return;
+    }
+
+    const saved = preCropViewRef.current;
+    preCropViewRef.current = null;
+    if (!saved || saved.path !== selectedImage.path || !isSameCropGeometry(adjustments, saved.geometry)) {
+      applyTransform(0, 0, 1);
+      return;
+    }
+
+    const scale = Math.max(1, saved.zoom / layout.scale);
+    const bounded = clampToBounds(
+      centerX - (layout.offsetX + (saved.x - crop.x) * layout.scale) * scale,
+      centerY - (layout.offsetY + (saved.y - crop.y) * layout.scale) * scale,
+      scale,
+    );
+    applyTransform(bounded.x, bounded.y, bounded.scale);
+  }, [isCropping, selectedImage, adjustments, applyTransform, clampToBounds]);
+
   useImperativeHandle(
     transformWrapperRef,
     () => ({
+      getZoomIntent: () => {
+        const state = useEditorStore.getState();
+        if (state.zoomRequest && state.zoomRequest.imagePath === state.selectedImage?.path)
+          return state.zoomRequest.percent;
+        const scale = animationZoomTargetRef.current ?? transformStateRef.current.scale;
+        return Math.abs(scale - 1) <= 0.01
+          ? null
+          : percentFromTransform(imageRenderSizeRef.current.scale, scale, getDpr());
+      },
       zoomIn: (factor: number, time?: number) => {
         zoomToCenter(transformStateRef.current.scale * Math.exp(factor), time || 0);
       },
@@ -662,8 +984,58 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     [animateTransform, applyTransform, clampToBounds, zoomToCenter],
   );
 
+  useLayoutEffect(() => {
+    if (!zoomRequest) return;
+    if (zoomRequest.imagePath !== selectedImage?.path) {
+      setEditor({ zoomRequest: null });
+      return;
+    }
+    if (!selectedImage.isReady || !croppedDimensions || imageRenderSize.width <= 0) return;
+    // Wait for fitted geometry after a photo or crop change, including Fit requests.
+    const expectedScale = Math.min(
+      imageRenderSize.containerWidth / croppedDimensions.width,
+      imageRenderSize.containerHeight / croppedDimensions.height,
+    );
+    if (Math.abs(imageRenderSize.scale - expectedScale) > 1e-9) return;
+    const scale =
+      zoomRequest.percent === null ? 1 : transformFromPercent(zoomRequest.percent, imageRenderSize.scale, dpr);
+    setEditor({
+      zoomRequest: null,
+      zoom: scale,
+      baseRenderSize: {
+        ...imageRenderSize,
+        renderScale: imageRenderSize.scale,
+      },
+    });
+    if (zoomRequest.resetPosition) {
+      const container = imageContainerRef.current;
+      if (container) {
+        const bounded = clampToBounds(
+          (container.clientWidth * (1 - scale)) / 2,
+          (container.clientHeight * (1 - scale)) / 2,
+          scale,
+        );
+        applyTransform(bounded.x, bounded.y, bounded.scale);
+      }
+    } else {
+      zoomToCenter(scale, 200);
+    }
+  }, [
+    applyTransform,
+    clampToBounds,
+    zoomRequest,
+    selectedImage,
+    croppedDimensions,
+    imageRenderSize,
+    dpr,
+    setEditor,
+    zoomToCenter,
+  ]);
+
   useEffect(() => {
-    if (!transformWrapperRef.current || !targetZoom || targetZoom <= 0) return;
+    if (zoomRequest || !transformWrapperRef.current || !targetZoom || targetZoom <= 0) return;
+    if (animationZoomTargetRef.current !== null && Math.abs(animationZoomTargetRef.current - targetZoom) < 0.001)
+      return;
 
     const currentScale = transformStateRef.current.scale || 1;
     if (Math.abs(currentScale - targetZoom) < 0.001) return;
@@ -674,7 +1046,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     } else {
       transformWrapperRef.current.zoomOut(Math.log(currentScale / targetZoom), animationTime);
     }
-  }, [targetZoom, transformWrapperRef]);
+  }, [targetZoom, transformWrapperRef, zoomRequest]);
 
   const activeSubMask = useMemo(() => {
     if (isMasking && activeMaskId) {
@@ -693,7 +1065,16 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   }, [adjustments.masks, adjustments.aiPatches, activeMaskId, activeAiSubMaskId, isMasking, isAiEditing]);
 
   const isBrushActive = useMemo(() => {
-    return (isMasking || isAiEditing) && (activeSubMask?.type === Mask.Brush || activeSubMask?.type === Mask.Flow);
+    return (
+      (isMasking || isAiEditing) &&
+      (activeSubMask?.type === Mask.Brush ||
+        activeSubMask?.type === Mask.Flow ||
+        activeSubMask?.type === Mask.MatchBrush ||
+        activeSubMask?.type === Mask.Clone ||
+        activeSubMask?.type === Mask.Heal ||
+        activeSubMask?.type === Mask.Liquify ||
+        activeSubMask?.type === Mask.Retouch)
+    );
   }, [isMasking, isAiEditing, activeSubMask?.type]);
 
   const isPanningDisabled =
@@ -703,6 +1084,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     (isMasking &&
       (activeSubMask?.type === Mask.Brush ||
         activeSubMask?.type === Mask.Flow ||
+        activeSubMask?.type === Mask.MatchBrush ||
         activeSubMask?.type === Mask.AiSubject ||
         activeSubMask?.type === Mask.Color ||
         activeSubMask?.type === Mask.Luminance ||
@@ -720,7 +1102,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         activeSubMask?.type === Mask.Luminance ||
         activeSubMask?.parameters?.isInitialDraw)) ||
     isWbPickerActive ||
-    isMixerPickerActive;
+    isRelightPickerActive ||
+    isMixerPickerActive ||
+    isKeyPickerActive;
 
   useEffect(() => {
     const container = imageContainerRef.current;
@@ -728,7 +1112,12 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
     const handleNativeWheel = (e: WheelEvent) => {
       e.preventDefault();
-      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      setEditor({ zoomRequest: null });
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+        animationZoomTargetRef.current = null;
+      }
       if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
       if (isCtrlPressedRef.current && selectedImage) {
@@ -773,24 +1162,15 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         return;
       }
 
-      const isPinch = e.ctrlKey;
-      const isTrackpad = appSettings?.canvasInputMode === 'trackpad';
-      let zoomSpeedMult = appSettings?.zoomSpeedMultiplier ?? 1.0;
+      const gesture = interpretWheel(e, appSettings?.zoomSpeedMultiplier, appSettings?.canvasInputMode);
 
-      if (isTrackpad) {
-        zoomSpeedMult *= 5;
-      }
-
-      const isZoomIntent = isPinch || (!isTrackpad && !e.shiftKey && !e.altKey);
-
-      if (isZoomIntent) {
+      if (gesture.kind === 'zoom') {
         const rect = container.getBoundingClientRect();
         const mouseX = e.clientX - rect.left;
         const mouseY = e.clientY - rect.top;
 
+        const isTrackpad = appSettings?.canvasInputMode === 'trackpad';
         const delta = e.deltaY !== 0 ? e.deltaY : e.deltaX;
-        const zoomSensitivity = 0.002 * zoomSpeedMult;
-        const exponent = delta * zoomSensitivity;
 
         const renderScale = imageRenderSizeRef.current.scale;
         const fit = renderScale * getDpr();
@@ -802,7 +1182,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
                 renderScale,
                 getDpr(),
               )
-            : transformStateRef.current.scale * Math.exp(-exponent);
+            : transformStateRef.current.scale * gesture.factor;
         newScale = Math.max(minScaleRef.current, Math.min(maxScaleRef.current, newScale));
 
         const ratio = newScale / transformStateRef.current.scale;
@@ -817,24 +1197,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         const { positionX: curX, positionY: curY, scale } = transformStateRef.current;
         const bounds = getTransformBounds(scale);
 
-        let dx = e.deltaX;
-        let dy = e.deltaY;
-
-        if (!isTrackpad) {
-          if (e.shiftKey && e.altKey) {
-            dx = e.deltaY !== 0 ? e.deltaY : e.deltaX;
-            dy = dx;
-          } else if (e.shiftKey) {
-            dx = e.deltaY !== 0 ? e.deltaY : e.deltaX;
-            dy = 0;
-          } else if (e.altKey) {
-            dx = 0;
-            dy = e.deltaY !== 0 ? e.deltaY : e.deltaX;
-          }
-        }
-
-        let newX = curX - dx;
-        let newY = curY - dy;
+        let newX = curX - gesture.dx;
+        let newY = curY - gesture.dy;
 
         const resistance = 0.5;
 
@@ -853,9 +1217,18 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       }
     };
 
+    const originalPane = originalPaneRef.current;
+    const handleOriginalPaneWheel = (e: WheelEvent) => handleNativeWheel(withClientXShift(e, getOriginalPaneShift()));
+
     container.addEventListener('wheel', handleNativeWheel, { passive: false });
-    return () => container.removeEventListener('wheel', handleNativeWheel);
+    originalPane?.addEventListener('wheel', handleOriginalPaneWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleNativeWheel);
+      originalPane?.removeEventListener('wheel', handleOriginalPaneWheel);
+    };
   }, [
+    isSideBySide,
+    getOriginalPaneShift,
     applyTransform,
     clampToBounds,
     getTransformBounds,
@@ -869,20 +1242,28 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     liveRotation,
     getEffectiveCrop,
     setAdjustments,
+    setEditor,
   ]);
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      setEditor({ zoomRequest: null });
+      if ((e.target as HTMLElement).closest('[data-split-divider]')) return;
       wasPanningDisabledOnDown.current = isPanningDisabled;
+      suppressContextMenuRef.current = false;
 
       const isCropHandle = isCropping && e.button === 0 && !!(e.target as HTMLElement).closest('[data-ord]');
       cropResizeStartRef.current = isCropHandle ? lastValidCropRef.current : null;
 
       if (e.pointerType === 'mouse' && e.button === 0 && e.shiftKey && !isBrushActive && !isCropping) {
-        if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+        if (animationFrameId.current) {
+          cancelAnimationFrame(animationFrameId.current);
+          animationFrameId.current = null;
+          animationZoomTargetRef.current = null;
+        }
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
-        const rect = e.currentTarget.getBoundingClientRect();
+        const rect = imageContainerRef.current!.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
         straightenDragStartRef.current = { x, y };
@@ -893,21 +1274,23 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       }
 
       if (e.pointerType === 'mouse' && e.button === 0 && (e.ctrlKey || e.metaKey) && !isBrushActive) {
-        if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+        suppressContextMenuRef.current = e.ctrlKey;
+        if (animationFrameId.current) {
+          cancelAnimationFrame(animationFrameId.current);
+          animationFrameId.current = null;
+          animationZoomTargetRef.current = null;
+        }
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
         const now = Date.now();
         if (now - lastCtrlClickTimeRef.current < 300) {
           lastCtrlClickTimeRef.current = 0;
 
-          const originalAspectRatio =
-            selectedImage?.width && selectedImage?.height ? selectedImage.width / selectedImage.height : null;
-
           setAdjustments((prev) => ({
             ...prev,
             crop: INITIAL_ADJUSTMENTS.crop,
             rotation: INITIAL_ADJUSTMENTS.rotation ?? 0,
-            aspectRatio: originalAspectRatio,
+            aspectRatio: INITIAL_ADJUSTMENTS.aspectRatio,
           }));
 
           setEditor({ liveRotation: null, isSliderDragging: false });
@@ -938,7 +1321,11 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         isMiddleMousePanning.current = true;
       }
 
-      if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      if (animationFrameId.current) {
+        cancelAnimationFrame(animationFrameId.current);
+        animationFrameId.current = null;
+        animationZoomTargetRef.current = null;
+      }
       if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
       panVelocityHistory.current = [];
@@ -959,7 +1346,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
       if (e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId);
     },
-    [isPanningDisabled, isBrushActive, isCropping, getEffectiveCrop],
+    [isPanningDisabled, isBrushActive, isCropping, getEffectiveCrop, setEditor],
   );
 
   useEffect(() => {
@@ -976,8 +1363,12 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (useEditorStore.getState().isMaskControlHovered) {
+        setEditor({ isMaskControlHovered: false });
+      }
+
       if (straightenDragStartRef.current && e.pointerType === 'mouse') {
-        const rect = e.currentTarget.getBoundingClientRect();
+        const rect = imageContainerRef.current!.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
         const dx = x - straightenDragStartRef.current.x;
@@ -1029,8 +1420,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         lastPanPos.current = { x: e.clientX, y: e.clientY };
 
         const bounds = getTransformBounds(transformStateRef.current.scale);
-        let curX = transformStateRef.current.positionX;
-        let curY = transformStateRef.current.positionY;
+        const curX = transformStateRef.current.positionX;
+        const curY = transformStateRef.current.positionY;
 
         if (curX < bounds.minX && dx < 0) dx *= 0.35;
         if (curX > bounds.maxX && dx > 0) dx *= 0.35;
@@ -1057,8 +1448,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
           const panX = midX - lastPinch.current.midX;
           const panY = midY - lastPinch.current.midY;
 
-          let newX = mouseX - (mouseX - transformStateRef.current.positionX) * ratio + panX;
-          let newY = mouseY - (mouseY - transformStateRef.current.positionY) * ratio + panY;
+          const newX = mouseX - (mouseX - transformStateRef.current.positionX) * ratio + panX;
+          const newY = mouseY - (mouseY - transformStateRef.current.positionY) * ratio + panY;
 
           const bounded = clampToBounds(newX, newY, newScale);
           applyTransform(bounded.x, bounded.y, bounded.scale);
@@ -1079,6 +1470,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       liveRotation,
       imageRenderSize.scale,
       setAdjustments,
+      setEditor,
     ],
   );
 
@@ -1158,6 +1550,22 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     [getTransformBounds, startPhysicsLoop, handleStraighten],
   );
 
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (suppressContextMenuRef.current && e.ctrlKey) {
+        suppressContextMenuRef.current = false;
+        e.preventDefault();
+        return;
+      }
+      if (cancelCanvasTool()) {
+        e.preventDefault();
+        return;
+      }
+      onContextMenu(e);
+    },
+    [onContextMenu],
+  );
+
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
       if (
@@ -1166,33 +1574,24 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         e.ctrlKey ||
         e.metaKey ||
         straightenDragLine ||
-        isStraightenDraggingRef.current
+        isStraightenDraggingRef.current ||
+        (e.target as HTMLElement).closest('[data-split-divider]')
       )
         return;
       if (isPanningDisabled || wasPanningDisabledOnDown.current) return;
 
-      if (mouseDownPos.current) {
-        const dx = Math.abs(e.clientX - mouseDownPos.current.x);
-        const dy = Math.abs(e.clientY - mouseDownPos.current.y);
-        if (dx > 5 || dy > 5) return;
-      }
+      if (mouseDownPos.current && movedBeyondClick(mouseDownPos.current, e.clientX, e.clientY)) return;
 
       const currentScale = transformStateRef.current.scale;
 
-      if (isClickAnimating.current || currentScale > 1.01) {
-        if (!isClickAnimating.current && currentScale > 1.01) {
-          savedZoomState.current = {
-            scale: currentScale,
-            positionX: transformStateRef.current.positionX,
-            positionY: transformStateRef.current.positionY,
-          };
-        }
+      if (isClickAnimating.current || Math.abs(currentScale - 1) > 0.01) {
         animateTransform(0, 0, 1, clickAnimationTime);
         isClickAnimating.current = false;
       } else {
         isClickAnimating.current = true;
-        setTimeout(() => {
+        clickAnimationTimeoutRef.current = setTimeout(() => {
           isClickAnimating.current = false;
+          clickAnimationTimeoutRef.current = null;
         }, clickAnimationTime + 50);
 
         const container = imageContainerRef.current;
@@ -1205,15 +1604,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         const mouseX = e.clientX - rect.left;
         const mouseY = e.clientY - rect.top;
 
-        let zoomTarget = Math.min(currentScale * 2, maxScaleRef.current);
-
-        if (appSettings?.zoomPhotoToPixelClick) {
-          const renderScale = imageRenderSizeRef.current.scale || 1;
-          const scaleForPhysical100 = transformFromPercent(1, renderScale, getDpr());
-          zoomTarget = Math.max(1.05, Math.min(scaleForPhysical100, maxScaleRef.current));
-        } else {
-          zoomTarget = savedZoomState.current ? savedZoomState.current.scale : zoomTarget;
-        }
+        const renderScale = imageRenderSizeRef.current.scale || 1;
+        const requestedPercent = appSettings?.zoomPhotoToPixelClick ? 1 : 2;
+        const zoomTarget = Math.min(transformFromPercent(requestedPercent, renderScale, getDpr()), maxScaleRef.current);
         const ratio = zoomTarget / currentScale;
 
         const newPositionX = mouseX - (mouseX - currentPositionX) * ratio;
@@ -1271,6 +1664,21 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       ) {
         applyTransform(posNewX, posNewY, scaleNew);
       }
+    } else {
+      const prev = prevRenderState.current;
+      const containerResized =
+        Math.abs(prev.containerWidth - imageRenderSize.containerWidth) > 0.5 ||
+        Math.abs(prev.containerHeight - imageRenderSize.containerHeight) > 0.5;
+
+      if (containerResized && prev.width > 0 && prev.height > 0 && scaleOld > 1.01) {
+        const next = preserveCompareViewport(prev, imageRenderSize, {
+          scale: scaleOld,
+          positionX: posOldX,
+          positionY: posOldY,
+        });
+        const bounded = clampToBounds(next.positionX, next.positionY, next.scale);
+        applyTransform(bounded.x, bounded.y, bounded.scale);
+      }
     }
 
     prevRenderState.current = {
@@ -1279,16 +1687,19 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       offsetX: imageRenderSize.offsetX,
       offsetY: imageRenderSize.offsetY,
       width: imageRenderSize.width,
+      height: imageRenderSize.height,
+      containerWidth: imageRenderSize.containerWidth,
+      containerHeight: imageRenderSize.containerHeight,
     };
-  }, [isFullScreen, imageRenderSize, isInstantTransition, applyTransform]);
+  }, [isFullScreen, imageRenderSize, isInstantTransition, applyTransform, clampToBounds]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       if (handleDisplaySizeChange && imageRenderSize.width > 0) {
         const currentDisplaySize = {
-          width: imageRenderSize.width * transformState.scale,
-          height: imageRenderSize.height * transformState.scale,
-          scale: transformState.scale,
+          width: imageRenderSize.width * transformScale,
+          height: imageRenderSize.height * transformScale,
+          scale: transformScale,
           renderScale: imageRenderSize.scale,
           offsetX: imageRenderSize.offsetX,
           offsetY: imageRenderSize.offsetY,
@@ -1299,22 +1710,51 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       }
     }, 100);
     return () => clearTimeout(timer);
-  }, [imageRenderSize, transformState.scale, handleDisplaySizeChange]);
+  }, [imageRenderSize, transformScale, handleDisplaySizeChange]);
+
+  const getMaskOverlayView = useCallback((margin: number): MaskOverlayView | null => {
+    const renderSize = imageRenderSizeRef.current;
+    const view = transformStateRef.current;
+    if (!renderSize.scale) return null;
+
+    const padding = (Math.max(renderSize.containerWidth, renderSize.containerHeight) / view.scale) * margin;
+    const region = getVisibleImageRegion(view, renderSize, padding);
+    if (!region) return null;
+
+    const pixelRatio = useSettingsStore.getState().appSettings?.useFullDpiRendering ? getDevicePixelRatio() : 1;
+    const density = Math.max(1, view.scale) * pixelRatio;
+    const [x, y, w, h] = region;
+    const width = Math.max(1, Math.ceil(w * renderSize.width * density));
+    const height = Math.max(1, Math.ceil(h * renderSize.height * density));
+
+    return {
+      width,
+      height,
+      scale: renderSize.scale * density,
+      origin: [(x * renderSize.width) / renderSize.scale, (y * renderSize.height) / renderSize.scale],
+      region: [x, y, width / density / renderSize.width, height / density / renderSize.height],
+    };
+  }, []);
 
   const processOverlayQueue = useCallback(async () => {
     if (isGeneratingOverlayRef.current || !pendingOverlayRequestRef.current) return;
 
-    const { maskDef, renderSize, jsAdjustments } = pendingOverlayRequestRef.current;
+    const { maskDef, jsAdjustments, isLive, sourceFrame } = pendingOverlayRequestRef.current;
     pendingOverlayRequestRef.current = null;
 
-    if (!maskDef || !maskDef.visible || renderSize.width === 0) {
-      setMaskOverlayUrl(null);
+    const overlayView = getMaskOverlayView(isLive ? 0 : MASK_OVERLAY_MARGIN);
+    if (!maskDef || !maskDef.visible || !overlayView) {
+      maskOverlayViewRef.current = null;
+      setMaskOverlay(null);
       return;
     }
 
     isGeneratingOverlayRef.current = true;
     try {
-      const cropOffset = [jsAdjustments.crop?.x || 0, jsAdjustments.crop?.y || 0];
+      const cropOffset = [
+        (jsAdjustments.crop?.x || 0) + overlayView.origin[0],
+        (jsAdjustments.crop?.y || 0) + overlayView.origin[1],
+      ];
 
       const { patchesSentToBackend } = useEditorStore.getState();
 
@@ -1328,49 +1768,75 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         });
       };
 
-      const strippedAdjustments = structuredClone(jsAdjustments);
-      if (strippedAdjustments.masks) {
-        strippedAdjustments.masks.forEach((m: any) => stripSubMasks(m.subMasks));
-      }
-      if (strippedAdjustments.aiPatches) {
-        strippedAdjustments.aiPatches.forEach((p: any) => stripSubMasks(p.subMasks));
-      }
+      const { payload: strippedAdjustments, markSent } = prepareAdjustmentsPayload(jsAdjustments);
 
       const strippedMaskDef = structuredClone(maskDef);
       stripSubMasks(strippedMaskDef.subMasks);
 
-      const dataUrl: string = await invoke(Invokes.GenerateMaskOverlay, {
+      const buffer: ArrayBuffer = await invoke(Invokes.GenerateMaskOverlay, {
         cropOffset,
-        height: Math.round(renderSize.height),
+        height: overlayView.height,
         maskDef: strippedMaskDef,
-        scale: renderSize.scale,
-        width: Math.round(renderSize.width),
+        scale: overlayView.scale,
+        width: overlayView.width,
         jsAdjustments: strippedAdjustments,
+        sourceFrame,
       });
+      markSent();
 
-      if (dataUrl) {
-        setMaskOverlayUrl(dataUrl);
+      if (buffer && buffer.byteLength > 0) {
+        const url = URL.createObjectURL(new Blob([buffer], { type: 'image/png' }));
+        const image = new Image();
+        image.src = url;
+        await image.decode().catch(() => {});
+        maskOverlayViewRef.current = overlayView;
+        setMaskOverlay({ url, region: overlayView.region });
       } else {
-        setMaskOverlayUrl(null);
+        maskOverlayViewRef.current = null;
+        setMaskOverlay(null);
       }
     } catch (e) {
       console.error('Failed to generate live mask overlay:', e);
-      setMaskOverlayUrl(null);
+      maskOverlayViewRef.current = null;
+      setMaskOverlay(null);
     } finally {
       isGeneratingOverlayRef.current = false;
       if (pendingOverlayRequestRef.current) {
         requestAnimationFrame(processOverlayQueue);
       }
     }
-  }, []);
+  }, [getMaskOverlayView]);
+
+  useEffect(() => {
+    const url = maskOverlay?.url;
+    if (!url) return;
+    return () => {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+  }, [maskOverlay?.url]);
 
   const requestMaskOverlay = useCallback(
-    (maskDef: any, renderSize: any, currentAdjustments: any) => {
-      pendingOverlayRequestRef.current = { maskDef, renderSize, jsAdjustments: currentAdjustments };
+    (maskDef: any, currentAdjustments: any, isLive = false) => {
+      lastOverlayRequestRef.current = maskDef;
+      pendingOverlayRequestRef.current = {
+        maskDef,
+        jsAdjustments: currentAdjustments,
+        isLive,
+        sourceFrame: maskFrameRef.current,
+      };
       processOverlayQueue();
     },
     [processOverlayQueue],
   );
+
+  refreshMaskOverlayRef.current = () => {
+    const shown = maskOverlayViewRef.current;
+    const maskDef = lastOverlayRequestRef.current;
+    const needed = getMaskOverlayView(0);
+    if (!shown || !maskDef || !needed) return;
+    if (containsRegion(shown.region, needed.region) && shown.scale >= needed.scale * 0.95) return;
+    requestMaskOverlay(maskDef, useEditorStore.getState().adjustments);
+  };
 
   const handleLiveMaskPreview = useCallback(
     (maskDef: any) => {
@@ -1382,9 +1848,24 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
           opacity: 100,
         };
       }
-      requestMaskOverlay(normalizedDef, imageRenderSize, adjustments);
+      requestMaskOverlay(normalizedDef, useEditorStore.getState().adjustments, true);
     },
-    [imageRenderSize, adjustments, requestMaskOverlay],
+    [requestMaskOverlay],
+  );
+
+  const handleSelectAiPatchContainer = useCallback(
+    (id: string | null) => setEditor({ activeAiPatchContainerId: id }),
+    [setEditor],
+  );
+  const handleSelectMaskContainer = useCallback(
+    (id: string | null) => setEditor({ activeMaskContainerId: id }),
+    [setEditor],
+  );
+  const handleSelectAiSubMask = useCallback((id: string | null) => setEditor({ activeAiSubMaskId: id }), [setEditor]);
+  const handleSelectMask = useCallback((id: string | null) => setEditor({ activeMaskId: id }), [setEditor]);
+  const handleSplitPositionChange = useCallback(
+    (position: number) => setEditor({ splitPosition: position }),
+    [setEditor],
   );
 
   const croppedDimensionsRef = useRef(croppedDimensions);
@@ -1392,15 +1873,30 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     croppedDimensionsRef.current = croppedDimensions;
   }, [croppedDimensions]);
 
+  const activeCompareView: CompareView =
+    originalPreview?.path === selectedImage?.path &&
+    originalPreview?.sourcePath === (comparisonSourcePath ?? selectedImage?.path) &&
+    !isCropping
+      ? compareView
+      : 'off';
+  splitLayoutRef.current = { view: activeCompareView, position: splitPosition };
+
+  useLayoutEffect(syncSplitOverlay, [syncSplitOverlay, activeCompareView, splitPosition, imageRenderSize]);
+
+  const contentPath = selectedImage?.path ? displayContent(selectedImage.path, programCanvas !== null) : null;
   const wgpuStateRef = useRef<WgpuRenderState>({
     useWgpuRenderer: appSettings?.useWgpuRenderer,
+    path: contentPath,
     isReady: selectedImage?.isReady ?? false,
-    hasRenderedFirstFrame,
+    wgpuPhase,
     isCropping,
     uncroppedAdjustedPreviewUrl,
     showOriginal,
+    compareView: comparisonSourcePath ? 'off' : activeCompareView,
+    splitPosition,
     bgPrimary: [24 / 255, 24 / 255, 24 / 255, 1.0],
     bgSecondary: [35 / 255, 35 / 255, 35 / 255, 1.0],
+    checker: cutoutView,
   });
   const syncWgpuRef = useRef<() => void>(() => {});
 
@@ -1408,29 +1904,43 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     const rootStyle = getComputedStyle(document.documentElement);
     const bgPrimaryStr = rootStyle.getPropertyValue('--app-bg-primary') || 'rgb(24, 24, 24)';
     const bgSecondaryStr = rootStyle.getPropertyValue('--app-bg-secondary') || 'rgb(35, 35, 35)';
-    const isNeutralGrey = appSettings?.editorNeutralGreyBg ?? false;
+    const editorCanvasBackground = resolveEditorCanvasBackground(
+      appSettings?.editorCanvasBackground,
+      appSettings?.editorNeutralGreyBg,
+    );
 
     wgpuStateRef.current = {
       useWgpuRenderer: appSettings?.useWgpuRenderer,
+      path: contentPath,
       isReady: selectedImage?.isReady ?? false,
-      hasRenderedFirstFrame,
+      wgpuPhase,
       isCropping,
       uncroppedAdjustedPreviewUrl,
       showOriginal,
+      compareView: comparisonSourcePath ? 'off' : activeCompareView,
+      splitPosition,
       bgPrimary: isLightsOut ? [0, 0, 0, 1] : parseRgb(bgPrimaryStr),
-      bgSecondary: isLightsOut ? [0, 0, 0, 1] : isNeutralGrey ? NEUTRAL_GREY_RGB : parseRgb(bgSecondaryStr),
+      bgSecondary: isLightsOut ? [0, 0, 0, 1] : canvasBackgroundRgb(editorCanvasBackground, parseRgb(bgSecondaryStr)),
+      checker: cutoutView,
     };
   }, [
     appSettings?.useWgpuRenderer,
     appSettings?.editorNeutralGreyBg,
+    appSettings?.editorCanvasBackground,
+    contentPath,
+    selectedImage?.path,
     selectedImage?.isReady,
-    hasRenderedFirstFrame,
+    wgpuPhase,
     isCropping,
     uncroppedAdjustedPreviewUrl,
     showOriginal,
     isLightsOut,
+    activeCompareView,
+    comparisonSourcePath,
+    splitPosition,
     appSettings?.theme,
     finalPreviewUrl,
+    cutoutView,
   ]);
 
   useEffect(() => {
@@ -1438,16 +1948,23 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   }, [
     appSettings?.useWgpuRenderer,
     appSettings?.editorNeutralGreyBg,
+    appSettings?.editorCanvasBackground,
+    contentPath,
     isLightsOut,
+    selectedImage?.path,
     selectedImage?.isReady,
-    hasRenderedFirstFrame,
+    wgpuPhase,
     isCropping,
     uncroppedAdjustedPreviewUrl,
     showOriginal,
+    activeCompareView,
+    comparisonSourcePath,
+    splitPosition,
     appSettings?.theme,
     finalPreviewUrl,
-    transformState,
+    transformScale,
     imageRenderSize,
+    cutoutView,
   ]);
 
   useEffect(() => {
@@ -1474,27 +1991,37 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       }
 
       const currentRect = container.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = getDevicePixelRatio();
       const windowWidth = Math.max(window.innerWidth * dpr, 1);
       const windowHeight = Math.max(window.innerHeight * dpr, 1);
 
+      const viewportRect = viewportRef.current?.getBoundingClientRect() ?? currentRect;
       const OVERLAP = 2;
-      const clipX = (currentRect.left - OVERLAP) * dpr;
-      const clipY = (currentRect.top - OVERLAP) * dpr;
-      const clipW = Math.max((currentRect.width + OVERLAP * 2) * dpr, 1);
-      const clipH = Math.max((currentRect.height + OVERLAP * 2) * dpr, 1);
+      const clipX = (viewportRect.left - OVERLAP) * dpr;
+      const clipY = (viewportRect.top - OVERLAP) * dpr;
+      const clipW = Math.max((viewportRect.width + OVERLAP * 2) * dpr, 1);
+      const clipH = Math.max((viewportRect.height + OVERLAP * 2) * dpr, 1);
       const irs = imageRenderSizeRef.current;
 
-      if (
+      const shouldHide =
         currentRect.width < 10 ||
         currentRect.height < 10 ||
         state.useWgpuRenderer === false ||
-        !state.isReady ||
-        !state.hasRenderedFirstFrame ||
-        irs.width === 0 ||
-        irs.height === 0
-      ) {
-        const hiddenTransform = `${windowWidth},${windowHeight},-999999,-999999,1,1,${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')}`;
+        state.wgpuPhase === 'hidden';
+      const background = wgpuBackgroundRef.current;
+      if (!shouldHide && background) {
+        const { left, top, right, bottom } = viewportRect;
+        const viewportClip = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)`;
+        if (background.style.getPropertyValue('--editor-viewport-clip') !== viewportClip) {
+          background.style.setProperty('--editor-viewport-clip', viewportClip);
+        }
+      }
+      const isLayoutPending = !state.isReady || irs.width === 0 || irs.height === 0;
+
+      if (shouldHide || isLayoutPending) {
+        if (!shouldHide) return;
+
+        const hiddenTransform = `${state.path},hidden,${windowWidth},${windowHeight},-999999,-999999,1,1,${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')}`;
 
         if (lastWgpuTransformRef.current !== hiddenTransform && !isInvoking) {
           lastWgpuTransformRef.current = hiddenTransform;
@@ -1514,6 +2041,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
               bgPrimary: state.bgPrimary || [0, 0, 0, 1],
               bgSecondary: state.bgSecondary || [0, 0, 0, 1],
               pixelated: false,
+              ...NO_SPLIT,
+              path: state.path,
             },
           })
             .catch(() => {})
@@ -1554,7 +2083,33 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         screenH = Math.max(screenH, 1);
       }
 
-      const currentTransform = `${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')}`;
+      const originalPaneLeft = originalPaneRef.current?.getBoundingClientRect().left;
+      const visibleRect =
+        state.compareView === 'vertical' || state.compareView === 'horizontal' ? getVisibleImageRect() : null;
+      const split =
+        visibleRect && state.compareView === 'vertical'
+          ? {
+              ...NO_SPLIT,
+              splitOrigin: [(currentRect.left + visibleRect.left + visibleRect.width * state.splitPosition) * dpr, 0],
+              splitNormal: [1, 0],
+            }
+          : visibleRect
+            ? {
+                ...NO_SPLIT,
+                splitOrigin: [0, (currentRect.top + visibleRect.top + visibleRect.height * state.splitPosition) * dpr],
+                splitNormal: [0, 1],
+              }
+            : state.compareView === 'sideBySide' && originalPaneLeft !== undefined
+              ? {
+                  splitOrigin: [currentRect.left * dpr, 0],
+                  splitNormal: [1, 0],
+                  splitOffset: [(currentRect.left - originalPaneLeft) * dpr, 0],
+                }
+              : NO_SPLIT;
+
+      const isArming = state.wgpuPhase === 'arming';
+      const checker = state.checker ? CHECKER_CELL * dpr : 0;
+      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker}`;
 
       if (lastWgpuTransformRef.current !== currentTransform && !isInvoking) {
         lastWgpuTransformRef.current = currentTransform;
@@ -1562,7 +2117,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
         const isZoomedIn = isAtMaxZoom(scale, maxScaleRef.current);
 
-        invoke(Invokes.UpdateWgpuTransform, {
+        const sentPath = state.path;
+
+        invoke<boolean>(Invokes.UpdateWgpuTransform, {
           payload: {
             windowWidth,
             windowHeight,
@@ -1577,8 +2134,28 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
             bgPrimary: state.bgPrimary || [0, 0, 0, 1],
             bgSecondary: state.bgSecondary || [0, 0, 0, 1],
             pixelated: isZoomedIn,
+            checker,
+            ...split,
+            path: sentPath,
+            awaitPresent: isArming,
           },
         })
+          .then((presented) => {
+            if (!isArming) return;
+            if (!presented) {
+              lastWgpuTransformRef.current = null;
+              return;
+            }
+            requestAnimationFrame(() => {
+              useEditorStore
+                .getState()
+                .setEditor((s) =>
+                  s.wgpuPhase === 'arming' && shownContent(s.selectedImage?.path) === sentPath
+                    ? { wgpuPhase: 'live' }
+                    : {},
+                );
+            });
+          })
           .catch((err) => console.warn('WGPU Sync Error:', err))
           .finally(() => {
             isInvoking = false;
@@ -1606,7 +2183,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       resizeObserver.disconnect();
       window.removeEventListener('resize', scheduleSync);
     };
-  }, []);
+  }, [getVisibleImageRect, wgpuBackgroundRef]);
 
   const overlayTriggerHash = useMemo(() => {
     let activeMaskDef = null;
@@ -1635,7 +2212,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       'lensDistortionAmount',
       'lensVignetteAmount',
       'lensTcaAmount',
-      'lensDistortionParams',
+      'lensCorrectionMode',
       'lensMaker',
       'lensModel',
       'lensDistortionEnabled',
@@ -1674,6 +2251,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       subMasks,
       geometry,
       renderSize: { w: imageRenderSize.width, h: imageRenderSize.height },
+      track: 'track' in activeMaskDef ? activeMaskDef.track : null,
+      frameTime: maskFrameTime,
+      frameRevision: maskFrameRevision,
     });
   }, [
     activePanel,
@@ -1682,6 +2262,8 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     adjustments,
     imageRenderSize.width,
     imageRenderSize.height,
+    maskFrameTime,
+    maskFrameRevision,
   ]);
 
   useEffect(() => {
@@ -1706,8 +2288,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       }
     }
 
-    requestMaskOverlay(maskDefForOverlay, imageRenderSize, adjustments);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    requestMaskOverlay(isVideoPlaying ? null : maskDefForOverlay, useEditorStore.getState().adjustments);
   }, [
     overlayTriggerHash,
     requestMaskOverlay,
@@ -1715,6 +2296,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     activeMaskContainerId,
     activeAiPatchContainerId,
     imageRenderSize,
+    isVideoPlaying,
   ]);
 
   useEffect(() => {
@@ -1728,20 +2310,28 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   }, [showSpinner]);
 
   useEffect(() => {
-    if (!isCropping || !selectedImage?.width || !selectedImage?.height) {
+    const { aspectRatio, orientationSteps = 0, crop: storedCrop, rotation = 0 } = adjustments;
+
+    if (!isCropping) {
+      prevCropParams.current = { rotation, aspectRatio, orientationSteps };
       return;
     }
 
-    const { aspectRatio, orientationSteps = 0, crop: currentAdjCrop, rotation = 0 } = adjustments;
+    if (!selectedImage?.width || !selectedImage?.height) {
+      return;
+    }
+
     const effectiveRotation = liveRotation !== null && liveRotation !== undefined ? liveRotation : rotation;
 
+    const imageChanged = prevCropParams.current?.imagePath !== selectedImage.path;
     const geometryChanged =
+      imageChanged ||
       prevCropParams.current?.rotation !== rotation ||
       prevCropParams.current?.aspectRatio !== aspectRatio ||
       prevCropParams.current?.orientationSteps !== orientationSteps;
 
     const isDraggingRotation = liveRotation !== null && liveRotation !== undefined;
-    const needsRecalc = currentAdjCrop === null || geometryChanged || isDraggingRotation;
+    const needsRecalc = storedCrop === null || geometryChanged || isDraggingRotation;
 
     if (needsRecalc) {
       const { width: W, height: H } = getOrientedDimensions(
@@ -1750,6 +2340,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         orientationSteps,
       );
       const A = aspectRatio || (W > 0 && H > 0 ? W / H : 1);
+      const currentAdjCrop = storedCrop ? toPixelCrop(storedCrop, W, H) : null;
 
       let nextPixelCrop: Crop | null;
       const aspectChanged = prevCropParams.current?.aspectRatio !== aspectRatio;
@@ -1778,7 +2369,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         }
       }
 
-      if (!currentAdjCrop || orientationChanged) {
+      if (imageChanged && currentAdjCrop && !isDraggingRotation) {
+        nextPixelCrop = currentAdjCrop;
+      } else if (!currentAdjCrop || orientationChanged) {
         nextPixelCrop = calculateCenteredCrop(
           selectedImage.width,
           selectedImage.height,
@@ -1787,7 +2380,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
           effectiveRotation,
         );
       } else if (aspectChanged) {
-        if (!aspectRatio) {
+        if (aspectRatio === null) {
           nextPixelCrop = currentAdjCrop;
         } else {
           const curW = currentAdjCrop.width;
@@ -1856,25 +2449,28 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         lastValidCropRef.current = pc;
       }
       if (!isDraggingRotation) {
-        prevCropParams.current = { rotation, aspectRatio, orientationSteps };
+        prevCropParams.current = { imagePath: selectedImage.path, rotation, aspectRatio, orientationSteps };
 
-        const normalizedCrop = normalizeCropChange(
-          currentAdjCrop,
-          nextPixelCrop,
-          selectedImage.width,
-          selectedImage.height,
-          orientationSteps,
-          rotation,
-        );
+        const normalizedCrop =
+          imageChanged && storedCrop
+            ? storedCrop
+            : normalizeCropChange(
+                storedCrop,
+                nextPixelCrop,
+                selectedImage.width,
+                selectedImage.height,
+                orientationSteps,
+                rotation,
+              );
 
         if (
-          normalizedCrop !== currentAdjCrop &&
+          normalizedCrop !== storedCrop &&
           (!normalizedCrop ||
-            !currentAdjCrop ||
-            Math.abs(currentAdjCrop.x - normalizedCrop.x) > 1 ||
-            Math.abs(currentAdjCrop.y - normalizedCrop.y) > 1 ||
-            Math.abs(currentAdjCrop.width - normalizedCrop.width) > 1 ||
-            Math.abs(currentAdjCrop.height - normalizedCrop.height) > 1)
+            !storedCrop ||
+            Math.abs(storedCrop.x - normalizedCrop.x) > 1 ||
+            Math.abs(storedCrop.y - normalizedCrop.y) > 1 ||
+            Math.abs(storedCrop.width - normalizedCrop.width) > 1 ||
+            Math.abs(storedCrop.height - normalizedCrop.height) > 1)
         ) {
           setAdjustments((prev: Adjustments) => ({ ...prev, crop: normalizedCrop }));
         }
@@ -1894,6 +2490,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   useEffect(() => {
     if (!isCropping || !selectedImage?.width) {
       setCrop(null);
+      lastValidCropRef.current = null;
       return;
     }
 
@@ -1909,13 +2506,16 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
     const { crop: pixelCrop } = adjustments;
 
     if (pixelCrop) {
-      const pct: PercentCrop = {
-        unit: '%',
-        x: (pixelCrop.x / cropBaseWidth) * 100,
-        y: (pixelCrop.y / cropBaseHeight) * 100,
-        width: (pixelCrop.width / cropBaseWidth) * 100,
-        height: (pixelCrop.height / cropBaseHeight) * 100,
-      };
+      const pct: PercentCrop =
+        pixelCrop.unit === '%'
+          ? { ...pixelCrop, unit: '%' }
+          : {
+              unit: '%',
+              x: (pixelCrop.x / cropBaseWidth) * 100,
+              y: (pixelCrop.y / cropBaseHeight) * 100,
+              width: (pixelCrop.width / cropBaseWidth) * 100,
+              height: (pixelCrop.height / cropBaseHeight) * 100,
+            };
       setCrop(pct);
       lastValidCropRef.current = pct;
     }
@@ -2072,7 +2672,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
       const lastRatio = oldW / oldH;
       const newRatio = newW / newH;
-      const isProportional = adjustments.aspectRatio || Math.abs(lastRatio - newRatio) < 0.005;
+      const isProportional = adjustments.aspectRatio !== null || Math.abs(lastRatio - newRatio) < 0.005;
 
       if (isProportional) {
         const oldCX = oldL + oldW / 2;
@@ -2159,14 +2759,14 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         const expandEdge = (edge: 'L' | 'T' | 'R' | 'B', target: number) => {
           let low = 0,
             high = 1;
-          let startVal = edge === 'L' ? currL : edge === 'T' ? currT : edge === 'R' ? currR : currB;
+          const startVal = edge === 'L' ? currL : edge === 'T' ? currT : edge === 'R' ? currR : currB;
           let bestVal = startVal;
 
           for (let i = 0; i < 15; i++) {
-            let mid = (low + high) / 2;
-            let testVal = startVal + (target - startVal) * mid;
+            const mid = (low + high) / 2;
+            const testVal = startVal + (target - startVal) * mid;
 
-            let testCrop: PercentCrop = {
+            const testCrop: PercentCrop = {
               unit: '%',
               x: edge === 'L' ? testVal : currL,
               y: edge === 'T' ? testVal : currT,
@@ -2216,7 +2816,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   );
 
   const handleCropComplete = useCallback(
-    (_: any, pc: PercentCrop) => {
+    (_: any, completedCrop: PercentCrop) => {
+      // ReactCrop reports the crop from its last render, which can lag behind the last validated drag update.
+      const pc = lastValidCropRef.current ?? completedCrop;
       if (!pc.width || !pc.height || !selectedImage?.width) {
         return;
       }
@@ -2232,10 +2834,10 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
 
       const newPixelCrop: Crop = {
         unit: 'px',
-        x: Math.ceil((pc.x / 100) * baseW),
-        y: Math.ceil((pc.y / 100) * baseH),
-        width: Math.floor((pc.width / 100) * baseW),
-        height: Math.floor((pc.height / 100) * baseH),
+        x: Math.ceil((pc.x / 100) * baseW - 1e-6),
+        y: Math.ceil((pc.y / 100) * baseH - 1e-6),
+        width: Math.floor((pc.width / 100) * baseW + 1e-6),
+        height: Math.floor((pc.height / 100) * baseH + 1e-6),
       };
 
       setAdjustments((prev: Adjustments) => {
@@ -2261,10 +2863,10 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   }
 
   const isZoomActionActive = !isPanningDisabled;
-  const isMaxZoom = isAtMaxZoom(transformState.scale, maxScaleRef.current);
+  const isMaxZoom = isAtMaxZoom(transformScale, maxScaleRef.current);
 
   let cursorStyle = 'default';
-  if ((isShiftPressed && !isCropping) || straightenDragLine) {
+  if ((isShiftPressed && !isBrushActive && !isCropping) || straightenDragLine) {
     cursorStyle = 'crosshair';
   } else if (isCtrlPressed && !isBrushActive && !isCropping) {
     cursorStyle = isCropPanningRef.current ? 'grabbing' : 'move';
@@ -2273,25 +2875,68 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
   } else if (isZoomActionActive) {
     if (isPanningState) {
       cursorStyle = 'grabbing';
-    } else if (transformState.scale > 1.01) {
+    } else if (transformScale > 1.01) {
       cursorStyle = 'zoom-out';
     } else {
       cursorStyle = 'zoom-in';
     }
   }
 
-  const isWgpuActive = appSettings?.useWgpuRenderer !== false && hasRenderedFirstFrame;
-  const hasRenderedAnyPreview = hasRenderedFirstFrame || !!finalPreviewUrl;
+  const isWgpuActive = appSettings?.useWgpuRenderer !== false && wgpuPhase === 'live';
+  const isSplitActive = activeCompareView === 'vertical' || activeCompareView === 'horizontal';
+  const contentTransform = `translate(${transformStateRef.current.positionX}px, ${transformStateRef.current.positionY}px) scale(${transformStateRef.current.scale})`;
+  const originalLayer = originalPreview?.url && (
+    <div
+      ref={originalContentRef}
+      className="absolute inset-0 origin-top-left pointer-events-none"
+      style={{ transform: contentTransform }}
+    >
+      <img
+        alt=""
+        src={originalPreview.url}
+        className="absolute"
+        style={{
+          left: imageRenderSize.offsetX,
+          top: imageRenderSize.offsetY,
+          width: imageRenderSize.width,
+          height: imageRenderSize.height,
+          imageRendering: isMaxZoom ? 'pixelated' : 'auto',
+          objectFit: comparisonSourcePath ? 'contain' : undefined,
+        }}
+      />
+    </div>
+  );
+  const straightenOverlay = straightenDragLine && (
+    <svg className="absolute inset-0 pointer-events-none z-[100]" style={{ width: '100%', height: '100%' }}>
+      <line
+        x1={straightenDragLine.start.x}
+        y1={straightenDragLine.start.y}
+        x2={straightenDragLine.end.x}
+        y2={straightenDragLine.end.y}
+        stroke="#0ea5e9"
+        strokeWidth="2"
+        strokeDasharray="4 4"
+      />
+    </svg>
+  );
+  const hasRenderedAnyPreview = wgpuPhase === 'live' || !!finalPreviewUrl;
+  const editorCanvasBackground = resolveEditorCanvasBackground(
+    appSettings?.editorCanvasBackground,
+    appSettings?.editorNeutralGreyBg,
+  );
 
   return (
     <div
+      data-current-path={selectedImage.path}
+      data-full-render-complete={hasRenderedAnyPreview ? 'true' : 'false'}
+      data-testid="editor-current-photo"
       className={clsx(
         'lights-out-content flex-1 flex flex-col relative overflow-hidden min-h-0',
         !isInstantTransition && 'transition-all duration-300 ease-in-out',
         isFullScreen
           ? 'rounded-none p-0 gap-0'
           : clsx(
-              'rounded-lg p-2 gap-2',
+              'rounded-none p-0 gap-0',
               appSettings?.useWgpuRenderer !== false ? 'bg-transparent' : isLightsOut ? 'bg-black' : 'bg-bg-secondary',
             ),
       )}
@@ -2301,56 +2946,79 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
         className={clsx(
           'lights-out-chrome shrink-0 relative z-10',
           !isInstantTransition && 'transition-all duration-300 ease-in-out',
-          isFullScreen ? 'max-h-0 opacity-0 m-0' : 'max-h-25 opacity-100',
+          isFullScreen ? 'max-h-0 opacity-0 m-0' : 'max-h-25 opacity-100 px-2 py-1',
           toolbarOverflowVisible ? 'overflow-visible' : 'overflow-hidden',
         )}
       >
         <EditorToolbar
-          canRedo={canRedo}
-          canUndo={canUndo}
+          canRedo={editHistory.canRedo}
+          canUndo={editHistory.canUndo}
           isAndroid={isAndroid}
           isLoading={isLoading}
           onBackToLibrary={onBackToLibrary}
           onImageSelect={onImageSelect}
-          onRedo={redo}
+          onRedo={editHistory.redo}
           onToggleFullScreen={toggleFullScreen}
-          onToggleShowOriginal={toggleShowOriginal}
-          isReferenceViewActive={isReferenceViewOn}
-          onToggleReferenceView={() => dispatchReferenceView({ type: 'toggle' })}
-          onUndo={undo}
+          onToggleCompare={toggleCompare}
+          onSelectCompareMode={selectCompareMode}
+          onUndo={editHistory.undo}
           selectedImage={selectedImage}
-          showOriginal={showOriginal}
-          showDateView={showExifDateView}
-          onToggleDateView={() => setShowExifDateView((prev) => !prev)}
+          isComparing={showOriginal || compareView !== 'off'}
+          compareMode={
+            showOriginal ? 'toggle' : compareView !== 'off' ? compareView : (appSettings?.compareMode ?? 'toggle')
+          }
+          isReferenceViewActive={isReferenceViewOn}
+          onToggleReferenceView={() => dispatchReferenceView({ type: 'open-chooser' })}
           adjustmentsHistory={adjustmentsHistory}
           adjustmentsHistoryIndex={adjustmentsHistoryIndex}
           goToAdjustmentsHistoryIndex={goToHistoryIndex}
+          showDateView={showExifDateView}
+          onToggleDateView={() => setShowExifDateView((prev) => !prev)}
+          onZoomChange={handleZoomChange}
         />
       </div>
 
-      <div className={clsx('lights-out-content flex-1 flex min-h-0 min-w-0', isReferenceViewOn && 'gap-2')}>
-        {isReferenceViewOn && (
-          <ReferencePane
-            isChooserOpen={referenceView.isChooserOpen}
-            reference={referenceView.reference}
-            onCancelChooser={() => dispatchReferenceView({ type: 'close-chooser' })}
-            onChoose={() => dispatchReferenceView({ type: 'open-chooser' })}
-            onClear={() => dispatchReferenceView({ type: 'clear-reference' })}
-            onExit={() => dispatchReferenceView({ type: 'exit' })}
-          />
+      {isReferenceViewOn && <ReferencePane />}
+      <div
+        data-compare-view={activeCompareView}
+        ref={viewportRef}
+        className={clsx(
+          'flex-1 flex relative overflow-hidden',
+          isFullScreen ? 'rounded-none' : 'rounded-lg',
+          appSettings?.useWgpuRenderer !== false && !isFullScreen && 'ring-[9999px] ring-bg-secondary',
+          'lights-out-content',
+          !isWgpuActive &&
+            (isLightsOut
+              ? 'bg-black'
+              : {
+                  black: 'bg-black',
+                  'dark-grey': 'bg-[#303030]',
+                  'mid-grey': 'bg-[#808080]',
+                  theme: 'bg-bg-secondary',
+                  white: 'bg-white',
+                }[editorCanvasBackground]),
+        )}
+      >
+        {isSideBySide && (
+          <div
+            ref={originalPaneRef}
+            className="flex-1 relative overflow-hidden touch-none border-r border-border-color"
+            style={{ cursor: cursorStyle }}
+            onContextMenu={handleContextMenu}
+            onPointerDownCapture={forwardFromOriginalPane(handlePointerDown)}
+            onPointerMove={forwardFromOriginalPane(handlePointerMove)}
+            onPointerUp={forwardFromOriginalPane(handlePointerUp)}
+            onPointerCancel={forwardFromOriginalPane(handlePointerUp)}
+            onClick={forwardFromOriginalPane(handleClick)}
+          >
+            {activeCompareView === 'sideBySide' && originalLayer}
+            {straightenOverlay}
+          </div>
         )}
         <div
-          className={clsx(
-            'lights-out-content flex-1 basis-0 min-w-0 relative overflow-hidden touch-none',
-            isFullScreen ? 'rounded-none' : 'rounded-lg',
-            appSettings?.useWgpuRenderer !== false &&
-              !isFullScreen &&
-              clsx('ring-[9999px]', isLightsOut ? 'ring-black' : 'ring-bg-secondary'),
-            !isWgpuActive &&
-              (isLightsOut ? 'bg-black' : appSettings?.editorNeutralGreyBg ? 'bg-[#808080]' : 'bg-bg-secondary'),
-          )}
+          className="flex-1 relative overflow-hidden touch-none"
           style={{ cursor: cursorStyle }}
-          onContextMenu={onContextMenu}
+          onContextMenu={handleContextMenu}
           ref={imageContainerRef}
           data-editor-viewport
           onPointerDownCapture={handlePointerDown}
@@ -2359,10 +3027,6 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
           onPointerCancel={handlePointerUp}
           onClick={handleClick}
         >
-          <EmbeddedPreviewWarning
-            isReady={selectedImage?.isReady ?? false}
-            usedEmbeddedPreview={selectedImage?.usedEmbeddedPreview}
-          />
           {showSpinner && (
             <div
               className={clsx(
@@ -2377,9 +3041,7 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
           <div
             ref={contentRef}
             className="w-full h-full flex items-center justify-center origin-top-left"
-            style={{
-              transform: `translate(${transformState.positionX}px, ${transformState.positionY}px) scale(${transformState.scale})`,
-            }}
+            style={{ transform: contentTransform }}
           >
             <ImageCanvas
               appSettings={appSettings}
@@ -2393,7 +3055,6 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
               finalPreviewUrl={finalPreviewUrl}
               handleCropComplete={handleCropComplete}
               imageRenderSize={imageRenderSize}
-              interactivePatch={interactivePatch}
               isAiEditing={isAiEditing}
               isCropping={isCropping}
               isMaskControlHovered={isMaskControlHovered}
@@ -2401,15 +3062,15 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
               isStraightenActive={isStraightenActive}
               isRotationActive={isRotationActive}
               isSliderDragging={isSliderDragging}
-              maskOverlayUrl={maskOverlayUrl}
+              maskOverlay={maskOverlay}
               onGenerateAiMask={handleGenerateAiMask}
-              onSelectAiPatchContainer={(id) => setEditor({ activeAiPatchContainerId: id })}
-              onSelectMaskContainer={(id) => setEditor({ activeMaskContainerId: id })}
+              onSelectAiPatchContainer={handleSelectAiPatchContainer}
+              onSelectMaskContainer={handleSelectMaskContainer}
               onLiveMaskPreview={handleLiveMaskPreview}
               onDirectPatch={handleDirectPatch}
               onQuickErase={handleQuickErase}
-              onSelectAiSubMask={(id) => setEditor({ activeAiSubMaskId: id })}
-              onSelectMask={(id) => setEditor({ activeMaskId: id })}
+              onSelectAiSubMask={handleSelectAiSubMask}
+              onSelectMask={handleSelectMask}
               onStraighten={handleStraighten}
               selectedImage={selectedImage}
               setCrop={handleCropChange}
@@ -2426,32 +3087,40 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
               cursorStyle={cursorStyle}
               isMaxZoom={isMaxZoom}
               liveRotation={liveRotation}
-              transformState={transformState}
-              hasRenderedFirstFrame={hasRenderedFirstFrame}
+              transformScale={transformScale}
+              wgpuPhase={wgpuPhase}
+              overlayRoot={overlayRoot}
+              subscribeViewTransform={subscribeViewTransform}
             />
           </div>
-          {straightenDragLine && (
-            <svg className="absolute inset-0 pointer-events-none z-[100]" style={{ width: '100%', height: '100%' }}>
-              <line
-                x1={straightenDragLine.start.x}
-                y1={straightenDragLine.start.y}
-                x2={straightenDragLine.end.x}
-                y2={straightenDragLine.end.y}
-                stroke="#0ea5e9"
-                strokeWidth="2"
-                strokeDasharray="4 4"
+          {showOriginal &&
+            comparisonSourcePath &&
+            originalPreview?.sourcePath === comparisonSourcePath &&
+            originalLayer}
+          <div ref={setOverlayRoot} className="absolute inset-0 overflow-hidden pointer-events-none" />
+          {isSplitActive && (
+            <>
+              <div ref={originalClipRef} className="absolute inset-0 pointer-events-none">
+                {originalLayer}
+              </div>
+              <SplitDivider
+                boundsRef={splitBoundsRef}
+                isVertical={activeCompareView === 'vertical'}
+                position={splitPosition}
+                onPositionChange={handleSplitPositionChange}
               />
-            </svg>
+            </>
           )}
-          {isReferenceViewOn && (
-            <div className="lights-out-chrome absolute left-2 top-2 z-20 flex max-w-[70%] items-center gap-2 rounded-md bg-surface/90 px-2 py-1 shadow pointer-events-none">
-              <span className="shrink-0 rounded bg-accent px-1.5 text-[10px] font-semibold uppercase tracking-wide text-button-text">
-                {t('editor.referenceView.active')}
-              </span>
-              <span className="truncate text-xs text-text-primary">{getReferenceLabel(selectedImage.path)}</span>
-            </div>
-          )}
+          {straightenOverlay}
         </div>
+        <WatermarkCanvasOverlay
+          imageRenderSize={imageRenderSize}
+          subscribeViewTransform={subscribeViewTransform}
+          containerRef={imageContainerRef}
+          hidden={isCropping || isMasking || isAiEditing || showOriginal || activeCompareView !== 'off'}
+        />
+        <SpeedEditOverlay />
+        <ViewerModePill />
       </div>
     </div>
   );

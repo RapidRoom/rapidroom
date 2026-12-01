@@ -51,6 +51,7 @@ def run_skill_checks(case, smoke):
     folder.mkdir(mode=0o700)
     path = str(case / "input/smoke.ARW")
     initial = image_state(url, path, token=token)
+    exposure_source = "src-tauri/src/render/uniforms.rs"
     prompt = (
         "Use the RapidRoom plugin's skill to edit the open CC0 sample. Destination: a 4:5 feed JPEG, "
         "natural with gentle warmth. I approve this original-pixel crop: x500, y100, width1800, height2250. "
@@ -59,7 +60,7 @@ def run_skill_checks(case, smoke):
         "copies if those tools are missing. For this acceptance run I choose the warm look, so apply it, "
         "inspect the result and one small native detail region, and export width1080 with GPS stripped "
         "to originalFolder subfolder plugin-acceptance. Explain how exposure is scaled before the shader "
-        "by reading the running version's source. The clean checkout matching the app sourceCommit is "
+        f"by reading {exposure_source} in the running version's source. The clean checkout matching the app sourceCommit is "
         f"{json.dumps(str(source))}; verify that identity against get_editor_context. "
         "Use only the plugin instructions, read-only file tools and RapidRoom MCP. Do not use shell, "
         "network tools, write files directly or post anything. Missing virtual-copy tools should be "
@@ -87,7 +88,7 @@ def run_skill_checks(case, smoke):
         raise RuntimeError("Plugin session used tools outside the acceptance scope")
     skill_used = any(v.get("name") == "Skill" or (v.get("name") == "Read" and "SKILL.md" in v.get("input", {}).get("file_path", "")) for v in calls)
     source_reads = [v.get("input", {}).get("file_path", "") for v in calls if v.get("name") == "Read"]
-    if not skill_used or not any(str(source / "src-tauri/src/image_processing.rs") == path for path in source_reads):
+    if not skill_used or not any(str(source / exposure_source) == path for path in source_reads):
         raise RuntimeError("Plugin instructions or verified exposure source were not read")
     for call in calls:
         if call.get("name") == "mcp__rapidroom__update_adjustments" and not call.get("input", {}).get("expectedRevision"):
@@ -116,4 +117,4 @@ def run_skill_checks(case, smoke):
         "export_dimensions": dimensions, "export_sha256": hashlib.sha256(files[0].read_bytes()).hexdigest(),
         "mutations_revision_guarded": True, "chosen_variant_applied_and_retained": True,
         "chosen_variant_keys": sorted(chosen_patch), "virtual_copy_tools_deferred": True,
-        "source_explanation_read": "src-tauri/src/image_processing.rs", "real_model_requests": True})
+        "source_explanation_read": exposure_source, "real_model_requests": True})

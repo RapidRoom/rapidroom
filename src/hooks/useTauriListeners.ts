@@ -1,16 +1,16 @@
+import { showInstagramExportComplete } from '../utils/instagramExportToast';
+import { showTransferSummary, type TransferSummary } from '../utils/fileTransfers';
 import { useEffect, useRef } from 'react';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
-import { convertFileSrc } from '@tauri-apps/api/core';
-import { Status } from '../components/ui/ExportImportProperties';
-import type {
-  CullingSuggestions,
-  ImageFile,
-  ImageFlag,
-  HistogramData,
-  Progress,
-  WaveformData,
-} from '../components/ui/AppProperties';
-import { useProcessStore } from '../store/useProcessStore';
+import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
+import { Status } from '../types/export';
+import { Invokes } from '../types/invokes';
+import type { ImageFile, ImageFlag, StackMember } from '../types/library';
+import { Progress } from '../types/library';
+import type { HistogramData, ImageDefaults, WaveformData } from '../types/editor';
+import type { Adjustments, MaskContainer } from '../utils/adjustments';
+import { type AiJobsStatus, JobKind, JobStatus, type OpenedFiles, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
 import {
   isActiveDenoiseEvent,
@@ -21,49 +21,61 @@ import {
 } from '../store/useUIStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import type { ExternalEditSession } from '../store/useProcessStore';
+import { getVideo } from '../store/useVideoStore';
+import { photoEditorImage, shownContent } from '../store/videoIntegration';
 
 interface TauriEventPayloads {
-  'ai-model-download-finish': string;
-  'ai-model-download-start': string;
-  'analytics-update': {
-    histogram: HistogramData | null;
+  'ai-denoise-error': { path: string; error: string };
+  'ai-denoise-progress': { path: string; progress: number };
+  'ai-denoise-ready': string;
+  'ai-upscale-error': { path: string; error: string };
+  'ai-upscale-progress': { path: string; progress: number };
+  'ai-upscale-ready': string;
+  'ai-model-download-finish': { name: string; error: string | null; cancelled?: boolean };
+  'ai-model-download-progress': { name: string; current: number; total: number };
+  'ai-jobs-status': AiJobsStatus;
+  'ai-jobs-pending': { added: string[]; removed: string[]; resolved: boolean };
+  'ai-job-result': {
     path: string;
-    waveform: WaveformData | null;
+    subMasks: Record<string, any>;
+    maps: Record<string, string>;
+    noResults: string[];
   };
+  'ai-model-download-start': string;
   'batch-export-progress': Progress & { path?: string };
-  'culling-complete': CullingSuggestions;
-  'culling-error': string;
-  'culling-progress': { current: number; stage: string; total: number };
-  'culling-start': number;
   'denoise-complete': DenoiseCompleteEvent;
   'denoise-error': DenoiseErrorEvent;
   'denoise-progress': DenoiseProgressEvent;
+  'develop-defaults-changed': null;
   'external-edit-session': ExternalEditSession;
   'export-cancelled': null;
   'export-cancelling': null;
-  'export-complete': null;
+  'export-complete': {
+    exported?: number;
+    skipped?: number;
+    instagramOutputFolder?: string | null;
+  } | null;
+  'display-changed': null;
+  'merge-progress': string;
   'export-error': string;
-  'focus-stack-complete': { base64: string; depthMap: string };
-  'focus-stack-error': string;
-  'focus-stack-progress': string;
-  'hdr-complete': { base64: string };
-  'hdr-error': string;
-  'hdr-progress': string;
   'image-metadata-loaded': {
     flag: ImageFlag | null;
     is_edited: boolean;
     path: string;
     rating: number;
     tags: string[] | null;
+    stack?: StackMember | null;
+    needs_ai: boolean;
   };
-  'import-complete': null;
+  'import-complete': TransferSummary;
   'import-error': string;
   'import-progress': { current: number; path: string; total: number };
   'import-start': { total: number };
   'indexing-finished': null;
   'indexing-progress': Progress;
-  'indexing-started': null;
-  'open-with-file': string;
+  'indexing-started': Progress;
+  'indexing-cancelled': null;
+  'open-with-files': OpenedFiles;
   'panorama-complete': { base64: string };
   'panorama-error': string;
   'panorama-progress': string;
@@ -78,7 +90,9 @@ interface TauriEventPayloads {
   };
   'thumbnail-generation-complete': boolean;
   'thumbnail-progress': Progress;
-  'wgpu-frame-ready': { path: string };
+  'video-frame-exported': string;
+  'viewer-closed': null;
+  'wgpu-frame-ready': { path: string; loadGeneration: number };
 }
 
 function listen<T extends keyof TauriEventPayloads>(
@@ -87,6 +101,66 @@ function listen<T extends keyof TauriEventPayloads>(
 ): Promise<UnlistenFn> {
   return tauriListen<TauriEventPayloads[T]>(eventName, handler);
 }
+import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
+import { globalImageCache } from '../utils/ImageLRUCache';
+
+const THUMBNAIL_REFRESH_LIMIT = 500;
+
+const normalizeFolderPath = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
+const isPathInside = (path: string, folder: string) => {
+  const normalizedPath = normalizeFolderPath(path);
+  const normalizedFolder = normalizeFolderPath(folder);
+  return normalizedPath === normalizedFolder || normalizedPath.startsWith(`${normalizedFolder}/`);
+};
+
+const parseAnalyticsPacket = async (buffer: ArrayBuffer) => {
+  const view = new DataView(buffer);
+  let offset = 0;
+  const readU32 = () => {
+    const value = view.getUint32(offset, true);
+    offset += 4;
+    return value;
+  };
+
+  const pathLength = readU32();
+  const path = new TextDecoder().decode(new Uint8Array(buffer, offset, pathLength));
+  offset += pathLength;
+  const loadGeneration = Number(view.getBigUint64(offset, true));
+  offset += 8;
+  const sdrWhite = view.getFloat32(offset, true);
+  offset += 4;
+
+  const bins = readU32();
+  let histogram: { red: number[]; green: number[]; blue: number[]; luma: number[] } | null = null;
+  if (bins > 0) {
+    const readChannel = () => {
+      const channel = new Array<number>(bins);
+      for (let i = 0; i < bins; i++) {
+        channel[i] = view.getFloat32(offset, true);
+        offset += 4;
+      }
+      return channel;
+    };
+    histogram = { red: readChannel(), green: readChannel(), blue: readChannel(), luma: readChannel() };
+  }
+
+  const width = readU32();
+  const height = readU32();
+  let waveform: WaveformData | null = null;
+  if (width > 0 && height > 0) {
+    const readPlane = () => {
+      const length = readU32();
+      const plane = new Uint8ClampedArray(buffer, offset, length);
+      offset += length;
+      return length === width * height * 4 ? createImageBitmap(new ImageData(plane, width, height)) : null;
+    };
+    const [rgb, luma, parade, vectorscope] = await Promise.all([readPlane(), readPlane(), readPlane(), readPlane()]);
+    waveform = { width, height, rgb, luma, parade, vectorscope };
+  }
+
+  return { path, loadGeneration, sdrWhite, histogram, waveform };
+};
 
 interface TauriListenerProps {
   refreshAllFolderTrees: () => void;
@@ -98,6 +172,7 @@ interface TauriListenerProps {
   ) => void;
   refreshImageList: () => void;
   markGenerated: (path: string) => void;
+  prevAdjustmentsRef: React.RefObject<{ path: string; adjustments: Adjustments } | null>;
 }
 
 export function useTauriListeners({
@@ -105,6 +180,7 @@ export function useTauriListeners({
   handleSelectSubfolder,
   refreshImageList,
   markGenerated,
+  prevAdjustmentsRef,
 }: TauriListenerProps) {
   const refs = useRef({ refreshAllFolderTrees, handleSelectSubfolder, refreshImageList, markGenerated });
 
@@ -112,20 +188,51 @@ export function useTauriListeners({
     refs.current = { refreshAllFolderTrees, handleSelectSubfolder, refreshImageList, markGenerated };
   });
 
+  const refreshOpenUneditedImage = async () => {
+    const selectedImage = photoEditorImage();
+    if (!selectedImage) return;
+    const path = selectedImage.path;
+    const [metadata, imageDefaults]: [{ adjustments: unknown }, ImageDefaults] = await Promise.all([
+      invoke<{ adjustments: unknown }>(Invokes.LoadMetadata, { path }),
+      fetchImageDefaults(path),
+    ]);
+    if (useEditorStore.getState().selectedImage?.path !== path) return;
+    useEditorStore.getState().setEditor({ imageDefaults });
+    if (!selectedImage.isReady) return;
+    const { selectedImage: current, history, adjustments, setEditor, resetHistory } = useEditorStore.getState();
+    if (current?.path !== path || history.length !== 1 || adjustments !== history[0]) return;
+    const fresh = adjustmentsFromMetadata(metadata.adjustments);
+    if (JSON.stringify(fresh) === JSON.stringify(adjustments)) return;
+    if (prevAdjustmentsRef.current) prevAdjustmentsRef.current = { path, adjustments: fresh };
+    setEditor({ adjustments: fresh });
+    resetHistory(fresh);
+  };
+  const refreshOpenUneditedImageRef = useRef(refreshOpenUneditedImage);
+  refreshOpenUneditedImageRef.current = refreshOpenUneditedImage;
+
   const thumbnailBuffer = useRef<Record<string, string>>({});
   const mediumThumbnailBuffer = useRef<Record<string, string>>({});
   const ratingBuffer = useRef<Record<string, number>>({});
   const editStatusBuffer = useRef<Record<string, boolean>>({});
+  const metadataBuffer = useRef<Record<string, { flag: any; tags: any; stack: any; needs_ai: boolean }>>({});
+  const progressBuffer = useRef<{ current: number; total: number } | null>(null);
   const flushHandle = useRef<number | null>(null);
 
   useEffect(() => {
     let isEffectActive = true;
+    let aiTaggingJobId: string | null = null;
+    const modelDownloadJobIds: Record<string, string> = {};
+
+    const refreshIfInside = (target: string | null) => {
+      const currentPath = useLibraryStore.getState().currentFolderPath;
+      if (!target || !currentPath || currentPath.startsWith('Album: ') || !isPathInside(target, currentPath)) return;
+      refs.current.refreshAllFolderTrees();
+      refs.current.refreshImageList();
+    };
 
     const refreshAfterExport = () => {
-      refs.current.refreshAllFolderTrees();
-      if (useLibraryStore.getState().currentFolderPath) {
-        refs.current.refreshImageList();
-      }
+      const { destination, isOriginalFolder } = useProcessStore.getState().exportState;
+      refreshIfInside(destination ?? (isOriginalFolder ? useLibraryStore.getState().currentFolderPath : null));
     };
 
     const flushThumbnailBatch = () => {
@@ -136,29 +243,84 @@ export function useTauriListeners({
       const pendingMediumThumbs = mediumThumbnailBuffer.current;
       const pendingRatings = ratingBuffer.current;
       const pendingEdits = editStatusBuffer.current;
+      const pendingMetadata = metadataBuffer.current;
+      const pendingProgress = progressBuffer.current;
 
       thumbnailBuffer.current = {};
       mediumThumbnailBuffer.current = {};
       ratingBuffer.current = {};
       editStatusBuffer.current = {};
+      metadataBuffer.current = {};
+      progressBuffer.current = null;
 
-      if (Object.keys(pendingThumbs).length > 0) {
-        useProcessStore.getState().setProcess((state) => ({
-          thumbnails: { ...state.thumbnails, ...pendingThumbs },
-          mediumThumbnails: { ...state.mediumThumbnails, ...pendingMediumThumbs },
-        }));
+      const hasThumbs = Object.keys(pendingThumbs).length > 0;
+      if (hasThumbs || pendingProgress) {
+        useProcessStore.getState().setProcess((state) => {
+          const update: Partial<typeof state> = {};
+          if (hasThumbs) {
+            update.thumbnails = { ...state.thumbnails, ...pendingThumbs };
+            update.mediumThumbnails = { ...state.mediumThumbnails, ...pendingMediumThumbs };
+          }
+          if (
+            pendingProgress &&
+            (state.thumbnailProgress?.current !== pendingProgress.current ||
+              state.thumbnailProgress?.total !== pendingProgress.total)
+          ) {
+            update.thumbnailProgress = pendingProgress;
+          }
+          return update;
+        });
       }
 
-      if (Object.keys(pendingRatings).length > 0 || Object.keys(pendingEdits).length > 0) {
-        useLibraryStore.getState().setLibrary((state) => ({
-          imageRatings: { ...state.imageRatings, ...pendingRatings },
-          imageList:
-            Object.keys(pendingEdits).length > 0
-              ? state.imageList.map((img) =>
-                  pendingEdits[img.path] !== undefined ? { ...img, is_edited: pendingEdits[img.path] } : img,
-                )
-              : state.imageList,
-        }));
+      const ratingPaths = Object.keys(pendingRatings);
+      const editPaths = Object.keys(pendingEdits);
+      const metadataPaths = Object.keys(pendingMetadata);
+      if (ratingPaths.length === 0 && editPaths.length === 0 && metadataPaths.length === 0) return;
+
+      const libraryState = useLibraryStore.getState();
+
+      let nextRatings: Record<string, number> | null = null;
+      for (const path of ratingPaths) {
+        const rating = pendingRatings[path];
+        if (libraryState.imageRatings[path] !== rating || !(path in libraryState.imageRatings)) {
+          if (!nextRatings) nextRatings = { ...libraryState.imageRatings };
+          nextRatings[path] = rating;
+        }
+      }
+
+      let nextImageList: typeof libraryState.imageList | null = null;
+      if (editPaths.length > 0 || metadataPaths.length > 0) {
+        const list = libraryState.imageList;
+        for (let i = 0; i < list.length; i++) {
+          const img = list[i];
+          const hasEdit = img.path in pendingEdits;
+          const meta = pendingMetadata[img.path];
+          if (!hasEdit && !meta) continue;
+          const isEdited = hasEdit ? pendingEdits[img.path] : img.is_edited;
+          const flag = meta ? meta.flag : img.flag;
+          const tags = meta ? (meta.tags ?? img.tags) : img.tags;
+          const stack = meta ? meta.stack : img.stack;
+          const needsAi = meta ? meta.needs_ai : img.needs_ai;
+          if (
+            isEdited === img.is_edited &&
+            flag === img.flag &&
+            tags === img.tags &&
+            stack === img.stack &&
+            needsAi === img.needs_ai
+          )
+            continue;
+          if (!nextImageList) nextImageList = list.slice();
+          nextImageList[i] = meta
+            ? { ...img, flag, is_edited: isEdited, stack, tags, needs_ai: needsAi }
+            : { ...img, is_edited: isEdited };
+        }
+      }
+
+      if (nextRatings || nextImageList) {
+        const update: Partial<typeof libraryState> = {};
+        if (nextRatings) update.imageRatings = nextRatings;
+        if (nextImageList) update.imageList = nextImageList;
+        libraryState.setLibrary(update);
       }
     };
 
@@ -171,28 +333,21 @@ export function useTauriListeners({
       listen('preview-update-uncropped', (event) => {
         if (isEffectActive) useEditorStore.getState().setEditor({ uncroppedAdjustedPreviewUrl: event.payload });
       }),
-      listen('analytics-update', (event) => {
-        if (isEffectActive && event.payload.path === useEditorStore.getState().selectedImage?.path) {
-          const update: { histogram?: HistogramData; waveform?: WaveformData } = {};
-          if (event.payload.histogram != null) update.histogram = event.payload.histogram;
-          if (event.payload.waveform != null) update.waveform = event.payload.waveform;
-          useEditorStore.getState().setEditor(update);
-        }
-      }),
-      listen('open-with-file', (event) => {
-        if (isEffectActive) useProcessStore.getState().setProcess({ initialFileToOpen: event.payload as string });
+      listen('open-with-files', (event) => {
+        if (isEffectActive) useProcessStore.getState().setProcess({ filesToOpen: event.payload });
       }),
       listen('external-edit-session', (event) => {
         if (isEffectActive) useProcessStore.getState().setProcess({ externalEditSession: event.payload });
       }),
       listen('thumbnail-progress', (event) => {
-        if (isEffectActive)
-          useProcessStore
-            .getState()
-            .setProcess({ thumbnailProgress: { current: event.payload.current, total: event.payload.total } });
+        if (!isEffectActive) return;
+        progressBuffer.current = { current: event.payload.current ?? 0, total: event.payload.total };
+        scheduleFlush();
       }),
       listen('thumbnail-generation-complete', () => {
-        if (isEffectActive) useProcessStore.getState().setProcess({ thumbnailProgress: { current: 0, total: 0 } });
+        if (!isEffectActive) return;
+        progressBuffer.current = null;
+        useProcessStore.getState().setProcess({ thumbnailProgress: { current: 0, total: 0 } });
       }),
       listen('thumbnail-generated', (event) => {
         if (!isEffectActive) return;
@@ -217,33 +372,85 @@ export function useTauriListeners({
           scheduleFlush();
         }
       }),
+      listen('develop-defaults-changed', () => {
+        if (!isEffectActive) return;
+        const { imageList, libraryActivePath } = useLibraryStore.getState();
+        const focusPath = useEditorStore.getState().selectedImage?.path ?? libraryActivePath;
+        const focusIndex = Math.max(
+          0,
+          imageList.findIndex((image) => image.path === focusPath),
+        );
+        const start = Math.max(0, focusIndex - THUMBNAIL_REFRESH_LIMIT / 2);
+        const paths = imageList
+          .slice(start, start + THUMBNAIL_REFRESH_LIMIT)
+          .map((image, offset) => ({ path: image.path, distance: Math.abs(start + offset - focusIndex) }))
+          .sort((a, b) => b.distance - a.distance)
+          .map(({ path }) => path);
+        globalImageCache.clear();
+        if (paths.length > 0) {
+          invoke('update_thumbnail_queue', { paths }).catch((err) =>
+            console.error('Failed to refresh thumbnails after default adjustments changed:', err),
+          );
+        }
+        refreshOpenUneditedImageRef
+          .current()
+          .catch((err) => console.error('Failed to apply new default adjustments to the open image:', err));
+      }),
       listen('image-metadata-loaded', (event) => {
         if (!isEffectActive) return;
-        const { path, rating, flag, is_edited, tags } = event.payload;
+        const { path, rating, flag, is_edited, tags, stack, needs_ai } = event.payload;
 
-        useLibraryStore.getState().setLibrary((state) => ({
-          imageRatings: { ...state.imageRatings, [path]: rating },
-          imageList: state.imageList.map((img) =>
-            img.path === path ? { ...img, flag, is_edited, tags: tags ?? img.tags } : img,
-          ),
-        }));
+        ratingBuffer.current[path] = rating;
+        editStatusBuffer.current[path] = is_edited;
+        metadataBuffer.current[path] = { flag, tags, stack, needs_ai };
+        scheduleFlush();
       }),
       listen('ai-model-download-start', (event) => {
-        if (isEffectActive) useProcessStore.getState().setProcess({ aiModelDownloadStatus: event.payload });
-      }),
-      listen('ai-model-download-finish', () => {
-        if (isEffectActive) useProcessStore.getState().setProcess({ aiModelDownloadStatus: null });
-      }),
-      listen('indexing-started', () => {
         if (isEffectActive)
-          useProcessStore.getState().setProcess({ isIndexing: true, indexingProgress: { current: 0, total: 0 } });
+          modelDownloadJobIds[event.payload] = useProcessStore
+            .getState()
+            .startJob(JobKind.ModelDownload, { detail: event.payload });
+      }),
+      listen('ai-model-download-progress', (event) => {
+        const { name, current, total } = event.payload;
+        const jobId = modelDownloadJobIds[name];
+        if (isEffectActive && jobId) useProcessStore.getState().updateJob(jobId, { progress: { current, total } });
+      }),
+      listen('ai-model-download-finish', (event) => {
+        if (!isEffectActive) return;
+        const { name, error, cancelled } = event.payload;
+        const jobId = modelDownloadJobIds[name];
+        delete modelDownloadJobIds[name];
+        if (jobId)
+          useProcessStore
+            .getState()
+            .updateJob(
+              jobId,
+              cancelled
+                ? { status: JobStatus.Cancelled }
+                : error
+                  ? { status: JobStatus.Error, error }
+                  : { status: JobStatus.Success },
+            );
+      }),
+      listen('indexing-started', (event) => {
+        if (!isEffectActive) return;
+        const { removeJob, startJob } = useProcessStore.getState();
+        if (aiTaggingJobId) removeJob(aiTaggingJobId);
+        aiTaggingJobId = startJob(JobKind.AiTagging, { progress: event.payload });
       }),
       listen('indexing-progress', (event) => {
-        if (isEffectActive) useProcessStore.getState().setProcess({ indexingProgress: event.payload });
+        if (isEffectActive && aiTaggingJobId)
+          useProcessStore.getState().updateJob(aiTaggingJobId, { progress: event.payload });
+      }),
+      listen('indexing-cancelled', () => {
+        if (isEffectActive && aiTaggingJobId) useProcessStore.getState().removeJob(aiTaggingJobId);
+        aiTaggingJobId = null;
       }),
       listen('indexing-finished', () => {
         if (isEffectActive) {
-          useProcessStore.getState().setProcess({ isIndexing: false, indexingProgress: { current: 0, total: 0 } });
+          if (aiTaggingJobId) useProcessStore.getState().updateJob(aiTaggingJobId, { status: JobStatus.Success });
+          aiTaggingJobId = null;
           const currentPath = useLibraryStore.getState().currentFolderPath;
           if (currentPath) {
             refs.current.refreshImageList();
@@ -253,29 +460,35 @@ export function useTauriListeners({
       listen('batch-export-progress', (event) => {
         if (isEffectActive) useProcessStore.getState().setExportState({ progress: event.payload });
       }),
-      listen('export-complete', () => {
-        if (isEffectActive) {
-          useProcessStore.getState().setExportState({ status: Status.Success });
-          refreshAfterExport();
-        }
+      listen('export-complete', (event) => {
+        if (!isEffectActive) return;
+        const payload = event.payload;
+        useProcessStore.getState().setExportState({
+          status: Status.Success,
+          exportedCount: payload?.exported,
+          skippedCount: payload?.skipped,
+        });
+        if (payload?.instagramOutputFolder) showInstagramExportComplete(payload.instagramOutputFolder);
+        refreshAfterExport();
       }),
       listen('export-error', (event) => {
-        if (isEffectActive) {
-          useProcessStore.getState().setExportState({
-            status: Status.Error,
-            errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
-          });
-          refreshAfterExport();
-        }
+        if (!isEffectActive) return;
+        useProcessStore.getState().setExportState({
+          status: Status.Error,
+          errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
+        });
+        refreshAfterExport();
       }),
       listen('export-cancelling', () => {
         if (isEffectActive) useProcessStore.getState().setExportState({ status: Status.Cancelling });
       }),
       listen('export-cancelled', () => {
-        if (isEffectActive) {
-          useProcessStore.getState().setExportState({ status: Status.Cancelled });
-          refreshAfterExport();
-        }
+        if (!isEffectActive) return;
+        useProcessStore.getState().setExportState({ status: Status.Cancelled });
+        refreshAfterExport();
+      }),
+      listen('video-frame-exported', (event) => {
+        if (isEffectActive) refreshIfInside(event.payload);
       }),
       listen('import-start', (event) => {
         if (isEffectActive)
@@ -293,9 +506,13 @@ export function useTauriListeners({
             progress: { current: event.payload.current, total: event.payload.total },
           });
       }),
-      listen('import-complete', () => {
+      listen('import-complete', (event) => {
         if (isEffectActive) {
-          useProcessStore.getState().setImportState({ status: Status.Success });
+          useProcessStore.getState().setImportState({
+            status: event.payload.failed ? Status.Error : Status.Success,
+            errorMessage: event.payload.errors.join('\n'),
+          });
+          showTransferSummary(event.payload, 'import');
           refs.current.refreshAllFolderTrees();
           const currentPath = useLibraryStore.getState().currentFolderPath;
           if (currentPath) {
@@ -345,155 +562,186 @@ export function useTauriListeners({
           }));
         }
       }),
+      listen('ai-denoise-progress', (event) => {
+        if (!isEffectActive) return;
+        const { path, progress } = event.payload;
+        useEditorStore
+          .getState()
+          .setEditor((state) => ({ aiDenoiseProgress: { ...state.aiDenoiseProgress, [path]: progress } }));
+      }),
+      listen('ai-denoise-ready', (event) => {
+        if (!isEffectActive) return;
+        useEditorStore.getState().setEditor((state) => {
+          const { [event.payload]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
+          return {
+            aiDenoiseProgress,
+            ...(state.selectedImage?.path === event.payload ? { adjustments: { ...state.adjustments } } : {}),
+          };
+        });
+      }),
+      listen('ai-denoise-error', (event) => {
+        if (!isEffectActive) return;
+        const { path, error } = event.payload;
+        toast.error(`AI denoise failed: ${error}`);
+        useEditorStore.getState().setEditor((state) => {
+          const { [path]: _, ...aiDenoiseProgress } = state.aiDenoiseProgress;
+          return {
+            aiDenoiseProgress,
+            ...(state.selectedImage?.path === path
+              ? { adjustments: { ...state.adjustments, aiDenoiseEnabled: false } }
+              : {}),
+          };
+        });
+      }),
+      listen('ai-upscale-progress', (event) => {
+        if (!isEffectActive) return;
+        const { path, progress } = event.payload;
+        useEditorStore
+          .getState()
+          .setEditor((state) => ({ aiUpscaleProgress: { ...state.aiUpscaleProgress, [path]: progress } }));
+      }),
+      listen('ai-upscale-ready', (event) => {
+        if (!isEffectActive) return;
+        useEditorStore.getState().setEditor((state) => {
+          const { [event.payload]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
+          return {
+            aiUpscaleProgress,
+            ...(state.selectedImage?.path === event.payload ? { adjustments: { ...state.adjustments } } : {}),
+          };
+        });
+      }),
+      listen('ai-upscale-error', (event) => {
+        if (!isEffectActive) return;
+        const { path, error } = event.payload;
+        toast.error(`RapidRes failed: ${error}`);
+        useEditorStore.getState().setEditor((state) => {
+          const { [path]: _, ...aiUpscaleProgress } = state.aiUpscaleProgress;
+          return {
+            aiUpscaleProgress,
+            ...(state.selectedImage?.path === path
+              ? { adjustments: { ...state.adjustments, aiUpscaleEnabled: false } }
+              : {}),
+          };
+        });
+      }),
+      listen('ai-jobs-status', (event) => {
+        if (!isEffectActive) return;
+        const { aiJobs, setProcess } = useProcessStore.getState();
+        const selectedPath = useEditorStore.getState().selectedImage?.path;
+        event.payload.failed
+          .filter((job) => job.path === selectedPath && !aiJobs.failed.some((prev) => prev.path === job.path))
+          .forEach((job) => toast.error(`AI Processing Failed: ${job.error}`));
+        setProcess({ aiJobs: event.payload });
+      }),
+      listen('ai-jobs-pending', (event) => {
+        if (!isEffectActive) return;
+        const { added, removed, resolved } = event.payload;
+        useProcessStore.getState().setProcess((state) => {
+          const aiPendingPaths = { ...state.aiPendingPaths };
+          added.forEach((path) => (aiPendingPaths[path] = true));
+          removed.forEach((path) => delete aiPendingPaths[path]);
+          return { aiPendingPaths };
+        });
+
+        const removedPaths = new Set(removed);
+        const { imageList, setLibrary } = useLibraryStore.getState();
+        if (imageList.some((img) => removedPaths.has(img.path) && img.needs_ai === resolved)) {
+          setLibrary({
+            imageList: imageList.map((img) => (removedPaths.has(img.path) ? { ...img, needs_ai: !resolved } : img)),
+          });
+        }
+      }),
+      listen('ai-job-result', (event) => {
+        const { path, subMasks, maps, noResults } = event.payload;
+        const { patchesSentToBackend, setEditor } = useEditorStore.getState();
+        if (!isEffectActive || photoEditorImage()?.path !== path) return;
+
+        noResults.forEach((noResult) => toast.error(`AI Mask: ${noResult}`));
+        Object.keys(subMasks).forEach((id) => patchesSentToBackend.delete(id));
+        setEditor((state) => ({
+          adjustments: {
+            ...state.adjustments,
+            ...maps,
+            masks: state.adjustments.masks?.map((container: MaskContainer) => ({
+              ...container,
+              subMasks: container.subMasks.map((subMask) =>
+                subMasks[subMask.id]
+                  ? { ...subMask, parameters: { ...subMask.parameters, ...subMasks[subMask.id] } }
+                  : subMask,
+              ),
+            })),
+          },
+        }));
+      }),
+      listen('viewer-closed', () => {
+        if (isEffectActive) {
+          useUIStore.getState().setUI({ isViewerOpen: false });
+        }
+      }),
+      listen('display-changed', () => {
+        if (isEffectActive) {
+          const editorState = useEditorStore.getState();
+          editorState.setEditor({ displayRevision: editorState.displayRevision + 1 });
+        }
+      }),
       listen('wgpu-frame-ready', (event) => {
-        if (isEffectActive && event.payload?.path === useEditorStore.getState().selectedImage?.path) {
-          useEditorStore.getState().setEditor({ hasRenderedFirstFrame: true });
+        const editorState = useEditorStore.getState();
+        const selected = editorState.selectedImage;
+        if (
+          isEffectActive &&
+          editorState.wgpuPhase === 'hidden' &&
+          event.payload?.path === shownContent(selected?.path) &&
+          (event.payload.path !== selected?.path || event.payload.loadGeneration === selected?.loadGeneration)
+        ) {
+          editorState.setEditor({ wgpuPhase: 'arming' });
         }
       }),
-      listen('panorama-progress', (event) => {
+      listen('merge-progress', (event) => {
         if (isEffectActive) {
           useUIStore.getState().setUI((state) => {
-            if (state.panoramaModalState.finalImageBase64 || state.panoramaModalState.error) return state;
-            return { panoramaModalState: { ...state.panoramaModalState, progressMessage: event.payload } };
+            if (!state.mergeModalState.isOpen) return state;
+            return { mergeModalState: { ...state.mergeModalState, progressMessage: event.payload } };
           });
-        }
-      }),
-      listen('panorama-complete', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            panoramaModalState: {
-              ...state.panoramaModalState,
-              error: null,
-              finalImageBase64: event.payload.base64,
-              isProcessing: false,
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
-      listen('panorama-error', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            panoramaModalState: {
-              ...state.panoramaModalState,
-              error: String(event.payload),
-              finalImageBase64: null,
-              isProcessing: false,
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
-      listen('hdr-progress', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            hdrModalState: {
-              ...state.hdrModalState,
-              error: null,
-              finalImageBase64: null,
-              isOpen: true,
-              progressMessage: event.payload,
-            },
-          }));
-        }
-      }),
-      listen('hdr-complete', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            hdrModalState: {
-              ...state.hdrModalState,
-              error: null,
-              finalImageBase64: event.payload.base64,
-              isProcessing: false,
-              progressMessage: 'Hdr Ready',
-            },
-          }));
-        }
-      }),
-      listen('hdr-error', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            hdrModalState: {
-              ...state.hdrModalState,
-              error: String(event.payload),
-              finalImageBase64: null,
-              isProcessing: false,
-              progressMessage: 'An error occurred.',
-            },
-          }));
-        }
-      }),
-      listen('focus-stack-progress', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => {
-            if (state.focusStackModalState.finalImageBase64 || state.focusStackModalState.error) return state;
-            return { focusStackModalState: { ...state.focusStackModalState, progressMessage: event.payload } };
-          });
-        }
-      }),
-      listen('focus-stack-complete', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            focusStackModalState: {
-              ...state.focusStackModalState,
-              error: null,
-              finalImageBase64: event.payload.base64,
-              depthMapBase64: event.payload.depthMap,
-              isProcessing: false,
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
-      listen('focus-stack-error', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            focusStackModalState: {
-              ...state.focusStackModalState,
-              error: String(event.payload),
-              finalImageBase64: null,
-              depthMapBase64: null,
-              isProcessing: false,
-              progressMessage: null,
-            },
-          }));
-        }
-      }),
-      listen('culling-start', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            cullingModalState: {
-              ...state.cullingModalState,
-              isOpen: true,
-              progress: { current: 0, total: event.payload, stage: 'Initializing...' },
-              suggestions: null,
-              error: null,
-            },
-          }));
-        }
-      }),
-      listen('culling-progress', (event) => {
-        if (isEffectActive) {
-          useUIStore
-            .getState()
-            .setUI((state) => ({ cullingModalState: { ...state.cullingModalState, progress: event.payload } }));
-        }
-      }),
-      listen('culling-complete', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            cullingModalState: { ...state.cullingModalState, progress: null, suggestions: event.payload },
-          }));
-        }
-      }),
-      listen('culling-error', (event) => {
-        if (isEffectActive) {
-          useUIStore.getState().setUI((state) => ({
-            cullingModalState: { ...state.cullingModalState, progress: null, error: String(event.payload) },
-          }));
         }
       }),
     ];
+
+    invoke<AiJobsStatus>(Invokes.GetAiJobsStatus)
+      .then((aiJobs) => {
+        if (isEffectActive) useProcessStore.getState().setProcess({ aiJobs });
+      })
+      .catch((err) => console.error('Failed to load AI job status:', err));
+    let analyticsSequence = 0;
+    let latestAppliedAnalytics = 0;
+    const analyticsChannel = new Channel<ArrayBuffer>();
+    analyticsChannel.onmessage = async (buffer) => {
+      const sequence = ++analyticsSequence;
+      const { path, loadGeneration, sdrWhite, histogram, waveform } = await parseAnalyticsPacket(buffer);
+      if (!isEffectActive || sequence < latestAppliedAnalytics) return;
+      const selected = useEditorStore.getState().selectedImage;
+      if (path !== selected?.path && path !== getVideo().session?.path) return;
+      if (path === selected?.path && loadGeneration !== selected.loadGeneration) return;
+      latestAppliedAnalytics = sequence;
+      const update: { histogram?: HistogramData; waveform?: WaveformData; scopeWhite: number } = {
+        scopeWhite: sdrWhite,
+      };
+      if (histogram) update.histogram = histogram;
+      if (waveform) update.waveform = waveform;
+      useEditorStore.getState().setEditor(update);
+    };
+    invoke(Invokes.SubscribeAnalytics, { channel: analyticsChannel }).catch((err) =>
+      console.error('Failed to subscribe to analytics:', err),
+    );
+
+    invoke<string[]>(Invokes.GetPendingAiPaths)
+      .then((paths) => {
+        if (isEffectActive) {
+          useProcessStore
+            .getState()
+            .setProcess({ aiPendingPaths: Object.fromEntries(paths.map((path) => [path, true as const])) });
+        }
+      })
+      .catch((err) => console.error('Failed to load pending AI jobs:', err));
 
     return () => {
       isEffectActive = false;
@@ -502,7 +750,11 @@ export function useTauriListeners({
         flushHandle.current = null;
       }
       thumbnailBuffer.current = {};
+      mediumThumbnailBuffer.current = {};
       ratingBuffer.current = {};
+      editStatusBuffer.current = {};
+      metadataBuffer.current = {};
+      progressBuffer.current = null;
       listeners.forEach((p) => p.then((unlisten) => unlisten()));
     };
   }, []);

@@ -36,7 +36,9 @@ if a[0]=='api':
     elif '/jobs?' in path:
         ident=int(path.split('/runs/')[1].split('/')[0]);wf=c['workflows'][ident-1]
         jobs=c['jobs'][wf]
-        if c.get('missing_fmt') and wf=='lint.yml':jobs=[j for j in jobs if j['name']!='cargo fmt']
+        if c.get('missing_fmt') and wf=='lint.yml':
+            for j in jobs:
+                if 'steps' in j:j['steps']=[st for st in j['steps'] if st['name']!='cargo fmt']
         if c.get('skip_compare') and wf=='regression.yml':jobs[0]['steps'][1]['conclusion']='skipped'
         if c.get('render_change') and wf=='regression.yml':jobs[0]['steps'][1]['conclusion']='failure';jobs[0]['conclusion']='failure'
         print(json.dumps([{'jobs':jobs}]))
@@ -113,7 +115,11 @@ class GateTests(unittest.TestCase):
             jobs = {
                 "pr-ci.yml": [{"name": "build (ubuntu-24.04, 03) / build", "conclusion": "success"}],
                 "csp.yml": [{"name": "csp", "conclusion": "success"}],
-                "lint.yml": [{"name": name, "conclusion": "success"} for name in ["Frontend Lint & Format", "cargo fmt", "cargo clippy", "Headless CLI exit codes"]],
+                "lint.yml": [
+                    {"name": "Lint & Format", "conclusion": "success", "steps": [{"name": "cargo fmt", "conclusion": "success"}]},
+                    {"name": "cargo clippy", "conclusion": "success"},
+                    {"name": "Headless CLI exit codes", "conclusion": "success"},
+                ],
                 "frontend-test.yml": [{"name": "Vitest", "conclusion": "success"}],
                 "regression.yml": [{"name": "regression", "conclusion": "success", "steps": [{"name": "Determinism (run 1 vs run 2)", "conclusion": "success"}, {"name": "Compare with ci-reference.json", "conclusion": "success"}]}],
                 "mcp-client.yml": [{"name": "client", "conclusion": "success"}],

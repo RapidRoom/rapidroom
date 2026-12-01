@@ -1,0 +1,14 @@
+{
+  "id": "509-upstream-sync-3f634d54",
+  "title": "Sync RapidRAW through 3f634d54",
+  "category": "feature",
+  "landed": "2026-11-30",
+  "authors": ["CyberTimon", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/3f634d54"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "highlight": "Edit photo clips with the full AI mask set and export with faster capture sharpening.",
+  "notes": "Catch-up step 5 continuation. Includes the 11 upstream commits from 16f4884a through 3f634d54: faster scalar and AVX2 capture sharpening, photo-clip masks, cleaner mask tracking and grading controls, current-frame video picker maps, adjustment-layer effect restrictions, safer media import, tracked clone/heal improvements, timeline gap fixes and release documentation. RapidRoom output sharpening remains a separate export stage; HSL and white-balance pickers use the merged preview sampler. Render changes require maintainer review."
+}

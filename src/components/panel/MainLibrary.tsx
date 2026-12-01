@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import clsx from 'clsx';
 import { getVersion } from '@tauri-apps/api/app';
 import { open } from '@tauri-apps/plugin-shell';
@@ -8,6 +8,7 @@ import {
   Folder,
   FolderInput,
   Home,
+  Images,
   Loader2,
   RefreshCw,
   Settings,
@@ -26,60 +27,51 @@ import Button from '../ui/Button';
 import { ThemeProps, THEMES, DEFAULT_THEME_ID } from '../../utils/themes';
 import {
   AppSettings,
-  ImageFile,
   LibraryViewMode,
-  Progress,
   ThumbnailSize,
   ThumbnailAspectRatio,
-  RawStatus,
-  EditedStatus,
-  FlagStatus,
   LibraryDisplayMode,
-} from '../ui/AppProperties';
+  THUMBNAIL_SIZE_STEPS,
+} from '../../types/settings';
+import { ImageFile, RawStatus, EditedStatus, FlagStatus } from '../../types/library';
 import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
-import { ImportState, Status } from '../ui/ExportImportProperties';
+import { ImportState, Status } from '../../types/export';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { useLibraryStore } from '../../store/useLibraryStore';
+import { Job, useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
+import { useShortcut } from '../../hooks/useShortcuts';
 import SettingsPanel from './SettingsPanel';
 
 import LibraryGrid from './library/LibraryGrid';
+import EmptyFolderPhotos from '../ui/EmptyFolderPhotos';
+import { JobsMenu } from './library/JobsMenu';
 import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
 import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
 import { isPathInCardRoot } from '../../utils/cardMode';
-
-export interface ColumnWidths {
-  thumbnail: number;
-  name: number;
-  date: number;
-  rating: number;
-  color: number;
-  shutter: number;
-  aperture: number;
-  iso: number;
-  focal: number;
-}
+import HiddenVideoNotice from '../ui/HiddenVideoNotice';
 
 interface MainLibraryProps {
   activePath: string | null;
   aiModelDownloadStatus: string | null;
+  aiTaggingJob: Job | null;
   appSettings: AppSettings | null;
   currentFolderPath: string | null;
   cardBrowseRoot: string | null;
   groupBadgeInfo: Map<GroupId, GroupBadgeInfo> | null;
   imageList: Array<ImageFile>;
+  matchingPhotoCount?: number;
   imageRatings: Record<string, number>;
   importState: ImportState;
-  indexingProgress: Progress;
   isLoading: boolean;
-  isIndexing: boolean;
   isAndroid: boolean;
   isTreeLoading: boolean;
   libraryViewMode: LibraryViewMode;
   multiSelectedPaths: Array<string>;
   onClearSelection(): void;
   onContextMenu(event: any, path: string): void;
+  onNavigateToFolder(path: string): void;
   onContinueSession(): void;
   onEmptyAreaContextMenu(event: any): void;
   onGoHome(): void;
@@ -97,7 +89,6 @@ interface MainLibraryProps {
   setLibraryViewMode(mode: LibraryViewMode): void;
   theme: string;
   thumbnailAspectRatio: ThumbnailAspectRatio;
-  thumbnailProgress: Progress;
   thumbnailSize: ThumbnailSize;
   onNavigateToCommunity(): void;
 }
@@ -167,9 +158,20 @@ function DisplayModeSwitch({ displayMode, setDisplayMode, t }: DisplayModeSwitch
   );
 }
 
+function ThumbnailProgressCount() {
+  const current = useProcessStore((state) => state.thumbnailProgress?.current ?? 0);
+  const total = useProcessStore((state) => state.thumbnailProgress?.total ?? 0);
+  return (
+    <Text variant={TextVariants.small} color={TextColors.secondary} className="whitespace-nowrap">
+      ({current}/{total})
+    </Text>
+  );
+}
+
 export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
   const isCardFolder = isPathInCardRoot(props.currentFolderPath, props.cardBrowseRoot);
+  const settingsShortcut = useShortcut('open_settings');
   const setUI = useUIStore((state) => state.setUI);
   const [appVersion, setAppVersion] = useState('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
@@ -177,6 +179,8 @@ export default function MainLibrary(props: MainLibraryProps) {
   const [isBusyDelayed, setIsBusyDelayed] = useState(false);
   const [isBusyLoaderMounted, setIsBusyLoaderMounted] = useState(false);
   const [isProgressHovered, setIsProgressHovered] = useState(false);
+  // Upstream's touch selection mode is Android-only; RapidRoom keeps its desktop header.
+  const selectionModeActive = false;
   const isSettingsOpen = useUIStore((state) => state.isSettingsOpen);
   const lightsOutMode = useUIStore((state) => state.lightsOutMode);
 
@@ -192,6 +196,21 @@ export default function MainLibrary(props: MainLibraryProps) {
   };
 
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
+  const totalPhotos = useLibraryStore((state) => state.imageList.length);
+  const filterCriteria = useLibraryStore((state) => state.filterCriteria);
+  const hasFilters =
+    searchCriteria.tags.length > 0 ||
+    searchCriteria.text.trim() !== '' ||
+    filterCriteria.rating !== 0 ||
+    (filterCriteria.colors?.length ?? 0) > 0 ||
+    (!!filterCriteria.rawStatus && filterCriteria.rawStatus !== RawStatus.All) ||
+    (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
+    (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
+    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all');
+  const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
+  const matchingPhotos = props.matchingPhotoCount ?? props.imageList.length;
+  const hasUnfilteredImages = useLibraryStore((state) => state.imageList.length > 0);
+  const isAlbumOpen = useLibraryStore((state) => state.activeAlbumId !== null);
 
   const translatedRatingFilterOptions = useMemo(
     () => [
@@ -235,15 +254,6 @@ export default function MainLibrary(props: MainLibraryProps) {
     [t],
   );
 
-  const translatedThumbnailSizeOptions = useMemo(
-    () => [
-      { id: ThumbnailSize.Small, label: t('library.thumbnailSize.small'), size: 160 },
-      { id: ThumbnailSize.Medium, label: t('library.thumbnailSize.medium'), size: 240 },
-      { id: ThumbnailSize.Large, label: t('library.thumbnailSize.large'), size: 320 },
-    ],
-    [t],
-  );
-
   const translatedThumbnailAspectRatioOptions = useMemo(
     () => [
       { id: ThumbnailAspectRatio.Contain, label: t('library.thumbnailFit.originalRatio') },
@@ -268,10 +278,13 @@ export default function MainLibrary(props: MainLibraryProps) {
     [t],
   );
 
-  const isBusy =
-    props.isLoading ||
-    ((props.thumbnailProgress?.total ?? 0) > 0 &&
-      (props.thumbnailProgress?.current ?? 0) < (props.thumbnailProgress?.total ?? 0));
+  const hasThumbnailWork = useProcessStore((state) => (state.thumbnailProgress?.total ?? 0) > 0);
+  const isGeneratingThumbnails = useProcessStore(
+    (state) =>
+      (state.thumbnailProgress?.total ?? 0) > 0 &&
+      (state.thumbnailProgress?.current ?? 0) < (state.thumbnailProgress?.total ?? 0),
+  );
+  const isBusy = props.isLoading || isGeneratingThumbnails;
 
   useEffect(() => {
     let timer: number | undefined;
@@ -439,6 +452,7 @@ export default function MainLibrary(props: MainLibraryProps) {
                           onClick={() => setUI({ isSettingsOpen: true })}
                           size="lg"
                           data-tooltip={t('settings.general.title')}
+                          {...settingsShortcut}
                           variant="ghost"
                         >
                           <Settings size={20} />
@@ -469,7 +483,7 @@ export default function MainLibrary(props: MainLibraryProps) {
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        yojen7
+                        {'yojen7'}
                       </a>
                     </p>
                     {appVersion && (
@@ -568,6 +582,13 @@ export default function MainLibrary(props: MainLibraryProps) {
       >
         <div className="min-w-0">
           <Text variant={TextVariants.headline}>{t('library.header.title')}</Text>
+          <p className="text-sm text-text-secondary tabular-nums" data-testid="library-photo-count">
+            {t(hasFilters ? 'library.photoCounts.filtered' : 'library.photoCounts.total', {
+              count: matchingPhotos,
+              total: totalPhotos,
+            })}
+            {props.libraryViewMode === LibraryViewMode.Recursive && ` ${t('library.photoCounts.recursive')}`}
+          </p>
           {isCardFolder && (
             <div
               className="mt-1 flex items-center gap-1 text-xs min-w-0"
@@ -582,7 +603,9 @@ export default function MainLibrary(props: MainLibraryProps) {
           {!props.isAndroid && (
             <div className="flex items-center gap-2">
               {props.currentFolderPath ? (
-                <Text className="truncate">{props.currentFolderPath}</Text>
+                <Text className="truncate" data-tooltip={props.currentFolderPath}>
+                  {props.currentFolderPath}
+                </Text>
               ) : (
                 <p className="text-sm invisible select-none pointer-events-none h-5 overflow-hidden"></p>
               )}
@@ -599,18 +622,22 @@ export default function MainLibrary(props: MainLibraryProps) {
                 {isBusyLoaderMounted && <Loader2 size={14} className="animate-spin text-text-secondary shrink-0" />}
                 <div
                   className={`flex items-center transition-all duration-300 ease-out overflow-hidden ${
-                    isProgressHovered && isBusyDelayed && (props.thumbnailProgress?.total ?? 0) > 0
+                    isProgressHovered && isBusyDelayed && hasThumbnailWork
                       ? 'max-w-xs opacity-100'
                       : 'max-w-0 opacity-0'
                   }`}
                 >
-                  <Text variant={TextVariants.small} color={TextColors.secondary} className="whitespace-nowrap">
-                    ({props.thumbnailProgress?.current ?? 0}/{props.thumbnailProgress?.total ?? 0})
-                  </Text>
+                  <ThumbnailProgressCount />
                 </div>
               </div>
             </div>
           )}
+          <HiddenVideoNotice
+            path={isCardFolder ? props.cardBrowseRoot : props.currentFolderPath}
+            recursive={isCardFolder || props.libraryViewMode === LibraryViewMode.Recursive}
+            refreshing={props.isLoading}
+            card={isCardFolder}
+          />
         </div>
         <div className="flex items-center gap-4 shrink-0">
           {props.importState.status === Status.Importing && (
@@ -639,7 +666,7 @@ export default function MainLibrary(props: MainLibraryProps) {
           <DisplayModeSwitch displayMode={libraryDisplayMode} setDisplayMode={setLibraryDisplayMode} t={t} />
 
           <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
-            <SearchInput indexingProgress={props.indexingProgress} isIndexing={props.isIndexing} />
+            <SearchInput indexingProgress={props.aiTaggingJob?.progress} isIndexing={!!props.aiTaggingJob} />
             <ViewOptionsDropdown
               libraryViewMode={props.libraryViewMode}
               onSelectSize={props.onThumbnailSizeChange}
@@ -648,7 +675,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               setLibraryViewMode={props.setLibraryViewMode}
               thumbnailSize={props.thumbnailSize}
               thumbnailAspectRatio={props.thumbnailAspectRatio}
-              thumbnailSizeOptions={translatedThumbnailSizeOptions}
+              thumbnailSizeOptions={THUMBNAIL_SIZE_STEPS}
               thumbnailAspectRatioOptions={translatedThumbnailAspectRatioOptions}
               ratingFilterOptions={translatedRatingFilterOptions}
               rawStatusOptions={translatedRawStatusOptions}
@@ -656,6 +683,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               flagStatusOptions={translatedFlagStatusOptions}
               sortOptions={translatedSortOptions}
             />
+            <JobsMenu onNavigateToFolder={props.onNavigateToFolder} />
             {!props.isAndroid && !props.cardBrowseRoot && (
               <Button
                 className="h-12 w-12 bg-transparent text-text-primary shadow-none p-0 flex items-center justify-center"
@@ -692,19 +720,20 @@ export default function MainLibrary(props: MainLibraryProps) {
           <LibraryGrid
             {...props}
             libraryDisplayMode={libraryDisplayMode}
-            thumbnailSizeOptions={translatedThumbnailSizeOptions}
+            selectionModeActive={selectionModeActive}
+            thumbnailSizeOptions={THUMBNAIL_SIZE_STEPS}
           />
         )
-      ) : props.isIndexing || props.aiModelDownloadStatus || props.importState.status === Status.Importing ? (
+      ) : props.aiTaggingJob || props.aiModelDownloadStatus || props.importState.status === Status.Importing ? (
         <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={props.onEmptyAreaContextMenu}>
           <Loader2 className="h-12 w-12 text-secondary animate-spin mb-4" />
           <Text variant={TextVariants.heading} color={TextColors.secondary}>
             {props.aiModelDownloadStatus
               ? t('library.status.downloading', { status: props.aiModelDownloadStatus })
-              : props.isIndexing && props.indexingProgress.total > 0
+              : props.aiTaggingJob
                 ? t('library.status.indexing', {
-                    current: props.indexingProgress.current,
-                    total: props.indexingProgress.total,
+                    current: props.aiTaggingJob.progress.current,
+                    total: props.aiTaggingJob.progress.total,
                   })
                 : props.importState.status === Status.Importing &&
                     props.importState?.progress?.total &&
@@ -716,6 +745,19 @@ export default function MainLibrary(props: MainLibraryProps) {
                   : t('library.status.processing')}
           </Text>
           <Text className="mt-2">{t('library.status.moment')}</Text>
+        </div>
+      ) : props.isLoading ? (
+        <div className="flex-1" onContextMenu={props.onEmptyAreaContextMenu} />
+      ) : totalPhotos === 0 &&
+        props.currentFolderPath &&
+        !activeAlbumId &&
+        props.libraryViewMode === LibraryViewMode.Flat ? (
+        <div className="flex-1 flex items-center justify-center p-8" onContextMenu={props.onEmptyAreaContextMenu}>
+          <EmptyFolderPhotos
+            key={props.currentFolderPath}
+            path={props.currentFolderPath}
+            onShowSubfolders={() => props.setLibraryViewMode(LibraryViewMode.Recursive)}
+          />
         </div>
       ) : searchCriteria.tags.length > 0 || searchCriteria.text ? (
         <div
@@ -733,8 +775,18 @@ export default function MainLibrary(props: MainLibraryProps) {
         </div>
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center" onContextMenu={props.onEmptyAreaContextMenu}>
-          <SlidersHorizontal className="h-12 w-12 mb-4 text-text-secondary" />
-          <Text>{t('library.filters.noMatch')}</Text>
+          {hasUnfilteredImages ? (
+            <SlidersHorizontal className="h-12 w-12 mb-4 text-text-secondary" />
+          ) : (
+            <Images className="h-12 w-12 mb-4 text-text-secondary" />
+          )}
+          <Text>
+            {hasUnfilteredImages
+              ? t('library.filters.noMatch')
+              : isAlbumOpen
+                ? t('library.grid.emptyAlbum')
+                : t('library.grid.emptyFolder')}
+          </Text>
         </div>
       )}
       {props.isAndroid && (

@@ -5,11 +5,12 @@ import {
   RawStatus,
   SortCriteria,
   SortDirection,
+  Album,
   AlbumItem,
-  FolderTree,
-} from '../components/ui/AppProperties';
+  FolderNode,
+  ColumnWidths,
+} from '../types/library';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { ColumnWidths } from '../components/panel/MainLibrary';
 
 export interface NavHistoryItem {
   type: 'folder' | 'album';
@@ -25,13 +26,17 @@ interface SearchCriteria {
 }
 
 interface LibraryState {
+  expandedStacks: Set<string>;
+  stackPreviewOpen: boolean;
+  applyMetadataToStack: boolean;
+  stackMergedResults: boolean;
   // Paths & Trees
   rootPaths: string[];
   cardBrowseRoot: string | null;
   currentFolderPath: string | null;
   expandedFolders: Set<string>;
-  folderTrees: FolderTree[];
-  pinnedFolderTrees: FolderTree[];
+  folderTrees: FolderNode[];
+  pinnedFolderTrees: FolderNode[];
 
   // Albums
   albumTree: AlbumItem[];
@@ -40,7 +45,9 @@ interface LibraryState {
 
   // Images & Selection
   imageList: Array<ImageFile>;
+  denoiseStatuses: Record<string, { marked: boolean; denoised: boolean }>;
   imageRatings: Record<string, number>;
+  exifByPath: Record<string, Record<string, string>>;
   multiSelectedPaths: Array<string>;
   selectionAnchorPath: string | null;
   libraryActivePath: string | null;
@@ -56,6 +63,7 @@ interface LibraryState {
   isViewLoading: boolean;
   libraryScrollTop: number;
   listColumnWidths: ColumnWidths;
+  libraryGridRows: Array<Array<{ path: string; center: number }>>;
 
   // Navigation History
   navHistory: NavHistoryItem[];
@@ -71,6 +79,10 @@ interface LibraryState {
 }
 
 export const useLibraryStore = create<LibraryState>((set) => ({
+  expandedStacks: new Set<string>(),
+  stackPreviewOpen: false,
+  applyMetadataToStack: false,
+  stackMergedResults: false,
   rootPaths: [],
   cardBrowseRoot: null,
   currentFolderPath: null,
@@ -83,7 +95,9 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   expandedAlbumGroups: new Set<string>(),
 
   imageList: [],
+  denoiseStatuses: {},
   imageRatings: {},
+  exifByPath: {},
   multiSelectedPaths: [],
   selectionAnchorPath: null,
   libraryActivePath: null,
@@ -96,6 +110,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   isTreeLoading: false,
   isViewLoading: false,
   libraryScrollTop: 0,
+  libraryGridRows: [],
   listColumnWidths: {
     thumbnail: 4,
     name: 20,
@@ -143,3 +158,16 @@ export const useLibraryStore = create<LibraryState>((set) => ({
       return { navHistory: newHistory, navIndex: newHistory.length - 1 };
     }),
 }));
+
+export const findAlbum = (items: Array<AlbumItem>, id: string): Album | null => {
+  for (const item of items) {
+    const found = item.type === 'album' ? (item.id === id ? item : null) : findAlbum(item.children, id);
+    if (found) return found;
+  }
+  return null;
+};
+
+export const selectionWith = (path: string) => {
+  const { multiSelectedPaths } = useLibraryStore.getState();
+  return multiSelectedPaths.includes(path) ? multiSelectedPaths : [path];
+};
