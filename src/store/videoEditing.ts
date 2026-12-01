@@ -18,6 +18,7 @@ import {
   copyItems,
   duplicateItems,
   editTrackFor,
+  findGap,
   groupLeaders,
   insertFreeze,
   insertItemAt,
@@ -25,7 +26,6 @@ import {
   joinItems,
   keyframeMarks,
   linkItems,
-  mainGaps,
   markerAt,
   nudgeItems,
   overwriteItemAt,
@@ -154,7 +154,7 @@ export const selectGap = (selected: string | null) => {
 const selectedGap = () => {
   const { selected } = useGapSelection.getState();
   const { project, selection } = getVideo();
-  return project && selection.length === 0 && mainGaps(project).some((gap) => gap.id === selected) ? selected : null;
+  return project && selection.length === 0 && findGap(project, selected) ? selected : null;
 };
 
 export const hasGapSelection = () => selectedGap() !== null;

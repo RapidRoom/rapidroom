@@ -185,6 +185,7 @@ pub async fn sample_preview_area(
             .ok_or("No original image loaded")?;
         let mut adjustments = js_adjustments;
         hydrate_adjustments(&state, &mut adjustments);
+        crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
 
         let transform_hash =
             loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
