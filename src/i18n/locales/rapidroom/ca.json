@@ -575,6 +575,9 @@
       "compactAdjustmentsDesc": "Col·loca cada control lliscant de revelat en una sola fila, amb l'etiqueta i el valor al costat de la barra, perquè hi càpiguen més controls en pantalles petites.",
       "enableAutoAdvance": "Activar l'avanç automàtic",
       "enableCompactAdjustments": "Activa els controls compactes",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -587,6 +590,7 @@
         "flag_pick": "Marca com a seleccionada",
         "flag_reject": "Marca com a rebutjada",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Commuta la vista de referència"
       }
     },

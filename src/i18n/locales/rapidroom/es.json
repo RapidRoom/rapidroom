@@ -575,6 +575,9 @@
       "compactAdjustmentsDesc": "Coloca cada control deslizante de revelado en una sola fila, con su etiqueta y valor junto a la barra, para que quepan más controles en pantallas pequeñas.",
       "enableAutoAdvance": "Activar avance automático",
       "enableCompactAdjustments": "Activar controles compactos",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -587,6 +590,7 @@
         "flag_pick": "Marcar como elegida",
         "flag_reject": "Marcar como rechazada",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Alternar vista de referencia"
       }
     },

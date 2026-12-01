@@ -1,0 +1,22 @@
+{
+  "id": "focus-peaking",
+  "title": "Focus peaking overlay from a full-photo focus map",
+  "category": "feature",
+  "landed": "2026-12-01",
+  "authors": ["tybiboune", "yojen7"],
+  "source": "fork:tybiboune/RapidRAW",
+  "commits": [
+    "https://github.com/tybiboune/RapidRAW/commit/bca7f0158587ea02f2793589e432d1085e11805c",
+    "https://github.com/tybiboune/RapidRAW/commit/adf1f7e1940f1d6e23481cf248f8d12f73f08548",
+    "https://github.com/tybiboune/RapidRAW/commit/ac3fa99d84e4e2a084e67d87a906e74c2fa5368b",
+    "https://github.com/tybiboune/RapidRAW/commit/a6db34f6ef99ffb2f1b65b789601154d2047a72c",
+    "https://github.com/tybiboune/RapidRAW/commit/26526c574d175f510be96cb2d69e1f39e957cca2",
+    "https://github.com/tybiboune/RapidRAW/commit/0ce874cc9a9ca18181e7cf309b6be7eb6b9b4cdf",
+    "https://github.com/tybiboune/RapidRAW/commit/7ebceb903ebe81b05bc14e6a6230630fd708c906"
+  ],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Press Z in the editor to toggle a focus peaking overlay computed from the full photo, with a sensitivity slider in Settings.",
+  "notes": "Display-only overlay on the WGPU editor viewport; never touches adjustments, cache hashes, sidecars, or exports. Follows crop, rotation, and flips immediately via the display frame transform."
+}

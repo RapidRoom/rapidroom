@@ -558,6 +558,9 @@
       "compactAdjustmentsDesc": "現像スライダーを1行に並べ、ラベルと値をトラックの横に表示して、小さな画面でもより多くのコントロールを表示します。",
       "enableAutoAdvance": "自動で次へを有効にする",
       "enableCompactAdjustments": "コンパクトスライダーを有効にする",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -570,6 +573,7 @@
         "flag_pick": "採用フラグを付ける",
         "flag_reject": "除外フラグを付ける",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "参照ビューの切り替え"
       }
     },

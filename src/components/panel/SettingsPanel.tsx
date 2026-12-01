@@ -73,6 +73,7 @@ import DataManagementSettings from './settings/DataManagementSettings';
 import DefaultAdjustmentsSettings from './settings/DefaultAdjustmentsSettings';
 import EditInAppsSettings from './settings/EditInAppsSettings';
 import SettingItem, { SettingsSection, settingTitle, TooltipLabel } from './settings/SettingItem';
+import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
 import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
 import type { ParseKeys } from 'i18next';
 
@@ -1314,6 +1315,8 @@ export default function SettingsPanel({
                           }
                         />
                       </SettingItem>
+
+                      <FocusPeakingSetting appSettings={appSettings} onSettingsChange={onSettingsChange} />
 
                       <SettingItem
                         label={t('settings.general.compactAdjustments')}

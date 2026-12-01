@@ -508,6 +508,13 @@ export const useKeyboardShortcuts = ({
           s.ui.toggleViewerWindow();
         },
       },
+      toggle_focus_peaking: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage && !programCanvas(),
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          s.ui.setUI((ui) => ({ focusPeaking: !ui.focusPeaking }));
+        },
+      },
       show_original: {
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
         execute: (e: KeyboardEvent) => {

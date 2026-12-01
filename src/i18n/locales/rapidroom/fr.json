@@ -575,6 +575,9 @@
       "compactAdjustmentsDesc": "Affiche chaque curseur de développement sur une seule ligne, avec son libellé et sa valeur à côté de la piste, pour afficher plus de réglages sur un petit écran.",
       "enableAutoAdvance": "Activer l'avance automatique",
       "enableCompactAdjustments": "Activer les curseurs compacts",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -587,6 +590,7 @@
         "flag_pick": "Marquer comme retenue",
         "flag_reject": "Marquer comme rejetée",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Afficher/masquer la vue de référence"
       }
     },

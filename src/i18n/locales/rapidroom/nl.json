@@ -548,6 +548,9 @@
       "compactAdjustmentsDesc": "Zet elke ontwikkelschuifregelaar op één regel, met label en waarde naast de balk, zodat er op een klein scherm meer regelaars passen.",
       "enableAutoAdvance": "Enable Auto-Advance",
       "enableCompactAdjustments": "Compacte schuifregelaars inschakelen",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -558,6 +561,7 @@
         "cycle_lights_out": "Lights Out doorlopen",
         "cycle_lights_out_reverse": "Lights Out achteruit doorlopen",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Referentieweergave aan/uit"
       }
     },

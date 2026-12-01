@@ -792,6 +792,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub editor_canvas_background: Option<String>,
     #[serde(default)]
+    pub focus_peaking_sensitivity: Option<f32>,
+    #[serde(default)]
     pub canvas_input_mode: Option<String>,
     #[serde(default)]
     pub compare_mode: Option<String>,
@@ -1054,6 +1056,7 @@ impl Default for AppSettings {
             use_wgpu_renderer: Some(true),
             editor_neutral_grey_bg: Some(false),
             editor_canvas_background: None,
+            focus_peaking_sensitivity: None,
             canvas_input_mode: Some("mouse".to_string()),
             compare_mode: None,
             white_balance_mode: None,
