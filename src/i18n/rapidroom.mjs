@@ -17,7 +17,8 @@ import cs from './locales/rapidroom/cs.json' with { type: 'json' };
 
 import lt from './locales/rapidroom/lt.json' with { type: 'json' };
 import sv from './locales/rapidroom/sv.json' with { type: 'json' };
-const overlays = { en, de, 'zh-CN': zhCN, 'zh-TW': zhTW, pl, es, fr, it, pt, ja, ko, ru, uk, ca, nl, cs, lt, sv };
+import vi from './locales/rapidroom/vi.json' with { type: 'json' };
+const overlays = { en, de, 'zh-CN': zhCN, 'zh-TW': zhTW, pl, es, fr, it, pt, ja, ko, ru, uk, ca, nl, cs, lt, sv, vi };
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Objects merge recursively; leaves (including arrays) belong to the overlay.

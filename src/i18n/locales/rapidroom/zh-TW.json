@@ -498,6 +498,9 @@
     "categories": {
       "view": "View"
     },
+    "controls": {
+      "pressKey": "按下按鍵...（Esc 取消）"
+    },
     "data": {
       "cacheUsage": "縮圖和預覽：{{size}} · 檔案數：{{files}}",
       "cacheUsageError": "無法讀取快取用量。",
