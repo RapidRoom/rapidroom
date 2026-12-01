@@ -33,3 +33,14 @@ export const canvasBackgroundRgb = (
       return themeBackground;
   }
 };
+
+export const editorViewportBackgroundClass = (isLightsOut: boolean, background: EditorCanvasBackground): string =>
+  isLightsOut
+    ? 'bg-black'
+    : {
+        black: 'bg-black',
+        'dark-grey': 'bg-[#303030]',
+        'mid-grey': 'bg-[#808080]',
+        theme: 'bg-bg-secondary',
+        white: 'bg-white',
+      }[background];

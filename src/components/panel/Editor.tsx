@@ -12,7 +12,6 @@ import { Crop, PercentCrop } from 'react-image-crop';
 import { Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import { invoke } from '@tauri-apps/api/core';
-import { useTranslation } from 'react-i18next';
 
 import { getFitRenderSize, ImageDimensions, RenderSize, useImageRenderSize } from '../../hooks/useImageRenderSize';
 import {
@@ -41,7 +40,7 @@ import {
 } from '../../utils/cropUtils';
 import EditorToolbar from './editor/EditorToolbar';
 import ImageCanvas, { type ImageRegion, type MaskOverlayImage } from './editor/ImageCanvas';
-import { canvasBackgroundRgb, resolveEditorCanvasBackground } from '../../utils/editorCanvasBackground';
+import { canvasBackgroundRgb, editorViewportBackgroundClass } from '../../utils/editorCanvasBackground';
 import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
@@ -67,18 +66,14 @@ import {
 import ViewerModePill from '../video/ViewerModePill';
 import { useAiMasking } from '../../hooks/useAiMasking';
 import { useEditorActions, withRotation } from '../../hooks/useEditorActions';
-import {
-  getDpr,
-  transformFromPercent,
-  zoomLimits,
-  percentFromTransform,
-  stepZoomIn,
-  stepZoomOut,
-  isDiscreteWheel,
-  isAtMaxZoom,
-} from '../../utils/zoom';
+import { getDpr, transformFromPercent, zoomLimits, isAtMaxZoom, wheelZoomScale } from '../../utils/zoom';
 import { useDevicePixelRatio } from '../../hooks/useDevicePixelRatio';
-import { comparisonReferencePath, isReferenceViewActive } from '../../utils/referenceView';
+import {
+  cancelRapidRoomZoomAnimation,
+  rapidRoomZoomIntent,
+  useRapidRoomEditor,
+  useRapidRoomZoomRequest,
+} from '../../hooks/useRapidRoomEditor';
 import { preserveCompareViewport } from '../../utils/compareViewport';
 import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
@@ -228,25 +223,17 @@ export default function Editor({
 }: EditorProps) {
   const appSettings = useSettingsStore((s) => s.appSettings);
   const osPlatform = useSettingsStore((s) => s.osPlatform);
-  const { t } = useTranslation();
   const isFullScreen = useUIStore((s) => s.isFullScreen);
   const activePanel = useUIStore(usableActivePanel);
   const isInstantTransition = useUIStore((s) => s.isInstantTransition);
-  const isLightsOut = useUIStore((s) => s.lightsOutMode !== 'off');
+  const { isLightsOut, isReferenceViewOn, comparisonSourcePath, editorCanvasBackground, toolbarProps } =
+    useRapidRoomEditor();
   const isLoading = useLibraryStore((s) => s.isViewLoading);
   const selectedImage = useEditorStore((s) => s.selectedImage);
   const adjustments = useEditorStore(useShallow((s) => omitTonalAdjustments(s.adjustments)));
-  const adjustmentsHistory = useEditorStore((s) => s.history);
-  const adjustmentsHistoryIndex = useEditorStore((s) => s.historyIndex);
-  const goToHistoryIndex = useEditorStore((s) => s.goToHistoryIndex);
-  const [showExifDateView, setShowExifDateView] = useState(false);
   const finalPreviewUrl = useEditorStore((s) => s.finalPreviewUrl);
   const uncroppedAdjustedPreviewUrl = useEditorStore((s) => s.uncroppedAdjustedPreviewUrl);
   const showOriginal = useEditorStore((s) => s.showOriginal);
-  const referenceView = useEditorStore((s) => s.referenceView);
-  const dispatchReferenceView = useEditorStore((s) => s.dispatchReferenceView);
-  const isReferenceViewOn = isReferenceViewActive(referenceView);
-  const comparisonSourcePath = comparisonReferencePath(referenceView);
   const compareView = useEditorStore((s) => s.compareView);
   const splitPosition = useEditorStore((s) => s.splitPosition);
   const originalPreview = useEditorStore((s) => s.originalPreview);
@@ -259,8 +246,8 @@ export default function Editor({
   const overlayRotation = useEditorStore((s) => s.overlayRotation);
   const isStraightenActive = useEditorStore((s) => s.isStraightenActive);
   const isWbPickerActive = useEditorStore((s) => s.isWbPickerActive);
-  const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null);
   const isRelightPickerActive = useEditorStore((s) => s.isRelightPickerActive);
+  const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null);
   const isKeyPickerActive = useEditorStore((s) => s.keyPickerMaskId !== null);
   const liveRotation = useEditorStore((s) => s.liveRotation);
   const brushSettings = useEditorStore((s) => s.brushSettings);
@@ -289,6 +276,7 @@ export default function Editor({
   const [isMaskHovered, setIsMaskHovered] = useState(false);
   const [isMaskTouchInteracting, setIsMaskTouchInteracting] = useState(false);
   const [isLoaderVisible, setIsLoaderVisible] = useState(false);
+  const [showExifDateView, setShowExifDateView] = useState(false);
   const [maskOverlay, setMaskOverlay] = useState<MaskOverlayImage | null>(null);
   const [transformScale, setTransformScale] = useState(1);
 
@@ -771,11 +759,7 @@ export default function Editor({
         }
       };
 
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-        animationFrameId.current = null;
-        animationZoomTargetRef.current = null;
-      }
+      cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
       animationZoomTargetRef.current = boundedTarget.scale;
       animationFrameId.current = requestAnimationFrame(step);
     },
@@ -785,11 +769,7 @@ export default function Editor({
   const startPhysicsLoop = useCallback(
     (initialVx: number, initialVy: number) => {
       if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-        animationFrameId.current = null;
-        animationZoomTargetRef.current = null;
-      }
+      cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
 
       let vx = initialVx;
       let vy = initialVy;
@@ -947,15 +927,11 @@ export default function Editor({
   useImperativeHandle(
     transformWrapperRef,
     () => ({
-      getZoomIntent: () => {
-        const state = useEditorStore.getState();
-        if (state.zoomRequest && state.zoomRequest.imagePath === state.selectedImage?.path)
-          return state.zoomRequest.percent;
-        const scale = animationZoomTargetRef.current ?? transformStateRef.current.scale;
-        return Math.abs(scale - 1) <= 0.01
-          ? null
-          : percentFromTransform(imageRenderSizeRef.current.scale, scale, getDpr());
-      },
+      getZoomIntent: () =>
+        rapidRoomZoomIntent(
+          animationZoomTargetRef.current ?? transformStateRef.current.scale,
+          imageRenderSizeRef.current.scale,
+        ),
       zoomIn: (factor: number, time?: number) => {
         zoomToCenter(transformStateRef.current.scale * Math.exp(factor), time || 0);
       },
@@ -984,53 +960,18 @@ export default function Editor({
     [animateTransform, applyTransform, clampToBounds, zoomToCenter],
   );
 
-  useLayoutEffect(() => {
-    if (!zoomRequest) return;
-    if (zoomRequest.imagePath !== selectedImage?.path) {
-      setEditor({ zoomRequest: null });
-      return;
-    }
-    if (!selectedImage.isReady || !croppedDimensions || imageRenderSize.width <= 0) return;
-    // Wait for fitted geometry after a photo or crop change, including Fit requests.
-    const expectedScale = Math.min(
-      imageRenderSize.containerWidth / croppedDimensions.width,
-      imageRenderSize.containerHeight / croppedDimensions.height,
-    );
-    if (Math.abs(imageRenderSize.scale - expectedScale) > 1e-9) return;
-    const scale =
-      zoomRequest.percent === null ? 1 : transformFromPercent(zoomRequest.percent, imageRenderSize.scale, dpr);
-    setEditor({
-      zoomRequest: null,
-      zoom: scale,
-      baseRenderSize: {
-        ...imageRenderSize,
-        renderScale: imageRenderSize.scale,
-      },
-    });
-    if (zoomRequest.resetPosition) {
-      const container = imageContainerRef.current;
-      if (container) {
-        const bounded = clampToBounds(
-          (container.clientWidth * (1 - scale)) / 2,
-          (container.clientHeight * (1 - scale)) / 2,
-          scale,
-        );
-        applyTransform(bounded.x, bounded.y, bounded.scale);
-      }
-    } else {
-      zoomToCenter(scale, 200);
-    }
-  }, [
-    applyTransform,
-    clampToBounds,
+  useRapidRoomZoomRequest({
     zoomRequest,
     selectedImage,
     croppedDimensions,
     imageRenderSize,
     dpr,
     setEditor,
+    imageContainerRef,
+    clampToBounds,
+    applyTransform,
     zoomToCenter,
-  ]);
+  });
 
   useEffect(() => {
     if (zoomRequest || !transformWrapperRef.current || !targetZoom || targetZoom <= 0) return;
@@ -1113,11 +1054,7 @@ export default function Editor({
     const handleNativeWheel = (e: WheelEvent) => {
       e.preventDefault();
       setEditor({ zoomRequest: null });
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-        animationFrameId.current = null;
-        animationZoomTargetRef.current = null;
-      }
+      cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
       if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
       if (isCtrlPressedRef.current && selectedImage) {
@@ -1169,20 +1106,13 @@ export default function Editor({
         const mouseX = e.clientX - rect.left;
         const mouseY = e.clientY - rect.top;
 
-        const isTrackpad = appSettings?.canvasInputMode === 'trackpad';
-        const delta = e.deltaY !== 0 ? e.deltaY : e.deltaX;
-
-        const renderScale = imageRenderSizeRef.current.scale;
-        const fit = renderScale * getDpr();
-        const currentPercent = percentFromTransform(renderScale, transformStateRef.current.scale, getDpr());
-        let newScale =
-          !isTrackpad && isDiscreteWheel(e) && fit > 0
-            ? transformFromPercent(
-                delta < 0 ? stepZoomIn(currentPercent, fit) : stepZoomOut(currentPercent, fit),
-                renderScale,
-                getDpr(),
-              )
-            : transformStateRef.current.scale * gesture.factor;
+        let newScale = wheelZoomScale(
+          e,
+          appSettings?.canvasInputMode === 'trackpad',
+          imageRenderSizeRef.current.scale,
+          transformStateRef.current.scale,
+          gesture.factor,
+        );
         newScale = Math.max(minScaleRef.current, Math.min(maxScaleRef.current, newScale));
 
         const ratio = newScale / transformStateRef.current.scale;
@@ -1256,11 +1186,7 @@ export default function Editor({
       cropResizeStartRef.current = isCropHandle ? lastValidCropRef.current : null;
 
       if (e.pointerType === 'mouse' && e.button === 0 && e.shiftKey && !isBrushActive && !isCropping) {
-        if (animationFrameId.current) {
-          cancelAnimationFrame(animationFrameId.current);
-          animationFrameId.current = null;
-          animationZoomTargetRef.current = null;
-        }
+        cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
         const rect = imageContainerRef.current!.getBoundingClientRect();
@@ -1275,11 +1201,7 @@ export default function Editor({
 
       if (e.pointerType === 'mouse' && e.button === 0 && (e.ctrlKey || e.metaKey) && !isBrushActive) {
         suppressContextMenuRef.current = e.ctrlKey;
-        if (animationFrameId.current) {
-          cancelAnimationFrame(animationFrameId.current);
-          animationFrameId.current = null;
-          animationZoomTargetRef.current = null;
-        }
+        cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
         if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
         const now = Date.now();
@@ -1321,11 +1243,7 @@ export default function Editor({
         isMiddleMousePanning.current = true;
       }
 
-      if (animationFrameId.current) {
-        cancelAnimationFrame(animationFrameId.current);
-        animationFrameId.current = null;
-        animationZoomTargetRef.current = null;
-      }
+      cancelRapidRoomZoomAnimation(animationFrameId, animationZoomTargetRef);
       if (physicsFrameId.current) cancelAnimationFrame(physicsFrameId.current);
 
       panVelocityHistory.current = [];
@@ -1904,10 +1822,6 @@ export default function Editor({
     const rootStyle = getComputedStyle(document.documentElement);
     const bgPrimaryStr = rootStyle.getPropertyValue('--app-bg-primary') || 'rgb(24, 24, 24)';
     const bgSecondaryStr = rootStyle.getPropertyValue('--app-bg-secondary') || 'rgb(35, 35, 35)';
-    const editorCanvasBackground = resolveEditorCanvasBackground(
-      appSettings?.editorCanvasBackground,
-      appSettings?.editorNeutralGreyBg,
-    );
 
     wgpuStateRef.current = {
       useWgpuRenderer: appSettings?.useWgpuRenderer,
@@ -2920,10 +2834,6 @@ export default function Editor({
     </svg>
   );
   const hasRenderedAnyPreview = wgpuPhase === 'live' || !!finalPreviewUrl;
-  const editorCanvasBackground = resolveEditorCanvasBackground(
-    appSettings?.editorCanvasBackground,
-    appSettings?.editorNeutralGreyBg,
-  );
 
   return (
     <div
@@ -2964,14 +2874,8 @@ export default function Editor({
           onUndo={editHistory.undo}
           selectedImage={selectedImage}
           isComparing={showOriginal || compareView !== 'off'}
-          compareMode={
-            showOriginal ? 'toggle' : compareView !== 'off' ? compareView : (appSettings?.compareMode ?? 'toggle')
-          }
-          isReferenceViewActive={isReferenceViewOn}
-          onToggleReferenceView={() => dispatchReferenceView({ type: 'open-chooser' })}
-          adjustmentsHistory={adjustmentsHistory}
-          adjustmentsHistoryIndex={adjustmentsHistoryIndex}
-          goToAdjustmentsHistoryIndex={goToHistoryIndex}
+          compareMode={appSettings?.compareMode ?? 'toggle'}
+          {...toolbarProps}
           showDateView={showExifDateView}
           onToggleDateView={() => setShowExifDateView((prev) => !prev)}
           onZoomChange={handleZoomChange}
@@ -2987,16 +2891,7 @@ export default function Editor({
           isFullScreen ? 'rounded-none' : 'rounded-lg',
           appSettings?.useWgpuRenderer !== false && !isFullScreen && 'ring-[9999px] ring-bg-secondary',
           'lights-out-content',
-          !isWgpuActive &&
-            (isLightsOut
-              ? 'bg-black'
-              : {
-                  black: 'bg-black',
-                  'dark-grey': 'bg-[#303030]',
-                  'mid-grey': 'bg-[#808080]',
-                  theme: 'bg-bg-secondary',
-                  white: 'bg-white',
-                }[editorCanvasBackground]),
+          !isWgpuActive && editorViewportBackgroundClass(isLightsOut, editorCanvasBackground),
         )}
       >
         {isSideBySide && (
