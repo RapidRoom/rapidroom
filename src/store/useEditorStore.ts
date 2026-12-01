@@ -1,5 +1,11 @@
 import { RefObject } from 'react';
-import { describeHistoryChange, sameAdjustmentValue, type HistoryDetails } from '../utils/editHistory';
+import {
+  describeHistoryChange,
+  initialHistoryDetails,
+  sameAdjustmentValue,
+  withStepId,
+  type HistoryDetails,
+} from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
 import { invoke } from '@tauri-apps/api/core';
@@ -222,7 +228,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   adjustments: INITIAL_ADJUSTMENTS,
   previewOverride: null,
   history: [INITIAL_ADJUSTMENTS],
-  historyDetails: [null],
+  historyDetails: [initialHistoryDetails()],
   historyIndex: 0,
 
   finalPreviewUrl: null,
@@ -316,7 +322,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
               ),
               ...(typeof details === 'string' && details.trim() ? { label: details } : {}),
             };
-      historyDetails.push(recorded);
+      historyDetails.push(withStepId(recorded));
       if (newHistory.length > 50) {
         newHistory.shift();
         historyDetails.shift();
@@ -350,7 +356,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     if (path !== undefined) historyPath = path;
     const restored = path ? restoreStoredHistory(path, initialState) : null;
     set((state) => ({
-      ...(restored ?? { history: [initialState], historyDetails: [null], historyIndex: 0 }),
+      ...(restored ?? { history: [initialState], historyDetails: [initialHistoryDetails()], historyIndex: 0 }),
       adjustments: initialState,
       ...(state.cropSessionSnapshot
         ? {

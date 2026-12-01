@@ -663,5 +663,25 @@
       "speed_other": "속도 변경",
       "transition_other": "전환 효과 편집"
     }
+  },
+  "history": {
+    "title": "History",
+    "system": "System",
+    "user": "User",
+    "addSnapshot": "+ Snapshot",
+    "close": "Close History",
+    "selectPhoto": "Open a photo in the Editor to view its history.",
+    "snapshots": "Snapshots",
+    "snapshotActions": "Snapshot actions",
+    "rename": "Rename snapshot",
+    "delete": "Delete snapshot",
+    "steps": "Edit steps",
+    "initial": "Initial state",
+    "snapshotName": "Snapshot name",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirmDelete": "Delete this named snapshot? Its saved state will be removed.",
+    "branch_other": "New edits replace {{count}} later steps",
+    "compacted_other": "+{{count}} earlier steps compacted"
   }
 }

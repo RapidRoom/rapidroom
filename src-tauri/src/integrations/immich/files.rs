@@ -333,6 +333,7 @@ fn modified_ms(path: &Path) -> Option<u64> {
 fn is_cached_data(name: &str) -> bool {
     let original = !(name.starts_with('.')
         || name.ends_with(".rrdata")
+        || name.ends_with(".rrhistory")
         || name.ends_with(".rrexif")
         || crate::decode::formats::is_video_project_file(name));
     original || (name.starts_with('.') && name.ends_with(PARTIAL))

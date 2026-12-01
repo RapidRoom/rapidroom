@@ -17,6 +17,7 @@ use crate::ai::models::{AiMaskModel, get_or_init_ai_models};
 use crate::ai::processing::AiDepthMaskParameters;
 use crate::app::state::AppState;
 use crate::effects::maps::{EffectMapKind, is_map_reference, is_map_valid_for};
+use crate::library::rapidroom_history;
 use crate::library::sidecars::parse_virtual_path;
 use crate::render::cache_utils::GEOMETRY_KEYS;
 use crate::render::preview::build_ai_source_image;
@@ -1187,10 +1188,13 @@ fn commit_results(
 ) -> Result<(), String> {
     let (source_path, sidecar_path) = parse_virtual_path(path);
     let mut committed = Default::default();
-    crate::metadata::sidecar::update_sidecar(&sidecar_path, &source_path, |metadata| {
+    let mut before = Value::Null;
+    let saved = crate::metadata::sidecar::update_sidecar(&sidecar_path, &source_path, |metadata| {
+        before = metadata.adjustments.clone();
         committed = apply_results(&mut metadata.adjustments, source_id, &results);
     })
     .map_err(|e| e.to_string())?;
+    rapidroom_history::record_ai_completion(app_handle, path, &before, &saved.adjustments);
 
     let (sub_masks, maps) = committed;
     let no_results: Vec<&String> = results

@@ -87,6 +87,8 @@ enum UpstreamInvokes {
   ResumeAiJobs = 'resume_ai_jobs',
   RetryFailedAiJobs = 'retry_failed_ai_jobs',
   SaveMetadataAndUpdateThumbnail = 'save_metadata_and_update_thumbnail',
+  SaveMetadataAndEditHistory = 'save_metadata_and_edit_history',
+  ReadEditHistory = 'read_edit_history',
   SaveCollage = 'save_collage',
   SaveMerge = 'save_merge',
   SavePresets = 'save_presets',

@@ -104,6 +104,7 @@ import { useProductivityActions } from './hooks/useProductivityActions';
 import { useAppInitialization } from './hooks/useAppInitialization';
 import { useAndroidBackHandler } from './hooks/useAndroidBackHandler';
 import { useRapidRoomApp } from './hooks/useRapidRoomApp';
+import HistoryPanel from './components/rapidroom/history/HistoryPanel';
 import {
   RapidRoomAppProviders,
   RapidRoomChrome,
@@ -956,6 +957,8 @@ function App() {
           return <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />;
         case Panel.Terminal:
           return <RapidRoomTerminalPanel />;
+        case Panel.History:
+          return <HistoryPanel />;
         case Panel.MediaPool:
           return <ProjectPanel />;
         case Panel.Inspector:
