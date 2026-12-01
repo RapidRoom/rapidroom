@@ -45,7 +45,6 @@ import {
   Star,
   Settings2,
   Check,
-  X,
   Camera as CameraIcon,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -74,9 +73,15 @@ import {
   usePresetApplication,
   preparePresetApplication,
   commitPresetApplication,
-  prepareStyleRemoval,
 } from '../../../utils/presetApplication';
-import { useAppliedPreset } from '../../../hooks/useAppliedPreset';
+import {
+  rapidRoomPresetRowState,
+  removeRapidRoomStyle,
+  useRapidRoomAppliedPresets,
+  useRapidRoomPresetPreviewReset,
+  useRapidRoomPresetXmp,
+} from '../../../hooks/useRapidRoomPresets';
+import { RapidRoomAppliedStyles, RapidRoomNewXmpButton, RapidRoomPresetFilters } from './RapidRoomPresetParts';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
 import {
   MenuEntry,
@@ -247,7 +252,6 @@ const presetPatch = (preset: Preset): Partial<Adjustments> => {
   };
 };
 
-
 function PresetItemDisplay({
   preset,
   onToggleFavorite,
@@ -287,7 +291,9 @@ function PresetItemDisplay({
   }, [supportsMasks, supportsGeometry, t]);
 
   return (
-    <div className={`group flex flex-col p-2 rounded-lg cursor-grabbing ${isApplied ? 'bg-primary/10 ring-1 ring-inset ring-primary/50' : 'bg-surface'}`}>
+    <div
+      className={`group flex flex-col p-2 rounded-lg cursor-grabbing ${isApplied ? 'bg-primary/10 ring-1 ring-inset ring-primary/50' : 'bg-surface'}`}
+    >
       <div className="flex items-center gap-3">
         <div
           className="w-20 h-14 bg-bg-tertiary rounded-md flex items-center justify-center shrink-0 relative overflow-hidden"
@@ -594,13 +600,8 @@ function RootDroppableArea({
 export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProps) {
   const { t } = useTranslation();
   const selectedImage = useEditorStore((s) => s.selectedImage);
-  const appliedPreset = useAppliedPreset();
-  const appliedStyles = appliedPreset?.stack?.entries ?? [];
-  const appliedPosition = (id: string) => {
-    const index = appliedStyles.findIndex((entry) => entry.presetId === id);
-    return index < 0 ? undefined : index + 1;
-  };
-  const [appliedExpanded, setAppliedExpanded] = useState(true);
+  const applied = useRapidRoomAppliedPresets();
+  const { appliedStyles, appliedPosition, appliedExpanded, setAppliedExpanded } = applied;
   const adjustments = useEditorStore((s) => s.adjustments);
   const editorTarget = useEditorTargetId();
   const previewKey = selectedImage ? `${selectedImage.path}#${editorTarget ?? ''}` : null;
@@ -652,36 +653,19 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   const activePresetId = application?.stack ? null : (application?.preset.id ?? null);
   const presetIntensity = application?.amount ?? 100;
   const [isActivePresetExpanded, setIsActivePresetExpanded] = useState(true);
+  const presetRowState = rapidRoomPresetRowState(applied, activePresetId, presetIntensity, isActivePresetExpanded);
 
   const activeView = useUIStore((s) => s.activeView);
 
-  // Rows can unmount under the pointer without a mouseleave, so any of these changes ends the preview.
-  useEffect(() => {
-    hoverPreview.show(null);
-  }, [
-    hoverPreview,
+  useRapidRoomPresetPreviewReset(hoverPreview, {
     adjustments,
     activeView,
     presets,
     query,
     compatibleOnly,
-    selectedImage?.path,
-    selectedImage?.isReady,
-    selectedImage?.exif?.Model,
-  ]);
-
-  useEffect(() => {
-    if (configureModalState.isOpen || isAddFolderModalOpen || renameFolderState.isOpen) hoverPreview.show(null);
-  }, [hoverPreview, configureModalState.isOpen, isAddFolderModalOpen, renameFolderState.isOpen]);
-
-  useEffect(() => {
-    const endPreview = () => hoverPreview.show(null);
-    window.addEventListener('blur', endPreview);
-    return () => {
-      window.removeEventListener('blur', endPreview);
-      hoverPreview.show(null);
-    };
-  }, [hoverPreview]);
+    selectedImage,
+    modalsOpen: [configureModalState.isOpen, isAddFolderModalOpen, renameFolderState.isOpen],
+  });
   const previewKeyRef = useRef<string | null>(previewSource);
 
   useEffect(() => {
@@ -823,17 +807,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     });
   };
 
-  const handleRemoveStyle = (id: string) => {
-    hoverPreview.show(null);
-    debouncedSetHistory.flush();
-    try {
-      const plan = prepareStyleRemoval(id);
-      commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label));
-      debouncedSetHistory.flush();
-    } catch (error) {
-      toast.info(String(error instanceof Error ? error.message : error));
-    }
-  };
+  const handleRemoveStyle = (id: string) => removeRapidRoomStyle(id, hoverPreview, setAdjustments);
 
   const generateSinglePreview = useCallback(
     async (preset: Preset) => {
@@ -1163,29 +1137,13 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     }
   };
 
-  const handleExportXmp = async (preset: Preset) => {
-    try {
-      const filePath = await saveDialog({
-        defaultPath: `${preset.name.replace(/[<>:"/\\|?*]/g, '_')}.xmp`,
-        filters: [{ name: t('editor.presets.lightroomXmp'), extensions: ['xmp'] }],
-      });
-      if (!filePath) return;
-      const unsupported = await invoke<string[]>('export_lightroom_preset', { preset, filePath });
-      if (unsupported.length) toast.info(t('editor.presets.xmpExportLimited', { keys: unsupported.join(', ') }));
-      else toast.success(t('editor.presets.xmpSaved'));
-    } catch (error) {
-      toast.error(String(error));
-    }
-  };
-
-  const presetCreationRequested = useUIStore((s) => s.presetCreationRequested);
-  useEffect(() => {
-    if (!presetCreationRequested || activeView !== 'editor' || !selectedImage?.isReady) return;
-    hoverPreview.show(null);
-    exportNewXmp.current = true;
-    setConfigureModalState({ isOpen: true, preset: null });
-    useUIStore.getState().setUI({ presetCreationRequested: false });
-  }, [presetCreationRequested, activeView, selectedImage?.isReady]);
+  const { handleExportXmp } = useRapidRoomPresetXmp({
+    hoverPreview,
+    activeView,
+    isImageReady: selectedImage?.isReady,
+    exportNewXmp,
+    openNewPreset: () => setConfigureModalState({ isOpen: true, preset: null }),
+  });
 
   const handleExportAllPresets = async () => {
     if (presets.length === 0) {
@@ -1252,7 +1210,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     return options;
   };
 
-const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
+  const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
     event.preventDefault();
     hoverPreview.show(null);
     event.stopPropagation();
@@ -1339,7 +1297,7 @@ const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
     showContextMenu(event.clientX, event.clientY, editorMenu(options));
   };
 
-    const handleBackgroundContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const handleBackgroundContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
       return;
     }
@@ -1411,17 +1369,13 @@ const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
           >
             <FileDown size={18} />
           </button>
-          <button
-            className="px-2 py-1 rounded hover:bg-surface text-xs"
+          <RapidRoomNewXmpButton
             disabled={!selectedImage?.isReady || isLoading}
-            data-tooltip={t('editor.presets.newXmp')}
             onClick={() => {
               exportNewXmp.current = true;
               setConfigureModalState({ isOpen: true, preset: null });
             }}
-          >
-            XMP
-          </button>
+          />
           <button
             className="p-2 rounded-full hover:bg-surface transition-colors"
             disabled={isLoading}
@@ -1435,89 +1389,20 @@ const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
           </button>
         </PanelHeader>
 
-        <div className="px-3 py-2 space-y-2">
-          <input
-            aria-label={t('editor.presets.search')}
-            placeholder={t('editor.presets.search')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full rounded bg-surface px-2 py-1 text-sm"
-          />
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={compatibleOnly} onChange={(e) => setCompatibleOnly(e.target.checked)} />
-            {t('editor.presets.compatibleOnly')}
-          </label>
-        </div>
-        {appliedStyles.length > 0 && (
-          <section
-            aria-label="Applied Styles"
-            className="mx-3 mb-2 rounded-lg border border-border-color bg-surface shrink-0 max-h-[45%] overflow-y-auto"
-          >
-            <button
-              type="button"
-              className="flex items-center gap-2 w-full p-2 text-left"
-              aria-expanded={appliedExpanded}
-              onClick={() => setAppliedExpanded((expanded) => !expanded)}
-            >
-              {appliedExpanded ? <FolderOpen size={18} /> : <FolderIcon size={18} />}
-              <span className="grow font-medium">{t('editor.presets.appliedFolder')}</span>
-              <span>{appliedStyles.length}/3</span>
-            </button>
-            {appliedExpanded && (
-              <div className="pl-3 pr-2 pb-2 space-y-2">
-                {appliedStyles.map((entry, index) => (
-                  <div key={entry.presetId} data-applied-style={entry.presetId} className="rounded-md bg-card p-2">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="flex items-center gap-2 grow min-w-0 text-left"
-                        aria-label={`Remove Style ${index + 1}: ${entry.name}`}
-                        onClick={() => handleRemoveStyle(entry.presetId)}
-                      >
-                        <span className="shrink-0 rounded-full bg-primary/20 min-w-5 h-5 text-center leading-5 text-primary">
-                          {index + 1}
-                        </span>
-                        <span className="truncate">{entry.name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${entry.name}`}
-                        className="shrink-0 p-1"
-                        onClick={() => handleRemoveStyle(entry.presetId)}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                    {entry.bakedIn ? (
-                      <p className="text-xs text-text-secondary mt-1">{t('editor.presets.bakedInNotice')}</p>
-                    ) : (
-                      <Slider
-                        min={0}
-                        max={200}
-                        step={1}
-                        defaultValue={100}
-                        value={entry.amount}
-                        label={t('editor.presets.amount')}
-                        onChange={(event) =>
-                          handleIntensityChange(
-                            {
-                              id: entry.presetId,
-                              name: entry.name,
-                              adjustments: entry.adjustments,
-                              presetType: 'style',
-                            },
-                            Number(event.target.value),
-                          )
-                        }
-                        onDragStateChange={handleDragStateChange}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+        <RapidRoomPresetFilters
+          query={query}
+          onQueryChange={setQuery}
+          compatibleOnly={compatibleOnly}
+          onCompatibleOnlyChange={setCompatibleOnly}
+        />
+        <RapidRoomAppliedStyles
+          entries={appliedStyles}
+          expanded={appliedExpanded}
+          onToggleExpanded={() => setAppliedExpanded((expanded) => !expanded)}
+          onRemove={handleRemoveStyle}
+          onIntensityChange={handleIntensityChange}
+          onDragStateChange={handleDragStateChange}
+        />
         <RootDroppableArea onContextMenu={handleBackgroundContextMenu}>
           {isLoading && presets.length === 0 ? (
             <Text
@@ -1559,17 +1444,7 @@ const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
                       onToggleFavorite={() => toggleFavorite(preset.id)}
                       preset={preset}
                       previewUrl={previews[preset.id]}
-                      isActive={preset.id === activePresetId && isActivePresetExpanded}
-                      isApplied={!!appliedPosition(preset.id) || preset.id === appliedPreset?.id}
-                      appliedPosition={appliedPosition(preset.id)}
-                      intensity={
-                        appliedStyles.find((entry) => entry.presetId === preset.id)?.amount ??
-                        (preset.id === activePresetId
-                          ? presetIntensity
-                          : preset.id === appliedPreset?.id
-                            ? appliedPreset.amount
-                            : 100)
-                      }
+                      {...presetRowState(preset.id)}
                       onIntensityChange={(val) => handleIntensityChange(preset, val)}
                       onDragStateChange={handleDragStateChange}
                     />
@@ -1612,17 +1487,7 @@ const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
                                   onToggleFavorite={() => toggleFavorite(preset.id)}
                                   preset={preset}
                                   previewUrl={previews[preset.id]}
-                                  isActive={preset.id === activePresetId && isActivePresetExpanded}
-                                  isApplied={!!appliedPosition(preset.id) || preset.id === appliedPreset?.id}
-                                  appliedPosition={appliedPosition(preset.id)}
-                                  intensity={
-                                    appliedStyles.find((entry) => entry.presetId === preset.id)?.amount ??
-                                    (preset.id === activePresetId
-                                      ? presetIntensity
-                                      : preset.id === appliedPreset?.id
-                                        ? appliedPreset.amount
-                                        : 100)
-                                  }
+                                  {...presetRowState(preset.id)}
                                   onIntensityChange={(val) => handleIntensityChange(preset, val)}
                                   onDragStateChange={handleDragStateChange}
                                 />
@@ -1654,17 +1519,7 @@ const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
                         onToggleFavorite={() => item.preset && toggleFavorite(item.preset.id)}
                         preset={item.preset}
                         previewUrl={item.preset?.id ? previews[item.preset.id] : undefined}
-                        isActive={item.preset?.id === activePresetId && isActivePresetExpanded}
-                        isApplied={!!appliedPosition(item.preset.id) || item.preset?.id === appliedPreset?.id}
-                        appliedPosition={appliedPosition(item.preset.id)}
-                        intensity={
-                          appliedStyles.find((entry) => entry.presetId === item.preset.id)?.amount ??
-                          (item.preset.id === activePresetId
-                            ? presetIntensity
-                            : item.preset.id === appliedPreset?.id
-                              ? appliedPreset.amount
-                              : 100)
-                        }
+                        {...presetRowState(item.preset.id)}
                         onIntensityChange={(val) => handleIntensityChange(item.preset as Preset, val)}
                       />
                     </motion.div>

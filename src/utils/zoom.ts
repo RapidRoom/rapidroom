@@ -79,3 +79,23 @@ export const zoomReferenceSize = (originalSize: Size, orientationSteps: number, 
     ? { width: originalSize.height, height: originalSize.width }
     : { width: originalSize.width, height: originalSize.height };
 };
+
+// A discrete mouse-wheel notch steps through the zoom stops; trackpads and fine wheels keep the gesture factor.
+export const wheelZoomScale = (
+  event: WheelInput,
+  isTrackpad: boolean,
+  renderScale: number,
+  currentScale: number,
+  gestureFactor: number,
+): number => {
+  const delta = event.deltaY !== 0 ? event.deltaY : event.deltaX;
+  const fit = renderScale * getDpr();
+  const currentPercent = percentFromTransform(renderScale, currentScale, getDpr());
+  return !isTrackpad && isDiscreteWheel(event) && fit > 0
+    ? transformFromPercent(
+        delta < 0 ? stepZoomIn(currentPercent, fit) : stepZoomOut(currentPercent, fit),
+        renderScale,
+        getDpr(),
+      )
+    : currentScale * gestureFactor;
+};

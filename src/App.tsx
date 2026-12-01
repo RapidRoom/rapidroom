@@ -1,5 +1,3 @@
-import DenoiseQueue from './components/panel/DenoiseQueue';
-import { createLightsOutFullscreenController } from './utils/lightsOutFullscreen';
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -8,8 +6,6 @@ import {
   useCallback,
   useRef,
   useMemo,
-  lazy,
-  Suspense,
   useLayoutEffect,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,7 +17,6 @@ import { useCloudStore } from './store/useCloudStore';
 import { toast } from 'react-toastify';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, MeasuringStrategy } from '@dnd-kit/core';
 import clsx from 'clsx';
-import { useTranslation } from 'react-i18next';
 
 import TitleBar from './window/TitleBar';
 import FolderTree from './components/panel/right/FolderTree';
@@ -33,7 +28,6 @@ import AppNotifications from './components/ui/AppNotifications';
 import CommandPalette from './components/ui/CommandPalette';
 
 import SidePanelArea from './components/panel/SidePanelArea';
-import BottomDock from './components/panel/BottomDock';
 import { PANEL_ICONS } from './components/panel/PanelSwitcher';
 import DockedFilmstrip from './components/panel/DockedFilmstrip';
 import { ToolTileOverlay } from './components/ui/ToolTile';
@@ -73,7 +67,6 @@ import EditorView from './components/views/EditorView';
 import LibraryView from './components/views/LibraryView';
 
 import { ContextMenuProvider } from './context/ContextMenuContext';
-import { CloudAuthProvider } from './context/CloudAuthContext';
 import { useSettingsStore } from './store/useSettingsStore';
 import {
   DEFAULT_BOTTOM_PANEL_HEIGHT,
@@ -97,7 +90,6 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useTauriListeners } from './hooks/useTauriListeners';
 import { transferFiles, useFileOperations } from './hooks/useFileOperations';
 import { useAppContextMenus } from './hooks/useAppContextMenus';
-import AutoStackModal from './components/modals/AutoStackModal';
 import { useSortedLibrary } from './hooks/useSortedLibrary';
 import { useImagePreloader } from './hooks/useImagePreloader';
 import { useAppNavigation } from './hooks/useAppNavigation';
@@ -111,7 +103,13 @@ import { useProductivityActions } from './hooks/useProductivityActions';
 
 import { useAppInitialization } from './hooks/useAppInitialization';
 import { useAndroidBackHandler } from './hooks/useAndroidBackHandler';
-import { useMcpBridge } from './hooks/useMcpBridge';
+import { useRapidRoomApp } from './hooks/useRapidRoomApp';
+import {
+  RapidRoomAppProviders,
+  RapidRoomChrome,
+  RapidRoomTerminalDock,
+  RapidRoomTerminalPanel,
+} from './components/views/RapidRoomAppShell';
 import './i18n';
 
 import { Invokes } from './types/invokes';
@@ -126,16 +124,6 @@ import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
 
-const TerminalPanel = lazy(() => import('./components/panel/TerminalPanel'));
-
-function TerminalLoading() {
-  const { t } = useTranslation();
-  return (
-    <div role="status" className="p-3">
-      {t('terminal.loading')}
-    </div>
-  );
-}
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
 const FOLDER_TREE_STYLE = { width: '100%', height: '100%' };
@@ -287,7 +275,6 @@ function App() {
     activePanel,
     activeLayoutDragItem,
     isSettingsOpen,
-    lightsOutMode,
     setUI,
     setPanel,
     setLayoutDragItem,
@@ -307,7 +294,6 @@ function App() {
       activePanel: usableActivePanel(state),
       activeLayoutDragItem: state.activeLayoutDragItem,
       isSettingsOpen: state.isSettingsOpen,
-      lightsOutMode: state.lightsOutMode,
       setUI: state.setUI,
       setPanel: state.setPanel,
       setLayoutDragItem: state.setLayoutDragItem,
@@ -534,14 +520,6 @@ function App() {
   }, [currentFolderPath, handleSelectSubfolder, handleSelectAlbum]);
 
   const savedLibraryViewMode = appSettings ? (appSettings.libraryViewMode ?? defaultLibraryViewMode) : null;
-  const previousLibraryViewMode = useRef(savedLibraryViewMode);
-  useEffect(() => {
-    const previous = previousLibraryViewMode.current;
-    previousLibraryViewMode.current = savedLibraryViewMode;
-    if (previous !== null && savedLibraryViewMode !== null && previous !== savedLibraryViewMode) {
-      void handleLibraryRefresh().catch((error) => console.error('Failed to reload library display mode:', error));
-    }
-  }, [savedLibraryViewMode, handleLibraryRefresh]);
 
   useEffect(() => {
     const { setLibraryRefreshHandler } = useUIStore.getState();
@@ -580,6 +558,22 @@ function App() {
     handleSaveDenoisedImage,
   } = useProductivityActions(handleLibraryRefresh);
 
+  const rapidRoomApp = useRapidRoomApp({
+    isAndroid,
+    savedLibraryViewMode,
+    handleLibraryRefresh,
+    handleOpenImage,
+    requestDeletePaths,
+    modals: {
+      handleApplyDenoise,
+      handleBatchDenoise,
+      handleSaveDenoisedImage,
+      handleUndoRename,
+      refreshAllFolderTrees,
+    },
+    libraryView: { matchingPhotoCount, handleBrowseCard },
+  });
+
   const {
     handleEditorContextMenu,
     handleThumbnailContextMenu,
@@ -610,7 +604,6 @@ function App() {
   });
 
   useAndroidBackHandler();
-  useMcpBridge(handleOpenImage, { requestDeletePaths, refreshImageList: handleLibraryRefresh });
 
   useKeyboardShortcuts({
     sortedImageList,
@@ -824,16 +817,6 @@ function App() {
     };
   }, [setUI]);
 
-  const lightsOutFullscreenRef = useRef<ReturnType<typeof createLightsOutFullscreenController> | null>(null);
-  useEffect(() => {
-    if (isAndroid) return;
-    const controller = lightsOutFullscreenRef.current ?? createLightsOutFullscreenController(getCurrentWindow());
-    lightsOutFullscreenRef.current = controller;
-    controller
-      .setBlack(lightsOutMode === 'black')
-      .catch((err) => console.error('Failed to sync Lights Out fullscreen:', err));
-  }, [lightsOutMode, isAndroid]);
-
   useEffect(() => {
     const unguard = guardWindowClose(projectCloseGuard);
     const unlisten = watchWindowClose();
@@ -972,11 +955,7 @@ function App() {
         case Panel.Tethering:
           return <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />;
         case Panel.Terminal:
-          return (
-            <Suspense fallback={<TerminalLoading />}>
-              <TerminalPanel />
-            </Suspense>
-          );
+          return <RapidRoomTerminalPanel />;
         case Panel.MediaPool:
           return <ProjectPanel />;
         case Panel.Inspector:
@@ -1207,9 +1186,7 @@ function App() {
   const leftBesideViewer = panelsBesideViewer && hasLeftPanels;
 
   return (
-    <CloudAuthProvider>
-      <AutoStackModal />
-      <DenoiseQueue />
+    <RapidRoomAppProviders>
       <ImageProcessingManager
         transformWrapperRef={transformWrapperRef}
         prevAdjustmentsRef={prevAdjustmentsRef}
@@ -1222,9 +1199,8 @@ function App() {
         id={MODAL_ROOT_ID}
         className={clsx(
           'relative isolate flex flex-col h-screen font-sans text-text-primary overflow-hidden select-none',
-          `lights-out-${lightsOutMode}`,
+          ...rapidRoomApp.rootClasses(isWgpuActive),
           useMacWindowShell && 'macos-window-shell',
-          isWgpuActive ? 'bg-transparent' : lightsOutMode !== 'off' ? 'bg-black' : 'bg-bg-primary',
         )}
       >
         <div
@@ -1262,14 +1238,14 @@ function App() {
               {hasLeftPanels && !panelsBesideViewer && leftPanels(false)}
               <div className="relative flex-1 flex flex-col min-w-0 min-h-0">
                 {selectedImage && externalEditSession && (
-                  <div className="lights-out-chrome">
+                  <RapidRoomChrome>
                     <ExternalEditBar
                       session={externalEditSession}
                       isFinishing={isExternalEditFinishing}
                       errorMessage={exportState.status === Status.Error ? exportState.errorMessage : ''}
                       onDone={finishExternalEdit}
                     />
-                  </div>
+                  </RapidRoomChrome>
                 )}
                 <div
                   className={clsx(
@@ -1318,7 +1294,7 @@ function App() {
                   )}
                 >
                   <LibraryView
-                    matchingPhotoCount={matchingPhotoCount}
+                    {...rapidRoomApp.libraryViewProps}
                     sortedImageList={sortedImageList}
                     groupBadgeInfo={groupBadgeInfo}
                     thumbnailSize={thumbnailSize}
@@ -1338,7 +1314,6 @@ function App() {
                     handleContinueSession={handleContinueSession}
                     handleGoHome={handleGoHome}
                     handleOpenFolder={handleOpenFolder}
-                    handleBrowseCard={handleBrowseCard}
                     handleNavigateToFolder={handleNavigateToFolder}
                     handleImportClick={handleImportClick}
                     handleLibraryRefresh={handleLibraryRefresh}
@@ -1364,7 +1339,7 @@ function App() {
               </div>
               {!useCompactPanels && hasMainContent && !panelsBesideViewer && rightPanels(false)}
             </div>
-            <TerminalDock renderPanel={renderAppPanel} hasMainContent={hasMainContent} />
+            <RapidRoomTerminalDock renderPanel={renderAppPanel} hasMainContent={hasMainContent} />
             <DragOverlay dropAnimation={null}>
               {activeLayoutDragItem && ActiveOverlayIcon ? (
                 <div className="w-10 h-10 bg-surface shadow-2xl rounded-md flex items-center justify-center text-text-primary ring-1 ring-border-color">
@@ -1395,17 +1370,14 @@ function App() {
         <CommandPalette />
         <ProjectThumbnails onRequestThumbnails={requestThumbnails} />
         <AppModals
+          {...rapidRoomApp.modalsProps}
           handleImageSelect={handleImageSelect}
           handleMergeSettingsChange={handleMergeSettingsChange}
           handleSaveMerge={handleSaveMerge}
           handleStartMerge={handleStartMerge}
-          handleApplyDenoise={handleApplyDenoise}
-          handleBatchDenoise={handleBatchDenoise}
-          handleSaveDenoisedImage={handleSaveDenoisedImage}
           handleCreateFolder={handleCreateFolder}
           handleRenameFolder={handleRenameFolder}
           handleSaveRename={handleSaveRename}
-          handleUndoRename={handleUndoRename}
           handleStartImport={handleStartImport}
           handleSetFlag={handleSetFlag}
           handleRate={handleRate}
@@ -1413,12 +1385,10 @@ function App() {
           handleSaveCollage={handleSaveCollage}
           handleCreateAlbumItem={handleCreateAlbumItem}
           handleRenameAlbumItem={handleRenameAlbumItem}
-          refreshAllFolderTrees={refreshAllFolderTrees}
-          refreshImageList={handleLibraryRefresh}
         />
         <AppNotifications isLightTheme={isLightTheme} />
       </div>
-    </CloudAuthProvider>
+    </RapidRoomAppProviders>
   );
 }
 
@@ -1434,22 +1404,5 @@ const AppWrapper = () => {
     </ContextMenuProvider>
   );
 };
-
-function TerminalDock({
-  renderPanel,
-  hasMainContent,
-}: {
-  renderPanel: (panel: Panel) => React.ReactNode;
-  hasMainContent: boolean;
-}) {
-  const supported = useUIStore((state) => state.terminalSupported);
-  const fullscreen = useUIStore((state) => state.isFullScreen);
-  useEffect(() => {
-    if (!hasMainContent) {
-      useUIStore.getState().setUI((state) => ({ activePanels: { ...state.activePanels, bottom: null } }));
-    }
-  }, [hasMainContent]);
-  return supported && hasMainContent && !fullscreen ? <BottomDock renderPanel={renderPanel} /> : null;
-}
 
 export default AppWrapper;
