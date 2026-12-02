@@ -741,7 +741,7 @@ mod lightroom_xmp_import_tests {
                 .unwrap(),
             "Synthetic cached camera"
         );
-        assert_eq!(imported.metadata.adjustments["exposure"], 1.25);
+        assert_eq!(imported.metadata.adjustments["exposure"], 1.0);
         assert_eq!(
             crate::metadata::sidecar::load_sidecar(&imported.sidecar_path).exif,
             imported.metadata.exif
@@ -806,7 +806,7 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let mut expected = pending;
-        expected["exposure"] = serde_json::json!(1.25);
+        expected["exposure"] = serde_json::json!(1.0);
         assert!(imported.adjustments_applied);
         assert!(!imported.unchanged);
         assert_eq!(imported.metadata.adjustments, expected);
@@ -921,7 +921,7 @@ mod lightroom_xmp_import_tests {
         let imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
 
         for (key, expected) in [
-            ("exposure", 0.65),
+            ("exposure", 0.52),
             ("contrast", 12.0),
             ("highlights", -48.0),
             ("shadows", 35.0),
@@ -968,7 +968,7 @@ mod lightroom_xmp_import_tests {
             let imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
             assert_eq!(
                 adjustment(&imported.metadata, "exposure"),
-                exposure.parse::<f64>().unwrap()
+                exposure.parse::<f64>().unwrap() / 1.25
             );
             assert_eq!(
                 imported.metadata.adjustments["cameraExposureCompensation"],

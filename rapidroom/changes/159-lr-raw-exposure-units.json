@@ -1,0 +1,13 @@
+{
+  "id": "159-lr-raw-exposure-units",
+  "title": "Scale imported Lightroom exposure to RapidRoom units for raw sidecars",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "RapidRoom's exposure slider moves 1.25 EV per unit, so raw Lightroom sidecars now import global Exposure as EV / 1.25 (Lightroom +1 becomes +0.8). Refit against main after the upstream 38903c11 catch-up on the 3-raw calibration set: best match 0.80x on every photo; pooled change error 0.338 to 0.245, better on all 12 photo/value pairs. Rendered JPEG/TIFF sources keep their fitted policy, reusable presets and mask-local exposure stay 1:1, and existing sidecars are not rewritten."
+}

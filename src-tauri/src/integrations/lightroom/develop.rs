@@ -980,7 +980,7 @@ mod tests {
         let repeated = library.prepare();
         assert_eq!(repeated.fingerprint, preview.fingerprint);
         assert_eq!(repeated.photos[0].preview.adjustments, photo.adjustments);
-        assert_eq!(photo.adjustments["exposure"], 0.5);
+        assert_eq!(photo.adjustments["exposure"], 0.4);
         assert_eq!(photo.adjustments["masks"][0]["name"], "Catalog sky");
         assert_eq!(
             photo.adjustments["masks"][0]["subMasks"][0]["type"],
@@ -1017,7 +1017,7 @@ mod tests {
             .unwrap();
         let preview = library.prepare();
         let photo = &preview.photos[0].preview;
-        assert_eq!(photo.adjustments["exposure"], 0.5);
+        assert_eq!(photo.adjustments["exposure"], 0.4);
         assert!(photo.adjustments.get("masks").is_none());
         assert!(!photo.sources.contains_key("masks"));
         assert!(photo.unsupported.contains(&"orientationAndMasks".into()));
@@ -1035,7 +1035,7 @@ mod tests {
         assert_eq!(preview.photos.len(), 2);
         assert_eq!(
             preview.photos[0].preview.adjustments["exposure"],
-            json!(0.5)
+            json!(0.4)
         );
         assert!(
             preview.photos[0]
@@ -1049,7 +1049,7 @@ mod tests {
         assert_eq!(result.imported, 1);
         let (_, saved) = parse_virtual_path(&first.to_string_lossy());
         let metadata: ImageMetadata = serde_json::from_slice(&fs::read(saved).unwrap()).unwrap();
-        assert_eq!(metadata.adjustments["exposure"], json!(0.5));
+        assert_eq!(metadata.adjustments["exposure"], json!(0.4));
         assert_eq!(metadata.rating, 3);
         assert!(metadata.rating_is_explicit);
         assert!(!parse_virtual_path(&second.to_string_lossy()).1.exists());
@@ -1083,7 +1083,7 @@ mod tests {
             .apply(&preview.fingerprint, &[1], true, true, false)
             .unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
-        assert_eq!(saved["adjustments"]["exposure"], json!(0.5));
+        assert_eq!(saved["adjustments"]["exposure"], json!(0.4));
         assert_eq!(saved["rating"], json!(5));
         for key in ["tags", "flag", "flag_is_explicit", "futureMetadata"] {
             assert_eq!(saved[key], original[key]);
@@ -1094,7 +1094,7 @@ mod tests {
             .unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(saved["rating"], json!(3));
-        assert_eq!(saved["adjustments"]["exposure"], json!(0.5));
+        assert_eq!(saved["adjustments"]["exposure"], json!(0.4));
     }
 
     #[test]
@@ -1251,7 +1251,7 @@ mod tests {
         let preview = library.prepare();
         assert_eq!(
             preview.photos[0].preview.adjustments["exposure"],
-            json!(0.5)
+            json!(0.4)
         );
         assert!(preview.photos[1].preview.error.is_some());
         assert!(
