@@ -278,6 +278,92 @@ fn clear_crop(content: &str) -> Result<String, String> {
     .map_err(|e| e.to_string())
 }
 
+const LENS_FIELDS: &[&str] = &[
+    "LensProfileEnable",
+    "AutoLateralCA",
+    "LensProfileDistortionScale",
+    "LensProfileVignettingScale",
+];
+
+/// The native fields the lens projection represents; their losses are not
+/// reported. A manually chosen lens model is still named: Lightroom picks
+/// its own profile.
+const PROJECTED_LENS_FIELDS: &[&str] = &[
+    "lensCorrectionMode",
+    "lensDistortionEnabled",
+    "lensVignetteEnabled",
+    "lensTcaEnabled",
+    "lensDistortionAmount",
+    "lensVignetteAmount",
+];
+
+/// Write whether a lens profile is in use, so Lightroom keeps that state
+/// instead of filling in its own default (often "profile on") on import.
+fn project_lens(content: &str, adjustments: &Value) -> Result<String, String> {
+    let named = |key: &str| {
+        adjustments[key]
+            .as_str()
+            .is_some_and(|value| !value.trim().is_empty())
+    };
+    let enabled = adjustments["lensCorrectionMode"].as_str() == Some("auto")
+        || named("lensMaker") && named("lensModel");
+    let switch = |key: &str| adjustments[key].as_bool().unwrap_or(true);
+    let scale = |enabled: &str, amount: &str| {
+        if switch(enabled) {
+            adjustments[amount]
+                .as_f64()
+                .filter(|value| value.is_finite())
+                .unwrap_or(100.0)
+                .clamp(0.0, 200.0)
+                .round()
+        } else {
+            0.0
+        }
+    };
+    let flag = |on: bool| if on { "1" } else { "0" }.to_string();
+    let mut values = vec![
+        ("LensProfileEnable", flag(enabled)),
+        ("AutoLateralCA", flag(enabled && switch("lensTcaEnabled"))),
+    ];
+    if enabled {
+        values.push((
+            "LensProfileDistortionScale",
+            scale("lensDistortionEnabled", "lensDistortionAmount").to_string(),
+        ));
+        values.push((
+            "LensProfileVignettingScale",
+            scale("lensVignetteEnabled", "lensVignetteAmount").to_string(),
+        ));
+    }
+    crate::metadata::xmp_dom::replace_image_properties(content, CRS, "crs", LENS_FIELDS, &values)
+        .map_err(|e| e.to_string())
+}
+
+/// Name a profile when the sidecar has none. Lightroom otherwise applies its
+/// default profile (Adobe Color, a Look with its own tone curve) on import and
+/// writes that Look on save, which would read back as a Lightroom curve edit.
+/// Adobe Standard has no Look and is the base RapidRoom's slider mapping is
+/// calibrated against. A profile Lightroom already chose is left alone.
+fn project_profile(content: &str) -> Result<String, String> {
+    let chosen = crate::metadata::xmp_dom::image_property(content, CRS, "CameraProfile")
+        .map_err(|e| e.to_string())?
+        .is_some_and(|value| !value.trim().is_empty())
+        || !crate::metadata::xmp_dom::photo_looks(content)
+            .map_err(|e| e.to_string())?
+            .is_empty();
+    if chosen {
+        return Ok(content.to_string());
+    }
+    crate::metadata::xmp_dom::replace_image_properties(
+        content,
+        CRS,
+        "crs",
+        &["CameraProfile"],
+        &[("CameraProfile", "Adobe Standard".to_string())],
+    )
+    .map_err(|e| e.to_string())
+}
+
 fn project_crop(
     content: &str,
     adjustments: &Value,
@@ -516,6 +602,8 @@ pub(crate) fn serialize(
         crate::metadata::xmp_dom::replace_image_sequences(&xml, CRS, "crs", CURVES, &sequences)
             .map_err(|e| e.to_string())?;
     let (xml, crop_projected) = project_crop(&xml, &adjustments, image)?;
+    let xml = project_lens(&xml, &adjustments)?;
+    let xml = project_profile(&xml)?;
     let recorded = record_projection(&xml)?;
     let lightroom = lightroom_view(lightroom_reading(&xml, image)?);
     let xml = crate::metadata::xmp_payload::embed(
@@ -539,7 +627,10 @@ pub(crate) fn serialize(
     }
     for field in unsupported {
         let root = field.split('.').next().unwrap_or(&field);
-        if adjustments.get(root) == defaults.get(root) || adjustments.get(root).is_none() {
+        if adjustments.get(root) == defaults.get(root)
+            || adjustments.get(root).is_none()
+            || PROJECTED_LENS_FIELDS.contains(&root)
+        {
             continue;
         }
         if field == "crop" && crop_projected
@@ -879,7 +970,10 @@ fn reconcile(
         for path in adjustment_paths(native_key) {
             let value = adjustment_value(converted, &path);
             let before = adjustment_value(base, &path);
-            if value == before
+            if value
+                .zip(before)
+                .is_some_and(|(value, before)| same_value(value, before))
+                || value == before
                 || before.is_none() && is_default_value(value, adjustment_value(&defaults, &path))
             {
                 continue;
@@ -1468,6 +1562,167 @@ mod tests {
         assert_eq!(restored.kept[0].name, "lens profile");
         assert!(restored.kept[0].covers("LensProfileEnable"));
         assert!(!restored.applied_fields.contains("LensProfileEnable"));
+    }
+
+    /// Save `content` the way Lightroom does without any edit: settings the
+    /// sidecar names stay, every other one is written at the catalog's
+    /// default, and the default profile's Look is added when no profile is
+    /// named.
+    fn untouched_lightroom_save(content: &str) -> String {
+        let defaults =
+            include_str!("../../tests/fixtures/lightroom-roundtrip/untouched-raw-save.xmp");
+        let mut scalars = Vec::new();
+        let mut lists = Vec::new();
+        for (key, property) in crate::metadata::xmp_dom::photo_properties(defaults, CRS).unwrap() {
+            let named = crate::metadata::xmp_dom::photo_properties(content, CRS)
+                .unwrap()
+                .contains_key(&key);
+            match property {
+                crate::metadata::xmp_dom::PhotoProperty::Scalar(value) if !named => {
+                    scalars.push((key, value));
+                }
+                crate::metadata::xmp_dom::PhotoProperty::List(items) if !named => {
+                    lists.push((key, items));
+                }
+                _ => {}
+            }
+        }
+        let keys: Vec<&str> = scalars.iter().map(|(key, _)| key.as_str()).collect();
+        let values: Vec<(&str, String)> = scalars
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        let saved =
+            crate::metadata::xmp_dom::replace_image_properties(content, CRS, "crs", &keys, &values)
+                .unwrap();
+        let keys: Vec<&str> = lists.iter().map(|(key, _)| key.as_str()).collect();
+        let sequences: Vec<(&str, Vec<String>)> = lists
+            .iter()
+            .map(|(key, items)| (key.as_str(), items.clone()))
+            .collect();
+        let saved = crate::metadata::xmp_dom::replace_image_sequences(
+            &saved, CRS, "crs", &keys, &sequences,
+        )
+        .unwrap();
+        let profile_named = crate::metadata::xmp_dom::image_property(content, CRS, "CameraProfile")
+            .unwrap()
+            .is_some();
+        if profile_named
+            || !crate::metadata::xmp_dom::photo_looks(content)
+                .unwrap()
+                .is_empty()
+        {
+            return saved;
+        }
+        let look = &defaults[defaults.find("<crs:Look>").unwrap()
+            ..defaults.find("</crs:Look>").unwrap() + "</crs:Look>".len()];
+        let end = saved.rfind("</rdf:Description>").unwrap();
+        format!("{}{look}{}", &saved[..end], &saved[end..])
+    }
+
+    #[test]
+    fn an_untouched_lightroom_save_of_a_full_edit_restores_it_unchanged() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let mask = json!([{"id":"sky","name":"Sky","visible":true,"invert":false,"opacity":100,
+            "adjustments":{"exposure":-0.3},
+            "subMasks":[{"id":"sky-radial","type":"radial","visible":true,"mode":"additive",
+                "parameters":{"centerX":3000,"centerY":800,"radiusX":2000,"radiusY":900,
+                    "rotation":0,"feather":0.5}}]}]);
+        let edit = json!({
+            "exposure": 0.2, "contrast": 15, "highlights": -40, "shadows": 25,
+            "vibrance": 15, "temperature": 6, "tint": 3, "sharpness": 30,
+            "halationAmount": 20,
+            "hsl": {"reds": {"hue": 0, "saturation": 15, "luminance": 0}},
+            "curves": {"luma": [{"x":0,"y":0},{"x":64,"y":56},{"x":192,"y":204},{"x":255,"y":255}]},
+            "masks": mask,
+        });
+        // Without a RapidRoom curve, Lightroom's linear curve and default Look
+        // are what a missing profile would bring back.
+        let mut flat = edit.clone();
+        flat.as_object_mut().unwrap().remove("curves");
+        for (edit, lens) in [(&edit, "auto"), (&edit, "manual"), (&flat, "auto")] {
+            let mut edit = edit.clone();
+            edit["lensCorrectionMode"] = json!(lens);
+            let document = serialize(crate::metadata::xmp_dom::SKELETON, &edit, &image).unwrap();
+            assert!(
+                !document
+                    .losses
+                    .iter()
+                    .any(|loss| loss.field.starts_with("lens")),
+                "{:?}",
+                document.losses
+            );
+            let saved = untouched_lightroom_save(&document.xml);
+            assert!(saved.contains(r#"crs:Sharpness="40""#), "{lens}");
+            assert!(saved.contains(r#"crs:ColorNoiseReduction="25""#), "{lens}");
+            let restored = restored_edit(&saved, &image);
+            assert_eq!(restored.adjustments, edit, "{lens}");
+            assert!(
+                restored.applied_fields.is_empty(),
+                "{lens}: {:?}",
+                restored.applied_fields
+            );
+            assert!(restored.kept.is_empty(), "{lens}: {:?}", restored.kept);
+        }
+    }
+
+    #[test]
+    fn export_names_the_lens_and_profile_state_lightroom_would_otherwise_default() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let property =
+            |xml: &str, key: &str| crate::metadata::xmp_dom::image_property(xml, CRS, key).unwrap();
+        let auto = serialize(
+            crate::metadata::xmp_dom::SKELETON,
+            &json!({"lensCorrectionMode":"auto","lensTcaEnabled":false,
+                "lensVignetteEnabled":false,"lensDistortionAmount":80}),
+            &image,
+        )
+        .unwrap()
+        .xml;
+        assert_eq!(property(&auto, "LensProfileEnable").as_deref(), Some("1"));
+        assert_eq!(property(&auto, "AutoLateralCA").as_deref(), Some("0"));
+        assert_eq!(
+            property(&auto, "LensProfileDistortionScale").as_deref(),
+            Some("80")
+        );
+        assert_eq!(
+            property(&auto, "LensProfileVignettingScale").as_deref(),
+            Some("0")
+        );
+        assert_eq!(
+            property(&auto, "CameraProfile").as_deref(),
+            Some("Adobe Standard")
+        );
+
+        let off = serialize(
+            crate::metadata::xmp_dom::SKELETON,
+            &json!({"exposure":0.5}),
+            &image,
+        )
+        .unwrap()
+        .xml;
+        assert_eq!(property(&off, "LensProfileEnable").as_deref(), Some("0"));
+        assert_eq!(property(&off, "AutoLateralCA").as_deref(), Some("0"));
+        assert_eq!(property(&off, "LensProfileDistortionScale"), None);
+
+        // A profile Lightroom chose stays.
+        let chosen = crate::metadata::xmp_dom::replace_image_properties(
+            crate::metadata::xmp_dom::SKELETON,
+            CRS,
+            "crs",
+            &["CameraProfile"],
+            &[("CameraProfile", "Camera ST".to_string())],
+        )
+        .unwrap();
+        let kept = serialize(&chosen, &json!({"exposure":0.5}), &image)
+            .unwrap()
+            .xml;
+        assert_eq!(
+            property(&kept, "CameraProfile").as_deref(),
+            Some("Camera ST")
+        );
     }
 
     #[test]
