@@ -247,8 +247,11 @@ export function useImageProcessing(
               if (state.interactivePatch && state.interactivePatch.url) URL.revokeObjectURL(state.interactivePatch.url);
               return {
                 interactivePatch: null,
-                previewRenderVersion: state.previewRenderVersion + 1,
-                lastRenderedAdjustments: currentAdjustments,
+                previewShowsInfluence: !!shown,
+                ...(!shown && {
+                  previewRenderVersion: state.previewRenderVersion + 1,
+                  lastRenderedAdjustments: currentAdjustments,
+                }),
               };
             });
             return;
@@ -271,6 +274,7 @@ export function useImageProcessing(
               const prevPatchUrl = state.interactivePatch?.url;
               if (prevPatchUrl) setTimeout(() => URL.revokeObjectURL(prevPatchUrl), 100);
               return {
+                ...(shown && { previewShowsInfluence: true }),
                 interactivePatch: {
                   url,
                   normX: patchX / fullW,
@@ -293,8 +297,11 @@ export function useImageProcessing(
               releasePreviewUrl(state.finalPreviewUrl);
               return {
                 finalPreviewUrl: url,
-                previewRenderVersion: state.previewRenderVersion + 1,
-                lastRenderedAdjustments: currentAdjustments,
+                previewShowsInfluence: !!shown,
+                ...(!shown && {
+                  previewRenderVersion: state.previewRenderVersion + 1,
+                  lastRenderedAdjustments: currentAdjustments,
+                }),
               };
             });
 

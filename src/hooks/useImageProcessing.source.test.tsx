@@ -81,3 +81,60 @@ it('rejects a late preview from an earlier visit to the same photo, including it
     vi.unstubAllGlobals();
   }
 });
+
+it.each(['native', 'jpeg'])('only counts photo renders toward MCP completion (%s)', async (mode) => {
+  const adjustments = { ...INITIAL_ADJUSTMENTS, exposure: 1 };
+  const influence = { kind: 'tone', index: 0, label: 'Highlights' } as const;
+  const frame = mode === 'native' ? new TextEncoder().encode('WGPU_RENDER').buffer : new ArrayBuffer(32);
+  const calls: unknown[] = [];
+  mockCommand(Invokes.ApplyAdjustments, (args) => {
+    calls.push(args);
+    return frame;
+  });
+  useEditorStore.setState({
+    selectedImage: image('/photos/A.ARW', 1),
+    previewRenderVersion: 5,
+    lastRenderedAdjustments: INITIAL_ADJUSTMENTS,
+  });
+  let processing: ReturnType<typeof useImageProcessing>;
+  const renderRefs = {
+    previewJobIdRef: { current: 0 },
+    latestRenderedJobIdRef: { current: 0 },
+    currentResRef: { current: 0 },
+  };
+  function Harness() {
+    processing = useImageProcessing(createRef(), createRef(), renderRefs);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:preview');
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    await act(async () => useEditorStore.setState({ influence }));
+    await act(async () => processing!.executeApplyAdjustments(adjustments));
+    expect(calls[0]).toMatchObject({ influence: { kind: 'tone', index: 0 }, requestAnalytics: false });
+    expect(useEditorStore.getState()).toMatchObject({
+      previewRenderVersion: 5,
+      previewShowsInfluence: true,
+    });
+    expect(useEditorStore.getState().lastRenderedAdjustments).toBe(INITIAL_ADJUSTMENTS);
+
+    await act(async () => useEditorStore.setState({ influence: null }));
+    expect(useEditorStore.getState().previewShowsInfluence).toBe(true);
+    await act(async () => processing!.executeApplyAdjustments(adjustments));
+    expect(useEditorStore.getState()).toMatchObject({
+      previewRenderVersion: 6,
+      previewShowsInfluence: false,
+    });
+    expect(useEditorStore.getState().lastRenderedAdjustments).toBe(adjustments);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

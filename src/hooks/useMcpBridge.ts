@@ -134,6 +134,7 @@ async function waitForAdjustmentRender(
     if (
       editor.selectedImage?.path === path &&
       editor.selectedImage.isReady &&
+      !editor.previewShowsInfluence &&
       editor.previewRenderVersion > previousRenderVersion &&
       rendered !== null &&
       (rendered === expected || JSON.stringify(rendered) === expectedKey)

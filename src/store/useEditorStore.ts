@@ -65,6 +65,7 @@ interface EditorState {
   finalPreviewUrl: string | null;
   uncroppedAdjustedPreviewUrl: string | null;
   previewRenderVersion: number;
+  previewShowsInfluence: boolean;
   lastRenderedAdjustments: Adjustments | null;
   interactivePatch: InteractivePatch | null;
   showOriginal: boolean;
@@ -230,6 +231,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   finalPreviewUrl: null,
   uncroppedAdjustedPreviewUrl: null,
   previewRenderVersion: 0,
+  previewShowsInfluence: false,
   lastRenderedAdjustments: null,
   showOriginal: false,
   referenceView: DEFAULT_REFERENCE_VIEW_STATE,
