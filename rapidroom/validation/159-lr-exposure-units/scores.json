@@ -1,0 +1,198 @@
+{
+ "metric": "October lightroom/fit_calibration.py pixel metric: CIELAB change from each engine's own base, ||T-D||/||T|| (0 = identical change, 1 = no better than no change); gain = T.D/T.T (1 = Lightroom's strength)",
+ "engine": "RapidRoom main 6b226340 debug build (default features), headless export, Intel LNL Vulkan",
+ "rows": [
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_+1",
+   "tag": "before",
+   "error": 0.3298,
+   "gain": 1.2154,
+   "curve_error": 0.2396
+  },
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_+2",
+   "tag": "before",
+   "error": 0.3084,
+   "gain": 1.2507,
+   "curve_error": 0.2686
+  },
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_-1",
+   "tag": "before",
+   "error": 0.4666,
+   "gain": 1.1518,
+   "curve_error": 0.3082
+  },
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_-2",
+   "tag": "before",
+   "error": 0.4546,
+   "gain": 1.1155,
+   "curve_error": 0.322
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_+1",
+   "tag": "before",
+   "error": 0.5155,
+   "gain": 1.2867,
+   "curve_error": 0.472
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_+2",
+   "tag": "before",
+   "error": 0.4002,
+   "gain": 1.3348,
+   "curve_error": 0.3437
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_-1",
+   "tag": "before",
+   "error": 0.3335,
+   "gain": 1.1488,
+   "curve_error": 0.3162
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_-2",
+   "tag": "before",
+   "error": 0.2444,
+   "gain": 1.1048,
+   "curve_error": 0.2577
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_+1",
+   "tag": "before",
+   "error": 0.3429,
+   "gain": 1.231,
+   "curve_error": 0.3223
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_+2",
+   "tag": "before",
+   "error": 0.2226,
+   "gain": 1.2027,
+   "curve_error": 0.2126
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_-1",
+   "tag": "before",
+   "error": 0.4184,
+   "gain": 1.2805,
+   "curve_error": 0.4194
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_-2",
+   "tag": "before",
+   "error": 0.3003,
+   "gain": 1.2106,
+   "curve_error": 0.3014
+  },
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_+1",
+   "tag": "after",
+   "error": 0.231,
+   "gain": 0.9424,
+   "curve_error": 0.1287
+  },
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_+2",
+   "tag": "after",
+   "error": 0.1898,
+   "gain": 0.9426,
+   "curve_error": 0.1133
+  },
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_-1",
+   "tag": "after",
+   "error": 0.3463,
+   "gain": 0.9601,
+   "curve_error": 0.1836
+  },
+  {
+   "photo": "private A7R V night street",
+   "variant": "exposure_-2",
+   "tag": "after",
+   "error": 0.3532,
+   "gain": 0.9629,
+   "curve_error": 0.1953
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_+1",
+   "tag": "after",
+   "error": 0.3563,
+   "gain": 0.9974,
+   "curve_error": 0.289
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_+2",
+   "tag": "after",
+   "error": 0.3331,
+   "gain": 1.1074,
+   "curve_error": 0.2573
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_-1",
+   "tag": "after",
+   "error": 0.2341,
+   "gain": 0.9472,
+   "curve_error": 0.1916
+  },
+  {
+   "photo": "sony-a7c2-33mp-compressed",
+   "variant": "exposure_-2",
+   "tag": "after",
+   "error": 0.1773,
+   "gain": 0.94,
+   "curve_error": 0.1654
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_+1",
+   "tag": "after",
+   "error": 0.281,
+   "gain": 0.9865,
+   "curve_error": 0.2559
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_+2",
+   "tag": "after",
+   "error": 0.1416,
+   "gain": 0.9424,
+   "curve_error": 0.1148
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_-1",
+   "tag": "after",
+   "error": 0.2357,
+   "gain": 1.0467,
+   "curve_error": 0.2214
+  },
+  {
+   "photo": "sony-a7cr-61mp-compressed",
+   "variant": "exposure_-2",
+   "tag": "after",
+   "error": 0.1531,
+   "gain": 1.0286,
+   "curve_error": 0.133
+  }
+ ]
+}
