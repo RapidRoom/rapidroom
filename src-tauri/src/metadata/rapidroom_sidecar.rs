@@ -123,6 +123,7 @@ fn lock_sidecar_file(path: &Path) -> std::io::Result<fs::File> {
 }
 
 type FileStamp = (u128, u64);
+type UnwrittenRefreshes = HashMap<PathBuf, (FileStamp, HashMap<String, String>)>;
 
 /// Keeps the memo of unwritten refreshes bounded.
 const MAX_UNWRITTEN_REFRESHES: usize = 1024;
@@ -130,9 +131,8 @@ const MAX_UNWRITTEN_REFRESHES: usize = 1024;
 /// File EXIF of photos whose refreshed snapshot could not be saved (read-only mount, lost
 /// permission), keyed by path with the file stamp it was read at. Without it, every read of such
 /// a photo would map and parse the whole file again. In memory only: a restart tries again.
-static UNWRITTEN_REFRESHES: std::sync::LazyLock<
-    Mutex<HashMap<PathBuf, (FileStamp, HashMap<String, String>)>>,
-> = std::sync::LazyLock::new(Default::default);
+static UNWRITTEN_REFRESHES: std::sync::LazyLock<Mutex<UnwrittenRefreshes>> =
+    std::sync::LazyLock::new(Default::default);
 
 pub(crate) fn unwritten_refresh(
     image_path: &Path,
