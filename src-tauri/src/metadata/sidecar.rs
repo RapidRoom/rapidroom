@@ -2,7 +2,9 @@ use crate::adjustments::lens_correction::{has_lens_selection, same_lens_selectio
 use crate::decode::as_shot::AsShot;
 use crate::decode::formats::is_video_file;
 use crate::metadata::exif_cache::{get_file_stamp, save_exif_to_rrcache};
-use crate::metadata::exif_processing::{read_exif_data_from_bytes, read_rrexif_sidecar};
+use crate::metadata::exif_processing::{
+    read_exif_data_from_bytes, read_rrexif_sidecar, read_rrexif_sidecar_read_only,
+};
 use crate::render::adjustment_utils::{
     differs_from_default, is_default_adjustments, is_effect_enabled, is_tool_active, is_unedited,
 };
@@ -295,7 +297,12 @@ fn read_exif_data_with_options(
 ) -> HashMap<String, String> {
     let source_path = Path::new(path);
 
-    if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
+    let cached = if read_only {
+        read_rrexif_sidecar_read_only(source_path)
+    } else {
+        read_rrexif_sidecar(source_path)
+    };
+    if let Some(cached_exif) = cached {
         return cached_exif;
     }
 

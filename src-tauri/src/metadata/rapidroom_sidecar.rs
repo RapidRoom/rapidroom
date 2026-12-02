@@ -122,6 +122,97 @@ fn lock_sidecar_file(path: &Path) -> std::io::Result<fs::File> {
     Ok(file)
 }
 
+type FileStamp = (u128, u64);
+type UnwrittenRefreshes = HashMap<PathBuf, (FileStamp, HashMap<String, String>)>;
+
+/// Keeps the memo of unwritten refreshes bounded.
+const MAX_UNWRITTEN_REFRESHES: usize = 1024;
+
+/// File EXIF of photos whose refreshed snapshot could not be saved (read-only mount, lost
+/// permission), keyed by path with the file stamp it was read at. Without it, every read of such
+/// a photo would map and parse the whole file again. In memory only: a restart tries again.
+static UNWRITTEN_REFRESHES: std::sync::LazyLock<Mutex<UnwrittenRefreshes>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(crate) fn unwritten_refresh(
+    image_path: &Path,
+    stamp: FileStamp,
+) -> Option<HashMap<String, String>> {
+    let memo = UNWRITTEN_REFRESHES.lock().ok()?;
+    let (remembered, fresh) = memo.get(image_path)?;
+    (*remembered == stamp).then(|| fresh.clone())
+}
+
+pub(crate) fn remember_unwritten_refresh(
+    image_path: &Path,
+    stamp: FileStamp,
+    fresh: HashMap<String, String>,
+) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
+            // Drop one entry, any one: emptying the memo would make a big read-only folder
+            // parse nearly every photo again on each pass.
+            if let Some(victim) = memo.keys().next().cloned() {
+                memo.remove(&victim);
+            }
+        }
+        memo.insert(image_path.to_path_buf(), (stamp, fresh));
+    }
+}
+
+pub(crate) fn forget_unwritten_refresh(image_path: &Path) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        memo.remove(image_path);
+    }
+}
+
+#[cfg(test)]
+mod unwritten_refresh_tests {
+    use super::*;
+
+    fn exif(make: &str) -> HashMap<String, String> {
+        HashMap::from([("Make".to_string(), make.to_string())])
+    }
+
+    #[test]
+    fn an_entry_is_served_only_for_the_stamp_it_was_read_at() {
+        let path = PathBuf::from("/unwritten-refresh-test/stamp.tif");
+        remember_unwritten_refresh(&path, (10, 20), exif("Nikon"));
+        assert_eq!(unwritten_refresh(&path, (10, 20)).unwrap()["Make"], "Nikon");
+        assert!(unwritten_refresh(&path, (11, 20)).is_none());
+        assert!(unwritten_refresh(&path, (10, 21)).is_none());
+        remember_unwritten_refresh(&path, (11, 20), exif("Leica"));
+        assert_eq!(unwritten_refresh(&path, (11, 20)).unwrap()["Make"], "Leica");
+        assert!(unwritten_refresh(&path, (10, 20)).is_none());
+        forget_unwritten_refresh(&path);
+        assert!(unwritten_refresh(&path, (11, 20)).is_none());
+    }
+
+    #[test]
+    fn a_full_memo_drops_one_entry_not_all_of_them() {
+        let dir = PathBuf::from("/unwritten-refresh-test/full");
+        let paths: Vec<PathBuf> = (0..MAX_UNWRITTEN_REFRESHES + 50)
+            .map(|n| dir.join(format!("{n}.tif")))
+            .collect();
+        for path in &paths {
+            remember_unwritten_refresh(path, (1, 2), exif("Canon"));
+        }
+        let kept = paths
+            .iter()
+            .filter(|path| unwritten_refresh(path, (1, 2)).is_some())
+            .count();
+        // Other tests share the memo, so only bound it: it never exceeds the cap, and filling
+        // it past the cap keeps nearly everything we put in instead of starting over.
+        assert!(UNWRITTEN_REFRESHES.lock().unwrap().len() <= MAX_UNWRITTEN_REFRESHES);
+        assert!(kept >= MAX_UNWRITTEN_REFRESHES - 8, "only {kept} kept");
+        let last = paths.last().unwrap();
+        assert!(unwritten_refresh(last, (1, 2)).is_some());
+        for path in &paths {
+            forget_unwritten_refresh(path);
+        }
+    }
+}
+
 #[cfg(test)]
 pub fn lock_sidecar_as_external_writer(path: &Path) -> std::io::Result<fs::File> {
     // Simulate a different process: it has its own mutex but shares the OS lock.

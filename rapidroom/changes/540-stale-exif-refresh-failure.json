@@ -1,0 +1,14 @@
+{
+  "id": "stale-exif-refresh-failure",
+  "title": "Don't re-read a photo's EXIF on every call when its sidecar can't be written",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Follow-up to the stale EXIF snapshot refresh. When the refreshed snapshot cannot be saved (a read-only network share, lost write permission), the file's EXIF is now kept in memory for that file's mtime and size, so listing, thumbnails, the editor and develop defaults no longer map and parse the whole file on every call. A restart, or a change to the file, tries again. The read-only list paths (read_exif_for_paths with readOnly, read_exif_data_read_only) now use a reader that never writes: it does not refresh a stale snapshot, auto-heal the sidecar, migrate a legacy .rrexif file or touch the folder cache, and returns the stored snapshot."
+}
