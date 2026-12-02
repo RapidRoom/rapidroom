@@ -6,7 +6,9 @@ use std::sync::OnceLock;
 
 use crate::decode::formats::is_raw_file;
 use crate::library::file_ops;
-use crate::metadata::exif_cache::{get_exif_from_rrcache, query_cached_exif, save_exif_to_rrcache};
+use crate::metadata::exif_cache::{
+    get_exif_from_rrcache, get_file_stamp, query_cached_exif, save_exif_to_rrcache,
+};
 use crate::metadata::sidecar::{
     ImageMetadata, get_primary_sidecar_path, load_primary_metadata, update_primary_metadata,
 };
@@ -1168,7 +1170,15 @@ pub fn read_rrexif_sidecar(image_path: &Path) -> Option<HashMap<String, String>>
     if primary.exists() {
         let metadata = load_primary_metadata(image_path);
         if let Some(exif) = metadata.exif {
-            return Some(exif);
+            let stale = match metadata.exif_stamp {
+                Some(stamp) => get_file_stamp(image_path).is_some_and(|s| s != stamp),
+                None => modified_after(image_path, &primary),
+            };
+            return Some(if stale {
+                refresh_exif_snapshot(image_path, exif)
+            } else {
+                exif
+            });
         }
     }
 
@@ -1189,6 +1199,49 @@ pub fn read_rrexif_sidecar(image_path: &Path) -> Option<HashMap<String, String>>
     }
 
     None
+}
+
+fn modified_after(path: &Path, other: &Path) -> bool {
+    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    matches!((modified(path), modified(other)), (Some(a), Some(b)) if a > b)
+}
+
+/// The EXIF fields the metadata panel edits; they stay in the sidecar when the source changes.
+const USER_EXIF_KEYS: [&str; 4] = ["ImageDescription", "Artist", "Copyright", "UserComment"];
+
+/// Re-reads the source EXIF after the file changed since the sidecar snapshot (for example a
+/// lens set with exiftool), keeping the fields edited in the app, and stamps the result.
+fn refresh_exif_snapshot(
+    image_path: &Path,
+    snapshot: HashMap<String, String>,
+) -> HashMap<String, String> {
+    if crate::decode::formats::is_video_file(image_path)
+        || file_ops::is_cloud_placeholder(image_path)
+        || file_ops::is_card_read_only_path(image_path)
+    {
+        return snapshot;
+    }
+    let stamp = get_file_stamp(image_path);
+    let Ok(mmap) = file_ops::read_file_mapped(image_path) else {
+        return snapshot;
+    };
+    let mut exif = read_exif_data_from_bytes(&image_path.to_string_lossy(), &mmap);
+    if exif.is_empty() {
+        exif = snapshot;
+    } else {
+        for key in USER_EXIF_KEYS {
+            match snapshot.get(key) {
+                Some(value) => exif.insert(key.to_string(), value.clone()),
+                None => exif.remove(key),
+            };
+        }
+    }
+
+    let _ = update_primary_metadata(image_path, false, |metadata| {
+        metadata.exif = Some(exif.clone());
+        metadata.exif_stamp = stamp;
+    });
+    exif
 }
 
 /// Reads the Sony correction tables stored in ARW SubIFDs.
@@ -1377,8 +1430,11 @@ pub fn write_rrexif_sidecar(source_path_str: &str, target_image_path: &Path) -> 
         return Ok(());
     }
 
+    // The target is a derived file (denoise, edit-in): its snapshot is the source's EXIF,
+    // so it carries no stamp and is not replaced by the target's own tags.
     update_primary_metadata(target_image_path, true, |metadata| {
         metadata.exif = Some(exif_data);
+        metadata.exif_stamp = None;
     })
     .map(|_| ())
     .map_err(|e| format!("Failed to write sidecar: {}", e))
@@ -1437,6 +1493,108 @@ mod card_mode_tests {
         let _mode = CardMode::off();
         read_rrexif_sidecar(&f.library.join("IMG_0001.jpg")).unwrap();
         assert!(!f.library.join("IMG_0001.jpg.rrexif").exists());
+    }
+
+    #[test]
+    fn stale_exif_snapshot_is_not_rewritten_on_the_card() {
+        let f = folders();
+        let image = f.dcim.join("IMG_0001.jpg");
+        fs::write(
+            f.dcim.join("IMG_0001.jpg.rrdata"),
+            r#"{"version":1,"rating":0,"adjustments":{},"exif":{"Make":"Canon"}}"#,
+        )
+        .unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&image)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+            .unwrap();
+        let _mode = CardMode::on(&f.card);
+        let before = snapshot(&f.card);
+        assert_eq!(read_rrexif_sidecar(&image).unwrap()["Make"], "Canon");
+        assert_eq!(snapshot(&f.card), before);
+    }
+}
+
+#[cfg(test)]
+mod exif_snapshot_tests {
+    use super::*;
+    use crate::metadata::sidecar::read_exif_data;
+    use std::time::{Duration, SystemTime};
+
+    fn tiff_with_make(make: &[u8; 5]) -> Vec<u8> {
+        let mut value = make.to_vec();
+        value.push(0);
+        rating_samples::tiff(true, &[(0x010f, 2, 6, value)])
+    }
+
+    fn set_mtime(path: &Path, time: SystemTime) {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+    }
+
+    fn make(exif: &HashMap<String, String>) -> &str {
+        exif["Make"].trim_matches('"')
+    }
+
+    #[test]
+    fn changed_source_replaces_a_stamped_snapshot_and_keeps_user_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("photo.tif");
+        fs::write(&image, tiff_with_make(b"Canon")).unwrap();
+        update_primary_metadata(&image, true, |_| {}).unwrap();
+        let first = read_exif_data(&image.to_string_lossy(), &fs::read(&image).unwrap());
+        assert_eq!(make(&first), "Canon");
+        assert_eq!(
+            load_primary_metadata(&image).exif_stamp,
+            get_file_stamp(&image)
+        );
+        update_primary_metadata(&image, false, |m| {
+            let exif = m.exif.as_mut().unwrap();
+            exif.insert("Artist".into(), "Me".into());
+        })
+        .unwrap();
+        assert_eq!(make(&read_rrexif_sidecar(&image).unwrap()), "Canon");
+
+        fs::write(&image, tiff_with_make(b"Nikon")).unwrap();
+        set_mtime(&image, SystemTime::now() + Duration::from_secs(5));
+        let after = read_rrexif_sidecar(&image).unwrap();
+        assert_eq!(make(&after), "Nikon");
+        assert_eq!(after["Artist"], "Me");
+        let stored = load_primary_metadata(&image);
+        assert_eq!(make(stored.exif.as_ref().unwrap()), "Nikon");
+        assert_eq!(stored.exif_stamp, get_file_stamp(&image));
+    }
+
+    #[test]
+    fn unstamped_snapshot_is_refreshed_only_when_the_source_is_newer() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("photo.tif");
+        fs::write(&image, tiff_with_make(b"Nikon")).unwrap();
+        set_mtime(&image, SystemTime::now() - Duration::from_secs(60));
+        update_primary_metadata(&image, true, |m| {
+            m.exif = Some(HashMap::from([
+                ("Make".to_string(), "Canon".to_string()),
+                ("Artist".to_string(), "Me".to_string()),
+            ]));
+        })
+        .unwrap();
+        assert_eq!(make(&read_rrexif_sidecar(&image).unwrap()), "Canon");
+        assert!(load_primary_metadata(&image).exif_stamp.is_none());
+
+        set_mtime(&image, SystemTime::now() + Duration::from_secs(5));
+        let after = read_rrexif_sidecar(&image).unwrap();
+        assert_eq!(make(&after), "Nikon");
+        assert_eq!(after["Artist"], "Me");
+        assert_eq!(
+            load_primary_metadata(&image).exif_stamp,
+            get_file_stamp(&image)
+        );
     }
 }
 

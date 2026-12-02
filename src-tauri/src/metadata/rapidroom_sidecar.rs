@@ -406,6 +406,7 @@ pub fn persist_missing_exif(source_path: &Path, exif_map: HashMap<String, String
         let mut metadata = load_sidecar_unlocked(&primary);
         if metadata.exif.is_none() {
             metadata.exif = Some(exif_map);
+            metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
             if let Ok(bytes) = metadata_bytes_preserving_owned(&primary, &metadata) {
                 let _ = file_ops::write_file_atomic_unmerged(&primary, &bytes);
             }
