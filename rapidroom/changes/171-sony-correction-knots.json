@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,
-  "notes": "Sony writes the number of knots in use as the first value of each correction table: 16 for full-frame readouts, 11 for APS-C crop readouts (for example 15 MP on the A7C II, 26 MP on the A7CR). RapidRoom accepted only 16, so crop-mode files got no camera distortion correction. Tables now keep their own knot count, the CPU and GPU warps interpolate over that many knots, and the unused tail of the fixed-size payload is ignored. Full-frame and S-size files are unchanged."
+  "notes": "Sony writes the number of knots in use as the first value of each correction table: 16 for full-frame readouts, 11 for APS-C crop readouts (for example 15 MP on the A7C II, 26 MP on the A7CR). RapidRoom accepted only 16, so crop-mode files got no camera distortion correction. Tables now keep their own knot count, the CPU and GPU warps interpolate over that many knots, and the unused tail of the fixed-size payload is ignored. Auto lens correction is on by default for new raws, so default renders of these files change. Full-frame and S-size files (16 knots) change only by float rounding, because the GPU now reads the knot span from a uniform: a few pixels by at most 42/65535."
 }
