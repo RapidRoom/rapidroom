@@ -7,7 +7,11 @@ use std::sync::OnceLock;
 use crate::decode::formats::is_raw_file;
 use crate::library::file_ops;
 use crate::metadata::exif_cache::{
-    get_exif_from_rrcache, get_file_stamp, query_cached_exif, save_exif_to_rrcache,
+    get_exif_from_rrcache, get_file_stamp, query_cached_exif, read_cached_exif_read_only,
+    save_exif_to_rrcache,
+};
+use crate::metadata::rapidroom_sidecar::{
+    forget_unwritten_refresh, remember_unwritten_refresh, unwritten_refresh,
 };
 use crate::metadata::sidecar::{
     ImageMetadata, get_primary_sidecar_path, load_primary_metadata, load_sidecar_unlocked,
@@ -1210,7 +1214,7 @@ pub fn read_rrexif_sidecar_read_only(image_path: &Path) -> Option<HashMap<String
     {
         return Some(exif);
     }
-    query_cached_exif(image_path).or_else(|| {
+    read_cached_exif_read_only(image_path).or_else(|| {
         fs::read(get_rrexif_path(image_path))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -1232,44 +1236,11 @@ fn modified_after(path: &Path, other: &Path) -> bool {
 /// The EXIF fields the metadata panel edits; they stay in the sidecar when the source changes.
 const USER_EXIF_KEYS: [&str; 4] = ["ImageDescription", "Artist", "Copyright", "UserComment"];
 
-type FileStamp = (u128, u64);
-
-/// Keeps the memo of unwritten refreshes bounded; it is cleared when it fills up.
-const MAX_UNWRITTEN_REFRESHES: usize = 1024;
-
-/// File EXIF of photos whose refreshed snapshot could not be saved (read-only mount, lost
-/// permission), keyed by path with the file stamp it was read at. Without it, every read of such
-/// a photo would map and parse the whole file again. In memory only: a restart tries again.
-static UNWRITTEN_REFRESHES: std::sync::LazyLock<
-    std::sync::Mutex<HashMap<PathBuf, (FileStamp, HashMap<String, String>)>>,
-> = std::sync::LazyLock::new(Default::default);
-
-fn unwritten_refresh(image_path: &Path, stamp: FileStamp) -> Option<HashMap<String, String>> {
-    let memo = UNWRITTEN_REFRESHES.lock().ok()?;
-    let (remembered, fresh) = memo.get(image_path)?;
-    (*remembered == stamp).then(|| fresh.clone())
-}
-
-fn remember_unwritten_refresh(image_path: &Path, stamp: FileStamp, fresh: HashMap<String, String>) {
-    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
-        if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
-            memo.clear();
-        }
-        memo.insert(image_path.to_path_buf(), (stamp, fresh));
-    }
-}
-
-fn forget_unwritten_refresh(image_path: &Path) {
-    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
-        memo.remove(image_path);
-    }
-}
-
 /// Re-reads the source EXIF after the file changed since the sidecar snapshot (for example a
 /// lens set with exiftool), keeping the fields edited in the app, and stamps the result.
 ///
 /// When the sidecar cannot be written, the file EXIF is remembered in memory for this file stamp
-/// and the sidecar is left alone, so later calls neither parse the file nor retry the write.
+/// (see `rapidroom_sidecar::unwritten_refresh`), so later calls neither parse the file nor retry.
 fn refresh_exif_snapshot(
     image_path: &Path,
     snapshot: HashMap<String, String>,
@@ -1322,9 +1293,10 @@ fn refresh_exif_snapshot(
         refreshed = Some(exif);
     });
     let result = refreshed.unwrap_or_else(|| merge(&snapshot));
+    // `Ok(false)` means the sidecar vanished before the lock: nothing failed to be written.
     match (written, stamp) {
         (Ok(true), _) => forget_unwritten_refresh(image_path),
-        (_, Some(stamp)) => remember_unwritten_refresh(image_path, stamp, fresh),
+        (Err(_), Some(stamp)) => remember_unwritten_refresh(image_path, stamp, fresh),
         _ => {}
     }
     result
@@ -1889,7 +1861,27 @@ mod exif_snapshot_tests {
         let bare = folder.join("bare.tif");
         fs::write(&bare, tiff_with_make(b"Nikon")).unwrap();
 
+        // Folder-cache entries: one current, one stale (its file changed after it was cached).
+        let cached = folder.join("cached.tif");
+        let cached_stale = folder.join("cached-stale.tif");
+        for path in [&cached, &cached_stale] {
+            fs::write(path, tiff_with_make(b"Nikon")).unwrap();
+            save_exif_to_rrcache(
+                path,
+                HashMap::from([("Make".to_string(), "Cached".to_string())]),
+            );
+        }
+        set_mtime(&cached_stale, SystemTime::now() + Duration::from_secs(5));
+        // Settle the seeding itself, so only the reads below can mark the folder dirty.
+        crate::metadata::exif_cache::flush_all_dirty_caches();
+        assert!(!crate::metadata::exif_cache::folder_cache_is_dirty(folder));
+
         let before = tree(folder);
+        assert_eq!(
+            make(&read_rrexif_sidecar_read_only(&cached).unwrap()),
+            "Cached"
+        );
+        assert!(read_rrexif_sidecar_read_only(&cached_stale).is_none());
         assert_eq!(
             make(&read_rrexif_sidecar_read_only(&stale).unwrap()),
             "Canon"
@@ -1903,13 +1895,15 @@ mod exif_snapshot_tests {
             "Canon"
         );
         assert!(read_rrexif_sidecar_read_only(&bare).is_none());
-        for path in [&stale, &bloated, &legacy, &bare] {
+        for path in [&stale, &bloated, &legacy, &bare, &cached, &cached_stale] {
             let bytes = fs::read(path).unwrap();
             let exif =
                 crate::metadata::sidecar::read_exif_data_read_only(&path.to_string_lossy(), &bytes);
             assert!(!exif.is_empty(), "{}", path.display());
         }
         assert_eq!(tree(folder), before);
+        // Reading a stale folder-cache entry would have removed it and marked the folder dirty.
+        assert!(!crate::metadata::exif_cache::folder_cache_is_dirty(folder));
         assert!(get_rrexif_path(&legacy).exists());
         assert!(!get_primary_sidecar_path(&bare).exists());
     }
