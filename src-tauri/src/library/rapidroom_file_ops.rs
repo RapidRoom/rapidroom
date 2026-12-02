@@ -326,6 +326,15 @@ pub(crate) fn move_files_on_disk_with_partial(
             if let Some(file_name) = file_to_move.file_name() {
                 let dest_file_path = dest_path.join(file_name);
 
+                // Moving a RAW+JPEG pair together surfaces their shared stem `.xmp`
+                // twice; queue the same source file once instead of flagging a collision.
+                if operations_to_perform
+                    .iter()
+                    .any(|(src, dest, _)| src == file_to_move && *dest == dest_file_path)
+                {
+                    continue;
+                }
+
                 if dest_file_path.exists()
                     || operations_to_perform
                         .iter()
@@ -340,7 +349,10 @@ pub(crate) fn move_files_on_disk_with_partial(
                     );
                 }
 
-                operations_to_perform.push((file_to_move.clone(), dest_file_path, is_remote));
+                let copy_only = is_remote
+                    || (is_stem_xmp_for(file_to_move, source_image_path)
+                        && has_remaining_sibling_image(source_image_path, &unique_source_images));
+                operations_to_perform.push((file_to_move.clone(), dest_file_path, copy_only));
             }
         }
 
@@ -393,6 +405,11 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
     ensure_card_writable_for_paths(&paths)?;
     let mut files_to_trash = HashSet::new();
     let mut deletions = HashSet::new();
+    let deleted_images: HashSet<PathBuf> = paths
+        .iter()
+        .filter(|path_str| !path_str.contains("?vc="))
+        .map(|path_str| parse_virtual_path(path_str).0)
+        .collect();
 
     for path_str in paths {
         let (source_path, sidecar_path) = parse_virtual_path(&path_str);
@@ -410,6 +427,11 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
             match crate::library::file_ops::find_all_associated_files(&source_path) {
                 Ok(associated_files) => {
                     for file in associated_files {
+                        if is_stem_xmp_for(&file, &source_path)
+                            && has_remaining_sibling_image(&source_path, &deleted_images)
+                        {
+                            continue;
+                        }
                         files_to_trash.insert(file);
                     }
                 }
@@ -427,6 +449,32 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
     Ok((files_to_trash.into_iter().collect(), deletions))
 }
 
+fn is_stem_xmp_for(candidate: &Path, image_path: &Path) -> bool {
+    crate::metadata::xmp::is_xmp_sidecar_path(candidate)
+        && image_path.file_stem().is_some()
+        && candidate.file_stem() == image_path.file_stem()
+}
+
+fn has_remaining_sibling_image(image_path: &Path, affected_images: &HashSet<PathBuf>) -> bool {
+    let (Some(parent), Some(stem)) = (image_path.parent(), image_path.file_stem()) else {
+        return false;
+    };
+    let Ok(entries) = fs::read_dir(parent) else {
+        return true;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if path == image_path || affected_images.contains(&path) || !path.is_file() {
+            continue;
+        }
+        if path.file_stem() == Some(stem) && crate::decode::formats::is_supported_image_file(&path)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn deletion_stem_for(filename: &str) -> Option<&str> {
     let image_filename = if let Some((image_name, _)) = parse_sidecar_name(filename) {
         image_name
@@ -434,6 +482,13 @@ fn deletion_stem_for(filename: &str) -> Option<&str> {
         image_name
     } else if filename.ends_with(".rrexif") {
         filename.trim_end_matches(".rrexif")
+    } else if crate::metadata::xmp::is_xmp_sidecar_path(Path::new(filename)) {
+        let without_xmp = Path::new(filename).file_stem().and_then(|s| s.to_str())?;
+        return if crate::decode::formats::is_supported_image_file(without_xmp) {
+            Path::new(without_xmp).file_stem().and_then(|s| s.to_str())
+        } else {
+            Some(without_xmp)
+        };
     } else if crate::decode::formats::is_supported_image_file(filename) {
         filename
     } else {
@@ -1466,5 +1521,251 @@ mod history_companion_reference_checks {
         );
         assert!(moved.exists());
         assert!(!destination.join("renamed.jpg.rrhistory").exists());
+    }
+}
+
+#[cfg(test)]
+mod associated_xmp_sidecar_tests {
+    use super::*;
+
+    fn p(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn delete_associated_includes_lower_and_upper_xmp_sidecars() {
+        assert_eq!(deletion_stem_for("IMG_1.xmp"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("IMG_1.XMP"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("IMG_1.ARW.xmp"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("IMG_1.ARW.XMP"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("my.shot.xmp"), Some("my.shot"));
+        assert_eq!(deletion_stem_for("my.shot.CR3.XMP"), Some("my.shot"));
+        assert_eq!(deletion_stem_for("IMG_1.txt"), None);
+        assert_eq!(deletion_stem_for(".xmp"), None);
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in [
+            "IMG_1.ARW",
+            "IMG_1.JPG",
+            "IMG_1.xmp",
+            "IMG_1.ARW.XMP",
+            "IMG_1.txt",
+            "IMG_2.ARW",
+            "IMG_2.XMP",
+            "IMG_2.JPG.xmp",
+            "IMG_3.ARW",
+            "IMG_3.xmp",
+        ] {
+            fs::write(root.join(name), "data").unwrap();
+        }
+
+        let (mut files, _) =
+            plan_associated_deletions(&[p(&root.join("IMG_1.ARW")), p(&root.join("IMG_2.ARW"))])
+                .unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            vec![
+                root.join("IMG_1.ARW"),
+                root.join("IMG_1.ARW.XMP"),
+                root.join("IMG_1.JPG"),
+                root.join("IMG_1.xmp"),
+                root.join("IMG_2.ARW"),
+                root.join("IMG_2.JPG.xmp"),
+                root.join("IMG_2.XMP"),
+            ]
+        );
+    }
+
+    #[test]
+    fn plan_file_deletions_handles_xmp_and_preserves_shared_xmp_for_remaining_sibling() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in [
+            "solo_lo.arw",
+            "solo_lo.xmp",
+            "solo_hi.arw",
+            "solo_hi.XMP",
+            "solo_hi.arw.xmp",
+            "pair.arw",
+            "pair.jpg",
+            "pair.xmp",
+            "pair.jpg.XMP",
+        ] {
+            fs::write(root.join(name), "data").unwrap();
+        }
+
+        let (mut solo_files, _) = plan_file_deletions(vec![
+            p(&root.join("solo_lo.arw")),
+            p(&root.join("solo_hi.arw")),
+        ])
+        .unwrap();
+        solo_files.sort();
+        assert_eq!(
+            solo_files,
+            vec![
+                root.join("solo_hi.XMP"),
+                root.join("solo_hi.arw"),
+                root.join("solo_hi.arw.xmp"),
+                root.join("solo_lo.arw"),
+                root.join("solo_lo.xmp"),
+            ]
+        );
+
+        // Deleting only the JPEG keeps the shared stem XMP for the remaining RAW,
+        // while removing the JPEG-specific XMP.
+        let (mut partial_files, _) = plan_file_deletions(vec![p(&root.join("pair.jpg"))]).unwrap();
+        partial_files.sort();
+        assert_eq!(
+            partial_files,
+            vec![root.join("pair.jpg"), root.join("pair.jpg.XMP")]
+        );
+
+        // Deleting both siblings deletes the shared stem XMP too.
+        let (mut both_files, _) =
+            plan_file_deletions(vec![p(&root.join("pair.arw")), p(&root.join("pair.jpg"))])
+                .unwrap();
+        both_files.sort();
+        assert_eq!(
+            both_files,
+            vec![
+                root.join("pair.arw"),
+                root.join("pair.jpg"),
+                root.join("pair.jpg.XMP"),
+                root.join("pair.xmp"),
+            ]
+        );
+
+        // Deleting a virtual copy never deletes the original's XMP sidecar.
+        let vc_path = format!("{}?vc=abc123", root.join("solo_lo.arw").display());
+        let (_, vc_sidecar) = parse_virtual_path(&vc_path);
+        fs::write(&vc_sidecar, "{}").unwrap();
+        let (vc_files, _) = plan_file_deletions(vec![vc_path]).unwrap();
+        assert_eq!(vc_files, vec![vc_sidecar]);
+    }
+
+    #[test]
+    fn move_files_moves_xmp_and_retains_shared_xmp_for_remaining_sibling() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("solo_lo.arw", "raw-lo"),
+            ("solo_lo.xmp", "xmp-lo"),
+            ("solo_hi.arw", "raw-hi"),
+            ("solo_hi.XMP", "xmp-hi"),
+            ("solo_hi.arw.XMP", "img-xmp-hi"),
+            ("split.arw", "raw-split"),
+            ("split.jpg", "jpg-split"),
+            ("split.xmp", "xmp-split"),
+            ("split.arw.xmp", "img-xmp-split"),
+            ("both.arw", "raw-both"),
+            ("both.jpg", "jpg-both"),
+            ("both.XMP", "xmp-both"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        move_files_on_disk(
+            &[
+                p(&src.join("solo_lo.arw")),
+                p(&src.join("solo_hi.arw")),
+                p(&src.join("split.arw")),
+                p(&src.join("both.arw")),
+                p(&src.join("both.jpg")),
+            ],
+            &p(&dst),
+        )
+        .unwrap();
+
+        // Solo photos move their `.xmp` and `.XMP` sidecars cleanly.
+        for name in [
+            "solo_lo.arw",
+            "solo_lo.xmp",
+            "solo_hi.arw",
+            "solo_hi.XMP",
+            "solo_hi.arw.XMP",
+        ] {
+            assert!(!src.join(name).exists(), "{name} should leave src");
+            assert!(dst.join(name).exists(), "{name} should arrive in dst");
+        }
+        assert_eq!(
+            fs::read_to_string(dst.join("solo_lo.xmp")).unwrap(),
+            "xmp-lo"
+        );
+        assert_eq!(
+            fs::read_to_string(dst.join("solo_hi.XMP")).unwrap(),
+            "xmp-hi"
+        );
+
+        // Moving only the RAW from a RAW+JPEG pair moves its image-specific XMP
+        // and copies the shared stem XMP so the remaining JPEG keeps its XMP.
+        assert!(!src.join("split.arw").exists());
+        assert!(!src.join("split.arw.xmp").exists());
+        assert!(dst.join("split.arw").exists());
+        assert!(dst.join("split.arw.xmp").exists());
+        assert!(src.join("split.jpg").exists());
+        assert_eq!(
+            fs::read_to_string(src.join("split.xmp")).unwrap(),
+            "xmp-split"
+        );
+        assert_eq!(
+            fs::read_to_string(dst.join("split.xmp")).unwrap(),
+            "xmp-split"
+        );
+
+        // Moving both siblings moves their shared `.XMP` once without collision.
+        for name in ["both.arw", "both.jpg", "both.XMP"] {
+            assert!(!src.join(name).exists(), "{name} should leave src");
+            assert!(dst.join(name).exists(), "{name} should arrive in dst");
+        }
+        assert_eq!(
+            fs::read_to_string(dst.join("both.XMP")).unwrap(),
+            "xmp-both"
+        );
+    }
+
+    #[test]
+    fn copy_files_copies_lower_and_upper_xmp_sidecars() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("lo.arw", "raw-lo"),
+            ("lo.xmp", "xmp-lo"),
+            ("lo.arw.xmp", "img-xmp-lo"),
+            ("hi.arw", "raw-hi"),
+            ("hi.XMP", "xmp-hi"),
+            ("hi.arw.XMP", "img-xmp-hi"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        let summary = crate::library::file_ops::copy_files_blocking(
+            vec![p(&src.join("lo.arw")), p(&src.join("hi.arw"))],
+            p(&dst),
+        )
+        .unwrap();
+        assert_eq!(summary.completed, 2);
+        assert_eq!(summary.failed, 0);
+
+        for (name, body) in [
+            ("lo.arw", "raw-lo"),
+            ("lo.xmp", "xmp-lo"),
+            ("lo.arw.xmp", "img-xmp-lo"),
+            ("hi.arw", "raw-hi"),
+            ("hi.XMP", "xmp-hi"),
+            ("hi.arw.XMP", "img-xmp-hi"),
+        ] {
+            assert_eq!(fs::read_to_string(src.join(name)).unwrap(), body);
+            assert_eq!(fs::read_to_string(dst.join(name)).unwrap(), body);
+        }
     }
 }
