@@ -311,8 +311,7 @@
       "browseFailed": "Failed to browse the card: {{error}}",
       "browseTooltip": "Browse a memory card read-only",
       "editNotSaved": "Card mode is read-only: edits stay in memory and aren't saved to the card. Import the photo to keep them.",
-      "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits.",
-      "videoNotice": "On this card. Photo import excludes videos."
+      "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits."
     },
     "filters": {
       "flag": {
@@ -356,9 +355,7 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
-    },
-    "videosNotShown_one": "{{count}} video not shown",
-    "videosNotShown_other": "{{count}} videos not shown"
+    }
   },
   "modals": {
     "copyPaste": {
