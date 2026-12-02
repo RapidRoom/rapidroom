@@ -8,3 +8,5 @@ pub mod sony_focus;
 pub mod tiff_metadata;
 pub mod xmp;
 pub mod xmp_dom;
+pub(crate) mod xmp_payload;
+pub(crate) mod xmp_roundtrip;

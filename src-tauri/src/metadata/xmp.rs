@@ -225,7 +225,7 @@ fn backup_malformed_xmp(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Err("No free XMP backup name".into())
 }
 
-static XMP_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static XMP_LOCK: Mutex<()> = Mutex::new(());
 
 pub fn sync_metadata_to_xmp(
     source_path: &Path,

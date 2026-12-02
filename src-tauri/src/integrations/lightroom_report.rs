@@ -291,6 +291,16 @@ fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome,
 }
 
 pub fn settings_report(content: &str, preset: &Preset) -> Report {
+    settings_report_for(content, preset, |_| true)
+}
+
+/// The report limited to the Camera Raw fields `include` accepts, for an
+/// import where only some Lightroom values reached the edit.
+pub fn settings_report_for(
+    content: &str,
+    preset: &Preset,
+    include: impl Fn(&str) -> bool,
+) -> Report {
     let Ok(properties) =
         crate::metadata::xmp_dom::photo_properties(content, crate::metadata::xmp_dom::CRS)
     else {
@@ -310,6 +320,7 @@ pub fn settings_report(content: &str, preset: &Preset) -> Report {
     let mut report = Report::default();
     for (field, property) in fields {
         if bookkeeping(field)
+            || !include(field)
             || (field.starts_with("Crop") && !crop_active)
             || matches!(property, PhotoProperty::Scalar(s) if s.trim().is_empty())
             || matches!(property, PhotoProperty::List(items) if items.is_empty())
