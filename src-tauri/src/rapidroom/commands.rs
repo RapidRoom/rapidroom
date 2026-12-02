@@ -4,7 +4,6 @@ macro_rules! commands {
             $($upstream)*
             crate::library::culling_preview::begin_culling_preview_batch,
             crate::render::commands::generate_culling_preview_for_path,
-            crate::app::video_notice::count_unshown_videos,
             crate::integrations::mcp_control::mcp_control_status,
             crate::integrations::mcp_control::set_mcp_enabled,
             crate::decode::apple_raw::is_raw9_available,

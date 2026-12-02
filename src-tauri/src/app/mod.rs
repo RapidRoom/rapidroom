@@ -10,4 +10,3 @@ pub mod state;
 pub mod storage;
 #[cfg(test)]
 pub mod test_support;
-pub mod video_notice;
