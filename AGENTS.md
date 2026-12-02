@@ -63,4 +63,20 @@ When a session is started with "take the next cloud issue":
 ## Useful context
 
 - **Upstream style:** small, focused changes with few code comments. Upstream doesn't take tests in PRs (it asked us to remove them), so send upstream the fix only; RapidRoom keeps reference checks per the testing rule above.
-- **Builds:** a full release build takes 20–50 minutes. Use `cargo check` while iterating.
+- **Builds:** a full release build takes 20–50 minutes. Use `cargo check` while iterating, and let hosted CI do the rest (next section).
+
+## Hosted checks and builds
+
+Don't run full builds, clippy or the full test suite on a shared machine. Push the branch and let GitHub do it.
+
+- **Agent build** (`.github/workflows/agent-build.yml`) is started by hand. It works on any branch, tag or commit of RapidRoom, or of a fork such as `yojen7/RapidRAW` (the `repo` input), so it also covers upstream-PR branches. It runs on Ubuntu 22.04, so the binary runs on newer glibc.
+  - `mode=build` (the default) builds a release binary with `tauri build --no-bundle`. `features` adds Cargo features, for example `mcp`. It uploads `rapidroom` (and `rapidroom-mcp-stdio` when built), `BUILD.json` and `SHA256SUMS` as an artifact kept for 7 days.
+  - `mode=check` runs `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo test --lib`, and uploads nothing. It installs `rustfmt` and `clippy` itself, so a branch that pins its own toolchain still works.
+  - ```sh
+    gh workflow run agent-build.yml -R RapidRoom/rapidroom -f ref=<branch|tag|sha> [-f repo=yojen7/RapidRAW] [-f features=mcp] [-f mode=check]
+    gh run download <run-id> -R RapidRoom/rapidroom -n rapidroom-<label>
+    ```
+  - It is for testing. Releases still come from the release workflow ([rapidroom/RELEASING.md](rapidroom/RELEASING.md)).
+- **Shared Cargo target dirs:** when several agents work on one machine, point `CARGO_TARGET_DIR` at one directory per repository (for example `~/code/.cache/shared-target-rapidroom` for RapidRoom checkouts and another one for `yojen7/RapidRAW` checkouts). Dependencies compile once and every checkout only rebuilds the app crate. Cargo locks the directory, so parallel runs wait for each other. Don't delete a shared directory. Different profiles and feature sets (`--all-features`) rebuild separately, so use the default dev profile and features unless your check needs others.
+- **Translation catalogs (blocking):** the Vitest job in `frontend-test.yml` runs `npm run i18n:check` and then `node src/i18n/check-duplicate-keys.mjs`. Upstream's `lint.yml` runs the same `i18n:check` with `continue-on-error`, so only the Vitest job fails the PR. A catalog that is out of sync, or a repeated key in a `src/i18n/locales/rapidroom/*.json` overlay, fails the job. A repeated key in one of upstream's top-level catalogs is only a warning, because those files stay byte-identical to upstream. Run both commands before you push a change that touches strings.
+- **MCP unit tests:** the MCP server is behind the `mcp` Cargo feature, which is not a default feature, so `cargo test --lib` in `lint.yml` never runs its tests. `rapidroom-mcp-tests.yml` (job **MCP unit tests**) runs `cargo test --lib --features mcp` when a PR touches `src-tauri/`, `src/` or `rapidroom/`. If you add MCP tests, run them with that feature. The sync gate requires this job; see [rapidroom/UPSTREAM-SYNC.md](rapidroom/UPSTREAM-SYNC.md).
