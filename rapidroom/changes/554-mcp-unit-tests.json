@@ -1,0 +1,14 @@
+{
+  "id": "ci-mcp-unit-tests",
+  "title": "CI runs the MCP server's unit tests",
+  "category": "ci",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The MCP server is behind the non-default mcp feature, so hosted library tests never ran its unit tests. A RapidRoom-owned workflow now runs cargo test --lib --features mcp, with a path filter in the form the upstream-sync gate parses so it can become a required check."
+}
