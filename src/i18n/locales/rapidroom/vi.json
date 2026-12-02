@@ -236,7 +236,8 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
-    }
+    },
+    "affectedAreas": "Affected areas"
   },
   "export": {
     "instagram": {
@@ -688,5 +689,25 @@
       "speed_other": "Change Speed",
       "transition_other": "Edit Transition"
     }
+  },
+  "history": {
+    "addSnapshot": "+ Snapshot",
+    "branch_other": "New edits replace {{count}} later steps",
+    "cancel": "Cancel",
+    "close": "Close History",
+    "compacted_other": "+{{count}} earlier steps compacted",
+    "confirmDelete": "Delete this named snapshot? Its saved state will be removed.",
+    "delete": "Delete snapshot",
+    "initial": "Initial state",
+    "rename": "Rename snapshot",
+    "save": "Save",
+    "selectPhoto": "Open a photo in the Editor to view its history.",
+    "snapshotActions": "Snapshot actions",
+    "snapshotName": "Snapshot name",
+    "snapshots": "Snapshots",
+    "steps": "Edit steps",
+    "system": "System",
+    "title": "History",
+    "user": "User"
   }
 }
