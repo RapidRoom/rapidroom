@@ -74,6 +74,8 @@ jobs:
         working-directory: src-tauri
         run: |
           set -euo pipefail
+          # Branches may pin a toolchain (rust-toolchain); add the components to whichever is active here.
+          rustup component add rustfmt clippy
           cargo fmt --all -- --check
           cargo clippy --all-targets --all-features -- -D warnings
           cargo test --lib
@@ -103,7 +105,7 @@ jobs:
           sha="$(git rev-parse HEAD)"
           label="$(echo "$REPO" | tr '/' '-')-${sha:0:12}"
           mkdir -p out
-          for bin in src-tauri/target/release/rapidroom src-tauri/target/release/rapidraw src-tauri/target/release/rapidroom-mcp-stdio; do
+          for bin in src-tauri/target/release/rapidroom src-tauri/target/release/RapidRoom src-tauri/target/release/rapidraw src-tauri/target/release/RapidRAW src-tauri/target/release/rapidroom-mcp-stdio; do
             if [[ -f "$bin" ]]; then cp "$bin" out/; fi
           done
           ls out/* >/dev/null
