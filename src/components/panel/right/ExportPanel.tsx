@@ -442,6 +442,7 @@ export default function ExportPanel({
     rapidRoom.instagramExportRequest,
     instagramRatio,
     rapidRoom.instagramFrames,
+    rapidRoom.printProfile,
     pathsToExport,
     selectedImage?.path,
     fileFormat,

@@ -2,6 +2,7 @@ mod commands;
 pub(crate) mod influence;
 pub(crate) mod launch;
 pub(crate) mod plugins;
+pub(crate) mod print_proof;
 pub(crate) mod runtime;
 
 pub(crate) use commands::commands;

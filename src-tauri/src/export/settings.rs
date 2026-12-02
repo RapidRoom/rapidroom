@@ -131,6 +131,9 @@ pub struct ExportSettings {
     pub export_original: Option<OriginalExportOptions>,
     #[serde(default)]
     pub output_sharpening: Option<crate::export::output_sharpening::OutputSharpening>,
+    /// RapidRoom print phase 1: convert to a chosen local ICC profile (off when `None`).
+    #[serde(default)]
+    pub print_profile: Option<crate::rapidroom::print_proof::PrintProfileOptions>,
 }
 
 fn default_hdr_headroom() -> f32 {
@@ -321,8 +324,9 @@ pub fn render_output_precision(
 ) -> RenderOutputPrecision {
     if export_settings.hdr_output(output_format) == Some(HdrOutput::Pq) {
         RenderOutputPrecision::Float
-    } else if matches!(output_format.to_lowercase().as_str(), "tif" | "tiff")
-        && export_settings.tiff_bit_depth == TiffBitDepth::Sixteen
+    } else if export_settings.print_profile.is_some()
+        || (matches!(output_format.to_lowercase().as_str(), "tif" | "tiff")
+            && export_settings.tiff_bit_depth == TiffBitDepth::Sixteen)
     {
         RenderOutputPrecision::SixteenBit
     } else {

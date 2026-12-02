@@ -47,7 +47,9 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
   const setLibrary = useLibraryStore((s) => s.setLibrary);
   const appSettings = useSettingsStore((s) => s.appSettings);
 
-  const isWgpuActive = appSettings?.useWgpuRenderer !== false && selectedImage?.isReady && wgpuPhase === 'live';
+  const softProof = useEditorStore((s) => s.softProof);
+  const isWgpuActive =
+    !softProof && appSettings?.useWgpuRenderer !== false && selectedImage?.isReady && wgpuPhase === 'live';
 
   const selectedPath = selectedImage?.path;
   useEffect(() => {
@@ -140,16 +142,11 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
         isEffectActive = false;
       };
     }
-  }, [
-    selectedImage?.path,
-    selectedImage?.isReady,
-    appSettings?.editorPreviewResolution,
-    setEditor,
-    setLibrary,
-  ]);
+  }, [selectedImage?.path, selectedImage?.isReady, appSettings?.editorPreviewResolution, setEditor, setLibrary]);
 
   useEffect(() => {
-    if (selectedImage?.path && selectedImage.isReady && (finalPreviewUrl || isWgpuActive)) {
+    // A proof frame is not the photo, so it never enters the photo cache.
+    if (!softProof && selectedImage?.path && selectedImage.isReady && (finalPreviewUrl || isWgpuActive)) {
       cachedEditStateRef.current = {
         adjustments,
         histogram,
@@ -171,6 +168,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
     uncroppedAdjustedPreviewUrl,
     originalSize,
     isWgpuActive,
+    softProof,
     cachedEditStateRef,
   ]);
 }

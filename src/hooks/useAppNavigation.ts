@@ -201,7 +201,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     const { setLibrary } = useLibraryStore.getState();
     const { setUI } = useUIStore.getState();
 
-    if (!projectPath && selectedImage?.path && cachedEditStateRef.current) {
+    if (!useEditorStore.getState().softProof && !projectPath && selectedImage?.path && cachedEditStateRef.current) {
       globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
     }
     if (transformWrapperRef.current) {
@@ -257,7 +257,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       debouncedSave.flush();
       debouncedSetHistory.flush();
 
-      if (selectedImage?.path && cachedEditStateRef.current) {
+      if (!useEditorStore.getState().softProof && selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
       }
 
@@ -316,8 +316,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           originalSize: cached.originalSize,
           histogram: cached.histogram,
           waveform: cached.waveform,
-          finalPreviewUrl: cached.finalPreviewUrl,
-          uncroppedAdjustedPreviewUrl: cached.uncroppedPreviewUrl,
+          finalPreviewUrl: useEditorStore.getState().softProof ? null : cached.finalPreviewUrl,
+          uncroppedAdjustedPreviewUrl: useEditorStore.getState().softProof ? null : cached.uncroppedPreviewUrl,
         });
 
         setEditor({ adjustments: cached.adjustments });
