@@ -158,6 +158,65 @@ export const initialDrawParameters = (type: Mask): Record<string, unknown> | nul
   }
 };
 
+interface MaskGeometry {
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
+  orientationSteps?: number;
+  rotation?: number;
+}
+
+// A sub-mask as the Masks panel adds it. The MCP mask schema round-trips these shapes
+// (maskSchemaFixture.test.ts), so changes here must stay accepted there.
+export const createPanelSubMask = (
+  type: Mask,
+  image: ImageDimensions | null | undefined,
+  geometry: MaskGeometry | null | undefined,
+  mode: SubMaskMode = SubMaskMode.Additive,
+): SubMask => {
+  if (!image) return createSubMask(type, {}, mode);
+  const subMask = createSubMask(type, image, mode);
+
+  const steps = geometry?.orientationSteps || 0;
+  const isRotated = steps === 1 || steps === 3;
+  const imgW = isRotated ? image.height || 1000 : image.width || 1000;
+  const imgH = isRotated ? image.width || 1000 : image.height || 1000;
+
+  if (type === Mask.Linear && subMask.parameters) {
+    subMask.parameters.range = Math.min(imgW, imgH) * 0.1;
+  }
+
+  const drawn = initialDrawParameters(type);
+  if (drawn) {
+    subMask.parameters = { ...subMask.parameters, ...drawn };
+  } else if (type === Mask.Color || type === Mask.Luminance) {
+    subMask.parameters = {
+      ...subMask.parameters,
+      isInitialDraw: true,
+      targetX: -10000,
+      targetY: -10000,
+      tolerance: 20,
+      feather: 35,
+    };
+  }
+
+  if (type === Mask.MatchBrush && subMask.parameters) {
+    subMask.parameters.rotation = geometry?.rotation || 0;
+    subMask.parameters.flipHorizontal = geometry?.flipHorizontal || false;
+    subMask.parameters.flipVertical = geometry?.flipVertical || false;
+    subMask.parameters.orientationSteps = steps;
+  }
+
+  if (type === Mask.AiDepth) {
+    if (!subMask.parameters) subMask.parameters = {};
+    subMask.parameters.minDepth = 20;
+    subMask.parameters.maxDepth = 80;
+    subMask.parameters.minFade = 15;
+    subMask.parameters.maxFade = 15;
+    subMask.parameters.feather = 10;
+  }
+  return subMask;
+};
+
 export const getStrokeCenter = (lines: Array<{ points: Array<Coord> }> | undefined): Coord | null => {
   let minX = Infinity;
   let minY = Infinity;
