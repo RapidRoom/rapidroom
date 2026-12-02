@@ -104,7 +104,7 @@ export function usePresets(currentAdjustments: Adjustments) {
   const setIsLoading = (value: boolean) => usePresetCatalog.setState({ isLoading: value });
   const loadPresets = useCallback(() => loadPresetCatalog(true), []);
   const savePresetsToBackend = saveCatalogPresets;
-  const { addCurvePreset, isEmptyCurveOverwrite } = useRapidRoomCurvePresets(
+  const { addCurvePreset, hasCurveChanges, isEmptyCurveOverwrite } = useRapidRoomCurvePresets(
     captureCurrent,
     presetsRef,
     setPresets,
@@ -717,6 +717,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     deleteItem,
     duplicatePreset,
     exportPresetsToFile,
+    hasCurveChanges,
     importPresetsFromFile,
     importPresetsFromFiles,
     importLegacyPresetsFromFile,

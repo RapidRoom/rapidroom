@@ -30,6 +30,12 @@ export function useRapidRoomCurvePresets(
     return true;
   };
 
+  const hasCurveChanges = async () => {
+    const capture = await captureCurrent(false, false, true, CURVE_ADJUSTMENT_KEYS);
+    if (!capture?.isCurrent()) return false;
+    return !rejectEmptyCurveCapture(capture.adjustments);
+  };
+
   const addCurvePreset = async (name: string) => {
     const capture = await captureCurrent(false, false, true, CURVE_ADJUSTMENT_KEYS);
     if (!capture?.isCurrent() || rejectEmptyCurveCapture(capture.adjustments)) return null;
@@ -51,5 +57,5 @@ export function useRapidRoomCurvePresets(
   const isEmptyCurveOverwrite = (preset: Preset, adjustments: Partial<Adjustments>) =>
     Boolean(preset.curvePreset) && rejectEmptyCurveCapture(adjustments);
 
-  return { addCurvePreset, isEmptyCurveOverwrite };
+  return { addCurvePreset, hasCurveChanges, isEmptyCurveOverwrite };
 }

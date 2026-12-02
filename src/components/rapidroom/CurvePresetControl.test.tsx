@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify';
 import type { Preset, SelectedImage } from '../../types/editor';
 import { Theme } from '../../types/settings';
 import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
@@ -151,7 +152,11 @@ function Harness() {
 
 it('saves the current curve set through the preset catalog', async () => {
   await click(container.querySelector('button[aria-label="adjustments.curves.presets.save"]')!);
-  const dialog = document.body.querySelector('[role="dialog"]')!;
+  const dialog = await vi.waitFor(() => {
+    const element = document.body.querySelector('[role="dialog"]');
+    expect(element).not.toBeNull();
+    return element!;
+  });
   await enterName(dialog.querySelector('input')!, 'My curve');
   const saveButton = [...dialog.querySelectorAll('button')].find(
     (button) => button.textContent === 'adjustments.curves.presets.save',
@@ -166,6 +171,20 @@ it('saves the current curve set through the preset catalog', async () => {
     parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
     curveMode: 'point',
   });
+});
+
+it('refuses a default curve before opening the save dialog and clears dropdown trigger margin', async () => {
+  const info = vi.spyOn(toast, 'info').mockImplementation(() => '');
+  await act(async () => {
+    useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS } });
+  });
+  const trigger = container.querySelector('button[aria-haspopup="listbox"]')!;
+  expect(trigger.className).toContain('mr-0!');
+  expect(trigger.parentElement?.className).toContain('flex-1');
+
+  await click(container.querySelector('button[aria-label="adjustments.curves.presets.save"]')!);
+  await vi.waitFor(() => expect(info).toHaveBeenCalledWith('adjustments.curves.presets.empty'));
+  expect(document.body.querySelector('[role="dialog"]')).toBeNull();
 });
 
 it('applies a point preset over a parametric target without retaining the target curve state', async () => {

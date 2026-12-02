@@ -21,7 +21,7 @@ interface CurvePresetControlProps {
 export default function CurvePresetControl({ adjustments, setAdjustments }: CurvePresetControlProps) {
   const { t } = useTranslation();
   const isReady = useEditorStore((state) => state.selectedImage?.isReady ?? false);
-  const { addCurvePreset, deleteItem, isLoading, presets, renameItem } = usePresets(adjustments);
+  const { addCurvePreset, deleteItem, hasCurveChanges, isLoading, presets, renameItem } = usePresets(adjustments);
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [isSaveOpen, setIsSaveOpen] = useState(false);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
@@ -60,6 +60,12 @@ export default function CurvePresetControl({ adjustments, setAdjustments }: Curv
     }
   };
 
+  const handleOpenSave = () => {
+    void hasCurveChanges().then((hasChanges) => {
+      if (hasChanges) setIsSaveOpen(true);
+    });
+  };
+
   const handleSave = async (name: string) => {
     const preset = await addCurvePreset(name);
     if (preset) setSelectedPresetId(preset.id);
@@ -72,9 +78,9 @@ export default function CurvePresetControl({ adjustments, setAdjustments }: Curv
   };
 
   return (
-    <div className="flex items-center gap-1 mb-2">
+    <div className="flex items-center gap-0.5 mb-2">
       <Dropdown
-        className="min-w-0 grow"
+        className="min-w-0 flex-1"
         disabled={!isReady || isLoading}
         onChange={(id) => {
           const preset = curvePresets.find((item) => item.id === id);
@@ -82,38 +88,38 @@ export default function CurvePresetControl({ adjustments, setAdjustments }: Curv
         }}
         options={curvePresets.map((preset) => ({ label: preset.name, value: preset.id }))}
         placeholder={t('adjustments.curves.presets.select')}
-        triggerClassName="bg-surface-secondary"
+        triggerClassName="bg-surface-secondary mr-0! px-2! py-1.5! gap-1"
         value={selectedPresetId}
       />
       <button
         aria-label={t('adjustments.curves.presets.save')}
-        className="p-2 rounded-full hover:bg-surface-secondary text-text-secondary hover:text-text-primary disabled:opacity-40"
+        className="shrink-0 p-1.5 rounded-full hover:bg-surface-secondary text-text-secondary hover:text-text-primary disabled:opacity-40"
         data-tooltip={t('adjustments.curves.presets.save')}
         disabled={!isReady || isLoading}
-        onClick={() => setIsSaveOpen(true)}
+        onClick={handleOpenSave}
         type="button"
       >
-        <Save size={16} />
+        <Save size={14} />
       </button>
       {selectedPreset && (
         <>
           <button
             aria-label={t('adjustments.curves.presets.rename')}
-            className="p-2 rounded-full hover:bg-surface-secondary text-text-secondary hover:text-text-primary"
+            className="shrink-0 p-1.5 rounded-full hover:bg-surface-secondary text-text-secondary hover:text-text-primary"
             data-tooltip={t('adjustments.curves.presets.rename')}
             onClick={() => setIsRenameOpen(true)}
             type="button"
           >
-            <Edit size={16} />
+            <Edit size={14} />
           </button>
           <button
             aria-label={t('adjustments.curves.presets.delete')}
-            className="p-2 rounded-full hover:bg-surface-secondary text-text-secondary hover:text-text-primary"
+            className="shrink-0 p-1.5 rounded-full hover:bg-surface-secondary text-text-secondary hover:text-text-primary"
             data-tooltip={t('adjustments.curves.presets.delete')}
             onClick={handleDelete}
             type="button"
           >
-            <Trash2 size={16} />
+            <Trash2 size={14} />
           </button>
         </>
       )}
