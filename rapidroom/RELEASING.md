@@ -59,6 +59,8 @@ When in doubt between two, take the bigger one. Release notes list rendering cha
 
 If the build fails, fix it on `main`, then move the tag (`git tag -f -a v2.2.0 …` and `git push -f origin v2.2.0`) or bump to the next version. Delete a broken draft by hand.
 
+For a binary of any other branch or commit, use the **Agent build** workflow (`agent-build.yml`, started by hand). It builds only the release binary with `--no-bundle`, so there is no `.deb` or AppImage, and its artifact is kept for 7 days. It is for testing and never makes a release. See [AGENTS.md](../AGENTS.md#hosted-checks-and-builds).
+
 Push the tag; don't create the release by hand. Upstream's `release.yml` (all platforms, triggered by `release: created`) only runs in `CyberTimon/RapidRAW`.
 
 ## What makes it install next to RapidRAW

@@ -41,7 +41,7 @@ def run_palette_checks(smoke, wait_for, baseline):
           {key:arguments[0],code:arguments[0],shiftKey:arguments[1],bubbles:true}));return true;""", [value, shift])
 
     def undo():
-        smoke.execute("""const e=document.querySelector('button[data-tooltip^="Undo ("]');
+        smoke.execute("""const e=document.querySelector('button[data-bench-id="undo"]');
           if(!e||e.disabled)throw Error('Undo unavailable');e.click();return true;""")
 
     open_palette()
