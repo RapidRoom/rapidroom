@@ -1225,23 +1225,34 @@ fn refresh_exif_snapshot(
     let Ok(mmap) = file_ops::read_file_mapped(image_path) else {
         return snapshot;
     };
-    let mut exif = read_exif_data_from_bytes(&image_path.to_string_lossy(), &mmap);
-    if exif.is_empty() {
-        exif = snapshot;
-    } else {
-        for key in USER_EXIF_KEYS {
-            match snapshot.get(key) {
-                Some(value) => exif.insert(key.to_string(), value.clone()),
-                None => exif.remove(key),
-            };
+    let fresh = read_exif_data_from_bytes(&image_path.to_string_lossy(), &mmap);
+    let merge = |current: &HashMap<String, String>| {
+        if fresh.is_empty() {
+            return current.clone();
         }
-    }
+        let mut exif = fresh.clone();
+        for key in USER_EXIF_KEYS {
+            if let Some(value) = current.get(key) {
+                exif.insert(key.to_string(), value.clone());
+            }
+        }
+        exif
+    };
 
+    // Merge from the locked sidecar so a concurrent metadata edit or refresh is not lost.
+    let mut refreshed = None;
     let _ = update_primary_metadata(image_path, false, |metadata| {
+        let current = metadata.exif.as_ref().unwrap_or(&snapshot);
+        let exif = if stamp.is_some() && metadata.exif_stamp == stamp {
+            current.clone()
+        } else {
+            merge(current)
+        };
         metadata.exif = Some(exif.clone());
         metadata.exif_stamp = stamp;
+        refreshed = Some(exif);
     });
-    exif
+    refreshed.unwrap_or_else(|| merge(&snapshot))
 }
 
 /// Reads the Sony correction tables stored in ARW SubIFDs.
@@ -1423,11 +1434,11 @@ pub fn write_rrexif_sidecar(source_path_str: &str, target_image_path: &Path) -> 
     } else if let Ok(bytes) = fs::read(source_path) {
         read_exif_data_from_bytes(source_path_str, &bytes)
     } else {
-        return Ok(());
+        return clear_exif_stamp(target_image_path);
     };
 
     if exif_data.is_empty() {
-        return Ok(());
+        return clear_exif_stamp(target_image_path);
     }
 
     // The target is a derived file (denoise, edit-in): its snapshot is the source's EXIF,
@@ -1435,6 +1446,21 @@ pub fn write_rrexif_sidecar(source_path_str: &str, target_image_path: &Path) -> 
     update_primary_metadata(target_image_path, true, |metadata| {
         metadata.exif = Some(exif_data);
         metadata.exif_stamp = None;
+    })
+    .map(|_| ())
+    .map_err(|e| format!("Failed to write sidecar: {}", e))
+}
+
+/// A sidecar copied from the source carries the source's stamp, which never matches the target.
+fn clear_exif_stamp(target_image_path: &Path) -> Result<(), String> {
+    if load_primary_metadata(target_image_path)
+        .exif_stamp
+        .is_none()
+    {
+        return Ok(());
+    }
+    update_primary_metadata(target_image_path, false, |metadata| {
+        metadata.exif_stamp = None
     })
     .map(|_| ())
     .map_err(|e| format!("Failed to write sidecar: {}", e))
@@ -1595,6 +1621,47 @@ mod exif_snapshot_tests {
             load_primary_metadata(&image).exif_stamp,
             get_file_stamp(&image)
         );
+    }
+
+    #[test]
+    fn refresh_merges_from_the_locked_sidecar_and_takes_new_file_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("photo.tif");
+        let mut artist = b"Studio".to_vec();
+        artist.push(0);
+        let mut nikon = b"Nikon".to_vec();
+        nikon.push(0);
+        fs::write(
+            &image,
+            rating_samples::tiff(true, &[(0x010f, 2, 6, nikon), (0x013b, 2, 7, artist)]),
+        )
+        .unwrap();
+        let old = HashMap::from([("Make".to_string(), "Canon".to_string())]);
+        update_primary_metadata(&image, true, |m| {
+            let mut edited = old.clone();
+            edited.insert("Copyright".into(), "Me".into());
+            m.exif = Some(edited);
+        })
+        .unwrap();
+
+        // `old` is the copy read before the lock; the Copyright edit landed after it.
+        let after = refresh_exif_snapshot(&image, old);
+        assert_eq!(make(&after), "Nikon");
+        assert_eq!(after["Artist"].trim_matches('"'), "Studio");
+        assert_eq!(after["Copyright"], "Me");
+        assert_eq!(load_primary_metadata(&image).exif, Some(after));
+    }
+
+    #[test]
+    fn derived_target_drops_a_copied_stamp_when_the_source_has_no_exif() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.bin");
+        let target = dir.path().join("target.tif");
+        fs::write(&source, b"no exif").unwrap();
+        fs::write(&target, tiff_with_make(b"Nikon")).unwrap();
+        update_primary_metadata(&target, true, |m| m.exif_stamp = Some((1, 2))).unwrap();
+        write_rrexif_sidecar(&source.to_string_lossy(), &target).unwrap();
+        assert!(load_primary_metadata(&target).exif_stamp.is_none());
     }
 }
 

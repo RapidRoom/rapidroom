@@ -285,6 +285,7 @@ fn edits(mut metadata: Value) -> Value {
 fn edit_hash(metadata: &Value) -> String {
     let mut value = metadata.clone();
     value.as_object_mut().unwrap().remove("exif");
+    value.as_object_mut().unwrap().remove("exif_stamp");
     for key in crate::metadata::sidecar::SIDECAR_OWNED_FIELDS {
         value.as_object_mut().unwrap().remove(key);
     }
@@ -605,6 +606,8 @@ fn save_result_edits_with_context(
     let original = strict_json(source)?;
     ensure_rendered_eligible_with_context(&original, source_image, ident, context)?;
     let mut source_edits = edits(original);
+    // The output's snapshot is the source's EXIF, so it must not carry the source's stamp.
+    source_edits.as_object_mut().unwrap().remove("exif_stamp");
     if source_edits.get("exif").is_none_or(Value::is_null)
         && let Some(exif) = crate::metadata::exif_processing::read_rrexif_sidecar(source_image)
     {
@@ -1258,6 +1261,38 @@ mod tests {
             discover(dir.path().to_str().unwrap(), false).unwrap().len(),
             5
         );
+    }
+
+    #[test]
+    fn source_exif_stamp_is_not_copied_and_an_output_refresh_does_not_block_resync() {
+        let (_dir, path) = fixture();
+        let (_, sidecar) = parse_virtual_path(&path);
+        let stamp = crate::metadata::exif_cache::get_file_stamp(Path::new(&path)).unwrap();
+        mutate(&sidecar, |v| {
+            v["exif"] = json!({"Make":"Canon"});
+            v["exif_stamp"] = json!(stamp);
+            Ok(())
+        })
+        .unwrap();
+        let (out, _) = run_item(&path, &ident(), &DenoiseJob::testing(), output).unwrap();
+        let (_, dest) = parse_virtual_path(&out);
+        assert!(strict_json(&dest).unwrap().get("exif_stamp").is_none());
+        let exif = crate::metadata::exif_processing::read_rrexif_sidecar(Path::new(&out)).unwrap();
+        assert_eq!(exif["Make"], "Canon");
+
+        // A refresh stamps the output; that is not an edit of the output.
+        mutate(&dest, |v| {
+            v["exif_stamp"] = json!([1, 2]);
+            Ok(())
+        })
+        .unwrap();
+        mutate(&sidecar, |v| {
+            v["adjustments"]["exposure"] = 1.0.into();
+            Ok(())
+        })
+        .unwrap();
+        run_item(&path, &ident(), &DenoiseJob::testing(), output).unwrap();
+        assert_eq!(strict_json(&dest).unwrap()["adjustments"]["exposure"], 1.0);
     }
 
     #[test]

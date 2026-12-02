@@ -1066,6 +1066,7 @@ pub(super) fn apply_compare_defaults(
         };
         if !exif.is_empty() {
             metadata.exif = Some(exif);
+            metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
         }
     }
     metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
