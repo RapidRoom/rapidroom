@@ -346,9 +346,12 @@ pub async fn read_exif_for_paths(
                 }
             };
 
-            let map = if let Some(sidecar_exif) =
+            let sidecar_exif = if read_only {
+                crate::metadata::exif_processing::read_rrexif_sidecar_read_only(&source_path)
+            } else {
                 crate::metadata::exif_processing::read_rrexif_sidecar(&source_path)
-            {
+            };
+            let map = if let Some(sidecar_exif) = sidecar_exif {
                 sidecar_exif
             } else if is_cloud_placeholder(&source_path) {
                 HashMap::new()

@@ -10,7 +10,8 @@ use crate::metadata::exif_cache::{
     get_exif_from_rrcache, get_file_stamp, query_cached_exif, save_exif_to_rrcache,
 };
 use crate::metadata::sidecar::{
-    ImageMetadata, get_primary_sidecar_path, load_primary_metadata, update_primary_metadata,
+    ImageMetadata, get_primary_sidecar_path, load_primary_metadata, load_sidecar_unlocked,
+    update_primary_metadata,
 };
 use chrono::{DateTime, FixedOffset, Local, LocalResult, NaiveDateTime, TimeZone, Utc};
 use exif::{Exif, In, Value};
@@ -1170,15 +1171,13 @@ pub fn read_rrexif_sidecar(image_path: &Path) -> Option<HashMap<String, String>>
     if primary.exists() {
         let metadata = load_primary_metadata(image_path);
         if let Some(exif) = metadata.exif {
-            let stale = match metadata.exif_stamp {
-                Some(stamp) => get_file_stamp(image_path).is_some_and(|s| s != stamp),
-                None => modified_after(image_path, &primary),
-            };
-            return Some(if stale {
-                refresh_exif_snapshot(image_path, exif)
-            } else {
-                exif
-            });
+            return Some(
+                if snapshot_is_stale(image_path, &primary, &metadata.exif_stamp) {
+                    refresh_exif_snapshot(image_path, exif)
+                } else {
+                    exif
+                },
+            );
         }
     }
 
@@ -1201,6 +1200,30 @@ pub fn read_rrexif_sidecar(image_path: &Path) -> Option<HashMap<String, String>>
     None
 }
 
+/// Like [`read_rrexif_sidecar`], but it never writes: it does not refresh a stale snapshot, heal
+/// the sidecar, migrate a legacy `.rrexif` file or touch the folder cache. A stale snapshot is
+/// returned as stored, as `read_exif_for_query` does. For the read-only list paths.
+pub fn read_rrexif_sidecar_read_only(image_path: &Path) -> Option<HashMap<String, String>> {
+    let primary = get_primary_sidecar_path(image_path);
+    if primary.exists()
+        && let Some(exif) = load_sidecar_unlocked(&primary).exif
+    {
+        return Some(exif);
+    }
+    query_cached_exif(image_path).or_else(|| {
+        fs::read(get_rrexif_path(image_path))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+    })
+}
+
+fn snapshot_is_stale(image_path: &Path, primary: &Path, stamp: &Option<(u128, u64)>) -> bool {
+    match stamp {
+        Some(stamp) => get_file_stamp(image_path).is_some_and(|s| s != *stamp),
+        None => modified_after(image_path, primary),
+    }
+}
+
 fn modified_after(path: &Path, other: &Path) -> bool {
     let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
     matches!((modified(path), modified(other)), (Some(a), Some(b)) if a > b)
@@ -1209,8 +1232,44 @@ fn modified_after(path: &Path, other: &Path) -> bool {
 /// The EXIF fields the metadata panel edits; they stay in the sidecar when the source changes.
 const USER_EXIF_KEYS: [&str; 4] = ["ImageDescription", "Artist", "Copyright", "UserComment"];
 
+type FileStamp = (u128, u64);
+
+/// Keeps the memo of unwritten refreshes bounded; it is cleared when it fills up.
+const MAX_UNWRITTEN_REFRESHES: usize = 1024;
+
+/// File EXIF of photos whose refreshed snapshot could not be saved (read-only mount, lost
+/// permission), keyed by path with the file stamp it was read at. Without it, every read of such
+/// a photo would map and parse the whole file again. In memory only: a restart tries again.
+static UNWRITTEN_REFRESHES: std::sync::LazyLock<
+    std::sync::Mutex<HashMap<PathBuf, (FileStamp, HashMap<String, String>)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+fn unwritten_refresh(image_path: &Path, stamp: FileStamp) -> Option<HashMap<String, String>> {
+    let memo = UNWRITTEN_REFRESHES.lock().ok()?;
+    let (remembered, fresh) = memo.get(image_path)?;
+    (*remembered == stamp).then(|| fresh.clone())
+}
+
+fn remember_unwritten_refresh(image_path: &Path, stamp: FileStamp, fresh: HashMap<String, String>) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
+            memo.clear();
+        }
+        memo.insert(image_path.to_path_buf(), (stamp, fresh));
+    }
+}
+
+fn forget_unwritten_refresh(image_path: &Path) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        memo.remove(image_path);
+    }
+}
+
 /// Re-reads the source EXIF after the file changed since the sidecar snapshot (for example a
 /// lens set with exiftool), keeping the fields edited in the app, and stamps the result.
+///
+/// When the sidecar cannot be written, the file EXIF is remembered in memory for this file stamp
+/// and the sidecar is left alone, so later calls neither parse the file nor retry the write.
 fn refresh_exif_snapshot(
     image_path: &Path,
     snapshot: HashMap<String, String>,
@@ -1222,10 +1281,17 @@ fn refresh_exif_snapshot(
         return snapshot;
     }
     let stamp = get_file_stamp(image_path);
-    let Ok(mmap) = file_ops::read_file_mapped(image_path) else {
-        return snapshot;
+    let remembered = stamp.and_then(|stamp| unwritten_refresh(image_path, stamp));
+    let already_failed = remembered.is_some();
+    let fresh = match remembered {
+        Some(fresh) => fresh,
+        None => {
+            let Ok(mmap) = file_ops::read_file_mapped(image_path) else {
+                return snapshot;
+            };
+            read_exif_data_from_bytes(&image_path.to_string_lossy(), &mmap)
+        }
     };
-    let fresh = read_exif_data_from_bytes(&image_path.to_string_lossy(), &mmap);
     let merge = |current: &HashMap<String, String>| {
         if fresh.is_empty() {
             return current.clone();
@@ -1238,10 +1304,13 @@ fn refresh_exif_snapshot(
         }
         exif
     };
+    if already_failed {
+        return merge(&snapshot);
+    }
 
     // Merge from the locked sidecar so a concurrent metadata edit or refresh is not lost.
     let mut refreshed = None;
-    let _ = update_primary_metadata(image_path, false, |metadata| {
+    let written = update_primary_metadata(image_path, false, |metadata| {
         let current = metadata.exif.as_ref().unwrap_or(&snapshot);
         let exif = if stamp.is_some() && metadata.exif_stamp == stamp {
             current.clone()
@@ -1252,7 +1321,13 @@ fn refresh_exif_snapshot(
         metadata.exif_stamp = stamp;
         refreshed = Some(exif);
     });
-    refreshed.unwrap_or_else(|| merge(&snapshot))
+    let result = refreshed.unwrap_or_else(|| merge(&snapshot));
+    match (written, stamp) {
+        (Ok(true), _) => forget_unwritten_refresh(image_path),
+        (_, Some(stamp)) => remember_unwritten_refresh(image_path, stamp, fresh),
+        _ => {}
+    }
+    result
 }
 
 /// Reads the Sony correction tables stored in ARW SubIFDs.
@@ -1650,6 +1725,193 @@ mod exif_snapshot_tests {
         assert_eq!(after["Artist"].trim_matches('"'), "Studio");
         assert_eq!(after["Copyright"], "Me");
         assert_eq!(load_primary_metadata(&image).exif, Some(after));
+    }
+
+    /// Every file under `root` with its bytes and mtime, so a rewrite with equal bytes shows.
+    fn tree(root: &Path) -> std::collections::BTreeMap<PathBuf, (Option<Vec<u8>>, SystemTime)> {
+        walkdir::WalkDir::new(root)
+            .into_iter()
+            .filter_map(Result::ok)
+            .map(|entry| {
+                let bytes = entry
+                    .file_type()
+                    .is_file()
+                    .then(|| fs::read(entry.path()).unwrap());
+                let modified = entry.metadata().unwrap().modified().unwrap();
+                (entry.path().to_path_buf(), (bytes, modified))
+            })
+            .collect()
+    }
+
+    /// Makes a folder read-only for the test and restores it afterwards so the tempdir can go.
+    #[cfg(unix)]
+    struct ReadOnlyDir(PathBuf);
+
+    #[cfg(unix)]
+    impl ReadOnlyDir {
+        /// `None` when the folder stays writable anyway (running as root).
+        fn lock(path: &Path) -> Option<Self> {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o555)).unwrap();
+            let guard = Self(path.to_path_buf());
+            let probe = path.join("probe");
+            if fs::write(&probe, b"").is_ok() {
+                let _ = fs::remove_file(probe);
+                return None;
+            }
+            Some(guard)
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for ReadOnlyDir {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn failed_write_back_serves_the_file_exif_without_parsing_it_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("photo.tif");
+        fs::write(&image, tiff_with_make(b"Canon")).unwrap();
+        update_primary_metadata(&image, true, |m| {
+            m.exif = Some(HashMap::from([
+                ("Make".to_string(), "Canon".to_string()),
+                ("Artist".to_string(), "Me".to_string()),
+            ]));
+            m.exif_stamp = get_file_stamp(&image);
+        })
+        .unwrap();
+        fs::write(&image, tiff_with_make(b"Nikon")).unwrap();
+        set_mtime(&image, SystemTime::now() + Duration::from_secs(5));
+        let nikon_mtime = fs::metadata(&image).unwrap().modified().unwrap();
+        let sidecar = get_primary_sidecar_path(&image);
+        let sidecar_before = fs::read(&sidecar).unwrap();
+
+        let Some(_readonly) = ReadOnlyDir::lock(dir.path()) else {
+            return;
+        };
+        let first = read_rrexif_sidecar(&image).unwrap();
+        assert_eq!(make(&first), "Nikon");
+        assert_eq!(first["Artist"], "Me");
+        assert_eq!(fs::read(&sidecar).unwrap(), sidecar_before);
+
+        // Same size and mtime, different tag: only a second parse would see "Leica".
+        fs::write(&image, tiff_with_make(b"Leica")).unwrap();
+        set_mtime(&image, nikon_mtime);
+        assert_eq!(get_file_stamp(&image).unwrap().0, {
+            nikon_mtime
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        });
+        let second = read_rrexif_sidecar(&image).unwrap();
+        assert_eq!(make(&second), "Nikon", "the file was parsed again");
+        assert_eq!(second["Artist"], "Me");
+
+        // A real change to the file is picked up again.
+        fs::write(&image, tiff_with_make(b"Sony!")).unwrap();
+        set_mtime(&image, nikon_mtime + Duration::from_secs(5));
+        assert_eq!(make(&read_rrexif_sidecar(&image).unwrap()), "Sony!");
+        assert_eq!(fs::read(&sidecar).unwrap(), sidecar_before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_back_works_again_once_the_folder_is_writable() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("photo.tif");
+        fs::write(&image, tiff_with_make(b"Canon")).unwrap();
+        update_primary_metadata(&image, true, |m| {
+            m.exif = Some(HashMap::from([("Make".to_string(), "Canon".to_string())]));
+            m.exif_stamp = get_file_stamp(&image);
+        })
+        .unwrap();
+        fs::write(&image, tiff_with_make(b"Nikon")).unwrap();
+        set_mtime(&image, SystemTime::now() + Duration::from_secs(5));
+
+        let Some(readonly) = ReadOnlyDir::lock(dir.path()) else {
+            return;
+        };
+        assert_eq!(make(&read_rrexif_sidecar(&image).unwrap()), "Nikon");
+        assert_eq!(
+            make(load_primary_metadata(&image).exif.as_ref().unwrap()),
+            "Canon"
+        );
+        drop(readonly);
+
+        // The file changes again once the folder is writable: the refresh is saved.
+        fs::write(&image, tiff_with_make(b"Leica")).unwrap();
+        set_mtime(&image, SystemTime::now() + Duration::from_secs(10));
+        assert_eq!(make(&read_rrexif_sidecar(&image).unwrap()), "Leica");
+        let stored = load_primary_metadata(&image);
+        assert_eq!(make(stored.exif.as_ref().unwrap()), "Leica");
+        assert_eq!(stored.exif_stamp, get_file_stamp(&image));
+    }
+
+    #[test]
+    fn read_only_reads_never_write_and_return_the_stored_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+
+        // A stale stamped snapshot whose Make no longer matches the file.
+        let stale = folder.join("stale.tif");
+        fs::write(&stale, tiff_with_make(b"Canon")).unwrap();
+        update_primary_metadata(&stale, true, |m| {
+            m.exif = Some(HashMap::from([("Make".to_string(), "Canon".to_string())]));
+            m.exif_stamp = get_file_stamp(&stale);
+        })
+        .unwrap();
+        fs::write(&stale, tiff_with_make(b"Nikon")).unwrap();
+        set_mtime(&stale, SystemTime::now() + Duration::from_secs(5));
+
+        // A sidecar a normal read would auto-heal: one EXIF value over the 500-byte limit.
+        let bloated = folder.join("bloated.tif");
+        fs::write(&bloated, tiff_with_make(b"Canon")).unwrap();
+        fs::write(
+            get_primary_sidecar_path(&bloated),
+            format!(
+                r#"{{"version":1,"rating":0,"adjustments":{{}},"exif":{{"Make":"Canon","MakerNote":"{}"}}}}"#,
+                "x".repeat(900)
+            ),
+        )
+        .unwrap();
+
+        // A legacy `.rrexif` a normal read would migrate and delete.
+        let legacy = folder.join("legacy.tif");
+        fs::write(&legacy, tiff_with_make(b"Canon")).unwrap();
+        fs::write(get_rrexif_path(&legacy), r#"{"Make":"Canon"}"#).unwrap();
+
+        // A photo with no stored EXIF at all.
+        let bare = folder.join("bare.tif");
+        fs::write(&bare, tiff_with_make(b"Nikon")).unwrap();
+
+        let before = tree(folder);
+        assert_eq!(
+            make(&read_rrexif_sidecar_read_only(&stale).unwrap()),
+            "Canon"
+        );
+        assert_eq!(
+            make(&read_rrexif_sidecar_read_only(&bloated).unwrap()),
+            "Canon"
+        );
+        assert_eq!(
+            make(&read_rrexif_sidecar_read_only(&legacy).unwrap()),
+            "Canon"
+        );
+        assert!(read_rrexif_sidecar_read_only(&bare).is_none());
+        for path in [&stale, &bloated, &legacy, &bare] {
+            let bytes = fs::read(path).unwrap();
+            let exif =
+                crate::metadata::sidecar::read_exif_data_read_only(&path.to_string_lossy(), &bytes);
+            assert!(!exif.is_empty(), "{}", path.display());
+        }
+        assert_eq!(tree(folder), before);
+        assert!(get_rrexif_path(&legacy).exists());
+        assert!(!get_primary_sidecar_path(&bare).exists());
     }
 
     #[test]
