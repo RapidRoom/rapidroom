@@ -533,6 +533,7 @@ pub(crate) fn serialize(
         favorite: None,
         camera_model_restriction: None,
         unavailable_reason: None,
+        curve_preset: None,
     };
     let (projected, unsupported) = crate::library::preset_xmp::serialize(&preset)?;
     let keys = scalar_keys();
