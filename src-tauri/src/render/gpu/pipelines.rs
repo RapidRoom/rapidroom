@@ -17,7 +17,7 @@ type SpecializedPipelines =
 
 pub const ALL_SHADER_FEATURES: u32 = u32::MAX;
 #[cfg(test)]
-pub const SHADER_FEATURES: [u32; 14] = [
+pub const SHADER_FEATURES: [u32; 15] = [
     F_NOISE_REDUCTION,
     F_HSL,
     F_MASKS,
@@ -32,6 +32,7 @@ pub const SHADER_FEATURES: [u32; 14] = [
     F_MONOCHROME,
     F_FRAME_VIEW,
     F_GRAIN_SHIFT,
+    F_INFLUENCE,
 ];
 
 const F_NOISE_REDUCTION: u32 = 1;
@@ -61,6 +62,8 @@ const F_MONOCHROME: u32 = 2048;
 const F_FRAME_VIEW: u32 = 4096;
 
 const F_GRAIN_SHIFT: u32 = 8192;
+
+const F_INFLUENCE: u32 = 16384;
 
 pub fn guided_needs(adjustments: &AllAdjustments) -> GuidedNeeds {
     let features = shader_features(adjustments);
@@ -123,16 +126,18 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
         F_GRAIN_SHIFT,
         g.grain_amount > 0.0 && (g.grain_shift_x != 0.0 || g.grain_shift_y != 0.0),
     );
+    set(F_INFLUENCE, g.influence_kind != 0);
     features
 }
 
 pub fn output_shader_source(precision: RenderOutputPrecision) -> String {
     let source = with_shader_prelude(&format!(
-        "{}{}{}\n{}",
+        "{}{}{}\n{}\n{}",
         agx().shader_constants(),
         crate::render::hdr::shader_constants(),
         include_str!("../../shaders/shader.wgsl"),
-        include_str!("../../shaders/lut.wgsl")
+        include_str!("../../shaders/lut.wgsl"),
+        include_str!("../../rapidroom/influence.wgsl")
     ));
     match precision {
         RenderOutputPrecision::EightBit => source,

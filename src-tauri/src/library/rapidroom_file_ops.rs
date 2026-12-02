@@ -10,10 +10,14 @@ use crate::library::batch_rename::{
     RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan, plan_rename, save_journal,
     undo_from_journal, undo_info,
 };
-use crate::library::file_ops::{ImportSettings, write_file_atomic};
+#[cfg(test)]
+use crate::library::file_ops::write_file_atomic;
+use crate::library::file_ops::{ImportSettings, write_file_atomic_unmerged};
 use crate::library::file_transfer as transfer;
+use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::exif_processing;
+use crate::metadata::sidecar::lock_sidecars;
 #[cfg(target_os = "android")]
 use crate::platform::android::*;
 use anyhow::Result;
@@ -153,7 +157,10 @@ pub(crate) fn duplicate_file_on_disk_with(
             format!("{}_copy_{}", stem, counter - 1)
         };
         dest_path = parent.join(format!("{}.{}", new_stem, extension));
-        if !dest_path.exists() {
+        if !crate::library::file_ops::find_all_associated_files(&dest_path)?
+            .iter()
+            .any(|path| path.exists())
+        {
             break;
         }
         counter += 1;
@@ -172,9 +179,17 @@ pub(crate) fn duplicate_file_on_disk_with(
         && let Some(dest_str) = dest_path.to_str()
     {
         let (_, dest_sidecar_path) = parse_virtual_path(dest_str);
+        let _guard = lock_sidecars(&[source_sidecar_path.clone(), dest_sidecar_path.clone()])
+            .map_err(|e| e.to_string())?;
         let bytes =
             copied_sidecar_without_stack(&source_sidecar_path).map_err(|e| e.to_string())?;
-        write_file_atomic(&dest_sidecar_path, &bytes).map_err(|e| e.to_string())?;
+        write_file_atomic_unmerged(&dest_sidecar_path, &bytes).map_err(|e| e.to_string())?;
+        // The duplicate starts with the source's History and then evolves independently.
+        let source_history = history_path(&source_sidecar_path);
+        if source_history.exists() {
+            fs::copy(&source_history, history_path(&dest_sidecar_path))
+                .map_err(|e| e.to_string())?;
+        }
     }
 
     let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();
@@ -384,6 +399,10 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
         deletions.insert(path_str.clone());
 
         if path_str.contains("?vc=") {
+            let history = history_path(&sidecar_path);
+            if history.exists() {
+                files_to_trash.insert(history);
+            }
             if sidecar_path.exists() {
                 files_to_trash.insert(sidecar_path);
             }
@@ -410,6 +429,8 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
 
 fn deletion_stem_for(filename: &str) -> Option<&str> {
     let image_filename = if let Some((image_name, _)) = parse_sidecar_name(filename) {
+        image_name
+    } else if let Some(image_name) = history_image_name(filename) {
         image_name
     } else if filename.ends_with(".rrexif") {
         filename.trim_end_matches(".rrexif")
@@ -1355,5 +1376,95 @@ mod export_framing_sidecar_transactions {
         fs::write(&sidecar, b"{ broken sidecar").unwrap();
         assert!(update_export_framing(&sidecar, |_| Ok(json!({"instagram":null}))).is_err());
         assert_eq!(fs::read(sidecar).unwrap(), b"{ broken sidecar");
+    }
+}
+
+#[cfg(test)]
+mod history_companion_reference_checks {
+    use super::*;
+    use crate::library::rapidroom_history::{Actor, read_history, update_recorded};
+
+    #[test]
+    fn history_pairs_survive_duplicate_virtual_copy_rename_move_and_deletion_plans() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        let path = source.to_string_lossy().into_owned();
+        fs::write(
+            &source,
+            include_bytes!("../../tests/fixtures/jpeg-metadata/progressive.jpg"),
+        )
+        .unwrap();
+        let (_, sidecar) = parse_virtual_path(&path);
+        fs::write(
+            &sidecar,
+            include_bytes!("../../tests/fixtures/history/develop.rrdata"),
+        )
+        .unwrap();
+        let (saved, warning) = update_recorded(&sidecar, "Exposure", Actor::User, |metadata| {
+            metadata.adjustments["exposure"] = serde_json::json!(0.8)
+        });
+        assert!(warning.is_none());
+        let history = history_path(&sidecar);
+        let bytes = fs::read(&history).unwrap();
+
+        let duplicate = crate::library::file_ops::duplicate_file_on_disk(&path).unwrap();
+        let duplicate_sidecar = parse_virtual_path(&duplicate).1;
+        assert_eq!(fs::read(history_path(&duplicate_sidecar)).unwrap(), bytes);
+
+        let copy = crate::library::sidecars::create_virtual_copy_on_disk(&path).unwrap();
+        let copy_sidecar = parse_virtual_path(&copy).1;
+        assert!(!history_path(&copy_sidecar).exists());
+        update_recorded(&copy_sidecar, "Copy contrast", Actor::User, |metadata| {
+            metadata.adjustments["contrast"] = serde_json::json!(10)
+        });
+        let copy_history = history_path(&copy_sidecar);
+        let copy_bytes = fs::read(&copy_history).unwrap();
+        let (delete, _) = plan_file_deletions(vec![copy]).unwrap();
+        assert!(delete.contains(&copy_sidecar) && delete.contains(&copy_history));
+        assert!(!delete.contains(&source) && !delete.contains(&history));
+
+        let renamed = rename_files_on_disk(&[path], "renamed", &RenameOptions::default()).unwrap();
+        let new_path = renamed.images[0].to.clone();
+        let new_sidecar = parse_virtual_path(&new_path).1;
+        assert_eq!(fs::read(history_path(&new_sidecar)).unwrap(), bytes);
+        assert_eq!(
+            read_history(&new_sidecar)
+                .history
+                .unwrap()
+                .current()
+                .adjustments,
+            saved.adjustments
+        );
+        let copy_id = copy_sidecar.file_stem().unwrap().to_string_lossy();
+        let copy_id = copy_id.rsplit('.').next().unwrap();
+        assert_eq!(
+            fs::read(dir.path().join(format!("renamed.jpg.{copy_id}.rrhistory"))).unwrap(),
+            copy_bytes
+        );
+
+        let destination = dir.path().join("moved");
+        fs::create_dir(&destination).unwrap();
+        move_files_on_disk(
+            std::slice::from_ref(&new_path),
+            destination.to_str().unwrap(),
+        )
+        .unwrap();
+        let moved = destination.join("renamed.jpg");
+        let (delete, _) = plan_file_deletions(vec![moved.to_string_lossy().into_owned()]).unwrap();
+        assert!(delete.contains(&destination.join("renamed.jpg.rrhistory")));
+        assert!(delete.contains(&destination.join(format!("renamed.jpg.{copy_id}.rrhistory"))));
+        assert_eq!(
+            deletion_stem_for(&format!("renamed.jpg.{copy_id}.rrhistory")),
+            Some("renamed")
+        );
+        assert_eq!(
+            crate::library::sidecars::clear_all_sidecars(
+                destination.to_string_lossy().into_owned()
+            )
+            .unwrap(),
+            4
+        );
+        assert!(moved.exists());
+        assert!(!destination.join("renamed.jpg.rrhistory").exists());
     }
 }

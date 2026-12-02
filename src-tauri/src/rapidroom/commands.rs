@@ -3,6 +3,7 @@ macro_rules! commands {
         tauri::generate_handler![
             $($upstream)*
             crate::library::culling_preview::begin_culling_preview_batch,
+            crate::rapidroom::focus_map::compute_focus_map,
             crate::render::commands::generate_culling_preview_for_path,
             crate::app::video_notice::count_unshown_videos,
             crate::integrations::mcp_control::mcp_control_status,
@@ -74,6 +75,8 @@ macro_rules! commands {
             crate::library::sidecars::get_default_raw_lens_adjustments,
             crate::library::preset_application::load_applied_preset,
             crate::library::preset_application::save_applied_preset,
+            crate::library::rapidroom_history::read_edit_history,
+            crate::library::rapidroom_history::save_metadata_and_edit_history,
             crate::export::export_framing::get_instagram_framing_preview,
             crate::export::export_framing::save_instagram_framing,
             crate::library::presets::export_lightroom_preset,

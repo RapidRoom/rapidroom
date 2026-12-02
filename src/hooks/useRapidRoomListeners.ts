@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { useSavedHistorySync } from './useRapidRoomHistory';
+import { showHistoryWarning } from '../utils/savedHistory';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
 import type { TransferSummary } from '../utils/fileTransfers';
@@ -26,6 +28,7 @@ export interface TauriEventPayloads {
     instagramOutputFolder?: string | null;
   } | null;
   'display-changed': null;
+  'edit-history-warning': { path: string; warning: string };
   'merge-progress': string;
   'export-error': string;
   'image-metadata-loaded': {
@@ -72,10 +75,14 @@ export function listen<P>(eventName: string, handler: (event: Event<P>) => void)
 }
 
 export function useRapidRoomListeners() {
+  useSavedHistorySync();
   useEffect(() => {
     let isEffectActive = true;
 
     const listeners = [
+      listen('edit-history-warning', (event) => {
+        if (isEffectActive) showHistoryWarning(event.payload.path, event.payload.warning);
+      }),
       listen('denoise-progress', (event) => {
         if (isEffectActive && isActiveDenoiseEvent(event.payload))
           useUIStore.getState().setUI((state) => ({

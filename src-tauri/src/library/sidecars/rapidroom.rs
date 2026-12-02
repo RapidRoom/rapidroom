@@ -742,14 +742,31 @@ pub(super) fn publish_analyzed_adjustments(
 
 /// Serialize ordinary develop autosaves with JPEG culling Undo before reading
 /// the sidecar, so a queued save merges into the restored culling state.
+#[cfg(test)]
 pub(crate) fn save_develop_metadata(
     source: &Path,
     sidecar: &Path,
     settings: &AppSettings,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> Result<ImageMetadata, String> {
+    save_develop_metadata_with_history(source, sidecar, settings, None, update)
+        .map(|(metadata, _)| metadata)
+}
+
+/// `history` is the Editor's requested adjustments and its History document (#306); the
+/// returned warning means the edit was saved but the `.rrhistory` companion was not.
+pub(crate) fn save_develop_metadata_with_history(
+    source: &Path,
+    sidecar: &Path,
+    settings: &AppSettings,
+    history: Option<(Value, Value)>,
+    update: impl FnOnce(&mut ImageMetadata),
+) -> Result<(ImageMetadata, Option<String>), String> {
     let _guard = crate::library::jpeg_culling::action_guard()?;
-    let metadata = update_sidecar(sidecar, update)?;
+    let (metadata, warning) =
+        crate::metadata::sidecar::update_sidecar_file_with(sidecar, update, |metadata| {
+            crate::library::rapidroom_history::write_requested_history(sidecar, metadata, history)
+        })?;
     if settings.enable_xmp_sync.unwrap_or(false) {
         sync_metadata_to_xmp(
             source,
@@ -758,7 +775,7 @@ pub(crate) fn save_develop_metadata(
             settings.create_xmp_if_missing.unwrap_or(false),
         );
     }
-    Ok(metadata)
+    Ok((metadata, warning))
 }
 
 /// `xmp_sync` is `Some(create_if_missing)` when XMP sync is on.
@@ -1116,6 +1133,7 @@ pub(super) fn apply_compare_defaults(
         };
         if !exif.is_empty() {
             metadata.exif = Some(exif);
+            metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
         }
     }
     metadata.adjustments["lensCorrectionMode"] = serde_json::json!("auto");
@@ -1157,6 +1175,9 @@ pub(crate) fn create_virtual_copy_from_draft(
         let id = Uuid::new_v4().to_string()[..6].to_string();
         let copy = format!("{}?vc={id}", source.to_string_lossy());
         let (_, target) = parse_virtual_path(&copy);
+        if crate::library::rapidroom_history::history_path(&target).exists() {
+            continue;
+        }
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)

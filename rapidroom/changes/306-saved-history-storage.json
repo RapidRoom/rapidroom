@@ -1,0 +1,13 @@
+{
+  "id": "saved-history-storage",
+  "title": "Save portable edit History and named snapshots",
+  "category": "feature",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; re-port of #500 onto the shrunk fork)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Adds a dockable History panel, portable per-photo and per-virtual-copy .rrhistory companions next to .rrdata, immutable named snapshots, branching and bounded storage (50 steps, 20 snapshots, 2 MiB target, 16 MiB ceiling). The sidecar stays authoritative: a history whose current step disagrees with it is ignored, and unreadable or newer history files are never overwritten. Numeric History labels show before and after values (#498), including masks, HSL and grading. Library paste/sync, Reset, auto lens correction and Style saves, and background AI completion, record steps; metadata-only changes do not. Rename, move, duplicate, delete, transfers and sidecar clearing carry .rrhistory; the Immich cache never prunes it. Code lives in src-tauri/src/library/rapidroom_history.rs, src/utils/savedHistory.ts, src/hooks/useRapidRoomHistory.ts and src/components/rapidroom/history/HistoryPanel.tsx; the in-memory history (src/utils/editHistory.ts and the editor store) is kept. New History strings use English pending translation in non-English overlays."
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { listen, useRapidRoomListeners } from './useRapidRoomListeners';
+import { beginAiCompletion, recordAiCompletion } from '../utils/savedHistory';
 import { showInstagramExportComplete } from '../utils/instagramExportToast';
 import { showTransferSummary } from '../utils/fileTransfers';
 import type { ImageFile } from '../types/library';
@@ -541,6 +542,7 @@ export function useTauriListeners({
 
           noResults.forEach((noResult) => toast.error(`AI Mask: ${noResult}`));
           Object.keys(subMasks).forEach((id) => patchesSentToBackend.delete(id));
+          const before = beginAiCompletion();
           setEditor((state) => ({
             adjustments: {
               ...state.adjustments,
@@ -555,6 +557,7 @@ export function useTauriListeners({
               })),
             },
           }));
+          recordAiCompletion(before);
         },
       ),
       listen('viewer-closed', () => {

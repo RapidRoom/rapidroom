@@ -43,6 +43,7 @@ import ImageCanvas, { type ImageRegion, type MaskOverlayImage } from './editor/I
 import { canvasBackgroundRgb, editorViewportBackgroundClass } from '../../utils/editorCanvasBackground';
 import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
+import InfluenceLabel from '../rapidroom/InfluenceLabel';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
 import { Mask, SubMask } from '../../types/masks';
 import { CompareView } from '../../types/settings';
@@ -74,6 +75,8 @@ import {
   useRapidRoomEditor,
   useRapidRoomZoomRequest,
 } from '../../hooks/useRapidRoomEditor';
+import { useRapidRoomFocusPeaking } from '../../hooks/useRapidRoomFocusPeaking';
+import FocusPeakingChip from '../rapidroom/FocusPeakingChip';
 import { preserveCompareViewport } from '../../utils/compareViewport';
 import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
@@ -204,6 +207,8 @@ interface WgpuRenderState {
   bgPrimary: [number, number, number, number];
   bgSecondary: [number, number, number, number];
   checker: boolean;
+  focusPeaking: boolean;
+  focusPeakingSensitivity: number;
 }
 
 interface EditorProps {
@@ -1802,6 +1807,11 @@ export default function Editor({
   useLayoutEffect(syncSplitOverlay, [syncSplitOverlay, activeCompareView, splitPosition, imageRenderSize]);
 
   const contentPath = selectedImage?.path ? displayContent(selectedImage.path, programCanvas !== null) : null;
+  const { focusPeaking, focusPeakingSensitivity } = useRapidRoomFocusPeaking(
+    selectedImage,
+    adjustments,
+    programCanvas !== null,
+  );
   const wgpuStateRef = useRef<WgpuRenderState>({
     useWgpuRenderer: appSettings?.useWgpuRenderer,
     path: contentPath,
@@ -1815,6 +1825,8 @@ export default function Editor({
     bgPrimary: [24 / 255, 24 / 255, 24 / 255, 1.0],
     bgSecondary: [35 / 255, 35 / 255, 35 / 255, 1.0],
     checker: cutoutView,
+    focusPeaking,
+    focusPeakingSensitivity,
   });
   const syncWgpuRef = useRef<() => void>(() => {});
 
@@ -1836,6 +1848,8 @@ export default function Editor({
       bgPrimary: isLightsOut ? [0, 0, 0, 1] : parseRgb(bgPrimaryStr),
       bgSecondary: isLightsOut ? [0, 0, 0, 1] : canvasBackgroundRgb(editorCanvasBackground, parseRgb(bgSecondaryStr)),
       checker: cutoutView,
+      focusPeaking,
+      focusPeakingSensitivity,
     };
   }, [
     appSettings?.useWgpuRenderer,
@@ -1855,6 +1869,8 @@ export default function Editor({
     appSettings?.theme,
     finalPreviewUrl,
     cutoutView,
+    focusPeaking,
+    focusPeakingSensitivity,
   ]);
 
   useEffect(() => {
@@ -1879,6 +1895,8 @@ export default function Editor({
     transformScale,
     imageRenderSize,
     cutoutView,
+    focusPeaking,
+    focusPeakingSensitivity,
   ]);
 
   useEffect(() => {
@@ -2023,7 +2041,7 @@ export default function Editor({
 
       const isArming = state.wgpuPhase === 'arming';
       const checker = state.checker ? CHECKER_CELL * dpr : 0;
-      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker}`;
+      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity}`;
 
       if (lastWgpuTransformRef.current !== currentTransform && !isInvoking) {
         lastWgpuTransformRef.current = currentTransform;
@@ -2049,6 +2067,8 @@ export default function Editor({
             bgSecondary: state.bgSecondary || [0, 0, 0, 1],
             pixelated: isZoomedIn,
             checker,
+            focusPeaking: state.focusPeaking ? 1 : 0,
+            focusPeakingSensitivity: state.focusPeakingSensitivity,
             ...split,
             path: sentPath,
             awaitPresent: isArming,
@@ -3007,6 +3027,8 @@ export default function Editor({
             </>
           )}
           {straightenOverlay}
+          <FocusPeakingChip active={focusPeaking && !isCropping && !showOriginal} />
+          <InfluenceLabel />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}

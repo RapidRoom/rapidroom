@@ -397,7 +397,10 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
             // image's edits such as `IMG.CR2.jpg.rrdata`.
             let is_sidecar = entry_filename
                 .strip_prefix(&*source_filename)
-                .and_then(|rest| rest.strip_suffix(".rrdata"))
+                .and_then(|rest| {
+                    rest.strip_suffix(".rrdata")
+                        .or_else(|| rest.strip_suffix(".rrhistory"))
+                })
                 .is_some_and(|rest| {
                     rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
                 });

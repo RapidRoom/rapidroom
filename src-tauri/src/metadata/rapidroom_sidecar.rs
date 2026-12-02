@@ -165,14 +165,15 @@ pub fn metadata_bytes_preserving_owned(
 }
 
 pub fn update_applied_preset(path: &Path, record: Value) -> Result<(), String> {
-    update_applied_preset_with_adjustments(path, record, None)
+    update_applied_preset_with_adjustments(path, record, None).map(|_| ())
 }
 
+/// Returns a History warning when the Style's adjustments were saved but its step was not.
 pub fn update_applied_preset_with_adjustments(
     path: &Path,
     record: Value,
     adjustments: Option<Value>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
     let mut metadata = match fs::read(path) {
         Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?,
@@ -181,10 +182,19 @@ pub fn update_applied_preset_with_adjustments(
         }
         Err(error) => return Err(error.to_string()),
     };
+    let before = metadata.get("adjustments").cloned().unwrap_or(Value::Null);
+    let label = format!(
+        "Preset: {}",
+        record
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("Styles")
+    );
     metadata
         .as_object_mut()
         .ok_or("Invalid photo metadata")?
         .insert("appliedPreset".into(), record);
+    let records_step = adjustments.is_some();
     if let Some(adjustments) = adjustments {
         metadata
             .as_object_mut()
@@ -192,7 +202,19 @@ pub fn update_applied_preset_with_adjustments(
             .insert("adjustments".into(), adjustments);
     }
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
-    file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())
+    file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())?;
+    Ok(records_step
+        .then(|| {
+            crate::library::rapidroom_history::append_history_locked(
+                path,
+                &before,
+                &metadata["adjustments"],
+                &label,
+                crate::library::rapidroom_history::Actor::User,
+            )
+            .err()
+        })
+        .flatten())
 }
 
 pub fn update_export_framing(
@@ -357,6 +379,16 @@ pub fn update_sidecar_file(
     sidecar_path: &Path,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> Result<ImageMetadata, String> {
+    update_sidecar_file_with(sidecar_path, update, |_| ()).map(|(metadata, ())| metadata)
+}
+
+/// `update_sidecar_file`, then `after_write` while the sidecar lock is still held
+/// (the History companion is written there, after the authoritative sidecar).
+pub fn update_sidecar_file_with<R>(
+    sidecar_path: &Path,
+    update: impl FnOnce(&mut ImageMetadata),
+    after_write: impl FnOnce(&ImageMetadata) -> R,
+) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let mut metadata = load_sidecar_unlocked(sidecar_path);
     update(&mut metadata);
@@ -368,7 +400,8 @@ pub fn update_sidecar_file(
             sidecar_path.display()
         )
     })?;
-    Ok(metadata)
+    let after = after_write(&metadata);
+    Ok((metadata, after))
 }
 
 /// The body of `sidecar::update_primary_metadata`: a locked, owned-field-preserving update.
@@ -406,6 +439,7 @@ pub fn persist_missing_exif(source_path: &Path, exif_map: HashMap<String, String
         let mut metadata = load_sidecar_unlocked(&primary);
         if metadata.exif.is_none() {
             metadata.exif = Some(exif_map);
+            metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
             if let Ok(bytes) = metadata_bytes_preserving_owned(&primary, &metadata) {
                 let _ = file_ops::write_file_atomic_unmerged(&primary, &bytes);
             }

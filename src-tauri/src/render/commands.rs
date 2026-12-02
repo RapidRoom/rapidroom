@@ -72,6 +72,12 @@ pub struct WgpuTransformPayload {
     pub split_normal: [f32; 2],
     pub split_offset: [f32; 2],
     #[serde(default)]
+    pub focus_peaking: f32,
+    #[serde(default)]
+    pub focus_peaking_sensitivity: f32,
+    #[serde(default)]
+    pub focus_peaking_color: Option<[f32; 4]>,
+    #[serde(default)]
     pub path: Option<String>,
     #[serde(default)]
     pub await_present: bool,
@@ -125,6 +131,15 @@ pub async fn update_wgpu_transform(
         display.latest_transform.split_origin = payload.split_origin;
         display.latest_transform.split_normal = payload.split_normal;
         display.latest_transform.split_offset = payload.split_offset;
+        display.latest_transform.peak = [
+            payload.focus_peaking.clamp(0.0, 1.0),
+            payload.focus_peaking_sensitivity.clamp(0.0, 1.0),
+            0.0,
+            0.0,
+        ];
+        if let Some(color) = payload.focus_peaking_color {
+            display.latest_transform.peak_color = color;
+        }
         let presented = display.flush(&context.device, &context.queue);
         drop(display_lock);
         if presented && payload.await_present {
@@ -253,6 +268,7 @@ pub async fn apply_adjustments(
     request_analytics: bool,
     compute_waveform: bool,
     active_waveform_channel: Option<String>,
+    influence: Option<crate::rapidroom::influence::Influence>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Response, String> {
     let source = {
@@ -289,6 +305,7 @@ pub async fn apply_adjustments(
                 request_analytics,
                 compute_waveform,
                 active_waveform_channel,
+                influence,
                 responder: tx,
             };
             worker_tx

@@ -266,6 +266,7 @@ pub struct PreviewJob {
     pub request_analytics: bool,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
+    pub influence: Option<crate::rapidroom::influence::Influence>,
     pub responder: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
 }
 

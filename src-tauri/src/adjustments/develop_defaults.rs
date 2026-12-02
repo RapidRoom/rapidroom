@@ -397,6 +397,7 @@ mod tests {
             include_masks: None,
             include_crop_transform: None,
             preset_type: None,
+            curve_preset: None,
             description: None,
             favorite: None,
             camera_model_restriction: None,
