@@ -42,6 +42,7 @@ import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
+import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 
 const NOOP = () => {};
 
@@ -1005,12 +1006,12 @@ export default function CullingView(props: any) {
         } else if (itemBottom > scrollTop + clientHeight) {
           element.scrollTo({
             top: itemBottom - clientHeight + SCROLL_OFFSET,
-            behavior: 'smooth',
+            behavior: followScrollBehavior(),
           });
         } else if (targetTop < scrollTop) {
           element.scrollTo({
             top: Math.max(0, targetTop - SCROLL_OFFSET),
-            behavior: 'smooth',
+            behavior: followScrollBehavior(),
           });
         }
       }
