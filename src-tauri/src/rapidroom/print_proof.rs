@@ -183,8 +183,18 @@ pub(crate) fn convert_export(
     Ok((converted, bytes))
 }
 
-/// Refuses settings the conversion cannot honour, before any file is written.
+/// Refuses settings the conversion cannot honour, and an unreadable or
+/// ineligible profile, before anything is rendered or written.
 pub(crate) fn validate_export(settings: &ExportSettings, format: &str) -> Result<(), String> {
+    check_settings(settings, format)?;
+    if let Some(options) = &settings.print_profile {
+        let bytes = read_profile(&options.profile_path)?;
+        parse_profile(&ThreadContext::new(), &bytes, false)?;
+    }
+    Ok(())
+}
+
+fn check_settings(settings: &ExportSettings, format: &str) -> Result<(), String> {
     if settings.print_profile.is_none() {
         return Ok(());
     }
@@ -212,7 +222,7 @@ pub(crate) fn convert_for_export(
     let Some(options) = &settings.print_profile else {
         return Ok(None);
     };
-    validate_export(settings, format)?;
+    check_settings(settings, format)?;
     convert_export(image, settings.color_space_for(format), options).map(Some)
 }
 
@@ -547,6 +557,19 @@ pub(crate) mod tests {
         assert!(validate_export(&settings, "jpg").is_err());
         settings.print_profile = None;
         assert!(validate_export(&settings, "jpg").is_ok());
+        // An ineligible profile is refused up front, not after the render.
+        settings.export_original = None;
+        let mut link = Profile::new_srgb();
+        link.set_device_class(ProfileClassSignature::LinkClass);
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(&link.icc().unwrap()).unwrap();
+        settings.print_profile = Some(options(&file));
+        assert!(validate_export(&settings, "jpg").is_err());
+        settings.print_profile = Some(PrintProfileOptions {
+            profile_path: "/does-not-exist/paper.icc".into(),
+            ..options(&file)
+        });
+        assert!(validate_export(&settings, "jpg").is_err());
     }
 
     fn export_settings(dpi: Option<u16>, keep_metadata: bool) -> ExportSettings {
