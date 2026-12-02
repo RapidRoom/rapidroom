@@ -68,6 +68,11 @@ pub struct GeometryParams {
     pub lens: Option<LensProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sony_distortion: Option<[i16; crate::adjustments::rapidroom_lens::SONY_KNOTS]>,
+    #[serde(
+        default = "full_sony_knots",
+        skip_serializing_if = "is_full_sony_knots"
+    )]
+    pub(crate) sony_knots: u8,
     #[serde(default)]
     pub guided_lines: Vec<GuideLine>,
     #[serde(default)]
@@ -93,10 +98,19 @@ impl Default for GeometryParams {
             lens_vignette_enabled: true,
             lens: None,
             sony_distortion: None,
+            sony_knots: full_sony_knots(),
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
         }
     }
+}
+
+fn full_sony_knots() -> u8 {
+    crate::adjustments::rapidroom_lens::SONY_KNOTS as u8
+}
+
+fn is_full_sony_knots(knots: &u8) -> bool {
+    *knots == full_sony_knots()
 }
 
 impl GeometryParams {
@@ -104,9 +118,13 @@ impl GeometryParams {
         self.sony_distortion
             .filter(|samples| samples.iter().any(|sample| *sample != 0))
             .filter(|_| self.lens_distortion_enabled && self.lens_distortion_amount != 0.0)
+            .filter(|_| (2..=full_sony_knots()).contains(&self.sony_knots))
             .map(|samples| {
                 crate::adjustments::rapidroom_lens::SonyDistortion::new(
-                    samples,
+                    crate::adjustments::rapidroom_lens::SonyTable {
+                        samples,
+                        knots: self.sony_knots,
+                    },
                     self.lens_distortion_amount,
                 )
             })
@@ -139,12 +157,11 @@ pub fn get_geometry_params_from_json(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> GeometryParams {
+    let sony = crate::adjustments::rapidroom_lens::distortion_for_source(path, adjustments);
     GeometryParams {
         lens: lens_profile(path, adjustments),
-        sony_distortion: crate::adjustments::rapidroom_lens::distortion_for_source(
-            path,
-            adjustments,
-        ),
+        sony_distortion: sony.map(|table| table.samples),
+        sony_knots: sony.map_or_else(full_sony_knots, |table| table.knots),
         ..user_geometry_params(adjustments)
     }
 }
@@ -185,6 +202,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
 
         lens: None,
         sony_distortion: None,
+        sony_knots: full_sony_knots(),
         guided_lines,
         guided_perspective_enabled,
     }
