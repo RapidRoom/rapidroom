@@ -1,6 +1,7 @@
 import * as prettier from 'prettier';
 import { describe, expect, it } from 'vitest';
 import { Mask, SubMaskMode, ToolType, type SubMask } from '../types/masks';
+import { INITIAL_MASK_CONTAINER, normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { createPanelSubMask } from './maskUtils';
 
 // Sub-masks exactly as the Masks panel adds them, and after a first stroke, drag or pen
@@ -9,6 +10,9 @@ import { createPanelSubMask } from './maskUtils';
 // from the Rust result structs. Regenerate with:
 //   npx vitest run src/utils/maskSchemaFixture.test.ts -u
 const FIXTURE = 'src-tauri/src/integrations/mcp/gui_sub_masks.json';
+// Mask containers as the panel adds them and as loading a sidecar normalizes them; masks.rs
+// checks LOCAL_ADJUSTMENTS against their adjustment keys and validates them.
+const CONTAINER_FIXTURE = 'src-tauri/src/integrations/mcp/gui_mask_containers.json';
 
 const IMAGE = { width: 6000, height: 4000 };
 const GEOMETRY = { rotation: 1.5, flipHorizontal: true, flipVertical: false, orientationSteps: 1 };
@@ -73,5 +77,23 @@ describe('GUI sub-mask shapes for the MCP schema', () => {
     const fixture = [...created, ...created.map(drawn)];
     const formatted = await prettier.format(JSON.stringify(fixture), { parser: 'json' });
     await expect(formatted).toMatchFileSnapshot(`../../${FIXTURE}`);
+  });
+
+  it('matches the committed mask container fixture', async () => {
+    const subMask = { ...createPanelSubMask(Mask.Radial, IMAGE, GEOMETRY), id: 'gui-radial', name: 'Radial' };
+    const added = { ...INITIAL_MASK_CONTAINER, id: 'gui-added', name: 'Mask 1', subMasks: [subMask] };
+    // An older sidecar: only a few adjustments and the legacy sectionVisibility map.
+    const legacy = {
+      id: 'gui-loaded',
+      name: 'Mask 2',
+      visible: true,
+      invert: false,
+      opacity: 80,
+      adjustments: { exposure: 0.5, sectionVisibility: { color: false } },
+      subMasks: [subMask],
+    };
+    const { masks } = normalizeLoadedAdjustments({ masks: [legacy] } as unknown as Adjustments);
+    const formatted = await prettier.format(JSON.stringify([added, ...masks]), { parser: 'json' });
+    await expect(formatted).toMatchFileSnapshot(`../../${CONTAINER_FIXTURE}`);
   });
 });
