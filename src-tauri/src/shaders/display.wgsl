@@ -17,6 +17,11 @@ struct Transform {
     frame_to_srgb: mat3x3<f32>,
     linear_max: f32,
     checker: f32,
+    peak: vec4<f32>,
+    peak_color: vec4<f32>,
+    peak_map: vec4<f32>,
+    peak_u: vec4<f32>,
+    peak_v: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> transform: Transform;
@@ -24,6 +29,7 @@ struct Transform {
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var original_tex: texture_2d<f32>;
 @group(0) @binding(4) var color_lut: texture_3d<f32>;
+@group(0) @binding(5) var focus_map: texture_2d<f32>;
 
 struct VertexOutput {
     @builtin(position) pos: vec4<f32>,
@@ -115,8 +121,84 @@ fn over_checker(color: vec4<f32>, position: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(color.rgb + tile * (1.0 - color.a), 1.0);
 }
 
+fn peak_luma(rgb: vec3<f32>) -> f32 {
+    return dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+}
+
+fn peak_box(corner: vec2<f32>) -> f32 {
+    let size = transform.image_size;
+    let tex_size = transform.texture_size;
+    let uv = clamp(corner / tex_size, vec2<f32>(0.5) / tex_size, (size - vec2<f32>(0.5)) / tex_size);
+    return peak_luma(textureSampleLevel(tex, samp, uv, 0.0).rgb);
+}
+
+fn peak_box4(corner: vec2<f32>) -> f32 {
+    return 0.25 * (peak_box(corner + vec2<f32>(-1.0, -1.0)) + peak_box(corner + vec2<f32>(1.0, -1.0))
+        + peak_box(corner + vec2<f32>(-1.0, 1.0)) + peak_box(corner + vec2<f32>(1.0, 1.0)));
+}
+
+fn peak_turn(here: f32, right: f32, left: f32, below: f32, above: f32) -> f32 {
+    let turn = abs(right + left - 2.0 * here) + abs(below + above - 2.0 * here);
+    let lean = 0.5 * (abs(right - left) + abs(below - above));
+    return min(turn, lean);
+}
+
+fn peak_detail(uv: vec2<f32>) -> f32 {
+    let corner = floor(uv * transform.image_size + vec2<f32>(0.5));
+    let fine = peak_turn(
+        peak_box(corner),
+        peak_box(corner + vec2<f32>(2.0, 0.0)),
+        peak_box(corner - vec2<f32>(2.0, 0.0)),
+        peak_box(corner + vec2<f32>(0.0, 2.0)),
+        peak_box(corner - vec2<f32>(0.0, 2.0))
+    );
+    let coarse = peak_turn(
+        peak_box4(corner),
+        peak_box4(corner + vec2<f32>(4.0, 0.0)),
+        peak_box4(corner - vec2<f32>(4.0, 0.0)),
+        peak_box4(corner + vec2<f32>(0.0, 4.0)),
+        peak_box4(corner - vec2<f32>(0.0, 4.0))
+    );
+    return min(fine, 2.0 * coarse);
+}
+
+fn map_peak(blur: f32, detail: f32) -> f32 {
+    if (blur < 0.0) {
+        return 0.0;
+    }
+    let limit = 0.6 * pow(4.0, clamp(transform.peak.y, 0.0, 1.0));
+    let in_focus = 1.0 - smoothstep(limit, limit * 1.5, blur);
+    let visible = smoothstep(0.012, 0.03, detail);
+    return in_focus * visible;
+}
+
+fn map_texel(uv: vec2<f32>) -> vec2<f32> {
+    let p = vec3<f32>(uv, 1.0);
+    let map_uv = vec2<f32>(dot(transform.peak_u.xyz, p), dot(transform.peak_v.xyz, p));
+    return map_uv * vec2<f32>(textureDimensions(focus_map, 0));
+}
+
+fn map_blur(texel: vec2<f32>, footprint: f32) -> f32 {
+    let base = vec2<f32>(textureDimensions(focus_map, 0));
+    if (texel.x < 0.0 || texel.y < 0.0 || texel.x >= base.x || texel.y >= base.y) {
+        return -1.0;
+    }
+    let levels = i32(transform.peak_map.y);
+    let level = clamp(i32(ceil(log2(max(footprint, 1.0)))), 0, levels - 1);
+    let dims = vec2<i32>(textureDimensions(focus_map, level));
+    let at = min(vec2<i32>(floor(texel / exp2(f32(level)))), dims - vec2<i32>(1));
+    let code = textureLoad(focus_map, at, level).r * 255.0;
+    if (code > 254.5) {
+        return -1.0;
+    }
+    return code / 32.0;
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    let map_at = map_texel(in.uv);
+    let footprint = max(length(dpdx(map_at)), length(dpdy(map_at)));
+
     let is_original = dot(in.pos.xy - transform.split_origin, transform.split_normal) < 0.0;
     let uv = select(in.uv, in.uv + transform.split_offset / transform.rect.zw, is_original);
 
@@ -127,5 +209,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     if (is_original) {
         return present(sample_layer(original_tex, uv, transform.original_size, transform.original_size));
     }
-    return present(over_checker(sample_layer(tex, uv, transform.image_size, transform.texture_size), in.pos.xy));
+    let colour = over_checker(sample_layer(tex, uv, transform.image_size, transform.texture_size), in.pos.xy);
+    if (transform.peak.x <= 0.0 || transform.peak_map.x <= 0.5) {
+        return present(colour);
+    }
+    let strength = map_peak(map_blur(map_at, footprint), peak_detail(uv));
+    let marked = mix(colour.rgb, transform.peak_color.rgb, strength * transform.peak.x);
+    return present(vec4<f32>(marked, colour.a));
 }

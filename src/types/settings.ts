@@ -168,6 +168,7 @@ export interface AppSettings {
   editorNeutralGreyBg?: boolean;
   /** Editor surround; `undefined` retains the old theme or neutral-grey behaviour. */
   editorCanvasBackground?: 'theme' | 'black' | 'dark-grey' | 'mid-grey' | 'white';
+  focusPeakingSensitivity?: number;
   canvasInputMode?: 'mouse' | 'trackpad';
   compareMode?: CompareMode;
   whiteBalanceMode?: WhiteBalanceMode;

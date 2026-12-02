@@ -205,6 +205,8 @@
         }
       }
     },
+    "focusPeaking": "Focus peaking",
+    "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -588,6 +590,9 @@
       "compactAdjustmentsDesc": "Coloca cada controle deslizante de revelação em uma única linha, com rótulo e valor ao lado da barra, para caber mais controles em telas pequenas.",
       "enableAutoAdvance": "Ativar avanço automático",
       "enableCompactAdjustments": "Ativar controles compactos",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -600,6 +605,7 @@
         "flag_pick": "Marcar como Escolhida",
         "flag_reject": "Marcar como Rejeitada",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Alternar vista de referência"
       }
     },

@@ -3,6 +3,10 @@ use crate::app::state::{AppState, PreviewTarget};
 use crate::platform::monitor::{
     self, HdrDisplay, MonitorState, SurfaceTag, SystemColor, WideGamut,
 };
+use crate::rapidroom::focus_map::{
+    FocusFrame, FocusMap, FocusMapTexture, create_blank_focus_map, sync_display_transform,
+    upload_focus_map,
+};
 use crate::render::color_space::{OutputColorSpace, TransferCurve, with_shader_prelude};
 use crate::render::display_color::{
     ColorLut, DisplayColorMode, LUT_SHAPER_GAMMA, LUT_SIZE, MonitorColor, MonitorProfile,
@@ -43,6 +47,11 @@ pub struct DisplayTransform {
     pub linear_max: f32,
     pub checker: f32,
     pub _padding: [f32; 2],
+    pub peak: [f32; 4],
+    pub peak_color: [f32; 4],
+    pub peak_map: [f32; 4],
+    pub peak_u: [f32; 4],
+    pub peak_v: [f32; 4],
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -73,6 +82,11 @@ impl Default for DisplayTransform {
             linear_max: f32::MAX,
             checker: 0.0,
             _padding: [0.0; 2],
+            peak: [0.0, 0.5, 0.0, 0.0],
+            peak_color: [1.0, 0.16, 0.36, 1.0],
+            peak_map: [0.0; 4],
+            peak_u: [0.0; 4],
+            peak_v: [0.0; 4],
         }
     }
 }
@@ -141,6 +155,9 @@ pub struct WgpuDisplay {
     pub current_bind_group: Option<wgpu::BindGroup>,
     pub edited_view: Option<wgpu::TextureView>,
     pub original_texture: Option<(wgpu::Texture, wgpu::TextureView)>,
+    pub focus_map: Option<FocusMapTexture>,
+    pub focus_frame: Option<FocusFrame>,
+    pub blank_map: (wgpu::Texture, wgpu::TextureView),
     pub standalone: bool,
     pub view: DisplayView,
     pub frame: Option<DisplayFrame>,
@@ -217,6 +234,10 @@ impl WgpuDisplay {
             .original_texture
             .as_ref()
             .map_or(edited_view, |(_, view)| view);
+        let map_view = self
+            .focus_map
+            .as_ref()
+            .map_or(&self.blank_map.1, |map| &map.view);
         self.current_bind_group = Some(display_bind_group(
             device,
             &self.bind_group_layout,
@@ -224,7 +245,28 @@ impl WgpuDisplay {
             &self.sampler,
             [edited_view, original_view],
             &self.lut_view,
+            map_view,
         ));
+    }
+
+    pub fn set_focus_map(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        content: u64,
+        warp_key: u64,
+        map: &FocusMap,
+    ) {
+        let Some(uploaded) = upload_focus_map(device, queue, content, warp_key, map) else {
+            return;
+        };
+        self.focus_map = Some(uploaded);
+        self.rebind(device);
+        self.flush(device, queue);
+    }
+
+    pub fn set_focus_frame(&mut self, uv_to_map: [[f64; 3]; 2], warp_key: u64) {
+        self.focus_frame = Some(FocusFrame::from_matrix(uv_to_map, warp_key));
     }
 
     pub fn show_owned_texture(
@@ -576,6 +618,12 @@ impl WgpuDisplay {
     }
 
     pub fn flush(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
+        sync_display_transform(
+            &mut self.latest_transform,
+            self.content_key,
+            self.focus_map.as_ref(),
+            self.focus_frame.as_ref(),
+        );
         queue.write_buffer(
             &self.transform_buffer,
             0,
@@ -824,6 +872,9 @@ pub fn build_wgpu_display(
         current_bind_group: None,
         edited_view: None,
         original_texture: None,
+        focus_map: None,
+        focus_frame: None,
+        blank_map: create_blank_focus_map(device),
         standalone,
         view: DisplayView::default(),
         frame: None,
@@ -853,6 +904,7 @@ fn display_bind_group(
     sampler: &wgpu::Sampler,
     [edited_view, original_view]: [&wgpu::TextureView; 2],
     lut_view: &wgpu::TextureView,
+    focus_map_view: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         layout,
@@ -876,6 +928,10 @@ fn display_bind_group(
             wgpu::BindGroupEntry {
                 binding: 4,
                 resource: wgpu::BindingResource::TextureView(lut_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(focus_map_view),
             },
         ],
         label: None,
@@ -954,6 +1010,16 @@ fn display_pipelines(
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },
                     view_dimension: wgpu::TextureViewDimension::D3,
+                    multisampled: false,
+                },
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 5,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                count: None,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
                     multisampled: false,
                 },
             },

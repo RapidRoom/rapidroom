@@ -466,14 +466,23 @@ fn process_and_get_dynamic_image_inner(
             |cut| (&cut.view, image_size),
         );
         match layer {
-            DisplayLayer::Edited => display.show_texture(
-                device,
-                queue,
-                edited,
-                image_size,
-                edited_size,
-                display_output.map(|output| output.content),
-            ),
+            DisplayLayer::Edited => {
+                display.set_focus_frame(
+                    crate::rapidroom::focus_map::frame_uv_to_source(
+                        &source.transform.frame,
+                        source.transform.working_size(source_size),
+                    ),
+                    crate::rapidroom::focus_map::source_warp_key(&source.transform),
+                );
+                display.show_texture(
+                    device,
+                    queue,
+                    edited,
+                    image_size,
+                    edited_size,
+                    display_output.map(|output| output.content),
+                );
+            }
             DisplayLayer::Original => {
                 display.latest_transform.original_size = image_size;
                 display.rebind(device);
