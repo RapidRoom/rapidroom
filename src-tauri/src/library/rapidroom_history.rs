@@ -282,6 +282,15 @@ fn read_document(path: &Path) -> Result<Option<HistoryDocument>, String> {
         format!("History is unreadable or newer than this application: {error}")
     })?;
     history.validate(true)?;
+    // Lightroom import is later scope: undo could make an imported step current, and the
+    // next save would then be refused, so such a file is kept read-only for now.
+    if history
+        .steps
+        .iter()
+        .any(|step| step.actor == Actor::Imported)
+    {
+        return Err("History has imported steps this version cannot edit yet".into());
+    }
     Ok(Some(history))
 }
 
@@ -637,28 +646,36 @@ mod reference_checks {
         });
         assert!(save_with_history(&path, autosaved.adjustments.clone(), &history).is_none());
 
-        // The batch read the root before the autosave and writes Reset from that read.
+        // The batch read the root before the autosave and writes its paste from that read.
         let stale_before = history.steps[0].adjustments.clone();
-        let mut reset = stale_before.clone();
-        reset["exposure"] = json!(0);
-        reset["contrast"] = json!(0);
+        let mut pasted = stale_before.clone();
+        pasted["contrast"] = json!(25);
+        pasted["saturation"] = json!(-10);
+        assert_ne!(pasted, stale_before);
+        assert_ne!(pasted, autosaved.adjustments);
         update_sidecar_file_with(
             &path,
-            |metadata| metadata.adjustments = reset.clone(),
+            |metadata| metadata.adjustments = pasted.clone(),
             |_| (),
         )
         .unwrap();
         let _guard = lock_sidecar(&path).unwrap();
-        append_history_locked(&path, &stale_before, &reset, "Reset (Library)", Actor::User)
-            .unwrap();
+        append_history_locked(
+            &path,
+            &stale_before,
+            &pasted,
+            "Paste / Sync (Library)",
+            Actor::User,
+        )
+        .unwrap();
 
         let recorded = read_history(&path).history.unwrap();
         assert_eq!(recorded.snapshots, history.snapshots);
         assert_eq!(recorded.steps[..2], history.steps[..]);
         assert_eq!(recorded.steps[2].label, "Edited outside History");
         assert_eq!(recorded.steps[2].adjustments, stale_before);
-        assert_eq!(recorded.current().label, "Reset (Library)");
-        assert_eq!(recorded.current().adjustments, reset);
+        assert_eq!(recorded.current().label, "Paste / Sync (Library)");
+        assert_eq!(recorded.current().adjustments, pasted);
         assert!(
             recorded
                 .steps
@@ -684,6 +701,45 @@ mod reference_checks {
         assert_eq!(history.steps[0].label, "Initial state");
         assert_eq!(history.steps[0].adjustments, json!({}));
         assert_eq!(history.current().adjustments, root["adjustments"]);
+    }
+
+    /// Undo could make an imported step current, which no save accepts, so until the
+    /// Lightroom importer exists such a history is kept read-only and untouched.
+    #[test]
+    fn history_with_imported_steps_is_kept_read_only() {
+        let (_dir, path) = fixture();
+        let (saved, _) = update_recorded(&path, "Exposure", Actor::User, |metadata| {
+            metadata.adjustments["exposure"] = json!(1)
+        });
+        let mut history = read_history(&path).history.unwrap();
+        history.steps.insert(
+            0,
+            HistoryStep {
+                id: Uuid::new_v4(),
+                label: "Lightroom: Develop".into(),
+                actor: Actor::Imported,
+                timestamp: None,
+                changed_keys: vec![],
+                adjustments: json!({}),
+                display: None,
+                source: Some("lightroom-catalog".into()),
+            },
+        );
+        let bytes = serde_json::to_vec(&history).unwrap();
+        fs::write(history_path(&path), &bytes).unwrap();
+        let read = read_history(&path);
+        assert!(read.history.is_none() && !read.writable && read.warning.is_some());
+        let (_, warning) = update_recorded(&path, "Contrast", Actor::User, |metadata| {
+            metadata.adjustments["contrast"] = json!(5)
+        });
+        assert!(warning.is_some());
+        assert_eq!(fs::read(history_path(&path)).unwrap(), bytes);
+        let disk: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(disk["adjustments"]["contrast"], 5);
+        assert_eq!(
+            disk["adjustments"]["exposure"],
+            saved.adjustments["exposure"]
+        );
     }
 
     #[test]
