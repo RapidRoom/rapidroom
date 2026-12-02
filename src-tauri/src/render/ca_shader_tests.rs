@@ -1,5 +1,7 @@
 //! Runs the production manual-CA sampling functions against an affine colour
 //! ramp: bilinear samples have an analytic value, unlike rounded coordinates.
+use crate::render::color_space::{srgb_to_working, with_shader_prelude, working_to_srgb};
+use glam::Vec3;
 use std::{sync::mpsc, time::Duration};
 
 fn function(source: &str, name: &str) -> String {
@@ -23,9 +25,16 @@ fn function(source: &str, name: &str) -> String {
 #[ignore = "requires a GPU adapter; run the pinned test executable under the GPU lock"]
 fn manual_ca_samples_fractional_positions_and_preserves_unshifted_channels() {
     let (width, height) = (16u32, 12u32);
-    let colour = |x: f32, y: f32| [1.0 + x + 0.25 * y, 2.0 + y, 2.0 * x + 0.5 * y, 1.0];
+    let colour = |x: f32, y: f32| Vec3::new(1.0 + x + 0.25 * y, 2.0 + y, 2.0 * x + 0.5 * y) / 64.0;
+    let to_working = srgb_to_working();
     let pixels: Vec<[f32; 4]> = (0..height)
-        .flat_map(|y| (0..width).map(move |x| colour(x as f32, y as f32)))
+        .flat_map(|y| {
+            (0..width).map(move |x| {
+                (to_working * colour(x as f32, y as f32))
+                    .extend(1.0)
+                    .to_array()
+            })
+        })
         .collect();
     let mut cases = Vec::<[f32; 4]>::new();
     for (red, blue) in [
@@ -48,14 +57,18 @@ fn manual_ca_samples_fractional_positions_and_preserves_unshifted_channels() {
 @group(0) @binding(2) var<storage, read_write> outputs: array<vec4<f32>>;
 "#,
     );
-    for name in ["sample_ca_bilinear", "apply_ca_correction"] {
+    for name in [
+        "ca_load_linear",
+        "sample_ca_bilinear",
+        "apply_ca_correction",
+    ] {
         shader.push_str(&function(production, name));
     }
     shader.push_str(
         r#"
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     let c = cases[id.x];
-    outputs[id.x] = vec4<f32>(apply_ca_correction(vec2<u32>(c.xy), c.z, c.w), 1.0);
+    outputs[id.x] = vec4<f32>(apply_ca_correction(vec2<u32>(c.xy), c.z, c.w, 1u), 1.0);
 }
 "#,
     );
@@ -150,7 +163,7 @@ fn manual_ca_samples_fractional_positions_and_preserves_unshifted_channels() {
     });
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
-        source: wgpu::ShaderSource::Wgsl(shader.into()),
+        source: wgpu::ShaderSource::Wgsl(with_shader_prelude(&shader).into()),
     });
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: None,
@@ -209,19 +222,13 @@ fn manual_ca_samples_fractional_positions_and_preserves_unshifted_channels() {
         let ry = coordinate(y, 6.0, red, height - 1);
         let bx = coordinate(x, 8.0, blue, width - 1);
         let by = coordinate(y, 6.0, blue, height - 1);
-        let expected = [colour(rx, ry)[0], colour(x, y)[1], colour(bx, by)[2], 1.0];
-        for channel in 0..4 {
-            assert!(
-                (result[channel] - expected[channel]).abs() < 8e-6,
-                "{case:?}: {result:?} != {expected:?}"
-            );
-        }
-        assert_eq!(result[1].to_bits(), expected[1].to_bits());
-        if red == 0.0 {
-            assert_eq!(result[0].to_bits(), colour(x, y)[0].to_bits());
-        }
-        if blue == 0.0 {
-            assert_eq!(result[2].to_bits(), colour(x, y)[2].to_bits());
-        }
+        let expected = Vec3::new(colour(rx, ry).x, colour(x, y).y, colour(bx, by).z);
+        let working = Vec3::new(result[0], result[1], result[2]);
+        let actual = working_to_srgb() * working;
+        assert!(
+            actual.abs_diff_eq(expected, 8e-6),
+            "{case:?}: {actual:?} != {expected:?}"
+        );
+        assert_eq!(result[3], 1.0);
     }
 }

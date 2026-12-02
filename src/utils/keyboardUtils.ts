@@ -565,8 +565,7 @@ export function getEffectiveCombo(
   keybinds: Record<string, string[]> | undefined,
   osPlatform?: string,
 ): string[] {
-  const custom = keybinds?.[def.action];
-  return custom?.length ? custom : getDefaultCombo(def, osPlatform);
+  return keybinds?.[def.action] ?? getDefaultCombo(def, osPlatform);
 }
 
 // User bindings take priority over defaults introduced by a later version.
@@ -578,9 +577,9 @@ export function resolveKeybindMap(
   for (const customized of [false, true]) {
     for (const definition of KEYBIND_DEFINITIONS) {
       const custom = keybinds?.[definition.action];
-      if (!!custom?.length !== customized) continue;
+      if ((custom !== undefined) !== customized) continue;
       const combo = customized ? custom! : getDefaultCombo(definition, osPlatform);
-      result.set(combo.join('+'), definition.action);
+      if (combo.length > 0) result.set(combo.join('+'), definition.action);
     }
   }
   return result;
@@ -598,7 +597,7 @@ export function comboMapFor(
     for (const def of KEYBIND_DEFINITIONS) {
       if (keybindContext(def) !== context) continue;
       const custom = keybinds?.[def.action];
-      if (!!custom?.length !== customized) continue;
+      if ((custom !== undefined) !== customized) continue;
       const combo = customized ? custom! : getDefaultCombo(def, osPlatform);
       if (combo.length > 0) map.set(combo.join('+'), def.action);
     }
@@ -684,6 +683,7 @@ export function comboCandidates(event: KeyboardEvent, osPlatform?: string): stri
   if (event.isComposing || event.key === 'Dead' || event.key === 'Process') return [];
   const isMacDelete = osPlatform === 'macos' && event.code === 'Backspace' && (event.ctrlKey || event.metaKey);
   const modifiers = modifierParts(event, isMacDelete);
+  if (modifiers.length === 0 && /^Digit[0-9]$/.test(event.code)) return [[event.code]];
   const code = keyCode(event, osPlatform, isMacDelete);
   const combo = isValidShortcutKey(code) ? [...modifiers, code] : modifiers;
   if (event.key !== '+') return [combo];

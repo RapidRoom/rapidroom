@@ -48,7 +48,7 @@ fn export_settings_schema() -> Value {
             "filenameTemplate": {
                 "type": ["string", "null"],
                 "default": "{original_filename}_edited",
-                "description": "Filename stem template. Variables: {original_filename}, {sequence}, {YYYY}, {MM}, {DD}, {hh}, {mm}."
+                "description": "Filename stem template. Variables: {original_filename}, {sequence}, {sequence:N} (N-digit sequence), {YYYY}, {MM}, {DD}, {hh}, {mm}."
             },
             "watermark": {
                 "type": ["object", "null"],

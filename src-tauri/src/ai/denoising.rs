@@ -495,8 +495,6 @@ fn run_batch(
             }
         }
 
-        let _ = crate::metadata::exif_processing::write_rrexif_sidecar(&real_path, &output_path);
-
         if source_sidecar_path.exists()
             && let Some(output_path_str) = output_path.to_str()
         {
@@ -505,6 +503,8 @@ fn run_batch(
                 log::warn!("Failed to copy sidecar file for denoised image: {}", e);
             }
         }
+
+        let _ = crate::metadata::exif_processing::write_rrexif_sidecar(&real_path, &output_path);
 
         results.push(output_path.to_string_lossy().to_string());
     }
@@ -609,11 +609,6 @@ pub async fn save_denoised_image(
     write_denoised_output(&denoised_image, &output_path, is_raw, job_id, None)?;
 
     let (real_path, _) = crate::library::sidecars::parse_virtual_path(&original_path_str);
-    let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
-        &real_path.to_string_lossy(),
-        &output_path,
-    );
-
     if source_sidecar_path.exists()
         && let Some(output_path_str) = output_path.to_str()
     {
@@ -622,6 +617,11 @@ pub async fn save_denoised_image(
             log::warn!("Failed to copy sidecar file for denoised image: {}", e);
         }
     }
+
+    let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
+        &real_path.to_string_lossy(),
+        &output_path,
+    );
 
     Ok(output_path.to_string_lossy().to_string())
 }

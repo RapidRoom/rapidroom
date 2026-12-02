@@ -1,0 +1,13 @@
+{
+  "id": "raw-export-time-tags",
+  "title": "Preserve RAW export time tags",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "yojen7/RapidRAW fix/export-time-tags",
+  "commits": ["https://github.com/yojen7/RapidRAW/commit/98580422e4e4f91630fa22a1567d5c2ce50b46df"],
+  "upstream_issues": ["CyberTimon/RapidRAW#1241", "CyberTimon/RapidRAW#1592"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Copy ModifyDate, OffsetTime, SubSecTime and SubSecTimeDigitized from RAW EXIF into metadata-preserving exports when present."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "czech-physical-rating-key",
+  "title": "Keep the Czech physical 1 key available for ratings",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "yojen7/RapidRAW fix/physical-rating-keys",
+  "commits": ["https://github.com/yojen7/RapidRAW/commit/ec4ac09d7f8f71966d9c680bea64789e1ea43d5d"],
+  "upstream_issues": ["CyberTimon/RapidRAW#1142"],
+  "upstream_prs": ["CyberTimon/RapidRAW#1930"],
+  "rendering_change": false,
+  "notes": "Prefer the physical digit for unmodified number-row presses so the Czech 1 key can rate a photo even when the user has a Plus binding."
+}

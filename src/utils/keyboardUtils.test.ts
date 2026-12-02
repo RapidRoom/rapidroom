@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { KEYBIND_DEFINITIONS, getDefaultCombo, keybindContext, normalizeCombo } from './keyboardUtils';
+import {
+  KEYBIND_DEFINITIONS,
+  comboMapFor,
+  getDefaultCombo,
+  keybindContext,
+  liveCombo,
+  normalizeCombo,
+  resolveKeybindMap,
+} from './keyboardUtils';
 
 describe('KEYBIND_DEFINITIONS', () => {
   it('has no two actions sharing a default shortcut', () => {
@@ -24,6 +32,20 @@ const defaultFor = (action: string, os?: string) =>
     KEYBIND_DEFINITIONS.find((def) => def.action === action)!,
     os,
   );
+
+it('honors a cleared shortcut and keeps custom assignments ahead of defaults', () => {
+  const os = 'linux';
+  const zoomAction = 'zoom_out_step';
+  const zoomDefault = defaultFor(zoomAction, os).join('+');
+  const custom = { [zoomAction]: [], flag_pick: defaultFor('flag_reject', os) };
+
+  for (const map of [comboMapFor('photo', custom, os), resolveKeybindMap(custom, os)]) {
+    expect(map.get(zoomDefault)).not.toBe(zoomAction);
+    expect(map.get(custom.flag_pick.join('+'))).toBe('flag_pick');
+  }
+  expect(liveCombo(zoomAction, custom, os, () => true)).toBeNull();
+  expect(comboMapFor('photo', {}, os).get(zoomDefault)).toBe(zoomAction);
+});
 
 describe('flag shortcuts', () => {
   it('match Lightroom: P picks, X rejects, U removes the flag', () => {
@@ -52,6 +74,12 @@ const keyboardEvent = (parts: Partial<KeyboardEvent>): KeyboardEvent =>
   ({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false, ...parts }) as KeyboardEvent;
 
 describe('layout-aware punctuation shortcuts', () => {
+  it('uses the Czech physical 1 key for ratings ahead of the Plus alias', () => {
+    const event = keyboardEvent({ code: 'Digit1', key: '+' });
+    expect(normalizeCombo(event, 'linux')).toEqual(defaultFor('rate_1', 'linux'));
+    expect(normalizeCombo(keyboardEvent({ ...event, ctrlKey: true }), 'linux')).toEqual(defaultFor('zoom_in', 'linux'));
+  });
+
   it('matches AZERTY Ctrl+- to the default Zoom out binding', () => {
     const event = keyboardEvent({ code: 'Digit6', key: '-', ctrlKey: true });
     expect(normalizeCombo(event, 'linux')).toEqual(defaultFor('zoom_out', 'linux'));
