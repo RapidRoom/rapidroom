@@ -181,7 +181,10 @@ pub fn unknown_tokens(template: &str) -> Vec<String> {
             break;
         };
         let name = &after[..close];
-        if !TOKENS.contains(&name) && !unknown.iter().any(|u| u == name) {
+        if !TOKENS.contains(&name)
+            && sequence_width(name).is_none()
+            && !unknown.iter().any(|u| u == name)
+        {
             unknown.push(name.to_string());
         }
         rest = &after[close + 1..];
@@ -235,6 +238,9 @@ fn token_value(name: &str, ctx: &NamingContext) -> Result<String, TemplateError>
             .map(sanitize_filename_component)
             .unwrap_or_default()
     };
+    if let Some(width) = sequence_width(name) {
+        return Ok(pad(ctx.sequence, width));
+    }
     let value = match name {
         "original_filename" => ctx
             .source_path
@@ -310,6 +316,15 @@ fn token_value(name: &str, ctx: &NamingContext) -> Result<String, TemplateError>
         _ => return Err(TemplateError::UnknownToken(name.to_string())),
     };
     Ok(value)
+}
+
+/// `{sequence:N}` pads the sequence to at least N digits (one or two digits).
+fn sequence_width(name: &str) -> Option<usize> {
+    let digits = name.strip_prefix("sequence:")?;
+    if !(1..=2).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 fn pad(value: usize, width: usize) -> String {
@@ -442,6 +457,7 @@ mod tests {
             ("{original_filename}", "IMG_0042"),
             ("{original_filename_number}", "0042"),
             ("{sequence}", "007"),
+            ("{sequence:4}_{sequence:1}", "0007_7"),
             ("{YYYY}{MM}{DD}-{hh}{mm}", "20251009-1405"),
             ("{title}", "Glacier lagoon ice"),
             ("{author}", "Jane Doe"),
@@ -529,6 +545,10 @@ mod tests {
         );
         assert_eq!(render_lenient("{original_filename}_{", &ctx), "IMG_{");
         assert_eq!(unknown_tokens("{a}{sequence}{b}{a}"), vec!["a", "b"]);
+        assert_eq!(
+            unknown_tokens("{sequence:4}{sequence:123}{sequence:}{sequence:+1}"),
+            vec!["sequence:123", "sequence:", "sequence:+1"]
+        );
     }
 
     #[test]
