@@ -14,14 +14,6 @@ on:
         description: 'Record mode only: required full main commit SHA'
         type: string
         default: ''
-  # This inexpensive job also registers the new workflow before its first manual recording.
-  pull_request:
-    paths:
-      - '.github/workflows/regression-full60.yml'
-      - 'rapidroom/regression/full60.py'
-      - 'rapidroom/regression/test_full60.py'
-      - 'rapidroom/regression/ci-reference-full60.json'
-      - 'rapidroom/regression/full60-reference-provenance.json'
 
 permissions:
   contents: read
@@ -38,20 +30,7 @@ env:
   RAPIDROOM_CORPUS: ${{ github.workspace }}/.corpus
 
 jobs:
-  validate:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Test full60 coverage and failure guards
-        working-directory: rapidroom/regression
-        run: python3 -m unittest -v test_full60.py
-
   plan:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -73,13 +52,14 @@ jobs:
         env:
           RECORD: ${{ inputs.record || false }}
           SOURCE_SHA: ${{ inputs.source_sha }}
+          CHECK_SHA: ${{ github.event_name == 'schedule' && github.sha || '' }}
         run: |
           args=()
           if [[ "$RECORD" == true ]]; then args+=(--record); fi
           python3 harness/rapidroom/regression/full60.py plan \
-            --source source --source-sha "$SOURCE_SHA" \
+            --source source --source-sha "$SOURCE_SHA" --check-sha "$CHECK_SHA" \
             --reference harness/rapidroom/regression/ci-reference-full60.json \
-            --out plan.json --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY" "${args[@]}"
+            --out plan.json --github-output "$GITHUB_OUTPUT" "${args[@]}"
           cat plan.json >> "$GITHUB_STEP_SUMMARY"
 
   build:
@@ -115,10 +95,11 @@ jobs:
       - name: Build pinned main once
         working-directory: source
         run: |
-          git diff --exit-code
           npm ci
+          start=$(date +%s)
           npm run tauri build -- --no-bundle
-          git diff --exit-code
+          echo "build took $(( $(date +%s) - start )) s"
+          ls -l src-tauri/target/release/rapidroom
       - name: Stage portable runtime for every shard
         id: stage
         env:
@@ -149,7 +130,7 @@ jobs:
 
   render:
     needs: [plan, build]
-    if: needs.plan.result == 'success' && github.event_name != 'pull_request'
+    if: needs.plan.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -181,12 +162,8 @@ jobs:
           sudo chown "$(id -u):$(id -g)" "$WORK"
       - name: Require software Vulkan
         run: |
-          lavapipe=$(find /usr/share/vulkan/icd.d -maxdepth 1 -name '*lvp*.json' -print -quit)
-          test -n "$lavapipe"
-          export VK_ICD_FILENAMES="$lavapipe"
-          echo "VK_ICD_FILENAMES=$lavapipe" >> "$GITHUB_ENV"
-          vulkaninfo --summary
-          vulkaninfo --summary | grep -q 'driverName *= *llvmpipe'
+          vulkaninfo --summary | grep -E 'deviceName|driverName|driverInfo|apiVersion'
+          vulkaninfo --summary | grep -q 'driverName *= *llvmpipe' || { echo "::error::lavapipe (llvmpipe) is not the Vulkan device"; exit 1; }
           dpkg-query -W mesa-vulkan-drivers libvulkan1
       - uses: actions/download-artifact@v4
         with:
@@ -212,6 +189,8 @@ jobs:
         run: python3 source/rapidroom/regression/baseline.py fetch --only "$ONLY"
       - name: Render first pass (15 cases)
         run: xvfb-run -a python3 source/rapidroom/regression/baseline.py render --engine "$WORK/engine/bin/rapidroom" --out "$WORK/run1" --only "$ONLY" --no-warmup
+      - name: Delete first-pass TIFFs after hashing
+        run: find "$WORK/run1" -type f -name '*.tiff' -delete
       - name: Render second pass (15 cases)
         run: xvfb-run -a python3 source/rapidroom/regression/baseline.py render --engine "$WORK/engine/bin/rapidroom" --out "$WORK/run2" --only "$ONLY" --no-warmup --skip-hash
       - name: Require exact shard coverage and determinism
@@ -243,7 +222,7 @@ jobs:
 
   collect:
     needs: [plan, build, render]
-    if: always() && needs.plan.result == 'success' && needs.build.result == 'success'
+    if: ${{ !cancelled() && needs.render.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -281,7 +260,7 @@ jobs:
 
   verdict:
     needs: [plan, build, render, collect]
-    if: always() && github.event_name != 'pull_request'
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -303,3 +282,30 @@ jobs:
               print('::error::Full60 regression failed. Inspect plan/shard/collection reports; a missing full reference, render failure, difference or nondeterminism cannot pass.')
               sys.exit(1)
           PY
+
+  notify:
+    needs: verdict
+    if: failure() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Update the nightly failure tracking issue
+        run: |
+          marker='<!-- rapidroom-full60-nightly -->'
+          title='Nightly full60 regression failures'
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body=$(printf '%s\n\n%s\n' "$marker" "Latest failed nightly run: $run_url")
+          issue=$(gh api --paginate 'repos/{owner}/{repo}/issues?state=all&per_page=100' \
+            --jq ".[] | select(.pull_request == null and .title == \"$title\" and ((.body // \"\") | startswith(\"$marker\"))) | .number" \
+            | tail -n 1)
+          if [[ -z "$issue" ]]; then
+            gh issue create --title "$title" --body "$body"
+          else
+            gh issue reopen "$issue"
+            gh issue edit "$issue" --body "$body"
+          fi

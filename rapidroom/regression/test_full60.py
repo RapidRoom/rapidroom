@@ -21,6 +21,7 @@ class Full60Tests(unittest.TestCase):
         self.recipe = {'corpus_sha256': self.corpus_sha,
                        'adjustment_sets': {name: {'sha256': hashlib.sha256(name.encode()).hexdigest()} for name in full60.SETS},
                        'lut_sha256': '3' * 64}
+        self.recipe['adjustment_sets']['neutral'] = {'source': None}
         self.engine = {'source_sha': SHA, 'engine_sha256': ENGINE}
 
     def manifest(self, shard):
@@ -42,6 +43,7 @@ class Full60Tests(unittest.TestCase):
             second.append(full60.validate_shard(ROOT, i, a, b, self.engine))
         a, b = full60.combine(ROOT, SHA, first), full60.combine(ROOT, SHA, second)
         self.assertEqual(len(a['images']), 60)
+        self.assertIsNone(a['adjustment_sets']['neutral'])
         self.assertEqual(json.dumps(a, sort_keys=True), json.dumps(b, sort_keys=True))
         full60.validate_reference(a, self.ids, self.corpus_sha)
         self.assertEqual(full60.compare(a, b), [])
@@ -111,7 +113,7 @@ class Full60Tests(unittest.TestCase):
 
     def test_missing_full_reference_fails_check_mode(self):
         with tempfile.TemporaryDirectory() as folder:
-            args = SimpleNamespace(source=ROOT, source_sha='', record=False,
+            args = SimpleNamespace(source=ROOT, source_sha='', record=False, check_sha='',
                                    reference=Path(folder) / 'missing.json', out=Path(folder) / 'plan.json')
             with patch.object(full60, 'resolve_source', return_value=SHA):
                 with self.assertRaisesRegex(ValueError, 'full reference missing'):

@@ -62,7 +62,7 @@ def image_rows(rows, expected, rendered=False):
 def recipe(manifest):
     return {
         'corpus_sha256': manifest['corpus_sha256'],
-        'adjustment_sets': {name: manifest['adjustment_sets'][name]['sha256'] for name in sorted(SETS)},
+        'adjustment_sets': {name: manifest['adjustment_sets'][name].get('sha256') for name in sorted(SETS)},
         'lut_sha256': manifest.get('lut_sha256'),
     }
 
@@ -75,21 +75,21 @@ def validate_reference(reference, ids, corpus_sha):
     return image_rows(reference['images'], keys(ids))
 
 
-def resolve_source(source, requested, record):
+def resolve_source(source, requested, record, check_sha=None):
     def git(*args):
         return subprocess.check_output(['git', '-C', str(source), *args], text=True).strip()
     main = git('rev-parse', 'origin/main^{commit}')
-    if record:
-        require(bool(re.fullmatch(r'[0-9a-f]{40}', requested)), 'record mode requires a pinned 40-character main SHA')
-        require(subprocess.run(['git', '-C', str(source), 'merge-base', '--is-ancestor', requested, main]).returncode == 0, 'record source must be an ancestor of main')
-        git('checkout', '--detach', requested)
-        return requested
-    require(not requested, 'source_sha override is only allowed when recording')
-    return main
+    if not record:
+        require(not requested, 'source_sha override is only allowed when recording')
+    selected = requested if record else check_sha or main
+    require(bool(re.fullmatch(r'[0-9a-f]{40}', selected)), 'a pinned 40-character main SHA is required')
+    require(subprocess.run(['git', '-C', str(source), 'merge-base', '--is-ancestor', selected, main]).returncode == 0, 'source must be in main history')
+    git('checkout', '--detach', selected)
+    return selected
 
 
 def plan(args):
-    source_sha = resolve_source(args.source, args.source_sha, args.record)
+    source_sha = resolve_source(args.source, args.source_sha, args.record, args.check_sha)
     ids, corpus_sha = corpus_ids(args.source)
     if not args.record:
         require(Path(args.reference).is_file(), 'full reference missing')
@@ -205,6 +205,7 @@ def main():
     p = commands.add_parser('plan')
     p.add_argument('--source', required=True)
     p.add_argument('--source-sha', default='')
+    p.add_argument('--check-sha', default='')
     p.add_argument('--reference', required=True)
     p.add_argument('--record', action='store_true')
     p.add_argument('--out', required=True)
