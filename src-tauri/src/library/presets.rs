@@ -420,6 +420,8 @@ pub struct Preset {
     pub include_crop_transform: Option<bool>,
     #[serde(rename = "presetType", skip_serializing_if = "Option::is_none")]
     pub preset_type: Option<String>,
+    #[serde(rename = "curvePreset", skip_serializing_if = "Option::is_none")]
+    pub curve_preset: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub favorite: Option<bool>,
     #[serde(
@@ -595,12 +597,15 @@ pub fn load_presets(app_handle: AppHandle) -> Result<Vec<PresetItem>, String> {
     load_presets_at(&get_presets_path(&app_handle)?)
 }
 
+fn save_presets_at(path: &Path, presets: &[PresetItem]) -> Result<(), String> {
+    let _guard = PRESET_LIBRARY_LOCK.lock().map_err(|e| e.to_string())?;
+    let json_string = serde_json::to_string_pretty(presets).map_err(|e| e.to_string())?;
+    write_file_atomic(path, json_string.as_bytes()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn save_presets(presets: Vec<PresetItem>, app_handle: AppHandle) -> Result<(), String> {
-    let path = get_presets_path(&app_handle)?;
-    let _guard = PRESET_LIBRARY_LOCK.lock().map_err(|e| e.to_string())?;
-    let json_string = serde_json::to_string_pretty(&presets).map_err(|e| e.to_string())?;
-    write_file_atomic(&path, json_string.as_bytes()).map_err(|e| e.to_string())?;
+    save_presets_at(&get_presets_path(&app_handle)?, &presets)?;
     crate::adjustments::develop_defaults::refresh(&app_handle);
     Ok(())
 }
@@ -929,6 +934,7 @@ pub fn save_community_preset(
         include_masks,
         include_crop_transform,
         preset_type: preset_type.or(Some("style".to_string())),
+        curve_preset: None,
         favorite: None,
         camera_model_restriction: None,
         unavailable_reason: None,
@@ -1211,3 +1217,7 @@ mod stock_folder_upgrade_tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
     }
 }
+
+#[cfg(test)]
+#[path = "curve_preset_serde_tests.rs"]
+mod curve_preset_serde_tests;
