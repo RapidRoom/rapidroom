@@ -1,0 +1,14 @@
+{
+  "id": "native-ui-smoke-selectors",
+  "title": "Point the native UI smoke test at the current editor",
+  "category": "ci",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "After the upstream catch-up the native-ui smoke waited for the removed editor info line (title and dimensions), the old Undo tooltip and a renamed Settings switch, so it never reached the GUI export (found on #547). It now recognises the open photo from the editor toolbar next to Back to Library and the Undo button, finds Undo by data-bench-id, and uses #compact-adjustments-toggle; the exported JPEG still checks 4608x3072. The same drift is fixed in the scenario modules that open the editor or press Undo."
+}
