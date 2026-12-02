@@ -246,8 +246,11 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
     let has_supported_metadata = extract_xmp_rating(&xmp_content).is_some()
         || extract_xmp_label(&xmp_content).is_some()
         || !extract_xmp_tags(&xmp_content).is_empty();
-    let settings_report =
-        crate::integrations::lightroom_report::settings_report(&xmp_content, &converted_preset);
+    let settings_report = crate::integrations::lightroom_report::settings_report_for_image(
+        &xmp_content,
+        &converted_preset,
+        &source_path,
+    );
     let unchanged = !has_supported_adjustments && !has_supported_metadata;
     let not_transferred = preset_converter::lightroom_settings_not_transferred_with_mask_summary(
         &xmp_content,

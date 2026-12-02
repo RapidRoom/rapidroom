@@ -320,7 +320,7 @@ fn probe_xmp_crop_image_dimensions(image_path: &Path) -> Option<(f64, f64)> {
 /// raw sidecars is therefore scaled. Rendered sources keep their own policy,
 /// and masks stay 1:1 until local exposure is calibrated.
 const SCALE_LIGHTROOM_MASK_EXPOSURE_TO_RAPIDRAW_UNITS: bool = false;
-const RAPIDRAW_EV_PER_EXPOSURE_UNIT: f64 = 1.25;
+pub(crate) const RAPIDRAW_EV_PER_EXPOSURE_UNIT: f64 = 1.25;
 
 fn scale_lightroom_exposure(adjustments: &mut Map<String, Value>, enabled: bool) {
     if !enabled {
@@ -1077,6 +1077,27 @@ pub fn convert_xmp_sidecar_to_preset(xmp_content: &str) -> Result<Preset, String
     convert_xmp_sidecar_to_preset_with_as_shot_temperature(xmp_content, None)
 }
 
+fn xmp_image_kind_for_path(image_path: &Path) -> XmpImageKind {
+    let extension = image_path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if extension.as_deref() == Some("dng") || crate::decode::formats::is_raw_file(image_path) {
+        XmpImageKind::Raw
+    } else if matches!(extension.as_deref(), Some("jpg" | "jpeg")) {
+        XmpImageKind::RenderedJpeg
+    } else {
+        XmpImageKind::Rendered
+    }
+}
+
+/// Whether a sidecar import for this image converts global Lightroom exposure
+/// from EV to RapidRoom units (raw and DNG photos; see
+/// `RAPIDRAW_EV_PER_EXPOSURE_UNIT`).
+pub(crate) fn scales_lightroom_exposure_for_image(image_path: &Path) -> bool {
+    xmp_image_kind_for_path(image_path) == XmpImageKind::Raw
+}
+
 pub fn convert_xmp_sidecar_to_preset_for_image(
     xmp_content: &str,
     image_path: &Path,
@@ -1095,18 +1116,7 @@ pub fn convert_xmp_sidecar_to_preset_for_image_with_mask_report(
     ),
     String,
 > {
-    let extension = image_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_ascii_lowercase);
-    let image_kind =
-        if extension.as_deref() == Some("dng") || crate::decode::formats::is_raw_file(image_path) {
-            XmpImageKind::Raw
-        } else if matches!(extension.as_deref(), Some("jpg" | "jpeg")) {
-            XmpImageKind::RenderedJpeg
-        } else {
-            XmpImageKind::Rendered
-        };
+    let image_kind = xmp_image_kind_for_path(image_path);
     let geometry_needs_image_dimensions = !adobe_camera_raw_already_applied(xmp_content)?
         && (parse_xmp_attributes(xmp_content)
             .ok()
