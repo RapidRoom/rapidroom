@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
+import i18n from 'i18next';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
@@ -33,6 +35,24 @@ export function focusMapWarpSignature(adjustments: Record<string, unknown>): str
   return JSON.stringify(FOCUS_MAP_WARP_KEYS.map((key) => adjustments[key] ?? null));
 }
 
+export function isFocusPeakingRendererEnabled(useWgpuRenderer: boolean | undefined, osPlatform: string): boolean {
+  if (osPlatform === 'android') return false;
+  if (useWgpuRenderer !== undefined) return useWgpuRenderer;
+  return osPlatform !== 'linux';
+}
+
+export function toggleFocusPeaking() {
+  const { appSettings, osPlatform } = useSettingsStore.getState();
+  if (!isFocusPeakingRendererEnabled(appSettings?.useWgpuRenderer, osPlatform)) {
+    useUIStore.setState({ focusPeaking: false });
+    toast.info(i18n.t('editor.focusPeakingNeedsWgpu'));
+    return false;
+  }
+  const next = !useUIStore.getState().focusPeaking;
+  useUIStore.setState({ focusPeaking: next });
+  return next;
+}
+
 export function useRapidRoomFocusPeaking(
   selectedImage: SelectedImage | null,
   adjustments: Record<string, unknown>,
@@ -43,12 +63,14 @@ export function useRapidRoomFocusPeaking(
     (s) => s.appSettings?.focusPeakingSensitivity ?? DEFAULT_FOCUS_PEAKING_SENSITIVITY,
   );
   const useWgpuRenderer = useSettingsStore((s) => s.appSettings?.useWgpuRenderer);
+  const osPlatform = useSettingsStore((s) => s.osPlatform);
+  const rendererEnabled = isFocusPeakingRendererEnabled(useWgpuRenderer, osPlatform);
   const focusMapWarp = useMemo(() => focusMapWarpSignature(adjustments), [adjustments]);
   const focusMapRequested = useRef<string | null>(null);
 
   useEffect(() => {
     const path = selectedImage?.path;
-    if (!focusPeaking || !path || !selectedImage?.isReady || isProgramCanvas || useWgpuRenderer === false) {
+    if (!focusPeaking || !path || !selectedImage?.isReady || isProgramCanvas || !rendererEnabled) {
       focusMapRequested.current = null;
       return;
     }
@@ -64,7 +86,7 @@ export function useRapidRoomFocusPeaking(
       firstForThisPhoto ? 0 : FOCUS_MAP_WARP_DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
-  }, [focusPeaking, selectedImage?.path, selectedImage?.isReady, isProgramCanvas, useWgpuRenderer, focusMapWarp]);
+  }, [focusPeaking, selectedImage?.path, selectedImage?.isReady, isProgramCanvas, rendererEnabled, focusMapWarp]);
 
-  return { focusPeaking: focusPeaking && !isProgramCanvas, focusPeakingSensitivity };
+  return { focusPeaking: focusPeaking && !isProgramCanvas && rendererEnabled, focusPeakingSensitivity };
 }

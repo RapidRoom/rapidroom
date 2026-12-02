@@ -192,6 +192,8 @@
         }
       }
     },
+    "focusPeaking": "Focus peaking",
+    "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -577,7 +579,7 @@
       "enableCompactAdjustments": "Attiva cursori compatti",
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
-      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges.",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",

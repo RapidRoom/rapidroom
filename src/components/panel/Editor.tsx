@@ -75,6 +75,7 @@ import {
   useRapidRoomZoomRequest,
 } from '../../hooks/useRapidRoomEditor';
 import { useRapidRoomFocusPeaking } from '../../hooks/useRapidRoomFocusPeaking';
+import FocusPeakingChip from '../rapidroom/FocusPeakingChip';
 import { preserveCompareViewport } from '../../utils/compareViewport';
 import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
@@ -3025,6 +3026,7 @@ export default function Editor({
             </>
           )}
           {straightenOverlay}
+          <FocusPeakingChip active={focusPeaking && !isCropping && !showOriginal} />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}

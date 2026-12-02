@@ -144,6 +144,8 @@
         }
       }
     },
+    "focusPeaking": "Focus peaking",
+    "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -473,7 +475,7 @@
       "enableCompactAdjustments": "Enable Compact Sliders",
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
-      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges.",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
       "hideCollapsedPanels": "Hide Collapsed Panels",
       "hideCollapsedPanelsDesc": "Collapsed side panels hide completely instead of leaving a narrow strip. Reopen them from the bottom bar or with their keyboard shortcuts.",
       "mcpControl": "Let AI assistants control RapidRoom",

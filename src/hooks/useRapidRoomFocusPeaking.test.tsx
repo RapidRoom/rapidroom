@@ -2,6 +2,9 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify';
+import '../i18n';
+import FocusPeakingChip from '../components/rapidroom/FocusPeakingChip';
 import { mockCommand } from '../test/tauriMock';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -10,7 +13,12 @@ import type { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { KEYBIND_DEFINITIONS, comboMapFor } from '../utils/keyboardUtils';
-import { FOCUS_MAP_WARP_DEBOUNCE_MS, useRapidRoomFocusPeaking } from './useRapidRoomFocusPeaking';
+import {
+  FOCUS_MAP_WARP_DEBOUNCE_MS,
+  isFocusPeakingRendererEnabled,
+  toggleFocusPeaking,
+  useRapidRoomFocusPeaking,
+} from './useRapidRoomFocusPeaking';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -201,5 +209,58 @@ describe('focus peaking shortcut and focus-map scheduling', () => {
       vi.advanceTimersByTime(FOCUS_MAP_WARP_DEBOUNCE_MS + 50);
     });
     expect(calls).toHaveLength(0);
+  });
+
+  it('defaults WGPU renderer off on Linux and Android, and on for macOS/Windows', () => {
+    expect(isFocusPeakingRendererEnabled(undefined, 'linux')).toBe(false);
+    expect(isFocusPeakingRendererEnabled(true, 'linux')).toBe(true);
+    expect(isFocusPeakingRendererEnabled(undefined, 'darwin')).toBe(true);
+    expect(isFocusPeakingRendererEnabled(false, 'darwin')).toBe(false);
+    expect(isFocusPeakingRendererEnabled(undefined, 'windows')).toBe(true);
+    expect(isFocusPeakingRendererEnabled(true, 'android')).toBe(false);
+  });
+
+  it('shows a toast instead of silently toggling when WGPU direct rendering is off', () => {
+    const infoSpy = vi.spyOn(toast, 'info').mockImplementation(() => 0 as never);
+    useSettingsStore.setState({
+      osPlatform: 'linux',
+      appSettings: {
+        ...useSettingsStore.getState().appSettings,
+        useWgpuRenderer: undefined,
+      } as typeof initialSettings.appSettings,
+    });
+
+    expect(toggleFocusPeaking()).toBe(false);
+    expect(useUIStore.getState().focusPeaking).toBe(false);
+    expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining('WGPU Direct Rendering'));
+
+    infoSpy.mockClear();
+    useSettingsStore.setState({
+      osPlatform: 'linux',
+      appSettings: {
+        ...useSettingsStore.getState().appSettings,
+        useWgpuRenderer: true,
+      } as typeof initialSettings.appSettings,
+    });
+
+    expect(toggleFocusPeaking()).toBe(true);
+    expect(useUIStore.getState().focusPeaking).toBe(true);
+    expect(infoSpy).not.toHaveBeenCalled();
+
+    expect(toggleFocusPeaking()).toBe(false);
+    expect(useUIStore.getState().focusPeaking).toBe(false);
+    infoSpy.mockRestore();
+  });
+
+  it('renders FocusPeakingChip only while active', () => {
+    act(() => {
+      root!.render(createElement(FocusPeakingChip, { active: false }));
+    });
+    expect(container!.textContent).toBe('');
+
+    act(() => {
+      root!.render(createElement(FocusPeakingChip, { active: true }));
+    });
+    expect(container!.textContent).toContain('Focus peaking');
   });
 });
