@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   INITIAL_ADJUSTMENTS,
   INITIAL_MASK_ADJUSTMENTS,
+  INITIAL_MASK_CONTAINER,
+  createEditorAdjustmentsSelector,
   normalizeLoadedAdjustments,
   type Adjustments,
 } from './adjustments';
@@ -105,5 +107,42 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       pixelateAmount: 0,
     });
     expect(JSON.stringify(fixture.mask)).toBe(before);
+  });
+});
+
+describe('createEditorAdjustmentsSelector', () => {
+  it('reuses its result across tonal and mask tonal edits while updating on canvas and mask structure changes', () => {
+    const select = createEditorAdjustmentsSelector();
+    const mask = { ...INITIAL_MASK_CONTAINER, id: 'm1', name: 'Mask 1', subMasks: [] };
+    const base: Adjustments = { ...INITIAL_ADJUSTMENTS, masks: [mask] };
+
+    const initial = select(base);
+    expect(select(base)).toBe(initial);
+
+    // Global tonal edit keeps the same snapshot reference.
+    const withExposure: Adjustments = { ...base, exposure: 1.25 };
+    expect(select(withExposure)).toBe(initial);
+
+    // Mask slider tonal edit keeps the same snapshot reference.
+    const withMaskExposure: Adjustments = {
+      ...withExposure,
+      masks: [{ ...mask, adjustments: { ...mask.adjustments, exposure: 0.75 } }],
+    };
+    expect(select(withMaskExposure)).toBe(initial);
+
+    // Mask structure/overlay changes produce a fresh snapshot.
+    const withMaskOpacity: Adjustments = {
+      ...withMaskExposure,
+      masks: [{ ...withMaskExposure.masks[0], opacity: 60 }],
+    };
+    const afterOpacity = select(withMaskOpacity);
+    expect(afterOpacity).not.toBe(initial);
+    expect(afterOpacity.masks[0].opacity).toBe(60);
+
+    // Canvas geometry edits produce a fresh snapshot.
+    const withRotation: Adjustments = { ...withMaskOpacity, rotation: 4 };
+    const afterRotation = select(withRotation);
+    expect(afterRotation).not.toBe(afterOpacity);
+    expect(afterRotation.rotation).toBe(4);
   });
 });

@@ -20,11 +20,10 @@ import {
   CropGeometry,
   MaskContainer,
   INITIAL_ADJUSTMENTS,
+  createEditorAdjustmentsSelector,
   isSameCropGeometry,
-  omitTonalAdjustments,
   pickCropGeometry,
 } from '../../utils/adjustments';
-import { useShallow } from 'zustand/react/shallow';
 import { prepareAdjustmentsPayload } from '../../utils/backendPayload';
 import {
   calculateCenteredCrop,
@@ -235,14 +234,14 @@ export default function Editor({
     useRapidRoomEditor();
   const isLoading = useLibraryStore((s) => s.isViewLoading);
   const selectedImage = useEditorStore((s) => s.selectedImage);
-  const adjustments = useEditorStore(useShallow((s) => omitTonalAdjustments(s.adjustments)));
+  const selectCanvasAdjustments = useMemo(() => createEditorAdjustmentsSelector(), []);
+  const adjustments = useEditorStore((s) => selectCanvasAdjustments(s.adjustments));
   const finalPreviewUrl = useEditorStore((s) => s.finalPreviewUrl);
   const uncroppedAdjustedPreviewUrl = useEditorStore((s) => s.uncroppedAdjustedPreviewUrl);
   const showOriginal = useEditorStore((s) => s.showOriginal);
   const compareView = useEditorStore((s) => s.compareView);
   const splitPosition = useEditorStore((s) => s.splitPosition);
   const originalPreview = useEditorStore((s) => s.originalPreview);
-  const isSliderDragging = useEditorStore((s) => s.isSliderDragging);
   const targetZoom = useEditorStore((s) => s.zoom);
   const zoomRequest = useEditorStore((s) => s.zoomRequest);
   const dpr = useDevicePixelRatio();
@@ -282,6 +281,7 @@ export default function Editor({
   const [isMaskTouchInteracting, setIsMaskTouchInteracting] = useState(false);
   const [isLoaderVisible, setIsLoaderVisible] = useState(false);
   const [showExifDateView, setShowExifDateView] = useState(false);
+  const handleToggleDateView = useCallback(() => setShowExifDateView((prev) => !prev), []);
   const [maskOverlay, setMaskOverlay] = useState<MaskOverlayImage | null>(null);
   const [transformScale, setTransformScale] = useState(1);
 
@@ -2897,7 +2897,7 @@ export default function Editor({
           compareMode={appSettings?.compareMode ?? 'toggle'}
           {...toolbarProps}
           showDateView={showExifDateView}
-          onToggleDateView={() => setShowExifDateView((prev) => !prev)}
+          onToggleDateView={handleToggleDateView}
           onZoomChange={handleZoomChange}
         />
       </div>
@@ -2976,7 +2976,6 @@ export default function Editor({
               isMasking={isMasking}
               isStraightenActive={isStraightenActive}
               isRotationActive={isRotationActive}
-              isSliderDragging={isSliderDragging}
               maskOverlay={maskOverlay}
               onGenerateAiMask={handleGenerateAiMask}
               onSelectAiPatchContainer={handleSelectAiPatchContainer}
