@@ -272,6 +272,10 @@ pub(crate) fn move_files_on_disk(
     result.map(|()| renames)
 }
 
+fn fold_destination_name(file_name: &std::ffi::OsStr) -> String {
+    file_name.to_string_lossy().to_lowercase()
+}
+
 pub(crate) fn move_files_on_disk_with_partial(
     source_paths: &[String],
     destination_folder: &str,
@@ -302,6 +306,7 @@ pub(crate) fn move_files_on_disk_with_partial(
 
     let mut operations_to_perform = Vec::new();
     let mut redundant_source_xmps: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut planned_destinations: HashMap<String, (PathBuf, PathBuf)> = HashMap::new();
     let mut renames = HashMap::new();
 
     for source_image_path in &unique_source_images {
@@ -326,17 +331,35 @@ pub(crate) fn move_files_on_disk_with_partial(
         for file_to_move in &all_files_to_move {
             if let Some(file_name) = file_to_move.file_name() {
                 let dest_file_path = dest_path.join(file_name);
+                let folded_name = fold_destination_name(file_name);
 
                 // Moving a RAW+JPEG pair together surfaces their shared `.xmp` twice;
                 // queue the same source file once instead of flagging a collision.
-                if operations_to_perform
-                    .iter()
-                    .any(|(src, dest, _)| src == file_to_move && *dest == dest_file_path)
-                    || redundant_source_xmps
-                        .iter()
-                        .any(|(src, dest)| src == file_to_move && *dest == dest_file_path)
+                // Distinct sources whose destinations match or differ only by case
+                // collide on case-insensitive volumes (exFAT, APFS, NTFS), so abort
+                // before touching any file.
+                if let Some((existing_src, existing_dest)) = planned_destinations.get(&folded_name)
                 {
-                    continue;
+                    if existing_src == file_to_move && *existing_dest == dest_file_path {
+                        continue;
+                    }
+                    let detail = if *existing_dest != dest_file_path {
+                        let existing_name = existing_dest
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy();
+                        format!(" (conflicts with {} ignoring case)", existing_name)
+                    } else {
+                        String::new()
+                    };
+                    return (
+                        HashMap::new(),
+                        Err(format!(
+                            "Move aborted: File already exists at destination: {}{}",
+                            dest_file_path.display(),
+                            detail
+                        )),
+                    );
                 }
 
                 let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(file_to_move);
@@ -350,6 +373,8 @@ pub(crate) fn move_files_on_disk_with_partial(
                 if dest_file_path.exists() {
                     if is_xmp && transfer::identical(file_to_move, &dest_file_path).unwrap_or(false)
                     {
+                        planned_destinations
+                            .insert(folded_name, (file_to_move.clone(), dest_file_path.clone()));
                         if !retain_source {
                             redundant_source_xmps.push((file_to_move.clone(), dest_file_path));
                         }
@@ -370,22 +395,8 @@ pub(crate) fn move_files_on_disk_with_partial(
                     );
                 }
 
-                if operations_to_perform
-                    .iter()
-                    .any(|(_, dest, _)| *dest == dest_file_path)
-                    || redundant_source_xmps
-                        .iter()
-                        .any(|(_, dest)| *dest == dest_file_path)
-                {
-                    return (
-                        HashMap::new(),
-                        Err(format!(
-                            "Move aborted: File already exists at destination: {}",
-                            dest_file_path.display()
-                        )),
-                    );
-                }
-
+                planned_destinations
+                    .insert(folded_name, (file_to_move.clone(), dest_file_path.clone()));
                 operations_to_perform.push((file_to_move.clone(), dest_file_path, retain_source));
             }
         }
@@ -1978,5 +1989,229 @@ mod associated_xmp_sidecar_tests {
                 root.join("v.xmp"),
             ]
         );
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[test]
+    fn move_aborts_before_touching_files_on_same_folder_case_folded_xmp_collision() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        let files = [
+            ("clean.arw", "clean-raw"),
+            ("photo.arw", "photo-raw"),
+            ("photo.xmp", "xmp-lower"),
+            ("photo.XMP", "xmp-upper"),
+        ];
+        for (name, body) in files {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[p(&src.join("clean.arw")), p(&src.join("photo.arw"))],
+            &p(&dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty(), "expected no renames, got: {renames:?}");
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:"),
+            "unexpected error: {err}"
+        );
+        assert!(
+            err.contains("ignoring case"),
+            "expected case-collision detail, got: {err}"
+        );
+
+        for (name, body) in files {
+            assert_eq!(
+                fs::read_to_string(src.join(name)).unwrap(),
+                body,
+                "source file {name} should be untouched"
+            );
+        }
+        assert_eq!(
+            fs::read_dir(&dst).unwrap().count(),
+            0,
+            "destination folder should remain untouched"
+        );
+    }
+
+    #[test]
+    fn move_aborts_before_touching_files_on_cross_folder_and_unicode_case_collisions() {
+        // 1. Cross-folder XMP sidecars differing only by case, plus a clean sibling.
+        let dir = tempfile::tempdir().unwrap();
+        let src1 = dir.path().join("src1");
+        let src2 = dir.path().join("src2");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src1).unwrap();
+        fs::create_dir_all(&src2).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        let src1_files = [
+            ("clean.arw", "clean-raw"),
+            ("photo.arw", "photo-raw"),
+            ("photo.xmp", "xmp-lower"),
+        ];
+        let src2_files = [("photo.jpg", "photo-jpg"), ("photo.XMP", "xmp-upper")];
+        for (name, body) in src1_files {
+            fs::write(src1.join(name), body).unwrap();
+        }
+        for (name, body) in src2_files {
+            fs::write(src2.join(name), body).unwrap();
+        }
+        fs::write(dst.join("keep.txt"), "keep").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[
+                p(&src1.join("clean.arw")),
+                p(&src1.join("photo.arw")),
+                p(&src2.join("photo.jpg")),
+            ],
+            &p(&dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        for (name, body) in src1_files {
+            assert_eq!(fs::read_to_string(src1.join(name)).unwrap(), body);
+        }
+        for (name, body) in src2_files {
+            assert_eq!(fs::read_to_string(src2.join(name)).unwrap(), body);
+        }
+        let dst_entries: Vec<_> = fs::read_dir(&dst)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(dst_entries, vec![std::ffi::OsString::from("keep.txt")]);
+        assert_eq!(fs::read_to_string(dst.join("keep.txt")).unwrap(), "keep");
+
+        // 2. Unicode non-ASCII case variants (images and sidecars).
+        let u_src1 = dir.path().join("u_src1");
+        let u_src2 = dir.path().join("u_src2");
+        let u_dst = dir.path().join("u_dst");
+        fs::create_dir_all(&u_src1).unwrap();
+        fs::create_dir_all(&u_src2).unwrap();
+        fs::create_dir_all(&u_dst).unwrap();
+
+        fs::write(u_src1.join("Über.jpg"), "ueber-upper").unwrap();
+        fs::write(u_src1.join("Café.arw"), "cafe-raw").unwrap();
+        fs::write(u_src1.join("Café.xmp"), "cafe-xmp-upper").unwrap();
+        fs::write(u_src2.join("über.jpg"), "ueber-lower").unwrap();
+        fs::write(u_src2.join("café.jpg"), "cafe-jpg").unwrap();
+        fs::write(u_src2.join("café.xmp"), "cafe-xmp-lower").unwrap();
+
+        // Image-level Unicode case collision: Über.jpg vs über.jpg.
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[p(&u_src1.join("Über.jpg")), p(&u_src2.join("über.jpg"))],
+            &p(&u_dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Über.jpg")).unwrap(),
+            "ueber-upper"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src2.join("über.jpg")).unwrap(),
+            "ueber-lower"
+        );
+        assert_eq!(fs::read_dir(&u_dst).unwrap().count(), 0);
+
+        // Sidecar-level Unicode case collision: Café.xmp vs café.xmp.
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[
+                p(&u_src1.join("Über.jpg")),
+                p(&u_src1.join("Café.arw")),
+                p(&u_src2.join("café.jpg")),
+            ],
+            &p(&u_dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Über.jpg")).unwrap(),
+            "ueber-upper"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Café.arw")).unwrap(),
+            "cafe-raw"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Café.xmp")).unwrap(),
+            "cafe-xmp-upper"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src2.join("café.jpg")).unwrap(),
+            "cafe-jpg"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src2.join("café.xmp")).unwrap(),
+            "cafe-xmp-lower"
+        );
+        assert_eq!(fs::read_dir(&u_dst).unwrap().count(), 0);
+
+        // 3. Existing identical XMP at destination still catches a case-variant XMP in the batch.
+        let e_src1 = dir.path().join("e_src1");
+        let e_src2 = dir.path().join("e_src2");
+        let e_dst = dir.path().join("e_dst");
+        fs::create_dir_all(&e_src1).unwrap();
+        fs::create_dir_all(&e_src2).unwrap();
+        fs::create_dir_all(&e_dst).unwrap();
+
+        fs::write(e_src1.join("mix.arw"), "mix-raw").unwrap();
+        fs::write(e_src1.join("mix.xmp"), "same-xmp").unwrap();
+        fs::write(e_src2.join("mix.jpg"), "mix-jpg").unwrap();
+        fs::write(e_src2.join("mix.XMP"), "same-xmp").unwrap();
+        fs::write(e_dst.join("mix.xmp"), "same-xmp").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[p(&e_src1.join("mix.arw")), p(&e_src2.join("mix.jpg"))],
+            &p(&e_dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src1.join("mix.arw")).unwrap(),
+            "mix-raw"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src1.join("mix.xmp")).unwrap(),
+            "same-xmp"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src2.join("mix.jpg")).unwrap(),
+            "mix-jpg"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src2.join("mix.XMP")).unwrap(),
+            "same-xmp"
+        );
+        assert_eq!(
+            fs::read_to_string(e_dst.join("mix.xmp")).unwrap(),
+            "same-xmp"
+        );
+        assert!(!e_dst.join("mix.arw").exists() && !e_dst.join("mix.jpg").exists());
     }
 }

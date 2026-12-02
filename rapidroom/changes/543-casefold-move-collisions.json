@@ -1,0 +1,13 @@
+{
+  "id": "casefold-move-collisions",
+  "title": "Abort file moves before touching disk when planned destinations differ only by case",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Follow-up to PR #543 (review item R1). Tracks planned destination filenames in move_files_on_disk_with_partial using Unicode-aware to_lowercase() so distinct source files whose destinations differ only by case (such as photo.xmp and photo.XMP moving together onto exFAT or APFS) abort before any file operation rather than overwriting during cross-device copy. Exact duplicate (source, destination) entries from shared RAW+JPEG sidecars are still deduplicated, and skipped identical-bytes destination XMPs participate in the same planned-destination table."
+}
