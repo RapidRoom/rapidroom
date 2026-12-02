@@ -60,17 +60,19 @@ pub struct CopiedFile {
     stem_sidecar: bool,
 }
 
-// Keep shared metadata for every remaining same-stem file, including formats
-// unknown to this build. Inaccessible directory entries also mean "retain".
-fn has_remaining_sibling(source: &Path) -> bool {
-    let Some(parent) = source.parent() else {
+const SIDECAR_EXTENSIONS: &[&str] = &["xmp", "acr", "dop", "pp3", "rrdata", "rrhistory", "rrexif"];
+
+// Keep shared metadata for every remaining same-stem (or name-matched) non-sidecar
+// file, including formats unknown to this build. Inaccessible directory entries also
+// mean "retain".
+fn has_remaining_owner_in_dir(
+    parent: &Path,
+    target_stem: &str,
+    excluded: &dyn Fn(&Path) -> bool,
+) -> bool {
+    if target_stem.is_empty() {
         return true;
-    };
-    let stem = source
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_lowercase();
+    }
     let Ok(entries) = fs::read_dir(parent) else {
         return true;
     };
@@ -79,14 +81,7 @@ fn has_remaining_sibling(source: &Path) -> bool {
             return true;
         };
         let path = entry.path();
-        if path == source
-            || path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_lowercase()
-                != stem
-        {
+        if excluded(&path) {
             continue;
         }
         let Ok(kind) = entry.file_type() else {
@@ -100,13 +95,52 @@ fn has_remaining_sibling(source: &Path) -> bool {
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if !["xmp", "acr", "dop", "pp3", "rrdata", "rrhistory", "rrexif"]
-            .contains(&extension.as_str())
-        {
+        if SIDECAR_EXTENSIONS.contains(&extension.as_str()) {
+            continue;
+        }
+        let name_matches = path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().to_lowercase() == target_stem);
+        let stem_matches = path
+            .file_stem()
+            .is_some_and(|s| s.to_string_lossy().to_lowercase() == target_stem);
+        if name_matches || stem_matches {
             return true;
         }
     }
     false
+}
+
+fn has_remaining_sibling(source: &Path) -> bool {
+    let Some(parent) = source.parent() else {
+        return true;
+    };
+    let stem = source
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    has_remaining_owner_in_dir(parent, &stem, &|path| path == source)
+}
+
+/// Returns true if any non-sidecar file remaining in `sidecar_path`'s folder outside
+/// `affected_files` owns `<S>.xmp` — i.e., its file name or file stem matches `S`
+/// (case-insensitively). Fails safe (returns `true`) on missing metadata or I/O errors.
+pub(crate) fn has_remaining_sidecar_owner(
+    sidecar_path: &Path,
+    affected_files: &std::collections::HashSet<PathBuf>,
+) -> bool {
+    let Some(parent) = sidecar_path.parent() else {
+        return true;
+    };
+    let stem = sidecar_path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    has_remaining_owner_in_dir(parent, &stem, &|path| {
+        path == sidecar_path || affected_files.contains(path)
+    })
 }
 
 pub fn remove_import_sources(
