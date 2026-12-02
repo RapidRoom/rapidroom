@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import stat
 import subprocess
-import time
 
 from PIL import Image
 
@@ -130,13 +129,6 @@ def run_jpeg_checks(smoke, wait_for):
                  'persisted JPEG opt-in')
         smoke.capture(f'jpeg-setting-{len(toggles)}-' + str(enabled).lower())
         smoke.key('Escape', 'Escape')
-        time.sleep(0.5)
-        # Escape is ignored while the library still counts a menu as open; then use the back arrow in
-        # the Settings header (the library's own Home button has the same tooltip).
-        smoke.execute("const e=document.querySelector('#write-jpeg-metadata-toggle');"
-                      "if(e){const b=[...document.querySelectorAll('button[data-tooltip=\"Go to Home\"]')]"
-                      ".find(b=>b.parentElement?.textContent.trim()==='Settings');"
-                      "if(!b)throw Error('Settings back missing');b.click();}return true;")
         wait_for(lambda: not smoke.execute("return !!document.querySelector('#write-jpeg-metadata-toggle');"),
                  'settings closed')
 
@@ -150,9 +142,10 @@ def run_jpeg_checks(smoke, wait_for):
         smoke.execute("const e=[...document.images].find(e=>e.alt===arguments[0]);const r=e.getBoundingClientRect();"
                       "e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:r.x+5,clientY:r.y+5}));"
                       "return true;", [paths[0].name])
-        wait_for(lambda: smoke.execute('return [...document.querySelectorAll("button")].some(e=>e.innerText.trim()===arguments[0]);',
+        # The write report toast has an Undo button with the same label; click the menu item itself.
+        wait_for(lambda: smoke.execute('return [...document.querySelectorAll("[role=menu] [role=menuitem]")].some(e=>e.innerText.trim()===arguments[0]);',
                                       [label]), 'metadata context action')
-        smoke.execute('const e=[...document.querySelectorAll("button")].find(e=>e.innerText.trim()===arguments[0]);'
+        smoke.execute('const e=[...document.querySelectorAll("[role=menu] [role=menuitem]")].find(e=>e.innerText.trim()===arguments[0]);'
                       'if(e.disabled)throw Error("Metadata action disabled");e.click();return true;', [label])
 
     original = [digest(path.read_bytes()) for path in paths]
