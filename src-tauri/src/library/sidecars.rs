@@ -11,6 +11,7 @@ use crate::library::file_ops::{
     ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, read_file_mapped,
     write_file_atomic,
 };
+use crate::library::rapidroom_history::record_library_step;
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
     add_to_thumbnail_queue, emit_thumbnail_cache_setup_error, emit_thumbnail_generated,
@@ -87,17 +88,18 @@ pub async fn save_metadata_and_update_thumbnail(
     app_handle: AppHandle,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        save_metadata_and_update_thumbnail_blocking(path, adjustments, app_handle)
+        save_metadata_and_update_thumbnail_blocking(path, adjustments, None, app_handle).map(|_| ())
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-fn save_metadata_and_update_thumbnail_blocking(
+pub(crate) fn save_metadata_and_update_thumbnail_blocking(
     path: String,
     adjustments: Value,
+    history: Option<(Value, Value)>,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<(ImageMetadata, Option<String>), String> {
     let state = app_handle.state::<AppState>();
     let (source_path, sidecar_path) = parse_virtual_path(&path);
     ensure_card_writable(&source_path)?;
@@ -111,7 +113,7 @@ fn save_metadata_and_update_thumbnail_blocking(
     let exif = crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path).exif;
     let mut had_ai_work = false;
     let mut stripped_ai_results = false;
-    let metadata = save_develop_metadata(&source_path, &sidecar_path, &settings, |current| {
+    let update = |current: &mut ImageMetadata| {
         if current.exif.is_none() {
             current.exif = exif;
         }
@@ -134,7 +136,14 @@ fn save_metadata_and_update_thumbnail_blocking(
             &source_path,
         );
         current.adjustments = final_adjustments;
-    })?;
+    };
+    let (metadata, history_warning) = save_develop_metadata_with_history(
+        &source_path,
+        &sidecar_path,
+        &settings,
+        history,
+        update,
+    )?;
 
     if stripped_ai_results {
         crate::ai::jobs::enqueue(&app_handle, std::slice::from_ref(&path), true);
@@ -144,7 +153,7 @@ fn save_metadata_and_update_thumbnail_blocking(
     }
 
     queue_import_thumbnail_refresh(path, app_handle.clone(), &state);
-    Ok(())
+    Ok((metadata, history_warning))
 }
 
 fn queue_import_thumbnail_refresh(
@@ -304,6 +313,13 @@ pub async fn apply_adjustments_to_paths(
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
                     let _ = write_file_atomic(&sidecar_path, json_string.as_bytes());
                 }
+                record_library_step(
+                    &app_handle,
+                    path,
+                    &before,
+                    &existing_metadata,
+                    "Paste / Sync (Library)",
+                );
 
                 if enable_xmp_sync {
                     let source_path = parse_virtual_path(path).0;
@@ -350,6 +366,7 @@ pub async fn reset_adjustments_for_paths(
                 let (source_path, sidecar_path) = parse_virtual_path(path);
 
                 let mut existing_metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+                let before = existing_metadata.adjustments.clone();
 
                 if to_neutral {
                     existing_metadata.adjustments =
@@ -368,6 +385,13 @@ pub async fn reset_adjustments_for_paths(
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
                     let _ = write_file_atomic(&sidecar_path, json_string.as_bytes());
                 }
+                record_library_step(
+                    &app_handle,
+                    path,
+                    &before,
+                    &existing_metadata,
+                    "Reset (Library)",
+                );
                 // Reset is an explicit removal of Styles, including on unopened photos.
                 let _ = update_applied_preset(&sidecar_path, serde_json::Value::Null);
 
@@ -439,6 +463,7 @@ pub async fn apply_auto_lens_correction_to_paths(
                 if existing_metadata.adjustments.is_null() {
                     existing_metadata.adjustments = default_adjustments(&source_path);
                 }
+                let before = existing_metadata.adjustments.clone();
 
                 if let Some(obj) = existing_metadata.adjustments.as_object_mut() {
                     for (key, value) in
@@ -463,6 +488,13 @@ pub async fn apply_auto_lens_correction_to_paths(
                 if let Ok(json_string) = serde_json::to_string_pretty(&existing_metadata) {
                     let _ = write_file_atomic(&sidecar_path, json_string.as_bytes());
                 }
+                record_library_step(
+                    &app_handle,
+                    path,
+                    &before,
+                    &existing_metadata,
+                    "Auto lens correction (Library)",
+                );
 
                 if enable_xmp_sync {
                     sync_metadata_to_xmp(
@@ -853,7 +885,7 @@ pub fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
         let path = entry.path();
         if path.is_file()
             && let Some(extension) = path.extension()
-            && (extension == "rrdata" || extension == "rrexif")
+            && (extension == "rrdata" || extension == "rrexif" || extension == "rrhistory")
             && !is_card_read_only_path(path)
         {
             if fs::remove_file(path).is_ok() {
@@ -886,7 +918,7 @@ pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<S
     let (source_path, source_sidecar_path) = parse_virtual_path(source_virtual_path);
     ensure_card_writable(&source_path)?;
 
-    let new_copy_id = Uuid::new_v4().to_string()[..6].to_string();
+    let new_copy_id = crate::library::rapidroom_history::fresh_virtual_copy_id(&source_path);
     let new_virtual_path = format!("{}?vc={}", source_path.to_string_lossy(), new_copy_id);
     let (_, new_sidecar_path) = parse_virtual_path(&new_virtual_path);
 

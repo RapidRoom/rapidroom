@@ -43,6 +43,7 @@ export enum Panel {
   Tethering = 'tethering',
   Filmstrip = 'filmstrip',
   Terminal = 'terminal',
+  History = 'history',
   MediaPool = 'mediaPool',
   Inspector = 'inspector',
   Effects = 'effects',

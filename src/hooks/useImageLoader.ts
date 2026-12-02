@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { loadSavedHistory } from '../utils/savedHistory';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
@@ -80,6 +81,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
 
           setEditor({ adjustments: initialAdjusts });
           useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
+          void loadSavedHistory(selectedImage.path);
         } catch (err) {
           console.error('Failed to load metadata early:', err);
         }

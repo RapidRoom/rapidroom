@@ -1,4 +1,5 @@
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
+import { editorDraftWrite } from '../utils/savedHistory';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
@@ -99,9 +100,7 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
     }
     return;
   }
-  const save = queuePhotoWrite(path, () =>
-    invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }),
-  );
+  const save = queuePhotoWrite(path, editorDraftWrite(path, adjustmentsToSave));
   pendingEditorSaves.add(save);
   void save.then(
     () => pendingEditorSaves.delete(save),
