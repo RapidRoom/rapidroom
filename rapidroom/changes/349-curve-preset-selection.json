@@ -1,0 +1,13 @@
+{
+  "id": "curve-preset-selection",
+  "title": "Restore curve preset selection after undo and redo",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Derive the selected curve preset from current curves so matching presets regain Rename and Delete actions after undo and redo."
+}
