@@ -746,7 +746,7 @@ mod lightroom_xmp_import_tests {
             "exposure": 0.1234567,
             "halationAmount": 23,
             "lensCorrectionMode": "auto",
-            "masks": [{"id":"native","name":"Paint","subMasks":[]}]
+            "masks": [{"id":"native","name":"Paint","visible":true,"invert":false,"adjustments":{},"subMasks":[]}]
         });
         let document = crate::metadata::xmp_roundtrip::serialize(
             crate::metadata::xmp_dom::SKELETON,
@@ -821,7 +821,7 @@ mod lightroom_xmp_import_tests {
         let mut payload = crate::metadata::xmp_payload::read(&document.xml)
             .unwrap()
             .unwrap();
-        payload.adjustments = serde_json::json!({"unsupportedSetting":1});
+        payload.adjustments = serde_json::json!({"exposure":0.5,"masks":[{"id":"broken"}]});
         fs::write(
             &xmp,
             crate::metadata::xmp_payload::embed(&document.xml, &payload).unwrap(),
@@ -834,12 +834,12 @@ mod lightroom_xmp_import_tests {
             imported
                 .metadata
                 .adjustments
-                .get("unsupportedSetting")
-                .is_none()
+                .get("masks")
+                .and_then(serde_json::Value::as_array)
+                .is_none_or(|masks| masks.iter().all(|mask| mask["id"] != "broken"))
         );
         assert!(imported.not_transferred.iter().any(|item| {
-            item.starts_with("RapidRoom full edit ignored:")
-                && item.contains("unsupported adjustment key")
+            item.starts_with("RapidRoom full edit ignored:") && item.contains("failed validation")
         }));
     }
 

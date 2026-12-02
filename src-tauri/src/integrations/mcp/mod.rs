@@ -1,7 +1,7 @@
-use super::assistant::{adjustments, masks};
-
+mod adjustments;
 mod http;
 mod mask_tools;
+mod masks;
 mod measure;
 mod preview;
 mod server;

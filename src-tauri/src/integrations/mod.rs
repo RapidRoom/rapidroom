@@ -1,4 +1,3 @@
-pub(crate) mod assistant;
 pub mod edit_in;
 pub mod immich;
 pub mod lightroom;

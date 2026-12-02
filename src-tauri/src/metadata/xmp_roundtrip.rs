@@ -1069,13 +1069,38 @@ fn reconcile(
         }
     }
 
-    crate::integrations::assistant::adjustments::validate_adjustments(&restored)
+    check_restorable(&restored)
         .map_err(|error| format!("the reconciled edit failed validation: {error}"))?;
     Ok(RestoredEdit {
         adjustments: restored,
         applied_fields,
         kept,
     })
+}
+
+/// A restored edit gets the same trust as a `.rrdata` sidecar: within the
+/// payload bounds, with masks and AI patches the renderer can read. The MCP
+/// schema is stricter on purpose and does not know every mask the GUI stores
+/// (AI source stamps, text/face AI masks, pen, rectangle, match brush), so it
+/// would throw away whole GUI edits here.
+fn check_restorable(adjustments: &Value) -> Result<(), String> {
+    crate::metadata::xmp_payload::validate_edit(adjustments)?;
+    for key in ["masks", "aiPatches"] {
+        let Some(value) = adjustments.get(key).filter(|value| !value.is_null()) else {
+            continue;
+        };
+        let read = if key == "masks" {
+            serde_json::from_value::<Vec<crate::masks::generation::MaskDefinition>>(value.clone())
+                .map(drop)
+        } else {
+            serde_json::from_value::<Vec<crate::masks::generation::AiPatchDefinition>>(
+                value.clone(),
+            )
+            .map(drop)
+        };
+        read.map_err(|error| format!("{key}: {error}"))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn restore(content: &str, image: &Path) -> Result<Restore, String> {
@@ -1089,9 +1114,7 @@ pub(crate) fn restore(content: &str, image: &Path) -> Result<Restore, String> {
             "the source image SHA-256 does not match".into(),
         ));
     }
-    if let Err(error) =
-        crate::integrations::assistant::adjustments::validate_adjustments(&payload.adjustments)
-    {
+    if let Err(error) = check_restorable(&payload.adjustments) {
         return Ok(Restore::Ignored(format!(
             "the full edit failed validation: {error}"
         )));
@@ -1117,7 +1140,7 @@ mod tests {
             "hsl": {"reds": {"hue": 17.123456, "saturation": 30}},
             "colorGrading": {"shadows": {"hue": 220, "saturation": 18, "luminance": -4}},
             "curves": {"luma": [{"x":0,"y":0},{"x":127.4,"y":139.6},{"x":255,"y":250}]},
-            "masks": [{"id":"painted-sky","name":"Painted sky","subMasks":[]}],
+            "masks": [{"id":"painted-sky","name":"Painted sky","visible":true,"invert":false,"adjustments":{},"subMasks":[]}],
             "lutPath": "/owned/look.cube"
         })
     }
@@ -1322,7 +1345,8 @@ mod tests {
         std::fs::write(&image, b"synthetic raw bytes").unwrap();
         let adjustments = json!({
             "lutPath":"/private/user/look.cube",
-            "aiPatches":[{"id":"patch","prompt":"remove the sign","patchData":{"color":"YWJj","mask":"YWJj"}}]
+            "aiPatches":[{"id":"patch","name":"Sign","visible":true,"invert":false,"subMasks":[],
+                "prompt":"remove the sign","patchData":{"color":"YWJj","mask":"YWJj"}}]
         });
         let document = serialize(crate::metadata::xmp_dom::SKELETON, &adjustments, &image).unwrap();
         let restored = restored(&document.xml, &image);
@@ -1770,7 +1794,8 @@ mod tests {
         let image = photo(&directory);
         let edit = json!({
             "exposure": 0.5,
-            "masks": [{"id": "painted-sky", "name": "Painted sky", "subMasks": []}]
+            "masks": [{"id": "painted-sky", "name": "Painted sky", "visible": true,
+                "invert": false, "adjustments": {}, "subMasks": []}]
         });
         let document = serialize(&lightroom_sidecar(None), &edit, &image).unwrap();
         let with_mask = lightroom_sidecar(Some("0.5"));
@@ -1827,6 +1852,63 @@ mod tests {
     }
 
     #[test]
+    fn gui_masks_the_mcp_schema_does_not_know_still_restore() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let png = {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::GrayImage::from_pixel(4, 4, image::Luma([200u8]))
+                .write_to(&mut bytes, image::ImageFormat::Png)
+                .unwrap();
+            base64::Engine::encode(
+                &base64::engine::general_purpose::STANDARD,
+                bytes.into_inner(),
+            )
+        };
+        let sub = |id: &str, kind: &str, parameters: Value| {
+            json!({"id": id, "type": kind, "visible": true, "invert": false,
+                "opacity": 100, "mode": "additive", "name": id, "parameters": parameters})
+        };
+        let ai = |extra: Value| {
+            let mut parameters = json!({"maskDataBase64": png, "aiSource": "source-a1b2c3",
+                "grow": 0, "feather": 0, "rotation": 0, "flipHorizontal": false,
+                "flipVertical": false, "orientationSteps": 0});
+            parameters
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            parameters
+        };
+        let edit = json!({
+            "exposure": 0.3,
+            "halationAmount": 20,
+            "masks": [{
+                "id": "gui", "name": "GUI masks", "visible": true, "invert": false,
+                "opacity": 100, "adjustments": {"exposure": -0.2},
+                "subMasks": [
+                    sub("sky", "ai-sky", ai(json!({}))),
+                    sub("text", "ai-text", ai(json!({"prompt": "red maple"}))),
+                    sub("face", "ai-face", ai(json!({"parts": ["faceSkin", "eyes"]}))),
+                    sub("match", "match-brush", json!({"lines": [{"tool": "brush",
+                        "brushSize": 40, "feather": 0.5, "points": [{"x": 10, "y": 10}]}],
+                        "tolerance": 30, "rotation": 0, "flipHorizontal": false,
+                        "flipVertical": false, "orientationSteps": 0})),
+                    sub("pen", "pen", json!({"points": [{"x": 1, "y": 1}, {"x": 50, "y": 1},
+                        {"x": 50, "y": 40}], "closed": true, "feather": 0.02})),
+                    sub("rect", "rectangle", json!({"centerX": 100, "centerY": 80,
+                        "width": 60, "height": 40, "rotation": 0, "roundness": 0,
+                        "feather": 0.1})),
+                ],
+            }],
+        });
+        let document = serialize(crate::metadata::xmp_dom::SKELETON, &edit, &image).unwrap();
+        let restored = restored_edit(&document.xml, &image);
+        assert_eq!(restored.adjustments, edit);
+        let saved = untouched_lightroom_save(&document.xml);
+        assert_eq!(restored_edit(&saved, &image).adjustments, edit);
+    }
+
+    #[test]
     fn a_payload_that_fails_validation_falls_back_with_a_reason() {
         let directory = tempfile::tempdir().unwrap();
         let image = photo(&directory);
@@ -1839,7 +1921,8 @@ mod tests {
         let mut payload = crate::metadata::xmp_payload::read(&document.xml)
             .unwrap()
             .unwrap();
-        payload.adjustments = json!({"unsupportedSetting": 1});
+        // A mask the renderer cannot read.
+        payload.adjustments = json!({"exposure": 0.5, "masks": [{"id": "broken"}]});
         let invalid = crate::metadata::xmp_payload::embed(&document.xml, &payload).unwrap();
         assert!(matches!(
             restore(&invalid, &image).unwrap(),
