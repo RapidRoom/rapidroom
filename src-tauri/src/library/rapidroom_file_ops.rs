@@ -272,8 +272,17 @@ pub(crate) fn move_files_on_disk(
     result.map(|()| renames)
 }
 
-fn fold_destination_name(file_name: &std::ffi::OsStr) -> String {
-    file_name.to_string_lossy().to_lowercase()
+#[derive(Eq, PartialEq, Hash)]
+enum DestinationKey {
+    Folded(String),
+    Exact(std::ffi::OsString),
+}
+
+fn destination_key(file_name: &std::ffi::OsStr) -> DestinationKey {
+    match file_name.to_str() {
+        Some(name) => DestinationKey::Folded(name.to_lowercase()),
+        None => DestinationKey::Exact(file_name.to_os_string()),
+    }
 }
 
 pub(crate) fn move_files_on_disk_with_partial(
@@ -306,7 +315,7 @@ pub(crate) fn move_files_on_disk_with_partial(
 
     let mut operations_to_perform = Vec::new();
     let mut redundant_source_xmps: Vec<(PathBuf, PathBuf)> = Vec::new();
-    let mut planned_destinations: HashMap<String, (PathBuf, PathBuf)> = HashMap::new();
+    let mut planned_destinations: HashMap<DestinationKey, (PathBuf, PathBuf)> = HashMap::new();
     let mut renames = HashMap::new();
 
     for source_image_path in &unique_source_images {
@@ -331,15 +340,14 @@ pub(crate) fn move_files_on_disk_with_partial(
         for file_to_move in &all_files_to_move {
             if let Some(file_name) = file_to_move.file_name() {
                 let dest_file_path = dest_path.join(file_name);
-                let folded_name = fold_destination_name(file_name);
+                let dest_key = destination_key(file_name);
 
                 // Moving a RAW+JPEG pair together surfaces their shared `.xmp` twice;
                 // queue the same source file once instead of flagging a collision.
                 // Distinct sources whose destinations match or differ only by case
                 // collide on case-insensitive volumes (exFAT, APFS, NTFS), so abort
                 // before touching any file.
-                if let Some((existing_src, existing_dest)) = planned_destinations.get(&folded_name)
-                {
+                if let Some((existing_src, existing_dest)) = planned_destinations.get(&dest_key) {
                     if existing_src == file_to_move && *existing_dest == dest_file_path {
                         continue;
                     }
@@ -374,7 +382,7 @@ pub(crate) fn move_files_on_disk_with_partial(
                     if is_xmp && transfer::identical(file_to_move, &dest_file_path).unwrap_or(false)
                     {
                         planned_destinations
-                            .insert(folded_name, (file_to_move.clone(), dest_file_path.clone()));
+                            .insert(dest_key, (file_to_move.clone(), dest_file_path.clone()));
                         if !retain_source {
                             redundant_source_xmps.push((file_to_move.clone(), dest_file_path));
                         }
@@ -396,7 +404,7 @@ pub(crate) fn move_files_on_disk_with_partial(
                 }
 
                 planned_destinations
-                    .insert(folded_name, (file_to_move.clone(), dest_file_path.clone()));
+                    .insert(dest_key, (file_to_move.clone(), dest_file_path.clone()));
                 operations_to_perform.push((file_to_move.clone(), dest_file_path, retain_source));
             }
         }
@@ -2040,8 +2048,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn move_aborts_before_touching_files_on_cross_folder_and_unicode_case_collisions() {
-        // 1. Cross-folder XMP sidecars differing only by case, plus a clean sibling.
+    fn move_aborts_before_touching_files_on_cross_folder_case_folded_xmp_collision() {
         let dir = tempfile::tempdir().unwrap();
         let src1 = dir.path().join("src1");
         let src2 = dir.path().join("src2");
@@ -2091,8 +2098,11 @@ mod associated_xmp_sidecar_tests {
             .collect();
         assert_eq!(dst_entries, vec![std::ffi::OsString::from("keep.txt")]);
         assert_eq!(fs::read_to_string(dst.join("keep.txt")).unwrap(), "keep");
+    }
 
-        // 2. Unicode non-ASCII case variants (images and sidecars).
+    #[test]
+    fn move_aborts_before_touching_files_on_unicode_case_folded_collisions() {
+        let dir = tempfile::tempdir().unwrap();
         let u_src1 = dir.path().join("u_src1");
         let u_src2 = dir.path().join("u_src2");
         let u_dst = dir.path().join("u_dst");
@@ -2166,8 +2176,11 @@ mod associated_xmp_sidecar_tests {
             "cafe-xmp-lower"
         );
         assert_eq!(fs::read_dir(&u_dst).unwrap().count(), 0);
+    }
 
-        // 3. Existing identical XMP at destination still catches a case-variant XMP in the batch.
+    #[test]
+    fn move_aborts_before_touching_files_on_existing_identical_xmp_with_case_variant() {
+        let dir = tempfile::tempdir().unwrap();
         let e_src1 = dir.path().join("e_src1");
         let e_src2 = dir.path().join("e_src2");
         let e_dst = dir.path().join("e_dst");
