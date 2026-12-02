@@ -5,6 +5,7 @@ import { useState, useMemo, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppSettings } from '../../types/settings';
 import { areSectionPropsEqual } from '../../utils/adjustments';
+import { InfluenceTarget, TONE_INFLUENCE } from '../../utils/rapidroom/influencePreview';
 
 interface BasicAdjustmentsProps {
   adjustments: Adjustments;
@@ -130,6 +131,15 @@ function BasicAdjustments({
   };
 
   const hideTonemapper = isForMask || appSettings?.tonemapperOverrideEnabled;
+  const toneInfluence = useMemo(() => {
+    if (isForMask) return {} as Partial<Record<keyof typeof TONE_INFLUENCE, InfluenceTarget>>;
+    return Object.fromEntries(
+      (Object.keys(TONE_INFLUENCE) as Array<keyof typeof TONE_INFLUENCE>).map((key) => [
+        key,
+        { kind: 'tone' as const, index: TONE_INFLUENCE[key], label: t(`adjustments.basic.${key}`) },
+      ]),
+    ) as Partial<Record<keyof typeof TONE_INFLUENCE, InfluenceTarget>>;
+  }, [isForMask, t]);
 
   return (
     <div>
@@ -175,6 +185,7 @@ function BasicAdjustments({
         step={1}
         value={adjustments.highlights}
         onDragStateChange={onDragStateChange}
+        influence={toneInfluence.highlights}
       />
       <Slider
         resetKey="shadows"
@@ -186,6 +197,7 @@ function BasicAdjustments({
         step={1}
         value={adjustments.shadows}
         onDragStateChange={onDragStateChange}
+        influence={toneInfluence.shadows}
       />
       <Slider
         resetKey="whites"
@@ -197,6 +209,7 @@ function BasicAdjustments({
         step={1}
         value={adjustments.whites}
         onDragStateChange={onDragStateChange}
+        influence={toneInfluence.whites}
       />
       <Slider
         resetKey="blacks"
@@ -208,6 +221,7 @@ function BasicAdjustments({
         step={1}
         value={adjustments.blacks}
         onDragStateChange={onDragStateChange}
+        influence={toneInfluence.blacks}
       />
       <Slider
         resetKey="brightness"

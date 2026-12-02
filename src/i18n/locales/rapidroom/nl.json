@@ -167,6 +167,7 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
         "instagramGrid": {

@@ -43,6 +43,7 @@ import ImageCanvas, { type ImageRegion, type MaskOverlayImage } from './editor/I
 import { canvasBackgroundRgb, editorViewportBackgroundClass } from '../../utils/editorCanvasBackground';
 import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
+import InfluenceLabel from '../rapidroom/InfluenceLabel';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
 import { Mask, SubMask } from '../../types/masks';
 import { CompareView } from '../../types/settings';
@@ -3007,6 +3008,7 @@ export default function Editor({
             </>
           )}
           {straightenOverlay}
+          <InfluenceLabel />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}

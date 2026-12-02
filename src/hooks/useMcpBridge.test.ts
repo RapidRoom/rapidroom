@@ -454,6 +454,30 @@ describe('MCP editor bridge review', () => {
     ]);
   });
 
+  it('waits for the photo when a matching render was followed by an influence frame', async () => {
+    useEditorStore.setState({ selectedImage: image });
+    await mount();
+    await command('apply-adjustments', { ...INITIAL_ADJUSTMENTS, contrast: 20 });
+    await act(async () => {
+      useEditorStore.setState((state) => ({
+        lastRenderedAdjustments: state.adjustments,
+        previewRenderVersion: state.previewRenderVersion + 1,
+        previewShowsInfluence: true,
+      }));
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(responses).toHaveLength(0);
+    await act(async () => {
+      useEditorStore.setState((state) => ({
+        previewShowsInfluence: false,
+        previewRenderVersion: state.previewRenderVersion + 1,
+      }));
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({ error: null, response: { renderPending: false } });
+  });
+
   it('reports an applied edit as renderPending at 40 seconds instead of losing it', async () => {
     useEditorStore.setState({ selectedImage: image });
     await mount();
