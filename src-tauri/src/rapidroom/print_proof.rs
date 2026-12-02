@@ -15,7 +15,6 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::Read;
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
 
 const MAX_PROFILE_BYTES: u64 = 16 * 1024 * 1024;
 const PIXELS_PER_TASK: usize = 64 * 1024;
@@ -218,20 +217,25 @@ pub(crate) fn convert_for_export(
 }
 
 type ProofTransform = Transform<[u8; 4], [u8; 4], ThreadContext, DisallowCache>;
-type ProofKey = (PrintProfileOptions, u64, Option<SystemTime>);
+/// Keyed by the profile's content, not its path or mtime: a file replaced in
+/// place builds a new transform. Reading and hashing a profile (at most 16 MiB,
+/// usually under 1 MiB) costs far less than building the transform.
+type ProofKey = (blake3::Hash, PrintIntent, bool);
 
 static PROOF_CACHE: Mutex<Option<(ProofKey, Arc<ProofTransform>)>> = Mutex::new(None);
 
 fn proof_transform(options: &PrintProfileOptions) -> Result<Arc<ProofTransform>, String> {
-    let stat = std::fs::metadata(&options.profile_path)
-        .map_err(|_| "Cannot open the chosen ICC profile".to_string())?;
-    let key = (options.clone(), stat.len(), stat.modified().ok());
+    let bytes = read_profile(&options.profile_path)?;
+    let key = (
+        blake3::hash(&bytes),
+        options.intent,
+        options.black_point_compensation,
+    );
     if let Some((cached, transform)) = PROOF_CACHE.lock().unwrap().as_ref()
         && *cached == key
     {
         return Ok(Arc::clone(transform));
     }
-    let bytes = read_profile(&options.profile_path)?;
     let context = ThreadContext::new();
     let srgb = builtin(&context, OutputColorSpace::Srgb)?;
     let proof = parse_profile(&context, &bytes, true)?;
@@ -366,6 +370,9 @@ pub(crate) mod tests {
     use lcms2::{CIExyY, CIExyYTRIPLE, ProfileClassSignature, ToneCurve};
     use std::io::Write;
 
+    /// The proof cache is process-wide; tests that assert hits and misses take turns.
+    static CACHE_TESTS: Mutex<()> = Mutex::new(());
+
     fn xy(x: f64, y: f64) -> CIExyY {
         CIExyY { x, y, Y: 1.0 }
     }
@@ -463,6 +470,7 @@ pub(crate) mod tests {
 
     #[test]
     fn soft_proof_changes_colours_keeps_alpha_and_reuses_the_cached_transform() {
+        let _turn = CACHE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let (file, _) = fixture();
         let options = options(&file);
         let source = RgbaImage::from_fn(16, 4, |x, y| {
@@ -476,6 +484,9 @@ pub(crate) mod tests {
         let mut perceptual = options.clone();
         perceptual.intent = PrintIntent::Perceptual;
         assert!(!Arc::ptr_eq(&first, &proof_transform(&perceptual).unwrap()));
+        let mut no_bpc = options.clone();
+        no_bpc.black_point_compensation = false;
+        assert!(!Arc::ptr_eq(&first, &proof_transform(&no_bpc).unwrap()));
         // An RGB output profile with sRGB primaries and in-gamut colours round-trips
         // closely; the proof must not invent a large shift.
         for (a, b) in source.pixels().zip(proofed.pixels()) {
@@ -483,6 +494,31 @@ pub(crate) mod tests {
                 assert!(a[c].abs_diff(b[c]) <= 2, "{a:?} → {b:?}");
             }
         }
+    }
+
+    /// A profile replaced at the same path (same length, mtime restored) must not
+    /// keep proofing through the old transform.
+    #[test]
+    fn soft_proof_cache_follows_profile_content_not_path() {
+        let _turn = CACHE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let (file, original) = fixture();
+        let options = options(&file);
+        let modified = file.as_file().metadata().unwrap().modified().unwrap();
+        let first = proof_transform(&options).unwrap();
+        let mut replaced = original.clone();
+        // Change a byte in the profile description tag area, keeping length.
+        let at = replaced.len() - 1;
+        replaced[at] ^= 0x01;
+        std::fs::write(file.path(), &replaced).unwrap();
+        file.as_file().set_modified(modified).unwrap();
+        assert_eq!(
+            std::fs::metadata(file.path()).unwrap().len(),
+            original.len() as u64
+        );
+        let second = proof_transform(&options).unwrap();
+        assert!(!Arc::ptr_eq(&first, &second));
+        std::fs::write(file.path(), &original).unwrap();
+        assert!(!Arc::ptr_eq(&second, &proof_transform(&options).unwrap()));
     }
 
     #[test]
@@ -503,6 +539,14 @@ pub(crate) mod tests {
         }
         settings.hdr = true;
         assert!(validate_export(&settings, "jpg").is_err());
+        settings.hdr = false;
+        settings.export_original = Some(crate::export::settings::OriginalExportOptions {
+            crop: true,
+            keep_exposure: false,
+        });
+        assert!(validate_export(&settings, "jpg").is_err());
+        settings.print_profile = None;
+        assert!(validate_export(&settings, "jpg").is_ok());
     }
 
     fn export_settings(dpi: Option<u16>, keep_metadata: bool) -> ExportSettings {
