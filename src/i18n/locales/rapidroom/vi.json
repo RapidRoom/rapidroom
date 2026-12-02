@@ -6,6 +6,18 @@
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
       "quickNoiseReduction": "Quick noise reduction (basic)"
+    },
+    "curves": {
+      "presets": {
+        "delete": "Delete curve preset",
+        "empty": "Curve is at defaults",
+        "namePlaceholder": "Curve preset name",
+        "rename": "Rename curve preset",
+        "renameTitle": "Rename Curve Preset",
+        "save": "Save curve preset",
+        "saveTitle": "Save Curve Preset",
+        "select": "Apply curve preset…"
+      }
     }
   },
   "captureTime": {
@@ -242,8 +254,7 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
-    },
-    "affectedAreas": "Affected areas"
+    }
   },
   "export": {
     "instagram": {
@@ -292,11 +303,9 @@
   },
   "history": {
     "addSnapshot": "+ Snapshot",
-    "branch_one": "New edits replace {{count}} later step",
     "branch_other": "New edits replace {{count}} later steps",
     "cancel": "Cancel",
     "close": "Close History",
-    "compacted_one": "+{{count}} earlier step compacted",
     "compacted_other": "+{{count}} earlier steps compacted",
     "confirmDelete": "Delete this named snapshot? Its saved state will be removed.",
     "delete": "Delete snapshot",
@@ -735,25 +744,5 @@
       "transition_one": "Edit Transition",
       "transition_other": "Edit Transition"
     }
-  },
-  "history": {
-    "addSnapshot": "+ Snapshot",
-    "branch_other": "New edits replace {{count}} later steps",
-    "cancel": "Cancel",
-    "close": "Close History",
-    "compacted_other": "+{{count}} earlier steps compacted",
-    "confirmDelete": "Delete this named snapshot? Its saved state will be removed.",
-    "delete": "Delete snapshot",
-    "initial": "Initial state",
-    "rename": "Rename snapshot",
-    "save": "Save",
-    "selectPhoto": "Open a photo in the Editor to view its history.",
-    "snapshotActions": "Snapshot actions",
-    "snapshotName": "Snapshot name",
-    "snapshots": "Snapshots",
-    "steps": "Edit steps",
-    "system": "System",
-    "title": "History",
-    "user": "User"
   }
 }
