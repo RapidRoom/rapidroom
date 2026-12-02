@@ -11,7 +11,7 @@ import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
-import { LibraryViewMode } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ImageFile, AlbumItem, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
@@ -22,7 +22,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
 import { debouncedSave, debouncedSetHistory } from './useEditorActions';
 import { notifyEmbeddedPreview } from './useImageLoader';
-import { clearLibrarySelection } from './useLibraryActions';
+import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
@@ -259,6 +259,22 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
+      }
+
+      // Culling draws its own previews, so a photo it browses past is not opened in the editor session.
+      // That would run load_image and the editor setup for every arrow press. Opening one for editing still loads it.
+      if (
+        !openInEditor &&
+        !wasEditorVisible &&
+        useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull
+      ) {
+        if (selectedImage) {
+          stashHistory();
+          setEditor({ wgpuPhase: 'hidden' });
+          clearOpenEditorImage();
+          setLibrary({ isViewLoading: false });
+        }
+        return;
       }
 
       const cachedThumb = useProcessStore.getState().thumbnails[path];

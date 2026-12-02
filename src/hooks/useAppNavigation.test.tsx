@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { type ImageFile } from '../types/library';
-import { type AppSettings } from '../types/settings';
+import { LibraryDisplayMode, type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
@@ -505,6 +505,34 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
       expect(useLibraryStore.getState().imageList[0].exif).toEqual({ ISO: '800' });
       expect(useLibraryStore.getState().currentFolderPath).toBe('/A');
+    } finally {
+      await unmount();
+    }
+  });
+});
+
+describe('culling browse', () => {
+  it('keeps arrow selection out of the editor session until a photo is opened for editing', async () => {
+    const pathA = '/photos/cull-a.NEF';
+    const pathB = '/photos/cull-b.NEF';
+    useSettingsStore.setState({ appSettings: { libraryDisplayMode: LibraryDisplayMode.Cull } as AppSettings });
+    useLibraryStore.setState({ isViewLoading: true });
+    useEditorStore.setState({ selectedImage: { ...selectedImage(pathA), isReady: false } });
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480 }));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { is_null: true } }));
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      invoke.mockClear();
+      await act(async () => navigation.handleImageSelect(pathB, false));
+
+      expect(useEditorStore.getState().selectedImage).toBeNull();
+      expect(useLibraryStore.getState().isViewLoading).toBe(false);
+      expect(invoke).not.toHaveBeenCalledWith(Invokes.LoadImage, expect.anything());
+
+      await act(async () => navigation.handleImageSelect(pathB, true));
+      expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
+      expect(useUIStore.getState().activeView).toBe('editor');
     } finally {
       await unmount();
     }
