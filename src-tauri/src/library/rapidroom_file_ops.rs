@@ -301,6 +301,7 @@ pub(crate) fn move_files_on_disk_with_partial(
         .collect();
 
     let mut operations_to_perform = Vec::new();
+    let mut redundant_source_xmps: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut renames = HashMap::new();
 
     for source_image_path in &unique_source_images {
@@ -326,19 +327,55 @@ pub(crate) fn move_files_on_disk_with_partial(
             if let Some(file_name) = file_to_move.file_name() {
                 let dest_file_path = dest_path.join(file_name);
 
-                // Moving a RAW+JPEG pair together surfaces their shared stem `.xmp`
-                // twice; queue the same source file once instead of flagging a collision.
+                // Moving a RAW+JPEG pair together surfaces their shared `.xmp` twice;
+                // queue the same source file once instead of flagging a collision.
                 if operations_to_perform
                     .iter()
                     .any(|(src, dest, _)| src == file_to_move && *dest == dest_file_path)
+                    || redundant_source_xmps
+                        .iter()
+                        .any(|(src, dest)| src == file_to_move && *dest == dest_file_path)
                 {
                     continue;
                 }
 
-                if dest_file_path.exists()
-                    || operations_to_perform
+                let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(file_to_move);
+                let retain_source = is_remote
+                    || (is_xmp
+                        && transfer::has_remaining_sidecar_owner(
+                            file_to_move,
+                            &unique_source_images,
+                        ));
+
+                if dest_file_path.exists() {
+                    if is_xmp && transfer::identical(file_to_move, &dest_file_path).unwrap_or(false)
+                    {
+                        if !retain_source {
+                            redundant_source_xmps.push((file_to_move.clone(), dest_file_path));
+                        }
+                        continue;
+                    }
+                    let detail = if is_xmp {
+                        " (XMP sidecar contents differ)"
+                    } else {
+                        ""
+                    };
+                    return (
+                        HashMap::new(),
+                        Err(format!(
+                            "Move aborted: File already exists at destination: {}{}",
+                            dest_file_path.display(),
+                            detail
+                        )),
+                    );
+                }
+
+                if operations_to_perform
+                    .iter()
+                    .any(|(_, dest, _)| *dest == dest_file_path)
+                    || redundant_source_xmps
                         .iter()
-                        .any(|(_, dest, _)| *dest == dest_file_path)
+                        .any(|(_, dest)| *dest == dest_file_path)
                 {
                     return (
                         HashMap::new(),
@@ -349,10 +386,7 @@ pub(crate) fn move_files_on_disk_with_partial(
                     );
                 }
 
-                let copy_only = is_remote
-                    || (is_stem_xmp_for(file_to_move, source_image_path)
-                        && has_remaining_sibling_image(source_image_path, &unique_source_images));
-                operations_to_perform.push((file_to_move.clone(), dest_file_path, copy_only));
+                operations_to_perform.push((file_to_move.clone(), dest_file_path, retain_source));
             }
         }
 
@@ -368,8 +402,8 @@ pub(crate) fn move_files_on_disk_with_partial(
 
     let mut moved = HashSet::new();
     let mut result = Ok(());
-    for (source, dest, is_remote) in operations_to_perform {
-        if is_remote {
+    for (source, dest, copy_only) in operations_to_perform {
+        if copy_only {
             if let Err(e) = fs::copy(&source, &dest) {
                 result = Err(format!("Copy failed for {}: {}", source.display(), e));
                 break;
@@ -393,6 +427,20 @@ pub(crate) fn move_files_on_disk_with_partial(
             }
         }
         moved.insert(source);
+    }
+
+    if result.is_ok() {
+        for (source, dest) in redundant_source_xmps {
+            if transfer::identical(&source, &dest).unwrap_or(false)
+                && let Err(e) = fs::remove_file(&source)
+            {
+                log::warn!(
+                    "Destination already has identical XMP, but failed to remove source {}: {}",
+                    source.display(),
+                    e
+                );
+            }
+        }
     }
 
     renames.retain(|source, _| moved.contains(Path::new(source)));
@@ -427,8 +475,8 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
             match crate::library::file_ops::find_all_associated_files(&source_path) {
                 Ok(associated_files) => {
                     for file in associated_files {
-                        if is_stem_xmp_for(&file, &source_path)
-                            && has_remaining_sibling_image(&source_path, &deleted_images)
+                        if crate::metadata::xmp::is_xmp_sidecar_path(&file)
+                            && transfer::has_remaining_sidecar_owner(&file, &deleted_images)
                         {
                             continue;
                         }
@@ -447,32 +495,6 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
     }
 
     Ok((files_to_trash.into_iter().collect(), deletions))
-}
-
-fn is_stem_xmp_for(candidate: &Path, image_path: &Path) -> bool {
-    crate::metadata::xmp::is_xmp_sidecar_path(candidate)
-        && image_path.file_stem().is_some()
-        && candidate.file_stem() == image_path.file_stem()
-}
-
-fn has_remaining_sibling_image(image_path: &Path, affected_images: &HashSet<PathBuf>) -> bool {
-    let (Some(parent), Some(stem)) = (image_path.parent(), image_path.file_stem()) else {
-        return false;
-    };
-    let Ok(entries) = fs::read_dir(parent) else {
-        return true;
-    };
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        if path == image_path || affected_images.contains(&path) || !path.is_file() {
-            continue;
-        }
-        if path.file_stem() == Some(stem) && crate::decode::formats::is_supported_image_file(&path)
-        {
-            return true;
-        }
-    }
-    false
 }
 
 fn deletion_stem_for(filename: &str) -> Option<&str> {
@@ -1767,5 +1789,194 @@ mod associated_xmp_sidecar_tests {
             assert_eq!(fs::read_to_string(src.join(name)).unwrap(), body);
             assert_eq!(fs::read_to_string(dst.join(name)).unwrap(), body);
         }
+    }
+
+    #[test]
+    fn dotted_export_name_preserves_raw_xmp_on_delete_and_move() {
+        // Probes P1, P1b, P2 (plus mirror case when deleting/moving the RAW while the export stays).
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("IMG.CR2", "raw"),
+            ("IMG.CR2.xmp", "raw-xmp"),
+            ("IMG.CR2.jpg", "export-jpg"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        // P1: plain Delete of IMG.CR2.jpg keeps IMG.CR2.xmp because IMG.CR2 stays.
+        let (delete_jpg, _) = plan_file_deletions(vec![p(&src.join("IMG.CR2.jpg"))]).unwrap();
+        assert_eq!(delete_jpg, vec![src.join("IMG.CR2.jpg")]);
+
+        // Mirror of P1: plain Delete of IMG.CR2 keeps IMG.CR2.xmp while IMG.CR2.jpg stays.
+        let (delete_raw, _) = plan_file_deletions(vec![p(&src.join("IMG.CR2"))]).unwrap();
+        assert_eq!(delete_raw, vec![src.join("IMG.CR2")]);
+
+        // Plain Delete of both removes the shared IMG.CR2.xmp too.
+        let (mut delete_both, _) =
+            plan_file_deletions(vec![p(&src.join("IMG.CR2")), p(&src.join("IMG.CR2.jpg"))])
+                .unwrap();
+        delete_both.sort();
+        assert_eq!(
+            delete_both,
+            vec![
+                src.join("IMG.CR2"),
+                src.join("IMG.CR2.jpg"),
+                src.join("IMG.CR2.xmp"),
+            ]
+        );
+
+        // P1b: Delete + Associated of IMG.CR2.jpg does not touch IMG.CR2 or IMG.CR2.xmp.
+        let (assoc_jpg, _) = plan_associated_deletions(&[p(&src.join("IMG.CR2.jpg"))]).unwrap();
+        assert_eq!(assoc_jpg, vec![src.join("IMG.CR2.jpg")]);
+
+        // P2: Move of IMG.CR2.jpg keeps IMG.CR2 and IMG.CR2.xmp in src, copying IMG.CR2.xmp to dst.
+        move_files_on_disk(&[p(&src.join("IMG.CR2.jpg"))], &p(&dst)).unwrap();
+        assert!(src.join("IMG.CR2").exists());
+        assert_eq!(
+            fs::read_to_string(src.join("IMG.CR2.xmp")).unwrap(),
+            "raw-xmp"
+        );
+        assert!(!src.join("IMG.CR2.jpg").exists());
+        assert!(dst.join("IMG.CR2.jpg").exists());
+        assert_eq!(
+            fs::read_to_string(dst.join("IMG.CR2.xmp")).unwrap(),
+            "raw-xmp"
+        );
+    }
+
+    #[test]
+    fn sibling_guard_handles_case_mismatch_and_unknown_companion_formats() {
+        // Probes P3 (case-insensitive stem match) and P4 (unknown/non-image companion).
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("IMG_1.ARW", "raw1"),
+            ("img_1.jpg", "jpg1"),
+            ("IMG_1.xmp", "xmp1"),
+            ("IMG_2.ARW", "raw2"),
+            ("IMG_2.foo", "companion2"),
+            ("IMG_2.xmp", "xmp2"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        // P3: case-mismatched sibling img_1.jpg keeps IMG_1.xmp on Delete and Move.
+        let (delete_p3, _) = plan_file_deletions(vec![p(&src.join("IMG_1.ARW"))]).unwrap();
+        assert_eq!(delete_p3, vec![src.join("IMG_1.ARW")]);
+
+        // P4: unknown non-sidecar companion IMG_2.foo keeps IMG_2.xmp on Delete.
+        let (delete_p4, _) = plan_file_deletions(vec![p(&src.join("IMG_2.ARW"))]).unwrap();
+        assert_eq!(delete_p4, vec![src.join("IMG_2.ARW")]);
+
+        // Move also copies and retains both shared XMPs.
+        move_files_on_disk(
+            &[p(&src.join("IMG_1.ARW")), p(&src.join("IMG_2.ARW"))],
+            &p(&dst),
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(src.join("IMG_1.xmp")).unwrap(), "xmp1");
+        assert_eq!(fs::read_to_string(dst.join("IMG_1.xmp")).unwrap(), "xmp1");
+        assert_eq!(fs::read_to_string(src.join("IMG_2.xmp")).unwrap(), "xmp2");
+        assert_eq!(fs::read_to_string(dst.join("IMG_2.xmp")).unwrap(), "xmp2");
+    }
+
+    #[test]
+    fn split_move_allows_rejoining_sibling_and_undo_while_rejecting_differing_xmp() {
+        // Probes P5, P5b, and P7.
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [("s.arw", "raw"), ("s.jpg", "jpg"), ("s.xmp", "xmp-same")] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        // Split move: move s.arw first (copies s.xmp to dst, keeps s.xmp in src).
+        move_files_on_disk(&[p(&src.join("s.arw"))], &p(&dst)).unwrap();
+        assert!(src.join("s.xmp").exists() && dst.join("s.xmp").exists());
+
+        // P5b: moving s.arw back to src skips identical s.xmp and cleans up dst/s.xmp.
+        move_files_on_disk(&[p(&dst.join("s.arw"))], &p(&src)).unwrap();
+        assert!(src.join("s.arw").exists() && src.join("s.jpg").exists());
+        assert_eq!(fs::read_to_string(src.join("s.xmp")).unwrap(), "xmp-same");
+        assert!(!dst.join("s.arw").exists() && !dst.join("s.xmp").exists());
+
+        // P5: split move again, then move s.jpg to rejoin s.arw in dst.
+        move_files_on_disk(&[p(&src.join("s.arw"))], &p(&dst)).unwrap();
+        move_files_on_disk(&[p(&src.join("s.jpg"))], &p(&dst)).unwrap();
+        assert!(!src.join("s.jpg").exists() && !src.join("s.xmp").exists());
+        assert!(dst.join("s.arw").exists() && dst.join("s.jpg").exists());
+        assert_eq!(fs::read_to_string(dst.join("s.xmp")).unwrap(), "xmp-same");
+
+        // P7: differing XMP at destination aborts before moving anything.
+        let src2 = dir.path().join("src2");
+        let dst2 = dir.path().join("dst2");
+        fs::create_dir_all(&src2).unwrap();
+        fs::create_dir_all(&dst2).unwrap();
+        for (name, body) in [
+            ("m.arw", "raw-m"),
+            ("m.jpg", "jpg-m"),
+            ("m.xmp", "xmp-m"),
+            ("m.arw.xmp", "xmp-m-arw"),
+        ] {
+            fs::write(src2.join(name), body).unwrap();
+        }
+        fs::write(dst2.join("m.arw.xmp"), "different-xmp").unwrap();
+
+        let err = move_files_on_disk(&[p(&src2.join("m.arw"))], &p(&dst2)).unwrap_err();
+        assert!(
+            err.contains("XMP sidecar contents differ"),
+            "err was: {err}"
+        );
+        assert!(src2.join("m.arw").exists() && src2.join("m.arw.xmp").exists());
+        assert!(!dst2.join("m.arw").exists() && !dst2.join("m.xmp").exists());
+        assert_eq!(
+            fs::read_to_string(dst2.join("m.arw.xmp")).unwrap(),
+            "different-xmp"
+        );
+    }
+
+    #[test]
+    fn virtual_copy_delete_and_delete_associated_respect_xmp() {
+        // Probes P6 and P6b.
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for (name, body) in [
+            ("v.arw", "raw"),
+            ("v.xmp", "xmp"),
+            ("v.arw.rrdata", "{}"),
+            ("v.arw.abc123.rrdata", "{}"),
+        ] {
+            fs::write(root.join(name), body).unwrap();
+        }
+        let vc = format!("{}?vc=abc123", root.join("v.arw").display());
+
+        // P6: plain Delete of VC trashes only the VC sidecar, never v.xmp.
+        let (vc_plain, _) = plan_file_deletions(vec![vc.clone()]).unwrap();
+        assert_eq!(vc_plain, vec![root.join("v.arw.abc123.rrdata")]);
+
+        // P6b: Delete + Associated of VC trashes the original bundle including v.xmp.
+        let (mut vc_assoc, _) = plan_associated_deletions(&[vc]).unwrap();
+        vc_assoc.sort();
+        assert_eq!(
+            vc_assoc,
+            vec![
+                root.join("v.arw"),
+                root.join("v.arw.abc123.rrdata"),
+                root.join("v.arw.rrdata"),
+                root.join("v.xmp"),
+            ]
+        );
     }
 }

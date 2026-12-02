@@ -1,6 +1,6 @@
 {
   "id": "associated-xmp-sidecars",
-  "title": "Include XMP sidecars when deleting, moving, and copying photos",
+  "title": "Include XMP sidecars when deleting and moving photos",
   "category": "fix",
   "landed": "2026-12-01",
   "authors": ["yojen7"],
@@ -9,6 +9,6 @@
   "upstream_issues": ["CyberTimon/RapidRAW#1584"],
   "upstream_prs": [],
   "rendering_change": false,
-  "highlight": "Delete, Delete + Associated, Copy, and Move now carry .xmp/.XMP sidecars with photos instead of leaving orphaned XMP files behind.",
-  "notes": "Handles lowercase and uppercase .xmp/.XMP sidecars (both <stem>.xmp and <image>.xmp) in deletion_stem_for and find_all_associated_files, while preserving shared stem .xmp sidecars when a RAW+JPEG sibling remains in the source folder. Not offered upstream because upstream PR `CyberTimon/RapidRAW#1714` already covers `#1584`."
+  "highlight": "Delete, Delete + Associated, and Move now carry .xmp/.XMP sidecars with photos instead of leaving orphaned XMP files behind (Copy already carried them and now has test coverage).",
+  "notes": "Handles lowercase and uppercase .xmp/.XMP sidecars (both <stem>.xmp and <image>.xmp) in deletion_stem_for and find_all_associated_files. Reuses file_transfer's fail-safe owner guard so any <S>.xmp stays behind (on Delete) or is copied (on Move) whenever another non-sidecar file in the folder has name or stem S (case-insensitively), including dotted exports like IMG.CR2.jpg and unknown companion formats. Identical-bytes XMP collisions on split moves are skipped cleanly; differing XMP collisions abort before touching files. Not offered upstream because upstream PR `CyberTimon/RapidRAW#1714` already covers `#1584`."
 }
