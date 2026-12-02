@@ -63,6 +63,7 @@ export interface RapidRoomUIState {
   openDenoiseModal: (paths: string[], isRaw: boolean) => void;
   closeDenoiseModal: () => void;
   presetCreationRequested: boolean;
+  focusPeaking: boolean;
   cycleLightsOut: (direction?: 1 | -1) => void;
 }
 
@@ -129,6 +130,7 @@ export function createRapidRoomSlices(
         };
       }),
     presetCreationRequested: false,
+    focusPeaking: false,
     cycleLightsOut: (direction = 1) =>
       set((state) => {
         const modes: LightsOutMode[] = ['off', 'dim', 'black'];
