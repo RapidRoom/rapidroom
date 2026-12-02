@@ -93,7 +93,6 @@ def run_culling_precision(smoke):
             &&e.getBoundingClientRect().width>0);
           if(!e)throw Error('Missing precision thumbnail');
           e.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0}));return true;""", [name])
-        wait_for(lambda: smoke.execute("""return [...document.querySelectorAll('[data-editor-info-line] [title]')]
-          .some(e=>e.title.startsWith(arguments[0]+' - '));""", [name]), "restored " + name)
+        wait_for(lambda: smoke.editor_shows(name), "restored " + name)
     smoke.stable_preview("culling-precision-restored")
     smoke.step("ordinary and Culling previews remain byte-exact after compaction", checks)

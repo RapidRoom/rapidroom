@@ -53,7 +53,7 @@ def run_preset_checks(smoke, wait_for, baseline):
     applied=smoke.stable_preview('preset-applied')
     if ImageChops.difference(smoke.crop(baseline),smoke.crop(applied)).getbbox() is None:
         raise RuntimeError('Preset apply did not change pixels')
-    smoke.execute("""document.querySelector('button[data-tooltip^="Undo ("]').click();return true;""")
+    smoke.execute("""document.querySelector('button[data-bench-id="undo"]').click();return true;""")
     restored=smoke.stable_preview('preset-undo')
     if ImageChops.difference(smoke.crop(baseline),smoke.crop(restored)).getbbox() is not None:
         raise RuntimeError('One Undo failed to restore preset pixels')

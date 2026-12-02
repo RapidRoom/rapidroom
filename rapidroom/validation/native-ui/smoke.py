@@ -124,6 +124,14 @@ class Smoke:
             {bubbles:true,code:arguments[0],key:arguments[1],ctrlKey:arguments[2]}));
           return true;""", [code, key, ctrl])
 
+    def editor_shows(self, name):
+        """The editor is open on `name`: its toolbar (around Back to Library) names the photo."""
+        return self.execute("""const back=document.querySelector('[data-bench-id="back-to-library"]');
+          const bar=back?.parentElement?.parentElement;
+          return !!bar && bar.innerText.includes(arguments[0]) &&
+            !!document.querySelector('button[data-bench-id="undo"]') &&
+            document.body.innerText.includes('Exposure');""", [name])
+
     def slider(self, label):
         return self.execute("""const e=[...document.querySelectorAll('input[type=range]')]
           .find(e=>e.parentElement.parentElement.textContent.trim().startsWith(arguments[0]));
@@ -393,9 +401,8 @@ class Smoke:
         self.execute("""const e=[...document.images].find(e=>e.src.startsWith('asset:') && e.alt==='smoke.ARW');
           if(!e)throw Error('Smoke thumbnail missing');
           e.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0}));return true;""")
-        wait_for(lambda: self.execute("return [...document.querySelectorAll('[data-editor-info-line] [title]')]"
-                                      ".some(e=>e.title==='smoke.ARW - 4608 × 3072') && "
-                                      "document.body.innerText.includes('Exposure');"), "editor opens")
+        # Dimensions are no longer shown in the editor; the exported JPEG's are checked below.
+        wait_for(lambda: self.editor_shows("smoke.ARW"), "editor opens")
         rect = self.execute("""const e=[...document.querySelectorAll('svg')]
           .filter(e=>e.getBoundingClientRect().width>500 && e.getBoundingClientRect().height>300)[0];
           if(!e)throw Error('Preview bounds missing');const r=e.getBoundingClientRect();
@@ -468,7 +475,7 @@ class Smoke:
             if undo_count >= 4:
                 raise RuntimeError("Undo did not restore the edited sliders")
             before_undo = [self.slider(label)["value"] for label in ("Exposure", "Contrast")]
-            self.execute("""const e=document.querySelector('button[data-tooltip^="Undo ("]');
+            self.execute("""const e=document.querySelector('button[data-bench-id="undo"]');
               if(!e||e.disabled)throw Error('Undo unavailable');e.click();return true;""")
             wait_for(lambda: [self.slider(label)["value"] for label in ("Exposure", "Contrast")] != before_undo,
                      "Undo changes edited sliders")
@@ -482,12 +489,12 @@ class Smoke:
             from crop_noop import run_crop_checks
             run_crop_checks(self.case, self, restored)
         self.key("Comma", ",", True)
-        wait_for(lambda: self.execute("return !!document.querySelector('#switch-enable-compact-sliders');"), "settings")
-        self.execute("""const e=document.querySelector('#switch-enable-compact-sliders');
+        wait_for(lambda: self.execute("return !!document.querySelector('#compact-adjustments-toggle');"), "settings")
+        self.execute("""const e=document.querySelector('#compact-adjustments-toggle');
           e.closest('label').scrollIntoView({block:'center'});if(!e.checked)e.click();return true;""")
         self.capture("settings-compact")
         self.key("Escape", "Escape")
-        wait_for(lambda: self.execute("return !document.querySelector('#switch-enable-compact-sliders');"),
+        wait_for(lambda: self.execute("return !document.querySelector('#compact-adjustments-toggle');"),
                  "settings overlay closes")
         wait_for(lambda: self.execute("return !!document.querySelector('input[type=range][aria-label=Exposure]');"),
                  "Compact adjustment layout")

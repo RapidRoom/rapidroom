@@ -150,7 +150,7 @@ def run_styles_checks(smoke, wait_for, baseline):
     smoke.step('native Gothic beam uses pixel geometry, fades at60/30/0, preserves existing mask and exports reusable template')
     # Restore through ordinary shared Undo before continuing the library checks.
     for attempt in range(24):
-        smoke.execute("document.querySelector('button[data-tooltip^=\"Undo (\"]').click();return true;")
+        smoke.execute("document.querySelector('button[data-bench-id=\"undo\"]').click();return true;")
         current=smoke.stable_preview('styles-beam-undo-'+str(attempt))
         if ImageChops.difference(smoke.crop(baseline),smoke.crop(current)).getbbox() is None:
             break
