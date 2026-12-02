@@ -1,0 +1,13 @@
+{
+  "id": "shrink2-hidden-video-notice",
+  "title": "Stop counting videos the photo library does not show",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (fork shrink, part of #512)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A folder or card no longer shows a count of video files the photo library skips. Import still copies photos only and still says so. Card mode, paused-frame editing, and the video editor stay."
+}

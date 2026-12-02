@@ -151,6 +151,13 @@ function Harness() {
 }
 
 it('saves the current curve set through the preset catalog', async () => {
+  await act(async () => {
+    usePresetCatalog.setState({
+      presets: [
+        { preset: { id: 'existing', name: 'Existing curve', curvePreset: true, adjustments: { curves: curve(120) } } },
+      ],
+    });
+  });
   await click(container.querySelector('button[aria-label="adjustments.curves.presets.save"]')!);
   const dialog = await vi.waitFor(() => {
     const element = document.body.querySelector('[role="dialog"]');
@@ -162,8 +169,9 @@ it('saves the current curve set through the preset catalog', async () => {
     (button) => button.textContent === 'adjustments.curves.presets.save',
   )!;
   await click(saveButton);
-  await vi.waitFor(() => expect(usePresetCatalog.getState().presets).toHaveLength(1));
-  const preset = usePresetCatalog.getState().presets[0].preset!;
+  await vi.waitFor(() => expect(usePresetCatalog.getState().presets).toHaveLength(2));
+  const preset = usePresetCatalog.getState().presets[1].preset!;
+  expect(container.querySelector('button[aria-haspopup="listbox"]')!.textContent).toContain('My curve');
   expect(preset).toMatchObject({ name: 'My curve', presetType: 'tool', curvePreset: true });
   expect(preset.adjustments).toEqual({
     curves: curve(120),
@@ -260,4 +268,74 @@ it('clears the selected name after a curve edit but not an unrelated adjustment'
   );
   expect(dropdown.textContent).toContain('adjustments.curves.presets.select');
   expect(container.querySelector('button[aria-label="adjustments.curves.presets.rename"]')).toBeNull();
+});
+
+it('restores the selected preset and actions after undo and redo to its curve', async () => {
+  const savedCurve: Preset = {
+    id: 'signature',
+    name: 'Signature',
+    presetType: 'tool',
+    curvePreset: true,
+    adjustments: { curves: curve(170), curveMode: 'point' },
+  };
+  await act(async () => {
+    usePresetCatalog.setState({ presets: [{ preset: savedCurve }] });
+    useEditorStore.getState().resetHistory(useEditorStore.getState().adjustments);
+  });
+  await choosePreset('Signature');
+  const applied = useEditorStore.getState().adjustments;
+  await act(async () => {
+    useEditorStore.getState().pushHistory(applied);
+    const edited = { ...applied, curves: curve(90) };
+    useEditorStore.setState({ adjustments: edited });
+    useEditorStore.getState().pushHistory(edited);
+  });
+  const dropdown = container.querySelector('button[aria-haspopup="listbox"]')!;
+  expect(dropdown.textContent).toContain('adjustments.curves.presets.select');
+  expect(container.querySelector('button[aria-label="adjustments.curves.presets.rename"]')).toBeNull();
+  expect(container.querySelector('button[aria-label="adjustments.curves.presets.delete"]')).toBeNull();
+
+  await act(async () => useEditorStore.getState().undo());
+  await act(async () => useEditorStore.getState().undo());
+  await act(async () => useEditorStore.getState().redo());
+  expect(useEditorStore.getState().adjustments.curves).toEqual(savedCurve.adjustments.curves);
+  expect(dropdown.textContent).toContain('Signature');
+  expect(container.querySelector('button[aria-label="adjustments.curves.presets.rename"]')).not.toBeNull();
+  expect(container.querySelector('button[aria-label="adjustments.curves.presets.delete"]')).not.toBeNull();
+});
+
+it('prefers the applied identical preset and falls back after deletion, excluding empty curves', async () => {
+  const first: Preset = {
+    id: 'first',
+    name: 'First curve',
+    curvePreset: true,
+    presetType: 'tool',
+    adjustments: { curves: curve(120) },
+  };
+  const second = { ...first, id: 'second', name: 'Second curve' };
+  await act(async () => {
+    usePresetCatalog.setState({
+      presets: [
+        { preset: { ...first, id: 'empty', name: 'Empty curve', adjustments: {} } },
+        { preset: first },
+        { preset: second },
+      ],
+    });
+  });
+  const dropdown = container.querySelector('button[aria-haspopup="listbox"]')!;
+  expect(dropdown.textContent).toContain('First curve');
+  await choosePreset('Second curve');
+  expect(dropdown.textContent).toContain('Second curve');
+  const applied = useEditorStore.getState().adjustments;
+  await act(async () => useEditorStore.setState({ adjustments: { ...applied, curves: curve(90) } }));
+  expect(dropdown.textContent).toContain('adjustments.curves.presets.select');
+  await act(async () => useEditorStore.setState({ adjustments: applied }));
+  expect(dropdown.textContent).toContain('Second curve');
+
+  await click(container.querySelector('button[aria-label="adjustments.curves.presets.delete"]')!);
+  expect(dropdown.textContent).toContain('First curve');
+  await click(container.querySelector('button[aria-label="adjustments.curves.presets.delete"]')!);
+  expect(dropdown.textContent).toContain('adjustments.curves.presets.select');
+  expect(container.querySelector('button[aria-label="adjustments.curves.presets.rename"]')).toBeNull();
+  expect(container.querySelector('button[aria-label="adjustments.curves.presets.delete"]')).toBeNull();
 });

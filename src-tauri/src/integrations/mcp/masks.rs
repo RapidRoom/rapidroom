@@ -2,6 +2,8 @@ use serde_json::{Map, Value, json};
 
 use super::adjustments;
 
+// The keys of `INITIAL_MASK_ADJUSTMENTS` (src/utils/adjustments.ts), plus the legacy
+// sectionVisibility; gui_mask_containers_round_trip_through_the_mcp_validator keeps them equal.
 pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
     "blacks",
     "brightness",
@@ -22,6 +24,14 @@ pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
     "hsl",
     "hue",
     "lumaNoiseReduction",
+    "motionBlurAmount",
+    "motionBlurAngle",
+    "motionBlurDepth",
+    "motionBlurDepthEnabled",
+    "motionBlurHighlights",
+    "motionBlurLayer",
+    "motionBlurType",
+    "pixelateAmount",
     "saturation",
     "sectionVisibility",
     "activeTools",
@@ -34,24 +44,43 @@ pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
     "vibrance",
     "whites",
 ];
+// Every `Mask` the GUI can add (src/types/masks.ts); a test keeps the two lists equal.
 const TYPES: &[&str] = &[
     "all",
     "radial",
     "linear",
+    "rectangle",
+    "pen",
     "color",
     "luminance",
     "brush",
     "flow",
+    "match-brush",
     "ai-subject",
     "ai-foreground",
     "ai-sky",
     "ai-depth",
+    "ai-text",
+    "ai-face",
     "quick-eraser",
     "clone",
     "heal",
     "liquify",
     "retouch",
 ];
+// `FACE_PARTS` in src/components/panel/right/Masks.tsx and `FacePart::from_id`.
+const FACE_PARTS: &[&str] = &[
+    "faceSkin",
+    "bodySkin",
+    "eyebrows",
+    "eyeWhites",
+    "iris",
+    "lips",
+    "teeth",
+    "nose",
+    "hair",
+];
+const AI_BOX: [&str; 4] = ["startX", "startY", "endX", "endY"];
 
 fn number(min: f64, max: f64, description: &str) -> Value {
     json!({"type":"number","minimum":min,"maximum":max,"description":description})
@@ -130,28 +159,50 @@ fn stroke_schema(flow: bool) -> Value {
     schema
 }
 
+fn extent(description: &str) -> Value {
+    number(0.0, 1e9, description)
+}
+// Shape handles add the pointer's angle change to the stored rotation, so GUI values
+// can lie outside ±180 after several turns.
+fn shape_rotation() -> Value {
+    number(-1e6, 1e6, "Degrees; equivalent modulo 360.")
+}
+fn geometry_field(key: &str) -> Value {
+    match key {
+        "radiusX" | "radiusY" => extent("Radius in original-image pixels."),
+        "width" | "height" => extent("Size in original-image pixels."),
+        _ => coordinate(),
+    }
+}
+
 fn parameters_schema(kind: &str) -> Value {
     let mut p = Map::new();
     let mut required = vec![];
-    let coordinates: &[&str] = match kind {
+    let geometry: &[&str] = match kind {
         "radial" => &["centerX", "centerY", "radiusX", "radiusY"],
         "linear" => &["startX", "startY", "endX", "endY"],
+        "rectangle" => &["centerX", "centerY", "width", "height"],
         "color" | "luminance" => &["targetX", "targetY"],
-        "ai-subject" | "quick-eraser" => &["startX", "startY", "endX", "endY"],
         _ => &[],
     };
-    for key in coordinates {
-        let value = if key.starts_with("radius") {
-            number(0.0, 1e9, "Radius in original-image pixels.")
-        } else {
-            coordinate()
-        };
-        p.insert(key.to_string(), value);
+    for key in geometry {
+        p.insert(key.to_string(), geometry_field(key));
         required.push(*key);
+    }
+    // Optional geometry: the subject box (all four or none, checked in validate_mask), and
+    // the other shape's handles that the GUI keeps on radial and linear masks after the
+    // first drag (`initialDrawParameters`). The renderer ignores the latter.
+    let optional: &[&str] = match kind {
+        "radial" | "ai-subject" | "quick-eraser" => &AI_BOX,
+        "linear" => &["centerX", "centerY", "radiusX", "radiusY"],
+        _ => &[],
+    };
+    for key in optional {
+        p.insert(key.to_string(), geometry_field(key));
     }
     match kind {
         "radial" => {
-            p.insert("rotation".into(), number(-180.0, 180.0, "Degrees."));
+            p.insert("rotation".into(), shape_rotation());
             p.insert(
                 "feather".into(),
                 number(0.0, 1.0, "0–1, not the 0–100 panel percentage."),
@@ -168,42 +219,65 @@ fn parameters_schema(kind: &str) -> Value {
                 ),
             );
         }
+        "rectangle" => {
+            p.insert("rotation".into(), shape_rotation());
+            p.insert(
+                "roundness".into(),
+                number(0.0, 1.0, "Corner roundness 0–1, not percent."),
+            );
+            p.insert(
+                "feather".into(),
+                number(0.0, 1.0, "0–1, not percent; default 0.1."),
+            );
+        }
+        "pen" => {
+            let mut point = Map::new();
+            for key in ["x", "y", "inX", "inY", "outX", "outY"] {
+                point.insert(key.into(), coordinate());
+            }
+            point.insert("id".into(), json!({"type":"string","maxLength":128}));
+            p.insert(
+                "points".into(),
+                json!({"type":"array","maxItems":10000,"items":object(Value::Object(point), &["x","y"]),
+                    "description":"Bezier anchors in original-image pixels; in/out are handle offsets from the anchor."}),
+            );
+            p.insert("closed".into(), json!({"type":"boolean"}));
+            p.insert(
+                "feather".into(),
+                number(0.0, 1.0, "0–1, not percent; default 0.02."),
+            );
+        }
         "color" | "luminance" => {
             p.insert(
                 "tolerance".into(),
                 number(1.0, 100.0, "Panel tolerance; default 20."),
             );
         }
-        "brush" | "flow" | "clone" | "heal" | "liquify" | "retouch" => {
+        "brush" | "flow" | "match-brush" | "clone" | "heal" | "liquify" | "retouch" => {
             p.insert(
                 "lines".into(),
                 json!({"type":"array","items":stroke_schema(kind=="flow")}),
             );
             if kind == "flow" {
                 p.insert("flow".into(), number(0.0, 100.0, "Panel flow percent."));
+                // Lightroom imports deposit dabs below one 8-bit step.
+                p.insert(
+                    "highPrecisionAccumulation".into(),
+                    json!({"type":"boolean"}),
+                );
+            }
+            if kind == "match-brush" {
+                p.insert(
+                    "tolerance".into(),
+                    number(1.0, 100.0, "Panel tolerance; default 30."),
+                );
             }
         }
         _ => {}
     }
-    if matches!(
-        kind,
-        "color"
-            | "luminance"
-            | "ai-subject"
-            | "ai-foreground"
-            | "ai-sky"
-            | "ai-depth"
-            | "quick-eraser"
-    ) {
-        p.insert("grow".into(), number(-100.0, 100.0, "Panel grow amount."));
-        p.insert(
-            "feather".into(),
-            number(
-                0.0,
-                100.0,
-                "Panel feather percent (radial and brush use 0–1 instead).",
-            ),
-        );
+    let capture = matches!(kind, "color" | "luminance" | "match-brush" | "quick-eraser")
+        || kind.starts_with("ai-");
+    if capture {
         p.insert(
             "rotation".into(),
             number(-180.0, 180.0, "Capture geometry rotation in degrees."),
@@ -214,6 +288,22 @@ fn parameters_schema(kind: &str) -> Value {
         p.insert(
             "orientationSteps".into(),
             json!({"type":"integer","minimum":0,"maximum":3}),
+        );
+    }
+    if capture && kind != "match-brush" {
+        // Quick Eraser starts at grow 150 (createSubMask).
+        let grow_max = if kind == "quick-eraser" { 200.0 } else { 100.0 };
+        p.insert(
+            "grow".into(),
+            number(-100.0, grow_max, "Panel grow amount."),
+        );
+        p.insert(
+            "feather".into(),
+            number(
+                0.0,
+                100.0,
+                "Panel feather percent (radial, rectangle, pen and brush use 0–1 instead).",
+            ),
         );
     }
     if kind.starts_with("ai-") || kind == "quick-eraser" {
@@ -228,11 +318,41 @@ fn parameters_schema(kind: &str) -> Value {
             field["type"] = json!([field["type"], "null"]);
         }
         p.insert("maskDataBase64".into(),json!({"type":["string","null"],"description":"Existing generated mask PNG bytes in Base64. This edit does not run a model or make a cloud request."}));
+        // Older sidecars spell it in snake case; the AI job journal reads both.
+        p.insert("mask_data_base64".into(), json!({"type":["string","null"]}));
+        p.insert(
+            "aiSource".into(),
+            json!({"type":"string","minLength":1,"maxLength":128,
+                "description":"Fingerprint of the source file the stored result was generated from (hex); written by the app."}),
+        );
     }
-    if kind == "ai-depth" {
-        for key in ["minDepth", "maxDepth", "minFade", "maxFade"] {
-            p.insert(key.into(), number(0.0, 100.0, "Depth/fade percent."));
+    if matches!(kind, "ai-subject" | "quick-eraser") {
+        for key in ["boxSpaceWidth", "boxSpaceHeight"] {
+            p.insert(
+                key.into(),
+                json!({"type":"integer","minimum":0,"maximum":1_000_000_000u64}),
+            );
         }
+    }
+    match kind {
+        "ai-depth" => {
+            for key in ["minDepth", "maxDepth", "minFade", "maxFade"] {
+                p.insert(key.into(), number(0.0, 100.0, "Depth/fade percent."));
+            }
+        }
+        "ai-text" => {
+            p.insert(
+                "prompt".into(),
+                json!({"type":"string","maxLength":1024,"description":"Text describing what to select."}),
+            );
+        }
+        "ai-face" => {
+            p.insert(
+                "parts".into(),
+                json!({"type":"array","maxItems":FACE_PARTS.len(),"items":{"type":"string","enum":FACE_PARTS}}),
+            );
+        }
+        _ => {}
     }
     // The GUI retains this flag while drawing an unfinished local mask.
     p.insert("isInitialDraw".into(), json!({"type":"boolean"}));
@@ -477,6 +597,21 @@ pub(super) fn validate_mask(value: &Value, partial: bool) -> Result<(), String> 
     if let Some(sub_masks) = value["subMasks"].as_array() {
         unique_ids(sub_masks, "sub-mask")?;
         for component in sub_masks {
+            let params = &component["parameters"];
+            let present = AI_BOX.iter().filter(|key| !params[**key].is_null()).count();
+            if matches!(
+                component["type"].as_str(),
+                Some("ai-subject" | "quick-eraser")
+            ) && present != 0
+                && present != AI_BOX.len()
+            {
+                return Err("AI subject box needs all of startX, startY, endX and endY".into());
+            }
+            if let Some(source) = params["aiSource"].as_str()
+                && !source.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return Err("aiSource must be hexadecimal".into());
+            }
             if component["type"] == "ai-depth" {
                 let params = &component["parameters"];
                 if let (Some(min), Some(max)) =
@@ -652,7 +787,16 @@ mod tests {
                     "lines" => {
                         json!([{"tool":"brush","brushSize":20,"feather":0.5,"points":[{"x":20,"y":20}]}])
                     }
-                    "maskDataBase64" => json!(bitmap),
+                    "maskDataBase64" | "mask_data_base64" => json!(bitmap),
+                    "aiSource" => json!("0123456789abcdef0123456789abcdef"),
+                    "prompt" => json!("red car"),
+                    "parts" => json!(["faceSkin", "lips"]),
+                    "points" => json!([
+                        {"id":"a","x":10,"y":10,"inX":-2,"inY":0,"outX":2,"outY":0},
+                        {"id":"b","x":40,"y":20,"inX":0,"inY":-2,"outX":0,"outY":2},
+                        {"id":"c","x":20,"y":40,"inX":2,"inY":0,"outX":-2,"outY":0}
+                    ]),
+                    "roundness" => json!(0.5),
                     "orientationSteps" => json!(0),
                     "rotation" => json!(0),
                     "radiusX" | "radiusY" | "range" => json!(20),
@@ -690,9 +834,22 @@ mod tests {
         validate_mask(&nullable, false).unwrap();
         let duplicate = json!({"id":"a","subMasks":[{"id":"x","type":"all","parameters":{}},{"id":"x","type":"all","parameters":{}}]});
         assert!(validate_mask(&duplicate, false).is_err());
+        // A subject mask added in the GUI has no box until it is drawn; a partial box is invalid.
+        validate_mask(
+            &json!({"id":"a","subMasks":[{"id":"x","type":"ai-subject","parameters":{}}]}),
+            false,
+        )
+        .unwrap();
         assert!(
             validate_mask(
-                &json!({"id":"a","subMasks":[{"id":"x","type":"ai-subject","parameters":{}}]}),
+                &json!({"id":"a","subMasks":[{"id":"x","type":"ai-subject","parameters":{"startX":1,"startY":1}}]}),
+                false
+            )
+            .is_err()
+        );
+        assert!(
+            validate_mask(
+                &json!({"id":"a","subMasks":[{"id":"x","type":"ai-sky","parameters":{"aiSource":"../x"}}]}),
                 false
             )
             .is_err()
@@ -821,5 +978,249 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    // Lists in the frontend that the schema must cover, read from the source files.
+    fn quoted_values(source: &str, start: &str, end: &str) -> Vec<String> {
+        let body = &source[source.find(start).expect("list start")..];
+        let body = &body[..body.find(end).expect("list end")];
+        body.split('\'')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn mask_types_and_face_parts_match_the_gui_and_renderer() {
+        let mut gui = quoted_values(
+            include_str!("../../../../src/types/masks.ts"),
+            "export enum Mask {",
+            "}",
+        );
+        let mut types: Vec<_> = TYPES.iter().map(|kind| kind.to_string()).collect();
+        gui.sort();
+        types.sort();
+        assert_eq!(types, gui, "TYPES must list every GUI Mask");
+        let parts = quoted_values(
+            include_str!("../../../../src/components/panel/right/Masks.tsx"),
+            "export const FACE_PARTS = [",
+            "]",
+        );
+        assert_eq!(parts, FACE_PARTS);
+        for part in FACE_PARTS {
+            assert!(
+                crate::masks::face::FacePart::from_id(part).is_some(),
+                "{part}"
+            );
+        }
+    }
+
+    // Every sub-mask the Masks panel creates (gui_sub_masks.json, generated by
+    // src/utils/maskSchemaFixture.test.ts), with the fields the app's AI commands add, must
+    // pass the MCP validator so an MCP edit can carry the user's existing masks.
+    #[test]
+    fn gui_sub_masks_round_trip_through_the_mcp_validator() {
+        use crate::ai::processing::*;
+        let source = Some("0123456789abcdef0123456789abcdef".to_string());
+        let png = Some("iVBORw0KGgo=".to_string());
+        let (rotation, flip_horizontal, flip_vertical, orientation_steps) =
+            (Some(1.5), Some(true), Some(false), Some(1));
+        // Struct literals without `..Default::default()`: a new result field fails to compile
+        // here until this test (and the schema) cover it.
+        let results = [
+            (
+                "ai-subject",
+                serde_json::to_value(AiSubjectMaskParameters {
+                    start_x: 900.0,
+                    start_y: 700.0,
+                    end_x: 2400.0,
+                    end_y: 3100.0,
+                    mask_data_base64: png.clone(),
+                    rotation,
+                    flip_horizontal,
+                    flip_vertical,
+                    orientation_steps,
+                    box_space_width: Some(4000),
+                    box_space_height: Some(6000),
+                    ai_source: source.clone(),
+                }),
+            ),
+            (
+                "ai-foreground",
+                serde_json::to_value(AiForegroundMaskParameters {
+                    mask_data_base64: png.clone(),
+                    rotation,
+                    flip_horizontal,
+                    flip_vertical,
+                    orientation_steps,
+                    ai_source: source.clone(),
+                }),
+            ),
+            (
+                "ai-sky",
+                serde_json::to_value(AiSkyMaskParameters {
+                    mask_data_base64: png.clone(),
+                    rotation,
+                    flip_horizontal,
+                    flip_vertical,
+                    orientation_steps,
+                    ai_source: source.clone(),
+                }),
+            ),
+            (
+                "ai-text",
+                serde_json::to_value(AiTextMaskParameters {
+                    prompt: "red car".into(),
+                    mask_data_base64: png.clone(),
+                    rotation,
+                    flip_horizontal,
+                    flip_vertical,
+                    orientation_steps,
+                    ai_source: source.clone(),
+                }),
+            ),
+            (
+                "ai-face",
+                serde_json::to_value(AiFaceMaskParameters {
+                    parts: FACE_PARTS.iter().map(|part| part.to_string()).collect(),
+                    mask_data_base64: png.clone(),
+                    rotation,
+                    flip_horizontal,
+                    flip_vertical,
+                    orientation_steps,
+                    ai_source: source.clone(),
+                }),
+            ),
+            (
+                "ai-depth",
+                serde_json::to_value(AiDepthMaskParameters {
+                    min_depth: 20.0,
+                    max_depth: 80.0,
+                    min_fade: 15.0,
+                    max_fade: 15.0,
+                    feather: 10.0,
+                    mask_data_base64: png.clone(),
+                    rotation,
+                    flip_horizontal,
+                    flip_vertical,
+                    orientation_steps,
+                    ai_source: source.clone(),
+                }),
+            ),
+        ]
+        .map(|(kind, value)| (kind, value.unwrap()));
+
+        let fixture: Vec<Value> = serde_json::from_str(include_str!("gui_sub_masks.json")).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut checked = 0;
+        for gui in fixture {
+            let kind = gui["type"].as_str().unwrap().to_string();
+            seen.insert(kind.clone());
+            let mut variants = vec![gui.clone()];
+            if let Some((_, result)) = results.iter().find(|(k, _)| *k == kind) {
+                // The GUI spreads the command result over the existing parameters.
+                let mut generated = gui.clone();
+                for (key, value) in result.as_object().unwrap() {
+                    generated["parameters"][key] = value.clone();
+                }
+                variants.push(generated);
+            }
+            for sub_mask in variants {
+                let id = sub_mask["id"].as_str().unwrap().to_string();
+                let container = json!({"id":"container","name":"Mask 1","visible":true,"invert":false,
+                    "opacity":100,"adjustments":{"exposure":0.5},"subMasks":[sub_mask]});
+                super::adjustments::validate_adjustments(&json!({"masks":[container.clone()]}))
+                    .unwrap_or_else(|error| panic!("{id}: {error}"));
+                serde_json::from_value::<crate::masks::generation::MaskDefinition>(
+                    container.clone(),
+                )
+                .unwrap_or_else(|error| panic!("{id}: renderer rejects {error}"));
+                // Reads show these masks to the model; with the text budget spent, every
+                // parameter except the free-text prompt must come back unchanged.
+                let mut payload = json!({"masks":[container.clone()]});
+                for i in 0..20 {
+                    payload[format!("a{i:02}")] = json!("z".repeat(256));
+                }
+                let shown = crate::app::assistant_text::project(&payload);
+                let mut expected = container["subMasks"][0]["parameters"].clone();
+                let mut actual = shown["masks"][0]["subMasks"][0]["parameters"].clone();
+                for parameters in [&mut expected, &mut actual] {
+                    parameters.as_object_mut().unwrap().remove("prompt");
+                }
+                assert_eq!(actual, expected, "{id}: projection changed parameters");
+                assert_eq!(
+                    shown["masks"][0]["subMasks"][0]["type"],
+                    container["subMasks"][0]["type"]
+                );
+                checked += 1;
+            }
+        }
+        let types: std::collections::BTreeSet<_> =
+            TYPES.iter().map(|kind| kind.to_string()).collect();
+        assert_eq!(seen, types, "the fixture covers every mask type");
+        assert_eq!(checked, 2 * TYPES.len() + 2 * results.len());
+    }
+
+    // Mask containers as the GUI adds and loads them (gui_mask_containers.json, generated by
+    // src/utils/maskSchemaFixture.test.ts) carry every mask adjustment the editor knows.
+    #[test]
+    fn gui_mask_containers_round_trip_through_the_mcp_validator() {
+        let containers: Value =
+            serde_json::from_str(include_str!("gui_mask_containers.json")).unwrap();
+        let mut local: Vec<_> = LOCAL_ADJUSTMENTS
+            .iter()
+            .filter(|key| **key != "sectionVisibility")
+            .map(|key| key.to_string())
+            .collect();
+        local.sort();
+        for container in containers.as_array().unwrap() {
+            let id = container["id"].as_str().unwrap();
+            let mut keys: Vec<_> = container["adjustments"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect();
+            keys.sort();
+            assert_eq!(
+                keys, local,
+                "{id}: LOCAL_ADJUSTMENTS must match the GUI mask adjustments"
+            );
+            serde_json::from_value::<crate::masks::generation::MaskDefinition>(container.clone())
+                .unwrap_or_else(|error| panic!("{id}: renderer rejects {error}"));
+
+            let mut payload = json!({"masks":[container]});
+            for i in 0..20 {
+                payload[format!("a{i:02}")] = json!("z".repeat(256));
+            }
+            let shown = crate::app::assistant_text::project(&payload);
+            assert_eq!(
+                shown["masks"][0]["adjustments"], container["adjustments"],
+                "{id}: projection changed adjustments"
+            );
+        }
+        super::adjustments::validate_adjustments(&json!({ "masks": containers })).unwrap();
+
+        // upsert_mask on a GUI-made mask: the merged container is validated in full.
+        let edit = json!({"id":"gui-loaded","adjustments":{"exposure":0.3,"motionBlurAmount":40,
+            "motionBlurType":"zoom","motionBlurLayer":"subject","pixelateAmount":10}});
+        let updated = change_masks(&containers, Some(&edit), None).unwrap();
+        assert_eq!(updated[1]["adjustments"]["motionBlurType"], "zoom");
+        assert_eq!(updated[0], containers[0]);
+        for bad in [
+            json!({"motionBlurAmount":101}),
+            json!({"motionBlurAngle":-91}),
+            json!({"motionBlurType":"warp"}),
+            json!({"motionBlurLayer":null}),
+            json!({"motionBlurDepthEnabled":1}),
+            json!({"pixelateAmount":"10"}),
+        ] {
+            let edit = json!({"id":"gui-loaded","adjustments":bad});
+            assert!(
+                change_masks(&containers, Some(&edit), None).is_err(),
+                "{edit}"
+            );
+        }
     }
 }

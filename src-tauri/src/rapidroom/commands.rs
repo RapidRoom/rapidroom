@@ -6,7 +6,6 @@ macro_rules! commands {
             crate::rapidroom::print_proof::validate_print_profile,
             crate::rapidroom::focus_map::compute_focus_map,
             crate::render::commands::generate_culling_preview_for_path,
-            crate::app::video_notice::count_unshown_videos,
             crate::integrations::mcp_control::mcp_control_status,
             crate::integrations::mcp_control::set_mcp_enabled,
             crate::decode::apple_raw::is_raw9_available,

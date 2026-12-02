@@ -9,7 +9,6 @@ export enum RapidRoomInvokes {
   GetExportRecipes = 'get_export_recipes',
   ImportXmpAdjustmentsForImage = 'import_xmp_adjustments_for_image',
   ImportMatchingXmpSidecarsInFolder = 'import_matching_xmp_sidecars_in_folder',
-  CountUnshownVideos = 'count_unshown_videos',
   ReadCompareAdjustments = 'read_compare_adjustments',
   GetDefaultRawLensAdjustments = 'get_default_raw_lens_adjustments',
   PreviewRenameFiles = 'preview_rename_files',

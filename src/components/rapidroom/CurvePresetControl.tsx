@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Edit, Save, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import { usePresets, type UserPreset } from '../../hooks/usePresets';
 import { debouncedSetHistory } from '../../hooks/useEditorActions';
 import { useEditorStore } from '../../store/useEditorStore';
-import { CURVE_ADJUSTMENT_KEYS, type Adjustments } from '../../utils/adjustments';
-import { sameAdjustmentValue } from '../../utils/editHistory';
+import type { Adjustments } from '../../utils/adjustments';
+import { findMatchingCurvePreset } from '../../hooks/useRapidRoomCurvePresets';
 import { commitPresetApplication, preparePresetApplication } from '../../utils/presetApplication';
 import type { Preset } from '../../types/editor';
 import Dropdown from '../ui/Dropdown';
@@ -22,7 +22,7 @@ export default function CurvePresetControl({ adjustments, setAdjustments }: Curv
   const { t } = useTranslation();
   const isReady = useEditorStore((state) => state.selectedImage?.isReady ?? false);
   const { addCurvePreset, deleteItem, hasCurveChanges, isLoading, presets, renameItem } = usePresets(adjustments);
-  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+  const [preferredPresetId, setPreferredPresetId] = useState<string | null>(null);
   const [isSaveOpen, setIsSaveOpen] = useState(false);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
 
@@ -34,26 +34,17 @@ export default function CurvePresetControl({ adjustments, setAdjustments }: Curv
       }),
     [presets],
   );
-  const selectedPreset = curvePresets.find((preset) => preset.id === selectedPresetId) ?? null;
-
-  useEffect(() => {
-    if (!selectedPreset) return;
-    const curveChanged = CURVE_ADJUSTMENT_KEYS.some((key) => {
-      const curveKey = key as keyof Adjustments;
-      return (
-        Object.prototype.hasOwnProperty.call(selectedPreset.adjustments, curveKey) &&
-        !sameAdjustmentValue(adjustments[curveKey], selectedPreset.adjustments[curveKey])
-      );
-    });
-    if (curveChanged) setSelectedPresetId(null);
-  }, [adjustments, selectedPreset]);
+  const selectedPreset = useMemo(
+    () => findMatchingCurvePreset(curvePresets, adjustments, preferredPresetId),
+    [curvePresets, adjustments, preferredPresetId],
+  );
 
   const applyPreset = (preset: Preset) => {
     debouncedSetHistory.flush();
     try {
       const plan = preparePresetApplication(preset, 100);
       commitPresetApplication(plan, (next) => setAdjustments(() => next));
-      setSelectedPresetId(preset.id);
+      setPreferredPresetId(preset.id);
       debouncedSetHistory.flush();
     } catch (error) {
       toast.info(String(error instanceof Error ? error.message : error));
@@ -68,13 +59,13 @@ export default function CurvePresetControl({ adjustments, setAdjustments }: Curv
 
   const handleSave = async (name: string) => {
     const preset = await addCurvePreset(name);
-    if (preset) setSelectedPresetId(preset.id);
+    if (preset) setPreferredPresetId(preset.id);
   };
 
   const handleDelete = () => {
     if (!selectedPreset) return;
     deleteItem(selectedPreset.id);
-    setSelectedPresetId(null);
+    setPreferredPresetId(null);
   };
 
   return (
@@ -89,7 +80,7 @@ export default function CurvePresetControl({ adjustments, setAdjustments }: Curv
         options={curvePresets.map((preset) => ({ label: preset.name, value: preset.id }))}
         placeholder={t('adjustments.curves.presets.select')}
         triggerClassName="bg-surface-secondary mr-0! px-2! py-1.5! gap-1"
-        value={selectedPresetId}
+        value={selectedPreset?.id ?? null}
       />
       <button
         aria-label={t('adjustments.curves.presets.save')}

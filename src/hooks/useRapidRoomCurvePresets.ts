@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'react-toastify';
 import type { Preset } from '../types/editor';
 import { COPYABLE_ADJUSTMENT_KEYS, CURVE_ADJUSTMENT_KEYS, type Adjustments } from '../utils/adjustments';
+import { sameAdjustmentValue } from '../utils/editHistory';
 import type { UserPreset } from './usePresets';
 
 export type CaptureCurrentFn = (
@@ -14,6 +15,28 @@ export type CaptureCurrentFn = (
 
 export function curvePresetOverwriteKeys(preset: Preset): string[] {
   return preset.curvePreset ? CURVE_ADJUSTMENT_KEYS : COPYABLE_ADJUSTMENT_KEYS;
+}
+
+export function findMatchingCurvePreset(
+  curvePresets: Preset[],
+  adjustments: Adjustments,
+  preferredId?: string | null,
+): Preset | null {
+  let firstMatch: Preset | null = null;
+  for (const preset of curvePresets) {
+    const keys = CURVE_ADJUSTMENT_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(preset.adjustments, key));
+    // Empty captures contain no curve information and cannot identify a selection.
+    if (
+      keys.length === 0 ||
+      !keys.every((key) =>
+        sameAdjustmentValue(adjustments[key as keyof Adjustments], preset.adjustments[key as keyof Adjustments]),
+      )
+    )
+      continue;
+    if (preset.id === preferredId) return preset;
+    firstMatch ??= preset;
+  }
+  return firstMatch;
 }
 
 export function useRapidRoomCurvePresets(

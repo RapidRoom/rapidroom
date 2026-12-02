@@ -378,10 +378,11 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
     let parent_dir = source_image_path
         .parent()
         .ok_or("Could not determine parent directory")?;
-    let source_filename = source_image_path
+    let source_os_filename = source_image_path
         .file_name()
-        .ok_or("Could not get source filename")?
-        .to_string_lossy();
+        .ok_or("Could not get source filename")?;
+    let source_filename = source_os_filename.to_string_lossy();
+    let source_stem = source_image_path.file_stem();
 
     if let Ok(entries) = fs::read_dir(parent_dir) {
         for entry in entries.filter_map(Result::ok) {
@@ -404,7 +405,11 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
                 .is_some_and(|rest| {
                     rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
                 });
-            if is_sidecar {
+            // `<stem>.xmp`/`.XMP` or `<name>.xmp`/`.XMP` sidecars.
+            let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(&entry_path)
+                && (entry_path.file_stem() == Some(source_os_filename)
+                    || (source_stem.is_some() && entry_path.file_stem() == source_stem));
+            if is_sidecar || is_xmp {
                 associated_files.push(entry_path);
             }
         }
