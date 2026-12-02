@@ -7,9 +7,6 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import type { ImageFile } from '../../types/library';
 import { ThumbnailAspectRatio } from '../../types/settings';
 
-const mockPlatform = vi.hoisted(() => vi.fn<() => string>());
-
-vi.mock('@tauri-apps/plugin-os', () => ({ platform: mockPlatform }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../../hooks/useCullingPreviewPrefetch', () => ({ useCullingPreviewPrefetch: () => ({}) }));
 
@@ -39,10 +36,6 @@ let originalScrollTo: typeof HTMLElement.prototype.scrollTo;
 
 beforeEach(() => {
   scrollCalls = [];
-  mockPlatform.mockReset();
-  mockPlatform.mockImplementation(() => {
-    throw new Error('no tauri runtime');
-  });
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
   originalScrollTo = HTMLElement.prototype.scrollTo;
   HTMLElement.prototype.scrollTo = function (this: HTMLElement, optionsOrX?: ScrollToOptions | number, y?: number) {
@@ -97,7 +90,11 @@ describe('CullingView navigation follow-scroll behavior', () => {
     expect(scrollCalls.map((call) => call.behavior)).toEqual(['instant', 'instant']);
   });
 
-  it.each(['macos', 'windows'])('keeps smooth scrolling on %s during navigation', async (osPlatform) => {
+  it.each([
+    ['macos', 'macos'],
+    ['windows', 'windows'],
+    ['unknown', ''],
+  ])('keeps smooth scrolling on %s during navigation', async (_label, osPlatform) => {
     useSettingsStore.setState({ osPlatform });
     await renderCulling(images[0].path);
     scrollCalls.length = 0;
@@ -106,22 +103,5 @@ describe('CullingView navigation follow-scroll behavior', () => {
     await renderCulling(images[1].path);
 
     expect(scrollCalls.map((call) => call.behavior)).toEqual(['smooth', 'smooth']);
-  });
-
-  it('falls back to plugin-os when osPlatform is unset and defaults to smooth if unknown', async () => {
-    mockPlatform.mockReturnValue('linux');
-    await renderCulling(images[0].path);
-    scrollCalls.length = 0;
-
-    await renderCulling(images[10].path);
-    expect(scrollCalls.map((call) => call.behavior)).toEqual(['instant']);
-
-    mockPlatform.mockImplementation(() => {
-      throw new Error('no tauri runtime');
-    });
-    scrollCalls.length = 0;
-
-    await renderCulling(images[1].path);
-    expect(scrollCalls.map((call) => call.behavior)).toEqual(['smooth']);
   });
 });

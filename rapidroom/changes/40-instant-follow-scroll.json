@@ -6,9 +6,9 @@
   "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
-  "upstream_issues": [],
+  "upstream_issues": ["RapidRoom/rapidroom#40"],
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "On Linux (WebKitGTK 2.54), arrowing through photos in CullingView permanently froze the web process in 4 of 5 runs at 150 ms pace and 1 of 4 runs at 500 ms pace due to a LayerTreeHost::attachLayer / CoordinatedPlatformLayer::flushPendingState lock cycle triggered by smooth scrolling. Switching follow-scroll calls to instant on Linux gave 0 hangs in 3 runs (600 presses) and reduced >100 ms stalls from ~90 to 20-44 per 200 presses; macOS and Windows keep smooth scrolling."
+  "notes": "On Linux (WebKitGTK 2.54), arrowing through photos in CullingView permanently hung the web process in 4 of 5 runs at 150 ms pace and 1 of 4 runs at 500 ms pace due to a LayerTreeHost::attachLayer / CoordinatedPlatformLayer::flushPendingState lock cycle triggered by smooth scrolling. Switching keyboard and selection follow-scroll calls (CullingView, LibraryGrid, Filmstrip, DockedFilmstrip, and SpeedEditOverlay) to instant on Linux gave 0 hangs in 680 presses at 150 ms and 0 in 2 runs at 500 ms, and reduced stalls over 100 ms per cold 150 ms pass from 95 to 50-61; macOS and Windows keep smooth scrolling."
 }
