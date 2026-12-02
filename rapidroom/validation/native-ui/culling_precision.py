@@ -45,7 +45,9 @@ def run_culling_precision(smoke):
     source = str(smoke.case / "input/smoke.ARW")
     metadata = invoke("load_metadata", {"path": source})
     adjustments = metadata.get("adjustments") or {}
-    if adjustments.get("lensCorrectionMode") != "auto" or not adjustments.get("lensDistortionParams"):
+    # The camera recipe (Sony tables) carries no lensDistortionParams; a Lensfun profile does.
+    camera_recipe = adjustments.get("cameraLensCorrectionVersion") == 1 and adjustments.get("lensMaker")
+    if adjustments.get("lensCorrectionMode") != "auto" or not (adjustments.get("lensDistortionParams") or camera_recipe):
         raise RuntimeError("Culling regression requires the saved automatic lens payload")
     generation = invoke("begin_culling_preview_batch", {})
     rows = []

@@ -4,13 +4,15 @@ from PIL import ImageChops
 
 
 def run_preset_checks(smoke, wait_for, baseline):
-    def shortcut(code, key, ctrl=False, shift=False):
+    def shortcut(code, key, ctrl=False, shift=False, alt=False):
         smoke.execute("""document.activeElement?.blur();
           document.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,
-            code:arguments[0],key:arguments[1],ctrlKey:arguments[2],shiftKey:arguments[3]}));return true;""", [code,key,ctrl,shift])
+            code:arguments[0],key:arguments[1],ctrlKey:arguments[2],shiftKey:arguments[3],
+            altKey:arguments[4]}));return true;""", [code,key,ctrl,shift,alt])
 
-    shortcut('KeyN','N',True,True)
-    wait_for(lambda: smoke.execute("return !!document.querySelector('[role=dialog] input');"), 'Ctrl+Shift+N opens new preset dialog from Develop')
+    # Ctrl+Shift+N became upstream's New Video Project; saving a preset moved to Ctrl+Alt+P.
+    shortcut('KeyP','p',True,False,True)
+    wait_for(lambda: smoke.execute("return !!document.querySelector('[role=dialog] input');"), 'Ctrl+Alt+P opens new preset dialog from Develop')
     smoke.capture('preset-create-dialog')
     # Cancel through the modal's public button. The global shortcut helper blurs
     # inputs, so dispatching Escape through it would navigate back to Library.

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import time
 
 from PIL import Image
 
@@ -114,7 +115,10 @@ def run_jpeg_checks(smoke, wait_for):
         smoke.step('JPEG independent preservation', {'file': path.name, 'rating': rating,
                    'label': label, 'evidence': evidence(path), 'metadata': grouped})
 
+    toggles = []
+
     def toggle(enabled):
+        toggles.append(enabled)
         smoke.key('Comma', ',', True)
         wait_for(lambda: smoke.execute("return !!document.querySelector('#write-jpeg-metadata-toggle');"),
                  'JPEG setting')
@@ -124,8 +128,15 @@ def run_jpeg_checks(smoke, wait_for):
             smoke.execute("document.querySelector('#write-jpeg-metadata-toggle').click();return true;")
         wait_for(lambda: json.loads(settings.read_text()).get('writeJpegMetadata', False) == enabled,
                  'persisted JPEG opt-in')
-        smoke.capture('jpeg-setting-' + str(enabled).lower())
+        smoke.capture(f'jpeg-setting-{len(toggles)}-' + str(enabled).lower())
         smoke.key('Escape', 'Escape')
+        time.sleep(0.5)
+        # Escape is ignored while the library still counts a menu as open; then use the back arrow in
+        # the Settings header (the library's own Home button has the same tooltip).
+        smoke.execute("const e=document.querySelector('#write-jpeg-metadata-toggle');"
+                      "if(e){const b=[...document.querySelectorAll('button[data-tooltip=\"Go to Home\"]')]"
+                      ".find(b=>b.parentElement?.textContent.trim()==='Settings');"
+                      "if(!b)throw Error('Settings back missing');b.click();}return true;")
         wait_for(lambda: not smoke.execute("return !!document.querySelector('#write-jpeg-metadata-toggle');"),
                  'settings closed')
 
@@ -150,7 +161,7 @@ def run_jpeg_checks(smoke, wait_for):
     invoke('set_rating_for_paths', paths=[str(path) for path in paths], rating=3)
     assert original == [digest(path.read_bytes()) for path in paths], 'Default-off modified originals'
     toggle(True)
-    smoke.execute("const e=document.querySelector('[data-tooltip=\"Back to Library\"]');"
+    smoke.execute("const e=document.querySelector('[data-bench-id=\"back-to-library\"]');"
                   "if(!e)throw Error('Back to Library missing');e.click();return true;")
     select(paths[0])
     smoke.key('Digit4', '4')
