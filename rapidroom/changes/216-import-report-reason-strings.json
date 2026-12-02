@@ -1,0 +1,13 @@
+{
+  "id": "216-import-report-reason-strings",
+  "title": "Lightroom import report shows the right reason for as-shot white balance resets",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The XMP import report showed WhiteBalance \"As Shot\" resets as mapped but with the fallback text \"No supported mapping for this CRS setting\", because the asShotReset reason had no string. Added it (English copies in the translated overlays), gave the Rust warning text an AlreadyApplied line, and added a check that every reason code the Rust report can emit has a matching string in Rust and in every language."
+}

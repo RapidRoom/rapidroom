@@ -121,6 +121,7 @@
           "aiEnhancement": "AI enhancement is not recreated; enhanced pixels may already contain it",
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
+          "asShotReset": "Reset native white balance to the source's as-shot rendering",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
