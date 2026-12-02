@@ -29,7 +29,12 @@ import { listen } from '@tauri-apps/api/event';
 import { useEditorStore } from '../store/useEditorStore';
 import type { HistogramData } from '../types/editor';
 import { debouncedSetHistory } from './useEditorActions';
-import { DEFAULT_PARAMETRIC_CURVE, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
+import {
+  DEFAULT_PARAMETRIC_CURVE,
+  buildParametricCurves,
+  normalizeLoadedAdjustments,
+  type Adjustments,
+} from '../utils/adjustments';
 import { composeParametricCurves } from '../utils/presetAmount';
 
 interface McpCommand {
@@ -191,7 +196,11 @@ function normalizeMcpAdjustments(adjustments: Adjustments, current: Adjustments)
   const normalized = normalizeLoadedAdjustments({
     ...adjustments,
     nestedLookCurves: adjustments.nestedLookCurves ?? current.nestedLookCurves,
+    importedLightroomCurves: adjustments.importedLightroomCurves ?? current.importedLightroomCurves,
   });
+  if (normalized.curveMode === 'parametric' && normalized.parametricCurve && !normalized.importedLightroomCurves) {
+    return { ...normalized, curves: buildParametricCurves(normalized.parametricCurve) };
+  }
   if (normalized.curveMode === 'parametric' && normalized.parametricCurve) {
     // Lightroom import can bake a nested profile-look curve into `curves`
     // while keeping the editable outer curve in `pointCurves`. Recompose when
@@ -213,8 +222,11 @@ function normalizeMcpAdjustments(adjustments: Adjustments, current: Adjustments)
       curves:
         editableInputsUnchanged && !explicitCurvesEdit
           ? current.curves
-          : composeParametricCurves(normalized.parametricCurve, pointCurves, normalized.nestedLookCurves),
+          : composeParametricCurves(normalized.parametricCurve, pointCurves, normalized.nestedLookCurves, true),
     };
+  }
+  if (normalized.curveMode !== 'parametric' && normalized.pointCurves && !normalized.importedLightroomCurves) {
+    return { ...normalized, curves: normalized.pointCurves };
   }
   if (normalized.curveMode !== 'parametric' && normalized.pointCurves) {
     const pointInputsUnchanged =
@@ -230,7 +242,7 @@ function normalizeMcpAdjustments(adjustments: Adjustments, current: Adjustments)
       curves:
         pointInputsUnchanged && !explicitCurvesEdit
           ? current.curves
-          : composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, normalized.nestedLookCurves),
+          : composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, normalized.nestedLookCurves, true),
     };
   }
   return normalized;

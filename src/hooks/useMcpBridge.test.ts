@@ -99,6 +99,7 @@ describe('MCP editor bridge review', () => {
       curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
       pointCurves: INITIAL_ADJUSTMENTS.curves,
       nestedLookCurves,
+      importedLightroomCurves: true,
     };
     useEditorStore.setState({ selectedImage: image, adjustments: imported });
     useEditorStore.getState().resetHistory(imported);
@@ -127,6 +128,7 @@ describe('MCP editor bridge review', () => {
       curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
       pointCurves: INITIAL_ADJUSTMENTS.curves,
       nestedLookCurves,
+      importedLightroomCurves: true,
     };
     useEditorStore.setState({ selectedImage: image, adjustments: imported });
     useEditorStore.getState().resetHistory(imported);
@@ -146,7 +148,7 @@ describe('MCP editor bridge review', () => {
     expect(responses.at(-1)?.error).toBeNull();
     const result = useEditorStore.getState().adjustments;
     expect(result.curves).toEqual(
-      composeParametricCurves(result.parametricCurve!, result.pointCurves!, nestedLookCurves),
+      composeParametricCurves(result.parametricCurve!, result.pointCurves!, nestedLookCurves, true),
     );
     expect(result.curves).not.toEqual(composeParametricCurves(result.parametricCurve!, result.pointCurves!));
     expect(useEditorStore.getState().adjustments.nestedLookCurves).toEqual(nestedLookCurves);
@@ -165,6 +167,7 @@ describe('MCP editor bridge review', () => {
       curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
       pointCurves: INITIAL_ADJUSTMENTS.curves,
       nestedLookCurves,
+      importedLightroomCurves: true,
     };
     useEditorStore.setState({ selectedImage: image, adjustments: imported });
     useEditorStore.getState().resetHistory(imported);
@@ -187,7 +190,7 @@ describe('MCP editor bridge review', () => {
     expect(responses.at(-1)?.error).toBeNull();
     expect(result.pointCurves).toEqual(editedPointCurves);
     expect(result.curves).toEqual(
-      composeParametricCurves(result.parametricCurve!, editedPointCurves, nestedLookCurves),
+      composeParametricCurves(result.parametricCurve!, editedPointCurves, nestedLookCurves, true),
     );
   });
 
@@ -232,6 +235,7 @@ describe('MCP editor bridge review', () => {
       curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
       pointCurves: INITIAL_ADJUSTMENTS.curves,
       nestedLookCurves,
+      importedLightroomCurves: true,
     };
     useEditorStore.setState({ selectedImage: image, adjustments: imported });
     useEditorStore.getState().resetHistory(imported);
@@ -254,7 +258,7 @@ describe('MCP editor bridge review', () => {
     expect(responses.at(-1)?.error).toBeNull();
     expect(result.pointCurves).toEqual(editedCurves);
     expect(result.curves).toEqual(
-      composeParametricCurves(INITIAL_ADJUSTMENTS.parametricCurve!, editedCurves, nestedLookCurves),
+      composeParametricCurves(INITIAL_ADJUSTMENTS.parametricCurve!, editedCurves, nestedLookCurves, true),
     );
   });
 

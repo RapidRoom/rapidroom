@@ -158,6 +158,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "curves",
         "pointCurves",
         "nestedLookCurves",
+        "importedLightroomCurves",
         "parametricCurve",
         "curveMode",
         "highlights",

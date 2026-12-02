@@ -71,36 +71,43 @@ const DEFAULT_POINT_CURVE: Point[] = [
   { x: 255, y: 255 },
 ];
 
-/** The renderer stores a baked master curve, so preserve Lightroom's look,
- * parametric, then point-curve order when editable inputs change. */
+const isIdentityPointCurve = (points: Point[]): boolean =>
+  points.length >= 2 && points.every((point) => point.x === point.y);
+
+const isIdentityParametric = (settings: ParametricCurve[keyof ParametricCurve]): boolean =>
+  settings.shadows === 0 &&
+  settings.darks === 0 &&
+  settings.lights === 0 &&
+  settings.highlights === 0 &&
+  settings.blackLevel === 0 &&
+  settings.whiteLevel === 0;
+
+/** Bake Lightroom's look → parametric → point order.
+ * `imported` is the import marker. Native edits do not stack a stored point
+ * curve, and a parametric curve with no look and an identity point curve is
+ * returned as its own control points, not a 16-point resample. */
 export function composeParametricCurves(
   parametric: ParametricCurve,
   pointCurves: Curves,
   nestedLookCurves: NestedLookCurve[] = [],
+  imported = false,
 ): Curves {
   const channels = ['luma', 'red', 'green', 'blue'] as const;
   return Object.fromEntries(
     channels.map((channel) => {
       const settings = parametric[channel];
       const points = pointCurves[channel] ?? DEFAULT_POINT_CURVE;
-      const isIdentity =
-        settings.shadows === 0 &&
-        settings.darks === 0 &&
-        settings.lights === 0 &&
-        settings.highlights === 0 &&
-        settings.blackLevel === 0 &&
-        settings.whiteLevel === 0;
-      if (isIdentity && (channel !== 'luma' || nestedLookCurves.length === 0)) return [channel, points];
-
+      const looks = imported && channel === 'luma' ? nestedLookCurves : [];
       const parametricPoints = buildParametricCurvePoints(settings);
+      if (isIdentityParametric(settings) && looks.length === 0) return [channel, points];
+      if (looks.length === 0 && (!imported || isIdentityPointCurve(points))) return [channel, parametricPoints];
+
       const combined = Array.from({ length: 16 }, (_, index) => {
         const x = Math.round((index * 255) / 15);
         let input = x;
-        if (channel === 'luma') {
-          for (const look of nestedLookCurves) {
-            const amount = Math.max(0, look.amount);
-            input += amount * (presetCurveY(look.points, input) - input);
-          }
+        for (const look of looks) {
+          const amount = Math.max(0, look.amount);
+          input += amount * (presetCurveY(look.points, input) - input);
         }
         const y = presetCurveY(points, presetCurveY(parametricPoints, input));
         return { x, y: Math.round(y) };
@@ -176,19 +183,22 @@ export function mixAdjustments(
     }
     return target;
   };
-  const hasRetainedLook = (before.nestedLookCurves?.length ?? 0) > 0;
+  const imported = Boolean(before.importedLightroomCurves || preset.importedLightroomCurves);
+  const hasRetainedLook = imported && (before.nestedLookCurves?.length ?? 0) > 0;
   const pointSource =
     before.curveMode === 'parametric' || hasRetainedLook ? (before.pointCurves ?? before.curves) : before.curves;
-  const baseline = { ...before, pointCurves: pointSource };
+  const baseline = imported ? { ...before, pointCurves: pointSource } : before;
   const result = blend(preset, baseline, '') as Partial<Adjustments>;
-  if (preset.curveMode === 'parametric' && preset.parametricCurve && result.parametricCurve) {
+  if (imported && preset.curveMode === 'parametric' && preset.parametricCurve && result.parametricCurve) {
     const pointCurves = preset.pointCurves ? (result.pointCurves ?? pointSource) : pointSource;
     result.pointCurves = pointCurves;
     result.curveMode = 'parametric';
+    result.importedLightroomCurves = true;
     result.curves = composeParametricCurves(
       result.parametricCurve,
       pointCurves as Curves,
       result.nestedLookCurves ?? before.nestedLookCurves,
+      true,
     );
   }
   if (preset.exposure !== undefined && preset.cameraExposureCompensation === undefined) {

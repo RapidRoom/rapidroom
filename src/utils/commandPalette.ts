@@ -1,5 +1,5 @@
 import schemaData from '../../rapidroom/adjustment-schema.json';
-import { type Adjustments } from './adjustments';
+import { buildParametricCurves, type Adjustments } from './adjustments';
 import { composeParametricCurves } from './presetAmount';
 
 interface Range {
@@ -126,12 +126,22 @@ export function setParameterValue(adjustments: Adjustments, parameter: PalettePa
   }
   target[parts.at(-1)!] = next;
   if (parts[0] === 'parametricCurve' && result.parametricCurve) {
-    result.pointCurves =
-      (adjustments.curveMode === 'parametric' || adjustments.nestedLookCurves?.length
-        ? adjustments.pointCurves
-        : undefined) ?? adjustments.curves;
     result.curveMode = 'parametric';
-    result.curves = composeParametricCurves(result.parametricCurve, result.pointCurves, result.nestedLookCurves);
+    if (adjustments.importedLightroomCurves) {
+      result.pointCurves =
+        (adjustments.curveMode === 'parametric' || adjustments.nestedLookCurves?.length
+          ? adjustments.pointCurves
+          : undefined) ?? adjustments.curves;
+      result.curves = composeParametricCurves(
+        result.parametricCurve,
+        result.pointCurves,
+        result.nestedLookCurves,
+        true,
+      );
+    } else {
+      result.pointCurves = adjustments.curveMode === 'parametric' ? adjustments.pointCurves : adjustments.curves;
+      result.curves = buildParametricCurves(result.parametricCurve);
+    }
   }
   return result;
 }

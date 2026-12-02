@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INITIAL_ADJUSTMENTS, createResetAdjustmentsForImage } from './adjustments';
 import { composeParametricCurves } from './presetAmount';
+import { buildParametricCurves } from './adjustments';
 import {
   PALETTE_PARAMETERS,
   getParameterValue,
@@ -49,7 +50,7 @@ it('nested changes preserve the original and sibling channels', () => {
   expect(getParameterValue(setParameterValue(edited, entry, 10000), entry.id)).toBe(entry.maximum);
 });
 
-it('parametric command-palette edits stay composed with the saved point curve', () => {
+it('parametric command-palette edits on a native photo match the parametric control points', () => {
   const pointCurve = [
     { x: 0, y: 8 },
     { x: 128, y: 140 },
@@ -64,8 +65,9 @@ it('parametric command-palette edits stay composed with the saved point curve', 
   const edited = setParameterValue(before, entry, -50);
 
   expect(edited.curveMode).toBe('parametric');
+  expect(edited.importedLightroomCurves).toBeFalsy();
   expect(edited.pointCurves?.luma).toEqual(pointCurve);
-  expect(edited.curves.luma).toHaveLength(16);
+  expect(edited.curves).toEqual(buildParametricCurves(edited.parametricCurve!));
   expect(edited.curves.luma).not.toEqual(pointCurve);
 });
 
@@ -81,12 +83,13 @@ it('parametric command-palette edits compose a retained Look once in point mode'
     curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookPoints },
     pointCurves: INITIAL_ADJUSTMENTS.curves,
     nestedLookCurves: [{ amount: 1, points: lookPoints }],
+    importedLightroomCurves: true,
   };
   const entry = PALETTE_PARAMETERS.find((parameter) => parameter.id === 'parametricCurve.luma.highlights')!;
   const edited = setParameterValue(before, entry, 20);
 
   expect(edited.curves).toEqual(
-    composeParametricCurves(edited.parametricCurve!, before.pointCurves!, before.nestedLookCurves),
+    composeParametricCurves(edited.parametricCurve!, before.pointCurves!, before.nestedLookCurves, true),
   );
   expect(edited.curves.luma.find((point) => point.x === 136)?.y).toBe(176);
 });

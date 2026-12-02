@@ -27,6 +27,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   'pointCurves.<channel>': 'Saved copy of the point curves for point mode. Write the same points as `curves`.',
   nestedLookCurves:
     'Imported Lightroom profile-look tone curves. Keep unchanged; RapidRoom uses this saved chain when recomposing the curve after edits.',
+  importedLightroomCurves:
+    'Import marker. True only for a Lightroom curve import. Native parametric edits stay false and render the parametric control points alone.',
   'parametricCurve.<channel>.darks':
     'Zone between split1 and split2. The renderer ignores `parametricCurve`: the GUI turns it into `curves`. Over MCP, write `curves` instead.',
   'parametricCurve.<channel>.shadows': 'Zone from black to split1. GUI only, see darks.',

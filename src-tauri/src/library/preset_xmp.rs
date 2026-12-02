@@ -114,6 +114,9 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
     if obj.contains_key("nestedLookCurves") {
         mapped.insert("nestedLookCurves");
     }
+    if obj.contains_key("importedLightroomCurves") {
+        mapped.insert("importedLightroomCurves");
+    }
     unsupported.extend(obj.keys().filter(|k| !mapped.contains(k.as_str())).cloned());
     if let Some(camera) = &preset.camera_model_restriction {
         body.push_str(&format!(

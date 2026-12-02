@@ -343,6 +343,13 @@ pub(super) fn adjustments_schema() -> Value {
     );
     properties.insert("parametricCurve".to_string(), parametric_curve_schema());
     properties.insert("nestedLookCurves".to_string(), nested_look_curves_schema());
+    properties.insert(
+        "importedLightroomCurves".to_string(),
+        json!({
+            "type": "boolean",
+            "description": "Import marker. True only for a Lightroom curve import. Native parametric edits leave this false."
+        }),
+    );
     for key in ["vignetteCenterX", "vignetteCenterY", "centréX", "centréY"] {
         properties.insert(
             key.to_string(),
@@ -758,6 +765,7 @@ fn adjustment_keys() -> Vec<String> {
                 "aiDenoiseDetail",
                 "aiPatches",
                 "nestedLookCurves",
+                "importedLightroomCurves",
                 "sectionVisibility",
                 "activeTools",
                 "showClipping",
@@ -820,6 +828,13 @@ pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
                 "curves" | "pointCurves" => validate_curves(value, key)?,
                 "parametricCurve" => validate_parametric_curve(value)?,
                 "nestedLookCurves" => validate_nested_look_curves(value)?,
+                "importedLightroomCurves" => {
+                    if !value.is_boolean() {
+                        return Err(
+                            "adjustment importedLightroomCurves must be a boolean".to_string()
+                        );
+                    }
+                }
                 "hsl" => validate_hsl(value)?,
                 "colorGrading" => validate_color_grading(value)?,
                 "colorCalibration" => validate_color_calibration(value)?,

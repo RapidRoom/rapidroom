@@ -1,5 +1,5 @@
 {
-  "case": "Adobe Color look amount 1, ParametricShadows -50, ParametricHighlights 20, ParametricShadowSplit 20, point curve 0,0 / 128,144 / 255,255",
+  "case": "synthetic look curve (as in the unit test: 0,0 / 64,48 / 192,208 / 255,255) amount 1, ParametricShadows -50, ParametricHighlights 20, ParametricShadowSplit 20, point curve 0,0 / 128,144 / 255,255",
   "law": "approximation; Adobe response parity is not claimed",
   "before": "look then point (current main import)",
   "after": "look then parametric then point (this port)",

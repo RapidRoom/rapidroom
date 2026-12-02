@@ -10,6 +10,7 @@ import {
   DEFAULT_PARAMETRIC_CURVE_SETTINGS,
   ParametricCurveSettings,
   buildParametricCurvePoints,
+  buildParametricCurves,
   getDefaultCurves,
   areSectionPropsEqual,
 } from '../../utils/adjustments';
@@ -68,12 +69,40 @@ const getEditablePointCurves = (adjustments: Adjustments) =>
     : (adjustments.pointCurves ?? adjustments.curves);
 
 const updatePointCurve = (prev: Adjustments, channel: string, points: Coord[]): Adjustments => {
+  if (!prev.importedLightroomCurves) {
+    return { ...prev, curves: { ...prev.curves, [channel]: points } };
+  }
   const pointCurves = { ...getEditablePointCurves(prev), [channel]: points };
   return {
     ...prev,
     pointCurves,
-    curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, prev.nestedLookCurves),
+    curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, prev.nestedLookCurves, true),
   };
+};
+
+const applyParametricEdit = (
+  prev: Adjustments,
+  parametricCurve: NonNullable<Adjustments['parametricCurve']>,
+  channel: string | null,
+  channelSettings: ParametricCurveSettings | null,
+): Adjustments => {
+  if (prev.importedLightroomCurves) {
+    const pointCurves = getEditablePointCurves(prev);
+    return {
+      ...prev,
+      parametricCurve,
+      pointCurves,
+      curves: composeParametricCurves(parametricCurve, pointCurves, prev.nestedLookCurves, true),
+    };
+  }
+  if (channel && channelSettings) {
+    return {
+      ...prev,
+      parametricCurve,
+      curves: { ...prev.curves, [channel]: buildParametricPoints(channelSettings) },
+    };
+  }
+  return { ...prev, parametricCurve, curves: buildParametricCurves(parametricCurve) };
 };
 
 function getCurvePath(points: Array<Coord>) {
@@ -363,21 +392,31 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
     setAdjustments((prev: Adjustments) => {
       if (newMode === 'parametric') {
         const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
-        const pointCurves = getEditablePointCurves(prev);
+        if (prev.importedLightroomCurves) {
+          const pointCurves = getEditablePointCurves(prev);
+          return {
+            ...prev,
+            curveMode: 'parametric',
+            pointCurves,
+            curves: composeParametricCurves(pC, pointCurves, prev.nestedLookCurves, true),
+          };
+        }
         return {
           ...prev,
           curveMode: 'parametric',
-          pointCurves,
-          curves: composeParametricCurves(pC, pointCurves, prev.nestedLookCurves),
+          pointCurves: prev.curves,
+          curves: buildParametricCurves(pC),
         };
-      } else {
-        const restoredPointCurves = prev.pointCurves || DEFAULT_POINT_CURVES;
+      }
+      const restoredPointCurves = prev.pointCurves || DEFAULT_POINT_CURVES;
+      if (prev.importedLightroomCurves) {
         return {
           ...prev,
           curveMode: 'point',
-          curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, restoredPointCurves, prev.nestedLookCurves),
+          curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, restoredPointCurves, prev.nestedLookCurves, true),
         };
       }
+      return { ...prev, curveMode: 'point', curves: restoredPointCurves };
     });
   };
 
@@ -386,14 +425,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
       const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
       const updatedSettings = { ...pC[activeChannel], [key]: value };
       const parametricCurve = { ...pC, [activeChannel]: updatedSettings };
-      const pointCurves = getEditablePointCurves(prev);
-
-      return {
-        ...prev,
-        parametricCurve,
-        pointCurves,
-        curves: composeParametricCurves(parametricCurve, pointCurves, prev.nestedLookCurves),
-      };
+      return applyParametricEdit(prev, parametricCurve, activeChannel, updatedSettings);
     });
   };
 
@@ -640,13 +672,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
       setAdjustments((prev: Adjustments) => {
         const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
         const parametricCurve = { ...pC, [activeChannel]: defaultSettings };
-        const pointCurves = getEditablePointCurves(prev);
-        return {
-          ...prev,
-          parametricCurve,
-          pointCurves,
-          curves: composeParametricCurves(parametricCurve, pointCurves, prev.nestedLookCurves),
-        };
+        return applyParametricEdit(prev, parametricCurve, activeChannel, defaultSettings);
       });
     } else {
       const defaultPoints = [
@@ -675,13 +701,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
         setAdjustments((prev: Adjustments) => {
           const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
           const parametricCurve = { ...pC, [activeChannel]: { ...clipboard } };
-          const pointCurves = getEditablePointCurves(prev);
-          return {
-            ...prev,
-            parametricCurve,
-            pointCurves,
-            curves: composeParametricCurves(parametricCurve, pointCurves, prev.nestedLookCurves),
-          };
+          return applyParametricEdit(prev, parametricCurve, activeChannel, clipboard);
         });
       };
 
@@ -692,13 +712,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
             ...pC,
             [activeChannel]: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
           };
-          const pointCurves = getEditablePointCurves(prev);
-          return {
-            ...prev,
-            parametricCurve,
-            pointCurves,
-            curves: composeParametricCurves(parametricCurve, pointCurves, prev.nestedLookCurves),
-          };
+          return applyParametricEdit(prev, parametricCurve, activeChannel, DEFAULT_PARAMETRIC_CURVE_SETTINGS);
         });
       };
 
@@ -712,13 +726,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
             green: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
             blue: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
           };
-          const pointCurves = getEditablePointCurves(prev);
-          return {
-            ...prev,
-            parametricCurve,
-            pointCurves,
-            curves: composeParametricCurves(parametricCurve, pointCurves, prev.nestedLookCurves),
-          };
+          return applyParametricEdit(prev, parametricCurve, null, null);
         });
       };
 
@@ -802,10 +810,11 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
           [ActiveChannel.Green]: [...defaultPoints],
           [ActiveChannel.Blue]: [...defaultPoints],
         };
+        if (!prev.importedLightroomCurves) return { ...prev, curves: pointCurves };
         return {
           ...prev,
           pointCurves,
-          curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, prev.nestedLookCurves),
+          curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, prev.nestedLookCurves, true),
         };
       });
     };

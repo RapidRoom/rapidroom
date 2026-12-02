@@ -10,7 +10,6 @@ use crate::decode::white_balance::{
     MAX_TEMPERATURE, MAX_TINT, MIN_TEMPERATURE, MIRED_PER_RELATIVE_UNIT, TINT_PER_RELATIVE_UNIT,
 };
 use crate::library::presets::Preset;
-use crate::library::rapidroom_lightroom_curves::LightroomParametricCurve;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum XmpImageKind {
@@ -959,9 +958,9 @@ fn parse_tone_curve_points(items: &[String]) -> Option<Vec<Value>> {
     (!points.is_empty()).then_some(points)
 }
 
-const MAX_RAPIDRAW_CURVE_POINTS: usize = 16;
+pub(crate) const MAX_RAPIDRAW_CURVE_POINTS: usize = 16;
 
-fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
+pub(crate) fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
     points
         .iter()
         .filter_map(|point| Some((point["x"].as_f64()?, point["y"].as_f64()?)))
@@ -970,7 +969,7 @@ fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
 
 // Port of apply_curve in shader.wgsl (monotone cubic Hermite on 0-255), so a
 // composed curve matches what RapidRAW renders for the source curves.
-fn evaluate_rapidraw_curve(points: &[(f64, f64)], x: f64) -> f64 {
+pub(crate) fn evaluate_rapidraw_curve(points: &[(f64, f64)], x: f64) -> f64 {
     let count = points.len();
     if count < 2 {
         return x;
@@ -1047,7 +1046,7 @@ fn extract_nested_look_luma_curves(xmp_content: &str) -> Vec<(f64, Vec<(f64, f64
 /// Lightroom applies the profile look, then the parametric curve, then the
 /// user's point curve. RapidRoom has one luma curve, so sample that composition
 /// at evenly spaced inputs. `parametric` is omitted for an identity region curve.
-fn compose_luma_curve_with_looks(
+pub(crate) fn compose_luma_curve_with_looks(
     looks: &[(f64, Vec<(f64, f64)>)],
     parametric: Option<&[(f64, f64)]>,
     outer: Option<&[(f64, f64)]>,
@@ -1336,7 +1335,7 @@ fn scalar_attributes(
         .collect()
 }
 
-fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, String> {
+pub(crate) fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, String> {
     let properties =
         crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS)
             .map_err(|e| e.to_string())?;
@@ -1770,58 +1769,14 @@ fn convert_xmp_to_preset_with_crop(
             }
         }
     }
-    let point_curves = (!curves_map.is_empty()).then(|| Value::Object(curves_map.clone()));
-    let parametric_curve = LightroomParametricCurve::from_attrs(&attrs);
-    let parametric_points = parametric_curve
-        .filter(|curve| !curve.is_identity())
-        .map(LightroomParametricCurve::points);
     let look_curves = extract_nested_look_luma_curves(xmp_content);
-    if !look_curves.is_empty() {
-        adjustments.insert(
-            "nestedLookCurves".to_string(),
-            Value::Array(
-                look_curves
-                    .iter()
-                    .map(|(amount, points)| {
-                        json!({
-                            "amount": amount,
-                            "points": points
-                                .iter()
-                                .map(|(x, y)| json!({"x": x, "y": y}))
-                                .collect::<Vec<_>>(),
-                        })
-                    })
-                    .collect(),
-            ),
-        );
-    }
-    if !look_curves.is_empty() || parametric_points.is_some() {
-        let outer_luma = curves_map
-            .get("luma")
-            .and_then(Value::as_array)
-            .map(|points| curve_points_as_f64(points));
-        curves_map.insert(
-            "luma".to_string(),
-            Value::Array(compose_luma_curve_with_looks(
-                &look_curves,
-                parametric_points.as_deref(),
-                outer_luma.as_deref(),
-            )),
-        );
-    }
-    if let Some(parametric_curve) = parametric_curve {
-        adjustments.insert(
-            "parametricCurve".to_string(),
-            parametric_curve.ui_state(&attrs, include_crop_transform),
-        );
-        adjustments.insert("curveMode".to_string(), json!("parametric"));
-    }
-    if parametric_curve.is_some() || !look_curves.is_empty() {
-        adjustments.insert(
-            "pointCurves".to_string(),
-            point_curves.unwrap_or_else(|| Value::Object(Map::new())),
-        );
-    }
+    crate::library::rapidroom_lightroom_curves::apply_imported_curves(
+        &mut adjustments,
+        &attrs,
+        &look_curves,
+        &mut curves_map,
+        include_crop_transform,
+    );
     if !curves_map.is_empty() {
         adjustments.insert("curves".to_string(), Value::Object(curves_map));
     }
@@ -1999,7 +1954,6 @@ fn apply_missing_photo_defaults(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::rapidroom_lightroom_curves::LightroomParametricCurve;
     use serde_json::json;
 
     #[test]
@@ -3541,8 +3495,9 @@ mod tests {
         );
     }
 
-    const ADOBE_COLOR_LOOK: &str = r#"<crs:Look>
-                <rdf:Description crs:Name="Adobe Color" crs:Amount="1">
+    /// Four-point synthetic look curve, not Adobe's Adobe Color profile curve.
+    const SYNTHETIC_LOOK_CURVE: &str = r#"<crs:Look>
+                <rdf:Description crs:Name="synthetic look" crs:Amount="1">
                   <crs:Parameters>
                     <rdf:Description crs:ProcessVersion="11.0" crs:LookTable="0000">
                       <crs:ToneCurvePV2012>
@@ -3583,7 +3538,7 @@ mod tests {
     #[test]
     fn composes_nested_look_tone_curve_into_luma() {
         let look_only = convert_xmp_sidecar_to_preset(&format!(
-            r#"<rdf:Description crs:Exposure2012="0">{ADOBE_COLOR_LOOK}</rdf:Description>"#
+            r#"<rdf:Description crs:Exposure2012="0">{SYNTHETIC_LOOK_CURVE}</rdf:Description>"#
         ))
         .unwrap();
         let luma = look_only.adjustments["curves"]["luma"].as_array().unwrap();
@@ -3611,7 +3566,7 @@ mod tests {
               <crs:ToneCurvePV2012><rdf:Seq>
                 <rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li>
               </rdf:Seq></crs:ToneCurvePV2012>
-              {ADOBE_COLOR_LOOK}
+              {SYNTHETIC_LOOK_CURVE}
             </rdf:Description>"#
         ))
         .unwrap();
@@ -3641,7 +3596,7 @@ mod tests {
                   <rdf:li>255, 0</rdf:li>
                 </rdf:Seq>
               </crs:ToneCurvePV2012>
-              {ADOBE_COLOR_LOOK}
+              {SYNTHETIC_LOOK_CURVE}
             </rdf:Description>"#
         ))
         .unwrap();
@@ -3652,105 +3607,6 @@ mod tests {
                 "{x}"
             );
         }
-    }
-
-    #[test]
-    fn bakes_parametric_curve_before_point_curve_and_preserves_edit_state() {
-        let xmp = r#"<rdf:Description
-                crs:ProcessVersion="15.4"
-                crs:HasSettings="True"
-                crs:ParametricShadows="-50"
-                crs:ParametricHighlights="0"
-                crs:ParametricShadowSplit="20"
-                crs:CurveRefineSaturation="50">
-              <crs:ToneCurvePV2012>
-                <rdf:Seq>
-                  <rdf:li>0, 8</rdf:li>
-                  <rdf:li>128, 140</rdf:li>
-                  <rdf:li>255, 255</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurvePV2012>
-              <crs:ToneCurvePV2012Red>
-                <rdf:Seq>
-                  <rdf:li>0, 0</rdf:li>
-                  <rdf:li>128, 132</rdf:li>
-                  <rdf:li>255, 255</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurvePV2012Red>
-            </rdf:Description>"#;
-        let preset = convert_xmp_sidecar_to_preset(xmp).unwrap();
-
-        let parametric = &preset.adjustments["parametricCurve"];
-        assert_eq!(preset.adjustments["curveMode"], json!("parametric"));
-        assert_eq!(parametric["luma"]["shadows"], json!(-50.0));
-        assert_eq!(parametric["luma"]["highlights"], json!(0.0));
-        assert_eq!(parametric["luma"]["split1"], json!(20.0));
-        assert_eq!(parametric["luma"]["split2"], json!(50.0));
-        assert_eq!(parametric["luma"]["split3"], json!(75.0));
-
-        let point_luma = &preset.adjustments["pointCurves"]["luma"];
-        assert_eq!(
-            point_luma,
-            &json!([
-                { "x": 0, "y": 8 },
-                { "x": 128, "y": 140 },
-                { "x": 255, "y": 255 }
-            ])
-        );
-        assert_eq!(
-            preset.adjustments["curves"]["red"],
-            preset.adjustments["pointCurves"]["red"]
-        );
-
-        let combined_luma = preset.adjustments["curves"]["luma"].as_array().unwrap();
-        assert_eq!(combined_luma.len(), MAX_RAPIDRAW_CURVE_POINTS);
-        let parametric_points = LightroomParametricCurve::from_attrs(
-            &parse_xmp_attributes(
-                r#"<rdf:Description crs:ParametricShadows="-50" crs:ParametricShadowSplit="20" />"#,
-            )
-            .unwrap(),
-        )
-        .unwrap()
-        .points();
-        let original_luma = curve_points_as_f64(point_luma.as_array().unwrap());
-        let middle = combined_luma
-            .iter()
-            .find(|point| point["x"] == json!(136))
-            .unwrap();
-        let expected = evaluate_rapidraw_curve(
-            &original_luma,
-            evaluate_rapidraw_curve(&parametric_points, 136.0),
-        )
-        .round() as u64;
-        assert_eq!(middle["y"], json!(expected));
-        assert_ne!(preset.adjustments["curves"]["luma"], *point_luma);
-        assert!(
-            lightroom_settings_not_transferred(xmp, &preset)
-                .contains(&"unsupportedDevelopSettings")
-        );
-    }
-
-    #[test]
-    fn keeps_parametric_fields_sparse_when_importing_a_preset() {
-        let preset =
-            convert_xmp_to_preset(r#"<rdf:Description crs:ParametricShadows="-20" />"#).unwrap();
-
-        assert_eq!(
-            preset.adjustments["parametricCurve"]["luma"]["shadows"],
-            json!(-20.0)
-        );
-        assert!(
-            preset.adjustments["parametricCurve"]["luma"]
-                .get("darks")
-                .is_none()
-        );
-        assert!(
-            preset.adjustments["parametricCurve"]["luma"]
-                .get("split1")
-                .is_none()
-        );
-        assert!(preset.adjustments["parametricCurve"].get("red").is_none());
-        assert_eq!(preset.adjustments["curveMode"], json!("parametric"));
     }
 
     #[test]
@@ -3765,7 +3621,7 @@ mod tests {
                 </rdf:Seq>
               </crs:ToneCurvePV2012>
             </rdf:Description>"#,
-            ADOBE_COLOR_LOOK.replace("crs:Amount=\"1\"", "crs:Amount=\"0\"")
+            SYNTHETIC_LOOK_CURVE.replace("crs:Amount=\"1\"", "crs:Amount=\"0\"")
         ))
         .unwrap();
 
@@ -3778,12 +3634,12 @@ mod tests {
     #[test]
     fn scales_nested_look_curve_by_its_amount() {
         let full = convert_xmp_sidecar_to_preset(&format!(
-            r#"<rdf:Description crs:Exposure2012="0">{ADOBE_COLOR_LOOK}</rdf:Description>"#
+            r#"<rdf:Description crs:Exposure2012="0">{SYNTHETIC_LOOK_CURVE}</rdf:Description>"#
         ))
         .unwrap();
         let half = convert_xmp_sidecar_to_preset(&format!(
             r#"<rdf:Description crs:Exposure2012="0">{}</rdf:Description>"#,
-            ADOBE_COLOR_LOOK.replace("crs:Amount=\"1\"", "crs:Amount=\"0.5\"")
+            SYNTHETIC_LOOK_CURVE.replace("crs:Amount=\"1\"", "crs:Amount=\"0.5\"")
         ))
         .unwrap();
 
@@ -3829,7 +3685,7 @@ mod tests {
                 crs:SharpenRadius="2.0"
                 crs:EnhanceDenoiseVersion="1"
                 crs:EnhanceDenoiseLumaAmount="50">
-              {ADOBE_COLOR_LOOK}
+              {SYNTHETIC_LOOK_CURVE}
               <crs:MaskGroupBasedCorrections>
                 <rdf:Seq>
                   <rdf:li><rdf:Description crs:What="Correction" crs:LocalExposure2012="0.5" /></rdf:li>

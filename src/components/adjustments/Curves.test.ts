@@ -4,7 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import CurveGraph from './Curves';
-import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../../utils/adjustments';
+import {
+  INITIAL_ADJUSTMENTS,
+  buildParametricCurvePoints,
+  normalizeLoadedAdjustments,
+  type Adjustments,
+} from '../../utils/adjustments';
 
 vi.mock('../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -41,7 +46,7 @@ describe('legacy point-mode curve state', () => {
     expect(html).toContain('cy="243"');
   });
 
-  it('keeps the legacy edit when switching to parametric mode', async () => {
+  it('switches a native photo to parametric mode without applying the stored point curve', async () => {
     let actual = legacyPointEdit();
     const node = document.createElement('div');
     document.body.append(node);
@@ -60,7 +65,9 @@ describe('legacy point-mode curve state', () => {
       const toggle = node.querySelector<HTMLButtonElement>('[data-tooltip="adjustments.curves.parametricCurve"]');
       expect(toggle).toBeTruthy();
       await act(async () => toggle!.click());
-      expect(actual.curves.luma).toEqual(edited);
+      expect(actual.pointCurves?.luma).toEqual(edited);
+      expect(actual.curves.luma).toEqual(buildParametricCurvePoints(actual.parametricCurve!.luma));
+      expect(actual.curves.luma).not.toEqual(edited);
     } finally {
       await act(async () => root.unmount());
       node.remove();
