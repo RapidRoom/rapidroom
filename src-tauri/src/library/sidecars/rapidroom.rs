@@ -240,7 +240,7 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
             &source_path,
         )?;
     let already_applied = preset_converter::adobe_camera_raw_already_applied(&xmp_content)?;
-    let settings_report =
+    let mut settings_report =
         crate::integrations::lightroom_report::settings_report(&xmp_content, &converted_preset);
     let mut not_transferred: Vec<String> =
         preset_converter::lightroom_settings_not_transferred_with_mask_summary(
@@ -262,7 +262,25 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
     }
     let restored_payload = matches!(restored, xmp_roundtrip::Restore::Restored(_));
     let imported_adjustments = match restored {
-        xmp_roundtrip::Restore::Restored(adjustments) => adjustments,
+        xmp_roundtrip::Restore::Restored(edit) => {
+            // The payload supplies everything Lightroom left alone, so the
+            // report lists only the Lightroom values that reached the edit.
+            settings_report = crate::integrations::lightroom_report::settings_report_for(
+                &xmp_content,
+                &converted_preset,
+                |field| {
+                    edit.applied_fields.contains(field)
+                        && !edit.kept.iter().any(|kept| kept.covers(field))
+                },
+            );
+            not_transferred.extend(edit.kept.iter().map(|kept| {
+                format!(
+                    "Lightroom {} not applied: the RapidRoom full edit keeps its own value",
+                    kept.name
+                )
+            }));
+            edit.adjustments
+        }
         xmp_roundtrip::Restore::Absent | xmp_roundtrip::Restore::Ignored(_) => {
             converted_preset.adjustments.clone()
         }

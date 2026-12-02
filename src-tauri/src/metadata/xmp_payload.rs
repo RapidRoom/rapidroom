@@ -26,7 +26,12 @@ pub(crate) type Projection = BTreeMap<String, ProjectedValue>;
 pub(crate) struct Payload {
     pub adjustments: Value,
     pub source_sha256: String,
+    /// Every Camera Raw value in the sidecar as written, for detecting what
+    /// Lightroom changed afterwards.
     pub projection: Projection,
+    /// RapidRoom's own reading of the sidecar as written (mask ids removed):
+    /// the base for a three-way merge with the payload and the later file.
+    pub lightroom: Value,
 }
 
 fn check(value: &Value) -> Result<(), String> {
@@ -203,6 +208,7 @@ mod tests {
             adjustments: json!({"exposure":0.1234567,"halationAmount":42,"masks":[{"name":"Sky & land","subMasks":[]}]}),
             source_sha256: "ab".repeat(32),
             projection: Projection::new(),
+            lightroom: Value::Null,
         };
         let xml = embed(crate::metadata::xmp_dom::SKELETON, &payload).unwrap();
         let read_back = read(&xml).unwrap().unwrap();
@@ -220,6 +226,7 @@ mod tests {
             adjustments: json!([]),
             source_sha256: "ab".repeat(32),
             projection: Projection::new(),
+            lightroom: Value::Null,
         };
         assert!(embed(crate::metadata::xmp_dom::SKELETON, &payload).is_err());
     }
@@ -263,6 +270,7 @@ mod tests {
             adjustments: json!({"exposure":1}),
             source_sha256: "ab".repeat(32),
             projection: Projection::new(),
+            lightroom: Value::Null,
         };
         let valid = embed(crate::metadata::xmp_dom::SKELETON, &payload).unwrap();
         let recipe = crate::metadata::xmp_dom::image_property(&valid, URI, "Recipe")

@@ -806,7 +806,7 @@ mod lightroom_xmp_import_tests {
     }
 
     #[test]
-    fn invalid_native_adjustments_fail_closed_before_replacing_the_sidecar() {
+    fn invalid_native_adjustments_fall_back_to_the_camera_raw_import_with_a_reason() {
         let _mode = CardMode::off();
         let dir = tempfile::tempdir().unwrap();
         let raw = dir.path().join("photo.ARW");
@@ -827,9 +827,87 @@ mod lightroom_xmp_import_tests {
             crate::metadata::xmp_payload::embed(&document.xml, &payload).unwrap(),
         )
         .unwrap();
-        let error = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap_err();
-        assert!(error.contains("unsupported adjustment key"));
-        assert!(!raw.with_extension("ARW.rrdata").exists());
+        let imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        assert!(!imported.restored_payload);
+        assert_eq!(adjustment(&imported.metadata, "exposure"), 0.5);
+        assert!(
+            imported
+                .metadata
+                .adjustments
+                .get("unsupportedSetting")
+                .is_none()
+        );
+        assert!(imported.not_transferred.iter().any(|item| {
+            item.starts_with("RapidRoom full edit ignored:")
+                && item.contains("unsupported adjustment key")
+        }));
+    }
+
+    #[test]
+    fn restored_import_reports_only_the_lightroom_values_that_reached_the_edit() {
+        let _mode = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("photo.ARW");
+        let xmp = dir.path().join("photo.xmp");
+        fs::write(&raw, b"raw bytes").unwrap();
+        let edit = serde_json::json!({
+            "exposure": 0.5,
+            "temperature": 10,
+            "tint": 5,
+            "lensDistortionAmount": 80,
+            "halationAmount": 23
+        });
+        let document = crate::metadata::xmp_roundtrip::serialize(
+            crate::metadata::xmp_dom::SKELETON,
+            &edit,
+            &raw,
+        )
+        .unwrap();
+        let changed = crate::metadata::xmp_dom::replace_image_properties(
+            &document.xml,
+            "http://ns.adobe.com/camera-raw-settings/1.0/",
+            "crs",
+            &["WhiteBalance", "Temperature", "Tint", "LensProfileEnable"],
+            &[
+                ("WhiteBalance", "Custom".into()),
+                ("Temperature", "3200".into()),
+                ("Tint", "+20".into()),
+                ("LensProfileEnable", "1".into()),
+            ],
+        )
+        .unwrap();
+        fs::write(&xmp, changed).unwrap();
+        let imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
+        assert!(imported.restored_payload);
+        assert_ne!(
+            imported.metadata.adjustments["temperature"],
+            serde_json::json!(10)
+        );
+        assert_eq!(
+            imported.metadata.adjustments["lensDistortionAmount"],
+            serde_json::json!(80)
+        );
+        assert_eq!(
+            imported.metadata.adjustments["halationAmount"],
+            serde_json::json!(23)
+        );
+        let fields: Vec<_> = imported
+            .settings_report
+            .settings
+            .iter()
+            .map(|setting| setting.field.as_str())
+            .collect();
+        assert!(fields.contains(&"WhiteBalance"), "{fields:?}");
+        assert!(!fields.contains(&"Exposure2012"), "{fields:?}");
+        assert!(!fields.contains(&"LensProfileEnable"), "{fields:?}");
+        assert!(
+            imported
+                .not_transferred
+                .iter()
+                .any(|item| item.starts_with("Lightroom lens profile not applied")),
+            "{:?}",
+            imported.not_transferred
+        );
     }
 
     #[test]

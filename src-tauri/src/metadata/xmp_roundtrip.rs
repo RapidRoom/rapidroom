@@ -153,19 +153,24 @@ fn scalar_keys() -> Vec<String> {
 const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
 const TIFF_FRAME: &[&str] = &["ImageWidth", "ImageLength", "Orientation"];
 
+/// Every Camera Raw scalar and list on the photo, not only the keys RapidRoom
+/// writes: a Lightroom change to any of them must be visible on reimport.
 fn record_projection(content: &str) -> Result<Projection, String> {
     let mut recorded = Projection::new();
-    for key in scalar_keys()
-        .into_iter()
-        .chain(CROP_FIELDS.iter().map(|key| key.to_string()))
+    for (key, property) in
+        crate::metadata::xmp_dom::photo_properties(content, CRS).map_err(|e| e.to_string())?
     {
-        if let Some(value) = crate::metadata::xmp_dom::image_property(content, CRS, &key)
-            .map_err(|e| e.to_string())?
-        {
-            recorded.insert(
-                format!("crs:{key}"),
-                ProjectedValue::Scalar(value.trim().to_string()),
-            );
+        match property {
+            crate::metadata::xmp_dom::PhotoProperty::Scalar(value) => {
+                recorded.insert(
+                    format!("crs:{key}"),
+                    ProjectedValue::Scalar(value.trim().to_string()),
+                );
+            }
+            crate::metadata::xmp_dom::PhotoProperty::List(items) => {
+                recorded.insert(format!("crs:{key}"), ProjectedValue::Sequence(items));
+            }
+            crate::metadata::xmp_dom::PhotoProperty::Structured => {}
         }
     }
     for key in CURVES {
@@ -197,6 +202,35 @@ fn projection(content: &str, image: &Path) -> Result<Value, String> {
         )?
         .adjustments,
     )
+}
+
+/// Values Lightroom writes for settings left untouched. Both readings in a
+/// round trip assume them where a sidecar is silent, so Lightroom spelling
+/// one out on save is not mistaken for an edit.
+const LIGHTROOM_IMPLICIT: &[(&str, &str)] = &[
+    ("WhiteBalance", "As Shot"),
+    ("SharpenEdgeMasking", "0"),
+    ("ConvertToGrayscale", "False"),
+];
+
+fn lightroom_reading(content: &str, image: &Path) -> Result<Value, String> {
+    let mut missing = Vec::new();
+    for (key, value) in LIGHTROOM_IMPLICIT {
+        if crate::metadata::xmp_dom::image_property(content, CRS, key)
+            .map_err(|e| e.to_string())?
+            .is_none()
+        {
+            missing.push((*key, (*value).to_string()));
+        }
+    }
+    if missing.is_empty() {
+        return projection(content, image);
+    }
+    let owned: Vec<&str> = missing.iter().map(|(key, _)| *key).collect();
+    let content =
+        crate::metadata::xmp_dom::replace_image_properties(content, CRS, "crs", &owned, &missing)
+            .map_err(|e| e.to_string())?;
+    projection(&content, image)
 }
 
 fn display_name(field: &str) -> String {
@@ -482,13 +516,15 @@ pub(crate) fn serialize(
         crate::metadata::xmp_dom::replace_image_sequences(&xml, CRS, "crs", CURVES, &sequences)
             .map_err(|e| e.to_string())?;
     let (xml, crop_projected) = project_crop(&xml, &adjustments, image)?;
-    let projection = record_projection(&xml)?;
+    let recorded = record_projection(&xml)?;
+    let lightroom = lightroom_view(lightroom_reading(&xml, image)?);
     let xml = crate::metadata::xmp_payload::embed(
         &xml,
         &Payload {
             adjustments: adjustments.clone(),
             source_sha256,
-            projection,
+            projection: recorded,
+            lightroom,
         },
     )?;
     let defaults = defaults()?;
@@ -556,18 +592,113 @@ pub(crate) fn serialize(
 #[derive(Debug, PartialEq)]
 pub(crate) enum Restore {
     Absent,
-    Restored(Value),
+    Restored(RestoredEdit),
     Ignored(String),
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) struct RestoredEdit {
+    pub adjustments: Value,
+    /// Camera Raw fields whose Lightroom value reached the edit.
+    pub applied_fields: BTreeSet<String>,
+    /// Lightroom settings left unapplied: the RapidRoom edit holds its own
+    /// value and the exported sidecar had none to tell an edit from a default.
+    pub kept: Vec<KeptSetting>,
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub(crate) struct KeptSetting {
+    pub name: String,
+    crs_prefixes: &'static [&'static str],
+}
+
+impl KeptSetting {
+    pub(crate) fn covers(&self, field: &str) -> bool {
+        self.crs_prefixes
+            .iter()
+            .any(|prefix| field.starts_with(prefix))
+    }
+}
+
+/// Native settings the Camera Raw reader derives together. Each group is
+/// merged as one so, for example, absolute and relative white balance never mix.
+const MERGE_UNITS: &[(&str, &[&str], &[&str])] = &[
+    (
+        "white balance",
+        &["temperature", "tint", "whiteBalance"],
+        &[
+            "Temperature",
+            "Tint",
+            "WhiteBalance",
+            "IncrementalTemperature",
+            "IncrementalTint",
+        ],
+    ),
+    ("sharpening", &["sharpness"], &["Sharpness"]),
+    (
+        "sharpening masking",
+        &["sharpnessThreshold"],
+        &["SharpenEdgeMasking"],
+    ),
+    (
+        "black and white",
+        &["monochromeEnabled", "monochromeMix", "monochromeToning"],
+        &["ConvertToGrayscale", "GrayMixer"],
+    ),
+    (
+        "lens profile",
+        &[
+            "lensCorrectionMode",
+            "lensDistortionEnabled",
+            "lensVignetteEnabled",
+            "lensTcaEnabled",
+            "lensDistortionAmount",
+            "lensVignetteAmount",
+        ],
+        &["LensProfile", "AutoLateralCA"],
+    ),
+    ("masks", &["masks"], &["MaskGroupBasedCorrections"]),
+];
+
+/// RapidRoom's reading of a sidecar, minus the mask ids the reader mints anew
+/// on every read.
+fn lightroom_view(mut converted: Value) -> Value {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(object) => {
+                object.remove("id");
+                object.values_mut().for_each(strip);
+            }
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    if let Some(masks) = converted.get_mut("masks") {
+        strip(masks);
+    }
+    converted
+}
+
+/// Lightroom rewrites values on its own grid (two-decimal exposure, integer
+/// sliders). A value is unchanged when both sides agree at the coarser
+/// precision of the two strings.
 fn scalar_equal(left: &str, right: &str) -> bool {
     let left = left.trim();
     let right = right.trim();
     if left == right {
         return true;
     }
-    match (left.parse::<f64>(), right.parse::<f64>()) {
-        (Ok(left), Ok(right)) => (left - right).abs() <= 1e-9,
+    fn decimals(value: &str) -> i32 {
+        value
+            .split_once('.')
+            .map_or(0, |(_, fraction)| fraction.len().min(9) as i32)
+    }
+    let parse = |value: &str| value.trim_start_matches('+').parse::<f64>();
+    match (parse(left), parse(right)) {
+        (Ok(l), Ok(r)) if l.is_finite() && r.is_finite() => {
+            let scale = 10f64.powi(decimals(left).min(decimals(right)));
+            ((l * scale).round() - (r * scale).round()).abs() < 0.5
+        }
         _ => left.eq_ignore_ascii_case(right),
     }
 }
@@ -672,9 +803,69 @@ fn assign_adjustment(value: &mut Value, path: &str, replacement: Option<&Value>)
     }
 }
 
-fn reconcile(payload: &Payload, current: &Projection, converted: &Value) -> Result<Value, String> {
+/// Top-level native keys the recorded Camera Raw fields map onto.
+fn recorded_roots() -> BTreeSet<String> {
+    let mut keys = scalar_keys();
+    keys.extend(
+        CROP_FIELDS
+            .iter()
+            .chain(CURVES)
+            .chain(TIFF_FRAME)
+            .map(|key| key.to_string()),
+    );
+    keys.iter()
+        .flat_map(|key| adjustment_paths(key))
+        .filter_map(|path| path.split('.').next().map(str::to_owned))
+        .collect()
+}
+
+/// JSON equality that treats `0` and `0.0` alike: the schema writes integer
+/// defaults where the Camera Raw reader produces floats.
+fn same_value(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(left), Value::Number(right)) => left.as_f64() == right.as_f64(),
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len() && left.iter().zip(right).all(|(l, r)| same_value(l, r))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .all(|(key, l)| right.get(key).is_some_and(|r| same_value(l, r)))
+        }
+        _ => left == right,
+    }
+}
+
+fn is_default_value(value: Option<&Value>, default: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(Value::Array(items)) if items.is_empty() => true,
+        Some(value) => default.is_some_and(|default| same_value(value, default)),
+    }
+}
+
+/// Three-way merge. Base: RapidRoom's reading of the sidecar as exported.
+/// Ours: the payload. Theirs: RapidRoom's reading of the sidecar now. A
+/// Lightroom change wins; a value Lightroom merely spelled out does not.
+fn reconcile(
+    payload: &Payload,
+    current: &Projection,
+    converted: &Value,
+) -> Result<RestoredEdit, String> {
+    let defaults = defaults()?;
+    let base = &payload.lightroom;
+    let theirs = lightroom_view(converted.clone());
     let mut restored = payload.adjustments.clone();
+    let mut applied_fields = BTreeSet::new();
+
+    // Fields RapidRoom writes: compare the raw values on Lightroom's grid.
     let keys: BTreeSet<_> = payload.projection.keys().chain(current.keys()).collect();
+    let changed_fields: BTreeSet<&str> = keys
+        .iter()
+        .filter(|key| !projected_equal(payload.projection.get(**key), current.get(**key)))
+        .filter_map(|key| key.strip_prefix("crs:"))
+        .collect();
     for key in keys {
         if projected_equal(payload.projection.get(key), current.get(key)) {
             continue;
@@ -686,12 +877,110 @@ fn reconcile(payload: &Payload, current: &Projection, converted: &Value) -> Resu
             continue;
         };
         for path in adjustment_paths(native_key) {
-            assign_adjustment(&mut restored, &path, adjustment_value(converted, &path));
+            let value = adjustment_value(converted, &path);
+            let before = adjustment_value(base, &path);
+            if value == before
+                || before.is_none() && is_default_value(value, adjustment_value(&defaults, &path))
+            {
+                continue;
+            }
+            assign_adjustment(&mut restored, &path, value);
+            if let Some(field) = key.strip_prefix("crs:") {
+                applied_fields.insert(field.to_string());
+            }
         }
     }
+
+    // Everything else the reader understands, merged per setting group.
+    let roots = recorded_roots();
+    let top_keys: BTreeSet<String> = [base, &theirs]
+        .into_iter()
+        .filter_map(Value::as_object)
+        .flat_map(|object| object.keys().cloned())
+        .filter(|key| !roots.contains(key))
+        .collect();
+    let mut merged = BTreeSet::new();
+    let mut kept = Vec::new();
+    for key in &top_keys {
+        if merged.contains(key.as_str()) {
+            continue;
+        }
+        let (name, members, crs_prefixes): (String, Vec<&str>, &'static [&'static str]) =
+            MERGE_UNITS
+                .iter()
+                .find(|(_, members, _)| members.contains(&key.as_str()))
+                .map_or_else(
+                    || (display_name(key), vec![key.as_str()], &[][..]),
+                    |(name, members, prefixes)| ((*name).into(), members.to_vec(), *prefixes),
+                );
+        merged.extend(members.iter().copied());
+        let ours_view = lightroom_view(restored.clone());
+        let pick = |value: &Value| -> Vec<Option<Value>> {
+            members
+                .iter()
+                .map(|member| value.get(*member).cloned())
+                .collect()
+        };
+        let (base_unit, their_unit, our_unit) = (pick(base), pick(&theirs), pick(&ours_view));
+        if base_unit == their_unit {
+            continue;
+        }
+        let is_default = |unit: &[Option<Value>]| {
+            members
+                .iter()
+                .zip(unit)
+                .all(|(member, value)| is_default_value(value.as_ref(), defaults.get(*member)))
+        };
+        let take_theirs = if members == ["masks"] {
+            if our_unit == base_unit {
+                true
+            } else if is_default(&base_unit) {
+                // Masks added in Lightroom after the export join RapidRoom's.
+                let added = converted.get("masks").and_then(Value::as_array).cloned();
+                if let Some(added) = added {
+                    let masks = restored
+                        .as_object_mut()
+                        .ok_or("The RapidRoom edit must be an object")?
+                        .entry("masks")
+                        .or_insert_with(|| json!([]));
+                    if let Some(masks) = masks.as_array_mut() {
+                        masks.extend(added);
+                    }
+                }
+                continue;
+            } else {
+                false
+            }
+        } else if base_unit.iter().any(Option::is_some) {
+            true
+        } else if is_default(&their_unit) {
+            // Lightroom spelled out its default for a setting it never had.
+            continue;
+        } else {
+            is_default(&our_unit) || our_unit == their_unit
+        };
+        if take_theirs {
+            for member in &members {
+                assign_adjustment(&mut restored, member, converted.get(*member));
+            }
+            applied_fields.extend(
+                changed_fields
+                    .iter()
+                    .filter(|field| crs_prefixes.iter().any(|prefix| field.starts_with(prefix)))
+                    .map(|field| field.to_string()),
+            );
+        } else {
+            kept.push(KeptSetting { name, crs_prefixes });
+        }
+    }
+
     crate::integrations::assistant::adjustments::validate_adjustments(&restored)
-        .map_err(|error| format!("RapidRoom full edit rejected after reconciliation: {error}"))?;
-    Ok(restored)
+        .map_err(|error| format!("the reconciled edit failed validation: {error}"))?;
+    Ok(RestoredEdit {
+        adjustments: restored,
+        applied_fields,
+        kept,
+    })
 }
 
 pub(crate) fn restore(content: &str, image: &Path) -> Result<Restore, String> {
@@ -705,11 +994,19 @@ pub(crate) fn restore(content: &str, image: &Path) -> Result<Restore, String> {
             "the source image SHA-256 does not match".into(),
         ));
     }
-    crate::integrations::assistant::adjustments::validate_adjustments(&payload.adjustments)
-        .map_err(|error| format!("RapidRoom full edit rejected: {error}"))?;
+    if let Err(error) =
+        crate::integrations::assistant::adjustments::validate_adjustments(&payload.adjustments)
+    {
+        return Ok(Restore::Ignored(format!(
+            "the full edit failed validation: {error}"
+        )));
+    }
     let current = record_projection(content)?;
-    let converted = projection(content, image)?;
-    reconcile(&payload, &current, &converted).map(Restore::Restored)
+    let converted = lightroom_reading(content, image)?;
+    Ok(match reconcile(&payload, &current, &converted) {
+        Ok(edit) => Restore::Restored(edit),
+        Err(error) => Restore::Ignored(error),
+    })
 }
 
 #[cfg(test)]
@@ -732,7 +1029,7 @@ mod tests {
 
     fn restored(content: &str, image: &Path) -> Value {
         match restore(content, image).unwrap() {
-            Restore::Restored(adjustments) => adjustments,
+            Restore::Restored(edit) => edit.adjustments,
             other => panic!("expected native restore, got {other:?}"),
         }
     }
@@ -1013,7 +1310,284 @@ mod tests {
         );
         assert_eq!(
             restore(&content, &raw).unwrap(),
-            Restore::Restored(adjustments)
+            Restore::Restored(RestoredEdit {
+                adjustments,
+                applied_fields: BTreeSet::new(),
+                kept: Vec::new(),
+            })
         );
+    }
+    fn lightroom_save(content: &str, values: &[(&str, &str)]) -> String {
+        let owned: Vec<&str> = values.iter().map(|(key, _)| *key).collect();
+        let values: Vec<(&str, String)> = values
+            .iter()
+            .map(|(key, value)| (*key, (*value).to_string()))
+            .collect();
+        crate::metadata::xmp_dom::replace_image_properties(content, CRS, "crs", &owned, &values)
+            .unwrap()
+    }
+
+    fn restored_edit(content: &str, image: &Path) -> RestoredEdit {
+        match restore(content, image).unwrap() {
+            Restore::Restored(edit) => edit,
+            other => panic!("expected native restore, got {other:?}"),
+        }
+    }
+
+    /// A Lightroom sidecar for a 6000x4000 raw, optionally with one local
+    /// exposure correction on a linear gradient.
+    fn lightroom_sidecar(local_exposure: Option<&str>) -> String {
+        let corrections = local_exposure.map_or_else(String::new, |exposure| {
+            format!(
+                r#"<crs:MaskGroupBasedCorrections><rdf:Seq><rdf:li>
+      <rdf:Description crs:What="Correction" crs:CorrectionAmount="1"
+       crs:CorrectionActive="true" crs:CorrectionName="Sky"
+       crs:LocalExposure2012="{exposure}">
+      <crs:CorrectionMasks><rdf:Seq><rdf:li crs:What="Mask/Gradient"
+       crs:MaskActive="true" crs:MaskName="Linear Gradient 1" crs:MaskBlendMode="0"
+       crs:MaskInverted="false" crs:MaskValue="1" crs:ZeroX="0.5" crs:ZeroY="0.6"
+       crs:FullX="0.5" crs:FullY="0.2"/></rdf:Seq></crs:CorrectionMasks>
+      </rdf:Description></rdf:li></rdf:Seq></crs:MaskGroupBasedCorrections>"#
+            )
+        });
+        format!(
+            r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+   xmlns:tiff="http://ns.adobe.com/tiff/1.0/"
+   xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   tiff:ImageWidth="6000" tiff:ImageLength="4000"
+   crs:ProcessVersion="15.4" crs:HasSettings="True" crs:Exposure2012="+0.30">
+   {corrections}
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>"#
+        )
+    }
+
+    fn photo(directory: &tempfile::TempDir) -> std::path::PathBuf {
+        let image = directory.path().join("photo.ARW");
+        std::fs::write(&image, b"synthetic raw bytes").unwrap();
+        image
+    }
+
+    #[test]
+    fn lightroom_white_balance_change_wins_and_an_untouched_save_keeps_the_payload() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let edit = json!({"exposure": 0.5, "temperature": 10, "tint": 5, "halationAmount": 42});
+        let document = serialize(crate::metadata::xmp_dom::SKELETON, &edit, &image).unwrap();
+
+        // Lightroom spells out its defaults on save without the user touching them.
+        let untouched = lightroom_save(
+            &document.xml,
+            &[
+                ("WhiteBalance", "As Shot"),
+                ("SharpenEdgeMasking", "0"),
+                ("ConvertToGrayscale", "False"),
+            ],
+        );
+        let kept = restored_edit(&untouched, &image);
+        assert_eq!(kept.adjustments, edit);
+        assert!(kept.applied_fields.is_empty(), "{:?}", kept.applied_fields);
+        assert!(kept.kept.is_empty());
+
+        let changed = lightroom_save(
+            &document.xml,
+            &[
+                ("WhiteBalance", "Custom"),
+                ("Temperature", "3200"),
+                ("Tint", "+20"),
+            ],
+        );
+        let restored = restored_edit(&changed, &image);
+        let converted = lightroom_reading(&changed, &image).unwrap();
+        for key in ["temperature", "tint", "whiteBalance"] {
+            assert_eq!(restored.adjustments[key], converted[key], "{key}");
+        }
+        assert_ne!(restored.adjustments["temperature"], json!(10));
+        assert_eq!(restored.adjustments["exposure"], json!(0.5));
+        assert_eq!(restored.adjustments["halationAmount"], json!(42));
+        for field in ["WhiteBalance", "Temperature", "Tint"] {
+            assert!(restored.applied_fields.contains(field), "{field}");
+        }
+    }
+
+    #[test]
+    fn lightroom_sharpening_grayscale_and_lens_changes_win() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let edit = json!({"exposure": 0.5, "sharpness": 30, "halationAmount": 42});
+        let document = serialize(crate::metadata::xmp_dom::SKELETON, &edit, &image).unwrap();
+        let changed = lightroom_save(
+            &document.xml,
+            &[
+                ("Sharpness", "80"),
+                ("SharpenEdgeMasking", "50"),
+                ("ConvertToGrayscale", "True"),
+                ("GrayMixerRed", "-20"),
+                ("LensProfileEnable", "1"),
+                ("LensProfileDistortionScale", "50"),
+            ],
+        );
+        let restored = restored_edit(&changed, &image);
+        let sharpness = restored.adjustments["sharpness"].as_f64().unwrap();
+        assert!(
+            (sharpness - 80.0 / 150.0 * 100.0).abs() < 1e-9,
+            "{sharpness}"
+        );
+        assert_eq!(restored.adjustments["sharpnessThreshold"], json!(40.0));
+        assert_eq!(restored.adjustments["monochromeEnabled"], json!(true));
+        assert_eq!(restored.adjustments["monochromeMix"]["reds"], json!(-20.0));
+        assert_eq!(restored.adjustments["lensCorrectionMode"], json!("auto"));
+        assert_eq!(restored.adjustments["lensDistortionAmount"], json!(50.0));
+        assert_eq!(restored.adjustments["halationAmount"], json!(42));
+        assert!(restored.kept.is_empty());
+        for field in [
+            "Sharpness",
+            "SharpenEdgeMasking",
+            "ConvertToGrayscale",
+            "LensProfileEnable",
+        ] {
+            assert!(restored.applied_fields.contains(field), "{field}");
+        }
+    }
+
+    #[test]
+    fn a_lightroom_value_over_a_rapidroom_only_setting_is_kept_and_named() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let edit = json!({"exposure": 0.5, "lensDistortionAmount": 80});
+        let document = serialize(crate::metadata::xmp_dom::SKELETON, &edit, &image).unwrap();
+        let changed = lightroom_save(&document.xml, &[("LensProfileEnable", "1")]);
+        let restored = restored_edit(&changed, &image);
+        assert_eq!(restored.adjustments, edit);
+        assert_eq!(restored.kept.len(), 1);
+        assert_eq!(restored.kept[0].name, "lens profile");
+        assert!(restored.kept[0].covers("LensProfileEnable"));
+        assert!(!restored.applied_fields.contains("LensProfileEnable"));
+    }
+
+    #[test]
+    fn lightroom_mask_edits_win_unless_rapidroom_changed_the_masks_too() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let source = lightroom_sidecar(Some("0.5"));
+        let mut imported = projection(&source, &image).unwrap();
+        assert_eq!(imported["masks"].as_array().unwrap().len(), 1);
+        imported["halationAmount"] = json!(42);
+        let document = serialize(&source, &imported, &image).unwrap();
+        assert_eq!(restored(&document.xml, &image), imported);
+
+        let edited = document.xml.replace(
+            r#"crs:LocalExposure2012="0.5""#,
+            r#"crs:LocalExposure2012="1.25""#,
+        );
+        assert_ne!(edited, document.xml);
+        let lightroom_won = restored_edit(&edited, &image);
+        assert_eq!(
+            lightroom_view(lightroom_won.adjustments.clone())["masks"],
+            lightroom_view(projection(&edited, &image).unwrap())["masks"]
+        );
+        assert_eq!(lightroom_won.adjustments["halationAmount"], json!(42));
+        assert!(lightroom_won.kept.is_empty());
+
+        // RapidRoom changed the masks as well: keep them and say so.
+        let mut own = imported.clone();
+        own["masks"][0]["name"] = json!("Sky, darker");
+        let document = serialize(&source, &own, &image).unwrap();
+        let edited = document.xml.replace(
+            r#"crs:LocalExposure2012="0.5""#,
+            r#"crs:LocalExposure2012="1.25""#,
+        );
+        let conflict = restored_edit(&edited, &image);
+        assert_eq!(conflict.adjustments["masks"], own["masks"]);
+        assert_eq!(conflict.kept.len(), 1);
+        assert_eq!(conflict.kept[0].name, "masks");
+    }
+
+    #[test]
+    fn masks_added_in_lightroom_join_the_rapidroom_masks() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let edit = json!({
+            "exposure": 0.5,
+            "masks": [{"id": "painted-sky", "name": "Painted sky", "subMasks": []}]
+        });
+        let document = serialize(&lightroom_sidecar(None), &edit, &image).unwrap();
+        let with_mask = lightroom_sidecar(Some("0.5"));
+        let corrections = &with_mask[with_mask.find("<crs:MaskGroupBasedCorrections>").unwrap()
+            ..with_mask.find("</crs:MaskGroupBasedCorrections>").unwrap()
+                + "</crs:MaskGroupBasedCorrections>".len()];
+        let added = document.xml.replacen(
+            "</rdf:Description>",
+            &format!("{corrections}</rdf:Description>"),
+            1,
+        );
+        let restored = restored_edit(&added, &image);
+        let masks = restored.adjustments["masks"].as_array().unwrap();
+        assert_eq!(masks.len(), 2);
+        assert_eq!(masks[0], edit["masks"][0]);
+        assert_eq!(
+            lightroom_view(json!({"masks": [masks[1].clone()]}))["masks"],
+            lightroom_view(projection(&added, &image).unwrap())["masks"]
+        );
+    }
+
+    #[test]
+    fn lightroom_grid_rewrites_and_spelled_out_defaults_are_not_edits() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let edit = json!({"exposure": 0.1234567, "contrast": 12, "halationAmount": 42});
+        let document = serialize(crate::metadata::xmp_dom::SKELETON, &edit, &image).unwrap();
+        let written = crate::metadata::xmp_dom::image_property(&document.xml, CRS, "Exposure2012")
+            .unwrap()
+            .unwrap();
+        let on_grid = format!("{:+.2}", written.parse::<f64>().unwrap());
+        assert_ne!(on_grid, written);
+        let resaved = lightroom_save(
+            &document.xml,
+            &[
+                ("Exposure2012", on_grid.as_str()),
+                ("Contrast2012", "+12"),
+                ("HueAdjustmentRed", "0"),
+                ("Vibrance", "0"),
+            ],
+        );
+        let restored = restored_edit(&resaved, &image);
+        assert_eq!(restored.adjustments, edit);
+        assert!(
+            restored.applied_fields.is_empty(),
+            "{:?}",
+            restored.applied_fields
+        );
+
+        assert!(scalar_equal("0.1234567", "+0.12"));
+        assert!(scalar_equal("12", "+12"));
+        assert!(!scalar_equal("0.1234567", "+0.13"));
+        assert!(!scalar_equal("12", "13"));
+    }
+
+    #[test]
+    fn a_payload_that_fails_validation_falls_back_with_a_reason() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = photo(&directory);
+        let document = serialize(
+            crate::metadata::xmp_dom::SKELETON,
+            &json!({"exposure": 0.5}),
+            &image,
+        )
+        .unwrap();
+        let mut payload = crate::metadata::xmp_payload::read(&document.xml)
+            .unwrap()
+            .unwrap();
+        payload.adjustments = json!({"unsupportedSetting": 1});
+        let invalid = crate::metadata::xmp_payload::embed(&document.xml, &payload).unwrap();
+        assert!(matches!(
+            restore(&invalid, &image).unwrap(),
+            Restore::Ignored(reason) if reason.contains("failed validation")
+        ));
     }
 }
