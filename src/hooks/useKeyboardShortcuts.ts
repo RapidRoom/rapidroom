@@ -37,6 +37,7 @@ import {
   videoShortcutMatcher,
 } from '../store/videoIntegration';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
+import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
 
 // Use the requested transform so repeated key presses do not wait for the
 // debounced display-size readout to catch up.
@@ -506,6 +507,13 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           s.ui.toggleViewerWindow();
+        },
+      },
+      toggle_focus_peaking: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage && !programCanvas(),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          toggleFocusPeaking();
         },
       },
       show_original: {

@@ -1,6 +1,7 @@
 export enum RapidRoomInvokes {
   BatchDenoiseImages = 'batch_denoise_images',
   CancelDenoise = 'cancel_denoise',
+  ComputeFocusMap = 'compute_focus_map',
   CreateDenoiseJob = 'create_denoise_job',
   ApplyDenoising = 'apply_denoising',
   GetLastRename = 'get_last_rename',

@@ -3,6 +3,18 @@
     "color": {
       "toggleMixerExpanded": "展开颜色混合器"
     },
+    "curves": {
+      "presets": {
+        "delete": "Delete curve preset",
+        "empty": "Curve is at defaults",
+        "namePlaceholder": "Curve preset name",
+        "rename": "Rename curve preset",
+        "renameTitle": "Rename Curve Preset",
+        "save": "Save curve preset",
+        "saveTitle": "Save Curve Preset",
+        "select": "Apply curve preset…"
+      }
+    },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
       "quickNoiseReduction": "Quick noise reduction (basic)"
@@ -187,6 +199,8 @@
         }
       }
     },
+    "focusPeaking": "Focus peaking",
+    "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -557,6 +571,9 @@
       "compactAdjustmentsDesc": "将每个编辑滑块排成一行，标签和数值位于滑轨两侧，在小屏幕上可显示更多控件。",
       "enableAutoAdvance": "启用自动前进",
       "enableCompactAdjustments": "启用紧凑滑块",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -569,6 +586,7 @@
         "flag_pick": "标记为留用",
         "flag_reject": "标记为拒绝",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "切换参考视图"
       }
     },
