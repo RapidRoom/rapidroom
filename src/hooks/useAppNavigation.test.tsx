@@ -895,84 +895,96 @@ describe('useAppNavigation cache-hit saved History reload', () => {
     }
   });
 
-  it('keeps a stale one-step cache entry read-only while LoadMetadata is pending so a quick edit never drops disk History steps', async () => {
-    const pathA = '/photos/stale-quick-edit.NEF';
-    const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.1 };
-    const newerDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.8 };
-    const diskHistory: SavedHistory = {
-      version: 1,
-      currentStepId: 'd2',
-      compactedSteps: 0,
-      steps: [
-        {
-          id: 'd1',
-          label: 'Initial state',
-          actor: 'system',
-          timestamp: 1,
-          changedKeys: [],
-          adjustments: INITIAL_ADJUSTMENTS,
-        },
-        {
-          id: 'd2',
-          label: 'Exposure',
-          actor: 'user',
-          timestamp: 2,
-          changedKeys: ['exposure'],
-          adjustments: newerDisk,
-        },
-      ],
-      snapshots: [{ id: 'snap-1', name: 'Disk Look', createdAt: 3, adjustments: newerDisk }],
-    };
+  it.each([false, true])(
+    'keeps stale cache History read-only (metadata returns during drag: %s)',
+    async (metadataDuringDrag) => {
+      const pathA = '/photos/stale-quick-edit.NEF';
+      const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.1 };
+      const newerDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.8 };
+      const diskHistory: SavedHistory = {
+        version: 1,
+        currentStepId: 'd2',
+        compactedSteps: 0,
+        steps: [
+          {
+            id: 'd1',
+            label: 'Initial state',
+            actor: 'system',
+            timestamp: 1,
+            changedKeys: [],
+            adjustments: INITIAL_ADJUSTMENTS,
+          },
+          {
+            id: 'd2',
+            label: 'Exposure',
+            actor: 'user',
+            timestamp: 2,
+            changedKeys: ['exposure'],
+            adjustments: newerDisk,
+          },
+        ],
+        snapshots: [{ id: 'snap-1', name: 'Disk Look', createdAt: 3, adjustments: newerDisk }],
+      };
 
-    globalImageCache.set(pathA, {
-      adjustments: staleCached,
-      histogram: null,
-      waveform: null,
-      finalPreviewUrl: null,
-      uncroppedPreviewUrl: null,
-      selectedImage: selectedImage(pathA),
-      originalSize: { width: 640, height: 480 },
-    });
-
-    mockCommand('is_image_cached', () => false);
-    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
-    mockCommand(Invokes.LoadMetadata, () => new Promise(() => {}));
-    mockCommand(Invokes.ReadEditHistory, () => ({ history: diskHistory, warning: null, writable: true }));
-    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
-    mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
-      history: null,
-      adjustments,
-      historyWarning: null,
-    }));
-
-    const { navigation, unmount } = await mountNavigation(createRefs());
-    try {
-      await act(async () => navigation.handleImageSelect(pathA));
-      await waitUntil(
-        () => useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().snapshots.length === 1,
-      );
-
-      // Stale one-step cache against newer disk steps d1, d2 must stay read-only, not writable with stepIds: [].
-      expect(useSavedHistoryStore.getState()).toMatchObject({
-        path: pathA,
-        writable: false,
-        stepIds: [],
-        snapshots: diskHistory.snapshots,
+      globalImageCache.set(pathA, {
+        adjustments: staleCached,
+        histogram: null,
+        waveform: null,
+        finalPreviewUrl: null,
+        uncroppedPreviewUrl: null,
+        selectedImage: selectedImage(pathA),
+        originalSize: { width: 640, height: 480 },
       });
 
-      // Making one quick edit while LoadMetadata is still pending must not overwrite .rrhistory and drop d1, d2.
-      const quickEdit = { ...staleCached, contrast: 22 };
-      useEditorStore.getState().pushHistory(quickEdit);
-      useEditorStore.getState().setEditor({ adjustments: quickEdit });
-      await editorDraftWrite(pathA, quickEdit)();
+      mockCommand('is_image_cached', () => false);
+      mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+      const metadata = Promise.withResolvers<{ adjustments: typeof newerDisk }>();
+      const history = Promise.withResolvers<{ history: SavedHistory; warning: null; writable: boolean }>();
+      mockCommand(Invokes.LoadMetadata, () => metadata.promise);
+      mockCommand(Invokes.ReadEditHistory, () => history.promise);
+      mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+      mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+        history: null,
+        adjustments,
+        historyWarning: null,
+      }));
 
-      expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveMetadataAndEditHistory, expect.anything());
-      expect(invoke).toHaveBeenCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
-        path: pathA,
-        adjustments: quickEdit,
-      });
-    } finally {
-      await unmount();
-    }
-  });
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleImageSelect(pathA));
+        if (metadataDuringDrag) {
+          useEditorStore.getState().setEditor({ isSliderDragging: true });
+          await act(async () => metadata.resolve({ adjustments: newerDisk }));
+        }
+        await act(async () => history.resolve({ history: diskHistory, warning: null, writable: true }));
+        await waitUntil(
+          () =>
+            useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().snapshots.length === 1,
+        );
+
+        // Stale one-step cache against newer disk steps d1, d2 must stay read-only, not writable with stepIds: [].
+        expect(useSavedHistoryStore.getState()).toMatchObject({
+          path: pathA,
+          writable: false,
+          stepIds: [],
+          snapshots: diskHistory.snapshots,
+        });
+
+        // Making one quick edit while LoadMetadata is still pending must not overwrite .rrhistory and drop d1, d2.
+        const quickEdit = { ...staleCached, contrast: 22 };
+        useEditorStore.getState().pushHistory(quickEdit);
+        useEditorStore.getState().setEditor({ adjustments: quickEdit });
+        await editorDraftWrite(pathA, quickEdit)();
+
+        expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveMetadataAndEditHistory, expect.anything());
+        expect(invoke).toHaveBeenCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
+          path: pathA,
+          adjustments: quickEdit,
+        });
+      } finally {
+        useEditorStore.getState().setEditor({ isSliderDragging: false });
+        await unmount();
+      }
+    },
+  );
 });

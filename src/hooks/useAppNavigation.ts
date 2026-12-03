@@ -389,20 +389,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
         invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path })
           .then((metadata) => {
-            cacheUnverified = false;
             if (!isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
-            if (
-              !useEditorStore.getState().isSliderDragging &&
-              !sameAdjustmentValue(cached.adjustments, freshAdjustments)
-            ) {
+            const cacheMatchesDisk = sameAdjustmentValue(cached.adjustments, freshAdjustments);
+            cacheUnverified = !cacheMatchesDisk;
+            if (!useEditorStore.getState().isSliderDragging && !cacheMatchesDisk) {
               markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
               void loadSavedHistory(path);
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
               globalImageCache.set(path, { ...cached, adjustments: freshAdjustments });
-            } else if (hasDeferredCacheHistoryMismatch(path)) {
+            } else if (cacheMatchesDisk && hasDeferredCacheHistoryMismatch(path)) {
               void loadSavedHistory(path);
             }
           })
