@@ -9,7 +9,7 @@ import { useCloudStore } from '../store/useCloudStore';
 import { Adjustments, AiPatch, MaskContainer, Coord } from '../utils/adjustments';
 import { SubMask } from '../types/masks';
 import { Invokes } from '../types/invokes';
-import { mergeAiMaskResult } from '../utils/aiMaskMerge';
+import { DEPTH_SETTINGS, mergeAiMaskResult } from '../utils/aiMaskMerge';
 import { findStampSource, isVideoRetouch, prepareClipMaps } from '../store/videoIntegration';
 
 const getRejectionMessage = (error: unknown): string => {
@@ -420,7 +420,15 @@ export function useAiMasking() {
         taskId: subMaskId,
       });
 
-      if (mergeAiMaskResult(subMaskId, selectedImage.path, newParameters, updateSubMask)) prepareClipMaps('depth');
+      const merged = mergeAiMaskResult(
+        subMaskId,
+        selectedImage.path,
+        newParameters,
+        updateSubMask,
+        undefined,
+        DEPTH_SETTINGS,
+      );
+      if (merged) prepareClipMaps('depth');
     } catch (error) {
       if (!String(error).includes('cancelled')) {
         toast.error(`AI Depth Mask Failed: ${error}`);

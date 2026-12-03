@@ -64,6 +64,59 @@ const subMaskParameters = () =>
     }
   ).masks[0].subMasks[0].parameters;
 
+describe('AI depth mask results', () => {
+  const echo = { minDepth: 20, maxDepth: 100, minFade: 15, maxFade: 15, feather: 10 };
+  function depthCommand() {
+    let answer!: (value: unknown) => void;
+    mockCommand(
+      'generate_ai_depth_mask',
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    setAdjustments.mockImplementation((update: (prev: Adjustments) => Adjustments) =>
+      useEditorStore.setState((state) => ({ adjustments: update(state.adjustments) })),
+    );
+    return (value: unknown) => answer(value);
+  }
+
+  it('keep the range the user set while the model ran, not the one the request echoes back', async () => {
+    openPhoto('/a.raw', { ...echo });
+    const resolve = depthCommand();
+    const { actions, unmount } = await mountAiMasking();
+    const pending = actions.handleGenerateAiDepthMask('sub', {});
+    openPhoto('/a.raw', { minDepth: 40, maxDepth: 80, minFade: 15, maxFade: 15, feather: 25 });
+    await act(async () => {
+      resolve({ ...echo, maskDataBase64: 'depth-of-a', rotation: 0 });
+      await pending;
+    });
+    expect(subMaskParameters()).toEqual({
+      minDepth: 40,
+      maxDepth: 80,
+      minFade: 15,
+      maxFade: 15,
+      feather: 25,
+      maskDataBase64: 'depth-of-a',
+      rotation: 0,
+    });
+    await unmount();
+  });
+
+  it('take the echoed range when the sub-mask has none yet', async () => {
+    openPhoto('/a.raw', {});
+    const resolve = depthCommand();
+    const { actions, unmount } = await mountAiMasking();
+    const pending = actions.handleGenerateAiDepthMask('sub', {});
+    await act(async () => {
+      resolve({ ...echo, maskDataBase64: 'depth-of-a' });
+      await pending;
+    });
+    expect(subMaskParameters()).toEqual({ ...echo, maskDataBase64: 'depth-of-a' });
+    await unmount();
+  });
+});
+
 describe('AI mask results', () => {
   it('are dropped when another photo is open by the time the model answers', async () => {
     openPhoto('/a.raw', { grow: 0 });
