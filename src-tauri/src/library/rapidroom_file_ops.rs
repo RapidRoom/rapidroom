@@ -1986,6 +1986,14 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
+    fn lightroom_uuid_sidecars_match_delete_associated_source_stem() {
+        assert_eq!(
+            deletion_stem_for("trip.v2.ARW.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
+            Some("trip.v2")
+        );
+    }
+
+    #[test]
     fn delete_associated_includes_lower_and_upper_xmp_sidecars() {
         assert_eq!(deletion_stem_for("IMG_1.xmp"), Some("IMG_1"));
         assert_eq!(deletion_stem_for("IMG_1.XMP"), Some("IMG_1"));
