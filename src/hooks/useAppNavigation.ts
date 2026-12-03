@@ -1,4 +1,4 @@
-import { useCallback, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { homeDir } from '@tauri-apps/api/path';
@@ -11,7 +11,7 @@ import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
-import { LibraryViewMode } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ImageFile, AlbumItem, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
@@ -22,7 +22,7 @@ import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
 import { debouncedSave, debouncedSetHistory } from './useEditorActions';
 import { notifyEmbeddedPreview } from './useImageLoader';
-import { clearLibrarySelection } from './useLibraryActions';
+import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
@@ -157,6 +157,11 @@ const loadExifForImages = async (
   }
 };
 
+// Culling draws its own previews, so browsing it does not need the photo loaded in the editor session.
+const isCullingBrowse = () =>
+  useUIStore.getState().activeView === 'library' &&
+  useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
+
 export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationProps) {
   const {
     transformWrapperRef,
@@ -259,6 +264,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
+      }
+
+      // Culling draws its own previews, so a photo it browses past is not opened in the editor session.
+      // That would run load_image and the editor setup for every arrow press. Opening one for editing still loads it.
+      if (!openInEditor && isCullingBrowse()) {
+        if (selectedImage) {
+          stashHistory();
+          setEditor({ wgpuPhase: 'hidden' });
+          clearOpenEditorImage();
+          setLibrary({ isViewLoading: false });
+        }
+        return;
       }
 
       const cachedThumb = useProcessStore.getState().thumbnails[path];
@@ -416,6 +433,20 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     },
     [refs],
   );
+
+  // Switching from culling to another library display mode loads the active photo into the editor session,
+  // as selecting it there would have.
+  const inCulling = useSettingsStore((state) => state.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull);
+  const wasInCulling = useRef(inCulling);
+  useEffect(() => {
+    const was = wasInCulling.current;
+    wasInCulling.current = inCulling;
+    if (!was || inCulling || useUIStore.getState().activeView !== 'library') return;
+    const { libraryActivePath } = useLibraryStore.getState();
+    if (libraryActivePath && useEditorStore.getState().selectedImage?.path !== libraryActivePath) {
+      void handleImageSelect(libraryActivePath, false);
+    }
+  }, [inCulling, handleImageSelect]);
 
   const handleSelectSubfolder = useCallback(
     async (

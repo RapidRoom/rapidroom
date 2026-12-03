@@ -49,13 +49,8 @@ const resolveTargetPaths = (paths?: string[]) => {
     ],
   };
 };
-export const clearLibrarySelection = () => {
-  useLibraryStore.getState().setLibrary({
-    multiSelectedPaths: [],
-    libraryActivePath: null,
-    selectionAnchorPath: null,
-  });
-
+// Drops the photo held open in the editor session; the library selection stays as it is.
+export const clearOpenEditorImage = () => {
   if (videoKind() === 'project') return;
 
   useEditorStore.getState().setEditor({
@@ -71,6 +66,16 @@ export const clearLibrarySelection = () => {
     ...canvasToolState(),
     activeRelightLightId: null,
   });
+};
+
+export const clearLibrarySelection = () => {
+  useLibraryStore.getState().setLibrary({
+    multiSelectedPaths: [],
+    libraryActivePath: null,
+    selectionAnchorPath: null,
+  });
+
+  clearOpenEditorImage();
 };
 
 function trackMetadataExit(paths: string[]) {
