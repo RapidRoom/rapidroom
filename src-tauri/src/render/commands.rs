@@ -511,6 +511,43 @@ pub async fn generate_culling_preview_for_path(
     }
 }
 
+#[tauri::command]
+pub async fn warm_culling_decode(
+    path: String,
+    generation: usize,
+    app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    let token = Some(culling_preview::token(generation));
+    let semaphore = app_handle.state::<AppState>().decode_permit.clone();
+    let permit = culling_preview::acquire_decode_permit(semaphore, &token).await?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        culling_preview::ensure_current(&token)?;
+        let state = app_handle.state::<AppState>();
+        let (source, _) = parse_virtual_path(&path);
+        if !state
+            .decoded_image_cache
+            .lock()
+            .unwrap()
+            .retains_culling_path(&source.to_string_lossy())
+        {
+            return Ok(());
+        }
+
+        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        decode_reusable_pristine(
+            &state.decoded_image_cache,
+            &state.decode_flights,
+            &source,
+            &settings,
+            token,
+        )?;
+        Ok(())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 #[derive(Default)]
 struct PreviewRenderOptions {
     reuse_decoded: bool,
@@ -634,7 +671,7 @@ fn decode_reusable_pristine(
         source_path,
         settings,
         cancel_token,
-        PristineCachePolicy::Reuse,
+        PristineCachePolicy::StoreCulling,
     )?
     .0)
 }
@@ -951,6 +988,24 @@ mod tests {
             decode_reusable_pristine(&cache, &flights, &second_path, &settings, None).unwrap();
         assert_eq!(second_decoded.dimensions(), (5, 4));
         assert!(!cache.lock().unwrap().contains(&second_str, &second_fp));
+        assert!(cache.lock().unwrap().contains(&first_str, &first_fp));
+
+        // The selected decode is available to the editor until the selection changes.
+        cache
+            .lock()
+            .unwrap()
+            .set_culling_retain_path(Some(second_str.clone()));
+        let retained_decoded =
+            decode_reusable_pristine(&cache, &flights, &second_path, &settings, None).unwrap();
+        assert_eq!(retained_decoded.dimensions(), (5, 4));
+        assert!(cache.lock().unwrap().contains(&second_str, &second_fp));
+
+        cache
+            .lock()
+            .unwrap()
+            .set_culling_retain_path(Some("/other/photo.ARW".into()));
+        assert!(!cache.lock().unwrap().contains(&second_str, &second_fp));
+        // Editor-owned first_path remains untouched.
         assert!(cache.lock().unwrap().contains(&first_str, &first_fp));
     }
 }

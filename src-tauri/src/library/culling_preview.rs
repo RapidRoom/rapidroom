@@ -8,6 +8,20 @@ pub(crate) type CancelToken = (Arc<AtomicUsize>, usize);
 static GENERATION: LazyLock<Arc<AtomicUsize>> = LazyLock::new(|| Arc::new(AtomicUsize::new(0)));
 
 #[tauri::command]
+pub fn set_culling_retain_path(
+    path: Option<String>,
+    state: tauri::State<'_, crate::app::state::AppState>,
+) {
+    let source = path.map(|path| {
+        let (source, _) = crate::library::sidecars::parse_virtual_path(&path);
+        source.to_string_lossy().into_owned()
+    });
+    if let Ok(mut cache) = state.decoded_image_cache.lock() {
+        cache.set_culling_retain_path(source);
+    }
+}
+
+#[tauri::command]
 pub fn begin_culling_preview_batch() -> usize {
     GENERATION.fetch_add(1, Ordering::SeqCst) + 1
 }

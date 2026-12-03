@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
+import { useUIStore } from '../store/useUIStore';
 import {
   CullingPreviewQueue,
   cullingPreviewWindow,
@@ -9,8 +10,14 @@ import {
   type CullingPreviewRequest,
 } from '../utils/cullingPreviewQueue';
 
-// Serialize cancellation across remounts too; an old view's late batch must not cancel a new view.
+// Serialize cancellation and decode-cache retention across remounts too; an old view's late batch must not cancel a new view.
 let batches: Promise<number> = Promise.resolve(0);
+let retainUpdates: Promise<void> = Promise.resolve();
+
+function setRetainedPath(path: string | null): void {
+  retainUpdates = retainUpdates.catch(() => undefined).then(() => invoke<void>('set_culling_retain_path', { path }));
+  void retainUpdates.catch(() => undefined);
+}
 
 function createQueue(reportFailure: (path: string) => void): CullingPreviewQueue {
   return new CullingPreviewQueue({
@@ -29,8 +36,14 @@ function createQueue(reportFailure: (path: string) => void): CullingPreviewQueue
       const metadata = await invoke<{ adjustments: Record<string, unknown> | null }>('load_metadata', { path });
       return metadata.adjustments && !metadata.adjustments.is_null ? metadata.adjustments : {};
     },
-    render: (path, jsAdjustments, generation) =>
-      invoke<Uint8Array>('generate_culling_preview_for_path', { path, jsAdjustments, generation }),
+    warm: async (path, generation) => {
+      await retainUpdates.catch(() => undefined);
+      await invoke('warm_culling_decode', { path, generation });
+    },
+    render: async (path, jsAdjustments, generation) => {
+      await retainUpdates.catch(() => undefined);
+      return invoke<Uint8Array>('generate_culling_preview_for_path', { path, jsAdjustments, generation });
+    },
     prepare: async (bytes) => {
       const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }));
       try {
@@ -77,6 +90,7 @@ export function useCullingPreviewPrefetch(
       thumbKey: cullingPreviewKey(medium[path] || small[path] || ''),
     })),
   );
+  const retained = active && visible.includes(active) ? active : null;
   const [failures, setFailures] = useState<Record<string, string>>({});
   const queue = useMemo(
     () =>
@@ -87,6 +101,7 @@ export function useCullingPreviewPrefetch(
       }),
     [],
   );
+  useEffect(() => setRetainedPath(retained), [retained]);
   useEffect(() => {
     const requests = JSON.parse(signature) as CullingPreviewRequest[];
     setFailures((prior) =>
@@ -96,8 +111,15 @@ export function useCullingPreviewPrefetch(
         ),
       ),
     );
-    queue.update(requests);
-  }, [queue, signature]);
-  useEffect(() => () => queue.stop(), [queue]);
+    queue.update(requests, retained);
+  }, [queue, retained, signature]);
+  useEffect(
+    () => () => {
+      queue.stop();
+      // load_image promotes the chosen entry when the editor takes over.
+      if (useUIStore.getState().activeView !== 'editor') setRetainedPath(null);
+    },
+    [queue],
+  );
   return failures;
 }

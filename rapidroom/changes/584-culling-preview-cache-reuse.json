@@ -9,5 +9,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "Culling preview renders now use PristineCachePolicy::Reuse so they reuse cached editor decodes and in-flight decode flights without inserting uncompacted full-precision buffers into the editor cache, and drop their decoded source buffers before JPEG encoding."
+  "notes": "Culling retains the currently selected photo's full decode for a fast editor open. Changing selection evicts the previous culling-only entry. Other culling previews reuse existing decodes without inserting into the editor cache."
 }
