@@ -93,7 +93,7 @@ impl SharpenChannel for f32 {
         self
     }
     fn from_f32(value: f32) -> Self {
-        value.clamp(0.0, <Self as SharpenChannel>::FULL_SCALE)
+        value.max(0.0)
     }
 }
 
@@ -248,6 +248,17 @@ mod tests {
             assert_eq!(pixel[3], 0.37123);
             assert!(pixel.0.iter().all(|value| value.is_finite()));
         }
+    }
+
+    #[test]
+    fn float_sharpening_preserves_hdr_headroom_at_edges() {
+        let src = ImageBuffer::from_fn(32, 8, |x, _| Rgb([if x < 16 { 2.0 } else { 6.0 }; 3]));
+        let mut image = DynamicImage::ImageRgb32F(src);
+        apply_output_sharpening(&mut image, &STANDARD_SCREEN);
+        let out = image.as_rgb32f().unwrap();
+        assert!((1.0..2.0).contains(&out.get_pixel(15, 4)[0]));
+        assert!(out.get_pixel(16, 4)[0] > 6.0);
+        assert_eq!(out.get_pixel(31, 4)[0], 6.0);
     }
 
     #[test]
