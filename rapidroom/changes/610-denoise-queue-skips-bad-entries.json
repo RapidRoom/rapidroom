@@ -1,0 +1,13 @@
+{
+  "id": "denoise-queue-skips-bad-entries",
+  "title": "One unreadable sidecar or missing photo no longer stops the whole marked-denoise queue",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Finding the marked photos used to fail for the whole folder on the first damaged sidecar, a sidecar from a newer version, an unreadable subfolder, or a marked photo that was deleted outside the app, so nothing was denoised. Those entries are now skipped and listed (in the queue summary, and on the command line as `Denoise skipped:` lines), and every other marked photo runs. The command line still exits 1 when anything was skipped or failed. The skipped files are never changed."
+}

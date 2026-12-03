@@ -385,6 +385,7 @@ async fn generate(
         _ => serde_json::to_value(
             crate::ai::commands::generate_ai_foreground_mask(
                 edit,
+                path.into(),
                 rot,
                 fh,
                 fv,
