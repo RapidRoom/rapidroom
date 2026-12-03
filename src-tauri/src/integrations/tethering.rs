@@ -454,6 +454,53 @@ pub async fn tether_get_preview(app_handle: tauri::AppHandle) -> Result<Response
     Err("Tethering is not supported in this build.".into())
 }
 
+#[cfg(any(feature = "tethering", test))]
+fn save_capture(
+    dir: &std::path::Path,
+    camera_name: &str,
+    data: &[u8],
+) -> std::io::Result<std::path::PathBuf> {
+    use std::io::{Error, ErrorKind, Write};
+    use std::path::Path;
+
+    let name = Path::new(camera_name)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Missing capture filename"))?;
+    let stem = Path::new(name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(name);
+    let extension = Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str());
+
+    let mut pending = tempfile::Builder::new()
+        .prefix(".capture-")
+        .tempfile_in(dir)?;
+    pending.write_all(data)?;
+    pending.as_file().sync_all()?;
+
+    let mut output = dir.join(name);
+    let mut suffix = 1;
+    loop {
+        match pending.persist_noclobber(&output) {
+            Ok(_) => return Ok(output),
+            Err(error) if error.error.kind() == ErrorKind::AlreadyExists => {
+                pending = error.file;
+                let mut name = format!("{stem} ({suffix})");
+                if let Some(extension) = extension {
+                    name.push('.');
+                    name.push_str(extension);
+                }
+                output = dir.join(name);
+                suffix += 1;
+            }
+            Err(error) => return Err(error.error),
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn tether_capture(
     app_handle: tauri::AppHandle,
@@ -488,10 +535,12 @@ pub async fn tether_capture(
 
             let save_dir = destination_folder
                 .unwrap_or_else(|| std::env::temp_dir().to_string_lossy().to_string());
-            let output_path = std::path::Path::new(&save_dir).join(&camera_file_path.name);
-
-            std::fs::write(&output_path, file.data().map_err(|e| e.to_string())?)
-                .map_err(|e| format!("Failed to save captured file: {}", e))?;
+            let output_path = save_capture(
+                std::path::Path::new(&save_dir),
+                &camera_file_path.name,
+                file.data().map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| format!("Failed to save captured file: {}", e))?;
 
             crate::integrations::edit_in::record_app_output(&output_path);
             let _ = camera.delete_file(context, &camera_file_path.folder, &camera_file_path.name);
@@ -503,4 +552,39 @@ pub async fn tether_capture(
     }
     #[cfg(not(feature = "tethering"))]
     Err("Tethering is not supported in this build.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::save_capture;
+
+    #[test]
+    fn tether_capture_keeps_earlier_capture_with_same_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = save_capture(dir.path(), "capt0000.arw", b"earlier").unwrap();
+        let second = save_capture(dir.path(), "capt0000.arw", b"later").unwrap();
+
+        assert_eq!(first, dir.path().join("capt0000.arw"));
+        assert_eq!(second, dir.path().join("capt0000 (1).arw"));
+        assert_eq!(std::fs::read(first).unwrap(), b"earlier");
+        assert_eq!(std::fs::read(second).unwrap(), b"later");
+    }
+
+    #[test]
+    fn tether_capture_keeps_camera_paths_inside_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let destination = dir.path().join("captures");
+        std::fs::create_dir(&destination).unwrap();
+        let absolute = dir.path().join("absolute.arw");
+
+        for (camera_name, basename) in [
+            ("../relative.arw", "relative.arw"),
+            (absolute.to_str().unwrap(), "absolute.arw"),
+        ] {
+            let saved = save_capture(&destination, camera_name, b"capture").unwrap();
+            assert_eq!(saved, destination.join(basename));
+            assert_eq!(std::fs::read(saved).unwrap(), b"capture");
+            assert!(!dir.path().join(basename).exists());
+        }
+    }
 }
