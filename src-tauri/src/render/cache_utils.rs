@@ -280,6 +280,11 @@ pub fn calculate_effects_hash(adjustments: &serde_json::Value) -> u64 {
 
 pub fn calculate_thumbnail_source_hash(path: &str, adjustments: &serde_json::Value) -> u64 {
     let mut hasher = DefaultHasher::new();
+    let (source, _) = crate::library::sidecars::parse_virtual_path(path);
+    if let Ok(metadata) = source.metadata() {
+        metadata.len().hash(&mut hasher);
+        metadata.modified().ok().hash(&mut hasher);
+    }
     calculate_patch_hash(adjustments).hash(&mut hasher);
     (!is_geometry_identity(&get_geometry_params_from_json(path, adjustments))).hash(&mut hasher);
     adjustments["video"]["thumbnail"]
@@ -961,6 +966,42 @@ mod tests {
             assert_eq!(image.get_pixel(0, 0).0, expected);
         }
         (RED_PNG, BLUE_PNG)
+    }
+
+    #[test]
+    fn replacing_thumbnail_source_invalidates_the_virtual_copy_decode() {
+        use std::fs::{FileTimes, OpenOptions};
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("edited.png");
+        let virtual_path = format!("{}?vc=abc123", path.display());
+        let adjustments = json!({"exposure": 1.0});
+        let (red, blue) = equal_length_pngs();
+        let write_at = |bytes: &[u8], seconds| {
+            std::fs::write(&path, bytes).unwrap();
+            OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_times(FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(seconds)))
+                .unwrap();
+        };
+        let red = general_purpose::STANDARD.decode(red).unwrap();
+        let mut blue = general_purpose::STANDARD.decode(blue).unwrap();
+        write_at(&red, 1_700_000_000);
+        let original = calculate_thumbnail_source_hash(&virtual_path, &adjustments);
+
+        write_at(&blue, 1_700_000_010);
+        let changed = calculate_thumbnail_source_hash(&virtual_path, &adjustments);
+        assert_ne!(original, changed);
+
+        blue.push(0);
+        write_at(&blue, 1_700_000_010);
+        assert_ne!(
+            changed,
+            calculate_thumbnail_source_hash(&virtual_path, &adjustments)
+        );
     }
 
     fn assert_patch_stages_invalidated(before: &Value, after: &Value) {
