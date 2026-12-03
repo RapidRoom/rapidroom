@@ -263,13 +263,20 @@ pub fn generate_mask_bitmap(
 
     let mut final_mask = GrayImage::new(width, height);
 
-    for sub_mask in &mask_def.sub_masks {
+    for (index, sub_mask) in mask_def.sub_masks.iter().enumerate() {
         if let Some(mut sub_bitmap) =
             generate_sub_mask_bitmap(sub_mask, width, height, scale, crop_offset, warped_image)
         {
             let invert = sub_mask.invert;
             let opacity_multiplier = (sub_mask.opacity / 100.0).clamp(0.0, 1.0);
-            let mode = sub_mask.mode;
+            // The first component is the base: subtracting from, or intersecting with, an
+            // empty matte would leave the whole mask empty (a drag-reorder or deleting the
+            // first component can leave a Subtract or Intersect in front), so it adds.
+            let mode = if index == 0 {
+                SubMaskMode::Additive
+            } else {
+                sub_mask.mode
+            };
 
             final_mask
                 .par_iter_mut()
@@ -758,5 +765,47 @@ mod tests {
     fn unreadable_masks_leave_the_render_without_them() {
         assert!(parse_mask_definitions(&json!({ "masks": "not a list" })).is_empty());
         assert!(parse_mask_definitions(&json!({ "masks": [{ "id": "a" }] })).is_empty());
+    }
+
+    fn disc(id: &str, mode: &str, radius: f64) -> Value {
+        json!({
+            "id": id,
+            "type": "radial",
+            "visible": true,
+            "invert": false,
+            "opacity": 100.0,
+            "mode": mode,
+            "parameters": {
+                "centerX": 50.0, "centerY": 50.0, "radiusX": radius, "radiusY": radius,
+                "rotation": 0.0, "feather": 0.0
+            },
+        })
+    }
+
+    fn compose(subs: Vec<Value>) -> GrayImage {
+        let parsed = parse_mask_definitions(&json!({ "masks": [container("c", subs)] }));
+        generate_mask_bitmap(&parsed[0], 100, 100, 1.0, (0.0, 0.0), None).unwrap()
+    }
+
+    #[test]
+    fn a_leading_subtract_or_intersect_is_the_base_of_the_mask() {
+        for mode in ["subtractive", "intersect"] {
+            let base_only = compose(vec![disc("a", mode, 40.0)]);
+            assert_eq!(base_only.get_pixel(50, 80)[0], 255, "{mode} alone");
+
+            let ring = compose(vec![disc("a", mode, 40.0), disc("b", "subtractive", 15.0)]);
+            assert_eq!(ring.get_pixel(50, 50)[0], 0, "{mode} then subtract");
+            assert_eq!(ring.get_pixel(50, 80)[0], 255, "{mode} then subtract");
+        }
+    }
+
+    #[test]
+    fn components_after_the_first_keep_their_mode() {
+        let lens = compose(vec![
+            disc("a", "additive", 40.0),
+            disc("b", "intersect", 15.0),
+        ]);
+        assert_eq!(lens.get_pixel(50, 50)[0], 255);
+        assert_eq!(lens.get_pixel(50, 80)[0], 0);
     }
 }
