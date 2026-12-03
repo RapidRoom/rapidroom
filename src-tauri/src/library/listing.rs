@@ -10,7 +10,9 @@ use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, is_image_edited, lock_sidecar, metadata_bytes_preserving_owned,
     update_sidecar_file,
 };
-use crate::metadata::xmp::{resolve_xmp_path, sync_metadata_from_xmp};
+use crate::metadata::xmp::{
+    XmpIndex, is_xmp_sidecar_path, resolve_xmp_path, sync_metadata_from_resolved_xmp,
+};
 use crate::render::options::resolve_tonemapper_override;
 use anyhow::Result;
 use rayon::prelude::*;
@@ -54,6 +56,27 @@ pub(crate) fn resolve_image_metadata(
     settings: &AppSettings,
     read_only: bool,
 ) -> ImageFileMetadata {
+    let xmp_path = enable_xmp_sync
+        .then(|| resolve_xmp_path(image_path))
+        .flatten();
+    resolve_image_metadata_with_xmp(
+        image_path,
+        sidecar_path,
+        sidecar_exists,
+        xmp_path.as_deref(),
+        settings,
+        read_only,
+    )
+}
+
+fn resolve_image_metadata_with_xmp(
+    image_path: &Path,
+    sidecar_path: &Path,
+    sidecar_exists: bool,
+    xmp_path: Option<&Path>,
+    settings: &AppSettings,
+    read_only: bool,
+) -> ImageFileMetadata {
     // Atomic replacement makes ordinary listing reads safe without a global
     // metadata mutex. Only XMP read/modify/write needs a write transaction.
     let mut metadata = if sidecar_exists {
@@ -61,17 +84,26 @@ pub(crate) fn resolve_image_metadata(
     } else {
         ImageMetadata::default()
     };
-    if enable_xmp_sync {
+    if let Some(xmp_path) = xmp_path {
         if !read_only && let Ok(_guard) = lock_sidecar(sidecar_path) {
             metadata = crate::metadata::sidecar::load_sidecar_unlocked(sidecar_path);
-            if sync_metadata_from_xmp(image_path, sidecar_path, &mut metadata)
-                && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar_path, &metadata)
+            if sync_metadata_from_resolved_xmp(
+                image_path,
+                sidecar_path,
+                Some(xmp_path),
+                &mut metadata,
+            ) && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar_path, &metadata)
             {
                 let _ = write_file_atomic_unmerged(sidecar_path, &bytes);
             }
         } else {
             // Card mode (and an unwritable directory) can still read XMP.
-            sync_metadata_from_xmp(image_path, sidecar_path, &mut metadata);
+            sync_metadata_from_resolved_xmp(
+                image_path,
+                sidecar_path,
+                Some(xmp_path),
+                &mut metadata,
+            );
         }
     }
 
@@ -509,7 +541,7 @@ struct ListedImage {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn build_image_file(
+pub(crate) fn build_image_file(
     app_handle: &AppHandle,
     settings: &AppSettings,
     source_path: &Path,
@@ -519,6 +551,7 @@ pub fn build_image_file(
     modified: u64,
     is_cloud_placeholder: bool,
     read_only: bool,
+    xmp_index: Option<&XmpIndex>,
 ) -> ImageFile {
     if is_video_project_file(source_path) {
         return ImageFile {
@@ -530,8 +563,15 @@ pub fn build_image_file(
     let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
     let is_virtual_copy = virtual_path.contains("?vc=");
 
-    let xmp_is_placeholder = enable_xmp_sync
-        && resolve_xmp_path(source_path).is_some_and(|p| self::is_cloud_placeholder(&p));
+    let xmp_path = if enable_xmp_sync {
+        match xmp_index {
+            Some(index) => index.resolve(source_path),
+            None => resolve_xmp_path(source_path),
+        }
+    } else {
+        None
+    };
+    let xmp_is_placeholder = xmp_path.as_deref().is_some_and(self::is_cloud_placeholder);
 
     let metadata =
         if (sidecar_exists && self::is_cloud_placeholder(sidecar_path)) || xmp_is_placeholder {
@@ -551,11 +591,11 @@ pub fn build_image_file(
                 needs_ai: false,
             }
         } else {
-            resolve_image_metadata(
+            resolve_image_metadata_with_xmp(
                 source_path,
                 sidecar_path,
                 sidecar_exists,
-                enable_xmp_sync,
+                xmp_path.as_deref(),
                 settings,
                 read_only,
             )
@@ -589,6 +629,7 @@ fn collect_image_files<E: Send>(
     describe: impl Fn(E) -> ListedImage + Sync + Send,
     mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>>,
     app_handle: &AppHandle,
+    xmp_index: &XmpIndex,
 ) -> Vec<ImageFile> {
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
@@ -633,6 +674,7 @@ fn collect_image_files<E: Send>(
                         image.modified,
                         is_cloud_placeholder,
                         false,
+                        Some(xmp_index),
                     )
                 })
                 .collect::<Vec<_>>()
@@ -662,6 +704,7 @@ pub fn list_images_in_dir_blocking(
 
     let entries = fs::read_dir(&path).map_err(|e| e.to_string())?;
     let mut images = Vec::new();
+    let mut xmp_index = XmpIndex::default();
     let mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>> = HashMap::new();
 
     for entry in entries.filter_map(Result::ok) {
@@ -677,6 +720,8 @@ pub fn list_images_in_dir_blocking(
                 .push(copy_id.map(str::to_string));
         } else if is_supported_media_file(&file_name, || *videos_supported) {
             images.push((entry, file_name));
+        } else if is_xmp_sidecar_path(Path::new(&file_name)) {
+            xmp_index.insert(entry.path());
         }
     }
 
@@ -692,6 +737,7 @@ pub fn list_images_in_dir_blocking(
         },
         sidecars_by_path,
         &app_handle,
+        &xmp_index,
     ))
 }
 
@@ -713,9 +759,14 @@ pub fn list_images_recursive_blocking(
     let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
 
     let mut images = Vec::new();
+    let mut xmp_index = XmpIndex::default();
     let mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>> = HashMap::new();
 
     for entry in WalkDir::new(&path).into_iter().filter_map(Result::ok) {
+        if is_xmp_sidecar_path(entry.path()) {
+            xmp_index.insert(entry.into_path());
+            continue;
+        }
         let file_type = entry.file_type();
         if !(file_type.is_file() || (file_type.is_symlink() && entry.path().is_file())) {
             continue;
@@ -741,6 +792,7 @@ pub fn list_images_recursive_blocking(
         },
         sidecars_by_path,
         &app_handle,
+        &xmp_index,
     ))
 }
 

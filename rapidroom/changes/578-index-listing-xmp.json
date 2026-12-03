@@ -1,0 +1,14 @@
+{
+  "id": "index-listing-xmp",
+  "title": "Index XMP sidecars during folder listing",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Folder listings reuse their directory pass to index mixed-case XMP sidecars and pass the resolved path into metadata sync. In a local 2,000-photo and 2,000-sidecar probe, the old lookup performed 4,000 fallback scans and inspected 16 million entries. The indexed path used the single listing pass and inspected 4,000 entries. Both returned no XMP for every photo."
+}

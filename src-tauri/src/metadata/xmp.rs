@@ -59,14 +59,15 @@ pub fn is_xmp_sidecar_path(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("xmp"))
 }
 
+fn direct_xmp_path(image_path: &Path) -> Option<PathBuf> {
+    ["xmp", "XMP"]
+        .into_iter()
+        .map(|extension| image_path.with_extension(extension))
+        .find(|candidate| candidate.exists())
+}
+
 pub fn resolve_xmp_path(image_path: &Path) -> Option<PathBuf> {
-    let xmp_path = image_path.with_extension("xmp");
-    let xmp_path_upper = image_path.with_extension("XMP");
-    if xmp_path.exists() {
-        Some(xmp_path)
-    } else if xmp_path_upper.exists() {
-        Some(xmp_path_upper)
-    } else {
+    direct_xmp_path(image_path).or_else(|| {
         let parent = image_path.parent()?;
         let image_stem = image_path.file_stem()?;
         fs::read_dir(parent)
@@ -75,6 +76,27 @@ pub fn resolve_xmp_path(image_path: &Path) -> Option<PathBuf> {
             .find(|candidate| {
                 candidate.file_stem() == Some(image_stem) && is_xmp_sidecar_path(candidate)
             })
+    })
+}
+
+#[derive(Default)]
+pub(crate) struct XmpIndex(std::collections::HashMap<PathBuf, PathBuf>);
+
+impl XmpIndex {
+    pub(crate) fn insert(&mut self, path: PathBuf) {
+        if is_xmp_sidecar_path(&path)
+            && let Some(stem) = path.file_stem()
+        {
+            self.0.entry(path.with_file_name(stem)).or_insert(path);
+        }
+    }
+
+    pub(crate) fn resolve(&self, image_path: &Path) -> Option<PathBuf> {
+        direct_xmp_path(image_path).or_else(|| {
+            self.0
+                .get(&image_path.with_file_name(image_path.file_stem()?))
+                .cloned()
+        })
     }
 }
 
@@ -127,13 +149,24 @@ pub fn sync_metadata_from_xmp(
     if is_virtual_copy_sidecar(source_path, sidecar_path) {
         return false;
     }
-
     let actual_xmp = resolve_xmp_path(source_path);
+    sync_metadata_from_resolved_xmp(source_path, sidecar_path, actual_xmp.as_deref(), metadata)
+}
+
+pub(crate) fn sync_metadata_from_resolved_xmp(
+    source_path: &Path,
+    sidecar_path: &Path,
+    actual_xmp: Option<&Path>,
+    metadata: &mut ImageMetadata,
+) -> bool {
+    if is_virtual_copy_sidecar(source_path, sidecar_path) {
+        return false;
+    }
 
     let mut changed = false;
 
     if let Some(xmp_file) = actual_xmp
-        && let Ok(content) = xmp_dom::read(&xmp_file)
+        && let Ok(content) = xmp_dom::read(xmp_file)
     {
         let xmp_rating = extract_xmp_rating(&content);
 
@@ -463,5 +496,50 @@ mod xmp_safety_tests {
             extract_xmp_rating(&fs::read_to_string(f.library.join("IMG_0001.xmp")).unwrap()),
             Some(4)
         );
+    }
+}
+
+#[cfg(test)]
+mod index_tests {
+    use super::*;
+
+    #[test]
+    fn listing_xmp_index_preserves_lookup_order_and_folder_scope() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        for name in [
+            "both.xmp",
+            "both.XMP",
+            "upper.XMP",
+            "upper.Xmp",
+            "mixed.xMp",
+            "mixed.Xmp",
+            "nested/mixed.XMp",
+        ] {
+            fs::write(dir.path().join(name), "").unwrap();
+        }
+        let mut index = XmpIndex::default();
+        for folder in [dir.path(), &nested] {
+            for entry in fs::read_dir(folder).unwrap() {
+                index.insert(entry.unwrap().path());
+            }
+        }
+        for name in [
+            "both.raw",
+            "upper.raw",
+            "mixed.raw",
+            "nested/mixed.raw",
+            "absent.raw",
+            "MIXED.raw",
+        ] {
+            let path = dir.path().join(name);
+            assert_eq!(index.resolve(&path), resolve_xmp_path(&path), "{name}");
+        }
+
+        // A listing snapshot still resolves mixed-case entries without a directory read.
+        let image = nested.join("mixed.raw");
+        fs::rename(&nested, dir.path().join("renamed")).unwrap();
+        assert_eq!(index.resolve(&image), Some(nested.join("mixed.XMp")));
     }
 }
