@@ -587,10 +587,21 @@ fn mark_conflicts(entries: &mut [PreviewEntry]) -> usize {
 
 /// Carries out a plan. Nothing is renamed if the plan has errors or conflicts.
 pub fn apply_plan(plan: &RenamePlan) -> Result<RenameOutcome, String> {
+    apply_plan_with_intent(plan, None)
+}
+
+/// Carries out a plan, recording a crash-recovery intent journal when `intent_path` is provided.
+pub fn apply_plan_with_intent(
+    plan: &RenamePlan,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     if !plan.is_ready() {
         return Err(plan.refusal());
     }
-    crate::library::two_phase_rename::execute(&plan.moves)?;
+    match intent_path {
+        Some(path) => crate::library::two_phase_rename::execute_with_journal(&plan.moves, path)?,
+        None => crate::library::two_phase_rename::execute(&plan.moves)?,
+    }
     Ok(plan.outcome.clone())
 }
 
@@ -652,6 +663,13 @@ pub fn undo_info(journal_path: &Path) -> Option<UndoInfo> {
 /// Moves the files of the last rename back. Refuses if any of them was moved,
 /// deleted or replaced since, or if an old name has been taken.
 pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
+    undo_from_journal_with_intent(journal_path, None)
+}
+
+pub fn undo_from_journal_with_intent(
+    journal_path: &Path,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     let journal = load_journal(journal_path).ok_or("There is no rename to undo.")?;
     let reversed = journal.outcome.reversed();
     let sources: Vec<String> = reversed.files.iter().map(|c| c.from.clone()).collect();
@@ -672,7 +690,10 @@ pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
         .iter()
         .map(|c| FileMove::new(&c.from, &c.to))
         .collect();
-    crate::library::two_phase_rename::execute(&moves)?;
+    match intent_path {
+        Some(path) => crate::library::two_phase_rename::execute_with_journal(&moves, path)?,
+        None => crate::library::two_phase_rename::execute(&moves)?,
+    }
     let _ = fs::remove_file(journal_path);
     Ok(reversed)
 }

@@ -1,0 +1,14 @@
+{
+  "id": "batch-rename-intent-journal",
+  "title": "Persist a crash-recovery intent journal during batch rename",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "two_phase_rename now writes a rename_intent.json journal (phase plus every from/temp/to step) atomically to the app data directory before moving any file, updates the phase before committing phase two, and removes the journal only after completion or a clean rollback. On startup (and before starting a new rename), recover_interrupted_rename restores any stranded .rrrename-*.tmp files back to their original paths idempotently."
+}

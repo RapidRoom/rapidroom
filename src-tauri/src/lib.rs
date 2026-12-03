@@ -271,6 +271,7 @@ pub fn run() {
             }
 
             let app_handle = app.handle().clone();
+            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle);
             crate::render::gpu::context::register_app_handle(&app_handle);
             adjustments::develop_defaults::refresh(&app_handle);
 

@@ -7,8 +7,8 @@
 use crate::decode::formats::is_video_project_file;
 use crate::library::albums::sync_album_path_changes;
 use crate::library::batch_rename::{
-    RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan, plan_rename, save_journal,
-    undo_from_journal, undo_info,
+    RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan_with_intent, plan_rename,
+    save_journal, undo_from_journal_with_intent, undo_info,
 };
 #[cfg(test)]
 use crate::library::file_ops::write_file_atomic;
@@ -801,7 +801,13 @@ pub fn rename_files(
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
-    let outcome = rename_files_on_disk(&paths, &name_template, &options.unwrap_or_default())?;
+    let intent_path = rename_intent_path(&app_handle)?;
+    let outcome = rename_files_on_disk_with_intent(
+        &paths,
+        &name_template,
+        &options.unwrap_or_default(),
+        Some(&intent_path),
+    )?;
     match rename_journal_path(&app_handle).and_then(|journal| save_journal(&journal, &outcome)) {
         Ok(()) => {}
         Err(e) => log::warn!("Could not save the rename for undo: {}", e),
@@ -815,9 +821,32 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
 }
 
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
-    let outcome = undo_from_journal(&rename_journal_path(&app_handle)?)?;
+    let intent_path = rename_intent_path(&app_handle)?;
+    let outcome =
+        undo_from_journal_with_intent(&rename_journal_path(&app_handle)?, Some(&intent_path))?;
     update_references_after_rename(&app_handle, &outcome);
     Ok(outcome)
+}
+
+pub fn recover_interrupted_rename(app_handle: &AppHandle) {
+    let Ok(intent_path) = rename_intent_path(app_handle) else {
+        return;
+    };
+    if !intent_path.exists() {
+        return;
+    }
+    match crate::library::two_phase_rename::recover_from_intent(&intent_path) {
+        Ok(restored) if restored > 0 => {
+            log::warn!(
+                "Recovered {} file(s) from an interrupted batch rename",
+                restored
+            );
+        }
+        Ok(_) => {}
+        Err(e) => {
+            log::error!("Failed to recover interrupted batch rename: {}", e);
+        }
+    }
 }
 
 fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
@@ -826,6 +855,14 @@ fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("last_rename.json"))
+}
+
+fn rename_intent_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("rename_intent.json"))
 }
 
 fn update_references_after_rename(app_handle: &AppHandle, outcome: &RenameOutcome) {
@@ -852,16 +889,26 @@ fn update_references_after_rename(app_handle: &AppHandle, outcome: &RenameOutcom
 
 /// The single entry point for renaming images on disk: plans the rename (pairs,
 /// sidecars, tokens, collisions) and carries it out in two phases.
+#[cfg(test)]
 pub(crate) fn rename_files_on_disk(
     paths: &[String],
     name_template: &str,
     options: &RenameOptions,
 ) -> Result<RenameOutcome, String> {
+    rename_files_on_disk_with_intent(paths, name_template, options, None)
+}
+
+fn rename_files_on_disk_with_intent(
+    paths: &[String],
+    name_template: &str,
+    options: &RenameOptions,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     ensure_card_writable_for_paths(paths)?;
     if paths.is_empty() {
         return Ok(RenameOutcome::default());
     }
-    apply_plan(&plan_rename(paths, name_template, options)?)
+    apply_plan_with_intent(&plan_rename(paths, name_template, options)?, intent_path)
 }
 #[cfg(test)]
 pub(crate) mod card_mode_test_support {
