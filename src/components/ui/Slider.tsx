@@ -176,6 +176,7 @@ const Slider = ({
   const pendingDragValueRef = useRef<number | null>(null);
   const lastEmittedValueRef = useRef<number | null>(null);
   const isDraggingRef = useRef(false);
+  const dragSourceRef = useRef<'mouse' | 'touch' | null>(null);
   const hasReportedDragStateRef = useRef(false);
 
   useEffect(() => {
@@ -452,11 +453,15 @@ const Slider = ({
       setIsDragging(false);
     };
 
-    window.addEventListener('mousemove', handlePointerMove, { passive: false });
-    window.addEventListener('mouseup', handlePointerUp);
-    window.addEventListener('touchmove', handlePointerMove, { passive: false });
-    window.addEventListener('touchend', handlePointerUp);
-    window.addEventListener('touchcancel', handlePointerUp);
+    const dragSource = dragSourceRef.current;
+    if (dragSource === 'touch') {
+      window.addEventListener('touchmove', handlePointerMove, { passive: false });
+      window.addEventListener('touchend', handlePointerUp);
+      window.addEventListener('touchcancel', handlePointerUp);
+    } else {
+      window.addEventListener('mousemove', handlePointerMove, { passive: false });
+      window.addEventListener('mouseup', handlePointerUp);
+    }
 
     return () => {
       if (dragFrameRef.current !== undefined) {
@@ -464,11 +469,14 @@ const Slider = ({
         dragFrameRef.current = undefined;
       }
       pendingDragValueRef.current = null;
-      window.removeEventListener('mousemove', handlePointerMove);
-      window.removeEventListener('mouseup', handlePointerUp);
-      window.removeEventListener('touchmove', handlePointerMove);
-      window.removeEventListener('touchend', handlePointerUp);
-      window.removeEventListener('touchcancel', handlePointerUp);
+      if (dragSource === 'touch') {
+        window.removeEventListener('touchmove', handlePointerMove);
+        window.removeEventListener('touchend', handlePointerUp);
+        window.removeEventListener('touchcancel', handlePointerUp);
+      } else {
+        window.removeEventListener('mousemove', handlePointerMove);
+        window.removeEventListener('mouseup', handlePointerUp);
+      }
     };
   }, [disabled, isDragging, getTravelWidth]);
 
@@ -492,6 +500,7 @@ const Slider = ({
 
     const startValue = displayValue;
     const endValue = value;
+    if (startValue === endValue) return;
     const duration = 300;
     let startTime: number | null = null;
 
@@ -580,6 +589,7 @@ const Slider = ({
     lastPointerXRef.current = e.clientX;
     lastEmittedValueRef.current = snappedValue;
 
+    dragSourceRef.current = 'mouse';
     setIsDragging(true);
     setDisplayValue(snappedValue);
     setInputValue(String(snappedValue));
@@ -651,6 +661,7 @@ const Slider = ({
       e.preventDefault();
     }
 
+    dragSourceRef.current = 'touch';
     setIsDragging(true);
     setDisplayValue(snappedValue);
     setInputValue(String(snappedValue));
