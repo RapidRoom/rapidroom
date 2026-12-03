@@ -144,4 +144,214 @@ describe('portable saved History', () => {
       adjustments: next,
     });
   });
+
+  it('keeps compacted count and step IDs when restoring a stashed multi-step history whose step IDs match disk', async () => {
+    const path = '/photos/cached-history.NEF';
+    const first = { ...INITIAL_ADJUSTMENTS, exposure: 0.5 };
+    const saved: SavedHistory = {
+      version: 1,
+      currentStepId: 'step-2',
+      compactedSteps: 4,
+      steps: [
+        {
+          id: 'step-1',
+          label: 'Initial state',
+          actor: 'system',
+          timestamp: 1,
+          changedKeys: [],
+          adjustments: INITIAL_ADJUSTMENTS,
+        },
+        {
+          id: 'step-2',
+          label: 'Exposure 0 → +0.5',
+          actor: 'user',
+          timestamp: 2,
+          changedKeys: ['exposure'],
+          adjustments: first,
+        },
+      ],
+      snapshots: [{ id: 'snap-1', name: 'Base', createdAt: 3, adjustments: INITIAL_ADJUSTMENTS }],
+    };
+
+    await openPhoto(path, first, saved);
+    useEditorStore.getState().stashHistory();
+    // Simulate switching away to another photo.
+    await openPhoto('/photos/other.NEF', INITIAL_ADJUSTMENTS, null);
+
+    // Return to the original photo: resetHistory restores the stashed 2-step history before loadSavedHistory runs.
+    useEditorStore
+      .getState()
+      .setEditor({ selectedImage: { path, isReady: true } as SelectedImage, adjustments: first });
+    useEditorStore.getState().resetHistory(first, path);
+    expect(useEditorStore.getState().history).toHaveLength(2);
+    vi.mocked(invoke).mockResolvedValueOnce({ history: saved, warning: null, writable: true });
+    await loadSavedHistory(path);
+
+    expect(useSavedHistoryStore.getState()).toMatchObject({
+      path,
+      writable: true,
+      compacted: 4,
+      stepIds: ['step-1', 'step-2'],
+      snapshots: saved.snapshots,
+    });
+
+    // If the file on disk has unrelated step IDs and cannot be reconciled with the multi-step
+    // local history, keep History read-only so a full write never drops the earlier disk steps.
+    const diverged: SavedHistory = {
+      ...saved,
+      currentStepId: 'other-2',
+      steps: [
+        { ...saved.steps[0], id: 'other-1' },
+        { ...saved.steps[1], id: 'other-2' },
+      ],
+    };
+    vi.mocked(invoke).mockResolvedValueOnce({ history: diverged, warning: null, writable: true });
+    await loadSavedHistory(path);
+    expect(useSavedHistoryStore.getState()).toMatchObject({
+      path,
+      writable: false,
+      compacted: 0,
+      stepIds: [],
+      snapshots: saved.snapshots,
+    });
+    const nextEdit = { ...first, contrast: 11 };
+    edit(nextEdit);
+    vi.mocked(invoke).mockResolvedValueOnce(undefined);
+    await editorDraftWrite(path, nextEdit)();
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('save_metadata_and_update_thumbnail', {
+      path,
+      adjustments: nextEdit,
+    });
+  });
+
+  it('merges earlier disk steps when the user edits before loadSavedHistory resolves', async () => {
+    const path = '/photos/quick-edit-during-load.NEF';
+    const diskBase = { ...INITIAL_ADJUSTMENTS };
+    const diskCurrent = { ...INITIAL_ADJUSTMENTS, exposure: 0.6 };
+    const saved: SavedHistory = {
+      version: 1,
+      currentStepId: 'disk-2',
+      compactedSteps: 3,
+      steps: [
+        {
+          id: 'disk-1',
+          label: 'Initial state',
+          actor: 'system',
+          timestamp: 1,
+          changedKeys: [],
+          adjustments: diskBase,
+        },
+        {
+          id: 'disk-2',
+          label: 'Exposure',
+          actor: 'user',
+          timestamp: 2,
+          changedKeys: ['exposure'],
+          adjustments: diskCurrent,
+        },
+      ],
+      snapshots: [{ id: 'snap-1', name: 'Disk snap', createdAt: 3, adjustments: diskCurrent }],
+    };
+
+    // Cached photo opens with one local step matching diskCurrent, and loadSavedHistory starts.
+    useEditorStore
+      .getState()
+      .setEditor({ selectedImage: { path, isReady: true } as SelectedImage, adjustments: diskCurrent });
+    useEditorStore.getState().resetHistory(diskCurrent, path);
+    let resolveRead!: (read: unknown) => void;
+    vi.mocked(invoke).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    const loading = loadSavedHistory(path);
+
+    // User makes a quick edit before read_edit_history resolves.
+    const quickEdit = { ...diskCurrent, contrast: 18 };
+    edit(quickEdit);
+    expect(useEditorStore.getState().history).toHaveLength(2);
+
+    resolveRead({ history: saved, warning: null, writable: true });
+    await loading;
+
+    // Disk steps [disk-1, disk-2] were merged ahead of quickEdit instead of being dropped.
+    expect(useSavedHistoryStore.getState()).toMatchObject({
+      path,
+      writable: true,
+      compacted: 3,
+      stepIds: ['disk-1', 'disk-2'],
+      snapshots: saved.snapshots,
+    });
+    expect(useEditorStore.getState().history).toHaveLength(3);
+    expect(useEditorStore.getState().historyIndex).toBe(2);
+    expect(
+      useEditorStore
+        .getState()
+        .historyDetails.slice(0, 2)
+        .map((d) => d?.id),
+    ).toEqual(['disk-1', 'disk-2']);
+
+    vi.mocked(invoke).mockResolvedValueOnce({ history: null, adjustments: quickEdit, historyWarning: null });
+    await editorDraftWrite(path, quickEdit)();
+    const req = vi.mocked(invoke).mock.lastCall?.[1] as { history: SavedHistory };
+    expect(vi.mocked(invoke).mock.lastCall?.[0]).toBe('save_metadata_and_edit_history');
+    expect(req.history.compactedSteps).toBe(3);
+    expect(req.history.steps.slice(0, 2).map((s) => s.id)).toEqual(['disk-1', 'disk-2']);
+    expect(req.history.steps).toHaveLength(3);
+  });
+
+  it('keeps an unverified one-step stale cache read-only instead of overwriting newer disk steps', async () => {
+    const path = '/photos/stale-cache-one-step.NEF';
+    const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.2 };
+    const newerDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };
+    const saved: SavedHistory = {
+      version: 1,
+      currentStepId: 'd2',
+      compactedSteps: 1,
+      steps: [
+        {
+          id: 'd1',
+          label: 'Initial state',
+          actor: 'system',
+          timestamp: 1,
+          changedKeys: [],
+          adjustments: INITIAL_ADJUSTMENTS,
+        },
+        {
+          id: 'd2',
+          label: 'Exposure',
+          actor: 'user',
+          timestamp: 2,
+          changedKeys: ['exposure'],
+          adjustments: newerDisk,
+        },
+      ],
+      snapshots: [{ id: 'snap-1', name: 'Disk snap', createdAt: 3, adjustments: newerDisk }],
+    };
+
+    useEditorStore
+      .getState()
+      .setEditor({ selectedImage: { path, isReady: true } as SelectedImage, adjustments: staleCached });
+    useEditorStore.getState().resetHistory(staleCached, path);
+    vi.mocked(invoke).mockResolvedValueOnce({ history: saved, warning: null, writable: true });
+    await loadSavedHistory(path, { unverifiedCache: true });
+
+    expect(useSavedHistoryStore.getState()).toMatchObject({
+      path,
+      writable: false,
+      stepIds: [],
+      snapshots: saved.snapshots,
+    });
+    expect(useSavedHistoryStore.getState().warning).toBeTruthy();
+
+    const quickEdit = { ...staleCached, contrast: 14 };
+    edit(quickEdit);
+    vi.mocked(invoke).mockResolvedValueOnce(undefined);
+    await editorDraftWrite(path, quickEdit)();
+    expect(vi.mocked(invoke)).toHaveBeenLastCalledWith('save_metadata_and_update_thumbnail', {
+      path,
+      adjustments: quickEdit,
+    });
+  });
 });
