@@ -672,12 +672,18 @@ export function useImageProcessing(
             }
             if (Object.keys(delta).length > 0) {
               otherPaths.forEach((p) => globalImageCache.delete(p));
-              invoke(Invokes.ApplyAdjustmentsToPaths, {
+              invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(Invokes.ApplyAdjustmentsToPaths, {
                 paths: otherPaths,
                 adjustments: copyLensPolicyVersion(adjustments, delta),
-              }).catch((err) => {
-                console.error('Failed to apply adjustments to multi-selection:', err);
-              });
+              })
+                .then((result) => {
+                  if (result?.failed?.length) {
+                    console.error('Failed to apply adjustments to multi-selection:', result.failed);
+                  }
+                })
+                .catch((err) => {
+                  console.error('Failed to apply adjustments to multi-selection:', err);
+                });
             }
           }
 
