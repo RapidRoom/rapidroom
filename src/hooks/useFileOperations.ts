@@ -1,4 +1,5 @@
 import { copyFilesWithSummary } from '../utils/fileTransfers';
+import { refreshAlbumTree } from '../utils/albums';
 import { createElement, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -32,15 +33,16 @@ interface ImportSettings {
 }
 
 export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: string[], destinationFolder: string) =>
-  useProcessStore
-    .getState()
-    .runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
-      kind === JobKind.Copy
-        ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
-        : followProjectMove(sourcePaths, () =>
-            invoke<Record<string, string>>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
-          ),
-    );
+  useProcessStore.getState().runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
+    kind === JobKind.Copy
+      ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
+      : followProjectMove(sourcePaths, () =>
+          invoke<Record<string, string>>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
+        ).then(async (res) => {
+          await refreshAlbumTree();
+          return res;
+        }),
+  );
 
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
@@ -103,6 +105,7 @@ export function useFileOperations(
       try {
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
         await followProjectDelete(pathsToDelete, () => invoke(command, { paths: pathsToDelete }));
+        await refreshAlbumTree();
         await refreshImageList();
 
         if (selectedImage && activeView === 'editor') {
@@ -254,6 +257,7 @@ export function useFileOperations(
             await invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
             return [newPath];
           });
+          await refreshAlbumTree();
 
           const isInRenamedFolder = (p: string) =>
             p === oldPath || p.startsWith(`${oldPath}/`) || p.startsWith(`${oldPath}\\`);
@@ -274,7 +278,9 @@ export function useFileOperations(
             setLibrary({ currentFolderPath: renamePath(currentFolderPath) });
           } else if (
             currentFolderPath &&
-            (oldPath.startsWith(`${currentFolderPath}/`) || oldPath.startsWith(`${currentFolderPath}\\`))
+            (currentFolderPath.startsWith('Album: ') ||
+              oldPath.startsWith(`${currentFolderPath}/`) ||
+              oldPath.startsWith(`${currentFolderPath}\\`))
           ) {
             await refreshImageList();
           }
@@ -319,6 +325,7 @@ export function useFileOperations(
         return { thumbnails, mediumThumbnails };
       });
 
+      await refreshAlbumTree();
       await refreshImageList();
 
       setLibrary({

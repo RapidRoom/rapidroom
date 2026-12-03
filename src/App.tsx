@@ -87,6 +87,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useThumbnails } from './hooks/useThumbnails';
 import { ImageDimensions } from './hooks/useImageRenderSize';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { loadAlbumTree, refreshAlbumTree } from './utils/albums';
 import { useTauriListeners } from './hooks/useTauriListeners';
 import { transferFiles, useFileOperations } from './hooks/useFileOperations';
 import { useAppContextMenus } from './hooks/useAppContextMenus';
@@ -507,8 +508,9 @@ function App() {
   const handleLibraryRefresh = useCallback(async () => {
     if (currentFolderPath) {
       if (currentFolderPath.startsWith('Album: ')) {
-        const { activeAlbumId, albumTree } = useLibraryStore.getState();
+        const { activeAlbumId } = useLibraryStore.getState();
         if (activeAlbumId) {
+          const albumTree = await refreshAlbumTree();
           const album = findAlbum(albumTree, activeAlbumId);
           if (album) await handleSelectAlbum(album.id, album.name, album.images, true);
           else if (isImmichAlbumId(activeAlbumId))
@@ -1130,9 +1132,9 @@ function App() {
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
       invoke(Invokes.AddToAlbum, { albumId: targetAlbumId, paths: sourcePaths })
-        .then(() => invoke(Invokes.GetAlbums))
-        .then((updatedTree: any) => {
-          useLibraryStore.getState().setLibrary({ albumTree: updatedTree, multiSelectedPaths: [] });
+        .then(loadAlbumTree)
+        .then(() => {
+          useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
           handleLibraryRefresh();
         })
         .catch((err) => {

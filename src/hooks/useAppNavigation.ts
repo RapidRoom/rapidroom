@@ -1,3 +1,4 @@
+import { loadAlbumTree } from '../utils/albums';
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -12,7 +13,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
-import { ImageFile, AlbumItem, type FolderNode } from '../types/library';
+import { ImageFile, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { loadImage } from '../utils/backendPayload';
@@ -802,8 +803,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         const activeAlbumId = folderState?.activeAlbumId;
         if (activeAlbumId) {
           try {
-            const albumTree = await invoke<Array<AlbumItem>>(Invokes.GetAlbums);
-            setLibrary({ albumTree });
+            const albumTree = await loadAlbumTree();
 
             const album = findAlbum(albumTree, activeAlbumId);
             if (album) {

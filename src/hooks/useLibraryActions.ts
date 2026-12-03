@@ -17,6 +17,7 @@ import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
 import { getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
+import { editAlbumTree } from '../utils/albums';
 import {
   afterPendingLibraryMetadataWrites,
   enqueueLibraryMetadataWrite,
@@ -608,10 +609,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleCreateAlbumItem = useCallback(async (name: string, type: 'album' | 'group') => {
-    const { albumTree, setLibrary } = useLibraryStore.getState();
     const { albumActionTarget } = useUIStore.getState();
 
-    const newTree = structuredClone(albumTree);
     const newItem: AlbumItem =
       type === 'album'
         ? ({
@@ -626,8 +625,6 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
             name,
             children: [],
           } as AlbumGroup);
-
-    let actualTarget = albumActionTarget;
 
     const findNode = (nodes: AlbumItem[], id: string): AlbumItem | undefined => {
       for (const n of nodes) {
@@ -651,14 +648,6 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       return undefined;
     };
 
-    if (actualTarget) {
-      const targetNode = findNode(newTree, actualTarget);
-      if (targetNode && targetNode.type === 'album') {
-        const pId = findParentId(newTree, actualTarget, null);
-        actualTarget = pId === undefined ? null : pId;
-      }
-    }
-
     const insert = (nodes: AlbumItem[], target: string | null): boolean => {
       if (!target) {
         nodes.push(newItem);
@@ -675,23 +664,27 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       return false;
     };
 
-    if (insert(newTree, actualTarget)) {
-      try {
-        await invoke(Invokes.SaveAlbums, { tree: newTree });
-        const sortedTree = await invoke(Invokes.GetAlbums);
-        setLibrary({ albumTree: sortedTree as AlbumItem[] });
-      } catch (err) {
-        toast.error(`Failed to create: ${err}`);
-      }
+    try {
+      const created = await editAlbumTree((newTree) => {
+        let actualTarget = albumActionTarget;
+        if (actualTarget) {
+          const targetNode = findNode(newTree, actualTarget);
+          if (targetNode && targetNode.type === 'album') {
+            const pId = findParentId(newTree, actualTarget, null);
+            actualTarget = pId === undefined ? null : pId;
+          }
+        }
+        return insert(newTree, actualTarget);
+      });
+      if (!created) throw new Error('The target group was removed. Choose another location and retry.');
+    } catch (err) {
+      toast.error(`Failed to create: ${err}`);
     }
   }, []);
 
   const handleRenameAlbumItem = useCallback(async (newName: string) => {
-    const { albumTree, setLibrary } = useLibraryStore.getState();
     const { albumActionTarget } = useUIStore.getState();
     if (!albumActionTarget) return;
-
-    const newTree = structuredClone(albumTree);
 
     const rename = (nodes: AlbumItem[]) => {
       for (const n of nodes) {
@@ -704,14 +697,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       return false;
     };
 
-    if (rename(newTree)) {
-      try {
-        await invoke(Invokes.SaveAlbums, { tree: newTree });
-        const sortedTree = await invoke(Invokes.GetAlbums);
-        setLibrary({ albumTree: sortedTree as AlbumItem[] });
-      } catch (err) {
-        toast.error(`Failed to rename: ${err}`);
-      }
+    try {
+      await editAlbumTree(rename);
+    } catch (err) {
+      toast.error(`Failed to rename: ${err}`);
     }
   }, []);
 

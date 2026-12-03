@@ -1,3 +1,4 @@
+import { loadAlbumTree } from '../../utils/albums';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
@@ -10,7 +11,6 @@ import LightroomDevelopImport from './LightroomDevelopImport';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { Invokes } from '../../types/invokes';
-import { AlbumItem } from '../../types/library';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 
@@ -146,8 +146,7 @@ export default function LightroomImportModal({
         path: catalogPath,
         mappings,
       });
-      const albumTree = await invoke<AlbumItem[]>(Invokes.GetAlbums);
-      useLibraryStore.getState().setLibrary({ albumTree });
+      await loadAlbumTree();
 
       await persistImportPaths();
       toast.success(t('contextMenus.toasts.importedLightroomCollections', { name: result.catalogName }));
