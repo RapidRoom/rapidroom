@@ -21,6 +21,7 @@ import { adjustmentsFromMetadata } from '../utils/developDefaults';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
+import { hasDeferredCacheHistoryMismatch, loadSavedHistory } from '../utils/savedHistory';
 import { debouncedSetHistory, flushEditorDraft, markEditorDraftLoaded } from './useEditorActions';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
@@ -350,9 +351,11 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           uncroppedAdjustedPreviewUrl: cached.uncroppedPreviewUrl,
         });
 
+        let cacheUnverified = true;
         markEditorDraftLoaded(path, cached.adjustments);
         setEditor({ adjustments: cached.adjustments });
         resetHistory(cached.adjustments, path);
+        void loadSavedHistory(path, { unverifiedCache: () => cacheUnverified });
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
 
         setLibrary({ isViewLoading: false });
@@ -389,15 +392,17 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           .then((metadata) => {
             if (!isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
-            if (
-              !useEditorStore.getState().isSliderDragging &&
-              !sameAdjustmentValue(cached.adjustments, freshAdjustments)
-            ) {
+            const cacheMatchesDisk = sameAdjustmentValue(cached.adjustments, freshAdjustments);
+            cacheUnverified = !cacheMatchesDisk;
+            if (!useEditorStore.getState().isSliderDragging && !cacheMatchesDisk) {
               markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
+              void loadSavedHistory(path);
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
               globalImageCache.set(path, { ...cached, adjustments: freshAdjustments });
+            } else if (cacheMatchesDisk && hasDeferredCacheHistoryMismatch(path)) {
+              void loadSavedHistory(path);
             }
           })
           .catch((err) => console.error('Failed background metadata sync on cache hit:', err));

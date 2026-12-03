@@ -14,8 +14,10 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
-import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
+import { useSavedHistorySync } from './useRapidRoomHistory';
 import { debouncedSave, waitForPendingEditorSaves } from './useEditorActions';
+import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
+import { editorDraftWrite, loadSavedHistory, useSavedHistoryStore, type SavedHistory } from '../utils/savedHistory';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,6 +25,7 @@ const initialEditorState = useEditorStore.getState();
 const initialLibraryState = useLibraryStore.getState();
 const initialUiState = useUIStore.getState();
 const initialSettingsState = useSettingsStore.getState();
+const initialSavedHistoryState = useSavedHistoryStore.getState();
 vi.mock('@tauri-apps/api/path', () => ({
   resolve: async (path: string) => (path.startsWith('/') ? path : '/cwd/' + path),
   dirname: async (path: string) => path.slice(0, path.lastIndexOf('/')),
@@ -35,6 +38,7 @@ afterEach(() => {
   useLibraryStore.setState(initialLibraryState, true);
   useUIStore.setState(initialUiState, true);
   useSettingsStore.setState(initialSettingsState, true);
+  useSavedHistoryStore.setState(initialSavedHistoryState, true);
 });
 
 function selectedImage(path: string): SelectedImage {
@@ -625,4 +629,362 @@ describe('culling browse', () => {
       await unmount();
     }
   });
+});
+
+describe('useAppNavigation cache-hit saved History reload', () => {
+  it('loads saved History when reopening a cached photo so subsequent saves include History', async () => {
+    const pathA = '/photos/a.NEF';
+    const pathB = '/photos/b.NEF';
+    const step1 = { ...INITIAL_ADJUSTMENTS };
+    const step2 = { ...INITIAL_ADJUSTMENTS, exposure: 0.75 };
+    const savedA: SavedHistory = {
+      version: 1,
+      currentStepId: 'a-2',
+      compactedSteps: 2,
+      steps: [
+        { id: 'a-1', label: 'Initial state', actor: 'system', timestamp: 1, changedKeys: [], adjustments: step1 },
+        { id: 'a-2', label: 'Exposure', actor: 'user', timestamp: 2, changedKeys: ['exposure'], adjustments: step2 },
+      ],
+      snapshots: [{ id: 'snap-a', name: 'Look A', createdAt: 3, adjustments: step2 }],
+    };
+
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    mockCommand(Invokes.LoadMetadata, ({ path } = {}) => ({
+      adjustments: path === pathA ? step2 : INITIAL_ADJUSTMENTS,
+    }));
+    mockCommand(Invokes.ReadEditHistory, ({ path } = {}) => ({
+      history: path === pathA ? savedA : null,
+      warning: null,
+      writable: true,
+    }));
+    mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+      history: null,
+      adjustments,
+      historyWarning: null,
+    }));
+
+    // 1. Cold-load A through the loader path.
+    useEditorStore.setState({ selectedImage: selectedImage(pathA), adjustments: step2 });
+    useEditorStore.getState().resetHistory(step2, pathA);
+    await loadSavedHistory(pathA);
+    expect(useSavedHistoryStore.getState().path).toBe(pathA);
+
+    const refs = createRefs();
+    refs.cachedEditStateRef.current = {
+      adjustments: step2,
+      finalPreviewUrl: null,
+      histogram: null,
+      originalSize: { width: 640, height: 480 },
+      selectedImage: selectedImage(pathA),
+      uncroppedPreviewUrl: null,
+      waveform: null,
+    };
+
+    const { navigation, unmount } = await mountNavigation(refs);
+    try {
+      // 2. Select B (stashes A's history and caches A; simulate B loading its own saved history).
+      await act(async () => navigation.handleImageSelect(pathB));
+      useEditorStore.setState({ selectedImage: selectedImage(pathB), adjustments: INITIAL_ADJUSTMENTS });
+      useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS, pathB);
+      await loadSavedHistory(pathB);
+      expect(useSavedHistoryStore.getState().path).toBe(pathB);
+
+      // 3. Reopen A through the cache-hit path.
+      await act(async () => navigation.handleImageSelect(pathA));
+      await waitUntil(() => useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().writable);
+
+      expect(useSavedHistoryStore.getState()).toMatchObject({
+        path: pathA,
+        writable: true,
+        compacted: 2,
+        stepIds: ['a-1', 'a-2'],
+        snapshots: savedA.snapshots,
+      });
+
+      // 4. Edit A and save: must use save_metadata_and_edit_history with prior steps preserved.
+      const step3 = { ...step2, contrast: 20 };
+      useEditorStore.getState().pushHistory(step3);
+      useEditorStore.getState().setEditor({ adjustments: step3 });
+      await editorDraftWrite(pathA, step3)();
+
+      const historySaves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndEditHistory);
+      expect(historySaves).toHaveLength(1);
+      const savedReq = (historySaves[0][1] as { history: SavedHistory }).history;
+      expect(savedReq.compactedSteps).toBe(2);
+      expect(savedReq.steps.map((step) => step.id).slice(0, 2)).toEqual(['a-1', 'a-2']);
+      expect(savedReq.steps).toHaveLength(3);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('reloads saved History after background LoadMetadata updates stale cached adjustments', async () => {
+    const pathA = '/photos/stale-cache.NEF';
+    const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.25 };
+    const freshDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };
+    const diskHistory: SavedHistory = {
+      version: 1,
+      currentStepId: 'disk-2',
+      compactedSteps: 1,
+      steps: [
+        {
+          id: 'disk-1',
+          label: 'Initial state',
+          actor: 'system',
+          timestamp: 1,
+          changedKeys: [],
+          adjustments: INITIAL_ADJUSTMENTS,
+        },
+        {
+          id: 'disk-2',
+          label: 'Paste (Library)',
+          actor: 'user',
+          timestamp: 2,
+          changedKeys: ['exposure'],
+          adjustments: freshDisk,
+        },
+      ],
+      snapshots: [],
+    };
+
+    globalImageCache.set(pathA, {
+      adjustments: staleCached,
+      histogram: null,
+      waveform: null,
+      finalPreviewUrl: null,
+      uncroppedPreviewUrl: null,
+      selectedImage: selectedImage(pathA),
+      originalSize: { width: 640, height: 480 },
+    });
+
+    let resolveMetadata!: (meta: unknown) => void;
+    const pendingMetadata = new Promise((resolve) => {
+      resolveMetadata = resolve;
+    });
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    mockCommand(Invokes.LoadMetadata, () => pendingMetadata);
+    mockCommand(Invokes.ReadEditHistory, () => ({ history: diskHistory, warning: null, writable: true }));
+    mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+      history: null,
+      adjustments,
+      historyWarning: null,
+    }));
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleImageSelect(pathA));
+      await waitUntil(
+        () => useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().warning !== null,
+      );
+      // Before LoadMetadata finishes, cached adjustments do not match diskHistory's current step,
+      // so History stays read-only instead of writable with empty stepIds.
+      expect(useEditorStore.getState().history).toHaveLength(1);
+      expect(useSavedHistoryStore.getState().writable).toBe(false);
+
+      // Background LoadMetadata finishes with freshDisk -> reloads History and restores both disk steps.
+      await act(async () => {
+        resolveMetadata({ adjustments: freshDisk });
+        await pendingMetadata;
+      });
+      await waitUntil(() => useEditorStore.getState().history.length === 2);
+
+      expect(useSavedHistoryStore.getState()).toMatchObject({
+        path: pathA,
+        writable: true,
+        compacted: 1,
+        stepIds: ['disk-1', 'disk-2'],
+      });
+
+      const next = { ...freshDisk, contrast: 15 };
+      useEditorStore.getState().pushHistory(next);
+      useEditorStore.getState().setEditor({ adjustments: next });
+      await editorDraftWrite(pathA, next)();
+
+      const historySaves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndEditHistory);
+      expect(historySaves).toHaveLength(1);
+      expect((historySaves[0][1] as { history: SavedHistory }).history.steps).toHaveLength(3);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('does not queue or flush a stale cached recipe when loadSavedHistory publishes snapshots and writable', async () => {
+    const pathA = '/photos/stale-sync-a.NEF';
+    const pathB = '/photos/stale-sync-b.NEF';
+    const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.1 };
+    const newerDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.8 };
+    const diskHistory: SavedHistory = {
+      version: 1,
+      currentStepId: 'disk-2',
+      compactedSteps: 0,
+      steps: [
+        {
+          id: 'disk-1',
+          label: 'Initial state',
+          actor: 'system',
+          timestamp: 1,
+          changedKeys: [],
+          adjustments: INITIAL_ADJUSTMENTS,
+        },
+        {
+          id: 'disk-2',
+          label: 'Exposure',
+          actor: 'user',
+          timestamp: 2,
+          changedKeys: ['exposure'],
+          adjustments: newerDisk,
+        },
+      ],
+      snapshots: [{ id: 'snap-1', name: 'Disk Look', createdAt: 3, adjustments: newerDisk }],
+    };
+
+    globalImageCache.set(pathA, {
+      adjustments: staleCached,
+      histogram: null,
+      waveform: null,
+      finalPreviewUrl: null,
+      uncroppedPreviewUrl: null,
+      selectedImage: selectedImage(pathA),
+      originalSize: { width: 640, height: 480 },
+    });
+
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    // Keep LoadMetadata pending so we reproduce switching away before metadata refresh completes.
+    mockCommand(Invokes.LoadMetadata, () => new Promise(() => {}));
+    mockCommand(Invokes.ReadEditHistory, ({ path } = {}) => ({
+      history: path === pathA ? diskHistory : null,
+      warning: null,
+      writable: true,
+    }));
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+    mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+      history: null,
+      adjustments,
+      historyWarning: null,
+    }));
+
+    let navigation!: ReturnType<typeof useAppNavigation>;
+    function HarnessWithSync() {
+      useSavedHistorySync();
+      navigation = useAppNavigation({ clearThumbnailQueue: () => {}, refs: createRefs() });
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(HarnessWithSync)));
+    try {
+      await act(async () => navigation.handleImageSelect(pathA));
+      await waitUntil(
+        () => useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().snapshots.length === 1,
+      );
+      expect(useSavedHistoryStore.getState().writable).toBe(false);
+
+      // Switch to B while LoadMetadata for A is still pending: A must not be written!
+      await act(async () => navigation.handleImageSelect(pathB));
+      await waitForPendingEditorSaves();
+
+      const writes = invoke.mock.calls.filter(
+        ([name]) => name === Invokes.SaveMetadataAndUpdateThumbnail || name === Invokes.SaveMetadataAndEditHistory,
+      );
+      expect(writes).toEqual([]);
+    } finally {
+      debouncedSave.cancel();
+      await act(async () => root.unmount());
+    }
+  });
+
+  it.each([false, true])(
+    'keeps stale cache History read-only (metadata returns during drag: %s)',
+    async (metadataDuringDrag) => {
+      const pathA = '/photos/stale-quick-edit.NEF';
+      const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.1 };
+      const newerDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.8 };
+      const diskHistory: SavedHistory = {
+        version: 1,
+        currentStepId: 'd2',
+        compactedSteps: 0,
+        steps: [
+          {
+            id: 'd1',
+            label: 'Initial state',
+            actor: 'system',
+            timestamp: 1,
+            changedKeys: [],
+            adjustments: INITIAL_ADJUSTMENTS,
+          },
+          {
+            id: 'd2',
+            label: 'Exposure',
+            actor: 'user',
+            timestamp: 2,
+            changedKeys: ['exposure'],
+            adjustments: newerDisk,
+          },
+        ],
+        snapshots: [{ id: 'snap-1', name: 'Disk Look', createdAt: 3, adjustments: newerDisk }],
+      };
+
+      globalImageCache.set(pathA, {
+        adjustments: staleCached,
+        histogram: null,
+        waveform: null,
+        finalPreviewUrl: null,
+        uncroppedPreviewUrl: null,
+        selectedImage: selectedImage(pathA),
+        originalSize: { width: 640, height: 480 },
+      });
+
+      mockCommand('is_image_cached', () => false);
+      mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+      const metadata = Promise.withResolvers<{ adjustments: typeof newerDisk }>();
+      const history = Promise.withResolvers<{ history: SavedHistory; warning: null; writable: boolean }>();
+      mockCommand(Invokes.LoadMetadata, () => metadata.promise);
+      mockCommand(Invokes.ReadEditHistory, () => history.promise);
+      mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+      mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+        history: null,
+        adjustments,
+        historyWarning: null,
+      }));
+
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleImageSelect(pathA));
+        if (metadataDuringDrag) {
+          useEditorStore.getState().setEditor({ isSliderDragging: true });
+          await act(async () => metadata.resolve({ adjustments: newerDisk }));
+        }
+        await act(async () => history.resolve({ history: diskHistory, warning: null, writable: true }));
+        await waitUntil(
+          () =>
+            useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().snapshots.length === 1,
+        );
+
+        // Stale one-step cache against newer disk steps d1, d2 must stay read-only, not writable with stepIds: [].
+        expect(useSavedHistoryStore.getState()).toMatchObject({
+          path: pathA,
+          writable: false,
+          stepIds: [],
+          snapshots: diskHistory.snapshots,
+        });
+
+        // Making one quick edit while LoadMetadata is still pending must not overwrite .rrhistory and drop d1, d2.
+        const quickEdit = { ...staleCached, contrast: 22 };
+        useEditorStore.getState().pushHistory(quickEdit);
+        useEditorStore.getState().setEditor({ adjustments: quickEdit });
+        await editorDraftWrite(pathA, quickEdit)();
+
+        expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveMetadataAndEditHistory, expect.anything());
+        expect(invoke).toHaveBeenCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
+          path: pathA,
+          adjustments: quickEdit,
+        });
+      } finally {
+        useEditorStore.getState().setEditor({ isSliderDragging: false });
+        await unmount();
+      }
+    },
+  );
 });
