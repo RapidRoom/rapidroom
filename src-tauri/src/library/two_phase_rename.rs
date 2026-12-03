@@ -1486,7 +1486,7 @@ mod tests {
                 assert!(!intent.exists());
                 let file: serde_json::Value =
                     serde_json::from_slice(&fs::read(&albums_path).unwrap()).unwrap();
-                assert_eq!(file["tree"][0]["images"], serde_json::json!([b]));
+                assert_eq!(file[0]["images"], serde_json::json!([b]));
                 assert_eq!(fs::read_to_string(a).unwrap(), "b.jpg");
                 assert_eq!(fs::read_to_string(b).unwrap(), "a.jpg");
                 if undo {

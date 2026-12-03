@@ -832,7 +832,7 @@ pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> 
     Ok(outcome)
 }
 
-pub fn recover_interrupted_rename(app_handle: &AppHandle) {
+pub fn recover_interrupted_rename(app_handle: &AppHandle, show_notice: bool) {
     let Ok(_rename) = RENAME_LOCK.lock() else {
         log::error!("Could not lock the rename journal for recovery");
         return;
@@ -850,6 +850,18 @@ pub fn recover_interrupted_rename(app_handle: &AppHandle) {
         Ok(_) => {}
         Err(e) => {
             log::error!("Failed to recover interrupted batch rename: {}", e);
+            if show_notice {
+                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+                app_handle.dialog()
+                    .message(format!(
+                        "RapidRoom could not finish recovering a previous rename. {e}\n\nRecovery journal: {}\nKeep the journal and check that the photo folders are available before retrying.",
+                        intent_path.display(),
+                    ))
+                    .title("Rename recovery needs attention")
+                    .kind(MessageDialogKind::Warning)
+                    .show(|_| {});
+            }
         }
     }
 }

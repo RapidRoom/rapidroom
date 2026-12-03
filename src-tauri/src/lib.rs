@@ -281,7 +281,7 @@ pub fn run() {
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
                 crate::app::storage::initialize_caches(cache_dir);
             }
-            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle);
+            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle, !is_headless);
 
             if !is_headless {
                 crate::integrations::immich::start(&app_handle);

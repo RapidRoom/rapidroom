@@ -77,14 +77,29 @@ pub fn sort_album_tree(items: &mut [AlbumItem]) {
 struct AlbumFile {
     tree: Vec<AlbumItem>,
     last_rename: Option<uuid::Uuid>,
+    #[serde(skip)]
+    draft_envelope: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StoredAlbumEntry<T> {
+    #[serde(flatten)]
+    item: T,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_rename: Option<uuid::Uuid>,
+}
+
+fn empty_album_receipt(path: &Path) -> PathBuf {
+    path.with_extension("empty-rename-receipt")
 }
 
 fn read_album_file(path: &Path) -> Result<AlbumFile, String> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum StoredAlbums {
-        Legacy(Vec<AlbumItem>),
-        WithRename(AlbumFile),
+        Entries(Vec<StoredAlbumEntry<AlbumItem>>),
+        DraftEnvelope(AlbumFile),
     }
 
     let content = match fs::read_to_string(path) {
@@ -93,11 +108,26 @@ fn read_album_file(path: &Path) -> Result<AlbumFile, String> {
         Err(err) => return Err(err.to_string()),
     };
     let mut file = match serde_json::from_str(&content).map_err(|e| e.to_string())? {
-        StoredAlbums::Legacy(tree) => AlbumFile {
-            tree,
-            last_rename: None,
-        },
-        StoredAlbums::WithRename(file) => file,
+        StoredAlbums::Entries(entries) => {
+            let last_rename = if entries.is_empty() {
+                match fs::read_to_string(empty_album_receipt(path)) {
+                    Ok(id) => Some(id.parse::<uuid::Uuid>().map_err(|e| e.to_string())?),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                    Err(e) => return Err(e.to_string()),
+                }
+            } else {
+                entries[0].last_rename
+            };
+            AlbumFile {
+                tree: entries.into_iter().map(|entry| entry.item).collect(),
+                last_rename,
+                draft_envelope: false,
+            }
+        }
+        StoredAlbums::DraftEnvelope(mut file) => {
+            file.draft_envelope = true;
+            file
+        }
     };
     sort_album_tree(&mut file.tree);
     Ok(file)
@@ -109,12 +139,25 @@ fn read_albums_at_path(path: &Path) -> Result<Vec<AlbumItem>, String> {
 
 fn write_album_file(path: &Path, file: &mut AlbumFile) -> Result<(), String> {
     sort_album_tree(&mut file.tree);
-    let json = if file.last_rename.is_some() {
-        serde_json::to_vec_pretty(file)
-    } else {
-        serde_json::to_vec_pretty(&file.tree)
+    // An empty array has no entry to carry the receipt. Publish it first:
+    // until the array is emptied, readers still use the receipt in its entry.
+    if file.tree.is_empty()
+        && let Some(id) = file.last_rename
+    {
+        write_file_atomic(&empty_album_receipt(path), id.to_string().as_bytes())
+            .map_err(|e| e.to_string())?;
+        sync_album_directory(path)?;
     }
-    .map_err(|e| e.to_string())?;
+    let entries: Vec<_> = file
+        .tree
+        .iter()
+        .enumerate()
+        .map(|(index, item)| StoredAlbumEntry {
+            item,
+            last_rename: if index == 0 { file.last_rename } else { None },
+        })
+        .collect();
+    let json = serde_json::to_vec_pretty(&entries).map_err(|e| e.to_string())?;
     write_file_atomic(path, &json).map_err(|e| e.to_string())
 }
 
@@ -439,7 +482,7 @@ pub(crate) fn finalize_rename_albums_locked(
             // after a crash would otherwise put the old paths back.
             file.last_rename = Some(operation);
         }
-        ((), pending)
+        ((), pending || file.draft_envelope)
     })?;
     sync_album_directory(path)
 }
@@ -624,11 +667,20 @@ mod tests {
             ("b.jpg".into(), "a.jpg".into()),
         ]);
         finalize_rename_albums_locked(&path, &mut revision, operation, &swap).unwrap();
+        // RapidRoom 2.5.0 deserializes the file directly as a plain array.
+        let legacy: Vec<AlbumItem> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(legacy, vec![album("best", "Best", &["b.jpg"])]);
         assert!(save_albums_locked(&path, vec![], 1, &mut revision).is_err());
+        save_albums_locked(&path, vec![], 2, &mut revision).unwrap();
+        assert!(
+            serde_json::from_slice::<Vec<AlbumItem>>(&fs::read(&path).unwrap())
+                .unwrap()
+                .is_empty()
+        );
         let updated = vec![album("best", "Favorites", &["b.jpg"])];
-        save_albums_locked(&path, updated.clone(), 2, &mut revision).unwrap();
+        save_albums_locked(&path, updated.clone(), 3, &mut revision).unwrap();
         finalize_rename_albums_locked(&path, &mut revision, operation, &swap).unwrap();
-        assert_eq!(revision, 3);
+        assert_eq!(revision, 4);
         assert_eq!(read_albums_at_path(&path).unwrap(), updated);
     }
 }
