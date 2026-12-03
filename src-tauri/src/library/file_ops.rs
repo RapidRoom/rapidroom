@@ -463,15 +463,17 @@ pub async fn move_files(
     for source in &sources {
         crate::integrations::immich::ensure_local(&app_handle, source).await?;
     }
-    let (renames, result) = tauri::async_runtime::spawn_blocking(move || {
-        rapidroom_file_ops::move_files_on_disk_with_partial(&source_paths, &destination_folder)
+    tauri::async_runtime::spawn_blocking(move || {
+        rapidroom_file_ops::move_files_and_update_references(
+            &source_paths,
+            &destination_folder,
+            |renames| {
+                sync_album_path_changes(&app_handle, Some(renames), None, None);
+            },
+        )
     })
     .await
-    .map_err(|e| format!("Task failed: {}", e))?;
-    if !renames.is_empty() {
-        sync_album_path_changes(&app_handle, Some(&renames), None, None);
-    }
-    result.map(|()| renames)
+    .map_err(|e| format!("Task failed: {e}"))?
 }
 
 #[tauri::command]

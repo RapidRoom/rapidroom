@@ -310,9 +310,15 @@ struct MoveFileStamp {
     created: Option<std::time::SystemTime>,
 }
 
-// Keep publication, verification, and source cleanup in one critical section.
-type PartialMoveReceipts = HashMap<PathBuf, (PathBuf, MoveFileStamp)>;
-static MOVES: LazyLock<Mutex<PartialMoveReceipts>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+// Serialize disk moves and their reference updates in the same order.
+static MOVES: Mutex<()> = Mutex::new(());
+
+fn with_move_lock<T>(operation: impl FnOnce() -> T) -> Result<T, String> {
+    let _move = MOVES
+        .lock()
+        .map_err(|_| "Could not lock file moves".to_string())?;
+    Ok(operation())
+}
 
 fn move_file_stamp(path: &Path) -> std::io::Result<MoveFileStamp> {
     #[cfg(unix)]
@@ -374,7 +380,6 @@ fn finish_move_bundle(
     bundle: MoveBundle,
     dest_dir: &Path,
     moved: &mut HashSet<PathBuf>,
-    receipts: &mut PartialMoveReceipts,
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
     // deleting anything, including those carried over from an earlier attempt.
@@ -388,17 +393,7 @@ fn finish_move_bundle(
         .map(verify)
         .collect::<Result<_, _>>()?;
 
-    #[cfg(unix)]
-    {
-        for member in &bundle.members {
-            fs::File::open(&member.dest)
-                .and_then(|file| file.sync_all())
-                .map_err(|e| format!("Cannot sync {}: {e}", member.dest.display()))?;
-        }
-        fs::File::open(dest_dir)
-            .and_then(|dir| dir.sync_all())
-            .map_err(|e| format!("Cannot sync {}: {e}", dest_dir.display()))?;
-    }
+    sync_move_publication(&bundle, dest_dir)?;
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
@@ -419,7 +414,7 @@ fn finish_move_bundle(
         let unchanged = |path: &Path, stamp: &MoveFileStamp| {
             move_file_stamp(path).is_ok_and(|now| &now == stamp)
         };
-        if !unchanged(&member.source, &source_stamp) || !unchanged(&member.dest, &dest_stamp) {
+        if !unchanged(&member.dest, &dest_stamp) || !unchanged(&member.source, &source_stamp) {
             return Err(format!(
                 "Source or destination changed before removing {}; source retained",
                 member.source.display()
@@ -432,22 +427,44 @@ fn finish_move_bundle(
             )
         })?;
         if member.is_image {
-            let expected = dest_stamp;
-            #[cfg(unix)]
-            let mut expected = expected;
-            // Removing the other name of a hard link advances this inode's ctime.
-            if let Ok(stamp) = move_file_stamp(&member.dest) {
-                #[cfg(unix)]
-                if source_stamp.identity == expected.identity {
-                    expected.changed = stamp.changed;
-                }
-                if stamp == expected {
-                    receipts.insert(member.source.clone(), (member.dest, stamp));
-                }
-            }
             moved.insert(member.source);
         }
     }
+    Ok(())
+}
+
+fn sync_move_publication(bundle: &MoveBundle, dest_dir: &Path) -> Result<(), String> {
+    for member in &bundle.members {
+        #[cfg(windows)]
+        let file = fs::OpenOptions::new().write(true).open(&member.dest);
+        #[cfg(not(windows))]
+        let file = fs::File::open(&member.dest);
+        file.and_then(|file| file.sync_all())
+            .map_err(|e| format!("Cannot sync {}: {e}", member.dest.display()))?;
+    }
+    #[cfg(unix)]
+    fs::File::open(dest_dir)
+        .and_then(|dir| dir.sync_all())
+        .map_err(|e| format!("Cannot sync {}: {e}", dest_dir.display()))?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        if let Err(e) = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dest_dir)
+            .and_then(|dir| dir.sync_all())
+        {
+            log::warn!(
+                "Could not flush destination directory {}: {e}",
+                dest_dir.display()
+            );
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    let _ = dest_dir;
     Ok(())
 }
 
@@ -471,6 +488,7 @@ fn copy_and_publish(
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn move_files_on_disk_with_partial(
     source_paths: &[String],
     destination_folder: &str,
@@ -483,16 +501,42 @@ pub(crate) fn move_files_on_disk_with_partial(
     )
 }
 
+pub(crate) fn move_files_and_update_references(
+    source_paths: &[String],
+    destination_folder: &str,
+    update: impl FnOnce(&HashMap<String, String>),
+) -> Result<HashMap<String, String>, String> {
+    with_move_lock(|| {
+        let (renames, result) = move_files_locked(
+            source_paths,
+            destination_folder,
+            |from, to| fs::hard_link(from, to),
+            |from, to| fs::copy(from, to).map(|_| ()),
+        );
+        if !renames.is_empty() {
+            update(&renames);
+        }
+        result.map(|()| renames)
+    })?
+}
+
+#[cfg(test)]
 fn move_files_on_disk_with_ops(
+    source_paths: &[String],
+    destination_folder: &str,
+    link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> (HashMap<String, String>, Result<(), String>) {
+    with_move_lock(|| move_files_locked(source_paths, destination_folder, link_fn, copy_fn))
+        .unwrap_or_else(|e| (HashMap::new(), Err(e)))
+}
+
+fn move_files_locked(
     source_paths: &[String],
     destination_folder: &str,
     mut link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
     mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> (HashMap<String, String>, Result<(), String>) {
-    let mut receipts = match MOVES.lock() {
-        Ok(receipts) => receipts,
-        Err(_) => return (HashMap::new(), Err("Could not lock file moves".into())),
-    };
     let dest_path = Path::new(destination_folder);
     if let Err(e) = ensure_card_writable(dest_path) {
         return (HashMap::new(), Err(e));
@@ -540,20 +584,19 @@ fn move_files_on_disk_with_ops(
             );
         }
 
-        // A missing source and an occupied destination alone do not prove a
-        // completed move. Resume only against a receipt from actual cleanup.
+        // A retry may encounter a photo completed by an earlier invocation.
+        // Leave the existing destination untouched and continue the selection.
         if fs::symlink_metadata(source_image_path)
-            .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
-            && let Some((published, stamp)) = receipts.get(source_image_path)
-            && source_image_path
-                .file_name()
-                .is_some_and(|name| dest_path.join(name) == *published)
-            && move_file_stamp(published).is_ok_and(|current| current == *stamp)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+            && let Some(name) = source_image_path.file_name()
+            && fs::symlink_metadata(dest_path.join(name)).is_ok_and(|meta| meta.is_file())
         {
+            log::info!(
+                "Skipping move of {} because the source is gone and a destination file is present",
+                source_image_path.display()
+            );
             continue;
         }
-
-        receipts.remove(source_image_path);
 
         let all_files_to_move =
             match crate::library::file_ops::find_all_associated_files(source_image_path) {
@@ -713,7 +756,7 @@ fn move_files_on_disk_with_ops(
                     )
                 })?;
             }
-            finish_move_bundle(bundle, dest_path, &mut moved, &mut receipts)
+            finish_move_bundle(bundle, dest_path, &mut moved)
         })();
         if result.is_err() {
             break;
@@ -721,11 +764,6 @@ fn move_files_on_disk_with_ops(
     }
 
     renames.retain(|source, _| moved.contains(Path::new(source)));
-    if result.is_ok() {
-        for source in ordered_source_images {
-            receipts.remove(&source);
-        }
-    }
     (renames, result)
 }
 
@@ -2658,6 +2696,7 @@ mod associated_xmp_sidecar_tests {
             b"raw-2-full-content"
         );
 
+        fs::write(dst.join("IMG_1.ARW"), b"edited after publication").unwrap();
         // Retry with the original selection, including the completed photo.
         let (retry_renames, retry_result) = move_files_on_disk_with_ops(
             &[p(&src.join("IMG_1.ARW")), p(&src.join("IMG_2.ARW"))],
@@ -2667,6 +2706,10 @@ mod associated_xmp_sidecar_tests {
         );
         retry_result.unwrap();
         assert_eq!(retry_renames.len(), 1);
+        assert_eq!(
+            fs::read(dst.join("IMG_1.ARW")).unwrap(),
+            b"edited after publication"
+        );
         assert!(dir_entries(&src).is_empty());
         assert_eq!(
             dir_entries(&dst),
@@ -2962,5 +3005,81 @@ mod associated_xmp_sidecar_tests {
             assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"original");
             assert!(!other.join("IMG.ARW").exists());
         });
+    }
+
+    #[test]
+    fn move_retry_skips_a_completed_photo_without_a_session_receipt() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let completed = src.join("already.ARW");
+        let pending = src.join("pending.ARW");
+        fs::write(dst.join("already.ARW"), b"published in a previous session").unwrap();
+        fs::write(&pending, b"pending").unwrap();
+
+        let moved = move_files_on_disk(&[p(&completed), p(&pending)], &p(&dst)).unwrap();
+        assert_eq!(
+            moved,
+            HashMap::from([(p(&pending), p(&dst.join("pending.ARW")))])
+        );
+        assert_eq!(
+            fs::read(dst.join("already.ARW")).unwrap(),
+            b"published in a previous session"
+        );
+        assert!(!pending.exists());
+    }
+
+    #[test]
+    fn opposing_moves_apply_path_updates_in_disk_order() {
+        use std::{sync::mpsc, thread, time::Duration};
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("src/IMG.ARW");
+        let published = dir.path().join("dst/IMG.ARW");
+        let src = original.parent().unwrap();
+        let dst = published.parent().unwrap();
+        fs::create_dir(src).unwrap();
+        fs::create_dir(dst).unwrap();
+        fs::write(&original, b"photo").unwrap();
+
+        let album_path = Mutex::new(p(&original));
+        let update = |renames: &HashMap<String, String>| {
+            let mut path = album_path.lock().unwrap();
+            if let Some(moved_to) = renames.get(&*path) {
+                *path = moved_to.clone();
+            }
+        };
+        let (entered, first_update) = mpsc::channel();
+        let (resume, release) = mpsc::channel();
+        let (attempted, second_move) = mpsc::channel();
+        let (done, second_update) = mpsc::channel();
+
+        thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                move_files_and_update_references(&[p(&original)], &p(dst), move |renames| {
+                    entered.send(()).unwrap();
+                    release.recv().unwrap();
+                    update(renames);
+                })
+            });
+            first_update.recv().unwrap();
+            let published = &published;
+            scope.spawn(move || {
+                attempted.send(()).unwrap();
+                let result = move_files_and_update_references(&[p(published)], &p(src), update);
+                done.send(result).unwrap();
+            });
+            second_move.recv().unwrap();
+            let early = second_update.recv_timeout(Duration::from_millis(150));
+            resume.send(()).unwrap();
+            first.join().unwrap().unwrap();
+            assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
+            second_update.recv().unwrap().unwrap();
+        });
+
+        assert_eq!(*album_path.lock().unwrap(), p(&original));
+        assert!(original.is_file());
+        assert!(!published.exists());
     }
 }
