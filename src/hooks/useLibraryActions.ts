@@ -17,6 +17,7 @@ import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
 import { getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
+import { refreshAlbumTree } from '../utils/albums';
 import {
   afterPendingLibraryMetadataWrites,
   enqueueLibraryMetadataWrite,
@@ -608,8 +609,9 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleCreateAlbumItem = useCallback(async (name: string, type: 'album' | 'group') => {
-    const { albumTree, setLibrary } = useLibraryStore.getState();
+    const { setLibrary } = useLibraryStore.getState();
     const { albumActionTarget } = useUIStore.getState();
+    const albumTree = await refreshAlbumTree();
 
     const newTree = structuredClone(albumTree);
     const newItem: AlbumItem =
@@ -687,10 +689,11 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleRenameAlbumItem = useCallback(async (newName: string) => {
-    const { albumTree, setLibrary } = useLibraryStore.getState();
+    const { setLibrary } = useLibraryStore.getState();
     const { albumActionTarget } = useUIStore.getState();
     if (!albumActionTarget) return;
 
+    const albumTree = await refreshAlbumTree();
     const newTree = structuredClone(albumTree);
 
     const rename = (nodes: AlbumItem[]) => {

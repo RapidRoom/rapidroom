@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { showHistoryWarning } from '../utils/savedHistory';
+import { refreshAlbumTree } from '../utils/albums';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
 import type { TransferSummary } from '../utils/fileTransfers';
@@ -14,6 +15,7 @@ import {
 } from '../store/useUIStore';
 
 export interface TauriEventPayloads {
+  'albums-changed': null;
   'batch-export-progress': Progress & { path?: string };
   'denoise-complete': DenoiseCompleteEvent;
   'denoise-error': DenoiseErrorEvent;
@@ -80,6 +82,9 @@ export function useRapidRoomListeners() {
     let isEffectActive = true;
 
     const listeners = [
+      listen('albums-changed', () => {
+        if (isEffectActive) void refreshAlbumTree();
+      }),
       listen('edit-history-warning', (event) => {
         if (isEffectActive) showHistoryWarning(event.payload.path, event.payload.warning);
       }),

@@ -3,6 +3,7 @@ import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { copyFilesWithSummary } from '../utils/fileTransfers';
+import { refreshAlbumTree } from '../utils/albums';
 import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -1366,7 +1367,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           }
           return;
         }
-        const newTree = JSON.parse(JSON.stringify(albumTree));
+        const latestTree = await refreshAlbumTree();
+        const newTree = JSON.parse(JSON.stringify(latestTree));
 
         const removeImages = (nodes: AlbumItem[]): boolean => {
           for (const n of nodes) {
@@ -2050,6 +2052,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   onClick: async () => {
                     try {
                       await followProjectDelete([targetPath], () => invoke(Invokes.DeleteFolder, { path: targetPath }));
+                      await refreshAlbumTree();
 
                       const isCurrentInTarget =
                         currentFolderPath === targetPath ||
@@ -2072,7 +2075,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                         }
                       } else if (
                         currentFolderPath &&
-                        (targetPath.startsWith(currentFolderPath + '/') ||
+                        (currentFolderPath.startsWith('Album: ') ||
+                          targetPath.startsWith(currentFolderPath + '/') ||
                           targetPath.startsWith(currentFolderPath + '\\'))
                       ) {
                         props.refreshImageList();
@@ -2126,9 +2130,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
 
       const currentParentId = item ? findParentId(albumTree, item.id) : undefined;
 
-      const handleMove = (targetId: string | null) => {
+      const handleMove = async (targetId: string | null) => {
         if (!item) return;
-        const newTree = structuredClone(albumTree);
+        const latestTree = await refreshAlbumTree();
+        const newTree = structuredClone(latestTree);
         let extractedItem: AlbumItem | null = null;
 
         const removeAndGet = (nodes: AlbumItem[], id: string): AlbumItem | null => {
@@ -2265,8 +2270,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 submenu: albumIcons.map((iconDef) => ({
                   label: iconDef.label,
                   icon: iconDef.icon,
-                  onClick: () => {
-                    const newTree = structuredClone(albumTree);
+                  onClick: async () => {
+                    const latestTree = await refreshAlbumTree();
+                    const newTree = structuredClone(latestTree);
                     const updateIcon = (nodes: AlbumItem[]) => {
                       for (const n of nodes) {
                         if (n.id === item.id) {
@@ -2320,8 +2326,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                           : t('contextMenus.albums.confirmDeleteGroupEmpty'),
                     icon: Check,
                     isDestructive: true,
-                    onClick: () => {
-                      const newTree = structuredClone(albumTree);
+                    onClick: async () => {
+                      const latestTree = await refreshAlbumTree();
+                      const newTree = structuredClone(latestTree);
                       const del = (nodes: AlbumItem[]) => {
                         const idx = nodes.findIndex((n) => n.id === item.id);
                         if (idx !== -1) nodes.splice(idx, 1);

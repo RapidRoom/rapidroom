@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 const OPENED_ALBUM_ID: &str = "opened-files";
 
@@ -248,8 +248,8 @@ pub fn sync_album_path_changes(
 
         process_nodes(&mut tree, renames, deletions, folder_rename, &mut changed);
 
-        if changed {
-            let _ = write_albums(tree, app_handle);
+        if changed && write_albums(tree, app_handle).is_ok() {
+            let _ = app_handle.emit("albums-changed", ());
         }
     }
 }
