@@ -438,7 +438,7 @@ pub fn reason_text(reason: &str) -> &'static str {
         }
         "curveInterpolation" => "Curve points are transferred; engine interpolation differs",
         "lensfun" => {
-            "Lensfun substitutes for the Adobe lens profile when a matching lens is available"
+            "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available"
         }
         "nativeResponse" => {
             "Transferred to native controls; Lightroom rendering and units may differ"

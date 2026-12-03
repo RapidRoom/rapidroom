@@ -114,7 +114,7 @@
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
           "invalidValue": "Invalid or non-finite setting value",
-          "lensfun": "Lensfun substitutes for the Adobe lens profile when a matching lens is available",
+          "lensfun": "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available",
           "lensUnavailable": "Lens correction was not enabled or is not included in presets",
           "manualLens": "Manual Adobe lens corrections are not imported",
           "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
