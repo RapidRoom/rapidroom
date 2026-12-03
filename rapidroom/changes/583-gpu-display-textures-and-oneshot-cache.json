@@ -1,0 +1,12 @@
+{
+  "id": "gpu-display-textures-and-oneshot-cache",
+  "title": "Size GPU display textures to the frame and keep one-shot renders out of the editor GPU cache",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "DisplayTextures now size to the requested frame in 512 px steps (providing growth headroom during resizing and zooming) and shrink when an existing allocation exceeds 4x the aligned target area instead of matching the grow-only GpuProcessor size. One-shot renders (exports, export size estimates, culling/compare previews, background thumbnails, AI denoise, and LUT export) use a local GpuImageCache dropped on return while interactive callers keep the shared editor cache. ComputePipelines::pool keeps scratch slots over 96 MiB only across the last 2 encodes so 4K Rgba32Float slider drags still reuse them while stale full-resolution export slots are released promptly."
+}
