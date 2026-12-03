@@ -120,6 +120,36 @@ With stock RapidRAW installed:
 - [ ] The start screen shows `RapidRoom 2.2.0` and identifies it as a community build of RapidRAW.
 - [ ] Upgrading from the previous RapidRoom `.deb` replaces it in place.
 
+## Install from the package repository
+
+Publishing a release updates a signed dnf and apt repository on GitHub Pages, at `https://rapidroom.github.io/rapidroom/`. The **RapidRoom package repository** workflow (`.github/workflows/rapidroom-package-repo.yml`) runs on `release: published`, and by hand with **Run workflow**. Drafts never reach the repository. Nothing extra to do when you publish.
+
+- **What it builds.** It rebuilds the whole site each time from the `.deb` and `.rpm` assets of the latest three published, non-prerelease releases. A release without one of them is skipped for that format. The site is deployed with `actions/deploy-pages`, so no packages are committed to git.
+- **Signing.** The repository key is the secret `PACKAGE_SIGNING_KEY` (RSA 4096, no passphrase). The public half is `packaging/rapidroom-archive-key.asc` and is served from the site. The workflow signs a copy of each rpm, `repomd.xml`, and the apt `Release` file (`InRelease` and `Release.gpg`). The release assets themselves stay unsigned. A backup of the private key is on the NAS under `RapidRoom/keys/`. If the key is replaced, update the secret and the committed public key, and tell users to re-import it.
+- **Checks.** After deploying, the workflow installs `rapid-room` from the live site in `fedora:latest` (skipped while no release has an rpm) and in `debian:stable`, with signature checks on. A red check means users cannot install, so look at it before announcing the release.
+- **Triggers.** A `release` event runs the workflow file from the tagged commit, so tags created before this workflow existed do not trigger it. Run it by hand once after publishing such a release. The `github-pages` environment allows deployments from `main` and from `v*` tags.
+
+One-time setup for users:
+
+Fedora:
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/rapidroom.repo https://rapidroom.github.io/rapidroom/rapidroom.repo
+sudo dnf install rapid-room
+```
+
+Debian and Ubuntu:
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSLo /etc/apt/keyrings/rapidroom.gpg https://rapidroom.github.io/rapidroom/rapidroom-archive-key.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rapidroom.gpg] https://rapidroom.github.io/rapidroom/apt stable main" | sudo tee /etc/apt/sources.list.d/rapidroom.list
+sudo apt update
+sudo apt install rapid-room
+```
+
+After that, `dnf upgrade` and `apt upgrade` pick up each new release.
+
 ## Changelog snapshots
 
 Feature PRs add independent JSON records and never regenerate the shared changelog or README status block. The Linux release workflow validates the records, refreshes upstream status, and attaches `CHANGES.md` and `RAPIDROOM-STATUS.md` to the draft release alongside the packages. It does not push generated files to main. Main pushes and the weekly status workflow also publish a 30-day preview artifact. The committed documents are a historical snapshot; records and generated artifacts contain newer changes.
