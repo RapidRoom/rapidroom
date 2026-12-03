@@ -43,6 +43,12 @@ const isSameIgnoringCrop = (a: Adjustments, b: Adjustments) => {
   return true;
 };
 
+type PreviewSource = { path: string; loadGeneration: number };
+
+function isReadySource(image: ReturnType<typeof useEditorStore.getState>['selectedImage'], source: PreviewSource) {
+  return image?.isReady && image.path === source.path && image.loadGeneration === source.loadGeneration;
+}
+
 export function useImageProcessing(
   transformWrapperRef: React.RefObject<TransformWrapper | null>,
   prevAdjustmentsRef: React.RefObject<{ path: string; adjustments: Adjustments } | null>,
@@ -79,8 +85,10 @@ export function useImageProcessing(
 
   const uncroppedJobIdRef = useRef(0);
   const latestUncroppedJobIdRef = useRef(0);
+  const pendingDecodedSourceRef = useRef<PreviewSource | null>(null);
   const lastUncroppedRequestRef = useRef<{
     path: string;
+    loadGeneration: number;
     adjustments: Adjustments;
     res: number;
     revision: number;
@@ -374,23 +382,25 @@ export function useImageProcessing(
   const throttledUncroppedPreview = useMemo(
     () =>
       throttle(
-        (adj: Adjustments, targetResolution: number) => {
-          const requestedImage = useEditorStore.getState().selectedImage;
-          if (!requestedImage?.isReady || editorFramePending()) return;
+        (source: PreviewSource, adj: Adjustments, targetResolution: number) => {
+          const stillCurrent = () => isReadySource(useEditorStore.getState().selectedImage, source);
+          if (!stillCurrent() || editorFramePending()) return;
           const jobId = ++uncroppedJobIdRef.current;
           const { payload, markSent } = prepareAdjustmentsPayload(adj);
-          invoke<ArrayBuffer>(Invokes.GenerateUncroppedPreview, { jsAdjustments: payload, targetResolution })
+          invoke<ArrayBuffer>(Invokes.GenerateUncroppedPreview, {
+            imagePath: source.path,
+            loadGeneration: source.loadGeneration,
+            jsAdjustments: payload,
+            targetResolution,
+          })
             .then(async (buffer) => {
+              if (!stillCurrent() || !buffer?.byteLength) return;
               markSent();
-              if (!buffer || buffer.byteLength === 0) return;
               const url = URL.createObjectURL(new Blob([buffer], { type: 'image/jpeg' }));
               const image = new Image();
               image.src = url;
               await image.decode().catch(() => {});
-              if (
-                jobId < latestUncroppedJobIdRef.current ||
-                useEditorStore.getState().selectedImage?.path !== requestedImage.path
-              ) {
+              if (jobId < latestUncroppedJobIdRef.current || !stillCurrent()) {
                 URL.revokeObjectURL(url);
                 return;
               }
@@ -407,6 +417,8 @@ export function useImageProcessing(
       ),
     [],
   );
+
+  useEffect(() => () => throttledUncroppedPreview.cancel(), [throttledUncroppedPreview]);
 
   const fittedDisplayMax = useMemo(() => {
     if (!selectedImage?.width || !selectedImage?.height) return 0;
@@ -476,12 +488,20 @@ export function useImageProcessing(
 
   useEffect(() => {
     const path = selectedImage?.path;
-    if (activeView !== 'editor' || activePanel !== Panel.Crop || !selectedImage?.isReady || !path) {
+    const loadGeneration = selectedImage?.loadGeneration;
+    if (
+      activeView !== 'editor' ||
+      activePanel !== Panel.Crop ||
+      !selectedImage?.isReady ||
+      !path ||
+      loadGeneration === undefined
+    ) {
       lastUncroppedRequestRef.current = null;
       return;
     }
     if (editorFramePending()) return;
-    const last = lastUncroppedRequestRef.current?.path === path ? lastUncroppedRequestRef.current : null;
+    const previous = lastUncroppedRequestRef.current;
+    const last = previous?.path === path && previous.loadGeneration === loadGeneration ? previous : null;
     const res = Math.max(uncroppedTargetRes, last?.res ?? 0);
     if (
       last &&
@@ -490,38 +510,54 @@ export function useImageProcessing(
       isSameIgnoringCrop(last.adjustments, adjustments)
     )
       return;
-    lastUncroppedRequestRef.current = { path, adjustments, res, revision: displayRevision };
-    throttledUncroppedPreview(adjustments, res);
+    lastUncroppedRequestRef.current = { path, loadGeneration, adjustments, res, revision: displayRevision };
+    throttledUncroppedPreview({ path, loadGeneration }, adjustments, res);
   }, [
     activeView,
     adjustments,
     activePanel,
     selectedImage?.path,
     selectedImage?.isReady,
+    selectedImage?.loadGeneration,
     uncroppedTargetRes,
     throttledUncroppedPreview,
     displayRevision,
   ]);
 
-  const onDecodedSourceReady = useEffectEvent((payload: { path: string }) => {
-    const path = payload?.path;
+  const refreshDecodedSource = useEffectEvent(() => {
+    const source = pendingDecodedSourceRef.current;
+    if (!source) return;
+
     const editor = useEditorStore.getState();
-    if (!path || editor.selectedImage?.path !== path || !editor.selectedImage.isReady) return;
+    const liveImage = editor.selectedImage;
+    if (liveImage?.path !== source.path || (liveImage.isReady && liveImage.loadGeneration !== source.loadGeneration)) {
+      pendingDecodedSourceRef.current = null;
+      return;
+    }
+    if (!isReadySource(liveImage, source) || !isReadySource(selectedImage, source)) return;
+
+    pendingDecodedSourceRef.current = null;
     const targetRes = calculateTargetRes();
     currentResRef.current = targetRes;
     const renderAdjustments = editor.previewOverride ?? editor.adjustments;
     applyAdjustments(renderAdjustments, false, targetRes);
     const ui = useUIStore.getState();
     if (ui.activeView === 'editor' && ui.activePanel === Panel.Crop) {
-      throttledUncroppedPreview(renderAdjustments, uncroppedTargetRes);
+      throttledUncroppedPreview(source, renderAdjustments, uncroppedTargetRes);
     }
   });
 
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
-    listen<{ path: string }>('decoded-source-ready', (event) => {
-      if (active) onDecodedSourceReady(event.payload);
+    listen<PreviewSource>('decoded-source-ready', ({ payload }) => {
+      if (!active || !payload) return;
+      const liveImage = useEditorStore.getState().selectedImage;
+      if (liveImage?.path !== payload.path || (liveImage.isReady && !isReadySource(liveImage, payload))) return;
+      const pending = pendingDecodedSourceRef.current;
+      if (pending?.path === payload.path && pending.loadGeneration > payload.loadGeneration) return;
+      pendingDecodedSourceRef.current = payload;
+      refreshDecodedSource();
     }).then((stop) => {
       if (active) unlisten = stop;
       else stop();
@@ -531,6 +567,10 @@ export function useImageProcessing(
       unlisten?.();
     };
   }, []);
+
+  useEffect(() => {
+    refreshDecodedSource();
+  }, [selectedImage]);
 
   const requestHiFiZoom = useMemo(
     () =>

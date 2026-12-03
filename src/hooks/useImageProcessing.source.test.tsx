@@ -3,6 +3,7 @@ import { act, createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type SelectedImage } from '../types/editor';
+import { Panel } from '../types/ui';
 import { Invokes } from '../types/invokes';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
@@ -163,7 +164,7 @@ it('keeps one decoded-source subscription and renders the latest ready photo', a
   useEditorStore.setState({ selectedImage: { ...image(first, 1), isReady: true } });
   try {
     await act(async () => root.render(createElement(Harness)));
-    await act(async () => emit(event, { path: first }));
+    await act(async () => emit(event, { path: first, loadGeneration: 1 }));
     expect(calls).toHaveBeenLastCalledWith(expect.objectContaining({ imagePath: first, loadGeneration: 1 }));
 
     await act(async () => useEditorStore.setState({ selectedImage: { ...image(second, 2), isReady: true } }));
@@ -173,9 +174,9 @@ it('keeps one decoded-source subscription and renders the latest ready photo', a
         adjustments: { ...INITIAL_ADJUSTMENTS, crop: { unit: '%', x: 10, y: 0, width: 80, height: 100 } },
       }),
     );
-    await act(async () => emit(event, { path: first }));
+    await act(async () => emit(event, { path: first, loadGeneration: 1 }));
     expect(calls).toHaveBeenCalledTimes(1);
-    await act(async () => emit(event, { path: second }));
+    await act(async () => emit(event, { path: second, loadGeneration: 2 }));
     expect(calls).toHaveBeenLastCalledWith(expect.objectContaining({ imagePath: second, loadGeneration: 2 }));
 
     await act(async () =>
@@ -184,9 +185,9 @@ it('keeps one decoded-source subscription and renders the latest ready photo', a
         previewOverride: { ...INITIAL_ADJUSTMENTS, exposure: 2 },
       }),
     );
-    await act(async () => emit(event, { path: second }));
+    await act(async () => emit(event, { path: second, loadGeneration: 2 }));
     expect(calls).toHaveBeenCalledTimes(2);
-    await act(async () => emit(event, { path: first }));
+    await act(async () => emit(event, { path: first, loadGeneration: 3 }));
     expect(calls).toHaveBeenCalledTimes(3);
     expect(calls).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -202,4 +203,80 @@ it('keeps one decoded-source subscription and renders the latest ready photo', a
     vi.useRealTimers();
   }
   expect(listenerCount(event)).toBe(0);
+});
+
+it('defers a ready event delivered before the new selection commits', async () => {
+  const path = '/photos/B.ARW';
+  const calls = vi.fn(() => new ArrayBuffer(0));
+  mockCommand(Invokes.ApplyAdjustments, calls);
+  const root = createRoot(document.createElement('div'));
+  const transform = createRef<Parameters<typeof useImageProcessing>[0]['current']>();
+  const previous = createRef<Parameters<typeof useImageProcessing>[1]['current']>();
+  const refs = {
+    previewJobIdRef: { current: 0 },
+    latestRenderedJobIdRef: { current: 0 },
+    currentResRef: { current: 0 },
+  };
+  function Harness() {
+    useImageProcessing(transform, previous, refs);
+    return null;
+  }
+  vi.useFakeTimers();
+  useEditorStore.setState({ selectedImage: { ...image('/photos/A.ARW', 1), isReady: true } });
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    await act(async () => {
+      useEditorStore.setState({ selectedImage: { ...image(path, 2), isReady: true } });
+      void emit('decoded-source-ready', { path, loadGeneration: 2 });
+      expect(calls).not.toHaveBeenCalled();
+    });
+    expect(calls).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ imagePath: path, loadGeneration: 2 }));
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+});
+
+it('drops a trailing crop refresh after switching sources', async () => {
+  const path = '/photos/A.ARW';
+  const calls = vi.fn(() => new ArrayBuffer(0));
+  mockCommand(Invokes.ApplyAdjustments, () => new ArrayBuffer(0));
+  mockCommand(Invokes.GenerateUncroppedPreview, calls);
+  const root = createRoot(document.createElement('div'));
+  const transform = createRef<Parameters<typeof useImageProcessing>[0]['current']>();
+  const previous = createRef<Parameters<typeof useImageProcessing>[1]['current']>();
+  const refs = {
+    previewJobIdRef: { current: 0 },
+    latestRenderedJobIdRef: { current: 0 },
+    currentResRef: { current: 0 },
+  };
+  function Harness() {
+    useImageProcessing(transform, previous, refs);
+    return null;
+  }
+  vi.useFakeTimers();
+  useUIStore.setState({ activePanel: Panel.Crop, activeView: 'editor' });
+  useEditorStore.setState({
+    selectedImage: { ...image(path, 1), isReady: true },
+    adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 },
+  });
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    expect(calls).toHaveBeenCalledTimes(1);
+    await act(async () => emit('decoded-source-ready', { path, loadGeneration: 1 }));
+    expect(calls).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      useUIStore.setState({ activeView: 'library' });
+      useEditorStore.setState({
+        selectedImage: { ...image('/photos/B.ARW', 2), isReady: true },
+        adjustments: INITIAL_ADJUSTMENTS,
+      });
+    });
+    await act(async () => vi.advanceTimersByTime(30));
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveBeenLastCalledWith(expect.objectContaining({ imagePath: path, loadGeneration: 1 }));
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
 });
