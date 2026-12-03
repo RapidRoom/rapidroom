@@ -76,7 +76,7 @@ import { useTranslation } from 'react-i18next';
 import { describeLightroomSettings, type LightroomSettingReport } from '../utils/lightroomImportReport';
 import { useContextMenu } from '../context/ContextMenuContext';
 import { useEditorStore } from '../store/useEditorStore';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { openMergeModal, useUIStore } from '../store/useUIStore';
 import {
@@ -105,7 +105,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { hasCustomDefaults, openImageHasCustomDefaults } from '../utils/developDefaults';
 import { Invokes } from '../types/invokes';
-import { ImageFlag, AlbumItem, Album, AlbumGroup, MAX_BURST_FRAMES } from '../types/library';
+import { ImageFlag, AlbumItem, AlbumGroup, MAX_BURST_FRAMES } from '../types/library';
 import { Option, OPTION_SEPARATOR, Panel } from '../types/ui';
 import { EditInApp } from '../types/settings';
 import { Status } from '../types/export';
@@ -1363,36 +1363,18 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           }
           return;
         }
-        const removeImages = (nodes: AlbumItem[]): boolean => {
-          for (const n of nodes) {
-            if (n.id === activeAlbumId && n.type === 'album') {
-              (n as Album).images = (n as Album).images.filter((p) => !finalSelection.includes(p));
-              return true;
-            } else if (n.type === 'group') {
-              if (removeImages(n.children)) return true;
-            }
-          }
-          return false;
-        };
-
         try {
-          const sortedTree = await editAlbumTree(removeImages);
-          if (sortedTree) {
-            const findAlbum = (items: AlbumItem[]): Album | null => {
-              for (const item of items) {
-                if (item.type === 'album' && item.id === activeAlbumId) return item;
-                if (item.type === 'group') {
-                  const nestedAlbum = findAlbum(item.children);
-                  if (nestedAlbum) return nestedAlbum;
-                }
-              }
-              return null;
-            };
-            const albumObj = findAlbum(sortedTree);
+          const sortedTree = await editAlbumTree((tree) => {
+            const album = findAlbum(tree, activeAlbumId);
+            if (!album || !finalSelection.every((path) => album.images.includes(path))) return false;
+            album.images = album.images.filter((path) => !finalSelection.includes(path));
+            return true;
+          });
+          if (!sortedTree) throw new Error('The album or selection changed. Select the photos again and retry.');
 
-            if (albumObj) {
-              setLibrary({ imageList: imageList.filter((i) => albumObj.images.includes(i.path)) });
-            }
+          const album = findAlbum(sortedTree, activeAlbumId);
+          if (album) {
+            setLibrary({ imageList: imageList.filter((image) => album.images.includes(image.path)) });
           }
         } catch (e) {
           toast.error(t('contextMenus.toasts.failedRemoveImages', { err: e }));
