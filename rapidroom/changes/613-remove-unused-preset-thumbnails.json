@@ -1,0 +1,14 @@
+{
+  "id": "remove-unused-preset-thumbnails",
+  "title": "Stop rendering unused preset row thumbnails",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Remove the background row-thumbnail queue and the row spinner. Preset hover still previews the look on the photo. RapidRoom deliberately removed row thumbnails in its compact preset rows change (c554284c). The regression opens two photos with 12 presets and counts 24 thumbnail renders before and zero after. It also checks the hover preview after the switch."
+}
