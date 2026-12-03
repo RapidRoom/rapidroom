@@ -8,7 +8,8 @@ use crate::decode::image_loader::{
     composite_patches_cow, get_or_decode_pristine, load_and_composite_inner,
 };
 use crate::render::cache_utils::{
-    DecodeFingerprint, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode, clear_preview_slot,
+    DecodeFingerprint, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode,
+    clear_preview_slot,
 };
 use crate::render::geometry::apply_orientation;
 use anyhow::Result;
@@ -21,7 +22,7 @@ use std::io::Cursor;
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
 use std::time::Instant;
@@ -275,7 +276,7 @@ fn exact_redecode_can_replace(
 /// A follower of a path-keyed decode flight reuses the leader's buffer when
 /// it decoded the same file with the same settings.
 pub(crate) fn follower_hit(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     flight: &Flight,
     fingerprint: &Option<DecodeFingerprint>,
     policy: PristineCachePolicy,
@@ -284,13 +285,13 @@ pub(crate) fn follower_hit(
     let Some(Ok(shared)) = flight.outcome() else {
         return None;
     };
-    let mut cache = state.decoded_image_cache.lock().unwrap();
+    let mut cache = decoded_cache.lock().unwrap();
     shared_decode_for_fingerprint(&shared, fingerprint, policy, &mut cache, path)
 }
 
 /// The flight leader stores its decode (editor opens only) and shares it with followers.
 pub(crate) fn publish_decode(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     flight: &FlightGuard<'_>,
     path_str: String,
     fingerprint: Option<DecodeFingerprint>,
@@ -306,7 +307,7 @@ pub(crate) fn publish_decode(
     if policy == PristineCachePolicy::Store
         && let Some(fp) = fingerprint.clone()
     {
-        state.decoded_image_cache.lock().unwrap().insert(
+        decoded_cache.lock().unwrap().insert(
             path_str.clone(),
             fp,
             Arc::clone(&image),
@@ -349,12 +350,12 @@ fn shared_decode_for_fingerprint(
 }
 
 pub(crate) fn lookup_pristine(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     path: &str,
     fingerprint: &DecodeFingerprint,
     policy: PristineCachePolicy,
 ) -> Option<crate::render::cache_utils::DecodedImageCacheHit> {
-    let mut cache = state.decoded_image_cache.lock().unwrap();
+    let mut cache = decoded_cache.lock().unwrap();
     match policy {
         // The editor is opening this photo, so it becomes the newest entry.
         PristineCachePolicy::Store => cache.get_exact(path, fingerprint),

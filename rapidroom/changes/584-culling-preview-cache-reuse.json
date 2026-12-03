@@ -1,0 +1,13 @@
+{
+  "id": "culling-preview-cache-reuse",
+  "title": "Keep culling preview decodes from filling the editor decoded-image cache",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Culling preview renders now use PristineCachePolicy::Reuse so they reuse cached editor decodes and in-flight decode flights without inserting uncompacted full-precision buffers into the editor cache, and drop their decoded source buffers before JPEG encoding."
+}
