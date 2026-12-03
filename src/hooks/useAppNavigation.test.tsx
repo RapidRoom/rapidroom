@@ -15,6 +15,7 @@ import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
 import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
+import { debouncedSave, waitForPendingEditorSaves } from './useEditorActions';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -506,6 +507,72 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       expect(useLibraryStore.getState().imageList[0].exif).toEqual({ ISO: '800' });
       expect(useLibraryStore.getState().currentFolderPath).toBe('/A');
     } finally {
+      await unmount();
+    }
+  });
+
+  it('saves an unqueued edit when switching photos before the 50 ms idle timer fires', async () => {
+    const pathA = '/photos/edited.NEF';
+    const pathB = '/photos/next.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const edited = { ...INITIAL_ADJUSTMENTS, exposure: 0.85 };
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+    mockCommand('is_image_cached', () => false);
+
+    useEditorStore.setState({ selectedImage: selectedImage(pathA), adjustments: initial });
+    useEditorStore.setState({ adjustments: edited });
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleImageSelect(pathB));
+      await waitForPendingEditorSaves();
+
+      const saves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndUpdateThumbnail);
+      expect(saves).toEqual([[Invokes.SaveMetadataAndUpdateThumbnail, { path: pathA, adjustments: edited }]]);
+    } finally {
+      debouncedSave.cancel();
+      await unmount();
+    }
+  });
+
+  it('flushes an edit that lands while handleImageSelect awaits the backend cache check', async () => {
+    const pathA = '/photos/mid-switch-a.NEF';
+    const pathB = '/photos/mid-switch-b.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const midSwitchEdit = { ...INITIAL_ADJUSTMENTS, contrast: 33 };
+
+    let resolveCached!: (cached: boolean) => void;
+    mockCommand(
+      'is_image_cached',
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveCached = resolve;
+        }),
+    );
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+
+    useUIStore.setState({ activeView: 'editor' });
+    useEditorStore.setState({
+      selectedImage: selectedImage(pathA),
+      adjustments: initial,
+      wgpuPhase: 'live',
+    });
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      const switching = navigation.handleImageSelect(pathB);
+      // Edit photo A while handleImageSelect is awaiting is_image_cached.
+      useEditorStore.setState({ adjustments: midSwitchEdit });
+      await act(async () => {
+        resolveCached(false);
+        await switching;
+      });
+      await waitForPendingEditorSaves();
+
+      const saves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndUpdateThumbnail);
+      expect(saves).toEqual([[Invokes.SaveMetadataAndUpdateThumbnail, { path: pathA, adjustments: midSwitchEdit }]]);
+    } finally {
+      debouncedSave.cancel();
       await unmount();
     }
   });

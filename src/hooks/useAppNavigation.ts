@@ -20,7 +20,7 @@ import { adjustmentsFromMetadata } from '../utils/developDefaults';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
-import { debouncedSave, debouncedSetHistory } from './useEditorActions';
+import { debouncedSetHistory, flushEditorDraft, markEditorDraftLoaded } from './useEditorActions';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
@@ -218,7 +218,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       previewOverride: null,
     });
 
-    debouncedSave.flush();
+    flushEditorDraft();
     debouncedSetHistory.flush();
 
     const lastActivePath = projectPath ?? selectedImage?.path ?? null;
@@ -259,7 +259,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (selectedImage?.path === path) return;
 
-      debouncedSave.flush();
+      flushEditorDraft();
       debouncedSetHistory.flush();
 
       if (selectedImage?.path && cachedEditStateRef.current) {
@@ -303,6 +303,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         setEditor({ wgpuPhase: 'hidden' });
       }
 
+      // Flush again immediately before replacing the outgoing photo in case an edit landed
+      // during the async cache check or preview decode.
+      flushEditorDraft();
+      debouncedSetHistory.flush();
+      const outgoing = useEditorStore.getState().selectedImage;
+      if (outgoing?.path && cachedEditStateRef.current) {
+        globalImageCache.set(outgoing.path, {
+          ...cachedEditStateRef.current,
+          adjustments: useEditorStore.getState().adjustments,
+        });
+      }
+
       stashHistory();
       selectedImagePathRef.current = path;
 
@@ -337,6 +349,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           uncroppedAdjustedPreviewUrl: cached.uncroppedPreviewUrl,
         });
 
+        markEditorDraftLoaded(path, cached.adjustments);
         setEditor({ adjustments: cached.adjustments });
         resetHistory(cached.adjustments, path);
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
@@ -379,6 +392,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
               !useEditorStore.getState().isSliderDragging &&
               !sameAdjustmentValue(cached.adjustments, freshAdjustments)
             ) {
+              markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
@@ -525,7 +539,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         });
 
         if (!preserveEditor && !projectPath && selectedImage) {
-          debouncedSave.flush();
+          flushEditorDraft();
           stashHistory();
           setEditor({ selectedImage: null, finalPreviewUrl: null, uncroppedAdjustedPreviewUrl: null, histogram: null });
           setEditor({ adjustments: INITIAL_ADJUSTMENTS });
