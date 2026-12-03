@@ -19,6 +19,8 @@ import { useProcessStore } from '../../../store/useProcessStore';
 import { isPhotoFile, useMetadataFile, useVideoFacts } from '../../../store/videoIntegration';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
+import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
+import { toast } from 'react-toastify';
 import { formatFocalLength } from '../../../utils/exif';
 import { cameraDisplayName } from '../../../utils/developDefaults';
 import type { ParseKeys } from 'i18next';
@@ -411,17 +413,18 @@ export default function MetadataPanel() {
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
-    if (newTagValue && !currentTags.some((t) => t.tag === newTagValue)) {
+    // The active photo having the keyword says nothing about the other selected photos or group members.
+    const pathsToUpdate = getPathsToUpdate();
+    if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const pathsToUpdate = getPathsToUpdate();
-        await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-
-        const newTags = [...currentTags, { tag: newTagValue, isUser: true }];
-        handleTagsChanged(targetPaths, newTags);
+        const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+        const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+        handleTagsChanged(targetPaths, { add: prefixedTag }, failed);
         setTagInputValue('');
       } catch (err) {
         console.error(`Failed to add tag: ${err}`);
+        toast.error(`Failed to add keyword: ${err}`);
       }
     }
   };
@@ -430,12 +433,12 @@ export default function MetadataPanel() {
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();
-      await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-
-      const newTags = currentTags.filter((t) => t.tag !== tagToRemove.tag);
-      handleTagsChanged(targetPaths, newTags);
+      const result = await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+      const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+      handleTagsChanged(targetPaths, { remove: prefixedTag }, failed);
     } catch (err) {
       console.error(`Failed to remove tag: ${err}`);
+      toast.error(`Failed to remove keyword: ${err}`);
     }
   };
 
@@ -513,7 +516,11 @@ export default function MetadataPanel() {
                     <CaptureTime path={selectedImage.path} exif={selectedImage.exif} editable />
                   ) : (
                     (!hidesEmpty || selectedImage?.exif?.DateTimeOriginal) && (
-                      <Text variant={TextVariants.small} color={TextColors.secondary} className="truncate drop-shadow-sm">
+                      <Text
+                        variant={TextVariants.small}
+                        color={TextColors.secondary}
+                        className="truncate drop-shadow-sm"
+                      >
                         {selectedImage?.exif?.DateTimeOriginal || '-'}
                       </Text>
                     )
