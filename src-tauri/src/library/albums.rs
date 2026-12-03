@@ -72,21 +72,50 @@ pub fn sort_album_tree(items: &mut [AlbumItem]) {
     }
 }
 
-fn read_albums_at_path(path: &Path) -> Result<Vec<AlbumItem>, String> {
-    let content = match fs::read_to_string(path) {
-        Ok(content) => content,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(err) => return Err(err.to_string()),
-    };
-    let mut items: Vec<AlbumItem> = serde_json::from_str(&content).map_err(|e| e.to_string())?;
-    sort_album_tree(&mut items);
-    Ok(items)
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AlbumFile {
+    tree: Vec<AlbumItem>,
+    last_rename: Option<uuid::Uuid>,
 }
 
-fn write_albums_at_path(path: &Path, tree: &mut [AlbumItem]) -> Result<(), String> {
-    sort_album_tree(tree);
-    let json_string = serde_json::to_string_pretty(&tree).map_err(|e| e.to_string())?;
-    write_file_atomic(path, json_string.as_bytes()).map_err(|e| e.to_string())
+fn read_album_file(path: &Path) -> Result<AlbumFile, String> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum StoredAlbums {
+        Legacy(Vec<AlbumItem>),
+        WithRename(AlbumFile),
+    }
+
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(AlbumFile::default()),
+        Err(err) => return Err(err.to_string()),
+    };
+    let mut file = match serde_json::from_str(&content).map_err(|e| e.to_string())? {
+        StoredAlbums::Legacy(tree) => AlbumFile {
+            tree,
+            last_rename: None,
+        },
+        StoredAlbums::WithRename(file) => file,
+    };
+    sort_album_tree(&mut file.tree);
+    Ok(file)
+}
+
+fn read_albums_at_path(path: &Path) -> Result<Vec<AlbumItem>, String> {
+    Ok(read_album_file(path)?.tree)
+}
+
+fn write_album_file(path: &Path, file: &mut AlbumFile) -> Result<(), String> {
+    sort_album_tree(&mut file.tree);
+    let json = if file.last_rename.is_some() {
+        serde_json::to_vec_pretty(file)
+    } else {
+        serde_json::to_vec_pretty(&file.tree)
+    }
+    .map_err(|e| e.to_string())?;
+    write_file_atomic(path, &json).map_err(|e| e.to_string())
 }
 
 static ALBUMS_STATE: Mutex<u64> = Mutex::new(0);
@@ -97,7 +126,7 @@ fn lock_albums() -> MutexGuard<'static, u64> {
 
 fn save_albums_locked(
     path: &Path,
-    mut tree: Vec<AlbumItem>,
+    tree: Vec<AlbumItem>,
     expected_revision: u64,
     revision: &mut u64,
 ) -> Result<AlbumsSnapshot, String> {
@@ -107,10 +136,12 @@ fn save_albums_locked(
             ALBUMS_CONFLICT_PREFIX, expected_revision, *revision
         ));
     }
-    write_albums_at_path(path, &mut tree)?;
+    let mut file = read_album_file(path)?;
+    file.tree = tree;
+    write_album_file(path, &mut file)?;
     *revision += 1;
     Ok(AlbumsSnapshot {
-        tree,
+        tree: file.tree,
         revision: *revision,
     })
 }
@@ -123,10 +154,18 @@ fn update_albums_locked<F, T>(
 where
     F: FnOnce(&mut Vec<AlbumItem>) -> (T, bool),
 {
-    let mut tree = read_albums_at_path(path)?;
-    let (value, changed) = mutate(&mut tree);
+    update_album_file_locked(path, revision, |file| mutate(&mut file.tree))
+}
+
+fn update_album_file_locked<T>(
+    path: &Path,
+    revision: &mut u64,
+    mutate: impl FnOnce(&mut AlbumFile) -> (T, bool),
+) -> Result<(T, bool), String> {
+    let mut file = read_album_file(path)?;
+    let (value, changed) = mutate(&mut file);
     if changed {
-        write_albums_at_path(path, &mut tree)?;
+        write_album_file(path, &mut file)?;
         *revision += 1;
     }
     Ok((value, changed))
@@ -354,7 +393,7 @@ pub fn sync_album_path_changes(
     }
 }
 
-pub(crate) fn sync_album_path_changes_checked(
+fn sync_album_path_changes_checked(
     app_handle: &AppHandle,
     renames: Option<&HashMap<String, String>>,
     deletions: Option<&HashSet<String>>,
@@ -371,6 +410,48 @@ pub(crate) fn sync_album_path_changes_checked(
     if changed {
         let _ = app_handle.emit("albums-changed", ());
     }
+    Ok(())
+}
+
+fn sync_album_directory(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    if let Some(dir) = path.parent() {
+        fs::File::open(dir)
+            .and_then(|dir| dir.sync_all())
+            .map_err(|e| format!("Could not sync album directory {}: {e}", dir.display()))?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+pub(crate) fn finalize_rename_albums_locked(
+    path: &Path,
+    revision: &mut u64,
+    operation: uuid::Uuid,
+    renames: &HashMap<String, String>,
+) -> Result<(), String> {
+    update_album_file_locked(path, revision, |file| {
+        let pending = file.last_rename != Some(operation);
+        if pending {
+            apply_path_changes_to_tree(&mut file.tree, Some(renames), None, None);
+            // Publish the receipt and edited paths together. Replaying a swap
+            // after a crash would otherwise put the old paths back.
+            file.last_rename = Some(operation);
+        }
+        ((), pending)
+    })?;
+    sync_album_directory(path)
+}
+
+pub(crate) fn finalize_rename_albums(
+    app_handle: &AppHandle,
+    operation: uuid::Uuid,
+    renames: &HashMap<String, String>,
+) -> Result<(), String> {
+    let path = get_albums_path(app_handle)?;
+    finalize_rename_albums_locked(&path, &mut lock_albums(), operation, renames)?;
+    let _ = app_handle.emit("albums-changed", ());
     Ok(())
 }
 
@@ -523,5 +604,31 @@ mod tests {
         let final_tree = read_albums_at_path(&path).unwrap();
         assert_eq!(final_tree.len(), 2);
         assert!(final_tree.contains(&album("a1", "Best", &["/dst/IMG_1.ARW"])));
+    }
+
+    #[test]
+    fn album_save_preserves_a_pending_rename_receipt() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("albums.json");
+        let mut revision = 0;
+        save_albums_locked(
+            &path,
+            vec![album("best", "Best", &["a.jpg"])],
+            0,
+            &mut revision,
+        )
+        .unwrap();
+        let operation = uuid::Uuid::new_v4();
+        let swap = HashMap::from([
+            ("a.jpg".into(), "b.jpg".into()),
+            ("b.jpg".into(), "a.jpg".into()),
+        ]);
+        finalize_rename_albums_locked(&path, &mut revision, operation, &swap).unwrap();
+        assert!(save_albums_locked(&path, vec![], 1, &mut revision).is_err());
+        let updated = vec![album("best", "Favorites", &["b.jpg"])];
+        save_albums_locked(&path, updated.clone(), 2, &mut revision).unwrap();
+        finalize_rename_albums_locked(&path, &mut revision, operation, &swap).unwrap();
+        assert_eq!(revision, 3);
+        assert_eq!(read_albums_at_path(&path).unwrap(), updated);
     }
 }

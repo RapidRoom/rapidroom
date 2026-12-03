@@ -234,10 +234,31 @@ struct PlannedStep {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct RenameFinalization {
+    pub operation: uuid::Uuid,
+    pub renamed_at: String,
+    pub outcome: crate::library::batch_rename::RenameOutcome,
+    pub undo: bool,
+}
+
+impl RenameFinalization {
+    pub fn new(outcome: crate::library::batch_rename::RenameOutcome, undo: bool) -> Self {
+        Self {
+            operation: uuid::Uuid::new_v4(),
+            renamed_at: chrono::Utc::now().to_rfc3339(),
+            outcome,
+            undo,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RenameIntent {
     phase: IntentPhase,
     steps: Vec<PlannedStep>,
     directories: HashMap<PathBuf, DirectoryStamp>,
+    #[serde(default)]
+    finalization: Option<RenameFinalization>,
 }
 
 fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()> {
@@ -307,23 +328,32 @@ fn write_intent(path: &Path, intent: &RenameIntent) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-pub(crate) fn finish_intent(path: &Path) -> Result<(), String> {
+fn finish_intent(path: &Path) -> Result<(), String> {
     sync_directory(parent(path)).map_err(|e| e.to_string())?;
     fs::remove_file(path).map_err(|e| e.to_string())?;
     sync_directory(parent(path)).map_err(|e| e.to_string())
 }
 
 pub fn execute(moves: &[FileMove]) -> Result<(), RenameError> {
-    execute_with_optional_journal(moves, &mut DiskRenamer, None)
+    execute_with_optional_journal(moves, &mut DiskRenamer, None, None)
 }
 
-pub fn execute_with_journal(moves: &[FileMove], intent_path: &Path) -> Result<(), RenameError> {
-    execute_with_optional_journal(moves, &mut DiskRenamer, Some(intent_path))
+pub(crate) fn execute_with_journal(
+    moves: &[FileMove],
+    intent_path: &Path,
+    finalization: RenameFinalization,
+) -> Result<(), RenameError> {
+    execute_with_optional_journal(
+        moves,
+        &mut DiskRenamer,
+        Some(intent_path),
+        Some(finalization),
+    )
 }
 
 #[cfg(test)]
 pub fn execute_with<R: Renamer>(moves: &[FileMove], renamer: &mut R) -> Result<(), RenameError> {
-    execute_with_optional_journal(moves, renamer, None)
+    execute_with_optional_journal(moves, renamer, None, None)
 }
 
 #[cfg(test)]
@@ -332,13 +362,14 @@ pub fn execute_with_renamer_and_journal<R: Renamer>(
     renamer: &mut R,
     intent_path: &Path,
 ) -> Result<(), RenameError> {
-    execute_with_optional_journal(moves, renamer, Some(intent_path))
+    execute_with_optional_journal(moves, renamer, Some(intent_path), None)
 }
 
 fn execute_with_optional_journal<R: Renamer>(
     moves: &[FileMove],
     renamer: &mut R,
     intent_path: Option<&Path>,
+    finalization: Option<RenameFinalization>,
 ) -> Result<(), RenameError> {
     fn error(message: String) -> RenameError {
         RenameError {
@@ -366,6 +397,7 @@ fn execute_with_optional_journal<R: Renamer>(
         phase: IntentPhase::Staging,
         steps: Vec::with_capacity(moves.len()),
         directories: HashMap::new(),
+        finalization,
     };
     for (index, step) in moves.iter().enumerate() {
         let temp = temp_path_for(&step.from, index, &reserved, renamer);
@@ -469,22 +501,85 @@ fn occupied(path: &Path) -> Result<bool, String> {
 
 /// Recovers files from a crash before the reference updates. If anything
 /// differs from the journal, leaves the files and journal in place.
+#[cfg(test)]
 pub fn recover_from_intent(intent_path: &Path) -> Result<usize, String> {
     recover_from_intent_with(intent_path, &mut DiskRenamer)
+}
+
+fn read_intent(intent_path: &Path) -> Result<Option<RenameIntent>, String> {
+    let content = match fs::read_to_string(intent_path) {
+        Ok(content) => content,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Could not read rename intent journal: {e}")),
+    };
+    serde_json::from_str(&content)
+        .map(Some)
+        .map_err(|e| format!("Could not parse rename intent journal: {e}"))
+}
+
+pub(crate) fn recover_and_finalize(
+    intent_path: &Path,
+    finalize: impl FnOnce(&RenameFinalization) -> Result<(), String>,
+) -> Result<usize, String> {
+    let Some(intent) = read_intent(intent_path)? else {
+        return Ok(0);
+    };
+    if intent.phase != IntentPhase::Finalizing {
+        return recover_intent(intent_path, &mut DiskRenamer, intent);
+    }
+
+    let record = intent.finalization.as_ref().ok_or_else(|| {
+        format!(
+            "The completed rename has no reference update record. Review {} before renaming again.",
+            intent_path.display()
+        )
+    })?;
+    if record.outcome.files.len() != intent.steps.len()
+        || record
+            .outcome
+            .files
+            .iter()
+            .zip(&intent.steps)
+            .any(|(change, step)| {
+                Path::new(&change.from) != step.from || Path::new(&change.to) != step.to
+            })
+    {
+        return Err("Rename reference update does not match the recorded file moves".into());
+    }
+    for (directory, stamp) in &intent.directories {
+        require_directory(directory, stamp)
+            .map_err(|e| format!("Cannot finalize in {}: {e}", directory.display()))?;
+    }
+    for step in &intent.steps {
+        require_identity(&step.to, step.stamp.as_ref())
+            .map_err(|e| format!("Cannot finalize {}: {e}", step.to.display()))?;
+        if occupied(&step.temp)? {
+            return Err(format!(
+                "Unexpected temporary file remains at {}",
+                step.temp.display()
+            ));
+        }
+    }
+    finalize(record)?;
+    finish_intent(intent_path)?;
+    Ok(0)
 }
 
 pub fn recover_from_intent_with<R: Renamer>(
     intent_path: &Path,
     renamer: &mut R,
 ) -> Result<usize, String> {
-    let content = match fs::read_to_string(intent_path) {
-        Ok(content) => content,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
-        Err(e) => return Err(format!("Could not read rename intent journal: {e}")),
+    let Some(intent) = read_intent(intent_path)? else {
+        return Ok(0);
     };
-    let intent: RenameIntent = serde_json::from_str(&content)
-        .map_err(|e| format!("Could not parse rename intent journal: {e}"))?;
+    recover_intent(intent_path, renamer, intent)
+}
 
+fn recover_intent(
+    intent_path: &Path,
+    renamer: &mut impl Renamer,
+    intent: RenameIntent,
+) -> Result<usize, String> {
     if intent.phase == IntentPhase::Finalizing {
         return Err(format!(
             "The file renames completed, but undo and album updates may have been interrupted. Review {} before renaming again.",
@@ -1292,5 +1387,120 @@ mod tests {
         assert!(DiskRenamer.rename(&a, &b).is_err());
         assert_eq!(fs::read_to_string(a).unwrap(), "a.jpg");
         assert_eq!(fs::read_to_string(b).unwrap(), "b.jpg");
+    }
+
+    #[test]
+    fn resumes_after_finalizing_started() {
+        use crate::library::albums::{AlbumItem, finalize_rename_albums_locked};
+        use crate::library::batch_rename::{
+            PathChange, RenameOutcome, finalize_undo_record, load_journal, save_journal,
+        };
+
+        for undo in [false, true] {
+            for stop_after in 0..=2 {
+                let dir = tempfile::tempdir().unwrap();
+                let a = write(dir.path(), "a.jpg");
+                let b = write(dir.path(), "b.jpg");
+                let intent = dir.path().join("rename_intent.json");
+                let albums_path = dir.path().join("albums.json");
+                let undo_path = dir.path().join("last_rename.json");
+                let a = a.to_str().unwrap();
+                let b = b.to_str().unwrap();
+                let moves = [FileMove::new(a, b), FileMove::new(b, a)];
+                let changes: Vec<_> = moves
+                    .iter()
+                    .map(|step| PathChange {
+                        from: step.from.to_str().unwrap().into(),
+                        to: step.to.to_str().unwrap().into(),
+                    })
+                    .collect();
+                let outcome = RenameOutcome {
+                    files: changes.clone(),
+                    images: changes,
+                };
+                let album = AlbumItem::Album {
+                    id: "best".into(),
+                    name: "Best".into(),
+                    icon: None,
+                    images: vec![a.into()],
+                };
+                fs::write(&albums_path, serde_json::to_vec(&[album]).unwrap()).unwrap();
+                if undo {
+                    save_journal(&undo_path, &outcome).unwrap();
+                    let reversed = crate::library::batch_rename::undo_from_journal_with_intent(
+                        &undo_path,
+                        Some(&intent),
+                    )
+                    .unwrap();
+                    assert_eq!(reversed.files[0].from, b);
+                    assert!(
+                        undo_path.exists(),
+                        "undo record must survive until finalization"
+                    );
+                } else {
+                    execute_with_journal(
+                        &moves,
+                        &intent,
+                        RenameFinalization::new(outcome.clone(), false),
+                    )
+                    .unwrap();
+                }
+
+                let crashed = std::panic::catch_unwind(|| {
+                    recover_and_finalize(&intent, |record| {
+                        assert_eq!(record.undo, undo);
+                        if stop_after == 0 {
+                            panic!("crash before the album write");
+                        }
+                        let mut revision = 0;
+                        finalize_rename_albums_locked(
+                            &albums_path,
+                            &mut revision,
+                            record.operation,
+                            &record.outcome.image_map(),
+                        )?;
+                        if stop_after == 1 {
+                            panic!("crash after the album write");
+                        }
+                        finalize_undo_record(&undo_path, record)?;
+                        panic!("crash after the undo record update");
+                    })
+                });
+                assert!(crashed.is_err());
+                assert!(intent.exists());
+                let old_undo_record = fs::read(&undo_path).ok();
+
+                let mut revision_after_restart = 0;
+                recover_and_finalize(&intent, |record| {
+                    finalize_rename_albums_locked(
+                        &albums_path,
+                        &mut revision_after_restart,
+                        record.operation,
+                        &record.outcome.image_map(),
+                    )?;
+                    finalize_undo_record(&undo_path, record)
+                })
+                .unwrap();
+
+                assert_eq!(revision_after_restart, u64::from(stop_after == 0));
+                assert!(!intent.exists());
+                let file: serde_json::Value =
+                    serde_json::from_slice(&fs::read(&albums_path).unwrap()).unwrap();
+                assert_eq!(file["tree"][0]["images"], serde_json::json!([b]));
+                assert_eq!(fs::read_to_string(a).unwrap(), "b.jpg");
+                assert_eq!(fs::read_to_string(b).unwrap(), "a.jpg");
+                if undo {
+                    assert!(!undo_path.exists());
+                } else {
+                    assert_eq!(load_journal(&undo_path).unwrap().outcome, outcome);
+                    if stop_after == 2 {
+                        assert_eq!(fs::read(&undo_path).ok(), old_undo_record);
+                    }
+                }
+
+                recover_and_finalize(&intent, |_| panic!("completed rename must not replay"))
+                    .unwrap();
+            }
+        }
     }
 }
