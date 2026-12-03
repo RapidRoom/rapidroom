@@ -586,6 +586,7 @@ fn mark_conflicts(entries: &mut [PreviewEntry]) -> usize {
 }
 
 /// Carries out a plan. Nothing is renamed if the plan has errors or conflicts.
+#[cfg(test)]
 pub fn apply_plan(plan: &RenamePlan) -> Result<RenameOutcome, String> {
     apply_plan_with_intent(plan, None)
 }
@@ -662,6 +663,7 @@ pub fn undo_info(journal_path: &Path) -> Option<UndoInfo> {
 
 /// Moves the files of the last rename back. Refuses if any of them was moved,
 /// deleted or replaced since, or if an old name has been taken.
+#[cfg(test)]
 pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
     undo_from_journal_with_intent(journal_path, None)
 }

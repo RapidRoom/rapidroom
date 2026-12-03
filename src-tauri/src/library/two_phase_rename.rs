@@ -321,10 +321,12 @@ pub fn execute_with_journal(moves: &[FileMove], intent_path: &Path) -> Result<()
     execute_with_optional_journal(moves, &mut DiskRenamer, Some(intent_path))
 }
 
+#[cfg(test)]
 pub fn execute_with<R: Renamer>(moves: &[FileMove], renamer: &mut R) -> Result<(), RenameError> {
     execute_with_optional_journal(moves, renamer, None)
 }
 
+#[cfg(test)]
 pub fn execute_with_renamer_and_journal<R: Renamer>(
     moves: &[FileMove],
     renamer: &mut R,
