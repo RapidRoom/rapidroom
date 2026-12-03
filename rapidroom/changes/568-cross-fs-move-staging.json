@@ -1,0 +1,13 @@
+{
+  "id": "cross-fs-move-atomic-staging",
+  "title": "Stage cross-filesystem move copies via temp files and roll back partial photo bundles",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Cross-filesystem and retained-source copies during move_files now stage to a NamedTempFile in the destination folder, fsync, verify bytes, and publish with persist_noclobber instead of writing directly to the final path. Each photo bundle (including RAW+JPEG pairs sharing a sidecar) moves sidecars before images, deletes sources only after the whole bundle is published, and rolls back the in-progress bundle on error so retries are not blocked by truncated files."
+}
