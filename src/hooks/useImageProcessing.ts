@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useMemo } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useRef, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import debounce from 'lodash.debounce';
@@ -503,22 +503,25 @@ export function useImageProcessing(
     displayRevision,
   ]);
 
+  const onDecodedSourceReady = useEffectEvent((payload: { path: string }) => {
+    const path = payload?.path;
+    const editor = useEditorStore.getState();
+    if (!path || editor.selectedImage?.path !== path || !editor.selectedImage.isReady) return;
+    const targetRes = calculateTargetRes();
+    currentResRef.current = targetRes;
+    const renderAdjustments = editor.previewOverride ?? editor.adjustments;
+    applyAdjustments(renderAdjustments, false, targetRes);
+    const ui = useUIStore.getState();
+    if (ui.activeView === 'editor' && ui.activePanel === Panel.Crop) {
+      throttledUncroppedPreview(renderAdjustments, uncroppedTargetRes);
+    }
+  });
+
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
     listen<{ path: string }>('decoded-source-ready', (event) => {
-      if (!active) return;
-      const path = event.payload?.path;
-      const editor = useEditorStore.getState();
-      if (!path || editor.selectedImage?.path !== path || !editor.selectedImage.isReady) return;
-      const targetRes = calculateTargetRes();
-      currentResRef.current = targetRes;
-      const renderAdjustments = editor.previewOverride ?? editor.adjustments;
-      applyAdjustments(renderAdjustments, false, targetRes);
-      const ui = useUIStore.getState();
-      if (ui.activeView === 'editor' && ui.activePanel === Panel.Crop) {
-        throttledUncroppedPreview(renderAdjustments, uncroppedTargetRes);
-      }
+      if (active) onDecodedSourceReady(event.payload);
     }).then((stop) => {
       if (active) unlisten = stop;
       else stop();
@@ -527,7 +530,7 @@ export function useImageProcessing(
       active = false;
       unlisten?.();
     };
-  }, [applyAdjustments, calculateTargetRes, currentResRef, throttledUncroppedPreview, uncroppedTargetRes]);
+  }, []);
 
   const requestHiFiZoom = useMemo(
     () =>

@@ -6,7 +6,7 @@ import { type SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import { mockCommand } from '../test/tauriMock';
+import { emit, listen, listenerCount, mockCommand } from '../test/tauriMock';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { useImageProcessing } from './useImageProcessing';
 
@@ -137,4 +137,69 @@ it.each(['native', 'jpeg'])('only counts photo renders toward MCP completion (%s
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
+});
+
+it('keeps one decoded-source subscription and renders the latest ready photo', async () => {
+  const event = 'decoded-source-ready';
+  const first = '/photos/A.ARW';
+  const second = '/photos/B.ARW';
+  const calls = vi.fn(() => new ArrayBuffer(0));
+  mockCommand(Invokes.ApplyAdjustments, calls);
+
+  const transform = createRef<Parameters<typeof useImageProcessing>[0]['current']>();
+  const previous = createRef<Parameters<typeof useImageProcessing>[1]['current']>();
+  const refs = {
+    previewJobIdRef: { current: 0 },
+    latestRenderedJobIdRef: { current: 0 },
+    currentResRef: { current: 0 },
+  };
+  function Harness() {
+    useImageProcessing(transform, previous, refs);
+    return null;
+  }
+
+  vi.useFakeTimers();
+  const root = createRoot(document.createElement('div'));
+  useEditorStore.setState({ selectedImage: { ...image(first, 1), isReady: true } });
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    await act(async () => emit(event, { path: first }));
+    expect(calls).toHaveBeenLastCalledWith(expect.objectContaining({ imagePath: first, loadGeneration: 1 }));
+
+    await act(async () => useEditorStore.setState({ selectedImage: { ...image(second, 2), isReady: true } }));
+    await act(async () => useEditorStore.setState({ displaySize: { width: 640, height: 480 } }));
+    await act(async () =>
+      useEditorStore.setState({
+        adjustments: { ...INITIAL_ADJUSTMENTS, crop: { x: 0.1, y: 0, width: 0.8, height: 1 } },
+      }),
+    );
+    await act(async () => emit(event, { path: first }));
+    expect(calls).toHaveBeenCalledTimes(1);
+    await act(async () => emit(event, { path: second }));
+    expect(calls).toHaveBeenLastCalledWith(expect.objectContaining({ imagePath: second, loadGeneration: 2 }));
+
+    await act(async () =>
+      useEditorStore.setState({
+        selectedImage: { ...image(first, 3), isReady: true },
+        previewOverride: { ...INITIAL_ADJUSTMENTS, exposure: 2 },
+      }),
+    );
+    await act(async () => emit(event, { path: second }));
+    expect(calls).toHaveBeenCalledTimes(2);
+    await act(async () => emit(event, { path: first }));
+    expect(calls).toHaveBeenCalledTimes(3);
+    expect(calls).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        imagePath: first,
+        loadGeneration: 3,
+        jsAdjustments: expect.objectContaining({ exposure: 2 }),
+      }),
+    );
+    expect(listen.mock.calls.filter(([name]) => name === event)).toHaveLength(1);
+    expect(listenerCount(event)).toBe(1);
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+  }
+  expect(listenerCount(event)).toBe(0);
 });
