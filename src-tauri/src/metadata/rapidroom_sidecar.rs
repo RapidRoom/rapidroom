@@ -122,6 +122,97 @@ fn lock_sidecar_file(path: &Path) -> std::io::Result<fs::File> {
     Ok(file)
 }
 
+type FileStamp = (u128, u64);
+type UnwrittenRefreshes = HashMap<PathBuf, (FileStamp, HashMap<String, String>)>;
+
+/// Keeps the memo of unwritten refreshes bounded.
+const MAX_UNWRITTEN_REFRESHES: usize = 1024;
+
+/// File EXIF of photos whose refreshed snapshot could not be saved (read-only mount, lost
+/// permission), keyed by path with the file stamp it was read at. Without it, every read of such
+/// a photo would map and parse the whole file again. In memory only: a restart tries again.
+static UNWRITTEN_REFRESHES: std::sync::LazyLock<Mutex<UnwrittenRefreshes>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(crate) fn unwritten_refresh(
+    image_path: &Path,
+    stamp: FileStamp,
+) -> Option<HashMap<String, String>> {
+    let memo = UNWRITTEN_REFRESHES.lock().ok()?;
+    let (remembered, fresh) = memo.get(image_path)?;
+    (*remembered == stamp).then(|| fresh.clone())
+}
+
+pub(crate) fn remember_unwritten_refresh(
+    image_path: &Path,
+    stamp: FileStamp,
+    fresh: HashMap<String, String>,
+) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
+            // Drop one entry, any one: emptying the memo would make a big read-only folder
+            // parse nearly every photo again on each pass.
+            if let Some(victim) = memo.keys().next().cloned() {
+                memo.remove(&victim);
+            }
+        }
+        memo.insert(image_path.to_path_buf(), (stamp, fresh));
+    }
+}
+
+pub(crate) fn forget_unwritten_refresh(image_path: &Path) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        memo.remove(image_path);
+    }
+}
+
+#[cfg(test)]
+mod unwritten_refresh_tests {
+    use super::*;
+
+    fn exif(make: &str) -> HashMap<String, String> {
+        HashMap::from([("Make".to_string(), make.to_string())])
+    }
+
+    #[test]
+    fn an_entry_is_served_only_for_the_stamp_it_was_read_at() {
+        let path = PathBuf::from("/unwritten-refresh-test/stamp.tif");
+        remember_unwritten_refresh(&path, (10, 20), exif("Nikon"));
+        assert_eq!(unwritten_refresh(&path, (10, 20)).unwrap()["Make"], "Nikon");
+        assert!(unwritten_refresh(&path, (11, 20)).is_none());
+        assert!(unwritten_refresh(&path, (10, 21)).is_none());
+        remember_unwritten_refresh(&path, (11, 20), exif("Leica"));
+        assert_eq!(unwritten_refresh(&path, (11, 20)).unwrap()["Make"], "Leica");
+        assert!(unwritten_refresh(&path, (10, 20)).is_none());
+        forget_unwritten_refresh(&path);
+        assert!(unwritten_refresh(&path, (11, 20)).is_none());
+    }
+
+    #[test]
+    fn a_full_memo_drops_one_entry_not_all_of_them() {
+        let dir = PathBuf::from("/unwritten-refresh-test/full");
+        let paths: Vec<PathBuf> = (0..MAX_UNWRITTEN_REFRESHES + 50)
+            .map(|n| dir.join(format!("{n}.tif")))
+            .collect();
+        for path in &paths {
+            remember_unwritten_refresh(path, (1, 2), exif("Canon"));
+        }
+        let kept = paths
+            .iter()
+            .filter(|path| unwritten_refresh(path, (1, 2)).is_some())
+            .count();
+        // Other tests share the memo, so only bound it: it never exceeds the cap, and filling
+        // it past the cap keeps nearly everything we put in instead of starting over.
+        assert!(UNWRITTEN_REFRESHES.lock().unwrap().len() <= MAX_UNWRITTEN_REFRESHES);
+        assert!(kept >= MAX_UNWRITTEN_REFRESHES - 8, "only {kept} kept");
+        let last = paths.last().unwrap();
+        assert!(unwritten_refresh(last, (1, 2)).is_some());
+        for path in &paths {
+            forget_unwritten_refresh(path);
+        }
+    }
+}
+
 #[cfg(test)]
 pub fn lock_sidecar_as_external_writer(path: &Path) -> std::io::Result<fs::File> {
     // Simulate a different process: it has its own mutex but shares the OS lock.
@@ -151,9 +242,10 @@ pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io:
     file_ops::write_file_atomic_unmerged(path, &bytes)
 }
 
-pub fn metadata_bytes_preserving_owned(
+fn metadata_bytes_with_owned_override(
     path: &Path,
     metadata: &ImageMetadata,
+    override_owned: Option<(&str, Value)>,
 ) -> std::io::Result<Vec<u8>> {
     let mut value = serde_json::to_value(metadata).map_err(std::io::Error::other)?;
     if let Ok(bytes) = fs::read(path)
@@ -161,18 +253,33 @@ pub fn metadata_bytes_preserving_owned(
     {
         preserve_sidecar_owned_fields(&current, value.as_object_mut().unwrap());
     }
+    if let Some((key, field_value)) = override_owned {
+        value
+            .as_object_mut()
+            .unwrap()
+            .insert(key.into(), field_value);
+    }
     serde_json::to_vec_pretty(&value).map_err(std::io::Error::other)
 }
 
-pub fn update_applied_preset(path: &Path, record: Value) -> Result<(), String> {
-    update_applied_preset_with_adjustments(path, record, None)
+pub fn metadata_bytes_preserving_owned(
+    path: &Path,
+    metadata: &ImageMetadata,
+) -> std::io::Result<Vec<u8>> {
+    metadata_bytes_with_owned_override(path, metadata, None)
 }
 
+#[cfg(test)]
+pub fn update_applied_preset(path: &Path, record: Value) -> Result<(), String> {
+    update_applied_preset_with_adjustments(path, record, None).map(|_| ())
+}
+
+/// Returns a History warning when the Style's adjustments were saved but its step was not.
 pub fn update_applied_preset_with_adjustments(
     path: &Path,
     record: Value,
     adjustments: Option<Value>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
     let mut metadata = match fs::read(path) {
         Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?,
@@ -181,10 +288,19 @@ pub fn update_applied_preset_with_adjustments(
         }
         Err(error) => return Err(error.to_string()),
     };
+    let before = metadata.get("adjustments").cloned().unwrap_or(Value::Null);
+    let label = format!(
+        "Preset: {}",
+        record
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("Styles")
+    );
     metadata
         .as_object_mut()
         .ok_or("Invalid photo metadata")?
         .insert("appliedPreset".into(), record);
+    let records_step = adjustments.is_some();
     if let Some(adjustments) = adjustments {
         metadata
             .as_object_mut()
@@ -192,7 +308,19 @@ pub fn update_applied_preset_with_adjustments(
             .insert("adjustments".into(), adjustments);
     }
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
-    file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())
+    file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())?;
+    Ok(records_step
+        .then(|| {
+            crate::library::rapidroom_history::append_history_locked(
+                path,
+                &before,
+                &metadata["adjustments"],
+                &label,
+                crate::library::rapidroom_history::Actor::User,
+            )
+            .err()
+        })
+        .flatten())
 }
 
 pub fn update_export_framing(
@@ -357,18 +485,54 @@ pub fn update_sidecar_file(
     sidecar_path: &Path,
     update: impl FnOnce(&mut ImageMetadata),
 ) -> Result<ImageMetadata, String> {
+    update_sidecar_file_with(sidecar_path, update, |_| ()).map(|(metadata, ())| metadata)
+}
+
+fn update_sidecar_file_inner<R>(
+    sidecar_path: &Path,
+    override_owned: Option<(&str, Value)>,
+    update: impl FnOnce(&mut ImageMetadata),
+    after_write: impl FnOnce(&ImageMetadata) -> R,
+) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let mut metadata = load_sidecar_unlocked(sidecar_path);
     update(&mut metadata);
-    let bytes =
-        metadata_bytes_preserving_owned(sidecar_path, &metadata).map_err(|e| e.to_string())?;
+    let bytes = metadata_bytes_with_owned_override(sidecar_path, &metadata, override_owned)
+        .map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|error| {
         format!(
             "Failed to save metadata to {}: {error}",
             sidecar_path.display()
         )
     })?;
-    Ok(metadata)
+    let after = after_write(&metadata);
+    Ok((metadata, after))
+}
+
+/// `update_sidecar_file`, then `after_write` while the sidecar lock is still held
+/// (the History companion is written there, after the authoritative sidecar).
+pub fn update_sidecar_file_with<R>(
+    sidecar_path: &Path,
+    update: impl FnOnce(&mut ImageMetadata),
+    after_write: impl FnOnce(&ImageMetadata) -> R,
+) -> Result<(ImageMetadata, R), String> {
+    update_sidecar_file_inner(sidecar_path, None, update, after_write)
+}
+
+/// Like `update_sidecar_file_with`, but atomically clears `appliedPreset` in the same
+/// locked sidecar transaction (used by library reset so an error cannot be swallowed
+/// and an older reset cannot later clear a newer Style).
+pub fn update_sidecar_file_clearing_applied_preset_with<R>(
+    sidecar_path: &Path,
+    update: impl FnOnce(&mut ImageMetadata),
+    after_write: impl FnOnce(&ImageMetadata) -> R,
+) -> Result<(ImageMetadata, R), String> {
+    update_sidecar_file_inner(
+        sidecar_path,
+        Some(("appliedPreset", Value::Null)),
+        update,
+        after_write,
+    )
 }
 
 /// The body of `sidecar::update_primary_metadata`: a locked, owned-field-preserving update.
@@ -406,6 +570,7 @@ pub fn persist_missing_exif(source_path: &Path, exif_map: HashMap<String, String
         let mut metadata = load_sidecar_unlocked(&primary);
         if metadata.exif.is_none() {
             metadata.exif = Some(exif_map);
+            metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);
             if let Ok(bytes) = metadata_bytes_preserving_owned(&primary, &metadata) {
                 let _ = file_ops::write_file_atomic_unmerged(&primary, &bytes);
             }

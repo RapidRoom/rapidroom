@@ -1,8 +1,10 @@
 use crate::adjustments::lens_correction::{has_lens_selection, same_lens_selection};
 use crate::decode::as_shot::AsShot;
 use crate::decode::formats::is_video_file;
-use crate::metadata::exif_cache::save_exif_to_rrcache;
-use crate::metadata::exif_processing::{read_exif_data_from_bytes, read_rrexif_sidecar};
+use crate::metadata::exif_cache::{get_file_stamp, save_exif_to_rrcache};
+use crate::metadata::exif_processing::{
+    read_exif_data_from_bytes, read_rrexif_sidecar, read_rrexif_sidecar_read_only,
+};
 use crate::render::adjustment_utils::{
     differs_from_default, is_default_adjustments, is_effect_enabled, is_tool_active, is_unedited,
 };
@@ -72,6 +74,9 @@ pub struct ImageMetadata {
     pub tags: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exif: Option<std::collections::HashMap<String, String>>,
+    /// Source file (mtime ns, size) when `exif` was read from it; see `read_rrexif_sidecar`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exif_stamp: Option<(u128, u64)>,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, Value>,
 }
@@ -90,6 +95,7 @@ impl Default for ImageMetadata {
             adjustments: Value::Null,
             tags: None,
             exif: None,
+            exif_stamp: None,
             extra: serde_json::Map::new(),
         }
     }
@@ -291,7 +297,12 @@ fn read_exif_data_with_options(
 ) -> HashMap<String, String> {
     let source_path = Path::new(path);
 
-    if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
+    let cached = if read_only {
+        read_rrexif_sidecar_read_only(source_path)
+    } else {
+        read_rrexif_sidecar(source_path)
+    };
+    if let Some(cached_exif) = cached {
         return cached_exif;
     }
 
@@ -306,6 +317,7 @@ fn read_exif_data_with_options(
         && !exif_map.is_empty()
         && let Ok(false) = update_primary_metadata(source_path, false, |metadata| {
             metadata.exif = Some(exif_map.clone());
+            metadata.exif_stamp = get_file_stamp(source_path);
         })
     {
         save_exif_to_rrcache(source_path, exif_map.clone());

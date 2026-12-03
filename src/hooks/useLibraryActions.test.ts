@@ -212,6 +212,26 @@ describe('filtered selection after atomic metadata writes', () => {
     await unmount();
   });
 
+  it.each([
+    ['red', ['color:red']],
+    ['yellow', []],
+  ])('toggles %s using the targeted culling photo', async (color, tags) => {
+    filteredSelection();
+    useLibraryStore.setState((state) => ({
+      imageList: state.imageList.map((image) => ({
+        ...image,
+        tags: [image.path === '/a.raw' ? 'color:yellow' : 'color:red'],
+      })),
+      libraryActivePath: '/b.raw',
+      multiSelectedPaths: ['/a.raw', '/b.raw'],
+    }));
+    mockCommand(Invokes.SetColorLabelForPaths, () => undefined);
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    await act(async () => actions.handleSetColorLabel(color, ['/a.raw']));
+    expect(useLibraryStore.getState().imageList.map((image) => image.tags)).toEqual([tags, ['color:red']]);
+    await unmount();
+  });
+
   it('undoes a colour label without removing user tags', async () => {
     filteredSelection();
     vi.mocked(toast).mockClear();

@@ -405,6 +405,9 @@ pub fn warning_lines(report: &Report) -> Vec<String> {
 
 pub fn reason_text(reason: &str) -> &'static str {
     match reason {
+        "alreadyApplied" => {
+            "The photo marks development settings AlreadyApplied; existing native edits are preserved"
+        }
         "sharpenCompanion" => "Lightroom sharpening radius/detail has no matching operator",
         "noiseCompanion" => "Lightroom noise detail/contrast/smoothness has no matching operator",
         "calibration" => "Camera calibration primaries and shadow tint are not supported",

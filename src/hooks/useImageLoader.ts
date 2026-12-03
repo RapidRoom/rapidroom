@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { loadSavedHistory } from '../utils/savedHistory';
 import { invoke } from '@tauri-apps/api/core';
 import i18n from 'i18next';
 import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
@@ -10,6 +11,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
+import { markEditorDraftLoaded } from './useEditorActions';
 
 export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
   if (loadImageResult?.is_embedded_preview) {
@@ -78,8 +80,10 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
 
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 
+          markEditorDraftLoaded(selectedImage.path, initialAdjusts);
           setEditor({ adjustments: initialAdjusts });
           useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
+          void loadSavedHistory(selectedImage.path);
         } catch (err) {
           console.error('Failed to load metadata early:', err);
         }
@@ -138,13 +142,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
         isEffectActive = false;
       };
     }
-  }, [
-    selectedImage?.path,
-    selectedImage?.isReady,
-    appSettings?.editorPreviewResolution,
-    setEditor,
-    setLibrary,
-  ]);
+  }, [selectedImage?.path, selectedImage?.isReady, appSettings?.editorPreviewResolution, setEditor, setLibrary]);
 
   useEffect(() => {
     if (selectedImage?.path && selectedImage.isReady && (finalPreviewUrl || isWgpuActive)) {

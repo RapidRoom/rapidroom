@@ -1,0 +1,14 @@
+{
+  "id": "library-sidecar-write-errors",
+  "title": "Propagate sidecar write errors and lock updates in library batch adjustment commands",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Replaces unlocked read-and-write pairs in apply_adjustments_to_paths, reset_adjustments_for_paths, apply_auto_lens_correction_to_paths, and import_xmp_adjustments_to_sidecar_with_draft with locked transactions (prefetching EXIF before locking), combines library reset with appliedPreset clearing into one locked sidecar write, returns per-path succeeded/failed results so the frontend reconciles successful photos and toasts failed ones, and sets isPasted only after settlement when at least one write succeeded."
+}

@@ -1,4 +1,5 @@
-import { useCallback, type RefObject } from 'react';
+import { loadAlbumTree } from '../utils/albums';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { homeDir } from '@tauri-apps/api/path';
@@ -11,8 +12,8 @@ import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
-import { LibraryViewMode } from '../types/settings';
-import { ImageFile, AlbumItem, type FolderNode } from '../types/library';
+import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
+import { ImageFile, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { loadImage } from '../utils/backendPayload';
@@ -20,9 +21,10 @@ import { adjustmentsFromMetadata } from '../utils/developDefaults';
 import { sameAdjustmentValue } from '../utils/editHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
-import { debouncedSave, debouncedSetHistory } from './useEditorActions';
+import { hasDeferredCacheHistoryMismatch, loadSavedHistory } from '../utils/savedHistory';
+import { debouncedSetHistory, flushEditorDraft, markEditorDraftLoaded } from './useEditorActions';
 import { notifyEmbeddedPreview } from './useImageLoader';
-import { clearLibrarySelection } from './useLibraryActions';
+import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
@@ -157,6 +159,11 @@ const loadExifForImages = async (
   }
 };
 
+// Culling draws its own previews, so browsing it does not need the photo loaded in the editor session.
+const isCullingBrowse = () =>
+  useUIStore.getState().activeView === 'library' &&
+  useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
+
 export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationProps) {
   const {
     transformWrapperRef,
@@ -213,7 +220,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       previewOverride: null,
     });
 
-    debouncedSave.flush();
+    flushEditorDraft();
     debouncedSetHistory.flush();
 
     const lastActivePath = projectPath ?? selectedImage?.path ?? null;
@@ -254,11 +261,23 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (selectedImage?.path === path) return;
 
-      debouncedSave.flush();
+      flushEditorDraft();
       debouncedSetHistory.flush();
 
       if (selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
+      }
+
+      // Culling draws its own previews, so a photo it browses past is not opened in the editor session.
+      // That would run load_image and the editor setup for every arrow press. Opening one for editing still loads it.
+      if (!openInEditor && isCullingBrowse()) {
+        if (selectedImage) {
+          stashHistory();
+          setEditor({ wgpuPhase: 'hidden' });
+          clearOpenEditorImage();
+          setLibrary({ isViewLoading: false });
+        }
+        return;
       }
 
       const cachedThumb = useProcessStore.getState().thumbnails[path];
@@ -284,6 +303,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         await decodeImage((isFrontendCached && cached?.finalPreviewUrl) || cachedMedium);
         if (!rapidRoom.isImageSelectionCurrent(generation)) return;
         setEditor({ wgpuPhase: 'hidden' });
+      }
+
+      // Flush again immediately before replacing the outgoing photo in case an edit landed
+      // during the async cache check or preview decode.
+      flushEditorDraft();
+      debouncedSetHistory.flush();
+      const outgoing = useEditorStore.getState().selectedImage;
+      if (outgoing?.path && cachedEditStateRef.current) {
+        globalImageCache.set(outgoing.path, {
+          ...cachedEditStateRef.current,
+          adjustments: useEditorStore.getState().adjustments,
+        });
       }
 
       stashHistory();
@@ -320,8 +351,11 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           uncroppedAdjustedPreviewUrl: cached.uncroppedPreviewUrl,
         });
 
+        let cacheUnverified = true;
+        markEditorDraftLoaded(path, cached.adjustments);
         setEditor({ adjustments: cached.adjustments });
         resetHistory(cached.adjustments, path);
+        void loadSavedHistory(path, { unverifiedCache: () => cacheUnverified });
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
 
         setLibrary({ isViewLoading: false });
@@ -358,14 +392,17 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           .then((metadata) => {
             if (!isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
-            if (
-              !useEditorStore.getState().isSliderDragging &&
-              !sameAdjustmentValue(cached.adjustments, freshAdjustments)
-            ) {
+            const cacheMatchesDisk = sameAdjustmentValue(cached.adjustments, freshAdjustments);
+            cacheUnverified = !cacheMatchesDisk;
+            if (!useEditorStore.getState().isSliderDragging && !cacheMatchesDisk) {
+              markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
+              void loadSavedHistory(path);
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
               globalImageCache.set(path, { ...cached, adjustments: freshAdjustments });
+            } else if (cacheMatchesDisk && hasDeferredCacheHistoryMismatch(path)) {
+              void loadSavedHistory(path);
             }
           })
           .catch((err) => console.error('Failed background metadata sync on cache hit:', err));
@@ -416,6 +453,20 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     },
     [refs],
   );
+
+  // Switching from culling to another library display mode loads the active photo into the editor session,
+  // as selecting it there would have.
+  const inCulling = useSettingsStore((state) => state.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull);
+  const wasInCulling = useRef(inCulling);
+  useEffect(() => {
+    const was = wasInCulling.current;
+    wasInCulling.current = inCulling;
+    if (!was || inCulling || useUIStore.getState().activeView !== 'library') return;
+    const { libraryActivePath } = useLibraryStore.getState();
+    if (libraryActivePath && useEditorStore.getState().selectedImage?.path !== libraryActivePath) {
+      void handleImageSelect(libraryActivePath, false);
+    }
+  }, [inCulling, handleImageSelect]);
 
   const handleSelectSubfolder = useCallback(
     async (
@@ -494,7 +545,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         });
 
         if (!preserveEditor && !projectPath && selectedImage) {
-          debouncedSave.flush();
+          flushEditorDraft();
           stashHistory();
           setEditor({ selectedImage: null, finalPreviewUrl: null, uncroppedAdjustedPreviewUrl: null, histogram: null });
           setEditor({ adjustments: INITIAL_ADJUSTMENTS });
@@ -757,8 +808,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         const activeAlbumId = folderState?.activeAlbumId;
         if (activeAlbumId) {
           try {
-            const albumTree = await invoke<Array<AlbumItem>>(Invokes.GetAlbums);
-            setLibrary({ albumTree });
+            const albumTree = await loadAlbumTree();
 
             const album = findAlbum(albumTree, activeAlbumId);
             if (album) {

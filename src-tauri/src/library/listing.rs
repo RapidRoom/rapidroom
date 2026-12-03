@@ -346,9 +346,12 @@ pub async fn read_exif_for_paths(
                 }
             };
 
-            let map = if let Some(sidecar_exif) =
+            let sidecar_exif = if read_only {
+                crate::metadata::exif_processing::read_rrexif_sidecar_read_only(&source_path)
+            } else {
                 crate::metadata::exif_processing::read_rrexif_sidecar(&source_path)
-            {
+            };
+            let map = if let Some(sidecar_exif) = sidecar_exif {
                 sidecar_exif
             } else if is_cloud_placeholder(&source_path) {
                 HashMap::new()
@@ -394,6 +397,7 @@ pub async fn update_exif_fields(
             let original_path = Path::new(&path);
             let primary_path = crate::metadata::sidecar::get_primary_sidecar_path(original_path);
             let temp_metadata = crate::metadata::sidecar::load_sidecar(&primary_path);
+            let stamp = crate::metadata::exif_cache::get_file_stamp(original_path);
 
             let exif_data = temp_metadata.exif.unwrap_or_else(|| {
                 if let Some(existing) =
@@ -410,6 +414,9 @@ pub async fn update_exif_fields(
             });
 
             if let Err(error) = update_sidecar_file(&primary_path, |current| {
+                if current.exif.is_none() {
+                    current.exif_stamp = stamp;
+                }
                 let exif = current.exif.get_or_insert_with(|| exif_data.clone());
                 for (k, v) in &updates {
                     let trimmed = v.trim();

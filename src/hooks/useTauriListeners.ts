@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { listen, useRapidRoomListeners } from './useRapidRoomListeners';
+import { beginAiCompletion, recordAiCompletion } from '../utils/savedHistory';
 import { showInstagramExportComplete } from '../utils/instagramExportToast';
 import { showTransferSummary } from '../utils/fileTransfers';
 import type { ImageFile } from '../types/library';
@@ -19,6 +20,7 @@ import { getVideo } from '../store/useVideoStore';
 import { photoEditorImage, shownContent } from '../store/videoIntegration';
 import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { markEditorDraftLoaded } from './useEditorActions';
 
 const THUMBNAIL_REFRESH_LIMIT = 500;
 
@@ -120,6 +122,7 @@ export function useTauriListeners({
     const fresh = adjustmentsFromMetadata(metadata.adjustments);
     if (JSON.stringify(fresh) === JSON.stringify(adjustments)) return;
     if (prevAdjustmentsRef.current) prevAdjustmentsRef.current = { path, adjustments: fresh };
+    markEditorDraftLoaded(path, fresh);
     setEditor({ adjustments: fresh });
     resetHistory(fresh);
   };
@@ -541,6 +544,7 @@ export function useTauriListeners({
 
           noResults.forEach((noResult) => toast.error(`AI Mask: ${noResult}`));
           Object.keys(subMasks).forEach((id) => patchesSentToBackend.delete(id));
+          const before = beginAiCompletion();
           setEditor((state) => ({
             adjustments: {
               ...state.adjustments,
@@ -555,6 +559,7 @@ export function useTauriListeners({
               })),
             },
           }));
+          recordAiCompletion(before);
         },
       ),
       listen('viewer-closed', () => {

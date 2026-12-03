@@ -3,6 +3,18 @@
     "color": {
       "toggleMixerExpanded": "Rozszerzony mikser kolorów"
     },
+    "curves": {
+      "presets": {
+        "delete": "Delete curve preset",
+        "empty": "Curve is at defaults",
+        "namePlaceholder": "Curve preset name",
+        "rename": "Rename curve preset",
+        "renameTitle": "Rename Curve Preset",
+        "save": "Save curve preset",
+        "saveTitle": "Save Curve Preset",
+        "select": "Apply curve preset…"
+      }
+    },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
       "quickNoiseReduction": "Quick noise reduction (basic)"
@@ -113,6 +125,7 @@
           "aiEnhancement": "AI enhancement is not recreated; enhanced pixels may already contain it",
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
+          "asShotReset": "Reset native white balance to the source's as-shot rendering",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
@@ -179,6 +192,7 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
         "instagramGrid": {
@@ -195,6 +209,8 @@
         }
       }
     },
+    "focusPeaking": "Focus peaking",
+    "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -312,8 +328,7 @@
       "browseFailed": "Failed to browse the card: {{error}}",
       "browseTooltip": "Browse a memory card read-only",
       "editNotSaved": "Card mode is read-only: edits stay in memory and aren't saved to the card. Import the photo to keep them.",
-      "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits.",
-      "videoNotice": "On this card. Photo import excludes videos."
+      "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits."
     },
     "filters": {
       "flag": {
@@ -373,11 +388,7 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
-    },
-    "videosNotShown_one": "{{count}} video not shown",
-    "videosNotShown_few": "{{count}} videos not shown",
-    "videosNotShown_many": "{{count}} videos not shown",
-    "videosNotShown_other": "{{count}} videos not shown"
+    }
   },
   "modals": {
     "copyPaste": {
@@ -588,6 +599,9 @@
       "compactAdjustmentsDesc": "Układa każdy suwak edycji w jednym wierszu, z etykietą i wartością obok paska, aby na małym ekranie zmieściło się więcej elementów.",
       "enableAutoAdvance": "Włącz automatyczne przechodzenie",
       "enableCompactAdjustments": "Włącz kompaktowe suwaki",
+      "focusPeakingAmount": "Sensitivity",
+      "focusPeakingSensitivity": "Focus Peaking Sensitivity",
+      "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
@@ -600,6 +614,7 @@
         "flag_pick": "Oznacz jako wybrane",
         "flag_reject": "Oznacz jako odrzucone",
         "toggle_denoise_mark": "Toggle denoise mark",
+        "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Przełącz widok referencyjny"
       }
     },
@@ -705,5 +720,31 @@
       "transition_one": "Edytuj przejście",
       "transition_other": "Edytuj przejście"
     }
+  },
+  "history": {
+    "title": "History",
+    "system": "System",
+    "user": "User",
+    "addSnapshot": "+ Snapshot",
+    "close": "Close History",
+    "selectPhoto": "Open a photo in the Editor to view its history.",
+    "snapshots": "Snapshots",
+    "snapshotActions": "Snapshot actions",
+    "rename": "Rename snapshot",
+    "delete": "Delete snapshot",
+    "steps": "Edit steps",
+    "initial": "Initial state",
+    "snapshotName": "Snapshot name",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirmDelete": "Delete this named snapshot? Its saved state will be removed.",
+    "branch_few": "New edits replace {{count}} later steps",
+    "compacted_few": "+{{count}} earlier steps compacted",
+    "branch_many": "New edits replace {{count}} later steps",
+    "compacted_many": "+{{count}} earlier steps compacted",
+    "branch_one": "New edits replace {{count}} later step",
+    "compacted_one": "+{{count}} earlier step compacted",
+    "branch_other": "New edits replace {{count}} later steps",
+    "compacted_other": "+{{count}} earlier steps compacted"
   }
 }

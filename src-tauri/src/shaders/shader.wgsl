@@ -90,7 +90,7 @@ struct GlobalAdjustments {
     lut_is_scene_referred: u32,
     vignette_center_x: f32,
     vignette_center_y: f32,
-    _pad_lut5: f32,
+    influence_kind: u32,
 
     hdr_headroom: f32,
     output_peak: f32,
@@ -104,7 +104,7 @@ struct GlobalAdjustments {
     source_peak: f32,
     grain_shift_x: f32,
     grain_shift_y: f32,
-    _pad_cg4: f32,
+    influence_index: u32,
     color_grading_shadows: ColorGradeSettings,
     color_grading_midtones: ColorGradeSettings,
     color_grading_highlights: ColorGradeSettings,
@@ -349,6 +349,7 @@ const F_AGX: u32 = 1024u;
 const F_MONOCHROME: u32 = 2048u;
 const F_FRAME_VIEW: u32 = 4096u;
 const F_GRAIN_SHIFT: u32 = 8192u;
+const F_INFLUENCE: u32 = 16384u;
 
 fn has_feature(f: u32) -> bool {
     return (FEATURES & f) != 0u;
@@ -1748,21 +1749,15 @@ fn ca_load_linear(coords: vec2<i32>, max_coords: vec2<i32>, is_raw: u32) -> vec3
     return c;
 }
 
-// A linear working-to-sRGB matrix commutes with bilinear interpolation, so the
-// manual CA shift can sample between texels without leaving the working space.
 fn sample_ca_bilinear(position: vec2<f32>, max_coords: vec2<i32>, is_raw: u32) -> vec3<f32> {
     let p = clamp(position, vec2<f32>(0.0), vec2<f32>(max_coords));
     let lo = vec2<i32>(floor(p));
     let hi = min(lo + vec2<i32>(1), max_coords);
     let weight = p - vec2<f32>(lo);
-    let top = mix(
-        ca_load_linear(lo, max_coords, is_raw),
-        ca_load_linear(vec2<i32>(hi.x, lo.y), max_coords, is_raw),
-        weight.x);
-    let bottom = mix(
-        ca_load_linear(vec2<i32>(lo.x, hi.y), max_coords, is_raw),
-        ca_load_linear(hi, max_coords, is_raw),
-        weight.x);
+    let top = mix(ca_load_linear(lo, max_coords, is_raw),
+                  ca_load_linear(vec2<i32>(hi.x, lo.y), max_coords, is_raw), weight.x);
+    let bottom = mix(ca_load_linear(vec2<i32>(lo.x, hi.y), max_coords, is_raw),
+                     ca_load_linear(hi, max_coords, is_raw), weight.x);
     return mix(top, bottom, weight.y);
 }
 
@@ -1784,10 +1779,9 @@ fn apply_ca_correction(coords: vec2<u32>, ca_rc: f32, ca_by: f32, is_raw: u32) -
     let red_shift = dir * dist * ca_rc;
     let blue_shift = dir * dist * ca_by;
 
-    let green_coords = vec2<i32>(current_pos);
-
+    // A linear working-to-sRGB matrix commutes with bilinear interpolation.
     let r = (WORKING_TO_SRGB * sample_ca_bilinear(current_pos - red_shift, max_coords, is_raw)).r;
-    let g = (WORKING_TO_SRGB * ca_load_linear(green_coords, max_coords, is_raw)).g;
+    let g = (WORKING_TO_SRGB * ca_load_linear(vec2<i32>(coords), max_coords, is_raw)).g;
     let b = (WORKING_TO_SRGB * sample_ca_bilinear(current_pos - blue_shift, max_coords, is_raw)).b;
 
     return SRGB_TO_WORKING * vec3<f32>(r, g, b);
@@ -2277,12 +2271,33 @@ fn main(
     let white_level = tone_stats.x + t_exposure;
     let tone_broad = sampled_base.tone_detail * max(detail_core(sampled_base.tone_detail, LC_BROAD_CORE), textured);
     let toned = apply_tonal_adjustments(composite_rgb_linear, detail_fine + lc_log_gain, detail_broad, tone_broad, sampled_base.clipped, t_highlights, t_shadows, white_level);
+    let influence_kind = select(0u, adjustments.global.influence_kind, has_feature(F_INFLUENCE));
+    let influence_index = adjustments.global.influence_index;
+    var influence_weight = 1.0;
+    if (influence_kind == INFLUENCE_TONE && influence_index < 2u) {
+        var nudge = vec2<f32>(INFLUENCE_TONE_PROBE, 0.0);
+        if (influence_index != 0u) {
+            nudge = vec2<f32>(0.0, INFLUENCE_TONE_PROBE);
+        }
+        let lower = apply_tonal_adjustments(composite_rgb_linear, detail_fine + lc_log_gain, detail_broad, tone_broad, sampled_base.clipped, t_highlights - nudge.x, t_shadows - nudge.y, white_level);
+        let upper = apply_tonal_adjustments(composite_rgb_linear, detail_fine + lc_log_gain, detail_broad, tone_broad, sampled_base.clipped, t_highlights + nudge.x, t_shadows + nudge.y, white_level);
+        influence_weight = tone_probe_weight(toned.rgb, lower.rgb, upper.rgb);
+    }
     var contrast_key = 0.0;
     if (t_contrast != 0.0) {
         contrast_key = toned_key(tone_stats.w + adjustments.global.exposure, tone_stats.x + adjustments.global.exposure);
     }
-    composite_rgb_linear = apply_contrast(toned.rgb, t_contrast, contrast_key);
-    composite_rgb_linear = apply_tone_ends(composite_rgb_linear, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites, t_blacks);
+    let contrasted = apply_contrast(toned.rgb, t_contrast, contrast_key);
+    composite_rgb_linear = apply_tone_ends(contrasted, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites, t_blacks);
+    if (influence_kind == INFLUENCE_TONE && influence_index >= 2u) {
+        var nudge = vec2<f32>(INFLUENCE_TONE_PROBE, 0.0);
+        if (influence_index != 2u) {
+            nudge = vec2<f32>(0.0, INFLUENCE_TONE_PROBE);
+        }
+        let lower = apply_tone_ends(contrasted, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites - nudge.x, t_blacks - nudge.y);
+        let upper = apply_tone_ends(contrasted, toned.w, detail_fine + lc_log_gain, tone_broad, t_highlights, t_whites + nudge.x, t_blacks + nudge.y);
+        influence_weight = tone_probe_weight(composite_rgb_linear, lower, upper);
+    }
     let is_monochrome = has_feature(F_MONOCHROME) && adjustments.global.monochrome.enabled == 1u;
     if (!is_monochrome) {
         composite_rgb_linear = apply_color_calibration(composite_rgb_linear, adjustments.global.color_calibration);
@@ -2290,6 +2305,9 @@ fn main(
     if (HSL_PROBE == 1u) {
         store_output(id.xy, hsl_probe(composite_rgb_linear));
         return;
+    }
+    if (influence_kind == INFLUENCE_HSL) {
+        influence_weight = hsl_band_weight(composite_rgb_linear, influence_index);
     }
     if (is_monochrome) {
         composite_rgb_linear = apply_monochrome_mix(composite_rgb_linear, adjustments.global.monochrome, final_hsl);
@@ -2301,6 +2319,9 @@ fn main(
         composite_rgb_linear = apply_creative_color(composite_rgb_linear, t_saturation, t_vibrance);
     }
 
+    if (influence_kind == INFLUENCE_GRADING) {
+        influence_weight = grading_zone_weight(composite_rgb_linear, influence_index, adjustments.global.color_grading_blending, adjustments.global.color_grading_balance);
+    }
     composite_rgb_linear = apply_color_grading(
         composite_rgb_linear,
         adjustments.global.color_grading_shadows,
@@ -2401,7 +2422,16 @@ fn main(
 
     final_rgb = output_transform(final_rgb);
 
-    if (adjustments.global.show_clipping == 1u) {
+    if (influence_kind != 0u) {
+        let weight = clamp(influence_weight, 0.0, 1.0);
+        let texture = get_luma(clamp(final_rgb, vec3<f32>(0.0), vec3<f32>(1.0)));
+        let tone_map = vec3<f32>(weight * (INFLUENCE_TONE_BASE + (1.0 - INFLUENCE_TONE_BASE) * texture));
+        if (influence_kind == INFLUENCE_TONE) {
+            final_rgb = tone_map;
+        } else {
+            final_rgb = final_rgb * weight;
+        }
+    } else if (adjustments.global.show_clipping == 1u) {
         let HIGHLIGHT_WARNING_COLOR = vec3<f32>(1.0, 0.0, 0.0);
         let SHADOW_WARNING_COLOR = vec3<f32>(0.0, 0.0, 1.0);
         let HIGHLIGHT_CLIP_THRESHOLD = 0.998;

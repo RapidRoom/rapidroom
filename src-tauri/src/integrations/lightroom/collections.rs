@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::catalog::{Catalog, RootResolution, text};
-use crate::library::albums::{AlbumItem, get_albums, save_albums};
+use crate::library::albums::{AlbumItem, get_albums, update_albums};
 
 const COLLECTION_SET: &str = "com.adobe.ag.library.group";
 const COLLECTION: &str = "com.adobe.ag.library.collection";
@@ -412,10 +412,11 @@ pub async fn import_lightroom_collections(
 ) -> Result<LightroomImportPreview, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let catalog = Catalog::open(Path::new(&path))?;
-        let mut albums = get_albums(app_handle.clone())?;
-        let import = read_import(&catalog, &mappings, &albums)?;
-        merge_import(&mut albums, import.group);
-        save_albums(albums, app_handle)?;
+        let existing = get_albums(app_handle.clone())?;
+        let import = read_import(&catalog, &mappings, &existing)?;
+        update_albums(&app_handle, |current| {
+            merge_import(current, import.group);
+        })?;
         Ok(import.preview)
     })
     .await

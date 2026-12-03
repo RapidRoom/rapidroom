@@ -73,7 +73,7 @@ def run_photo_policy_checks(smoke, wait_for):
         changed = smoke.stable_preview('photo-policy-'+name)
         assert ImageChops.difference(smoke.crop(baseline), smoke.crop(changed)).getbbox() is not None
         sidecar.unlink()
-        smoke.execute("document.querySelector('button[data-tooltip^=\"Undo (\"]').click();return true;")
+        smoke.execute("document.querySelector('button[data-bench-id=\"undo\"]').click();return true;")
         wait_for(lambda: image_state(url, image, token=token)['adjustments'] == initial['adjustments'], name+' Undo keeps preceding draft history')
         undone = smoke.stable_preview('photo-policy-'+name+'-undo')
         assert ImageChops.difference(smoke.crop(baseline), smoke.crop(undone)).getbbox() is None
@@ -98,7 +98,7 @@ def run_photo_policy_checks(smoke, wait_for):
     dismiss()
     smoke.stable_preview('photo-policy-folder-pending')
     sidecar.unlink()
-    smoke.execute("document.querySelector('button[data-tooltip^=\"Undo (\"]').click();return true;")
+    smoke.execute("document.querySelector('button[data-bench-id=\"undo\"]').click();return true;")
     wait_for(lambda: image_state(url,image,token=token)['adjustments'] == initial['adjustments'], 'folder metadata import preserves preceding Undo')
     undone = smoke.stable_preview('photo-policy-folder-undo')
     assert ImageChops.difference(smoke.crop(baseline),smoke.crop(undone)).getbbox() is None

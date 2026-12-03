@@ -135,4 +135,35 @@ describe('Slider density', () => {
     act(() => label.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     expect(lastValue(onChange)).toBe(0);
   });
+
+  it('attaches only mouse listeners during a mouse drag and touch listeners during a touch drag', () => {
+    const { range } = mount('comfortable');
+    setWidth(range, 200);
+    const addSpy = vi.spyOn(window, 'addEventListener');
+
+    drag(range, 100, 120);
+    const mouseTypes = addSpy.mock.calls.map(([type]) => type);
+    expect(mouseTypes).toContain('mousemove');
+    expect(mouseTypes).toContain('mouseup');
+    expect(mouseTypes).not.toContain('touchmove');
+
+    addSpy.mockClear();
+    const touchEvent = (type: string, clientX: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', { value: [{ clientX, clientY: 10 }] });
+      return event;
+    };
+    act(() => {
+      range.dispatchEvent(touchEvent('touchstart', 100));
+    });
+    act(() => {
+      range.dispatchEvent(touchEvent('touchmove', 120));
+    });
+    act(() => {
+      window.dispatchEvent(new Event('touchend'));
+    });
+    const touchTypes = addSpy.mock.calls.map(([type]) => type);
+    expect(touchTypes).toContain('touchmove');
+    expect(touchTypes).not.toContain('mousemove');
+  });
 });

@@ -152,18 +152,40 @@ pub fn write_unique_output(
     extension: &str,
     contents: &[u8],
 ) -> std::io::Result<PathBuf> {
-    use std::io::{self, Write};
+    use std::io::Write;
 
+    let mut temporary = new_output_tempfile(dir, ".rr-output-", ".tmp")?;
+    temporary.write_all(contents)?;
+    sync_file(temporary.as_file())?;
+    persist_unique_output(temporary, dir, stem, extension)
+}
+
+/// A hidden temporary file in `dir` for a new output; the umask decides its final mode.
+pub fn new_output_tempfile(
+    dir: &Path,
+    prefix: &str,
+    suffix: &str,
+) -> std::io::Result<tempfile::NamedTempFile> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix(".rr-output-").suffix(".tmp");
+    builder.prefix(prefix).suffix(suffix);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         builder.permissions(fs::Permissions::from_mode(0o666));
     }
-    let mut temporary = builder.tempfile_in(dir)?;
-    temporary.write_all(contents)?;
-    sync_file(temporary.as_file())?;
+    builder.tempfile_in(dir)
+}
+
+/// Moves `temporary` to the first free `<stem>.<ext>`, `<stem>_1.<ext>`, ... in `dir`. Never
+/// replaces a file, and skips a name that already has a `.rrdata` or `.rrexif` sidecar, so a
+/// new file never picks up another photo's edits.
+pub fn persist_unique_output(
+    mut temporary: tempfile::NamedTempFile,
+    dir: &Path,
+    stem: &str,
+    extension: &str,
+) -> std::io::Result<PathBuf> {
+    use std::io;
 
     let mut sidecar_sources = HashSet::new();
     for entry in fs::read_dir(dir)? {
@@ -197,6 +219,7 @@ pub fn write_unique_output(
             has_sidecar = Path::new(&sidecar).try_exists()?;
         }
         if !has_sidecar {
+            crate::integrations::edit_in::record_app_output(&path);
             match temporary.persist_noclobber(&path) {
                 Ok(_) => return Ok(path),
                 Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
@@ -378,10 +401,11 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
     let parent_dir = source_image_path
         .parent()
         .ok_or("Could not determine parent directory")?;
-    let source_filename = source_image_path
+    let source_os_filename = source_image_path
         .file_name()
-        .ok_or("Could not get source filename")?
-        .to_string_lossy();
+        .ok_or("Could not get source filename")?;
+    let source_filename = source_os_filename.to_string_lossy();
+    let source_stem = source_image_path.file_stem();
 
     if let Ok(entries) = fs::read_dir(parent_dir) {
         for entry in entries.filter_map(Result::ok) {
@@ -397,11 +421,18 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
             // image's edits such as `IMG.CR2.jpg.rrdata`.
             let is_sidecar = entry_filename
                 .strip_prefix(&*source_filename)
-                .and_then(|rest| rest.strip_suffix(".rrdata"))
+                .and_then(|rest| {
+                    rest.strip_suffix(".rrdata")
+                        .or_else(|| rest.strip_suffix(".rrhistory"))
+                })
                 .is_some_and(|rest| {
                     rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
                 });
-            if is_sidecar {
+            // `<stem>.xmp`/`.XMP` or `<name>.xmp`/`.XMP` sidecars.
+            let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(&entry_path)
+                && (entry_path.file_stem() == Some(source_os_filename)
+                    || (source_stem.is_some() && entry_path.file_stem() == source_stem));
+            if is_sidecar || is_xmp {
                 associated_files.push(entry_path);
             }
         }
@@ -454,15 +485,17 @@ pub async fn move_files(
     for source in &sources {
         crate::integrations::immich::ensure_local(&app_handle, source).await?;
     }
-    let (renames, result) = tauri::async_runtime::spawn_blocking(move || {
-        rapidroom_file_ops::move_files_on_disk_with_partial(&source_paths, &destination_folder)
+    tauri::async_runtime::spawn_blocking(move || {
+        rapidroom_file_ops::move_files_and_update_references(
+            &source_paths,
+            &destination_folder,
+            |renames| {
+                sync_album_path_changes(&app_handle, Some(renames), None, None);
+            },
+        )
     })
     .await
-    .map_err(|e| format!("Task failed: {}", e))?;
-    if !renames.is_empty() {
-        sync_album_path_changes(&app_handle, Some(&renames), None, None);
-    }
-    result.map(|()| renames)
+    .map_err(|e| format!("Task failed: {e}"))?
 }
 
 #[tauri::command]

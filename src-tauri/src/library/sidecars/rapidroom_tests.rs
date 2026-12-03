@@ -1801,6 +1801,141 @@ mod flag_tests {
     }
 
     #[test]
+    fn library_batch_adjustments_refuse_unreadable_sidecars_without_syncing_xmp() {
+        let shot = camera_rated("4");
+        let corrupt = br#"{"rating": -1}"#;
+        fs::write(&shot.sidecar, corrupt).unwrap();
+        fs::write(&shot.xmp, xmp_packet("4")).unwrap();
+        let before_xmp = fs::read(&shot.xmp).unwrap();
+        let history_path = shot.sidecar.with_extension("rrhistory");
+        let settings = AppSettings {
+            enable_xmp_sync: Some(true),
+            create_xmp_if_missing: Some(false),
+            ..Default::default()
+        };
+        let raw_path = path_str(&shot.raw);
+
+        let paste_err = super::super::apply_adjustments_to_path(
+            &raw_path,
+            &serde_json::json!({ "exposure": 1.25 }),
+            false,
+            &settings,
+            None,
+        )
+        .unwrap_err();
+        assert!(paste_err.contains("Failed to save metadata"), "{paste_err}");
+        assert_eq!(fs::read(&shot.xmp).unwrap(), before_xmp);
+        assert_eq!(xmp_rating(&shot.xmp), "4");
+        assert_eq!(fs::read(&shot.sidecar).unwrap(), corrupt);
+        assert!(!history_path.exists());
+
+        let reset_err =
+            super::super::reset_adjustments_for_path(&raw_path, true, &settings, None).unwrap_err();
+        assert!(reset_err.contains("Failed to save metadata"), "{reset_err}");
+        assert_eq!(fs::read(&shot.xmp).unwrap(), before_xmp);
+        assert_eq!(fs::read(&shot.sidecar).unwrap(), corrupt);
+        assert!(!history_path.exists());
+
+        let lens_err = super::super::apply_auto_lens_correction_to_path(&raw_path, &settings, None)
+            .unwrap_err();
+        assert!(lens_err.contains("Failed to save metadata"), "{lens_err}");
+        assert_eq!(fs::read(&shot.xmp).unwrap(), before_xmp);
+        assert_eq!(fs::read(&shot.sidecar).unwrap(), corrupt);
+        assert!(!history_path.exists());
+    }
+
+    #[test]
+    fn library_batch_adjustments_preserve_concurrent_rating_writes() {
+        use crate::library::file_ops::write_file_atomic_unmerged;
+        use crate::metadata::sidecar::{lock_sidecar, update_sidecar_file};
+
+        let shot = camera_rated("4");
+        let raw_path = path_str(&shot.raw);
+        let settings = AppSettings::default();
+        update_sidecar_file(&shot.sidecar, |meta| {
+            apply_user_rating(meta, 1);
+            meta.adjustments = serde_json::json!({ "exposure": 0.0 });
+        })
+        .unwrap();
+
+        let run_while_rating_updates = |rating: u8, op: fn(&str, &AppSettings)| {
+            let guard = lock_sidecar(&shot.sidecar).unwrap();
+            let path_for_thread = raw_path.clone();
+            let settings_for_thread = settings.clone();
+            let worker = std::thread::spawn(move || op(&path_for_thread, &settings_for_thread));
+            // Give the worker time to finish unlocked EXIF prefetch and block on the sidecar lock.
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            let mut latest = load_sidecar(&shot.sidecar);
+            apply_user_rating(&mut latest, rating);
+            latest.tags = Some(vec![format!("tag-{rating}")]);
+            let bytes = serde_json::to_vec_pretty(&latest).unwrap();
+            write_file_atomic_unmerged(&shot.sidecar, &bytes).unwrap();
+            drop(guard);
+            worker.join().unwrap();
+            load_sidecar(&shot.sidecar)
+        };
+
+        let after_paste = run_while_rating_updates(5, |p, s| {
+            super::super::apply_adjustments_to_path(
+                p,
+                &serde_json::json!({ "exposure": 1.5 }),
+                false,
+                s,
+                None,
+            )
+            .unwrap();
+        });
+        assert_eq!(after_paste.rating, 5);
+        assert_eq!(after_paste.tags, Some(vec!["tag-5".to_string()]));
+        assert_eq!(after_paste.adjustments["exposure"], 1.5);
+
+        let after_lens = run_while_rating_updates(4, |p, s| {
+            super::super::apply_auto_lens_correction_to_path(p, s, None).unwrap();
+        });
+        assert_eq!(after_lens.rating, 4);
+        assert_eq!(after_lens.tags, Some(vec!["tag-4".to_string()]));
+        assert_eq!(after_lens.adjustments["lensCorrectionMode"], "auto");
+
+        let after_reset = run_while_rating_updates(3, |p, s| {
+            super::super::reset_adjustments_for_path(p, true, s, None).unwrap();
+        });
+        assert_eq!(after_reset.rating, 3);
+        assert_eq!(after_reset.tags, Some(vec!["tag-3".to_string()]));
+        assert_eq!(after_reset.adjustments["exposure"], 0.0);
+    }
+
+    #[test]
+    fn reset_clears_applied_preset_in_the_same_transaction_and_keeps_other_owned_fields() {
+        let shot = camera_rated("4");
+        let raw_path = path_str(&shot.raw);
+        let settings = AppSettings::default();
+        fs::write(
+            &shot.sidecar,
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "version": 1,
+                "rating": 2,
+                "adjustments": { "exposure": 1.5 },
+                "appliedPreset": { "id": "style-1", "name": "Warm" },
+                "stack": { "id": "stack-1", "position": 0 }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        super::super::reset_adjustments_for_path(&raw_path, true, &settings, None).unwrap();
+
+        let disk: serde_json::Value =
+            serde_json::from_slice(&fs::read(&shot.sidecar).unwrap()).unwrap();
+        assert_eq!(disk["rating"], 2);
+        assert_eq!(disk["adjustments"]["exposure"], 0.0);
+        assert_eq!(disk["appliedPreset"], serde_json::Value::Null);
+        assert_eq!(
+            disk["stack"],
+            serde_json::json!({ "id": "stack-1", "position": 0 })
+        );
+    }
+
+    #[test]
     fn flag_is_stored_next_to_the_rating() {
         let shot = camera_rated("4");
         set_rating(&shot.raw, 3, None);

@@ -379,7 +379,9 @@ fn is_section_visible(adjustments: &serde_json::Value, section: &str) -> bool {
         .unwrap_or(true)
 }
 
-const LEGACY_SECTION_TOOLS: &[(&str, &[&str])] = &[
+// Sections and their leaf tool ids, the keys of `activeTools` (ADJUSTMENT_SECTION_TOOLS in
+// src/utils/adjustments.ts, with subTools expanded).
+pub(crate) const LEGACY_SECTION_TOOLS: &[(&str, &[&str])] = &[
     ("basic", &["basic"]),
     ("curves", &["curves"]),
     (

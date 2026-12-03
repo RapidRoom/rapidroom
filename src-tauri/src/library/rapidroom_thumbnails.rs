@@ -26,9 +26,84 @@ use anyhow::Result;
 use image::DynamicImage;
 use serde::Serialize;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use tauri::{AppHandle, Manager};
+
+pub(crate) fn cached_thumbnail(path: &Path) -> bool {
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut marker = [0; 2];
+    // Cache files left by older versions can end halfway through the JPEG.
+    file.read_exact(&mut marker).is_ok()
+        && marker == [0xff, 0xd8]
+        && file.seek(SeekFrom::End(-2)).is_ok_and(|offset| offset > 2)
+        && file.read_exact(&mut marker).is_ok()
+        && marker == [0xff, 0xd9]
+}
+
+fn publish_thumbnail(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let directory = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(directory)?;
+    temp.write_all(data)?;
+    temp.persist(path)?;
+    Ok(())
+}
+
+pub(crate) fn write_thumbnail_pair(
+    small: &Path,
+    small_data: &[u8],
+    medium: &Path,
+    medium_data: &[u8],
+) -> std::io::Result<()> {
+    let result =
+        publish_thumbnail(small, small_data).and_then(|()| publish_thumbnail(medium, medium_data));
+    match &result {
+        Ok(()) => crate::app::storage::record_thumbnail_write(
+            (small_data.len() + medium_data.len()) as u64,
+        ),
+        Err(error) => log::warn!(
+            "Could not write thumbnail cache pair {} / {}: {error}",
+            small.display(),
+            medium.display()
+        ),
+    }
+    result
+}
+
+#[cfg(test)]
+mod thumbnail_disk_cache_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_empty_and_truncated_cache_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preview.jpg");
+        let jpeg = encode_thumbnail(&DynamicImage::new_rgb8(16, 16), 16).unwrap();
+
+        for bytes in [&[][..], &jpeg[..jpeg.len() - 2]] {
+            fs::write(&path, bytes).unwrap();
+            assert!(!cached_thumbnail(&path));
+        }
+        fs::write(&path, jpeg).unwrap();
+        assert!(cached_thumbnail(&path));
+    }
+
+    #[test]
+    fn failed_second_publish_reports_failure_and_leaves_no_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let small = dir.path().join("small.jpg");
+        let medium = dir.path().join("medium.jpg");
+        fs::create_dir(&medium).unwrap();
+        let jpeg = encode_thumbnail(&DynamicImage::new_rgb8(16, 16), 16).unwrap();
+
+        assert!(write_thumbnail_pair(&small, &jpeg, &medium, &jpeg).is_err());
+        assert!(!cached_thumbnail(&medium));
+        assert_eq!(fs::read(&small).unwrap(), jpeg);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+}
 
 pub(crate) fn compute_thumbnail_cache_hash(
     path_str: &str,
@@ -88,9 +163,8 @@ pub(crate) fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {
     adjustments_bytes
 }
 
-/// Cached thumbnails are keyed by path, so move them to the new names instead
-/// of regenerating every renamed image.
-pub(crate) fn migrate_thumbnail_cache(
+/// Invalidate keys affected by a rename, including virtual copies and swaps.
+pub(crate) fn invalidate_renamed_thumbnails(
     thumb_cache_dir: &Path,
     images: &[crate::library::batch_rename::PathChange],
     settings: &AppSettings,
@@ -102,15 +176,10 @@ pub(crate) fn migrate_thumbnail_cache(
         };
         let adjustments = thumbnail_adjustment_bytes(&change.to);
         let render_key = thumbnail_render_key(settings, is_raw_file(&source_path));
-        let old_hash = thumbnail_cache_hash(&change.from, mtime, &adjustments, &render_key);
-        let new_hash = thumbnail_cache_hash(&change.to, mtime, &adjustments, &render_key);
-        for size in ["small", "medium"] {
-            let old = thumb_cache_dir.join(format!("{}_{}.jpg", old_hash, size));
-            if old.exists() {
-                let _ = fs::rename(
-                    &old,
-                    thumb_cache_dir.join(format!("{}_{}.jpg", new_hash, size)),
-                );
+        for path in [&change.from, &change.to] {
+            let hash = thumbnail_cache_hash(path, mtime, &adjustments, &render_key);
+            for size in ["small", "medium"] {
+                let _ = fs::remove_file(thumb_cache_dir.join(format!("{hash}_{size}.jpg")));
             }
         }
     }
@@ -317,7 +386,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
     let small_path = thumb_cache_dir.join(format!("{}_small.jpg", cache_hash));
     let medium_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
 
-    if !force_regenerate && small_path.exists() && medium_path.exists() {
+    if !force_regenerate && cached_thumbnail(&small_path) && cached_thumbnail(&medium_path) {
         crate::app::storage::mark_used(&small_path);
         return Some((
             small_path.to_string_lossy().into_owned(),
@@ -353,9 +422,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
             encode_thumbnail(&thumb_image, target_width_medium),
         )
     {
-        let _ = fs::write(&small_path, &small_data);
-        let _ = fs::write(&medium_path, &medium_data);
-        crate::app::storage::record_thumbnail_write((small_data.len() + medium_data.len()) as u64);
+        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
         return Some((
             small_path.to_string_lossy().into_owned(),
             medium_path.to_string_lossy().into_owned(),
@@ -651,7 +718,7 @@ mod rename_cache_tests {
     use crate::library::thumbnails::get_cache_key_hash;
 
     #[test]
-    fn renamed_thumbnails_are_found_under_the_new_path() {
+    fn invalidating_renamed_thumbnails_removes_cached_keys_idempotently() {
         let settings = AppSettings::default();
         let dir = tempfile::tempdir().unwrap();
         let photos = dir.path().join("photos");
@@ -694,14 +761,8 @@ mod rename_cache_tests {
                 to: to.clone(),
             })
             .collect();
-        migrate_thumbnail_cache(&cache, &changes, &settings);
-
-        for (old_path, new_path) in old_paths.iter().zip(&new_paths) {
-            let hash = get_cache_key_hash(new_path, &settings).unwrap();
-            for size in ["small", "medium"] {
-                let cached = cache.join(format!("{}_{}.jpg", hash, size));
-                assert_eq!(fs::read_to_string(cached).unwrap(), *old_path);
-            }
-        }
+        invalidate_renamed_thumbnails(&cache, &changes, &settings);
+        invalidate_renamed_thumbnails(&cache, &changes, &settings);
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
     }
 }

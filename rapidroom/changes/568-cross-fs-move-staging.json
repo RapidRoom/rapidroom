@@ -1,0 +1,13 @@
+{
+  "id": "cross-fs-move-atomic-staging",
+  "title": "Verify photo bundles before removing originals during moves",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Moves publish all files in each connected photo and sidecar group without overwriting existing files. Cross-filesystem copies are staged, synced, and verified. Originals are removed only after the whole group is published and checked again. Move jobs are serialized through album path updates. A retry skips a missing source with an existing destination file, even after restarting or editing the destination."
+}

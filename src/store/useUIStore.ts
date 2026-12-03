@@ -101,6 +101,7 @@ const PHOTO_PANELS: Panel[] = [
   Panel.Ai,
   Panel.Presets,
   Panel.Terminal,
+  Panel.History,
 ];
 
 export const VIDEO_ONLY_PANELS: Panel[] = [
@@ -147,6 +148,7 @@ const DEFAULT_PANEL_DEFAULT_REGIONS: Partial<Record<Panel, PanelRegion>> = {
   [Panel.Ai]: 'rightTop',
   [Panel.Presets]: 'leftTop',
   [Panel.Terminal]: 'bottom',
+  [Panel.History]: 'rightTop',
   [Panel.Inspector]: 'rightTop',
   [Panel.Effects]: 'rightTop',
   [Panel.Mixer]: 'rightTop',
@@ -226,7 +228,7 @@ const defaultLayout = (mode: WorkspaceMode, isTetheringSupported: boolean, isTer
             ...(isTetheringSupported ? [Panel.Tethering] : []),
           ],
           leftBottom: [],
-          rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai],
+          rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai, Panel.History],
           rightBottom: [],
           bottom: isTerminalSupported ? [Panel.Terminal] : [],
         },

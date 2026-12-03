@@ -124,6 +124,14 @@ class Smoke:
             {bubbles:true,code:arguments[0],key:arguments[1],ctrlKey:arguments[2]}));
           return true;""", [code, key, ctrl])
 
+    def editor_shows(self, name):
+        """The editor is open on `name`: its toolbar (around Back to Library) names the photo."""
+        return self.execute("""const back=document.querySelector('[data-bench-id="back-to-library"]');
+          const bar=back?.parentElement?.parentElement;
+          return !!bar && bar.innerText.includes(arguments[0]) &&
+            !!document.querySelector('button[data-bench-id="undo"]') &&
+            document.body.innerText.includes('Exposure');""", [name])
+
     def slider(self, label):
         return self.execute("""const e=[...document.querySelectorAll('input[type=range]')]
           .find(e=>e.parentElement.parentElement.textContent.trim().startsWith(arguments[0]));
@@ -393,9 +401,8 @@ class Smoke:
         self.execute("""const e=[...document.images].find(e=>e.src.startsWith('asset:') && e.alt==='smoke.ARW');
           if(!e)throw Error('Smoke thumbnail missing');
           e.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0}));return true;""")
-        wait_for(lambda: self.execute("return [...document.querySelectorAll('[data-editor-info-line] [title]')]"
-                                      ".some(e=>e.title==='smoke.ARW - 4608 × 3072') && "
-                                      "document.body.innerText.includes('Exposure');"), "editor opens")
+        # Dimensions are no longer shown in the editor; the exported JPEG's are checked below.
+        wait_for(lambda: self.editor_shows("smoke.ARW"), "editor opens")
         rect = self.execute("""const e=[...document.querySelectorAll('svg')]
           .filter(e=>e.getBoundingClientRect().width>500 && e.getBoundingClientRect().height>300)[0];
           if(!e)throw Error('Preview bounds missing');const r=e.getBoundingClientRect();
@@ -470,6 +477,10 @@ class Smoke:
             from compare_modes import run_compare_modes
             run_compare_modes(self, wait_for)
             baseline = self.stable_preview("post-compare-modes")
+        if (self.case / "saved-history-test.json").exists():
+            from saved_history import run_saved_history
+            run_saved_history(self, wait_for)
+            baseline = self.stable_preview("post-saved-history")
         edits = [self.drag("Exposure", 1), self.drag("Contrast", 20)]
         edited = self.stable_preview("edited")
         difference = ImageStat.Stat(ImageChops.difference(self.crop(baseline), self.crop(edited)))
@@ -481,7 +492,7 @@ class Smoke:
             if undo_count >= 4:
                 raise RuntimeError("Undo did not restore the edited sliders")
             before_undo = [self.slider(label)["value"] for label in ("Exposure", "Contrast")]
-            self.execute("""const e=document.querySelector('button[data-tooltip^="Undo ("]');
+            self.execute("""const e=document.querySelector('button[data-bench-id="undo"]');
               if(!e||e.disabled)throw Error('Undo unavailable');e.click();return true;""")
             wait_for(lambda: [self.slider(label)["value"] for label in ("Exposure", "Contrast")] != before_undo,
                      "Undo changes edited sliders")
@@ -495,12 +506,12 @@ class Smoke:
             from crop_noop import run_crop_checks
             run_crop_checks(self.case, self, restored)
         self.key("Comma", ",", True)
-        wait_for(lambda: self.execute("return !!document.querySelector('#switch-enable-compact-sliders');"), "settings")
-        self.execute("""const e=document.querySelector('#switch-enable-compact-sliders');
+        wait_for(lambda: self.execute("return !!document.querySelector('#compact-adjustments-toggle');"), "settings")
+        self.execute("""const e=document.querySelector('#compact-adjustments-toggle');
           e.closest('label').scrollIntoView({block:'center'});if(!e.checked)e.click();return true;""")
         self.capture("settings-compact")
         self.key("Escape", "Escape")
-        wait_for(lambda: self.execute("return !document.querySelector('#switch-enable-compact-sliders');"),
+        wait_for(lambda: self.execute("return !document.querySelector('#compact-adjustments-toggle');"),
                  "settings overlay closes")
         wait_for(lambda: self.execute("return !!document.querySelector('input[type=range][aria-label=Exposure]');"),
                  "Compact adjustment layout")
@@ -648,6 +659,8 @@ def launch(args):
                SDL_VIDEODRIVER="wayland", GIO_USE_VFS="local", NO_AT_BRIDGE="1")
     (case / "input").mkdir()
     shutil.copy2(raw, case / "input/smoke.ARW")
+    if args.saved_history:
+        save(case / "saved-history-test.json", {"issue": 306})
     if args.compare_modes:
         save(case / "compare-modes-test.json", {"issue": 492, "upstream_modes": True})
     if args.culling_precision:
@@ -879,6 +892,7 @@ def main():
     parser.add_argument("--viewport", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"), help="Zoom-test native viewport")
     parser.add_argument("--style-stack", action="store_true", help="Check ordered Style stack, manual edits, shared MCP, Undo and reload")
     parser.add_argument("--presets", action="store_true", help="Check grouped preset search, hover, Amount and creation")
+    parser.add_argument("--saved-history", action="store_true", help="Check saved History, snapshots, branching, numeric labels and a WebView restart")
     parser.add_argument("--compare-modes", action="store_true", help="Check upstream compare modes, persisted selection and zoom preservation")
     parser.add_argument("--culling-precision", action="store_true", help="Compare automatic-lens ordinary/Culling IPC renders beyond the three-photo f32 window")
     parser.add_argument("--jpeg-metadata", action="store_true", help="Check opt-in JPEG culling writes and Undo with independent ExifTool/pixel checks")

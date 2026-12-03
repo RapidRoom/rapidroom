@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{
     AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering as AtomicOrdering,
 };
@@ -485,26 +485,31 @@ fn run_batch(
             .to_string_lossy();
 
         let is_raw = is_raw_file(&real_path);
-        let output_path = parent_dir.join(format!("{}_Denoised.{}", stem, image.extension(is_raw)));
-        match write_denoised_output(&image, &output_path, is_raw, job.id, Some(job)) {
-            Ok(()) => {}
+        let output_path = match write_denoised_output(
+            &image,
+            parent_dir,
+            &format!("{}_Denoised", stem),
+            is_raw,
+            Some(job),
+        ) {
+            Ok(path) => path,
             Err(e) if e == DENOISE_CANCELLED => break,
             Err(e) => {
                 job.error(format!("Failed to save {}: {}", real_path, e));
                 continue;
             }
-        }
-
-        let _ = crate::metadata::exif_processing::write_rrexif_sidecar(&real_path, &output_path);
+        };
 
         if source_sidecar_path.exists()
             && let Some(output_path_str) = output_path.to_str()
         {
             let (_, dest_sidecar_path) = parse_virtual_path(output_path_str);
-            if let Err(e) = copy_denoised_sidecar(&source_sidecar_path, &dest_sidecar_path) {
+            if let Err(e) = copy_sidecar_to_new_output(&source_sidecar_path, &dest_sidecar_path) {
                 log::warn!("Failed to copy sidecar file for denoised image: {}", e);
             }
         }
+
+        let _ = crate::metadata::exif_processing::write_rrexif_sidecar(&real_path, &output_path);
 
         results.push(output_path.to_string_lossy().to_string());
     }
@@ -512,60 +517,76 @@ fn run_batch(
     results
 }
 
-fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<()> {
+fn denoised_sidecar_contents(source: &Path) -> std::io::Result<Vec<u8>> {
     let bytes = crate::library::file_ops::copied_sidecar_without_stack(source)?;
-    let contents = match serde_json::from_slice::<serde_json::Value>(&bytes) {
+    Ok(match serde_json::from_slice::<serde_json::Value>(&bytes) {
         Ok(serde_json::Value::Object(mut metadata)) if metadata.contains_key("denoise") => {
             metadata.remove("denoise");
             serde_json::to_vec_pretty(&metadata).map_err(std::io::Error::other)?
         }
         _ => bytes,
-    };
+    })
+}
+
+#[cfg(test)]
+fn copy_denoised_sidecar(source: &Path, destination: &Path) -> std::io::Result<()> {
+    let contents = denoised_sidecar_contents(source)?;
     // The regular atomic writer preserves any queue state already owned by the target.
     crate::library::file_ops::write_file_atomic(destination, &contents)?;
     fs::set_permissions(destination, fs::metadata(source)?.permissions())
 }
 
+/// Gives a freshly written output the source's edits. Never replaces a sidecar that already
+/// exists at the destination: those are edits the user made, and they stay.
+fn copy_sidecar_to_new_output(source: &Path, destination: &Path) -> std::io::Result<()> {
+    let contents = denoised_sidecar_contents(source)?;
+    let _guard = crate::metadata::sidecar::lock_sidecar(destination)?;
+    if destination.try_exists()? {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "the denoised file already has edits; keeping them",
+        ));
+    }
+    crate::metadata::sidecar::write_sidecar_locked(destination, &contents)?;
+    fs::set_permissions(destination, fs::metadata(source)?.permissions())
+}
+
+/// Writes the result next to the source as `<stem>.<ext>`, or `<stem>_1.<ext>`, `<stem>_2.<ext>`...
+/// when that name is taken (or has edits saved for it). Never replaces an existing file; the new
+/// file appears under its final name only once it is complete.
 fn write_denoised_output(
     output: &DenoisedOutput,
-    output_path: &Path,
+    dir: &Path,
+    stem: &str,
     is_raw: bool,
-    job_id: u64,
     job: Option<&DenoiseJob>,
-) -> Result<(), String> {
-    let file_name = output_path
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy();
-    let partial_path = output_path.with_file_name(format!(".{}.{}.partial", file_name, job_id));
-    let result = (|| {
-        match output {
-            DenoisedOutput::Raw(bytes) => {
-                fs::write(&partial_path, bytes).map_err(|e| e.to_string())?
-            }
-            DenoisedOutput::Image(image) => {
-                let (image, format) = if is_raw {
-                    (
-                        DynamicImage::ImageRgb16(image.to_rgb16()),
-                        ImageFormat::Tiff,
-                    )
-                } else {
-                    (DynamicImage::ImageRgb8(image.to_rgb8()), ImageFormat::Png)
-                };
-                image
-                    .save_with_format(&partial_path, format)
-                    .map_err(|e| e.to_string())?;
-            }
+) -> Result<PathBuf, String> {
+    let partial = crate::library::file_ops::new_output_tempfile(dir, ".rr-denoise-", ".partial")
+        .map_err(|e| e.to_string())?;
+    match output {
+        DenoisedOutput::Raw(bytes) => {
+            fs::write(partial.path(), bytes).map_err(|e| e.to_string())?
         }
-        if let Some(job) = job {
-            job.check()?;
+        DenoisedOutput::Image(image) => {
+            let (image, format) = if is_raw {
+                (
+                    DynamicImage::ImageRgb16(image.to_rgb16()),
+                    ImageFormat::Tiff,
+                )
+            } else {
+                (DynamicImage::ImageRgb8(image.to_rgb8()), ImageFormat::Png)
+            };
+            image
+                .save_with_format(partial.path(), format)
+                .map_err(|e| e.to_string())?;
         }
-        fs::rename(&partial_path, output_path).map_err(|e| e.to_string())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&partial_path);
     }
-    result
+    if let Some(job) = job {
+        job.check()?;
+    }
+    let extension = output.extension(is_raw);
+    crate::library::file_ops::persist_unique_output(partial, dir, stem, extension)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -589,10 +610,25 @@ pub async fn save_denoised_image(
         }
     };
 
-    let is_raw = crate::decode::formats::is_raw_file(&original_path_str);
+    let saved = save_denoised_next_to(&original_path_str, &denoised_image);
+    if saved.is_err() {
+        // Keep the result so the user can retry the save without denoising again.
+        let mut slot = state.denoise_result.lock().unwrap();
+        if slot.is_none() {
+            *slot = Some((job_id, denoised_image));
+        }
+    }
+    saved
+}
+
+fn save_denoised_next_to(
+    original_path_str: &str,
+    denoised_image: &DenoisedOutput,
+) -> Result<String, String> {
+    let is_raw = crate::decode::formats::is_raw_file(original_path_str);
 
     let (first_path, source_sidecar_path) =
-        crate::library::sidecars::parse_virtual_path(&original_path_str);
+        crate::library::sidecars::parse_virtual_path(original_path_str);
     let parent_dir = first_path
         .parent()
         .ok_or_else(|| "Could not determine parent directory.".to_string())?;
@@ -601,27 +637,28 @@ pub async fn save_denoised_image(
         .and_then(|s| s.to_str())
         .unwrap_or("denoised");
 
-    let output_path = parent_dir.join(format!(
-        "{}_Denoised.{}",
-        stem,
-        denoised_image.extension(is_raw)
-    ));
-    write_denoised_output(&denoised_image, &output_path, is_raw, job_id, None)?;
+    let output_path = write_denoised_output(
+        denoised_image,
+        parent_dir,
+        &format!("{}_Denoised", stem),
+        is_raw,
+        None,
+    )?;
 
-    let (real_path, _) = crate::library::sidecars::parse_virtual_path(&original_path_str);
-    let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
-        &real_path.to_string_lossy(),
-        &output_path,
-    );
-
+    let (real_path, _) = crate::library::sidecars::parse_virtual_path(original_path_str);
     if source_sidecar_path.exists()
         && let Some(output_path_str) = output_path.to_str()
     {
         let (_, dest_sidecar_path) = crate::library::sidecars::parse_virtual_path(output_path_str);
-        if let Err(e) = copy_denoised_sidecar(&source_sidecar_path, &dest_sidecar_path) {
+        if let Err(e) = copy_sidecar_to_new_output(&source_sidecar_path, &dest_sidecar_path) {
             log::warn!("Failed to copy sidecar file for denoised image: {}", e);
         }
     }
+
+    let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
+        &real_path.to_string_lossy(),
+        &output_path,
+    );
 
     Ok(output_path.to_string_lossy().to_string())
 }
@@ -1655,9 +1692,8 @@ mod tests {
         assert!(uses_default_raw_tone(true, "raw9"));
         assert!(uses_default_raw_tone(true, "tree_best"));
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("result.tiff");
         let result = DenoisedOutput::Image(DynamicImage::ImageRgb32F(encoded));
-        write_denoised_output(&result, &path, true, 1, None).unwrap();
+        let path = write_denoised_output(&result, directory.path(), "result", true, None).unwrap();
         let pixel = *image::open(&path).unwrap().to_rgb16().get_pixel(0, 0);
         assert_eq!(pixel[0], 0);
         assert!(
@@ -1692,14 +1728,7 @@ mod tests {
         let encoded = nind_model_input(DynamicImage::ImageRgb32F(input)).unwrap();
         let root = std::path::PathBuf::from(std::env::var("RAPIDROOM_NIND_OUTPUT").unwrap());
         let original = DenoisedOutput::Image(DynamicImage::ImageRgb32F(encoded.clone()));
-        write_denoised_output(
-            &original,
-            &root.join("nind-encoded-input.tiff"),
-            true,
-            1,
-            None,
-        )
-        .unwrap();
+        write_denoised_output(&original, &root, "nind-encoded-input", true, None).unwrap();
         for intensity in [0.1, 0.5, 0.9] {
             let result = crate::ai::tiling::run_ai_denoise(
                 &encoded,
@@ -1713,9 +1742,9 @@ mod tests {
             assert!(output.pixels().all(|p| p.0.iter().all(|v| v.is_finite())));
             write_denoised_output(
                 &DenoisedOutput::Image(result),
-                &root.join(format!("nind-encoded-{}.tiff", (intensity * 100.0) as u32)),
+                &root,
+                &format!("nind-encoded-{}", (intensity * 100.0) as u32),
                 true,
-                1,
                 None,
             )
             .unwrap();
@@ -2076,5 +2105,149 @@ mod tests {
         assert_eq!(fs::read(&existing).unwrap(), b"user file");
         assert!(!dir.path().join("b_Denoised.png").exists());
         assert!(partial_files(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn rerunning_denoise_keeps_the_first_output_and_the_edits_saved_for_it() {
+        let (dir, paths) = batch_dir();
+        let first = dir.path().join("a_Denoised.png");
+        let jobs = Arc::new(DenoiseJobs::default());
+        let (job, _) = job_with_events(&jobs, |_, _| false);
+        let single = std::slice::from_ref(&paths[0]);
+        assert_eq!(
+            run_batch(&job, single, |_| Ok(DenoisedOutput::Image(
+                DynamicImage::new_rgb8(4, 4)
+            ))),
+            vec![first.to_string_lossy().to_string()]
+        );
+
+        // The user edits the denoised photo.
+        let first_pixels = fs::read(&first).unwrap();
+        let (_, first_sidecar) = parse_virtual_path(&first.to_string_lossy());
+        fs::write(&first_sidecar, br#"{"adjustments":{"exposure":2.0}}"#).unwrap();
+        let (_, source_sidecar) = parse_virtual_path(&paths[0]);
+        fs::write(&source_sidecar, br#"{"adjustments":{"exposure":-1.0}}"#).unwrap();
+
+        let second = run_batch(&job, single, |_| {
+            Ok(DenoisedOutput::Image(DynamicImage::new_rgb8(6, 6)))
+        });
+        let second_path = dir.path().join("a_Denoised_1.png");
+        assert_eq!(second, vec![second_path.to_string_lossy().to_string()]);
+        assert_eq!(fs::read(&first).unwrap(), first_pixels);
+        assert_eq!(
+            fs::read(&first_sidecar).unwrap(),
+            br#"{"adjustments":{"exposure":2.0}}"#
+        );
+        assert_eq!(image::open(&second_path).unwrap().width(), 6);
+        let (_, second_sidecar) = parse_virtual_path(&second_path.to_string_lossy());
+        assert!(fs::read_to_string(second_sidecar).unwrap().contains("-1.0"));
+        assert!(partial_files(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn same_stem_sources_in_one_batch_get_distinct_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("a.png");
+        let jpg = dir.path().join("a.jpg");
+        DynamicImage::new_rgb8(4, 4).save(&png).unwrap();
+        DynamicImage::new_rgb8(4, 4).save(&jpg).unwrap();
+        let paths = vec![
+            png.to_string_lossy().to_string(),
+            format!("{}?vc=look", png.to_string_lossy()),
+            jpg.to_string_lossy().to_string(),
+        ];
+        let jobs = Arc::new(DenoiseJobs::default());
+        let (job, _) = job_with_events(&jobs, |_, _| false);
+        let mut width = 0;
+        let saved = run_batch(&job, &paths, |_| {
+            width += 1;
+            Ok(DenoisedOutput::Image(DynamicImage::new_rgb8(width, 4)))
+        });
+        assert_eq!(saved.len(), 3);
+        let unique: std::collections::HashSet<_> = saved.iter().collect();
+        assert_eq!(unique.len(), 3);
+        for (i, path) in saved.iter().enumerate() {
+            assert_eq!(image::open(path).unwrap().width(), i as u32 + 1);
+        }
+    }
+
+    #[test]
+    fn a_leftover_sidecar_without_its_image_is_not_adopted_by_a_new_output() {
+        let (dir, paths) = batch_dir();
+        let orphan = dir.path().join("a_Denoised.png.rrdata");
+        fs::write(&orphan, br#"{"adjustments":{"exposure":3.0}}"#).unwrap();
+        let jobs = Arc::new(DenoiseJobs::default());
+        let (job, _) = job_with_events(&jobs, |_, _| false);
+        let saved = run_batch(&job, std::slice::from_ref(&paths[0]), |_| {
+            Ok(DenoisedOutput::Image(DynamicImage::new_rgb8(4, 4)))
+        });
+        assert_eq!(
+            saved,
+            vec![
+                dir.path()
+                    .join("a_Denoised_1.png")
+                    .to_string_lossy()
+                    .to_string()
+            ]
+        );
+        assert_eq!(
+            fs::read(&orphan).unwrap(),
+            br#"{"adjustments":{"exposure":3.0}}"#
+        );
+    }
+
+    #[test]
+    fn two_saves_at_once_never_share_a_name() {
+        let (dir, paths) = batch_dir();
+        let source = paths[0].clone();
+        let barrier = Arc::new(std::sync::Barrier::new(8));
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let (source, barrier) = (source.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    let image = DenoisedOutput::Image(DynamicImage::new_rgb8(i + 1, 4));
+                    barrier.wait();
+                    (i + 1, save_denoised_next_to(&source, &image).unwrap())
+                })
+            })
+            .collect();
+        let mut names = std::collections::HashSet::new();
+        for handle in handles {
+            let (width, path) = handle.join().unwrap();
+            assert_eq!(image::open(&path).unwrap().width(), width);
+            names.insert(path);
+        }
+        assert_eq!(names.len(), 8);
+        assert!(partial_files(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_failed_save_leaves_no_partial_and_touches_nothing() {
+        let (dir, paths) = batch_dir();
+        let existing = dir.path().join("a_Denoised.png");
+        fs::write(&existing, b"user file").unwrap();
+        let gone = dir.path().join("missing").join("a.png");
+        let image = DenoisedOutput::Image(DynamicImage::new_rgb8(4, 4));
+        assert!(save_denoised_next_to(&gone.to_string_lossy(), &image).is_err());
+        assert_eq!(fs::read(&existing).unwrap(), b"user file");
+        assert!(partial_files(dir.path()).is_empty());
+        let saved = save_denoised_next_to(&paths[0], &image).unwrap();
+        assert!(saved.ends_with("a_Denoised_1.png"));
+        assert_eq!(fs::read(&existing).unwrap(), b"user file");
+    }
+
+    #[test]
+    fn a_new_output_never_replaces_a_sidecar_that_already_exists() {
+        let (dir, paths) = batch_dir();
+        let (_, source_sidecar) = parse_virtual_path(&paths[0]);
+        fs::write(&source_sidecar, br#"{"adjustments":{"exposure":1.0}}"#).unwrap();
+        let existing = dir.path().join("x.png.rrdata");
+        fs::write(&existing, br#"{"adjustments":{"exposure":9.0}}"#).unwrap();
+        let error = copy_sidecar_to_new_output(&source_sidecar, &existing).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            fs::read(&existing).unwrap(),
+            br#"{"adjustments":{"exposure":9.0}}"#
+        );
     }
 }

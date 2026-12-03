@@ -13,6 +13,7 @@ import {
   FileInput,
   Camera,
   Terminal as TerminalIcon,
+  History as HistoryIcon,
   Folder as FolderIcon,
   Film,
   Blend,
@@ -40,6 +41,7 @@ export const PANEL_ICONS: Record<Panel, LucideIcon> = {
   [Panel.FolderTree]: FolderIcon,
   [Panel.Tethering]: Camera,
   [Panel.Terminal]: TerminalIcon,
+  [Panel.History]: HistoryIcon,
   [Panel.Filmstrip]: Film,
   [Panel.MediaPool]: Clapperboard,
   [Panel.Inspector]: SquareMousePointer,
@@ -59,6 +61,7 @@ const PANEL_TITLES: Record<Panel, ParseKeys> = {
   [Panel.FolderTree]: 'library.folders.sourcesTitle',
   [Panel.Tethering]: 'tethering.title',
   [Panel.Terminal]: 'terminal.title',
+  [Panel.History]: 'history.title',
   [Panel.Filmstrip]: 'editor.switcher.tooltips.filmstrip',
   [Panel.MediaPool]: 'editor.switcher.tooltips.mediaPool',
   [Panel.Inspector]: 'video.inspector.title',
@@ -365,6 +368,7 @@ export function MobilePanelSwitcher({
     Panel.Ai,
     Panel.Presets,
     Panel.Export,
+    Panel.History,
   ];
 
   const isVertical = placement === 'right';

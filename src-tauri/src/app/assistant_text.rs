@@ -165,6 +165,11 @@ fn opaque(key: &str, value: &str) -> bool {
             | "ai-foreground"
             | "ai-sky"
             | "ai-subject"
+            | "ai-text"
+            | "ai-face"
+            | "rectangle"
+            | "pen"
+            | "match-brush"
             | "all"
             | "color"
             | "luminance"
@@ -185,7 +190,21 @@ fn opaque(key: &str, value: &str) -> bool {
     ) {
         return true;
     }
-    if matches!(key, "data" | "maskDataBase64") {
+    if (key == "motionBlurType"
+        && matches!(value, "linear" | "zoom" | "spin" | "smooth" | "shutter"))
+        || (key == "motionBlurLayer" && matches!(value, "auto" | "subject" | "panning" | "uniform"))
+    {
+        return true;
+    }
+    if key == "parts" && crate::masks::face::FacePart::from_id(value).is_some() {
+        return true;
+    }
+    if key == "aiSource" {
+        return !value.is_empty()
+            && value.len() <= 128
+            && value.bytes().all(|byte| byte.is_ascii_hexdigit());
+    }
+    if matches!(key, "data" | "maskDataBase64" | "mask_data_base64") {
         let value = match value.split_once(";base64,") {
             Some((
                 "data:image/png" | "data:image/jpeg" | "data:image/webp" | "data:image/avif",
@@ -207,6 +226,12 @@ fn trusted_key(key: &str) -> bool {
     KEYS.get_or_init(|| {
         let mut keys: HashSet<String> = "aiPatches patchData color mask offsetX offsetY isSrgbEncoded prompt feather grow range tool brushSize points lines flow targetX targetY tolerance minDepth maxDepth minFade maxFade liquifyMode pressure intensity isInitialDraw sourceX sourceY total hasMore modified is_edited is_raw is_virtual_copy is_cloud_placeholder group_id flag tags displayName path imagePath imagePaths filePath filePaths outputDirectory lutPath lensBlurDepthMap editRevision renderRevision historyRevision expectedRevision currentRevision nonDefaultOnly historyLabel id activeMaskId activeMaskContainerId virtualCopy data maskDataBase64 mimeType type actor mode curveMode toneMapper lensBlurShape stage adjustments changes content text name title caption description note notes rationale keywords reference look exif Make Model LensModel FNumber ExposureTime PhotographicSensitivity ISO FocalLength DateTimeOriginal masks subMasks parameters visible opacity invert startX startY endX endY centerX centerY radiusX radiusY name x y width height imageCount maskCount dimensions canUndo canRedo historyIndex entries index active undone changedKeys timestamp sourceCommit sourceDirty appVersion activePanel activePanels cardMode error validationError isSelected renderPending labels variants count offset limit recursive images cameraModel isRaw thumbnailUrl metadata history exposureMean meanRGB medianRGB meanLuminance medianLuminance histogram red green blue luma pixelCount shadowPixels highlightPixels shadowPercent highlightPercent clipping percentileMethod luminancePercentiles clippingDefinition rgbUnits luminanceUnits bins smoothed normalized transport renderStage suggestedWhiteBalance changesKnown currentKeys expectedKeys written report losses field reason preservedInPayload".split_whitespace().map(str::to_owned).collect();
         keys.extend("sourceCopyPath sourceEditRevision adopted originalSaved copyDeletionConfirmationPending copyDeletionReason originalExpectedRevision deleteCopyAfterAdoption referencePath sourceImagePath presetId groupId groupName presets presetType favorite includesMasks includesGeometry availability amountRange minimum maximum default appliedPreset appliedStyles styles styleCount removed removedStyle position bakedIn amountAdjustable limit amount assessment baseline changedSettingCount historyLength hasMasks hasCurves hasColorGrading recommendVirtualCopy reasons metadataUpdated refreshPending confirmationPending includesVirtualCopies colorLabel label query".split_whitespace().map(str::to_owned));
+        // activeTools / sectionVisibility keys.
+        for (section, tools) in crate::render::adjustment_utils::LEGACY_SECTION_TOOLS {
+            keys.insert(section.to_string());
+            keys.extend(tools.iter().map(|tool| tool.to_string()));
+        }
+        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation".split_whitespace().map(str::to_owned));
         keys.extend("maskId subMaskId coordinateSpace originalGeometry kind viewRect samples sharedRender renderWidth renderHeight region whiteBalanceSuggestion neutralRGBGainSuggestion available applied assumption warning whiteBalanceAdvice".split_whitespace().map(str::to_owned));
         if let Ok(schema) = serde_json::from_str::<Value>(include_str!("../../../rapidroom/adjustment-schema.json"))
             && let Some(parameters) = schema["parameters"].as_object() {
@@ -568,6 +593,26 @@ fn input_names(value: &mut Value, current: &Value, aliases: Option<(&NameEchoes,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn every_gui_tool_id_is_a_trusted_key() {
+        let source = include_str!("../../../src/utils/adjustments.ts");
+        let start = source
+            .find("export const ADJUSTMENT_SECTION_TOOLS")
+            .expect("tool registry");
+        let block = &source[start..];
+        let block = &block[..block.find("\n};").expect("registry end")];
+        let ids: Vec<_> = block
+            .split('\'')
+            .skip(1)
+            .step_by(2)
+            .filter(|text| !text.contains('.'))
+            .collect();
+        assert!(ids.contains(&"colorPresence") && ids.contains(&"fog"));
+        for id in ids {
+            assert!(trusted_key(id), "{id} must stay a trusted activeTools key");
+        }
+    }
+
     #[test]
     fn preset_pages_keep_all_structural_keys_and_selectors_when_text_budget_exhausted() {
         let entries: Vec<_> = (0..20).map(|index| serde_json::json!({"id":format!("preset:{index:064x}"),"name":"x".repeat(128),"description":"y".repeat(256),"groupId":format!("group:{index:064x}"),"availability":"available","includesMasks":false})).collect();

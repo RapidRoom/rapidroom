@@ -53,6 +53,7 @@ fn write_with(
     }
     encode(temp.as_file_mut())?;
     temp.as_file_mut().sync_all()?;
+    crate::integrations::edit_in::record_app_output(path);
     if overwrite {
         temp.persist(path).map_err(|error| error.error)?;
     } else {

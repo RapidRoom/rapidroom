@@ -87,6 +87,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useThumbnails } from './hooks/useThumbnails';
 import { ImageDimensions } from './hooks/useImageRenderSize';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { loadAlbumTree, refreshAlbumTree } from './utils/albums';
 import { useTauriListeners } from './hooks/useTauriListeners';
 import { transferFiles, useFileOperations } from './hooks/useFileOperations';
 import { useAppContextMenus } from './hooks/useAppContextMenus';
@@ -97,13 +98,14 @@ import { useExternalEditSession } from './hooks/useExternalEditSession';
 import ExternalEditBar from './components/panel/ExternalEditBar';
 import { Status } from './types/export';
 
-import { useEditorActions } from './hooks/useEditorActions';
+import { editorCloseGuard, useEditorActions } from './hooks/useEditorActions';
 import { useLibraryActions } from './hooks/useLibraryActions';
 import { useProductivityActions } from './hooks/useProductivityActions';
 
 import { useAppInitialization } from './hooks/useAppInitialization';
 import { useAndroidBackHandler } from './hooks/useAndroidBackHandler';
 import { useRapidRoomApp } from './hooks/useRapidRoomApp';
+import HistoryPanel from './components/rapidroom/history/HistoryPanel';
 import {
   RapidRoomAppProviders,
   RapidRoomChrome,
@@ -506,8 +508,9 @@ function App() {
   const handleLibraryRefresh = useCallback(async () => {
     if (currentFolderPath) {
       if (currentFolderPath.startsWith('Album: ')) {
-        const { activeAlbumId, albumTree } = useLibraryStore.getState();
+        const { activeAlbumId } = useLibraryStore.getState();
         if (activeAlbumId) {
+          const albumTree = await refreshAlbumTree();
           const album = findAlbum(albumTree, activeAlbumId);
           if (album) await handleSelectAlbum(album.id, album.name, album.images, true);
           else if (isImmichAlbumId(activeAlbumId))
@@ -818,10 +821,12 @@ function App() {
   }, [setUI]);
 
   useEffect(() => {
-    const unguard = guardWindowClose(projectCloseGuard);
+    const unguardProject = guardWindowClose(projectCloseGuard);
+    const unguardEditor = guardWindowClose(editorCloseGuard);
     const unlisten = watchWindowClose();
     return () => {
-      unguard();
+      unguardProject();
+      unguardEditor();
       void unlisten.then((stop) => stop());
     };
   }, []);
@@ -956,6 +961,8 @@ function App() {
           return <TetheringPanel onLibraryRefresh={handleLibraryRefresh} onImageSelect={handleImageSelect} />;
         case Panel.Terminal:
           return <RapidRoomTerminalPanel />;
+        case Panel.History:
+          return <HistoryPanel />;
         case Panel.MediaPool:
           return <ProjectPanel />;
         case Panel.Inspector:
@@ -1125,9 +1132,9 @@ function App() {
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
       invoke(Invokes.AddToAlbum, { albumId: targetAlbumId, paths: sourcePaths })
-        .then(() => invoke(Invokes.GetAlbums))
-        .then((updatedTree: any) => {
-          useLibraryStore.getState().setLibrary({ albumTree: updatedTree, multiSelectedPaths: [] });
+        .then(loadAlbumTree)
+        .then(() => {
+          useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
           handleLibraryRefresh();
         })
         .catch((err) => {

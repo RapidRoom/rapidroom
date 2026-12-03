@@ -17,6 +17,18 @@ const SPATIAL_EFFECT_RANGES: &[(&str, f64, f64)] = &[
     ("fogTint", -100.0, 100.0),
 ];
 
+// Effects-panel motion blur and pixelate; the GUI also stores them on every mask.
+const MOTION_EFFECT_RANGES: &[(&str, f64, f64)] = &[
+    ("pixelateAmount", 0.0, 100.0),
+    ("motionBlurAmount", 0.0, 100.0),
+    ("motionBlurAngle", -90.0, 90.0),
+    ("motionBlurDepth", 0.0, 100.0),
+    ("motionBlurHighlights", 0.0, 100.0),
+];
+// `MotionBlurType` and `MotionBlurLayer` in src/utils/adjustments.ts.
+pub(super) const MOTION_BLUR_TYPES: &[&str] = &["linear", "zoom", "spin", "smooth", "shutter"];
+pub(super) const MOTION_BLUR_LAYERS: &[&str] = &["auto", "subject", "panning", "uniform"];
+
 const RELIGHT_LIGHT_RANGES: &[(&str, f64, f64)] = &[
     ("x", 0.0, 1.0),
     ("y", 0.0, 1.0),
@@ -213,9 +225,28 @@ pub(super) fn adjustments_schema() -> Value {
             ranged_number_schema(min, max, "Spatial effect control."),
         );
     }
-    for key in ["fogEnabled", "relightEnabled", "relightShadows"] {
+    for &(key, min, max) in MOTION_EFFECT_RANGES {
+        properties.insert(
+            key.to_string(),
+            ranged_number_schema(min, max, "Motion blur / pixelate control."),
+        );
+    }
+    for key in [
+        "fogEnabled",
+        "relightEnabled",
+        "relightShadows",
+        "motionBlurDepthEnabled",
+    ] {
         properties.insert(key.to_string(), json!({ "type": "boolean" }));
     }
+    properties.insert(
+        "motionBlurType".to_string(),
+        json!({ "type": "string", "enum": MOTION_BLUR_TYPES }),
+    );
+    properties.insert(
+        "motionBlurLayer".to_string(),
+        json!({ "type": "string", "enum": MOTION_BLUR_LAYERS }),
+    );
     for key in ["fogDepthMap", "relightNormalMap", "motionBlurDepthMap"] {
         properties.insert(key.to_string(), json!({ "type": ["string", "null"] }));
     }
@@ -846,6 +877,7 @@ pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
                 | "fogEnabled"
                 | "relightEnabled"
                 | "relightShadows"
+                | "motionBlurDepthEnabled"
                 | "motionBlurFootage" => {
                     if !value.is_boolean() {
                         return Err(format!("adjustment {key} must be a boolean"));
@@ -880,6 +912,8 @@ pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
                 "masks" => super::masks::validate_masks(value)?,
                 "curveMode" => validate_string_enum(value, key, &["point", "parametric"])?,
                 "toneMapper" => validate_string_enum(value, key, &["basic", "agx"])?,
+                "motionBlurType" => validate_string_enum(value, key, MOTION_BLUR_TYPES)?,
+                "motionBlurLayer" => validate_string_enum(value, key, MOTION_BLUR_LAYERS)?,
                 "lensCorrectionMode" => validate_string_enum(value, key, &["auto", "manual"])?,
                 "cameraLensCorrectionVersion" => {
                     if !matches!(value.as_u64(), Some(0 | 1)) {
@@ -1382,6 +1416,7 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         "negativeContrast" => Some((0.5, 2.5)),
         _ => SPATIAL_EFFECT_RANGES
             .iter()
+            .chain(MOTION_EFFECT_RANGES)
             .find(|(name, _, _)| *name == key)
             .map(|(_, min, max)| (*min, *max)),
     }
@@ -1541,6 +1576,35 @@ mod tests {
             changes[key] = json!(false);
             assert!(validate_adjustments(&changes).is_err());
         }
+    }
+
+    #[test]
+    fn motion_effect_controls_match_editor_ranges_and_types() {
+        let editor: Value =
+            serde_json::from_str(include_str!("../../../../rapidroom/adjustment-schema.json"))
+                .unwrap();
+        for &(key, min, max) in MOTION_EFFECT_RANGES {
+            let ui = &editor["parameters"][key]["uiRanges"][0];
+            assert_eq!(ui["minimum"], min, "{key}");
+            assert_eq!(ui["maximum"], max, "{key}");
+            assert!(validate_adjustments(&json!({ key: min })).is_ok());
+            assert!(validate_adjustments(&json!({ key: max + 1.0 })).is_err());
+        }
+        let source = include_str!("../../../../src/utils/adjustments.ts");
+        for (name, allowed) in [
+            ("MotionBlurType", MOTION_BLUR_TYPES),
+            ("MotionBlurLayer", MOTION_BLUR_LAYERS),
+        ] {
+            let line = source
+                .lines()
+                .find(|line| line.starts_with(&format!("export type {name} = ")))
+                .expect("type alias");
+            let values: Vec<_> = line.split('\'').skip(1).step_by(2).collect();
+            assert_eq!(values, allowed, "{name}");
+        }
+        assert!(validate_adjustments(&json!({"motionBlurType":"spin","motionBlurLayer":"panning","motionBlurDepthEnabled":true})).is_ok());
+        assert!(validate_adjustments(&json!({"motionBlurType":"warp"})).is_err());
+        assert!(validate_adjustments(&json!({"motionBlurDepthEnabled":"yes"})).is_err());
     }
 
     #[test]
