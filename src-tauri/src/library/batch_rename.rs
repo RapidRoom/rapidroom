@@ -14,7 +14,7 @@ use crate::decode::formats::{is_raw_file, is_supported_image_file};
 use crate::library::file_naming::{self, NamingContext, PhotoFacts};
 use crate::library::file_ops::ensure_card_writable_for_paths;
 use crate::library::sidecars::parse_virtual_path;
-use crate::library::two_phase_rename::FileMove;
+use crate::library::two_phase_rename::{FileMove, RenameFinalization};
 
 /// Sidecars named after the image file: `IMG.ARW.xmp`.
 const IMAGE_SIDECAR_EXTENSIONS: &[&str] =
@@ -89,7 +89,7 @@ pub struct PathChange {
 }
 
 /// What a rename (or its undo) did, for albums, caches and the frontend.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RenameOutcome {
     /// Every file that moved.
@@ -586,11 +586,27 @@ fn mark_conflicts(entries: &mut [PreviewEntry]) -> usize {
 }
 
 /// Carries out a plan. Nothing is renamed if the plan has errors or conflicts.
+#[cfg(test)]
 pub fn apply_plan(plan: &RenamePlan) -> Result<RenameOutcome, String> {
+    apply_plan_with_intent(plan, None)
+}
+
+/// Carries out a plan, recording a crash-recovery intent journal when `intent_path` is provided.
+pub fn apply_plan_with_intent(
+    plan: &RenamePlan,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     if !plan.is_ready() {
         return Err(plan.refusal());
     }
-    crate::library::two_phase_rename::execute(&plan.moves)?;
+    match intent_path {
+        Some(path) => crate::library::two_phase_rename::execute_with_journal(
+            &plan.moves,
+            path,
+            RenameFinalization::new(plan.outcome.clone(), false),
+        )?,
+        None => crate::library::two_phase_rename::execute(&plan.moves)?,
+    }
     Ok(plan.outcome.clone())
 }
 
@@ -609,13 +625,31 @@ pub struct UndoInfo {
     pub file_count: usize,
 }
 
+#[cfg(test)]
 pub fn save_journal(journal_path: &Path, outcome: &RenameOutcome) -> Result<(), String> {
-    if outcome.files.is_empty() {
+    finalize_undo_record(
+        journal_path,
+        &RenameFinalization::new(outcome.clone(), false),
+    )
+}
+
+pub(crate) fn finalize_undo_record(
+    journal_path: &Path,
+    record: &RenameFinalization,
+) -> Result<(), String> {
+    if record.undo {
+        return match fs::remove_file(journal_path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("Could not remove the undo record: {e}")),
+        };
+    }
+    if record.outcome.files.is_empty() {
         return Ok(());
     }
     let journal = RenameJournal {
-        renamed_at: Utc::now().to_rfc3339(),
-        outcome: outcome.clone(),
+        renamed_at: record.renamed_at.clone(),
+        outcome: record.outcome.clone(),
     };
     let json = serde_json::to_string_pretty(&journal).map_err(|e| e.to_string())?;
     if let Some(parent) = journal_path.parent() {
@@ -651,7 +685,15 @@ pub fn undo_info(journal_path: &Path) -> Option<UndoInfo> {
 
 /// Moves the files of the last rename back. Refuses if any of them was moved,
 /// deleted or replaced since, or if an old name has been taken.
+#[cfg(test)]
 pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
+    undo_from_journal_with_intent(journal_path, None)
+}
+
+pub fn undo_from_journal_with_intent(
+    journal_path: &Path,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     let journal = load_journal(journal_path).ok_or("There is no rename to undo.")?;
     let reversed = journal.outcome.reversed();
     let sources: Vec<String> = reversed.files.iter().map(|c| c.from.clone()).collect();
@@ -672,8 +714,17 @@ pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
         .iter()
         .map(|c| FileMove::new(&c.from, &c.to))
         .collect();
-    crate::library::two_phase_rename::execute(&moves)?;
-    let _ = fs::remove_file(journal_path);
+    match intent_path {
+        Some(path) => crate::library::two_phase_rename::execute_with_journal(
+            &moves,
+            path,
+            RenameFinalization::new(reversed.clone(), true),
+        )?,
+        None => {
+            crate::library::two_phase_rename::execute(&moves)?;
+            fs::remove_file(journal_path).map_err(|e| e.to_string())?;
+        }
+    }
     Ok(reversed)
 }
 

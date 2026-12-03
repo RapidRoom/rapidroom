@@ -452,42 +452,27 @@ pub fn save_exif_to_rrcache(image_path: &Path, exif: HashMap<String, String>) {
     state.mark_dirty(folder, now);
 }
 
-/// Keeps the cached EXIF of a renamed file, so it is not read again.
-pub fn rename_cached_exif(old_path: &Path, new_path: &Path) {
-    let (Some(old_folder), Some(old_name), Some(new_folder), Some(new_name)) = (
-        old_path.parent(),
-        old_path.file_name(),
-        new_path.parent(),
-        new_path.file_name(),
-    ) else {
+/// Removes an entry whose path may now refer to a different image.
+pub fn invalidate_cached_exif(path: &Path) {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return;
     };
-    load_rrcache_for_folder(old_folder, true);
-    load_rrcache_for_folder(new_folder, true);
+    load_rrcache_for_folder(folder, true);
     let now = Instant::now();
     let Ok(mut state) = get_exif_cache().lock() else {
         return;
     };
-    state.touch_folder(old_folder, now);
-    let Some(entry) = state.cache.get_mut(old_folder).and_then(|folder| {
-        Arc::make_mut(&mut folder.entries).remove(old_name.to_string_lossy().as_ref())
-    }) else {
-        return;
-    };
-    state.mark_dirty(old_folder, now);
-    let seq = state.next_seq();
-    let target = state
+    state.touch_folder(folder, now);
+    if state
         .cache
-        .entry(new_folder.to_path_buf())
-        .or_insert_with(|| CachedFolder {
-            entries: Arc::new(HashMap::new()),
-            last_access: now,
-            access_seq: seq,
-        });
-    target.last_access = now;
-    target.access_seq = seq;
-    Arc::make_mut(&mut target.entries).insert(new_name.to_string_lossy().into_owned(), entry);
-    state.mark_dirty(new_folder, now);
+        .get_mut(folder)
+        .and_then(|cached| {
+            Arc::make_mut(&mut cached.entries).remove(name.to_string_lossy().as_ref())
+        })
+        .is_some()
+    {
+        state.mark_dirty(folder, now);
+    }
 }
 
 // Query variants deliberately do not heal primary metadata, migrate legacy

@@ -274,16 +274,17 @@ pub fn run() {
             crate::render::gpu::context::register_app_handle(&app_handle);
             adjustments::develop_defaults::refresh(&app_handle);
 
-            if !is_headless {
-                crate::integrations::immich::start(&app_handle);
-            }
-
             if let Ok(cache_dir) = app_handle.path().app_cache_dir() {
                 crate::ai::denoise::initialize_cache_dir(&cache_dir);
                 crate::ai::upscale::initialize_cache_dir(&cache_dir);
                 crate::effects::maps::initialize_cache_dir(cache_dir.clone());
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
                 crate::app::storage::initialize_caches(cache_dir);
+            }
+            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle, !is_headless);
+
+            if !is_headless {
+                crate::integrations::immich::start(&app_handle);
             }
 
             {

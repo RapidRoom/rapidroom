@@ -5,10 +5,10 @@
 //! Extracted from `library/file_ops.rs` (glue plan #512, item 6) so upstream's
 //! hot file module only keeps calls and re-exports. Behaviour is unchanged.
 use crate::decode::formats::is_video_project_file;
-use crate::library::albums::sync_album_path_changes;
+use crate::library::albums::finalize_rename_albums;
 use crate::library::batch_rename::{
-    RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan, plan_rename, save_journal,
-    undo_from_journal, undo_info,
+    RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan_with_intent,
+    finalize_undo_record, plan_rename, undo_from_journal_with_intent, undo_info,
 };
 #[cfg(test)]
 use crate::library::file_ops::write_file_atomic;
@@ -1113,18 +1113,25 @@ pub fn preview_rename_files(
     Ok(plan_rename(&paths, &name_template, &options.unwrap_or_default())?.preview)
 }
 
+static RENAME_LOCK: Mutex<()> = Mutex::new(());
+
 pub fn rename_files(
     paths: Vec<String>,
     name_template: String,
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
-    let outcome = rename_files_on_disk(&paths, &name_template, &options.unwrap_or_default())?;
-    match rename_journal_path(&app_handle).and_then(|journal| save_journal(&journal, &outcome)) {
-        Ok(()) => {}
-        Err(e) => log::warn!("Could not save the rename for undo: {}", e),
-    }
-    update_references_after_rename(&app_handle, &outcome);
+    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let intent_path = rename_intent_path(&app_handle)?;
+    recover_rename(&app_handle, &intent_path)?;
+    let outcome = rename_files_on_disk_with_intent(
+        &paths,
+        &name_template,
+        &options.unwrap_or_default(),
+        Some(&intent_path),
+    )?;
+    recover_rename(&app_handle, &intent_path)
+        .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
     Ok(outcome)
 }
 
@@ -1133,9 +1140,48 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
 }
 
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
-    let outcome = undo_from_journal(&rename_journal_path(&app_handle)?)?;
-    update_references_after_rename(&app_handle, &outcome);
+    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let intent_path = rename_intent_path(&app_handle)?;
+    recover_rename(&app_handle, &intent_path)?;
+    let outcome =
+        undo_from_journal_with_intent(&rename_journal_path(&app_handle)?, Some(&intent_path))?;
+    recover_rename(&app_handle, &intent_path)
+        .map_err(|e| format!("Files were restored but reference updates could not finish: {e}"))?;
     Ok(outcome)
+}
+
+pub fn recover_interrupted_rename(app_handle: &AppHandle, show_notice: bool) {
+    let Ok(_rename) = RENAME_LOCK.lock() else {
+        log::error!("Could not lock the rename journal for recovery");
+        return;
+    };
+    let Ok(intent_path) = rename_intent_path(app_handle) else {
+        return;
+    };
+    match recover_rename(app_handle, &intent_path) {
+        Ok(restored) if restored > 0 => {
+            log::warn!(
+                "Recovered {} file(s) from an interrupted batch rename",
+                restored
+            );
+        }
+        Ok(_) => {}
+        Err(e) => {
+            log::error!("Failed to recover interrupted batch rename: {}", e);
+            if show_notice {
+                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+                app_handle.dialog()
+                    .message(format!(
+                        "RapidRoom could not finish recovering a previous rename. {e}\n\nRecovery journal: {}\nKeep the journal and check that the photo folders are available before retrying.",
+                        intent_path.display(),
+                    ))
+                    .title("Rename recovery needs attention")
+                    .kind(MessageDialogKind::Warning)
+                    .show(|_| {});
+            }
+        }
+    }
 }
 
 fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
@@ -1146,40 +1192,60 @@ fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .join("last_rename.json"))
 }
 
-fn update_references_after_rename(app_handle: &AppHandle, outcome: &RenameOutcome) {
-    if outcome.files.is_empty() {
-        return;
-    }
-    sync_album_path_changes(app_handle, Some(&outcome.image_map()), None, None);
-    for change in &outcome.files {
-        crate::metadata::exif_cache::rename_cached_exif(
-            Path::new(&change.from),
-            Path::new(&change.to),
-        );
-    }
-    if let Ok(thumb_cache_dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle)
-    {
-        let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
-        crate::library::thumbnails::migrate_thumbnail_cache(
-            &thumb_cache_dir,
-            &outcome.images,
-            &settings,
-        );
-    }
+fn rename_intent_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("rename_intent.json"))
+}
+
+fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {
+    crate::library::two_phase_rename::recover_and_finalize(intent_path, |record| {
+        // These are derived caches. Invalidate rather than replay a path move,
+        // which could swap a cached entry back after a crash.
+        for change in &record.outcome.files {
+            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.from));
+            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
+        }
+        crate::metadata::exif_cache::flush_all_dirty_caches();
+        if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
+            let settings =
+                crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+            crate::library::thumbnails::invalidate_renamed_thumbnails(
+                &dir,
+                &record.outcome.images,
+                &settings,
+            );
+        }
+        finalize_rename_albums(app_handle, record.operation, &record.outcome.image_map())?;
+        finalize_undo_record(&rename_journal_path(app_handle)?, record)?;
+        Ok(())
+    })
 }
 
 /// The single entry point for renaming images on disk: plans the rename (pairs,
 /// sidecars, tokens, collisions) and carries it out in two phases.
+#[cfg(test)]
 pub(crate) fn rename_files_on_disk(
     paths: &[String],
     name_template: &str,
     options: &RenameOptions,
 ) -> Result<RenameOutcome, String> {
+    rename_files_on_disk_with_intent(paths, name_template, options, None)
+}
+
+fn rename_files_on_disk_with_intent(
+    paths: &[String],
+    name_template: &str,
+    options: &RenameOptions,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     ensure_card_writable_for_paths(paths)?;
     if paths.is_empty() {
         return Ok(RenameOutcome::default());
     }
-    apply_plan(&plan_rename(paths, name_template, options)?)
+    apply_plan_with_intent(&plan_rename(paths, name_template, options)?, intent_path)
 }
 #[cfg(test)]
 pub(crate) mod card_mode_test_support {

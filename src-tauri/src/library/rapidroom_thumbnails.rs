@@ -88,9 +88,8 @@ pub(crate) fn thumbnail_adjustment_bytes(path_str: &str) -> Vec<u8> {
     adjustments_bytes
 }
 
-/// Cached thumbnails are keyed by path, so move them to the new names instead
-/// of regenerating every renamed image.
-pub(crate) fn migrate_thumbnail_cache(
+/// Invalidate keys affected by a rename, including virtual copies and swaps.
+pub(crate) fn invalidate_renamed_thumbnails(
     thumb_cache_dir: &Path,
     images: &[crate::library::batch_rename::PathChange],
     settings: &AppSettings,
@@ -102,15 +101,10 @@ pub(crate) fn migrate_thumbnail_cache(
         };
         let adjustments = thumbnail_adjustment_bytes(&change.to);
         let render_key = thumbnail_render_key(settings, is_raw_file(&source_path));
-        let old_hash = thumbnail_cache_hash(&change.from, mtime, &adjustments, &render_key);
-        let new_hash = thumbnail_cache_hash(&change.to, mtime, &adjustments, &render_key);
-        for size in ["small", "medium"] {
-            let old = thumb_cache_dir.join(format!("{}_{}.jpg", old_hash, size));
-            if old.exists() {
-                let _ = fs::rename(
-                    &old,
-                    thumb_cache_dir.join(format!("{}_{}.jpg", new_hash, size)),
-                );
+        for path in [&change.from, &change.to] {
+            let hash = thumbnail_cache_hash(path, mtime, &adjustments, &render_key);
+            for size in ["small", "medium"] {
+                let _ = fs::remove_file(thumb_cache_dir.join(format!("{hash}_{size}.jpg")));
             }
         }
     }
@@ -651,7 +645,7 @@ mod rename_cache_tests {
     use crate::library::thumbnails::get_cache_key_hash;
 
     #[test]
-    fn renamed_thumbnails_are_found_under_the_new_path() {
+    fn invalidating_renamed_thumbnails_removes_cached_keys_idempotently() {
         let settings = AppSettings::default();
         let dir = tempfile::tempdir().unwrap();
         let photos = dir.path().join("photos");
@@ -694,14 +688,8 @@ mod rename_cache_tests {
                 to: to.clone(),
             })
             .collect();
-        migrate_thumbnail_cache(&cache, &changes, &settings);
-
-        for (old_path, new_path) in old_paths.iter().zip(&new_paths) {
-            let hash = get_cache_key_hash(new_path, &settings).unwrap();
-            for size in ["small", "medium"] {
-                let cached = cache.join(format!("{}_{}.jpg", hash, size));
-                assert_eq!(fs::read_to_string(cached).unwrap(), *old_path);
-            }
-        }
+        invalidate_renamed_thumbnails(&cache, &changes, &settings);
+        invalidate_renamed_thumbnails(&cache, &changes, &settings);
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
     }
 }

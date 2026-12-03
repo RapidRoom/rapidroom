@@ -39,7 +39,7 @@ use crate::library::rapidroom_thumbnails;
 
 pub use rapidroom_thumbnails::generate_single_thumbnail_and_cache;
 pub(crate) use rapidroom_thumbnails::{
-    has_ai_patches, migrate_thumbnail_cache, stream_thumbnail_regeneration,
+    has_ai_patches, invalidate_renamed_thumbnails, stream_thumbnail_regeneration,
 };
 
 #[tauri::command]
