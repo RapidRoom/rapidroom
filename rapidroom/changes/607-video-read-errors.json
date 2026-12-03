@@ -1,0 +1,12 @@
+{
+  "id": "video-read-errors-fail-export",
+  "title": "A video read, decode or GPU conversion error during an export now fails the export instead of freezing the last frame",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Only a true end of file ends a clip. Any other read error, decoder error or failed GPU frame conversion now stops the export with a message naming the clip and the time; the partial file is removed as for any failed export. Proxy and reverse jobs fail the same way instead of caching a short file, and audio no longer turns a read error into silence. A damaged packet (invalid data) is still skipped, up to 16 in a row. Tracking and stabilization analysis keep their lenient behaviour."
+}
