@@ -1,13 +1,15 @@
 {
   "id": "cross-fs-move-atomic-staging",
-  "title": "Stage cross-filesystem move copies via temp files and roll back partial photo bundles",
+  "title": "Verify photo bundles before removing originals during moves",
   "category": "fix",
   "landed": "2026-12-02",
-  "authors": ["yojen7"],
+  "authors": [
+    "yojen7"
+  ],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Cross-filesystem and retained-source copies during move_files now stage to a NamedTempFile in the destination folder, fsync, verify bytes, and publish with persist_noclobber instead of writing directly to the final path. Each photo bundle (including RAW+JPEG pairs sharing a sidecar) moves sidecars before images, deletes sources only after the whole bundle is published, and rolls back the in-progress bundle on error so retries are not blocked by truncated files."
+  "notes": "Moves publish all files in each connected photo and sidecar group without overwriting existing files. Cross-filesystem copies are staged, synced, and verified. Originals are removed only after the whole group is published and checked again. A retry can reuse identical published files after an interrupted move."
 }
