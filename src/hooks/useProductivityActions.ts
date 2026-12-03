@@ -37,9 +37,15 @@ async function createDenoiseJob(run: number): Promise<number | null> {
   return jobId;
 }
 
+// Prefix of the backend error for an image saved without its sidecar settings.
+const SIDECAR_INCOMPLETE = 'MERGE_SIDECAR_INCOMPLETE:';
+
 export function useProductivityActions(refreshImageList: () => Promise<void>) {
   const setUI = useUIStore((state) => state.setUI);
   const mergeRequest = useRef(0);
+  // After the backend reports the image saved without its sidecar, saving again
+  // only completes that sidecar, so there is no folder to choose.
+  const sidecarPending = useRef(false);
 
   const updateMerge = useCallback(
     (patch: Partial<MergeModalState>) => {
@@ -50,6 +56,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
 
   const handleStartMerge = useCallback(async () => {
     const request = ++mergeRequest.current;
+    sidecarPending.current = false;
     const { kind, settings, sourcePaths } = useUIStore.getState().mergeModalState;
     updateMerge({ error: null, isProcessing: true, isUpdatingPreview: false, preview: null, progressMessage: null });
     try {
@@ -84,18 +91,25 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   const handleSaveMerge = useCallback(async (): Promise<string | null> => {
     const { settings, sourcePaths } = useUIStore.getState().mergeModalState;
     try {
-      const destinationDir = await open({
-        directory: true,
-        defaultPath: sourcePaths[0] ? await dirname(sourcePaths[0]) : undefined,
-      });
-      if (!destinationDir) return null;
+      let destinationDir: string | null = null;
+      if (!sidecarPending.current) {
+        destinationDir = await open({
+          directory: true,
+          defaultPath: sourcePaths[0] ? await dirname(sourcePaths[0]) : undefined,
+        });
+        if (!destinationDir) return null;
+      }
       updateMerge({ error: null });
       const savedPath: string = await invoke(Invokes.SaveMerge, { settings, destinationDir });
+      sidecarPending.current = false;
       await stackMergedResult(savedPath, sourcePaths);
       await refreshImageList();
       return savedPath;
     } catch (err) {
-      toast.error(String(err));
+      const message = String(err);
+      const incomplete = message.indexOf(SIDECAR_INCOMPLETE);
+      if (incomplete !== -1) sidecarPending.current = true;
+      toast.error(incomplete === -1 ? message : message.slice(incomplete + SIDECAR_INCOMPLETE.length));
       throw err;
     }
   }, [refreshImageList, updateMerge]);

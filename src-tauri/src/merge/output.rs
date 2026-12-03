@@ -196,7 +196,43 @@ fn encode_display_tiff(image: &Raster, metadata_source: &str) -> Result<Vec<u8>,
     )
 }
 
-pub fn save_output(output: MergeOutput, destination: Option<&Path>) -> Result<String, String> {
+/// Sidecar content a merged image needs: its source EXIF and, for scene-referred
+/// merges, the tone mapper it was rendered with. Written in one update.
+#[derive(Clone, Debug)]
+pub struct SidecarUpdate {
+    exif: HashMap<String, String>,
+    tone_mapper: Option<&'static str>,
+}
+
+impl SidecarUpdate {
+    /// Without the tone mapper a radiance DNG opens with the wrong rendering, so
+    /// that failure must be surfaced. EXIF alone is also embedded in the image.
+    pub fn is_required(&self) -> bool {
+        self.tone_mapper.is_some()
+    }
+}
+
+/// A finished merge, encoded and ready to publish. It owns everything needed to
+/// write the image and its sidecar, so a retry never touches the sources again.
+pub struct PreparedOutput {
+    bytes: Vec<u8>,
+    extension: &'static str,
+    suffix: &'static str,
+    name_source: String,
+    sidecar: SidecarUpdate,
+}
+
+impl PreparedOutput {
+    pub fn size_bytes(&self) -> usize {
+        self.bytes.len()
+    }
+
+    pub fn sidecar(&self) -> SidecarUpdate {
+        self.sidecar.clone()
+    }
+}
+
+pub fn prepare_output(output: MergeOutput) -> Result<PreparedOutput, String> {
     let mut exif = source_exif(&output.metadata_source);
     if !output.keeps_lens_geometry {
         for key in LENS_KEYS {
@@ -226,24 +262,75 @@ pub fn save_output(output: MergeOutput, destination: Option<&Path>) -> Result<St
     };
     drop(output.image);
 
-    let path = write_output(
+    Ok(PreparedOutput {
+        bytes,
+        extension,
+        suffix: output.suffix,
+        name_source: output.name_source,
+        sidecar: SidecarUpdate {
+            exif,
+            tone_mapper: output.tone_mapper,
+        },
+    })
+}
+
+/// Writes the image under a fresh unique name. It never overwrites a file.
+pub fn publish_output(
+    output: &PreparedOutput,
+    destination: Option<&Path>,
+) -> Result<PathBuf, String> {
+    write_output(
         &output.name_source,
         output.suffix,
-        extension,
-        &bytes,
+        output.extension,
+        &output.bytes,
         destination,
-    )?;
-    if !exif.is_empty() {
-        let _ = crate::metadata::sidecar::update_primary_metadata(&path, true, |metadata| {
-            metadata.exif = Some(exif);
-        });
+    )
+}
+
+/// Writes the merge's sidecar data in a single update. Safe to repeat.
+pub fn complete_sidecar(path: &Path, update: &SidecarUpdate) -> std::io::Result<()> {
+    if update.exif.is_empty() && update.tone_mapper.is_none() {
+        return Ok(());
     }
-    if let Some(tone_mapper) = output.tone_mapper {
-        let mut adjustments = crate::render::adjustment_utils::default_adjustments(&path);
+    #[cfg(test)]
+    if fault::take_sidecar_failure() {
+        return Err(std::io::Error::other("injected sidecar failure"));
+    }
+    let adjustments = update.tone_mapper.map(|tone_mapper| {
+        let mut adjustments = crate::render::adjustment_utils::default_adjustments(path);
         adjustments["toneMapper"] = Value::from(tone_mapper);
-        let _ = crate::metadata::sidecar::update_primary_metadata(&path, true, |metadata| {
+        adjustments
+    });
+    crate::metadata::sidecar::update_primary_metadata(path, true, |metadata| {
+        if !update.exif.is_empty() {
+            metadata.exif = Some(update.exif.clone());
+        }
+        if let Some(adjustments) = adjustments {
             metadata.adjustments = adjustments;
-        });
+        }
+    })
+    .map(|_| ())
+}
+
+#[cfg(test)]
+pub(crate) mod fault {
+    use std::cell::Cell;
+
+    thread_local! {
+        static SIDECAR_FAILURES: Cell<u32> = const { Cell::new(0) };
     }
-    Ok(path.to_string_lossy().into_owned())
+
+    /// Makes the next `count` sidecar writes on this thread fail.
+    pub(crate) fn fail_sidecar_writes(count: u32) {
+        SIDECAR_FAILURES.set(count);
+    }
+
+    pub(super) fn take_sidecar_failure() -> bool {
+        SIDECAR_FAILURES.with(|failures| {
+            let remaining = failures.get();
+            failures.set(remaining.saturating_sub(1));
+            remaining > 0
+        })
+    }
 }

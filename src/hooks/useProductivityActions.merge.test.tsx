@@ -55,3 +55,41 @@ it('lets a merge opened from a card save into a chosen library folder', async ()
     await act(async () => root.unmount());
   }
 });
+
+it('finishes a saved image whose sidecar failed without asking for a folder or writing another image', async () => {
+  const mergeModalState = { ...initialUi.mergeModalState, isOpen: true, sourcePaths: ['/card/DCIM/first.arw'] };
+  useUIStore.setState({ mergeModalState });
+  vi.mocked(open).mockReset();
+  vi.mocked(open).mockResolvedValueOnce('/library');
+  const saved = '/library/first_HDR.dng';
+  mockCommand(Invokes.SaveMerge, ({ destinationDir } = {}) => {
+    if (destinationDir)
+      throw `MERGE_SIDECAR_INCOMPLETE:The merged image was saved as ${saved}, but its settings failed`;
+    return saved;
+  });
+  const refresh = vi.fn(async () => {});
+  const root = createRoot(document.createElement('div'));
+  let save!: ReturnType<typeof useProductivityActions>['handleSaveMerge'];
+  function Harness() {
+    save = useProductivityActions(refresh).handleSaveMerge;
+    return null;
+  }
+  await act(async () => root.render(createElement(Harness)));
+  try {
+    await act(async () => {
+      await expect(save()).rejects.toMatch('MERGE_SIDECAR_INCOMPLETE');
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(await save()).toBe(saved);
+    });
+    expect(open).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenLastCalledWith(Invokes.SaveMerge, {
+      settings: mergeModalState.settings,
+      destinationDir: null,
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
