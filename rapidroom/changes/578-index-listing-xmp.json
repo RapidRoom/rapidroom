@@ -1,6 +1,6 @@
 {
   "id": "index-listing-xmp",
-  "title": "Index XMP sidecars during folder listing",
+  "title": "Resolve XMP sidecars once during folder listing",
   "category": "performance",
   "landed": "2026-12-03",
   "authors": [
@@ -10,5 +10,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Folder listings reuse their directory pass to index mixed-case XMP sidecars and pass the resolved path into metadata sync. In a local 2,000-photo and 2,000-sidecar probe, the old lookup performed 4,000 fallback scans and inspected 16 million entries. The indexed path used the single listing pass and inspected 4,000 entries. Both returned no XMP for every photo."
+  "notes": "Reuse the live XMP lookup for cloud-placeholder detection and metadata import. Mixed-case sidecars are still resolved in the photo’s folder at metadata-read time."
 }

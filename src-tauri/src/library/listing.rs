@@ -10,9 +10,7 @@ use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, is_image_edited, lock_sidecar, metadata_bytes_preserving_owned,
     update_sidecar_file,
 };
-use crate::metadata::xmp::{
-    XmpIndex, is_xmp_sidecar_path, resolve_xmp_path, sync_metadata_from_resolved_xmp,
-};
+use crate::metadata::xmp::{resolve_xmp_path, sync_metadata_from_resolved_xmp};
 use crate::render::options::resolve_tonemapper_override;
 use anyhow::Result;
 use rayon::prelude::*;
@@ -541,7 +539,7 @@ struct ListedImage {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn build_image_file(
+pub fn build_image_file(
     app_handle: &AppHandle,
     settings: &AppSettings,
     source_path: &Path,
@@ -551,7 +549,6 @@ pub(crate) fn build_image_file(
     modified: u64,
     is_cloud_placeholder: bool,
     read_only: bool,
-    xmp_index: Option<&XmpIndex>,
 ) -> ImageFile {
     if is_video_project_file(source_path) {
         return ImageFile {
@@ -563,14 +560,9 @@ pub(crate) fn build_image_file(
     let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
     let is_virtual_copy = virtual_path.contains("?vc=");
 
-    let xmp_path = if enable_xmp_sync {
-        match xmp_index {
-            Some(index) => index.resolve(source_path),
-            None => resolve_xmp_path(source_path),
-        }
-    } else {
-        None
-    };
+    let xmp_path = enable_xmp_sync
+        .then(|| resolve_xmp_path(source_path))
+        .flatten();
     let xmp_is_placeholder = xmp_path.as_deref().is_some_and(self::is_cloud_placeholder);
 
     let metadata =
@@ -629,7 +621,6 @@ fn collect_image_files<E: Send>(
     describe: impl Fn(E) -> ListedImage + Sync + Send,
     mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>>,
     app_handle: &AppHandle,
-    xmp_index: &XmpIndex,
 ) -> Vec<ImageFile> {
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
@@ -674,7 +665,6 @@ fn collect_image_files<E: Send>(
                         image.modified,
                         is_cloud_placeholder,
                         false,
-                        Some(xmp_index),
                     )
                 })
                 .collect::<Vec<_>>()
@@ -704,7 +694,6 @@ pub fn list_images_in_dir_blocking(
 
     let entries = fs::read_dir(&path).map_err(|e| e.to_string())?;
     let mut images = Vec::new();
-    let mut xmp_index = XmpIndex::default();
     let mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>> = HashMap::new();
 
     for entry in entries.filter_map(Result::ok) {
@@ -720,8 +709,6 @@ pub fn list_images_in_dir_blocking(
                 .push(copy_id.map(str::to_string));
         } else if is_supported_media_file(&file_name, || *videos_supported) {
             images.push((entry, file_name));
-        } else if is_xmp_sidecar_path(Path::new(&file_name)) {
-            xmp_index.insert(entry.path());
         }
     }
 
@@ -737,7 +724,6 @@ pub fn list_images_in_dir_blocking(
         },
         sidecars_by_path,
         &app_handle,
-        &xmp_index,
     ))
 }
 
@@ -759,14 +745,9 @@ pub fn list_images_recursive_blocking(
     let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
 
     let mut images = Vec::new();
-    let mut xmp_index = XmpIndex::default();
     let mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>> = HashMap::new();
 
     for entry in WalkDir::new(&path).into_iter().filter_map(Result::ok) {
-        if is_xmp_sidecar_path(entry.path()) {
-            xmp_index.insert(entry.into_path());
-            continue;
-        }
         let file_type = entry.file_type();
         if !(file_type.is_file() || (file_type.is_symlink() && entry.path().is_file())) {
             continue;
@@ -792,7 +773,6 @@ pub fn list_images_recursive_blocking(
         },
         sidecars_by_path,
         &app_handle,
-        &xmp_index,
     ))
 }
 
@@ -855,6 +835,46 @@ mod embedded_rating_tests {
             false,
         )
         .rating
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn listing_metadata_resolves_mixed_case_xmp_after_recursive_walk() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("nested.ARW");
+        let sidecar = dir.path().join("nested.ARW.rrdata");
+        fs::write(&photo, sony_arw(true, Some("1"), None)).unwrap();
+        let nested = dir.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("..Xmp"), xmp_packet("5")).unwrap();
+        let paths: Vec<_> = walkdir::WalkDir::new(dir.path())
+            .into_iter()
+            .map(|entry| entry.unwrap().into_path())
+            .collect();
+        let shown_rating = || {
+            let listed_photo = paths.iter().find(|path| **path == photo).unwrap();
+            // Card mode reads the sidecar without making a new local override.
+            resolve_image_metadata(
+                listed_photo,
+                &sidecar,
+                false,
+                true,
+                &AppSettings::default(),
+                true,
+            )
+            .rating
+        };
+        assert_eq!(shown_rating(), 1);
+
+        let mixed = photo.with_extension("Xmp");
+        fs::write(&mixed, xmp_packet("4")).unwrap();
+        assert_eq!(shown_rating(), 4);
+
+        let alternate = photo.with_extension("xMp");
+        fs::write(&alternate, xmp_packet("3")).unwrap();
+        let first = crate::metadata::xmp::resolve_xmp_path(&photo).unwrap();
+        fs::remove_file(&first).unwrap();
+        assert_eq!(shown_rating(), if first == mixed { 3 } else { 4 });
     }
 
     #[test]

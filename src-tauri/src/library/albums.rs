@@ -526,7 +526,6 @@ pub async fn get_album_images(
                     modified,
                     is_cloud_placeholder,
                     read_only,
-                    None,
                 ))
             })
             .collect();
