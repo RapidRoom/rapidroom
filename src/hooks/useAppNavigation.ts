@@ -162,6 +162,9 @@ const isCullingBrowse = () =>
   useUIStore.getState().activeView === 'library' &&
   useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
 
+// How long a culling selection must stay put before the photo is loaded into the editor session.
+export const CULLING_SETTLE_MS = 500;
+
 export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationProps) {
   const {
     transformWrapperRef,
@@ -242,9 +245,17 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     });
   }, [backToLibrary]);
 
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const settledPathRef = useRef<string | null>(null);
+  const selectImageRef = useRef<(path: string, openInEditor?: boolean) => Promise<void>>(async () => {});
+  useEffect(() => () => clearTimeout(settleTimerRef.current), []);
+
   const handleImageSelect = useCallback(
     async (path: string, openInEditor: boolean = true) => {
       if (routeLibraryOpen(path, openInEditor)) return;
+      const settled = settledPathRef.current === path;
+      settledPathRef.current = null;
+      if (!settled) clearTimeout(settleTimerRef.current);
       rapidRoom.invalidateExternalOpens();
       const { selectedImage, resetHistory, stashHistory, setEditor } = useEditorStore.getState();
       const { setLibrary } = useLibraryStore.getState();
@@ -266,15 +277,23 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
       }
 
-      // Culling draws its own previews, so a photo it browses past is not opened in the editor session.
-      // That would run load_image and the editor setup for every arrow press. Opening one for editing still loads it.
-      if (!openInEditor && isCullingBrowse()) {
+      // Culling draws its own previews, so a photo it browses past is not opened in the editor session at once.
+      // That would run load_image and the editor setup for every arrow press. The photo is loaded the normal way
+      // once the selection has stayed put for CULLING_SETTLE_MS; a newer press cancels the wait.
+      if (!openInEditor && !settled && isCullingBrowse()) {
         if (selectedImage) {
           stashHistory();
           setEditor({ wgpuPhase: 'hidden' });
           clearOpenEditorImage();
           setLibrary({ isViewLoading: false });
         }
+        settleTimerRef.current = setTimeout(() => {
+          const { libraryActivePath } = useLibraryStore.getState();
+          if (libraryActivePath !== path || !isCullingBrowse()) return;
+          settledPathRef.current = path;
+          void selectImageRef.current(path, false);
+          settledPathRef.current = null;
+        }, CULLING_SETTLE_MS);
         return;
       }
 
@@ -433,6 +452,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     },
     [refs],
   );
+
+  selectImageRef.current = handleImageSelect;
 
   // Switching from culling to another library display mode loads the active photo into the editor session,
   // as selecting it there would have.
