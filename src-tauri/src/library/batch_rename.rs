@@ -694,7 +694,9 @@ pub fn undo_from_journal_with_intent(
         Some(path) => crate::library::two_phase_rename::execute_with_journal(&moves, path)?,
         None => crate::library::two_phase_rename::execute(&moves)?,
     }
-    let _ = fs::remove_file(journal_path);
+    fs::remove_file(journal_path).map_err(|e| {
+        format!("Files were restored but the undo record could not be removed: {e}")
+    })?;
     Ok(reversed)
 }
 

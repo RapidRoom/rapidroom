@@ -347,22 +347,31 @@ pub fn sync_album_path_changes(
     deletions: Option<&HashSet<String>>,
     folder_rename: Option<(&str, &str)>,
 ) {
+    if let Err(error) =
+        sync_album_path_changes_checked(app_handle, renames, deletions, folder_rename)
+    {
+        log::error!("Could not update album paths: {error}");
+    }
+}
+
+pub(crate) fn sync_album_path_changes_checked(
+    app_handle: &AppHandle,
+    renames: Option<&HashMap<String, String>>,
+    deletions: Option<&HashSet<String>>,
+    folder_rename: Option<(&str, &str)>,
+) -> Result<(), String> {
     crate::video::project_files::follow_moved_projects(app_handle, renames, folder_rename);
-    let Ok(path) = get_albums_path(app_handle) else {
-        return;
-    };
-    let changed = {
-        let mut rev = lock_albums();
-        update_albums_locked(&path, &mut rev, |tree| {
-            let changed = apply_path_changes_to_tree(tree, renames, deletions, folder_rename);
-            ((), changed)
-        })
-        .map(|(_, changed)| changed)
-        .unwrap_or(false)
-    };
+    let path = get_albums_path(app_handle)?;
+    let (_, changed) = update_albums_locked(&path, &mut lock_albums(), |tree| {
+        (
+            (),
+            apply_path_changes_to_tree(tree, renames, deletions, folder_rename),
+        )
+    })?;
     if changed {
         let _ = app_handle.emit("albums-changed", ());
     }
+    Ok(())
 }
 
 #[tauri::command]

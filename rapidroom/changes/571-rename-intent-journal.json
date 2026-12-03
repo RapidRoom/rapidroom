@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "two_phase_rename now writes a rename_intent.json journal (phase plus every from/temp/to step) atomically to the app data directory before moving any file, updates the phase before committing phase two, and removes the journal only after completion or a clean rollback. On startup (and before starting a new rename), recover_interrupted_rename restores any stranded .rrrename-*.tmp files back to their original paths idempotently."
+  "notes": "Batch rename records file and directory identities before staging and uses no-clobber renames. Startup restores a verified interrupted batch, and keeps the journal and files in place when it encounters a replacement, an unavailable volume, or an interrupted undo or album update."
 }

@@ -1,11 +1,10 @@
 //! Renames a set of files as one unit: every source goes to a unique temporary
 //! name first, then each temporary goes to its final name. If any step fails,
-//! the completed steps are undone in reverse order, so a folder is never left
-//! half-renamed. Swaps (A -> B, B -> A) and case-only renames work because no
+//! the completed steps are undone in reverse order when it is safe to do so. Swaps (A -> B, B -> A) and case-only renames work because no
 //! final name is taken while a source still holds it.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -36,12 +35,87 @@ pub struct DiskRenamer;
 
 impl Renamer for DiskRenamer {
     fn rename(&mut self, from: &Path, to: &Path) -> io::Result<()> {
-        fs::rename(from, to)
+        rename_noreplace(from, to)
     }
 
     fn exists(&self, path: &Path) -> bool {
         fs::symlink_metadata(path).is_ok()
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let from = CString::new(from.as_os_str().as_bytes())?;
+    let to = CString::new(to.as_os_str().as_bytes())?;
+    // Both paths are live, NUL-terminated strings. The flags make a collision
+    // an error even if the destination appears immediately before the syscall.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    #[cfg(target_vendor = "apple")]
+    let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(windows)]
+fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::{
+        Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW},
+        core::PCWSTR,
+    };
+
+    let encode = |path: &Path| -> io::Result<Vec<u16>> {
+        let mut wide: Vec<_> = path.as_os_str().encode_wide().collect();
+        if wide.contains(&0) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Path contains NUL",
+            ));
+        }
+        wide.push(0);
+        Ok(wide)
+    };
+    let from = encode(from)?;
+    let to = encode(to)?;
+    // Both arguments are NUL-terminated UTF-16 paths. Neither replacement
+    // nor cross-volume copying is enabled.
+    unsafe {
+        MoveFileExW(
+            PCWSTR(from.as_ptr()),
+            PCWSTR(to.as_ptr()),
+            MOVEFILE_WRITE_THROUGH,
+        )
+    }
+    .map_err(io::Error::other)
+}
+
+#[cfg(not(any(
+    windows,
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple"
+)))]
+fn rename_noreplace(_from: &Path, _to: &Path) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "No atomic no-clobber rename",
+    ))
 }
 
 #[derive(Debug)]
@@ -79,6 +153,76 @@ enum IntentPhase {
     Staging,
     /// All sources are in `temp` and Phase 2 (`temp -> to`) is in progress.
     Committing,
+    /// All final names are durable. The caller may have started updating
+    /// undo and album data, so recovery must not reverse the file moves.
+    Finalizing,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct EntryIdentity {
+    #[cfg(unix)]
+    device: u64,
+    #[cfg(unix)]
+    inode: u64,
+    #[cfg(not(unix))]
+    created: std::time::SystemTime,
+}
+
+fn entry_identity(meta: &fs::Metadata) -> io::Result<EntryIdentity> {
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    Ok(EntryIdentity {
+        #[cfg(unix)]
+        device: meta.dev(),
+        #[cfg(unix)]
+        inode: meta.ino(),
+        #[cfg(not(unix))]
+        created: meta.created()?,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct FileStamp {
+    identity: EntryIdentity,
+    size: u64,
+    modified: (i64, u32),
+}
+
+fn file_stamp(path: &Path) -> io::Result<FileStamp> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() {
+        return Err(io::Error::other("expected a regular file"));
+    }
+    let modified = filetime::FileTime::from_last_modification_time(&meta);
+    Ok(FileStamp {
+        identity: entry_identity(&meta)?,
+        size: meta.len(),
+        modified: (modified.unix_seconds(), modified.nanoseconds()),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct DirectoryStamp {
+    canonical: PathBuf,
+    identity: EntryIdentity,
+}
+
+fn directory_stamp(path: &Path) -> io::Result<DirectoryStamp> {
+    let canonical = path.canonicalize()?;
+    let meta = fs::metadata(&canonical)?;
+    if !meta.is_dir() {
+        return Err(io::Error::other("expected a directory"));
+    }
+    Ok(DirectoryStamp {
+        canonical,
+        identity: entry_identity(&meta)?,
+    })
+}
+
+fn parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,32 +230,87 @@ struct PlannedStep {
     from: PathBuf,
     temp: PathBuf,
     to: PathBuf,
+    stamp: Option<FileStamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct RenameIntent {
     phase: IntentPhase,
     steps: Vec<PlannedStep>,
+    directories: HashMap<PathBuf, DirectoryStamp>,
+}
+
+fn require_identity(path: &Path, expected: Option<&FileStamp>) -> io::Result<()> {
+    if Some(&file_stamp(path)?) == expected {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "{} no longer matches the journal",
+            path.display()
+        )))
+    }
+}
+
+fn require_directory(path: &Path, expected: &DirectoryStamp) -> io::Result<()> {
+    if &directory_stamp(path)? == expected {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "{} is not the directory recorded in the journal",
+            path.display()
+        )))
+    }
+}
+
+fn rename_step(
+    renamer: &mut impl Renamer,
+    intent: &RenameIntent,
+    step: &PlannedStep,
+    from: &Path,
+    to: &Path,
+) -> io::Result<()> {
+    if let Some(stamp) = &step.stamp {
+        for path in [parent(from), parent(to)] {
+            let recorded = intent
+                .directories
+                .get(path)
+                .ok_or_else(|| io::Error::other("journal is missing a directory identity"))?;
+            require_directory(path, recorded)?;
+        }
+        require_identity(from, Some(stamp))?;
+    }
+    renamer.rename(from, to)
+}
+
+fn sync_directory(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    fs::File::open(path)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+fn sync_photo_directories(intent: &RenameIntent) -> Result<(), String> {
+    for (path, stamp) in &intent.directories {
+        require_directory(path, stamp)
+            .and_then(|()| sync_directory(path))
+            .map_err(|e| format!("Could not sync {}: {e}", path.display()))?;
+    }
+    Ok(())
 }
 
 fn write_intent(path: &Path, intent: &RenameIntent) -> Result<(), String> {
-    let json = serde_json::to_string_pretty(intent).map_err(|e| e.to_string())?;
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    crate::library::file_ops::write_file_atomic(path, json.as_bytes()).map_err(|e| e.to_string())
+    let json = serde_json::to_vec_pretty(intent).map_err(|e| e.to_string())?;
+    fs::create_dir_all(parent(path)).map_err(|e| e.to_string())?;
+    crate::library::file_ops::write_file_atomic(path, &json)
+        .and_then(|()| sync_directory(parent(path)))
+        .map_err(|e| e.to_string())
 }
 
-fn remove_intent(path: &Path) {
-    if let Err(e) = fs::remove_file(path)
-        && e.kind() != io::ErrorKind::NotFound
-    {
-        log::warn!(
-            "Could not remove rename intent journal {}: {}",
-            path.display(),
-            e
-        );
-    }
+pub(crate) fn finish_intent(path: &Path) -> Result<(), String> {
+    sync_directory(parent(path)).map_err(|e| e.to_string())?;
+    fs::remove_file(path).map_err(|e| e.to_string())?;
+    sync_directory(parent(path)).map_err(|e| e.to_string())
 }
 
 pub fn execute(moves: &[FileMove]) -> Result<(), RenameError> {
@@ -139,130 +338,135 @@ fn execute_with_optional_journal<R: Renamer>(
     renamer: &mut R,
     intent_path: Option<&Path>,
 ) -> Result<(), RenameError> {
+    fn error(message: String) -> RenameError {
+        RenameError {
+            message,
+            stranded: Vec::new(),
+        }
+    }
+
+    if let Some(path) = intent_path {
+        recover_from_intent_with(path, renamer).map_err(|e| {
+            error(format!(
+                "Cannot start rename while an earlier interrupted rename still needs recovery: {e}"
+            ))
+        })?;
+    }
+
     let moves: Vec<&FileMove> = moves.iter().filter(|m| m.from != m.to).collect();
     if moves.is_empty() {
         return Ok(());
     }
-    validate(&moves).map_err(|message| RenameError {
-        message,
-        stranded: Vec::new(),
-    })?;
-
-    if let Some(path) = intent_path
-        && path.exists()
-    {
-        recover_from_intent_with(path, renamer).map_err(|e| RenameError {
-            message: format!(
-                "Cannot start rename while an earlier interrupted rename still needs recovery: {}",
-                e
-            ),
-            stranded: Vec::new(),
-        })?;
-    }
+    validate(&moves).map_err(error)?;
 
     let mut reserved: HashSet<PathBuf> = HashSet::new();
-    let mut planned: Vec<PlannedStep> = Vec::with_capacity(moves.len());
+    let mut intent = RenameIntent {
+        phase: IntentPhase::Staging,
+        steps: Vec::with_capacity(moves.len()),
+        directories: HashMap::new(),
+    };
     for (index, step) in moves.iter().enumerate() {
         let temp = temp_path_for(&step.from, index, &reserved, renamer);
         reserved.insert(temp.clone());
-        planned.push(PlannedStep {
+        let stamp = if intent_path.is_some() {
+            for path in [parent(&step.from), parent(&step.to)] {
+                if let Entry::Vacant(entry) = intent.directories.entry(path.to_path_buf()) {
+                    entry.insert(directory_stamp(path).map_err(|e| {
+                        error(format!(
+                            "Could not record rename directory {}: {e}",
+                            path.display()
+                        ))
+                    })?);
+                }
+            }
+            Some(file_stamp(&step.from).map_err(|e| {
+                error(format!(
+                    "Could not record rename source {}: {e}",
+                    step.from.display()
+                ))
+            })?)
+        } else {
+            None
+        };
+        intent.steps.push(PlannedStep {
             from: step.from.clone(),
             temp,
             to: step.to.clone(),
+            stamp,
         });
     }
 
     if let Some(path) = intent_path {
-        write_intent(
-            path,
-            &RenameIntent {
-                phase: IntentPhase::Staging,
-                steps: planned.clone(),
-            },
-        )
-        .map_err(|e| RenameError {
-            message: format!("Could not write rename intent journal: {}", e),
-            stranded: Vec::new(),
-        })?;
+        write_intent(path, &intent)
+            .map_err(|e| error(format!("Could not write rename intent journal: {e}")))?;
     }
 
-    let mut phase1_done: Vec<FileMove> = Vec::with_capacity(planned.len());
-    for step in &planned {
-        if let Err(e) = renamer.rename(&step.from, &step.temp) {
-            let err = roll_back_phases(
-                renamer,
-                Vec::new(),
-                phase1_done,
-                &planned,
-                intent_path,
-                format!("Could not rename {}: {}.", step.from.display(), e),
-            );
-            return Err(err);
+    let mut staged = 0;
+    let mut committed = 0;
+    let result = (|| {
+        for step in &intent.steps {
+            rename_step(renamer, &intent, step, &step.from, &step.temp)
+                .map_err(|e| format!("Could not stage {}: {e}", step.from.display()))?;
+            staged += 1;
         }
-        phase1_done.push(FileMove::new(step.from.clone(), step.temp.clone()));
-    }
 
-    if let Some(path) = intent_path
-        && let Err(e) = write_intent(
-            path,
-            &RenameIntent {
-                phase: IntentPhase::Committing,
-                steps: planned.clone(),
-            },
-        )
-    {
-        let err = roll_back_phases(
-            renamer,
-            Vec::new(),
-            phase1_done,
-            &planned,
-            intent_path,
-            format!("Could not update rename intent journal: {}.", e),
-        );
-        return Err(err);
-    }
-
-    let mut phase2_done: Vec<FileMove> = Vec::with_capacity(planned.len());
-    for step in &planned {
-        if renamer.exists(&step.to) {
-            let err = roll_back_phases(
-                renamer,
-                phase2_done,
-                phase1_done,
-                &planned,
-                intent_path,
-                format!("{} already exists.", step.to.display()),
-            );
-            return Err(err);
+        if let Some(path) = intent_path {
+            sync_photo_directories(&intent)?;
+            intent.phase = IntentPhase::Committing;
+            write_intent(path, &intent)?;
         }
-        if let Err(e) = renamer.rename(&step.temp, &step.to) {
-            let err = roll_back_phases(
-                renamer,
-                phase2_done,
-                phase1_done,
-                &planned,
-                intent_path,
+
+        for step in &intent.steps {
+            if renamer.exists(&step.to) {
+                return Err(format!("{} already exists.", step.to.display()));
+            }
+            rename_step(renamer, &intent, step, &step.temp, &step.to).map_err(|e| {
                 format!(
-                    "Could not rename {} to {}: {}.",
+                    "Could not rename {} to {}: {e}",
                     step.from.display(),
-                    step.to.display(),
-                    e
-                ),
-            );
-            return Err(err);
+                    step.to.display()
+                )
+            })?;
+            committed += 1;
         }
-        phase2_done.push(FileMove::new(step.temp.clone(), step.to.clone()));
+        Ok(())
+    })();
+
+    if let Err(message) = result {
+        return Err(roll_back_phases(
+            renamer,
+            &mut intent,
+            staged,
+            committed,
+            intent_path,
+            message,
+        ));
     }
 
     if let Some(path) = intent_path {
-        remove_intent(path);
+        // From here on, references may be updated. A failure to persist this
+        // boundary leaves the intent in place and prevents those updates.
+        intent.phase = IntentPhase::Finalizing;
+        sync_photo_directories(&intent)
+            .and_then(|()| write_intent(path, &intent))
+            .map_err(|e| RenameError {
+                message: format!("Could not record rename before updating references: {e}"),
+                stranded: stranded_moves(&intent.steps, committed),
+            })?;
     }
-
     Ok(())
 }
 
-/// Recovers any files left under `.rrrename-*.tmp` by a crashed or interrupted batch rename.
-/// Returns the number of files restored to their original paths.
+fn occupied(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("Could not inspect {}: {e}", path.display())),
+    }
+}
+
+/// Recovers files from a crash before the reference updates. If anything
+/// differs from the journal, leaves the files and journal in place.
 pub fn recover_from_intent(intent_path: &Path) -> Result<usize, String> {
     recover_from_intent_with(intent_path, &mut DiskRenamer)
 }
@@ -274,86 +478,114 @@ pub fn recover_from_intent_with<R: Renamer>(
     let content = match fs::read_to_string(intent_path) {
         Ok(content) => content,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
-        Err(e) => return Err(format!("Could not read rename intent journal: {}", e)),
+        Err(e) => return Err(format!("Could not read rename intent journal: {e}")),
     };
-    let mut intent: RenameIntent = serde_json::from_str(&content)
-        .map_err(|e| format!("Could not parse rename intent journal: {}", e))?;
+    let intent: RenameIntent = serde_json::from_str(&content)
+        .map_err(|e| format!("Could not parse rename intent journal: {e}"))?;
 
-    let first_temp = intent
+    if intent.phase == IntentPhase::Finalizing {
+        return Err(format!(
+            "The file renames completed, but undo and album updates may have been interrupted. Review {} before renaming again.",
+            intent_path.display()
+        ));
+    }
+
+    let steps: Vec<_> = intent
         .steps
         .iter()
-        .position(|step| renamer.exists(&step.temp));
+        .map(|step| FileMove::new(&step.from, &step.to))
+        .collect();
+    validate(&steps.iter().collect::<Vec<_>>())?;
+    let mut temps = HashSet::new();
+    let mut staged = Vec::new();
+    let mut committed = Vec::new();
+    let mut checked_dirs = HashSet::new();
 
-    // If no temporary files exist, the rename either never moved anything or
-    // already finished phase two before the journal could be deleted.
-    let Some(first_temp) = first_temp else {
-        remove_intent(intent_path);
-        return Ok(0);
-    };
-
-    let mut errors = Vec::new();
-    let mut restored = 0usize;
+    for step in &intent.steps {
+        for dir in [parent(&step.from), parent(&step.to), parent(&step.temp)] {
+            if checked_dirs.insert(dir) {
+                let recorded = intent.directories.get(dir).ok_or_else(|| {
+                    format!("Journal is missing the identity of {}", dir.display())
+                })?;
+                require_directory(dir, recorded)
+                    .map_err(|e| format!("Cannot recover in {}: {e}", dir.display()))?;
+            }
+        }
+        if !temps.insert(&step.temp)
+            || !step
+                .temp
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(".rrrename-"))
+            || parent(&step.temp) != parent(&step.from)
+        {
+            return Err("Journal has an invalid temporary path".into());
+        }
+        let location = if occupied(&step.temp)? {
+            staged.push(step);
+            if intent.phase == IntentPhase::Staging && occupied(&step.from)? {
+                return Err(format!(
+                    "Cannot restore {}: original path is occupied",
+                    step.from.display()
+                ));
+            }
+            &step.temp
+        } else if intent.phase == IntentPhase::Committing {
+            if !staged.is_empty() {
+                return Err(
+                    "Interrupted rename journal does not match the order of published files".into(),
+                );
+            }
+            committed.push(step);
+            &step.to
+        } else {
+            &step.from
+        };
+        require_identity(location, step.stamp.as_ref())
+            .map_err(|e| format!("Cannot recover {}: {e}", location.display()))?;
+    }
 
     if intent.phase == IntentPhase::Committing {
-        // Steps 0..first_temp already moved from temp -> to in phase two.
-        // Move them back to temp in reverse order so recovery stays idempotent
-        // even if interrupted again.
-        for step in intent.steps[..first_temp].iter().rev() {
-            if renamer.exists(&step.temp) {
-                continue;
-            }
-            if !renamer.exists(&step.to) {
-                errors.push(format!(
-                    "{} is missing while rolling back interrupted rename",
-                    step.to.display()
-                ));
-                continue;
-            }
-            if let Err(e) = renamer.rename(&step.to, &step.temp) {
-                errors.push(format!(
-                    "Could not move {} back to {}: {}",
-                    step.to.display(),
-                    step.temp.display(),
-                    e
-                ));
+        // Original names may overlap published names in a swap or a case-only
+        // rename. Refuse unexpected occupants before moving any files.
+        let finals: HashMap<_, _> = committed
+            .iter()
+            .map(|step| (step.to.to_string_lossy().to_lowercase(), *step))
+            .collect();
+        for step in &intent.steps {
+            if occupied(&step.from)? {
+                let published = finals.get(&step.from.to_string_lossy().to_lowercase());
+                if !published.is_some_and(|final_step| {
+                    require_identity(&step.from, final_step.stamp.as_ref()).is_ok()
+                }) {
+                    return Err(format!(
+                        "Cannot restore {}: original path is occupied",
+                        step.from.display()
+                    ));
+                }
             }
         }
-        if !errors.is_empty() {
-            return Err(errors.join("; "));
+        for step in committed.iter().rev() {
+            rename_step(renamer, &intent, step, &step.to, &step.temp).map_err(|e| {
+                format!("Could not move {} back to staging: {e}", step.to.display())
+            })?;
         }
-        intent.phase = IntentPhase::Staging;
-        write_intent(intent_path, &intent)?;
+        staged = intent.steps.iter().collect();
+        // Keep the committed prefix invariant until every final is back in staging.
+        sync_photo_directories(&intent)?;
+        let staging = RenameIntent {
+            phase: IntentPhase::Staging,
+            ..intent.clone()
+        };
+        write_intent(intent_path, &staging)?;
     }
 
-    for step in intent.steps.iter().rev() {
-        if !renamer.exists(&step.temp) {
-            continue;
-        }
-        if renamer.exists(&step.from) {
-            errors.push(format!(
-                "Cannot restore {} from {}: destination already exists",
-                step.from.display(),
-                step.temp.display()
-            ));
-            continue;
-        }
-        match renamer.rename(&step.temp, &step.from) {
-            Ok(()) => restored += 1,
-            Err(e) => errors.push(format!(
-                "Could not restore {} from {}: {}",
-                step.from.display(),
-                step.temp.display(),
-                e
-            )),
-        }
+    for step in staged.iter().rev() {
+        rename_step(renamer, &intent, step, &step.temp, &step.from)
+            .map_err(|e| format!("Could not restore {}: {e}", step.from.display()))?;
     }
-
-    if errors.is_empty() {
-        remove_intent(intent_path);
-        Ok(restored)
-    } else {
-        Err(errors.join("; "))
-    }
+    sync_photo_directories(&intent)?;
+    finish_intent(intent_path)?;
+    Ok(staged.len())
 }
 
 fn validate(moves: &[&FileMove]) -> Result<(), String> {
@@ -394,55 +626,72 @@ fn temp_path_for<R: Renamer>(
     }
 }
 
+fn stranded_moves(staged: &[PlannedStep], committed: usize) -> Vec<FileMove> {
+    staged
+        .iter()
+        .enumerate()
+        .map(|(idx, step)| {
+            let location = if idx < committed {
+                &step.to
+            } else {
+                &step.temp
+            };
+            FileMove::new(&step.from, location)
+        })
+        .collect()
+}
+
 fn roll_back_phases<R: Renamer>(
     renamer: &mut R,
-    phase2_done: Vec<FileMove>,
-    phase1_done: Vec<FileMove>,
-    planned: &[PlannedStep],
+    intent: &mut RenameIntent,
+    staged: usize,
+    mut committed: usize,
     intent_path: Option<&Path>,
-    message: String,
+    mut message: String,
 ) -> RenameError {
-    let mut stranded = Vec::new();
-    let mut phase2_all_undone = true;
-    for step in phase2_done.into_iter().rev() {
-        if let Err(e) = renamer.rename(&step.to, &step.from) {
-            log::error!(
-                "Rollback of {} -> {} failed: {}",
-                step.from.display(),
-                step.to.display(),
-                e
-            );
-            stranded.push(step);
-            phase2_all_undone = false;
+    while committed > 0 {
+        let step = &intent.steps[committed - 1];
+        if let Err(e) = rename_step(renamer, intent, step, &step.to, &step.temp) {
+            message.push_str(&format!(
+                " Could not move {} back to staging: {e}.",
+                step.to.display()
+            ));
+            return RenameError {
+                message,
+                stranded: stranded_moves(&intent.steps[..staged], committed),
+            };
+        }
+        committed -= 1;
+    }
+
+    if let Some(path) = intent_path {
+        intent.phase = IntentPhase::Staging;
+        if let Err(e) = sync_photo_directories(intent).and_then(|()| write_intent(path, intent)) {
+            message.push_str(&format!(" Could not record rollback: {e}."));
+            return RenameError {
+                message,
+                stranded: stranded_moves(&intent.steps[..staged], 0),
+            };
         }
     }
 
-    if phase2_all_undone && let Some(path) = intent_path {
-        let _ = write_intent(
-            path,
-            &RenameIntent {
-                phase: IntentPhase::Staging,
-                steps: planned.to_vec(),
-            },
-        );
-    }
-
-    for step in phase1_done.into_iter().rev() {
-        if let Err(e) = renamer.rename(&step.to, &step.from) {
+    let mut stranded = Vec::new();
+    for step in intent.steps[..staged].iter().rev() {
+        if let Err(e) = rename_step(renamer, intent, step, &step.temp, &step.from) {
             log::error!(
-                "Rollback of {} -> {} failed: {}",
+                "Could not restore {} from {}: {e}",
                 step.from.display(),
-                step.to.display(),
-                e
+                step.temp.display()
             );
-            stranded.push(step);
+            stranded.push(FileMove::new(&step.from, &step.temp));
         }
     }
 
     if stranded.is_empty()
         && let Some(path) = intent_path
+        && let Err(e) = sync_photo_directories(intent).and_then(|()| finish_intent(path))
     {
-        remove_intent(path);
+        message.push_str(&format!(" Could not clear rollback journal: {e}."));
     }
 
     RenameError { message, stranded }
@@ -473,7 +722,7 @@ mod tests {
             if self.fail_at.contains(&call) {
                 return Err(io::Error::other("injected failure"));
             }
-            fs::rename(from, to)
+            DiskRenamer.rename(from, to)
         }
 
         fn exists(&self, path: &Path) -> bool {
@@ -673,7 +922,7 @@ mod tests {
             if call == self.crash_at {
                 panic!("simulated crash");
             }
-            fs::rename(from, to)
+            DiskRenamer.rename(from, to)
         }
 
         fn exists(&self, path: &Path) -> bool {
@@ -727,7 +976,8 @@ mod tests {
                 );
             } else {
                 outcome.unwrap().unwrap();
-                assert!(!intent.exists());
+                assert!(recover_from_intent(&intent).is_err());
+                finish_intent(&intent).unwrap();
             }
 
             recover_from_intent(&intent).unwrap();
@@ -788,6 +1038,8 @@ mod tests {
                 assert!(intent.exists());
             } else {
                 outcome.unwrap().unwrap();
+                assert!(recover_from_intent(&intent).is_err());
+                finish_intent(&intent).unwrap();
             }
 
             recover_from_intent(&intent).unwrap();
@@ -862,5 +1114,181 @@ mod tests {
         recover_from_intent(&intent).unwrap();
         assert!(!intent.exists());
         assert_eq!(listing(&photos), before_cycle);
+    }
+
+    #[test]
+    fn failed_swap_rollback_does_not_restore_over_a_committed_photo() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        fs::create_dir(&photos).unwrap();
+        let intent = dir.path().join("rename_intent.json");
+        let a = write(&photos, "a.jpg");
+        let b = write(&photos, "b.jpg");
+        let before = listing(&photos);
+
+        // Stage both files, commit A at B, then fail both the next commit
+        // and the attempt to get A out of B's original path.
+        execute_with_renamer_and_journal(
+            &[FileMove::new(&a, &b), FileMove::new(&b, &a)],
+            &mut FailingRenamer::failing_at(&[3, 4]),
+            &intent,
+        )
+        .unwrap_err();
+
+        assert_eq!(fs::read_to_string(&b).unwrap(), "a.jpg");
+        assert!(
+            listing(&photos)
+                .iter()
+                .any(|(name, bytes)| name.starts_with(".rrrename-") && bytes == "b.jpg")
+        );
+        recover_from_intent(&intent).unwrap();
+        assert_eq!(listing(&photos), before);
+    }
+
+    #[test]
+    fn recovery_leaves_all_files_untouched_when_any_recorded_file_was_replaced() {
+        // Replacements at the original, staging, and final names.
+        for (crash_at, replace_at) in [(1, "b.jpg"), (2, ".rrrename-"), (3, "x.jpg")] {
+            let dir = tempfile::tempdir().unwrap();
+            let photos = dir.path().join("photos");
+            fs::create_dir(&photos).unwrap();
+            let intent = dir.path().join("rename_intent.json");
+            let a = write(&photos, "a.jpg");
+            let b = write(&photos, "b.jpg");
+            let moves = [
+                FileMove::new(a, photos.join("x.jpg")),
+                FileMove::new(b, photos.join("y.jpg")),
+            ];
+            let _ = std::panic::catch_unwind(|| {
+                execute_with_renamer_and_journal(
+                    &moves,
+                    &mut CrashingRenamer::crash_at(crash_at),
+                    &intent,
+                )
+            });
+
+            let replaced = listing(&photos)
+                .into_iter()
+                .find(|(name, _)| name.starts_with(replace_at))
+                .unwrap()
+                .0;
+            let replaced = photos.join(replaced);
+            fs::rename(&replaced, dir.path().join("kept.jpg")).unwrap();
+            fs::write(&replaced, b"replacement").unwrap();
+            let before = listing(&photos);
+
+            assert!(recover_from_intent(&intent).is_err(), "crash_at={crash_at}");
+            assert_eq!(listing(&photos), before);
+            assert!(intent.exists());
+        }
+    }
+
+    #[test]
+    fn recovery_refuses_a_different_directory_even_with_the_original_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        fs::create_dir(&photos).unwrap();
+        let intent = dir.path().join("rename_intent.json");
+        let a = write(&photos, "a.jpg");
+        let moves = [FileMove::new(a, photos.join("x.jpg"))];
+        let _ = std::panic::catch_unwind(|| {
+            execute_with_renamer_and_journal(&moves, &mut CrashingRenamer::crash_at(1), &intent)
+        });
+
+        let original = dir.path().join("original");
+        fs::rename(&photos, &original).unwrap();
+        fs::create_dir(&photos).unwrap();
+        for (name, _) in listing(&original) {
+            fs::rename(original.join(&name), photos.join(name)).unwrap();
+        }
+        let before = listing(&photos);
+        assert!(recover_from_intent(&intent).is_err());
+        assert_eq!(listing(&photos), before);
+        assert!(intent.exists());
+    }
+
+    #[test]
+    fn recovery_keeps_the_intent_when_the_volume_is_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        fs::create_dir(&photos).unwrap();
+        let intent = dir.path().join("rename_intent.json");
+        let a = write(&photos, "a.jpg");
+        let moves = [FileMove::new(a, photos.join("x.jpg"))];
+        let _ = std::panic::catch_unwind(|| {
+            execute_with_renamer_and_journal(&moves, &mut CrashingRenamer::crash_at(1), &intent)
+        });
+
+        let offline = dir.path().join("offline");
+        fs::rename(&photos, &offline).unwrap();
+        assert!(recover_from_intent(&intent).is_err());
+        assert!(intent.exists());
+        fs::rename(&offline, &photos).unwrap();
+        assert_eq!(recover_from_intent(&intent).unwrap(), 1);
+        assert_eq!(listing(&photos), vec![("a.jpg".into(), "a.jpg".into())]);
+    }
+
+    #[test]
+    fn failed_recovery_keeps_the_committed_prefix_intact_for_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        fs::create_dir(&photos).unwrap();
+        let intent = dir.path().join("rename_intent.json");
+        let names = ["a.jpg", "b.jpg", "c.jpg"];
+        let moves = names.map(|name| {
+            FileMove::new(write(&photos, name), photos.join(format!("renamed-{name}")))
+        });
+        let original = listing(&photos);
+        let _ = std::panic::catch_unwind(|| {
+            execute_with_renamer_and_journal(&moves, &mut CrashingRenamer::crash_at(5), &intent)
+        });
+        let before = listing(&photos);
+
+        assert!(recover_from_intent_with(&intent, &mut FailingRenamer::failing_at(&[0])).is_err());
+        assert_eq!(listing(&photos), before);
+        recover_from_intent(&intent).unwrap();
+        assert_eq!(listing(&photos), original);
+    }
+
+    #[test]
+    fn crash_after_the_last_file_rename_recovers_before_reference_updates() {
+        struct CrashAfterRename;
+
+        impl Renamer for CrashAfterRename {
+            fn rename(&mut self, from: &Path, to: &Path) -> io::Result<()> {
+                fs::rename(from, to)?;
+                if to.file_name().unwrap() == "x.jpg" {
+                    panic!("crash after publishing final name");
+                }
+                Ok(())
+            }
+
+            fn exists(&self, path: &Path) -> bool {
+                DiskRenamer.exists(path)
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        fs::create_dir(&photos).unwrap();
+        let intent = dir.path().join("rename_intent.json");
+        let a = write(&photos, "a.jpg");
+        let moves = [FileMove::new(&a, photos.join("x.jpg"))];
+        let _ = std::panic::catch_unwind(|| {
+            execute_with_renamer_and_journal(&moves, &mut CrashAfterRename, &intent)
+        });
+
+        assert_eq!(recover_from_intent(&intent).unwrap(), 1);
+        assert_eq!(listing(&photos), vec![("a.jpg".into(), "a.jpg".into())]);
+    }
+
+    #[test]
+    fn disk_renamer_never_overwrites_an_occupied_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = write(dir.path(), "a.jpg");
+        let b = write(dir.path(), "b.jpg");
+        assert!(DiskRenamer.rename(&a, &b).is_err());
+        assert_eq!(fs::read_to_string(a).unwrap(), "a.jpg");
+        assert_eq!(fs::read_to_string(b).unwrap(), "b.jpg");
     }
 }
