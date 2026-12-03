@@ -269,6 +269,7 @@ pub fn metadata_bytes_preserving_owned(
     metadata_bytes_with_owned_override(path, metadata, None)
 }
 
+#[cfg(test)]
 pub fn update_applied_preset(path: &Path, record: Value) -> Result<(), String> {
     update_applied_preset_with_adjustments(path, record, None).map(|_| ())
 }
