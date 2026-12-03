@@ -152,18 +152,40 @@ pub fn write_unique_output(
     extension: &str,
     contents: &[u8],
 ) -> std::io::Result<PathBuf> {
-    use std::io::{self, Write};
+    use std::io::Write;
 
+    let mut temporary = new_output_tempfile(dir, ".rr-output-", ".tmp")?;
+    temporary.write_all(contents)?;
+    sync_file(temporary.as_file())?;
+    persist_unique_output(temporary, dir, stem, extension)
+}
+
+/// A hidden temporary file in `dir` for a new output; the umask decides its final mode.
+pub fn new_output_tempfile(
+    dir: &Path,
+    prefix: &str,
+    suffix: &str,
+) -> std::io::Result<tempfile::NamedTempFile> {
     let mut builder = tempfile::Builder::new();
-    builder.prefix(".rr-output-").suffix(".tmp");
+    builder.prefix(prefix).suffix(suffix);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         builder.permissions(fs::Permissions::from_mode(0o666));
     }
-    let mut temporary = builder.tempfile_in(dir)?;
-    temporary.write_all(contents)?;
-    sync_file(temporary.as_file())?;
+    builder.tempfile_in(dir)
+}
+
+/// Moves `temporary` to the first free `<stem>.<ext>`, `<stem>_1.<ext>`, ... in `dir`. Never
+/// replaces a file, and skips a name that already has a `.rrdata` or `.rrexif` sidecar, so a
+/// new file never picks up another photo's edits.
+pub fn persist_unique_output(
+    mut temporary: tempfile::NamedTempFile,
+    dir: &Path,
+    stem: &str,
+    extension: &str,
+) -> std::io::Result<PathBuf> {
+    use std::io;
 
     let mut sidecar_sources = HashSet::new();
     for entry in fs::read_dir(dir)? {
