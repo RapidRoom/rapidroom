@@ -170,7 +170,7 @@ it('keeps one decoded-source subscription and renders the latest ready photo', a
     await act(async () => useEditorStore.setState({ displaySize: { width: 640, height: 480 } }));
     await act(async () =>
       useEditorStore.setState({
-        adjustments: { ...INITIAL_ADJUSTMENTS, crop: { x: 0.1, y: 0, width: 0.8, height: 1 } },
+        adjustments: { ...INITIAL_ADJUSTMENTS, crop: { unit: '%', x: 10, y: 0, width: 80, height: 100 } },
       }),
     );
     await act(async () => emit(event, { path: first }));
