@@ -81,7 +81,12 @@ export default function DenoiseQueue() {
     useDenoiseQueueStore.setState({ starting: true, summary: null, progress: null, message: '' });
     let jobId: number | null = null;
     try {
-      const paths = await invoke<string[]>('denoise_queue_paths', { folder, recursive });
+      const { paths, skipped } = await invoke<{ paths: string[]; skipped: string[] }>('denoise_queue_paths', {
+        folder,
+        recursive,
+      });
+      if (skipped.length > 0)
+        toast.warning(`${skipped.length} marked item(s) cannot be run; the rest will. See Errors.`);
       jobId = await invoke<number>('create_denoise_job');
       useDenoiseQueueStore.setState({ jobId, starting: false, setupOpen: false });
       const summary = await invoke<DenoiseQueueSummary>('run_denoise_queue', {
@@ -89,7 +94,7 @@ export default function DenoiseQueue() {
         paths,
         options: { method, strength, sharpen: (method === 'best' || method === 'fast') && sharpen },
       });
-      useDenoiseQueueStore.setState({ summary });
+      useDenoiseQueueStore.setState({ summary: { ...summary, errors: [...skipped, ...summary.errors] } });
       await refreshDenoiseMarks(paths);
     } catch (error) {
       toast.error(String(error));
