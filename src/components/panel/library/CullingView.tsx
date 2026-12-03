@@ -39,7 +39,7 @@ import { editLabel, isProjectPath, libraryName } from '../../../store/videoInteg
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
-import { reportFailedTagWrites } from '../../../utils/tagChange';
+import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
@@ -158,10 +158,10 @@ export function CullingPreview({
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
-    if (newTagValue && !currentTags.some((t) => t.tag === newTagValue)) {
+    const pathsToUpdate = getPathsToUpdate();
+    if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const pathsToUpdate = getPathsToUpdate();
         const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
         const failed = reportFailedTagWrites(result, pathsToUpdate.length);
         handleTagsChanged([image.path], { add: prefixedTag }, failed);

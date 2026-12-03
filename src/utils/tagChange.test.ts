@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { toast } from 'react-toastify';
-import { applyTagChange, reportFailedTagWrites } from './tagChange';
+import { applyTagChange, keywordAddNeeded, reportFailedTagWrites } from './tagChange';
 
 vi.mock('react-toastify', () => ({ toast: { error: vi.fn() } }));
 
@@ -25,5 +25,16 @@ describe('reportFailedTagWrites', () => {
     vi.mocked(toast.error).mockClear();
     expect(reportFailedTagWrites(undefined, 2)).toEqual([]);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('keywordAddNeeded', () => {
+  const shown = [{ tag: 'beach' }];
+  it('skips only when the single photo written already has the keyword', () => {
+    expect(keywordAddNeeded(['/a.raw'], shown, 'beach')).toBe(false);
+    expect(keywordAddNeeded(['/a.raw'], shown, 'sunset')).toBe(true);
+  });
+  it('still writes when group members or other selected photos would be written too', () => {
+    expect(keywordAddNeeded(['/a.raw', '/a.jpg'], shown, 'beach')).toBe(true);
   });
 });

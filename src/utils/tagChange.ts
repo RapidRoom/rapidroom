@@ -26,3 +26,12 @@ export function reportFailedTagWrites(result: unknown, total: number): string[] 
   }
   return failed;
 }
+
+/**
+ * Whether adding `tag` needs a write. The photo on screen already having it only settles the
+ * question when it is the only photo that will be written; group members and other selected
+ * photos may still lack it.
+ */
+export function keywordAddNeeded(pathsToUpdate: string[], shownTags: { tag: string }[], tag: string): boolean {
+  return pathsToUpdate.length > 1 || !shownTags.some((t) => t.tag === tag);
+}

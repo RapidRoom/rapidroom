@@ -19,7 +19,7 @@ import { useProcessStore } from '../../../store/useProcessStore';
 import { isPhotoFile, useMetadataFile, useVideoFacts } from '../../../store/videoIntegration';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
-import { reportFailedTagWrites } from '../../../utils/tagChange';
+import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
 import { formatFocalLength } from '../../../utils/exif';
 import { cameraDisplayName } from '../../../utils/developDefaults';
@@ -413,11 +413,11 @@ export default function MetadataPanel() {
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
-    // With several photos selected, the active photo having the keyword says nothing about the others.
-    if (newTagValue && (targetPaths.length > 1 || !currentTags.some((t) => t.tag === newTagValue))) {
+    // The active photo having the keyword says nothing about the other selected photos or group members.
+    const pathsToUpdate = getPathsToUpdate();
+    if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const pathsToUpdate = getPathsToUpdate();
         const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
         const failed = reportFailedTagWrites(result, pathsToUpdate.length);
         handleTagsChanged(targetPaths, { add: prefixedTag }, failed);

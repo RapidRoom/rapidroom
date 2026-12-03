@@ -9,7 +9,7 @@ import Text from '../../ui/Text';
 import { TextVariants } from '../../../types/typography';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
-import { reportFailedTagWrites, type TagChange } from '../../../utils/tagChange';
+import { keywordAddNeeded, reportFailedTagWrites, type TagChange } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
 
 interface TaggingSubMenuProps {
@@ -52,11 +52,11 @@ export default function TaggingSubMenu({
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
-    // With several photos, the first photo having the keyword says nothing about the others.
-    if (newTagValue && (paths.length > 1 || !tags.some((t) => t.tag === newTagValue))) {
+    // The first photo having the keyword says nothing about the other selected photos or group members.
+    const pathsToUpdate = getPathsToUpdate();
+    if (newTagValue && keywordAddNeeded(pathsToUpdate, tags, newTagValue)) {
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const pathsToUpdate = getPathsToUpdate();
         const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
         const failed = reportFailedTagWrites(result, pathsToUpdate.length);
         if (failed.length < pathsToUpdate.length) {
