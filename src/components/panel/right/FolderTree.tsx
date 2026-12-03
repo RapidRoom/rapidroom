@@ -1,3 +1,4 @@
+import { refreshAlbumTree } from '../../../utils/albums';
 import {
   Folder,
   FolderOpen,
@@ -33,7 +34,6 @@ import type { Variants } from 'framer-motion';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { memo, useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@tauri-apps/api/core';
 import { useDroppable } from '@dnd-kit/core';
 import Text from '../../ui/Text';
 import FolderPhotoCount from '../../ui/FolderPhotoCount';
@@ -45,7 +45,6 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { AlbumItem, AlbumGroup, Album, SortDirection, type FolderNode } from '../../../types/library';
-import { Invokes } from '../../../types/invokes';
 import { FolderTreeSort } from '../../../types/settings';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { useShortcut } from '../../../hooks/useShortcuts';
@@ -841,7 +840,7 @@ function FolderTree({
   const { refreshAllFolderTrees } = useLibraryActions();
 
   useEffect(() => {
-    invoke<AlbumItem[]>(Invokes.GetAlbums).then((res) => useLibraryStore.getState().setLibrary({ albumTree: res }));
+    void refreshAlbumTree();
   }, []);
 
   useEffect(() => {

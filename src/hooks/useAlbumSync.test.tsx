@@ -9,6 +9,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { JobKind } from '../store/useProcessStore';
 import { transferFiles, useFileOperations } from './useFileOperations';
+import { resetAlbumSyncState } from '../utils/albums';
 import { DEFAULT_RENAME_OPTIONS } from '../utils/batchRename';
 import { useLibraryActions } from './useLibraryActions';
 import { useRapidRoomListeners } from './useRapidRoomListeners';
@@ -46,6 +47,7 @@ const makeAlbum = (images: string[], name = 'Best'): Album => ({
 
 beforeEach(() => {
   resetTauriMock();
+  resetAlbumSyncState();
   useLibraryStore.setState({
     albumTree: [makeAlbum(['/p/IMG_1.ARW'])],
     activeAlbumId: 'album-1',
@@ -111,11 +113,11 @@ describe('album tree synchronization after file operations (#565)', () => {
         photoCount: 1,
       };
     });
-    mockCommand(Invokes.GetAlbums, () => structuredClone(backendAlbums));
+    mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: structuredClone(backendAlbums), revision: 0 }));
     mockCommand(Invokes.SaveAlbums, (args) => {
       savedTree = args?.tree as AlbumItem[];
       backendAlbums = structuredClone(savedTree);
-      return null;
+      return { tree: backendAlbums, revision: 1 };
     });
 
     const { getFileOps, getLibraryActions } = mountHooks();
@@ -136,6 +138,87 @@ describe('album tree synchronization after file operations (#565)', () => {
     expect((savedTree?.[0] as Album).images).toEqual(['/p/trip_1.ARW']);
   });
 
+  it('keeps the moved path when an album save is already in flight', async () => {
+    let tree: AlbumItem[] = [makeAlbum(['/p/IMG_1.ARW'])];
+    let revision = 0;
+    const snapshot = () => ({ tree: structuredClone(tree), revision });
+    mockCommand(Invokes.GetAlbumsSnapshot, snapshot);
+
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let attempts = 0;
+    mockCommand(Invokes.SaveAlbums, async (args) => {
+      if (++attempts === 1) {
+        started.resolve();
+        await resume.promise;
+      }
+      if (args?.expectedRevision !== undefined && args.expectedRevision !== revision) {
+        throw 'ALBUMS_CONFLICT: Albums changed on disk';
+      }
+      tree = structuredClone(args?.tree as AlbumItem[]);
+      revision++;
+      return snapshot();
+    });
+
+    const { getLibraryActions } = mountHooks();
+    await act(async () => {
+      const pending = getLibraryActions().handleRenameAlbumItem('Favorites');
+      await started.promise;
+      tree = [makeAlbum(['/dst/IMG_1.ARW'])];
+      revision++;
+      await emit('albums-changed', null);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(useLibraryStore.getState().albumTree).toEqual(tree);
+      resume.resolve();
+      await pending;
+    });
+
+    expect(tree).toEqual([makeAlbum(['/dst/IMG_1.ARW'], 'Favorites')]);
+    expect(useLibraryStore.getState().albumTree).toEqual(tree);
+  });
+
+  it('does not save from the store when the pre-edit read fails', async () => {
+    const failRead = () => {
+      throw new Error('temporary disk error');
+    };
+    mockCommand(Invokes.GetAlbumsSnapshot, failRead);
+    mockCommand(Invokes.SaveAlbums, () => null);
+
+    const { getLibraryActions } = mountHooks();
+    await act(async () => getLibraryActions().handleRenameAlbumItem('Favorites'));
+
+    expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveAlbums, expect.anything());
+  });
+
+  it('ignores an older event refresh that finishes after the saved edit', async () => {
+    let tree: AlbumItem[] = [makeAlbum(['/p/IMG_1.ARW'])];
+    let revision = 0;
+    const delayed = Promise.withResolvers<{ tree: AlbumItem[]; revision: number }>();
+    let firstRead = true;
+    const read = () => {
+      if (!firstRead) return Promise.resolve({ tree: structuredClone(tree), revision });
+      firstRead = false;
+      return delayed.promise;
+    };
+    mockCommand(Invokes.GetAlbumsSnapshot, read);
+    mockCommand(Invokes.SaveAlbums, (args) => {
+      tree = structuredClone(args?.tree as AlbumItem[]);
+      revision++;
+      return { tree, revision };
+    });
+
+    const { getLibraryActions } = mountHooks();
+    await act(async () => {
+      await emit('albums-changed', null);
+      await getLibraryActions().handleRenameAlbumItem('Favorites');
+      expect(useLibraryStore.getState().albumTree).toEqual(tree);
+      delayed.resolve({ tree: [makeAlbum(['/p/IMG_1.ARW'])], revision: 0 });
+    });
+
+    expect(useLibraryStore.getState().albumTree).toEqual(tree);
+  });
+
   it('reloads albumTree on albums-changed events and after move/delete', async () => {
     let backendAlbums: AlbumItem[] = [makeAlbum(['/p/IMG_1.ARW'])];
 
@@ -143,7 +226,7 @@ describe('album tree synchronization after file operations (#565)', () => {
       backendAlbums = [makeAlbum(['/dst/IMG_1.ARW'])];
       return { '/p/IMG_1.ARW': '/dst/IMG_1.ARW' };
     });
-    mockCommand(Invokes.GetAlbums, () => structuredClone(backendAlbums));
+    mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: structuredClone(backendAlbums), revision: 0 }));
 
     mountHooks();
 

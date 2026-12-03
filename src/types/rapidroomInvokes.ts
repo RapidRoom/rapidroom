@@ -5,6 +5,7 @@ export enum RapidRoomInvokes {
   CreateDenoiseJob = 'create_denoise_job',
   ApplyDenoising = 'apply_denoising',
   GetLastRename = 'get_last_rename',
+  GetAlbumsSnapshot = 'get_albums_snapshot',
   GetExportRecipes = 'get_export_recipes',
   ImportXmpAdjustmentsForImage = 'import_xmp_adjustments_for_image',
   ImportMatchingXmpSidecarsInFolder = 'import_matching_xmp_sidecars_in_folder',

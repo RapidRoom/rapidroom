@@ -14,8 +14,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager};
 
 const OPENED_ALBUM_ID: &str = "opened-files";
+const ALBUMS_CONFLICT_PREFIX: &str = "ALBUMS_CONFLICT:";
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AlbumItem {
     Album {
@@ -30,6 +31,13 @@ pub enum AlbumItem {
         icon: Option<String>,
         children: Vec<AlbumItem>,
     },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumsSnapshot {
+    pub tree: Vec<AlbumItem>,
+    pub revision: u64,
 }
 
 fn get_albums_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
@@ -64,35 +72,109 @@ pub fn sort_album_tree(items: &mut [AlbumItem]) {
     }
 }
 
-#[tauri::command]
-pub fn get_albums(app_handle: AppHandle) -> Result<Vec<AlbumItem>, String> {
-    let path = get_albums_path(&app_handle)?;
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+fn read_albums_at_path(path: &Path) -> Result<Vec<AlbumItem>, String> {
+    let content = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(err.to_string()),
+    };
     let mut items: Vec<AlbumItem> = serde_json::from_str(&content).map_err(|e| e.to_string())?;
     sort_album_tree(&mut items);
     Ok(items)
 }
 
-static ALBUMS_LOCK: Mutex<()> = Mutex::new(());
+fn write_albums_at_path(path: &Path, tree: &mut [AlbumItem]) -> Result<(), String> {
+    sort_album_tree(tree);
+    let json_string = serde_json::to_string_pretty(&tree).map_err(|e| e.to_string())?;
+    write_file_atomic(path, json_string.as_bytes()).map_err(|e| e.to_string())
+}
 
-fn lock_albums() -> MutexGuard<'static, ()> {
-    ALBUMS_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+static ALBUMS_STATE: Mutex<u64> = Mutex::new(0);
+
+fn lock_albums() -> MutexGuard<'static, u64> {
+    ALBUMS_STATE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn save_albums_locked(
+    path: &Path,
+    mut tree: Vec<AlbumItem>,
+    expected_revision: u64,
+    revision: &mut u64,
+) -> Result<AlbumsSnapshot, String> {
+    if expected_revision != *revision {
+        return Err(format!(
+            "{} Albums changed on disk (expected revision {}, current {}).",
+            ALBUMS_CONFLICT_PREFIX, expected_revision, *revision
+        ));
+    }
+    write_albums_at_path(path, &mut tree)?;
+    *revision += 1;
+    Ok(AlbumsSnapshot {
+        tree,
+        revision: *revision,
+    })
+}
+
+fn update_albums_locked<F, T>(
+    path: &Path,
+    revision: &mut u64,
+    mutate: F,
+) -> Result<(T, bool), String>
+where
+    F: FnOnce(&mut Vec<AlbumItem>) -> (T, bool),
+{
+    let mut tree = read_albums_at_path(path)?;
+    let (value, changed) = mutate(&mut tree);
+    if changed {
+        write_albums_at_path(path, &mut tree)?;
+        *revision += 1;
+    }
+    Ok((value, changed))
 }
 
 #[tauri::command]
-pub fn save_albums(tree: Vec<AlbumItem>, app_handle: AppHandle) -> Result<(), String> {
-    let _albums = lock_albums();
-    write_albums(tree, &app_handle)
+pub fn get_albums(app_handle: AppHandle) -> Result<Vec<AlbumItem>, String> {
+    let _rev = lock_albums();
+    let path = get_albums_path(&app_handle)?;
+    read_albums_at_path(&path)
 }
 
-fn write_albums(mut tree: Vec<AlbumItem>, app_handle: &AppHandle) -> Result<(), String> {
+#[tauri::command]
+pub fn get_albums_snapshot(app_handle: AppHandle) -> Result<AlbumsSnapshot, String> {
+    let rev = lock_albums();
+    let path = get_albums_path(&app_handle)?;
+    let tree = read_albums_at_path(&path)?;
+    Ok(AlbumsSnapshot {
+        tree,
+        revision: *rev,
+    })
+}
+
+#[tauri::command]
+pub fn save_albums(
+    tree: Vec<AlbumItem>,
+    expected_revision: u64,
+    app_handle: AppHandle,
+) -> Result<AlbumsSnapshot, String> {
+    let path = get_albums_path(&app_handle)?;
+    let saved = save_albums_locked(&path, tree, expected_revision, &mut lock_albums())?;
+    let _ = app_handle.emit("albums-changed", ());
+    Ok(saved)
+}
+
+/// Runs `mutate` against the latest album tree under `ALBUMS_STATE`, writes back
+/// and bumps the revision, then notifies frontend listeners.
+pub fn update_albums(
+    app_handle: &AppHandle,
+    mutate: impl FnOnce(&mut Vec<AlbumItem>),
+) -> Result<(), String> {
     let path = get_albums_path(app_handle)?;
-    sort_album_tree(&mut tree);
-    let json_string = serde_json::to_string_pretty(&tree).map_err(|e| e.to_string())?;
-    write_file_atomic(&path, json_string.as_bytes()).map_err(|e| e.to_string())
+    update_albums_locked(&path, &mut lock_albums(), |tree| {
+        mutate(tree);
+        ((), true)
+    })?;
+    let _ = app_handle.emit("albums-changed", ());
+    Ok(())
 }
 
 #[tauri::command]
@@ -105,15 +187,25 @@ pub fn add_to_album(
     {
         return result;
     }
-    let _albums = lock_albums();
-    let mut tree = get_albums(app_handle.clone())?;
-    if let Some(AlbumItem::Album { images, .. }) = find_album(&mut tree, &album_id) {
-        for path in paths {
-            if !images.contains(&path) {
-                images.push(path);
+    let path = get_albums_path(&app_handle)?;
+    let changed = {
+        let mut rev = lock_albums();
+        let (_, changed) = update_albums_locked(&path, &mut rev, |tree| {
+            let mut changed = false;
+            if let Some(AlbumItem::Album { images, .. }) = find_album(tree, &album_id) {
+                for p in paths {
+                    if !images.contains(&p) {
+                        images.push(p);
+                        changed = true;
+                    }
+                }
             }
-        }
-        write_albums(tree, &app_handle)?;
+            ((), changed)
+        })?;
+        changed
+    };
+    if changed {
+        let _ = app_handle.emit("albums-changed", ());
     }
     Ok(())
 }
@@ -138,24 +230,115 @@ pub fn set_opened_album(
     {
         return Err(CARD_READ_ONLY_ERROR.to_string());
     }
-    let _albums = lock_albums();
-    let mut tree = get_albums(app_handle.clone())?;
-    let album = match find_album(&mut tree, OPENED_ALBUM_ID) {
-        Some(AlbumItem::Album { images, .. }) => {
-            *images = paths;
-            None
-        }
-        _ => Some(AlbumItem::Album {
-            id: OPENED_ALBUM_ID.to_string(),
-            name,
-            icon: None,
-            images: paths,
-        }),
+    let path = get_albums_path(&app_handle)?;
+    let opened = {
+        let mut rev = lock_albums();
+        let (opened, _) = update_albums_locked(&path, &mut rev, |tree| {
+            let album = match find_album(tree, OPENED_ALBUM_ID) {
+                Some(AlbumItem::Album { images, .. }) => {
+                    *images = paths;
+                    None
+                }
+                _ => Some(AlbumItem::Album {
+                    id: OPENED_ALBUM_ID.to_string(),
+                    name,
+                    icon: None,
+                    images: paths,
+                }),
+            };
+            tree.extend(album);
+            (find_album(tree, OPENED_ALBUM_ID).cloned(), true)
+        })?;
+        opened
     };
-    tree.extend(album);
-    let opened = find_album(&mut tree, OPENED_ALBUM_ID).cloned();
-    write_albums(tree, &app_handle)?;
+    let _ = app_handle.emit("albums-changed", ());
     opened.ok_or_else(|| "Opened files album is missing".to_string())
+}
+
+fn apply_path_changes_to_tree(
+    nodes: &mut [AlbumItem],
+    renames: Option<&HashMap<String, String>>,
+    deletions: Option<&HashSet<String>>,
+    folder_rename: Option<(&str, &str)>,
+) -> bool {
+    let mut changed = false;
+    fn process_nodes(
+        nodes: &mut [AlbumItem],
+        renames: Option<&HashMap<String, String>>,
+        deletions: Option<&HashSet<String>>,
+        folder_rename: Option<(&str, &str)>,
+        changed: &mut bool,
+    ) {
+        for node in nodes.iter_mut() {
+            match node {
+                AlbumItem::Album { images, .. } => {
+                    let mut new_images = Vec::new();
+
+                    for img in images.drain(..) {
+                        let mut current_img = img;
+
+                        if let Some((old_folder, new_folder)) = folder_rename {
+                            let img_path = Path::new(&current_img);
+                            let old_path = Path::new(old_folder);
+                            if let Ok(stripped) = img_path.strip_prefix(old_path) {
+                                let new_img_path = Path::new(new_folder).join(stripped);
+                                current_img = new_img_path.to_string_lossy().into_owned();
+                                *changed = true;
+                            }
+                        }
+
+                        if let Some(r) = renames {
+                            if let Some(new_path) = r.get(&current_img) {
+                                current_img = new_path.clone();
+                                *changed = true;
+                            } else if let Some((base_path, vc_id)) = current_img.rsplit_once("?vc=")
+                                && let Some(new_base) = r.get(base_path)
+                            {
+                                current_img = format!("{}?vc={}", new_base, vc_id);
+                                *changed = true;
+                            }
+                        }
+
+                        let mut is_deleted = false;
+                        if let Some(d) = deletions {
+                            if d.contains(&current_img) {
+                                is_deleted = true;
+                            } else {
+                                let img_path = Path::new(&current_img);
+                                for del_path_str in d {
+                                    let del_path = Path::new(del_path_str);
+                                    if img_path.starts_with(del_path) {
+                                        is_deleted = true;
+                                        break;
+                                    }
+
+                                    if let Some((base_path, _)) = current_img.rsplit_once("?vc=")
+                                        && base_path == del_path_str
+                                    {
+                                        is_deleted = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        if !is_deleted {
+                            new_images.push(current_img);
+                        } else {
+                            *changed = true;
+                        }
+                    }
+                    *images = new_images;
+                }
+                AlbumItem::Group { children, .. } => {
+                    process_nodes(children, renames, deletions, folder_rename, changed);
+                }
+            }
+        }
+    }
+
+    process_nodes(nodes, renames, deletions, folder_rename, &mut changed);
+    changed
 }
 
 pub fn sync_album_path_changes(
@@ -165,92 +348,20 @@ pub fn sync_album_path_changes(
     folder_rename: Option<(&str, &str)>,
 ) {
     crate::video::project_files::follow_moved_projects(app_handle, renames, folder_rename);
-    let _albums = lock_albums();
-    if let Ok(mut tree) = get_albums(app_handle.clone()) {
-        let mut changed = false;
-
-        fn process_nodes(
-            nodes: &mut [AlbumItem],
-            renames: Option<&HashMap<String, String>>,
-            deletions: Option<&HashSet<String>>,
-            folder_rename: Option<(&str, &str)>,
-            changed: &mut bool,
-        ) {
-            for node in nodes.iter_mut() {
-                match node {
-                    AlbumItem::Album { images, .. } => {
-                        let mut new_images = Vec::new();
-
-                        for img in images.drain(..) {
-                            let mut current_img = img;
-
-                            if let Some((old_folder, new_folder)) = folder_rename {
-                                let img_path = Path::new(&current_img);
-                                let old_path = Path::new(old_folder);
-                                if let Ok(stripped) = img_path.strip_prefix(old_path) {
-                                    let new_img_path = Path::new(new_folder).join(stripped);
-                                    current_img = new_img_path.to_string_lossy().into_owned();
-                                    *changed = true;
-                                }
-                            }
-
-                            if let Some(r) = renames {
-                                if let Some(new_path) = r.get(&current_img) {
-                                    current_img = new_path.clone();
-                                    *changed = true;
-                                } else if let Some((base_path, vc_id)) =
-                                    current_img.rsplit_once("?vc=")
-                                    && let Some(new_base) = r.get(base_path)
-                                {
-                                    current_img = format!("{}?vc={}", new_base, vc_id);
-                                    *changed = true;
-                                }
-                            }
-
-                            let mut is_deleted = false;
-                            if let Some(d) = deletions {
-                                if d.contains(&current_img) {
-                                    is_deleted = true;
-                                } else {
-                                    let img_path = Path::new(&current_img);
-                                    for del_path_str in d {
-                                        let del_path = Path::new(del_path_str);
-                                        if img_path.starts_with(del_path) {
-                                            is_deleted = true;
-                                            break;
-                                        }
-
-                                        if let Some((base_path, _)) =
-                                            current_img.rsplit_once("?vc=")
-                                            && base_path == del_path_str
-                                        {
-                                            is_deleted = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                            }
-
-                            if !is_deleted {
-                                new_images.push(current_img);
-                            } else {
-                                *changed = true;
-                            }
-                        }
-                        *images = new_images;
-                    }
-                    AlbumItem::Group { children, .. } => {
-                        process_nodes(children, renames, deletions, folder_rename, changed);
-                    }
-                }
-            }
-        }
-
-        process_nodes(&mut tree, renames, deletions, folder_rename, &mut changed);
-
-        if changed && write_albums(tree, app_handle).is_ok() {
-            let _ = app_handle.emit("albums-changed", ());
-        }
+    let Ok(path) = get_albums_path(app_handle) else {
+        return;
+    };
+    let changed = {
+        let mut rev = lock_albums();
+        update_albums_locked(&path, &mut rev, |tree| {
+            let changed = apply_path_changes_to_tree(tree, renames, deletions, folder_rename);
+            ((), changed)
+        })
+        .map(|(_, changed)| changed)
+        .unwrap_or(false)
+    };
+    if changed {
+        let _ = app_handle.emit("albums-changed", ());
     }
 }
 
@@ -291,4 +402,117 @@ pub async fn get_album_images(
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn album(id: &str, name: &str, images: &[&str]) -> AlbumItem {
+        AlbumItem::Album {
+            id: id.to_string(),
+            name: name.to_string(),
+            icon: None,
+            images: images.iter().map(|s| (*s).to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn save_albums_rejects_stale_revision_after_path_sync() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("albums.json");
+        let mut rev = 0u64;
+
+        let initial = save_albums_locked(
+            &path,
+            vec![album("a1", "Best", &["/p/IMG_1.ARW"])],
+            0,
+            &mut rev,
+        )
+        .unwrap();
+        assert_eq!(initial.revision, 1);
+
+        // A concurrent rename updates disk under the lock and advances the revision.
+        let mut renames = HashMap::new();
+        renames.insert("/p/IMG_1.ARW".to_string(), "/p/trip_1.ARW".to_string());
+        let (_, changed) = update_albums_locked(&path, &mut rev, |tree| {
+            let c = apply_path_changes_to_tree(tree, Some(&renames), None, None);
+            ((), c)
+        })
+        .unwrap();
+        assert!(changed);
+        assert_eq!(rev, 2);
+
+        // An in-flight client save carrying revision 1 is rejected and disk keeps the new path.
+        let stale_err = save_albums_locked(
+            &path,
+            vec![album("a1", "Favorites", &["/p/IMG_1.ARW"])],
+            1,
+            &mut rev,
+        )
+        .unwrap_err();
+        assert!(
+            stale_err.starts_with(ALBUMS_CONFLICT_PREFIX),
+            "unexpected error: {stale_err}"
+        );
+        assert_eq!(
+            read_albums_at_path(&path).unwrap(),
+            vec![album("a1", "Best", &["/p/trip_1.ARW"])]
+        );
+
+        // Retrying against revision 2 preserves the renamed path and applies the album rename.
+        let retried = save_albums_locked(
+            &path,
+            vec![album("a1", "Favorites", &["/p/trip_1.ARW"])],
+            2,
+            &mut rev,
+        )
+        .unwrap();
+        assert_eq!(retried.revision, 3);
+        assert_eq!(
+            read_albums_at_path(&path).unwrap(),
+            vec![album("a1", "Favorites", &["/p/trip_1.ARW"])]
+        );
+    }
+
+    #[test]
+    fn locked_update_merges_without_dropping_concurrent_path_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("albums.json");
+        let mut rev = 0u64;
+
+        save_albums_locked(
+            &path,
+            vec![album("a1", "Best", &["/p/IMG_1.ARW"])],
+            0,
+            &mut rev,
+        )
+        .unwrap();
+
+        // While an import worker processes an external catalog, a move updates albums.json.
+        let mut renames = HashMap::new();
+        renames.insert("/p/IMG_1.ARW".to_string(), "/dst/IMG_1.ARW".to_string());
+        update_albums_locked(&path, &mut rev, |tree| {
+            let c = apply_path_changes_to_tree(tree, Some(&renames), None, None);
+            ((), c)
+        })
+        .unwrap();
+
+        // Merging the imported group under the lock preserves the moved path in unrelated albums.
+        let imported_group = AlbumItem::Group {
+            id: "lightroom-import:cat".to_string(),
+            name: "Lightroom".to_string(),
+            icon: None,
+            children: vec![album("lr1", "Imported", &["/lr/A.ARW"])],
+        };
+        update_albums_locked(&path, &mut rev, |tree| {
+            tree.push(imported_group);
+            ((), true)
+        })
+        .unwrap();
+
+        let final_tree = read_albums_at_path(&path).unwrap();
+        assert_eq!(final_tree.len(), 2);
+        assert!(final_tree.contains(&album("a1", "Best", &["/dst/IMG_1.ARW"])));
+    }
 }
