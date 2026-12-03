@@ -65,7 +65,7 @@ export async function editAlbumTree(
       if (String(err).startsWith(ALBUMS_CONFLICT_PREFIX)) {
         if (!retryOnConflict) {
           await refreshAlbumTree();
-          throw new Error('The album or selection changed. Select the photos again and retry.');
+          throw new Error('The album or selection changed. Select the photos again and retry.', { cause: err });
         }
         if (attempt + 1 < MAX_EDIT_RETRIES) continue;
       }
