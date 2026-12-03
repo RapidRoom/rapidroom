@@ -17,7 +17,8 @@ use crate::library::sidecars::parse_virtual_path;
 use crate::library::two_phase_rename::FileMove;
 
 /// Sidecars named after the image file: `IMG.ARW.xmp`.
-const IMAGE_SIDECAR_EXTENSIONS: &[&str] = &["rrdata", "rrhistory", "rrexif", "xmp", "dop", "pp3"];
+const IMAGE_SIDECAR_EXTENSIONS: &[&str] =
+    &["rrdata", "rrhistory", "rrexif", "xmp", "acr", "dop", "pp3"];
 /// Sidecars named after the stem: `IMG.xmp`.
 const STEM_SIDECAR_EXTENSIONS: &[&str] = &["xmp", "acr", "dop"];
 /// Camera files RapidRoom does not open but that are part of a pair.
@@ -1161,12 +1162,13 @@ mod tests {
     }
 
     #[test]
-    fn renaming_raw_and_dotted_export_together_keeps_xmp_and_dop_with_raw() {
+    fn renaming_raw_and_dotted_export_together_keeps_xmp_dop_and_acr_with_raw() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
         let raw = touch(d, "IMG.CR2");
         touch(d, "IMG.CR2.xmp");
         touch(d, "IMG.CR2.dop");
+        touch(d, "IMG.CR2.ACR");
         let export = touch(d, "IMG.CR2.jpg");
         touch(d, "IMG.CR2.jpg.rrdata");
 
@@ -1193,11 +1195,17 @@ mod tests {
             "IMG.CR2.dop"
         );
         assert_eq!(
+            fs::read_to_string(d.join(format!("{raw_stem}.CR2.ACR"))).unwrap(),
+            "IMG.CR2.ACR"
+        );
+        assert_eq!(
             fs::read_to_string(d.join(format!("{export_stem}.jpg.rrdata"))).unwrap(),
             "IMG.CR2.jpg.rrdata"
         );
+        assert!(!d.join("IMG.CR2.ACR").exists());
         assert!(!d.join(format!("{export_stem}.xmp")).exists());
         assert!(!d.join(format!("{export_stem}.dop")).exists());
+        assert!(!d.join(format!("{export_stem}.ACR")).exists());
     }
 
     #[test]
