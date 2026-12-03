@@ -3,9 +3,7 @@
   "title": "Verify photo bundles before removing originals during moves",
   "category": "fix",
   "landed": "2026-12-02",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],

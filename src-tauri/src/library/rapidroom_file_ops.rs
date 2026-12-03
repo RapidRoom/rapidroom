@@ -330,6 +330,23 @@ fn move_file_stamp(path: &Path) -> std::io::Result<MoveFileStamp> {
     })
 }
 
+fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    let source = if source.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        source
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let a = fs::metadata(source)?;
+        let b = fs::metadata(destination)?;
+        Ok(a.dev() == b.dev() && a.ino() == b.ino())
+    }
+    #[cfg(not(unix))]
+    Ok(source.canonicalize()? == destination.canonicalize()?)
+}
+
 fn verify_published_move(member: &PlannedMove) -> std::io::Result<(MoveFileStamp, MoveFileStamp)> {
     let source = move_file_stamp(&member.source)?;
     let dest = move_file_stamp(&member.dest)?;
@@ -377,12 +394,22 @@ fn finish_move_bundle(
             .and_then(|dir| dir.sync_all())
             .map_err(|e| format!("Cannot sync {}: {e}", dest_dir.display()))?;
     }
-    #[cfg(not(unix))]
-    let _ = dest_dir;
-
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
+        }
+        // Source and destination can become aliases of a single directory
+        // entry after publication. Comparing bytes or inode stamps alone
+        // cannot distinguish that from two hard links to one file.
+        let source_dir = member.source.parent().expect("move sources have a parent");
+        match same_move_directory(source_dir, dest_dir) {
+            Ok(false) => {}
+            _ => {
+                return Err(format!(
+                    "Cannot confirm source and destination folders differ; {} retained",
+                    member.source.display()
+                ));
+            }
         }
         let unchanged = |path: &Path, stamp| move_file_stamp(path).is_ok_and(|now| now == stamp);
         if !unchanged(&member.source, source_stamp) || !unchanged(&member.dest, dest_stamp) {
@@ -461,7 +488,6 @@ fn move_files_on_disk_with_ops(
         );
     }
 
-    let dest_canonical = dest_path.canonicalize().ok();
     let mut unique_source_images: HashSet<PathBuf> = HashSet::new();
     let mut ordered_source_images: Vec<PathBuf> = Vec::new();
     for path in source_paths {
@@ -482,11 +508,7 @@ fn move_files_on_disk_with_ops(
         };
 
         if source_parent == dest_path
-            || dest_canonical.as_ref().is_some_and(|dest| {
-                source_parent
-                    .canonicalize()
-                    .is_ok_and(|source| source == *dest)
-            })
+            || same_move_directory(source_parent, dest_path).unwrap_or(false)
         {
             return (
                 HashMap::new(),
@@ -2816,5 +2838,35 @@ mod associated_xmp_sidecar_tests {
         assert!(move_files_on_disk(&[p(&image)], &p(&dst)).is_err());
         assert_eq!(fs::read(&image).unwrap(), b"raw");
         assert_eq!(fs::read_link(&occupied).unwrap(), Path::new("missing"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_preserves_the_only_file_when_the_source_folder_becomes_a_destination_alias() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let image = src.join("IMG.ARW");
+        fs::write(&image, b"raw").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&image)],
+            &p(&dst),
+            |from, to| {
+                fs::hard_link(from, to)?;
+                // Simulate another process replacing the source directory
+                // with a symlink after publication.
+                fs::remove_file(from)?;
+                fs::remove_dir(&src)?;
+                std::os::unix::fs::symlink(&dst, &src)
+            },
+            |_, _| panic!("file was published by hard link"),
+        );
+
+        assert!(result.is_err());
+        assert!(renames.is_empty());
+        assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"raw");
     }
 }
