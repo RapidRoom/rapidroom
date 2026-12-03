@@ -49,20 +49,21 @@ Any missing job, render failure, nondeterminism or reference difference fails th
 workflow and writes an explicit step summary. The existing 18-case PR workflow and
 `ci-reference.json` are unchanged.
 
-To propose the initial full reference, manually dispatch the full60 workflow with
-`record=true` and `source_sha=<full main commit SHA>`. Recording accepts only a
-commit in main's history, requires complete deterministic results, and uploads a
-candidate artifact; it never commits anything. Run it **twice from the same pinned
-SHA** and compare the two `ci-reference-full60.json` files byte-for-byte before
-committing either. Include both run IDs and the source SHA in the reference commit
-message and PR body. GitHub enables direct dispatch after the workflow exists on
-the default branch.
+After the maintainer approves a rendering change, the nightly check will fail
+while the committed reference differs and will update the same tracking issue.
+Re-record the full60 reference from a main commit that includes the approved change.
 
-The canonical file contains the source, recipe and all 60 pixel hashes/dimensions.
-Volatile timestamps, host/kernel details, binary hashes and workflow run IDs remain
-in separate provenance artifacts, so reference bytes can agree across independent
-runs without dropping any pixel or recipe check. Record the two run URLs alongside the source SHA in the reference commit. Later baseline updates still need explicit
-maintainer review; scheduled checks never change a reference or any tolerance.
+1. Dispatch `regression-full60.yml` twice with `record=true` and the same full
+   `source_sha` from main. Both runs must succeed.
+2. Download each `full60-result-<run-id>-<attempt>` artifact and compare its
+   `ci-reference-full60.json` byte for byte with the other run's file.
+3. If the files match, commit one copy unchanged. Include both run IDs and the
+   source SHA in the commit message and PR body.
+
+Re-recording the 18-case `ci-reference.json` does not update the full60 reference.
+The full60 reference contains the source, recipe and all 60 pixel hashes and
+dimensions. Host details, binary hashes and run IDs remain in the provenance
+artifacts.
 
 Local guards: `python3 -m unittest discover -s rapidroom/regression -p test_full60.py -v`.
 They cover missing/extra/duplicate cases and shards, wrong sources or engines,
