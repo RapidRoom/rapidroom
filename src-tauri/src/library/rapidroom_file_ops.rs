@@ -647,13 +647,13 @@ pub fn import_source(
         fs::create_dir_all(&final_dest_folder)
             .map_err(|e| format!("Failed to create destination folder: {}", e))?;
 
-        let new_stem = generate_filename_from_template(
+        let new_stem = resolve_import_stem(
             &settings.filename_template,
             source_name_path,
             index + 1,
             total_files,
             &file_date,
-        );
+        )?;
         let extension = source_name_path
             .extension()
             .and_then(|s| s.to_str())
@@ -701,13 +701,13 @@ pub fn import_source(
     fs::create_dir_all(&final_dest_folder)
         .map_err(|e| format!("Failed to create destination folder: {}", e))?;
 
-    let new_stem = generate_filename_from_template(
+    let new_stem = resolve_import_stem(
         &settings.filename_template,
         &source_path,
         index + 1,
         total_files,
         &file_date,
-    );
+    )?;
     let extension = source_path
         .extension()
         .and_then(|s| s.to_str())
@@ -734,6 +734,34 @@ pub fn import_source(
     }
 
     Ok(outcome)
+}
+
+fn resolve_import_stem(
+    template: &str,
+    source_path: &Path,
+    sequence: usize,
+    total: usize,
+    file_date: &DateTime<Utc>,
+) -> Result<String, String> {
+    let rendered =
+        generate_filename_from_template(template, source_path, sequence, total, file_date);
+    if crate::library::file_naming::validate_stem(&rendered).is_ok() && !rendered.starts_with('.') {
+        return Ok(rendered);
+    }
+
+    let fallback = source_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .unwrap_or("");
+    if crate::library::file_naming::validate_stem(fallback).is_ok() && !fallback.starts_with('.') {
+        return Ok(fallback.to_string());
+    }
+
+    Err(format!(
+        "Could not determine a valid filename for {}",
+        source_path.display()
+    ))
 }
 
 pub fn generate_filename_from_template(
@@ -2226,5 +2254,79 @@ mod associated_xmp_sidecar_tests {
             "same-xmp"
         );
         assert!(!e_dst.join("mix.arw").exists() && !e_dst.join("mix.jpg").exists());
+    }
+
+    fn import_settings(template: &str) -> ImportSettings {
+        ImportSettings {
+            filename_template: template.to_string(),
+            organize_by_date: false,
+            date_folder_format: "YYYY/MM-DD".to_string(),
+            delete_after_import: false,
+        }
+    }
+
+    fn dest_filenames(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn import_empty_or_invalid_template_falls_back_to_source_stem() {
+        for template in ["", "   ", "{title}", "../escape", "sub/dir", ".hidden"] {
+            let dir = tempfile::tempdir().unwrap();
+            let src = dir.path().join("src");
+            let dst = dir.path().join("dst");
+            fs::create_dir_all(&src).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+
+            let photo = src.join("IMG_0001.ARW");
+            fs::write(&photo, b"raw-bytes").unwrap();
+
+            let outcome = import_source(&p(&photo), 0, 1, &p(&dst), &import_settings(template))
+                .expect("import should succeed using fallback stem");
+            assert!(
+                matches!(outcome, transfer::TransferOutcome::Copied { .. }),
+                "template {template:?} should copy"
+            );
+            assert_eq!(
+                dest_filenames(&dst),
+                vec!["IMG_0001.ARW"],
+                "template {template:?} should preserve source name and never create dot-files"
+            );
+            assert!(
+                !dir.path().join("escape.ARW").exists(),
+                "template {template:?} must not escape destination folder"
+            );
+        }
+    }
+
+    #[test]
+    fn import_two_sources_with_empty_or_missing_metadata_template_creates_no_dot_files() {
+        for template in ["", "{title}"] {
+            let dir = tempfile::tempdir().unwrap();
+            let src = dir.path().join("src");
+            let dst = dir.path().join("dst");
+            fs::create_dir_all(&src).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+
+            let first = src.join("IMG_0001.ARW");
+            let second = src.join("IMG_0002.ARW");
+            fs::write(&first, b"raw-one").unwrap();
+            fs::write(&second, b"raw-two").unwrap();
+
+            import_source(&p(&first), 0, 2, &p(&dst), &import_settings(template)).unwrap();
+            import_source(&p(&second), 1, 2, &p(&dst), &import_settings(template)).unwrap();
+
+            let names = dest_filenames(&dst);
+            assert_eq!(names, vec!["IMG_0001.ARW", "IMG_0002.ARW"]);
+            assert!(
+                names.iter().all(|name| !name.starts_with('.')),
+                "dot-files created for template {template:?}: {names:?}"
+            );
+        }
     }
 }
