@@ -10,5 +10,5 @@
   "rendering_change": false,
   "rapidroom_only": true,
   "highlight": "On Fedora, Debian and Ubuntu, add the signed RapidRoom package repository once and `dnf upgrade` or `apt upgrade` installs new releases.",
-  "notes": "A new workflow rebuilds a GitHub Pages site from the .deb and .rpm assets of the latest three published releases whenever a release is published. Packages and metadata are signed with a dedicated key, and the workflow installs from the live site on Fedora and Debian to check it."
+  "notes": "A new workflow rebuilds a GitHub Pages site from the .deb and .rpm assets of the latest three published releases whenever a release is published. A dedicated key signs the repository metadata and RPMs. The workflow checks package installation from the live site on Debian and on Fedora when the repository has an RPM."
 }
