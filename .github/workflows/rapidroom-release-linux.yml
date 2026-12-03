@@ -34,7 +34,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
       - name: Check the tag against RAPIDROOM_VERSION
         id: version
@@ -97,8 +97,15 @@ jobs:
             patchelf \
             pkg-config \
             rpm \
-            rpm2cpio \
+            libarchive-tools \
             cpio
+
+      - name: Set up RPM payload extraction
+        run: |
+          # Jammy's rpm2cpio checks an archive-size field that Tauri's RPM writer omits.
+          mkdir -p "$RUNNER_TEMP/rpm-tools"
+          ln -s /usr/bin/bsdcat "$RUNNER_TEMP/rpm-tools/rpm2cpio"
+          echo "$RUNNER_TEMP/rpm-tools" >> "$GITHUB_PATH"
 
       - name: Install frontend dependencies
         run: npm ci
