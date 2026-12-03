@@ -479,42 +479,56 @@ fn modify_tags_for_path(
     Ok(())
 }
 
+/// Applies `modify_fn` to every path. Returns the paths whose sidecar could not be written, so
+/// the UI only shows the change on photos where it really was saved.
+fn modify_tags_for_paths(
+    paths: &[String],
+    xmp_sync: Option<bool>,
+    action: &str,
+    modify_fn: impl Fn(&mut Vec<String>) + Sync,
+) -> Vec<String> {
+    paths
+        .par_iter()
+        .filter_map(|path| {
+            modify_tags_for_path(path, xmp_sync, &modify_fn)
+                .err()
+                .map(|e| {
+                    eprintln!("Failed to {} for {}: {}", action, path, e);
+                    path.clone()
+                })
+        })
+        .collect()
+}
+
+/// Returns the paths that could not be written.
 #[tauri::command]
 pub fn add_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let xmp_sync = xmp_sync_setting(&app_handle);
-    paths.par_iter().for_each(|path| {
-        let tag_clone = tag.clone();
-        if let Err(e) = modify_tags_for_path(path, xmp_sync, |tags| {
-            if !tags.contains(&tag_clone) {
-                tags.push(tag_clone.clone());
-            }
-        }) {
-            eprintln!("Failed to add tag to {}: {}", path, e);
+    Ok(modify_tags_for_paths(&paths, xmp_sync, "add tag", |tags| {
+        if !tags.contains(&tag) {
+            tags.push(tag.clone());
         }
-    });
-    Ok(())
+    }))
 }
 
+/// Returns the paths that could not be written.
 #[tauri::command]
 pub fn remove_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let xmp_sync = xmp_sync_setting(&app_handle);
-    paths.par_iter().for_each(|path| {
-        let tag_clone = tag.clone();
-        if let Err(e) = modify_tags_for_path(path, xmp_sync, |tags| {
-            tags.retain(|t| t != &tag_clone);
-        }) {
-            eprintln!("Failed to remove tag from {}: {}", path, e);
-        }
-    });
-    Ok(())
+    Ok(modify_tags_for_paths(
+        &paths,
+        xmp_sync,
+        "remove tag",
+        |tags| tags.retain(|t| t != &tag),
+    ))
 }
 
 fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
@@ -738,5 +752,40 @@ mod card_mode_tests {
         let _mode = CardMode::off();
         modify_tags_for_path(&path_str(&f.library.join("IMG_0001.jpg")), None, add).unwrap();
         assert!(tags_in(&f.library.join("IMG_0001.jpg.rrdata")).contains(&"user:new".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod tag_write_tests {
+    use super::*;
+
+    #[test]
+    fn paths_that_could_not_be_written_are_reported_and_the_rest_are_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let good_a = dir.path().join("a.jpg");
+        let good_b = dir.path().join("b.jpg");
+        let bad = dir.path().join("missing").join("c.jpg");
+        std::fs::write(&good_a, b"x").unwrap();
+        std::fs::write(&good_b, b"x").unwrap();
+        let paths: Vec<String> = [&good_a, &bad, &good_b]
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
+
+        let tag = "user:2026".to_string();
+        let failed = modify_tags_for_paths(&paths, None, "add tag", |tags| tags.push(tag.clone()));
+        assert_eq!(failed, vec![bad.to_string_lossy().to_string()]);
+        for photo in [&good_a, &good_b] {
+            let (_, sidecar) = parse_virtual_path(&photo.to_string_lossy());
+            assert_eq!(
+                crate::metadata::sidecar::load_sidecar(&sidecar).tags,
+                Some(vec![tag.clone()])
+            );
+        }
+
+        let failed = modify_tags_for_paths(&paths, None, "remove tag", |tags| {
+            tags.retain(|t| t != &tag)
+        });
+        assert_eq!(failed, vec![bad.to_string_lossy().to_string()]);
     }
 }

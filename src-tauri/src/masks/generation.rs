@@ -767,12 +767,12 @@ mod tests {
         assert!(parse_mask_definitions(&json!({ "masks": [{ "id": "a" }] })).is_empty());
     }
 
-    fn disc(id: &str, mode: &str, radius: f64) -> Value {
+    fn disc(id: &str, mode: &str, radius: f64, invert: bool) -> Value {
         json!({
             "id": id,
             "type": "radial",
             "visible": true,
-            "invert": false,
+            "invert": invert,
             "opacity": 100.0,
             "mode": mode,
             "parameters": {
@@ -788,24 +788,64 @@ mod tests {
     }
 
     #[test]
-    fn a_leading_subtract_or_intersect_is_the_base_of_the_mask() {
-        for mode in ["subtractive", "intersect"] {
-            let base_only = compose(vec![disc("a", mode, 40.0)]);
-            assert_eq!(base_only.get_pixel(50, 80)[0], 255, "{mode} alone");
+    fn subtract_cuts_a_hole_and_add_afterwards_fills_it_again() {
+        let ring = compose(vec![
+            disc("a", "additive", 40.0, false),
+            disc("b", "subtractive", 15.0, false),
+        ]);
+        assert_eq!(ring.get_pixel(50, 50)[0], 0, "subtracted centre");
+        assert_eq!(ring.get_pixel(50, 80)[0], 255, "ring survives");
 
-            let ring = compose(vec![disc("a", mode, 40.0), disc("b", "subtractive", 15.0)]);
-            assert_eq!(ring.get_pixel(50, 50)[0], 0, "{mode} then subtract");
-            assert_eq!(ring.get_pixel(50, 80)[0], 255, "{mode} then subtract");
-        }
+        let refilled = compose(vec![
+            disc("a", "additive", 40.0, false),
+            disc("b", "subtractive", 15.0, false),
+            disc("c", "additive", 5.0, false),
+        ]);
+        assert_eq!(refilled.get_pixel(50, 50)[0], 255, "later add refills");
+        assert_eq!(refilled.get_pixel(50, 60)[0], 0, "hole stays elsewhere");
     }
 
     #[test]
-    fn components_after_the_first_keep_their_mode() {
+    fn intersect_keeps_only_the_overlap() {
         let lens = compose(vec![
-            disc("a", "additive", 40.0),
-            disc("b", "intersect", 15.0),
+            disc("a", "additive", 40.0, false),
+            disc("b", "intersect", 15.0, false),
         ]);
         assert_eq!(lens.get_pixel(50, 50)[0], 255);
         assert_eq!(lens.get_pixel(50, 80)[0], 0);
+    }
+
+    #[test]
+    fn an_inverted_subtract_keeps_only_what_it_covers() {
+        let kept = compose(vec![
+            disc("a", "additive", 40.0, false),
+            disc("b", "subtractive", 15.0, true),
+        ]);
+        assert_eq!(kept.get_pixel(50, 50)[0], 255);
+        assert_eq!(kept.get_pixel(50, 80)[0], 0);
+    }
+
+    /// The first component is the base of the mask, so a Subtract or Intersect in first
+    /// position (reachable by dragging a component to the top, or by deleting the first one)
+    /// selects its own area instead of leaving the whole mask empty (#653).
+    #[test]
+    fn a_leading_subtract_or_intersect_is_the_base_of_the_mask() {
+        for mode in ["subtractive", "intersect"] {
+            let base_only = compose(vec![disc("a", mode, 40.0, false)]);
+            assert_eq!(base_only.get_pixel(50, 80)[0], 255, "{mode} alone");
+
+            let with_add = compose(vec![
+                disc("a", mode, 40.0, false),
+                disc("b", "additive", 15.0, false),
+            ]);
+            assert_eq!(with_add.get_pixel(50, 80)[0], 255, "{mode} then add");
+
+            let ring = compose(vec![
+                disc("a", mode, 40.0, false),
+                disc("b", "subtractive", 15.0, false),
+            ]);
+            assert_eq!(ring.get_pixel(50, 50)[0], 0, "{mode} then subtract");
+            assert_eq!(ring.get_pixel(50, 80)[0], 255, "{mode} then subtract");
+        }
     }
 }
