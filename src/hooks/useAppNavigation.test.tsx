@@ -13,7 +13,7 @@ import { mockCommand, invoke } from '../test/tauriMock';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import { AppNavigationProps, CULLING_SETTLE_MS, useAppNavigation } from './useAppNavigation';
+import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
 import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -514,106 +514,32 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
 describe('culling browse', () => {
   const pathA = '/photos/cull-a.NEF';
   const pathB = '/photos/cull-b.NEF';
-  const pathC = '/photos/cull-c.NEF';
 
   function setupCulling() {
     useSettingsStore.setState({ appSettings: { libraryDisplayMode: LibraryDisplayMode.Cull } as AppSettings });
-    [pathA, pathB, pathC].forEach(cacheImage);
-    mockCachedImageLoads();
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480 }));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { is_null: true } }));
   }
 
-  const press = (navigation: ReturnType<typeof useAppNavigation>, path: string) => {
-    useLibraryStore.setState({ libraryActivePath: path, multiSelectedPaths: [path] });
-    return act(async () => navigation.handleImageSelect(path, false));
-  };
-  const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
-  const loadedPaths = () =>
-    invoke.mock.calls.filter(([cmd]) => cmd === Invokes.LoadImage).map(([, args]) => (args as { path: string }).path);
-
-  it('does not load the photo for rapid arrow presses', async () => {
-    vi.useFakeTimers();
+  it('keeps arrow selection out of the editor session until a photo is opened for editing', async () => {
     setupCulling();
     useLibraryStore.setState({ isViewLoading: true });
     useEditorStore.setState({ selectedImage: { ...selectedImage(pathA), isReady: false } });
     const { navigation, unmount } = await mountNavigation(createRefs());
     try {
       invoke.mockClear();
-      for (const path of [pathB, pathC, pathB, pathC]) {
-        await press(navigation, path);
-        await wait(150);
-      }
-      await wait(CULLING_SETTLE_MS - 151);
+      await act(async () => navigation.handleImageSelect(pathB, false));
 
       expect(useEditorStore.getState().selectedImage).toBeNull();
       expect(useLibraryStore.getState().isViewLoading).toBe(false);
-      expect(loadedPaths()).toEqual([]);
-    } finally {
-      await unmount();
-      vi.useRealTimers();
-    }
-  });
+      expect(invoke).not.toHaveBeenCalledWith(Invokes.LoadImage, expect.anything());
 
-  it('loads the photo once the selection has settled', async () => {
-    vi.useFakeTimers();
-    setupCulling();
-    const { navigation, unmount } = await mountNavigation(createRefs());
-    try {
-      invoke.mockClear();
-      await press(navigation, pathB);
-      await wait(CULLING_SETTLE_MS - 1);
-      expect(loadedPaths()).toEqual([]);
-
-      await wait(1);
-      expect(loadedPaths()).toEqual([pathB]);
-      expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
-      expect(useUIStore.getState().activeView).toBe('library');
-
-      await wait(5 * CULLING_SETTLE_MS);
-      expect(loadedPaths()).toEqual([pathB]);
-    } finally {
-      await unmount();
-      vi.useRealTimers();
-    }
-  });
-
-  it('moves the pending load to the newer photo', async () => {
-    vi.useFakeTimers();
-    setupCulling();
-    const { navigation, unmount } = await mountNavigation(createRefs());
-    try {
-      invoke.mockClear();
-      await press(navigation, pathA);
-      await wait(CULLING_SETTLE_MS - 100);
-      await press(navigation, pathB);
-      await wait(CULLING_SETTLE_MS - 1);
-      expect(loadedPaths()).toEqual([]);
-
-      await wait(1);
-      expect(loadedPaths()).toEqual([pathB]);
-      expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
-    } finally {
-      await unmount();
-      vi.useRealTimers();
-    }
-  });
-
-  it('opens a photo for editing at once and cancels the pending settle load', async () => {
-    vi.useFakeTimers();
-    setupCulling();
-    const { navigation, unmount } = await mountNavigation(createRefs());
-    try {
-      await press(navigation, pathA);
       await act(async () => navigation.handleImageSelect(pathB, true));
       expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
       expect(useUIStore.getState().activeView).toBe('editor');
-
-      invoke.mockClear();
-      await wait(2 * CULLING_SETTLE_MS);
-      expect(loadedPaths()).toEqual([]);
-      expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
     } finally {
       await unmount();
-      vi.useRealTimers();
     }
   });
 
