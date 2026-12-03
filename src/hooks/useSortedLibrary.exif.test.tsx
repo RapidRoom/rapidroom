@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import type { ImageFile } from '../types/library';
-import type { AppSettings } from '../types/settings';
+import { Theme } from '../types/settings';
 import { mergeExifChunkIntoLibrary } from './useRapidRoomNavigation';
 import { useSortedLibrary } from './useSortedLibrary';
 
@@ -29,7 +29,7 @@ it('keeps the name-sorted library stable through background EXIF and unrelated s
 
   try {
     useLibraryStore.setState({ imageList, exifByPath: {}, sortCriteria: { key: 'name', order: 'asc' } });
-    useSettingsStore.setState({ appSettings: { grouping: 'off', theme: 'before' } as AppSettings });
+    useSettingsStore.setState({ appSettings: { grouping: 'off', theme: Theme.Dark, lastRootPath: null } });
     await act(async () => root.render(<Probe />));
     const expected = imageList.map(({ path }) => path).reverse();
     expect(displayed.map(({ path }) => path)).toEqual(expected);
@@ -41,7 +41,7 @@ it('keeps the name-sorted library stable through background EXIF and unrelated s
 
     await act(async () => {
       const appSettings = useSettingsStore.getState().appSettings!;
-      useSettingsStore.setState({ appSettings: { ...appSettings, theme: 'after' } });
+      useSettingsStore.setState({ appSettings: { ...appSettings, theme: Theme.Light } });
     });
 
     expect(displayed.map(({ path }) => path)).toEqual(expected);
