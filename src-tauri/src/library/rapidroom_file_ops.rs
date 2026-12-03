@@ -2438,7 +2438,7 @@ mod associated_xmp_sidecar_tests {
         }
 
         // A deliberately selected original keeps whole-family handling.
-        let (mut family, _) = plan_associated_deletions(&[original.clone()]).unwrap();
+        let (mut family, _) = plan_associated_deletions(std::slice::from_ref(&original)).unwrap();
         family.sort();
         assert_eq!(
             family,
