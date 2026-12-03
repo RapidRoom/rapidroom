@@ -15,13 +15,14 @@ vi.mock('../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showC
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('react-toastify', () => ({ toast: { error: vi.fn() } }));
 
-it('reports a stale removal when the selected photo moves during an album save', async () => {
+it.each([false, true])('reports a stale removal after a photo move (reused path: %s)', async (reuse) => {
+  vi.mocked(toast.error).mockClear();
   resetTauriMock();
   resetAlbumSyncState();
   const source = '/photos/a.NEF';
   const destination = '/moved/a.NEF';
   let revision = 0;
-  let album: Album = { type: 'album', id: 'album-1', name: 'Album', images: [source] };
+  let album: Album = { type: 'album', id: 'album-1', name: 'Album', images: reuse ? [source, destination] : [source] };
   const snapshot = () => ({ revision, tree: [structuredClone(album)] });
   useLibraryStore.setState({
     activeAlbumId: album.id,
@@ -62,12 +63,13 @@ it('reports a stale removal when the selected photo moves during an album save',
   expect(remove?.onClick).toBeDefined();
   const pending = remove!.onClick!();
   await started.promise;
-  album = { ...album, images: [destination] };
+  const moved = reuse ? [destination, source] : [destination];
+  album = { ...album, images: moved };
   revision++;
   resume.resolve();
   await pending;
 
   expect(toast.error).toHaveBeenCalledWith('contextMenus.toasts.failedRemoveImages');
   expect(save).toHaveBeenCalledTimes(1);
-  expect(album.images).toEqual([destination]);
+  expect(album.images).toEqual(moved);
 });

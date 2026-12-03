@@ -44,7 +44,10 @@ export async function refreshAlbumTree(): Promise<AlbumItem[]> {
  * on `expectedRevision`. Never falls back to a stale in-memory store tree when reading
  * fails, and retries automatically if a concurrent file operation or edit wins first.
  */
-export async function editAlbumTree(mutate: (tree: AlbumItem[]) => boolean): Promise<AlbumItem[] | null> {
+export async function editAlbumTree(
+  mutate: (tree: AlbumItem[]) => boolean,
+  { retryOnConflict = true } = {},
+): Promise<AlbumItem[] | null> {
   for (let attempt = 0; attempt < MAX_EDIT_RETRIES; attempt++) {
     const snapshot = await invoke<AlbumsSnapshot>(Invokes.GetAlbumsSnapshot);
     const nextTree = structuredClone(snapshot.tree);
@@ -59,8 +62,12 @@ export async function editAlbumTree(mutate: (tree: AlbumItem[]) => boolean): Pro
       });
       return applyAlbumSnapshot(saved);
     } catch (err) {
-      if (String(err).startsWith(ALBUMS_CONFLICT_PREFIX) && attempt + 1 < MAX_EDIT_RETRIES) {
-        continue;
+      if (String(err).startsWith(ALBUMS_CONFLICT_PREFIX)) {
+        if (!retryOnConflict) {
+          await refreshAlbumTree();
+          throw new Error('The album or selection changed. Select the photos again and retry.');
+        }
+        if (attempt + 1 < MAX_EDIT_RETRIES) continue;
       }
       throw err;
     }

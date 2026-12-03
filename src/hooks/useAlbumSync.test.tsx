@@ -1,3 +1,4 @@
+import { toast } from 'react-toastify';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -243,4 +244,23 @@ describe('album tree synchronization after file operations (#565)', () => {
     });
     expect((useLibraryStore.getState().albumTree[0] as Album).images).toEqual(['/moved-again/IMG_1.ARW']);
   });
+});
+
+it('reports when the target group disappears during album creation', async () => {
+  vi.mocked(toast.error).mockClear();
+  useUIStore.setState({ albumActionTarget: 'group' });
+  const snapshots = vi
+    .fn()
+    .mockReturnValueOnce({ revision: 0, tree: [{ type: 'group', name: 'Group', id: 'group', children: [] }] })
+    .mockReturnValue({ revision: 1, tree: [] });
+  mockCommand(Invokes.GetAlbumsSnapshot, snapshots);
+  mockCommand(Invokes.SaveAlbums, () => {
+    throw 'ALBUMS_CONFLICT: Albums changed';
+  });
+  const { getLibraryActions } = mountHooks();
+  await act(async () => {
+    await getLibraryActions().handleCreateAlbumItem('New', 'album');
+  });
+  expect(snapshots).toHaveBeenCalledTimes(2);
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('target group'));
 });

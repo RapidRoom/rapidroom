@@ -1364,12 +1364,15 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           return;
         }
         try {
-          const sortedTree = await editAlbumTree((tree) => {
-            const album = findAlbum(tree, activeAlbumId);
-            if (!album || !finalSelection.every((path) => album.images.includes(path))) return false;
-            album.images = album.images.filter((path) => !finalSelection.includes(path));
-            return true;
-          });
+          const sortedTree = await editAlbumTree(
+            (tree) => {
+              const album = findAlbum(tree, activeAlbumId);
+              if (!album || !finalSelection.every((path) => album.images.includes(path))) return false;
+              album.images = album.images.filter((path) => !finalSelection.includes(path));
+              return true;
+            },
+            { retryOnConflict: false },
+          );
           if (!sortedTree) throw new Error('The album or selection changed. Select the photos again and retry.');
 
           const album = findAlbum(sortedTree, activeAlbumId);

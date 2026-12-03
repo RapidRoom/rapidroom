@@ -665,7 +665,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     };
 
     try {
-      await editAlbumTree((newTree) => {
+      const created = await editAlbumTree((newTree) => {
         let actualTarget = albumActionTarget;
         if (actualTarget) {
           const targetNode = findNode(newTree, actualTarget);
@@ -676,6 +676,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         }
         return insert(newTree, actualTarget);
       });
+      if (!created) throw new Error('The target group was removed. Choose another location and retry.');
     } catch (err) {
       toast.error(`Failed to create: ${err}`);
     }
