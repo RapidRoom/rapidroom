@@ -436,10 +436,27 @@ fn finish_move_bundle(
 fn sync_move_publication(bundle: &MoveBundle, dest_dir: &Path) -> Result<(), String> {
     for member in &bundle.members {
         #[cfg(windows)]
-        let file = fs::OpenOptions::new().write(true).open(&member.dest);
+        {
+            // Windows needs write access to flush a file. Read-only ("protected") photos can't be
+            // opened that way, so the flush is best effort there, like the directory flush below.
+            match fs::OpenOptions::new()
+                .write(true)
+                .open(&member.dest)
+                .and_then(|file| file.sync_all())
+            {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    log::warn!(
+                        "Could not flush read-only {} after the move: {e}",
+                        member.dest.display()
+                    );
+                }
+                Err(e) => return Err(format!("Cannot sync {}: {e}", member.dest.display())),
+            }
+        }
         #[cfg(not(windows))]
-        let file = fs::File::open(&member.dest);
-        file.and_then(|file| file.sync_all())
+        fs::File::open(&member.dest)
+            .and_then(|file| file.sync_all())
             .map_err(|e| format!("Cannot sync {}: {e}", member.dest.display()))?;
     }
     #[cfg(unix)]
