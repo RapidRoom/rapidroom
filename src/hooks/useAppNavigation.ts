@@ -1,4 +1,4 @@
-import { useCallback, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { homeDir } from '@tauri-apps/api/path';
@@ -157,6 +157,11 @@ const loadExifForImages = async (
   }
 };
 
+// Culling draws its own previews, so browsing it does not need the photo loaded in the editor session.
+const isCullingBrowse = () =>
+  useUIStore.getState().activeView === 'library' &&
+  useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
+
 export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationProps) {
   const {
     transformWrapperRef,
@@ -263,11 +268,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       // Culling draws its own previews, so a photo it browses past is not opened in the editor session.
       // That would run load_image and the editor setup for every arrow press. Opening one for editing still loads it.
-      if (
-        !openInEditor &&
-        !wasEditorVisible &&
-        useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull
-      ) {
+      if (!openInEditor && isCullingBrowse()) {
         if (selectedImage) {
           stashHistory();
           setEditor({ wgpuPhase: 'hidden' });
@@ -432,6 +433,20 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     },
     [refs],
   );
+
+  // Switching from culling to another library display mode loads the active photo into the editor session,
+  // as selecting it there would have.
+  const inCulling = useSettingsStore((state) => state.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull);
+  const wasInCulling = useRef(inCulling);
+  useEffect(() => {
+    const was = wasInCulling.current;
+    wasInCulling.current = inCulling;
+    if (!was || inCulling || useUIStore.getState().activeView !== 'library') return;
+    const { libraryActivePath } = useLibraryStore.getState();
+    if (libraryActivePath && useEditorStore.getState().selectedImage?.path !== libraryActivePath) {
+      void handleImageSelect(libraryActivePath, false);
+    }
+  }, [inCulling, handleImageSelect]);
 
   const handleSelectSubfolder = useCallback(
     async (

@@ -512,15 +512,20 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
 });
 
 describe('culling browse', () => {
-  it('keeps arrow selection out of the editor session until a photo is opened for editing', async () => {
-    const pathA = '/photos/cull-a.NEF';
-    const pathB = '/photos/cull-b.NEF';
+  const pathA = '/photos/cull-a.NEF';
+  const pathB = '/photos/cull-b.NEF';
+
+  function setupCulling() {
     useSettingsStore.setState({ appSettings: { libraryDisplayMode: LibraryDisplayMode.Cull } as AppSettings });
-    useLibraryStore.setState({ isViewLoading: true });
-    useEditorStore.setState({ selectedImage: { ...selectedImage(pathA), isReady: false } });
     mockCommand('is_image_cached', () => false);
     mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480 }));
     mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { is_null: true } }));
+  }
+
+  it('keeps arrow selection out of the editor session until a photo is opened for editing', async () => {
+    setupCulling();
+    useLibraryStore.setState({ isViewLoading: true });
+    useEditorStore.setState({ selectedImage: { ...selectedImage(pathA), isReady: false } });
     const { navigation, unmount } = await mountNavigation(createRefs());
     try {
       invoke.mockClear();
@@ -533,6 +538,22 @@ describe('culling browse', () => {
       await act(async () => navigation.handleImageSelect(pathB, true));
       expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
       expect(useUIStore.getState().activeView).toBe('editor');
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('loads the active photo when culling is left for the grid', async () => {
+    setupCulling();
+    useLibraryStore.setState({ libraryActivePath: pathB, multiSelectedPaths: [pathB] });
+    const { unmount } = await mountNavigation(createRefs());
+    try {
+      expect(useEditorStore.getState().selectedImage).toBeNull();
+      await act(async () =>
+        useSettingsStore.setState({ appSettings: { libraryDisplayMode: LibraryDisplayMode.Grid } as AppSettings }),
+      );
+      await waitUntil(() => useEditorStore.getState().selectedImage?.path === pathB);
+      expect(useUIStore.getState().activeView).toBe('library');
     } finally {
       await unmount();
     }
