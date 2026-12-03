@@ -493,6 +493,7 @@ pub async fn tether_capture(
             std::fs::write(&output_path, file.data().map_err(|e| e.to_string())?)
                 .map_err(|e| format!("Failed to save captured file: {}", e))?;
 
+            crate::integrations::edit_in::record_app_output(&output_path);
             let _ = camera.delete_file(context, &camera_file_path.folder, &camera_file_path.name);
 
             Ok(output_path.to_string_lossy().to_string())

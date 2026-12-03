@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -21,11 +21,40 @@ use crate::export::settings::{ExportAdjustmentsMode, ExportSettings, TiffBitDept
 use crate::library::sidecars::parse_virtual_path;
 
 type Fingerprint = (SystemTime, u64);
+type ImageSnapshot = HashMap<PathBuf, Option<Fingerprint>>;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const LAUNCHER_HANDOFF: Duration = Duration::from_secs(10);
 
-static ACTIVE_SESSION: Mutex<Option<(String, Arc<AtomicBool>)>> = Mutex::new(None);
+struct EditSession {
+    id: String,
+    cancelled: Arc<AtomicBool>,
+    app_outputs: Option<HashSet<PathBuf>>,
+}
+
+static ACTIVE_SESSION: Mutex<Option<EditSession>> = Mutex::new(None);
+
+pub(crate) fn record_app_output(path: &Path) {
+    if !is_supported_image_file(path) {
+        return;
+    }
+    let mut active = ACTIVE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(app_outputs) = active
+        .as_mut()
+        .and_then(|session| session.app_outputs.as_mut())
+        && let Some(key) = output_key(path)
+    {
+        app_outputs.insert(key);
+    }
+}
+
+fn output_key(path: &Path) -> Option<PathBuf> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    Some(parent.canonicalize().ok()?.join(path.file_name()?))
+}
 
 fn is_dng(path: &Path) -> bool {
     path.extension()
@@ -37,7 +66,7 @@ fn read_entries(dir: &Path) -> Vec<fs::DirEntry> {
     fs::read_dir(dir).into_iter().flatten().flatten().collect()
 }
 
-fn snapshot_images(dir: &Path) -> HashMap<PathBuf, Fingerprint> {
+fn snapshot_images(dir: &Path) -> ImageSnapshot {
     let mut entries = read_entries(dir);
     let nested: Vec<fs::DirEntry> = entries
         .iter()
@@ -50,9 +79,11 @@ fn snapshot_images(dir: &Path) -> HashMap<PathBuf, Fingerprint> {
         .into_iter()
         .map(|entry| entry.path())
         .filter(|path| is_supported_image_file(path))
-        .filter_map(|path| {
-            let metadata = fs::metadata(&path).ok()?;
-            Some((path, (metadata.modified().ok()?, metadata.len())))
+        .map(|path| {
+            let fingerprint = fs::metadata(&path)
+                .ok()
+                .and_then(|metadata| Some((metadata.modified().ok()?, metadata.len())));
+            (path, fingerprint)
         })
         .collect()
 }
@@ -156,11 +187,41 @@ fn launch(app: &EditInApp, file: &Path) -> Result<Child, String> {
         .map_err(|e| format!("Failed to launch {}: {}", app.name, e))
 }
 
+fn original_output_candidate(
+    source: &Path,
+    before: &ImageSnapshot,
+    current: ImageSnapshot,
+    app_outputs: Option<&HashSet<PathBuf>>,
+) -> Result<Option<(PathBuf, Fingerprint)>, ()> {
+    let Some(source_stem) = source.file_stem().and_then(|stem| stem.to_str()) else {
+        return Ok(None);
+    };
+    let mut candidates = current.into_iter().filter_map(|(path, fingerprint)| {
+        (path.as_path() != source
+            && !before.contains_key(&path)
+            && path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .and_then(|stem| stem.strip_prefix(source_stem))
+                .is_some_and(|suffix| {
+                    suffix.is_empty() || suffix.starts_with(['-', '_', ' ', '.'])
+                })
+            && !app_outputs
+                .is_some_and(|paths| output_key(&path).is_some_and(|key| paths.contains(&key)))
+            && fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()))
+        .then_some((path, fingerprint?))
+    });
+    let first = candidates.next();
+    if candidates.next().is_some() {
+        return Err(());
+    }
+    Ok(first)
+}
+
 fn wait_for_output(
     app: &EditInApp,
     launch_target: &Path,
     dir: &Path,
-    accept: impl Fn(&Path) -> bool,
     cancelled: &AtomicBool,
 ) -> Result<Option<PathBuf>, String> {
     let before = snapshot_images(dir);
@@ -175,12 +236,27 @@ fn wait_for_output(
             return Ok(None);
         }
 
-        let changed = snapshot_images(dir)
-            .into_iter()
-            .filter(|(path, fingerprint)| {
-                accept(path) && before.get(path).is_none_or(|prev| prev != fingerprint)
-            })
-            .max_by_key(|(_, (modified, _))| *modified);
+        let current = snapshot_images(dir);
+        let changed = match app.mode {
+            EditInMode::Original => {
+                let active = ACTIVE_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+                let app_outputs = active
+                    .as_ref()
+                    .and_then(|session| session.app_outputs.as_ref());
+                match original_output_candidate(launch_target, &before, current, app_outputs) {
+                    Ok(candidate) => candidate,
+                    Err(()) => return Ok(None),
+                }
+            }
+            EditInMode::Rendered => current
+                .get(launch_target)
+                .copied()
+                .flatten()
+                .filter(|fingerprint| {
+                    before.get(launch_target).copied().flatten() != Some(*fingerprint)
+                })
+                .map(|fingerprint| (launch_target.to_path_buf(), fingerprint)),
+        };
 
         match (&changed, &pending) {
             (Some(current), Some(previous)) if current == previous => {
@@ -210,6 +286,10 @@ fn finish_original(
     source_sidecar: &Path,
     output: &Path,
 ) -> Result<PathBuf, String> {
+    if output.parent() != source_path.parent() {
+        return Ok(output.to_path_buf());
+    }
+
     let extension = output
         .extension()
         .and_then(|e| e.to_str())
@@ -301,7 +381,11 @@ pub async fn edit_in_app(
         if active.is_some() {
             return Err("another Edit In session is still running".to_string());
         }
-        *active = Some((session_id, Arc::clone(&cancelled)));
+        *active = Some(EditSession {
+            id: session_id,
+            cancelled: Arc::clone(&cancelled),
+            app_outputs: (app.mode == EditInMode::Original).then(HashSet::new),
+        });
     }
 
     let result = run_edit_in(
@@ -347,18 +431,10 @@ async fn run_edit_in(
 
     tokio::task::spawn_blocking(move || {
         let output = match app.mode {
-            EditInMode::Original => {
-                wait_for_output(&app, &launch_target, &dir, |p| p != source_path, &cancelled)?
-                    .map(|output| finish_original(&app, &source_path, &source_sidecar, &output))
-                    .transpose()?
-            }
-            EditInMode::Rendered => wait_for_output(
-                &app,
-                &launch_target,
-                &dir,
-                |p| p == launch_target,
-                &cancelled,
-            )?,
+            EditInMode::Original => wait_for_output(&app, &launch_target, &dir, &cancelled)?
+                .map(|output| finish_original(&app, &source_path, &source_sidecar, &output))
+                .transpose()?,
+            EditInMode::Rendered => wait_for_output(&app, &launch_target, &dir, &cancelled)?,
         };
         Ok(output.map(|p| p.to_string_lossy().to_string()))
     })
@@ -368,12 +444,69 @@ async fn run_edit_in(
 
 #[tauri::command]
 pub fn cancel_edit_in_app(session_id: String) {
-    if let Some((active_id, cancelled)) = ACTIVE_SESSION
+    if let Some(session) = ACTIVE_SESSION
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .as_ref()
-        && *active_id == session_id
+        && session.id == session_id
     {
-        cancelled.store(true, Ordering::SeqCst);
+        session.cancelled.store(true, Ordering::SeqCst);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edit_in_original_ignores_unrelated_existing_and_app_written_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("a.jpg");
+        let prior = dir.path().join("a-old.jpg");
+        fs::write(&source, b"original").unwrap();
+        fs::write(&prior, b"before").unwrap();
+        let before = snapshot_images(dir.path());
+
+        fs::write(&prior, b"changed size").unwrap();
+        fs::create_dir(dir.path().join("export")).unwrap();
+        fs::write(dir.path().join("export/b.jpg"), b"unrelated").unwrap();
+        fs::write(dir.path().join("apple.jpg"), b"unrelated prefix").unwrap();
+        let export = dir.path().join("a_export.tif");
+        fs::write(&export, b"app export").unwrap();
+        let app_outputs = HashSet::from([output_key(&export).unwrap()]);
+        let select = || {
+            original_output_candidate(
+                &source,
+                &before,
+                snapshot_images(dir.path()),
+                Some(&app_outputs),
+            )
+            .map(|candidate| candidate.map(|(path, _)| path))
+        };
+        assert_eq!(select(), Ok(None));
+
+        let candidate = dir.path().join("a.tif");
+        fs::write(&candidate, b"external edit").unwrap();
+        assert_eq!(select(), Ok(Some(candidate.clone())));
+        let nested = dir.path().join("export/a-edit.jpg");
+        fs::write(&nested, b"another external edit").unwrap();
+        assert_eq!(select(), Err(()));
+
+        let app = EditInApp {
+            name: "GIMP".into(),
+            path: String::new(),
+            args: String::new(),
+            mode: EditInMode::Original,
+        };
+        let sidecar = dir.path().join("a.jpg.rrdata");
+        let returned = finish_original(&app, &source, &sidecar, &nested).unwrap();
+        assert_eq!(returned, nested);
+        assert_eq!(fs::read(returned).unwrap(), b"another external edit");
+        let renamed = finish_original(&app, &source, &sidecar, &candidate).unwrap();
+        assert_eq!(renamed, dir.path().join("a_GIMP.tif"));
+        assert_eq!(fs::read(renamed).unwrap(), b"external edit");
+        assert!(!candidate.exists());
+        assert_eq!(fs::read(prior).unwrap(), b"changed size");
+        assert_eq!(fs::read(export).unwrap(), b"app export");
     }
 }

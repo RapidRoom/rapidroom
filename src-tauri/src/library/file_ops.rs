@@ -197,6 +197,7 @@ pub fn write_unique_output(
             has_sidecar = Path::new(&sidecar).try_exists()?;
         }
         if !has_sidecar {
+            crate::integrations::edit_in::record_app_output(&path);
             match temporary.persist_noclobber(&path) {
                 Ok(_) => return Ok(path),
                 Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
