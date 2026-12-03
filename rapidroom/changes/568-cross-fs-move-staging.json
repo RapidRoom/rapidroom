@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "Moves publish all files in each connected photo and sidecar group without overwriting existing files. Cross-filesystem copies are staged, synced, and verified. Originals are removed only after the whole group is published and checked again. A retry can reuse identical published files after an interrupted move."
+  "notes": "Moves publish all files in each connected photo and sidecar group without overwriting existing files. Cross-filesystem copies are staged, synced, and verified. Originals are removed only after the whole group is published and checked again. Move jobs are serialized through source cleanup. A retry can reuse identical published files and skip photos already moved by a partial job in the current session."
 }

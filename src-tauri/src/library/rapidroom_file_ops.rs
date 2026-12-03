@@ -26,7 +26,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, RwLock};
+use std::sync::{LazyLock, Mutex, RwLock};
 use tauri::{AppHandle, Manager};
 
 pub const CARD_READ_ONLY_ERROR: &str =
@@ -310,6 +310,10 @@ struct MoveFileStamp {
     created: Option<std::time::SystemTime>,
 }
 
+// Keep publication, verification, and source cleanup in one critical section.
+type PartialMoveReceipts = HashMap<PathBuf, (PathBuf, MoveFileStamp)>;
+static MOVES: LazyLock<Mutex<PartialMoveReceipts>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
 fn move_file_stamp(path: &Path) -> std::io::Result<MoveFileStamp> {
     #[cfg(unix)]
     use std::os::unix::fs::MetadataExt;
@@ -370,6 +374,7 @@ fn finish_move_bundle(
     bundle: MoveBundle,
     dest_dir: &Path,
     moved: &mut HashSet<PathBuf>,
+    receipts: &mut PartialMoveReceipts,
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
     // deleting anything, including those carried over from an earlier attempt.
@@ -411,8 +416,10 @@ fn finish_move_bundle(
                 ));
             }
         }
-        let unchanged = |path: &Path, stamp| move_file_stamp(path).is_ok_and(|now| now == stamp);
-        if !unchanged(&member.source, source_stamp) || !unchanged(&member.dest, dest_stamp) {
+        let unchanged = |path: &Path, stamp: &MoveFileStamp| {
+            move_file_stamp(path).is_ok_and(|now| &now == stamp)
+        };
+        if !unchanged(&member.source, &source_stamp) || !unchanged(&member.dest, &dest_stamp) {
             return Err(format!(
                 "Source or destination changed before removing {}; source retained",
                 member.source.display()
@@ -425,6 +432,19 @@ fn finish_move_bundle(
             )
         })?;
         if member.is_image {
+            let expected = dest_stamp;
+            #[cfg(unix)]
+            let mut expected = expected;
+            // Removing the other name of a hard link advances this inode's ctime.
+            if let Ok(stamp) = move_file_stamp(&member.dest) {
+                #[cfg(unix)]
+                if source_stamp.identity == expected.identity {
+                    expected.changed = stamp.changed;
+                }
+                if stamp == expected {
+                    receipts.insert(member.source.clone(), (member.dest, stamp));
+                }
+            }
             moved.insert(member.source);
         }
     }
@@ -469,6 +489,10 @@ fn move_files_on_disk_with_ops(
     mut link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
     mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> (HashMap<String, String>, Result<(), String>) {
+    let mut receipts = match MOVES.lock() {
+        Ok(receipts) => receipts,
+        Err(_) => return (HashMap::new(), Err("Could not lock file moves".into())),
+    };
     let dest_path = Path::new(destination_folder);
     if let Err(e) = ensure_card_writable(dest_path) {
         return (HashMap::new(), Err(e));
@@ -515,6 +539,21 @@ fn move_files_on_disk_with_ops(
                 Err("Cannot move files into the same folder they are already in.".to_string()),
             );
         }
+
+        // A missing source and an occupied destination alone do not prove a
+        // completed move. Resume only against a receipt from actual cleanup.
+        if fs::symlink_metadata(source_image_path)
+            .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+            && let Some((published, stamp)) = receipts.get(source_image_path)
+            && source_image_path
+                .file_name()
+                .is_some_and(|name| dest_path.join(name) == *published)
+            && move_file_stamp(published).is_ok_and(|current| current == *stamp)
+        {
+            continue;
+        }
+
+        receipts.remove(source_image_path);
 
         let all_files_to_move =
             match crate::library::file_ops::find_all_associated_files(source_image_path) {
@@ -674,7 +713,7 @@ fn move_files_on_disk_with_ops(
                     )
                 })?;
             }
-            finish_move_bundle(bundle, dest_path, &mut moved)
+            finish_move_bundle(bundle, dest_path, &mut moved, &mut receipts)
         })();
         if result.is_err() {
             break;
@@ -682,6 +721,11 @@ fn move_files_on_disk_with_ops(
     }
 
     renames.retain(|source, _| moved.contains(Path::new(source)));
+    if result.is_ok() {
+        for source in ordered_source_images {
+            receipts.remove(&source);
+        }
+    }
     (renames, result)
 }
 
@@ -2614,9 +2658,9 @@ mod associated_xmp_sidecar_tests {
             b"raw-2-full-content"
         );
 
-        // Retry after freeing space succeeds cleanly.
+        // Retry with the original selection, including the completed photo.
         let (retry_renames, retry_result) = move_files_on_disk_with_ops(
-            &[p(&src.join("IMG_2.ARW"))],
+            &[p(&src.join("IMG_1.ARW")), p(&src.join("IMG_2.ARW"))],
             &p(&dst),
             |_, _| Err(std::io::Error::other("EXDEV")),
             |from, to| fs::copy(from, to).map(|_| ()),
@@ -2868,5 +2912,55 @@ mod associated_xmp_sidecar_tests {
         assert!(result.is_err());
         assert!(renames.is_empty());
         assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"raw");
+    }
+
+    #[test]
+    fn overlapping_moves_wait_for_the_source_cleanup_to_finish() {
+        use std::{sync::mpsc, thread, time::Duration};
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let other = dir.path().join("other");
+        for folder in [&src, &dst, &other] {
+            fs::create_dir(folder).unwrap();
+        }
+        let image = src.join("IMG.ARW");
+        fs::write(&image, b"original").unwrap();
+        let (copying, started) = mpsc::channel();
+        let (resume, release) = mpsc::channel();
+        let (enter, entering) = mpsc::channel();
+        let (done, finished) = mpsc::channel();
+
+        thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                move_files_on_disk_with_ops(
+                    &[p(&image)],
+                    &p(&dst),
+                    |_, _| Err(std::io::Error::other("EXDEV")),
+                    move |from, to| {
+                        copying.send(()).unwrap();
+                        release.recv().unwrap();
+                        fs::copy(from, to).map(|_| ())
+                    },
+                )
+            });
+            started.recv().unwrap();
+            let image = &image;
+            let other = &other;
+            scope.spawn(move || {
+                enter.send(()).unwrap();
+                let result = move_files_on_disk(&[p(image)], &p(other));
+                done.send(result).unwrap();
+            });
+            entering.recv().unwrap();
+            let early = finished.recv_timeout(Duration::from_millis(150));
+            resume.send(()).unwrap();
+            let (_, first_result) = first.join().unwrap();
+            assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
+            first_result.unwrap();
+            assert!(finished.recv().unwrap().is_err());
+            assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"original");
+            assert!(!other.join("IMG.ARW").exists());
+        });
     }
 }
