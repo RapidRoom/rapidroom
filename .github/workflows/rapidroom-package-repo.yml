@@ -26,7 +26,7 @@ env:
 
 jobs:
   build:
-    if: github.repository == 'RapidRoom/rapidroom'
+    if: github.repository == 'RapidRoom/rapidroom' && (github.event_name != 'release' || !github.event.release.prerelease)
     runs-on: ubuntu-24.04
     outputs:
       has_deb: ${{ steps.collect.outputs.has_deb }}
@@ -57,17 +57,20 @@ jobs:
             echo "Release ${tag} (published ${published})"
             echo "${tag}" >> versions.txt
             names="$(gh release view "${tag}" -R "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
-            while IFS= read -r name; do
-              case "$name" in
-                *_amd64.deb) gh release download "${tag}" -R "${GITHUB_REPOSITORY}" -p "$name" -D debs --clobber ;;
-                *x86_64.rpm) gh release download "${tag}" -R "${GITHUB_REPOSITORY}" -p "$name" -D rpms --clobber ;;
-              esac
-            done <<< "$names"
-            if ! grep -qE '_amd64\.deb$' <<< "$names"; then
-              echo "::notice::${tag} has no .deb; skipping it for apt."
+            deb="RapidRoom_${tag}_amd64.deb"
+            rpm="RapidRoom_${tag}_x86_64.rpm"
+            if grep -Fxq "$deb" <<< "$names"; then
+              gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$deb" -D debs
+              test "$(dpkg-deb -f "debs/$deb" Package)" = rapid-room
+              test "$(dpkg-deb -f "debs/$deb" Architecture)" = amd64
+            else
+              echo "::notice::${tag} has no release .deb; skipping it for apt."
             fi
-            if ! grep -qE 'x86_64\.rpm$' <<< "$names"; then
-              echo "::notice::${tag} has no .rpm; skipping it for dnf."
+            if grep -Fxq "$rpm" <<< "$names"; then
+              gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$rpm" -D rpms
+              test "$(rpm -qp --queryformat '%{NAME} %{VERSION} %{ARCH}' "rpms/$rpm")" = "rapid-room ${tag#v} x86_64"
+            else
+              echo "::notice::${tag} has no release .rpm; skipping it for dnf."
             fi
           done < releases.tsv
           shopt -s nullglob
@@ -151,7 +154,7 @@ jobs:
             rpm --dbpath "$rpmdb" --import "$site/rapidroom-archive-key.asc"
             rpm --dbpath "$rpmdb" -K "${rpms[@]}"
           else
-            echo "::notice::No rpm assets in the latest releases; the dnf repository is empty."
+            echo "::notice::No release RPMs to index; skipping the Fedora install check."
           fi
           createrepo_c --quiet "$site/rpm"
           gpg --batch --yes --default-key "$SIGNING_FPR" --armor --detach-sign \
@@ -234,34 +237,36 @@ jobs:
   verify-dnf:
     name: Verify dnf install
     needs: [build, deploy]
+    if: needs.build.outputs.has_rpm == 'true'
     runs-on: ubuntu-24.04
     container: fedora:latest
     defaults:
       run:
         shell: bash
     steps:
-      - name: Skip when no release has an rpm
-        if: needs.build.outputs.has_rpm != 'true'
-        run: echo "::notice::No published release has an rpm yet; skipping the dnf check."
-
       - name: Install from the live repository
-        if: needs.build.outputs.has_rpm == 'true'
         run: |
           set -euo pipefail
-          for i in $(seq 1 20); do
-            if curl -fsSL "${SITE_URL}/rapidroom.repo" -o /etc/yum.repos.d/rapidroom.repo; then break; fi
-            echo "Waiting for the site (attempt $i)"; sleep 15
-          done
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 \
+            "${SITE_URL}/rapidroom.repo" -o /etc/yum.repos.d/rapidroom.repo
           cat /etc/yum.repos.d/rapidroom.repo
           grep -qx 'gpgcheck=1' /etc/yum.repos.d/rapidroom.repo
           grep -qx 'repo_gpgcheck=1' /etc/yum.repos.d/rapidroom.repo
-          for i in 1 2 3 4 5; do
-            if dnf --refresh install -y rapid-room; then break; fi
-            if [[ $i -eq 5 ]]; then echo "::error::dnf install did not succeed"; exit 1; fi
-            echo "Retrying in case the site is still propagating (attempt $i)"; sleep 20
+          for attempt in 1 2 3; do
+            if dnf --refresh --setopt=retries=10 install -y rapid-room 2>&1 | tee /tmp/dnf-install.log; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] \
+              || grep -Eiq 'GPG check FAILED|signature (verification )?(failed|failure|invalid)' /tmp/dnf-install.log \
+              || ! grep -Eiq 'curl error \((5|6|7|18|28|52|55|56)\)|status code: (408|429|5[0-9]{2})' /tmp/dnf-install.log; then
+              echo "::error::dnf install did not succeed"
+              exit 1
+            fi
+            echo "::notice::Transient download error (attempt $attempt); retrying."
+            sleep 20
           done
           rpm -q rapid-room
-          sig="$(rpm -q --qf '%{SIGPGP:pgpsig}' rapid-room)"
+          sig="$(rpm -q --qf '%{RSAHEADER:pgpsig}' rapid-room)"
           echo "Package signature: $sig"
           [[ "$sig" != "(none)" ]]
           test -x /usr/bin/rapidroom
