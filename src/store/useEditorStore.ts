@@ -26,6 +26,7 @@ import { ImageDimensions } from '../hooks/useImageRenderSize';
 import { ToolType } from '../types/masks';
 import { HslMixerProperty } from '../utils/hslMixer';
 import type { InfluenceTarget } from '../utils/rapidroom/influencePreview';
+import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
 import {
   DEFAULT_REFERENCE_VIEW_STATE,
   ReferenceViewCommand,
@@ -92,6 +93,9 @@ interface EditorState {
   // Interaction State
   isSliderDragging: boolean;
   influence: InfluenceTarget | null;
+  /** Print soft proof (view state only; never saved or exported). */
+  softProof: PrintProfileOptions | null;
+  softProofError: string | null;
   speedEditTarget: RefObject<SpeedEditTarget | null> | null;
   isSpeedEditActive: boolean;
   zoom: number;
@@ -254,6 +258,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   isSliderDragging: false,
   influence: null,
+  softProof: null,
+  softProofError: null,
   speedEditTarget: null,
   isSpeedEditActive: false,
   interactivePatch: null,

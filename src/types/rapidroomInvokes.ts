@@ -1,4 +1,5 @@
 export enum RapidRoomInvokes {
+  ValidatePrintProfile = 'validate_print_profile',
   BatchDenoiseImages = 'batch_denoise_images',
   CancelDenoise = 'cancel_denoise',
   ComputeFocusMap = 'compute_focus_map',

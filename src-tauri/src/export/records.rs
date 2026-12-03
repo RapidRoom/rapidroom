@@ -44,6 +44,7 @@ impl ExportRecords {
         is_raw: bool,
     ) -> String {
         let settings = ExportSettings {
+            print_profile: None,
             on_conflict: None,
             ..export_settings.clone()
         };

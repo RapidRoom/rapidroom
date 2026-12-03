@@ -269,6 +269,7 @@ pub async fn apply_adjustments(
     compute_waveform: bool,
     active_waveform_channel: Option<String>,
     influence: Option<crate::rapidroom::influence::Influence>,
+    soft_proof: Option<crate::rapidroom::print_proof::PrintProfileOptions>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Response, String> {
     let source = {
@@ -306,6 +307,7 @@ pub async fn apply_adjustments(
                 compute_waveform,
                 active_waveform_channel,
                 influence,
+                soft_proof,
                 responder: tx,
             };
             worker_tx
@@ -326,6 +328,7 @@ pub async fn apply_adjustments(
 pub async fn generate_uncropped_preview(
     js_adjustments: serde_json::Value,
     target_resolution: Option<u32>,
+    soft_proof: Option<crate::rapidroom::print_proof::PrintProfileOptions>,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<Response, String> {
@@ -449,6 +452,10 @@ pub async fn generate_uncropped_preview(
             },
             "generate_uncropped_preview",
         ) {
+            let processed_image = crate::rapidroom::print_proof::soft_proof_image(
+                processed_image,
+                soft_proof.as_ref(),
+            )?;
             let (width, height) = processed_image.dimensions();
             let rgb_pixels = processed_image.to_rgb8().into_vec();
 

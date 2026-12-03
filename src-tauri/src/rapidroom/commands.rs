@@ -3,6 +3,7 @@ macro_rules! commands {
         tauri::generate_handler![
             $($upstream)*
             crate::library::culling_preview::begin_culling_preview_batch,
+            crate::rapidroom::print_proof::validate_print_profile,
             crate::rapidroom::focus_map::compute_focus_map,
             crate::render::commands::generate_culling_preview_for_path,
             crate::integrations::mcp_control::mcp_control_status,

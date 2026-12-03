@@ -313,6 +313,7 @@ pub(crate) async fn export_images_impl(
     app_handle: tauri::AppHandle,
     completion_tx: Option<tokio::sync::oneshot::Sender<Result<usize, Vec<String>>>>,
 ) -> Result<(), String> {
+    crate::rapidroom::print_proof::validate_export(&export_settings, &output_format)?;
     rapidroom_export::ensure_export_destination_writable(
         &paths,
         &output_folder_or_file,

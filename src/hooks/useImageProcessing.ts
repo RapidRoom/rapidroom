@@ -66,6 +66,7 @@ export function useImageProcessing(
   const isSliderDragging = useEditorStore((state) => state.isSliderDragging);
   const compareView = useEditorStore((state) => state.compareView);
   const influence = useEditorStore((state) => state.influence);
+  const softProof = useEditorStore((state) => state.softProof);
   const showOriginal = useEditorStore((state) => state.showOriginal);
   const referencePath = useEditorStore((state) => comparisonReferencePath(state.referenceView));
   const setEditor = useEditorStore((state) => state.setEditor);
@@ -84,6 +85,7 @@ export function useImageProcessing(
     adjustments: Adjustments;
     res: number;
     revision: number;
+    proof: unknown;
   } | null>(null);
 
   const originalRequestKeyRef = useRef<string | null>(null);
@@ -218,6 +220,8 @@ export function useImageProcessing(
       const jobId = ++previewJobIdRef.current;
       const roi = calculateROI();
       const shown = useEditorStore.getState().influence;
+      const proof = useEditorStore.getState().softProof;
+      const isCurrentProof = () => proof === useEditorStore.getState().softProof;
 
       try {
         const request = invoke<ArrayBuffer>(Invokes.ApplyAdjustments, {
@@ -232,12 +236,14 @@ export function useImageProcessing(
           computeWaveform: !!isWaveformVisible && !shown,
           activeWaveformChannel: activeWaveformChannelRef.current || null,
           influence: shown ? { kind: shown.kind, index: shown.index } : null,
+          softProof: proof,
         });
         if (!dragging && !shown) renderOriginal(targetRes);
         const buffer = await request;
 
-        if (!isCurrentSource() || !buffer?.byteLength) return;
+        if (!isCurrentSource() || !isCurrentProof() || !buffer?.byteLength) return;
         markSent();
+        if (proof && useEditorStore.getState().softProofError) setEditor({ softProofError: null });
 
         if (buffer && buffer.byteLength > 0 && jobId >= latestRenderedJobIdRef.current) {
           latestRenderedJobIdRef.current = jobId;
@@ -316,6 +322,8 @@ export function useImageProcessing(
         }
       } catch (err) {
         if (!isCurrentSource()) return;
+        if (proof && isCurrentProof() && err !== 'Superseded or worker failed')
+          setEditor({ softProofError: String(err) });
         if (err !== 'Superseded or worker failed') {
           console.error('Failed to apply adjustments:', err);
         }
@@ -379,7 +387,12 @@ export function useImageProcessing(
           if (!requestedImage?.isReady || editorFramePending()) return;
           const jobId = ++uncroppedJobIdRef.current;
           const { payload, markSent } = prepareAdjustmentsPayload(adj);
-          invoke<ArrayBuffer>(Invokes.GenerateUncroppedPreview, { jsAdjustments: payload, targetResolution })
+          const proof = useEditorStore.getState().softProof;
+          invoke<ArrayBuffer>(Invokes.GenerateUncroppedPreview, {
+            jsAdjustments: payload,
+            targetResolution,
+            softProof: proof,
+          })
             .then(async (buffer) => {
               markSent();
               if (!buffer || buffer.byteLength === 0) return;
@@ -389,6 +402,7 @@ export function useImageProcessing(
               await image.decode().catch(() => {});
               if (
                 jobId < latestUncroppedJobIdRef.current ||
+                proof !== useEditorStore.getState().softProof ||
                 useEditorStore.getState().selectedImage?.path !== requestedImage.path
               ) {
                 URL.revokeObjectURL(url);
@@ -487,10 +501,11 @@ export function useImageProcessing(
       last &&
       last.res === res &&
       last.revision === displayRevision &&
+      last.proof === softProof &&
       isSameIgnoringCrop(last.adjustments, adjustments)
     )
       return;
-    lastUncroppedRequestRef.current = { path, adjustments, res, revision: displayRevision };
+    lastUncroppedRequestRef.current = { path, adjustments, res, revision: displayRevision, proof: softProof };
     throttledUncroppedPreview(adjustments, res);
   }, [
     activeView,
@@ -501,6 +516,7 @@ export function useImageProcessing(
     uncroppedTargetRes,
     throttledUncroppedPreview,
     displayRevision,
+    softProof,
   ]);
 
   useEffect(() => {
@@ -718,6 +734,7 @@ export function useImageProcessing(
     isWaveformVisible,
     displayRevision,
     influence,
+    softProof,
   ]);
 
   return {

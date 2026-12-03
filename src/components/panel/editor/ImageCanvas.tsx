@@ -1769,7 +1769,8 @@ const ImageCanvas = memo(
     const [isAltPressed, setIsAltPressed] = useState(false);
     const retainedPatchRef = useRef<typeof interactivePatch>(null);
 
-    const isWgpuActive = appSettings?.useWgpuRenderer !== false && wgpuPhase === 'live';
+    const softProof = useEditorStore((state) => state.softProof);
+    const isWgpuActive = !softProof && appSettings?.useWgpuRenderer !== false && wgpuPhase === 'live';
 
     const [prevIsWgpuActive, setPrevIsWgpuActive] = useState(isWgpuActive);
     const [isWgpuHandoffFading, setIsWgpuHandoffFading] = useState(false);

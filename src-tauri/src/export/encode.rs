@@ -60,7 +60,8 @@ pub fn save_image_with_metadata(
         .unwrap_or("")
         .to_lowercase();
 
-    let is_srgb = export_settings.color_space_for(&extension) == OutputColorSpace::Srgb;
+    let is_srgb = export_settings.color_space_for(&extension) == OutputColorSpace::Srgb
+        && export_settings.print_profile.is_none();
     let tiff_metadata =
         if export_settings.keep_metadata && matches!(extension.as_str(), "tif" | "tiff") {
             export_metadata::collect_metadata_from_source(
@@ -221,6 +222,12 @@ pub fn encode_image_to_bytes(
         return Err("DPI must be between 1 and 65535".to_string());
     }
     let color_space = export_settings.color_space_for(output_format);
+    let converted =
+        crate::rapidroom::print_proof::convert_for_export(image, output_format, export_settings)?;
+    let (image, icc) = match &converted {
+        Some((converted, profile)) => (converted, profile.as_slice()),
+        None => (image, color_space.icc_profile()),
+    };
     let mut image_bytes = Vec::new();
     let mut cursor = Cursor::new(&mut image_bytes);
 
@@ -292,7 +299,7 @@ pub fn encode_image_to_bytes(
         "jpg" | "jpeg" => {
             let mut encoder = JpegEncoder::new_with_quality(&mut cursor, jpeg_quality);
             encoder
-                .set_icc_profile(color_space.icc_profile().to_vec())
+                .set_icc_profile(icc.to_vec())
                 .map_err(|e| e.to_string())?;
             if let Some(dpi) = dpi {
                 encoder.set_pixel_density(PixelDensity::dpi(dpi));
@@ -315,7 +322,7 @@ pub fn encode_image_to_bytes(
 
             let mut encoder = PngEncoder::new(&mut cursor);
             encoder
-                .set_icc_profile(color_space.icc_profile().to_vec())
+                .set_icc_profile(icc.to_vec())
                 .map_err(|e| e.to_string())?;
             image_to_encode
                 .write_with_encoder(encoder)
@@ -330,7 +337,7 @@ pub fn encode_image_to_bytes(
                 image,
                 samples,
                 tiff_metadata,
-                Some(color_space.icc_profile()),
+                Some(icc),
                 export_settings.dpi,
             );
         }
