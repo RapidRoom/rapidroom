@@ -39,7 +39,8 @@ use crate::library::rapidroom_thumbnails;
 
 pub use rapidroom_thumbnails::generate_single_thumbnail_and_cache;
 pub(crate) use rapidroom_thumbnails::{
-    has_ai_patches, invalidate_renamed_thumbnails, stream_thumbnail_regeneration,
+    cached_thumbnail, has_ai_patches, invalidate_renamed_thumbnails, stream_thumbnail_regeneration,
+    write_thumbnail_pair,
 };
 
 #[tauri::command]
@@ -658,7 +659,7 @@ pub(crate) fn generate_project_thumbnail(
     let small_path = thumb_cache_dir.join(format!("{}_small.jpg", cache_hash));
     let medium_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
 
-    if !force_regenerate && small_path.exists() && medium_path.exists() {
+    if !force_regenerate && cached_thumbnail(&small_path) && cached_thumbnail(&medium_path) {
         crate::app::storage::mark_used(&small_path);
     } else {
         let (cover_small, cover_medium, _, _) = generate_single_thumbnail_and_cache(
@@ -670,9 +671,9 @@ pub(crate) fn generate_project_thumbnail(
             app_handle,
             settings,
         )?;
-        let written =
-            fs::copy(cover_small, &small_path).ok()? + fs::copy(cover_medium, &medium_path).ok()?;
-        crate::app::storage::record_thumbnail_write(written);
+        let small_data = fs::read(cover_small).ok()?;
+        let medium_data = fs::read(cover_medium).ok()?;
+        write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
     }
     Some((
         small_path.to_string_lossy().into_owned(),
@@ -720,7 +721,14 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
 
                 let current_settings = load_settings(app_clone.clone()).unwrap_or_default();
 
-                if let Ok(cache_dir) = resolve_thumbnail_cache_dir(&app_clone) {
+                let cache_dir = match resolve_thumbnail_cache_dir(&app_clone) {
+                    Ok(dir) => Some(dir),
+                    Err(error) => {
+                        emit_thumbnail_cache_setup_error(&app_clone, &path_to_process, &error);
+                        None
+                    }
+                };
+                if let Some(cache_dir) = cache_dir {
                     let always_decode_raw = current_settings
                         .always_decode_raw_thumbnails
                         .unwrap_or(false);
@@ -755,8 +763,8 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                             is_edited,
                         );
                     }
-                    increment_thumbnail_progress(&state, &app_clone);
                 }
+                increment_thumbnail_progress(&state, &app_clone);
                 manager_clone
                     .processing_now
                     .lock()
@@ -940,7 +948,7 @@ pub fn get_cached_or_generate_thumbnail_image(
     if let Some(cache_hash) = get_cache_key_hash(path_str, &settings) {
         let cache_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
 
-        if cache_path.exists() {
+        if cached_thumbnail(&cache_path) {
             if let Ok(image) = image::open(&cache_path) {
                 crate::app::storage::mark_used(&cache_path);
                 return Ok(image);
@@ -956,17 +964,8 @@ pub fn get_cached_or_generate_thumbnail_image(
             encode_thumbnail(&thumb_image, target_width_small),
             encode_thumbnail(&thumb_image, target_width_medium),
         ) {
-            let _ = fs::write(
-                thumb_cache_dir.join(format!("{}_small.jpg", cache_hash)),
-                &small_data,
-            );
-            let _ = fs::write(
-                thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash)),
-                &medium_data,
-            );
-            crate::app::storage::record_thumbnail_write(
-                (small_data.len() + medium_data.len()) as u64,
-            );
+            let small_path = thumb_cache_dir.join(format!("{}_small.jpg", cache_hash));
+            let _ = write_thumbnail_pair(&small_path, &small_data, &cache_path, &medium_data);
         }
 
         Ok(thumb_image)
