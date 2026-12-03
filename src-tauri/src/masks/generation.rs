@@ -759,4 +759,78 @@ mod tests {
         assert!(parse_mask_definitions(&json!({ "masks": "not a list" })).is_empty());
         assert!(parse_mask_definitions(&json!({ "masks": [{ "id": "a" }] })).is_empty());
     }
+
+    fn disc(id: &str, mode: &str, radius: f64, invert: bool) -> Value {
+        json!({
+            "id": id,
+            "type": "radial",
+            "visible": true,
+            "invert": invert,
+            "opacity": 100.0,
+            "mode": mode,
+            "parameters": {
+                "centerX": 50.0, "centerY": 50.0, "radiusX": radius, "radiusY": radius,
+                "rotation": 0.0, "feather": 0.0
+            },
+        })
+    }
+
+    fn compose(subs: Vec<Value>) -> GrayImage {
+        let parsed = parse_mask_definitions(&json!({ "masks": [container("c", subs)] }));
+        generate_mask_bitmap(&parsed[0], 100, 100, 1.0, (0.0, 0.0), None).unwrap()
+    }
+
+    #[test]
+    fn subtract_cuts_a_hole_and_add_afterwards_fills_it_again() {
+        let ring = compose(vec![
+            disc("a", "additive", 40.0, false),
+            disc("b", "subtractive", 15.0, false),
+        ]);
+        assert_eq!(ring.get_pixel(50, 50)[0], 0, "subtracted centre");
+        assert_eq!(ring.get_pixel(50, 80)[0], 255, "ring survives");
+
+        let refilled = compose(vec![
+            disc("a", "additive", 40.0, false),
+            disc("b", "subtractive", 15.0, false),
+            disc("c", "additive", 5.0, false),
+        ]);
+        assert_eq!(refilled.get_pixel(50, 50)[0], 255, "later add refills");
+        assert_eq!(refilled.get_pixel(50, 60)[0], 0, "hole stays elsewhere");
+    }
+
+    #[test]
+    fn intersect_keeps_only_the_overlap() {
+        let lens = compose(vec![
+            disc("a", "additive", 40.0, false),
+            disc("b", "intersect", 15.0, false),
+        ]);
+        assert_eq!(lens.get_pixel(50, 50)[0], 255);
+        assert_eq!(lens.get_pixel(50, 80)[0], 0);
+    }
+
+    #[test]
+    fn an_inverted_subtract_keeps_only_what_it_covers() {
+        let kept = compose(vec![
+            disc("a", "additive", 40.0, false),
+            disc("b", "subtractive", 15.0, true),
+        ]);
+        assert_eq!(kept.get_pixel(50, 50)[0], 255);
+        assert_eq!(kept.get_pixel(50, 80)[0], 0);
+    }
+
+    /// Observed behaviour: components run in list order from an empty matte,
+    /// so a subtract or intersect in first position removes nothing and
+    /// leaves the mask empty. The panel reaches this by dragging the first
+    /// component below a subtractive one.
+    #[test]
+    fn a_leading_subtract_or_intersect_leaves_an_empty_mask() {
+        for mode in ["subtractive", "intersect"] {
+            let mask = compose(vec![
+                disc("a", mode, 40.0, false),
+                disc("b", "additive", 15.0, false),
+            ]);
+            assert_eq!(mask.get_pixel(50, 80)[0], 0, "{mode}");
+            assert_eq!(mask.get_pixel(50, 50)[0], 255, "{mode} then add");
+        }
+    }
 }
