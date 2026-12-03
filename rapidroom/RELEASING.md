@@ -122,16 +122,16 @@ With stock RapidRAW installed:
 
 ## Install from the package repository
 
-Publishing a release updates a signed dnf and apt repository on GitHub Pages, at `https://rapidroom.github.io/rapidroom/`. The **RapidRoom package repository** workflow (`.github/workflows/rapidroom-package-repo.yml`) runs on `release: published`, and by hand with **Run workflow**. Drafts never reach the repository. Nothing extra to do when you publish.
+Publishing a release updates a signed dnf and apt repository on GitHub Pages, at `https://rapidroom.github.io/rapidroom/`. The **RapidRoom package repository** workflow (`.github/workflows/rapidroom-package-repo.yml`) runs on `release: published`, and by hand with **Run workflow**. Publishing a stable release from a draft triggers the same event.
 
-- **What it builds.** It rebuilds the whole site each time from the `.deb` and `.rpm` assets of the latest three published, non-prerelease releases. A release without one of them is skipped for that format. The site is deployed with `actions/deploy-pages`, so no packages are committed to git.
+- **What it builds.** It rebuilds the whole site each time from the `.deb` and `.rpm` assets of the latest three published, non-prerelease releases. It indexes only the release workflow’s `RapidRoom_v<version>_amd64.deb` and `RapidRoom_v<version>_x86_64.rpm` assets. Older uploads with other filenames are excluded. The site is deployed with `actions/deploy-pages`, so no packages are committed to git.
 - **Signing.** The repository key is the secret `PACKAGE_SIGNING_KEY` (RSA 4096, no passphrase). The public half is `packaging/rapidroom-archive-key.asc` and is served from the site. The workflow signs a copy of each rpm, `repomd.xml`, and the apt `Release` file (`InRelease` and `Release.gpg`). The release assets themselves stay unsigned. A backup of the private key is on the NAS under `RapidRoom/keys/`. If the key is replaced, update the secret and the committed public key, and tell users to re-import it.
-- **Checks.** After deploying, the workflow installs `rapid-room` from the live site in `fedora:latest` (skipped while no release has an rpm) and in `debian:stable`, with signature checks on. A red check means users cannot install, so look at it before announcing the release.
+- **Checks.** After deploying, the workflow installs `rapid-room` from the live site in `fedora:latest` (skipped while there are no release RPMs to index) and in `debian:stable`, with signature checks on. Check any install failure before announcing the release.
 - **Triggers.** A `release` event runs the workflow file from the tagged commit, so tags created before this workflow existed do not trigger it. Run it by hand once after publishing such a release. The `github-pages` environment allows deployments from `main` and from `v*` tags.
 
 One-time setup for users:
 
-Fedora:
+Fedora setup is available once a release RPM is indexed.
 
 ```sh
 sudo curl -fsSLo /etc/yum.repos.d/rapidroom.repo https://rapidroom.github.io/rapidroom/rapidroom.repo

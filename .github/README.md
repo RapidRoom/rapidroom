@@ -71,7 +71,7 @@ You stay in charge. Every AI change shows up in the history and can be undone, a
 
 On Fedora, Debian and Ubuntu (x86_64), set up the signed package repository once, and `dnf upgrade` or `apt upgrade` will bring each new release.
 
-Fedora:
+Fedora setup is available once a release RPM is indexed.
 
 ```bash
 sudo curl -fsSLo /etc/yum.repos.d/rapidroom.repo https://rapidroom.github.io/rapidroom/rapidroom.repo
