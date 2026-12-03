@@ -138,6 +138,8 @@
       }
     ]
   },
+  "nestedLookCurves": [],
+  "importedLightroomCurves": false,
   "parametricCurve": {
     "luma": {
       "darks": 0,

@@ -17,6 +17,7 @@ pub mod preset_xmp;
 pub mod presets;
 pub mod rapidroom_file_ops;
 pub mod rapidroom_history;
+pub mod rapidroom_lightroom_curves;
 pub mod rapidroom_thumbnails;
 pub mod sidecars;
 pub mod starter_presets;
