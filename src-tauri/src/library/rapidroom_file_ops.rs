@@ -360,9 +360,12 @@ pub(crate) fn move_files_on_disk_with_partial(
     source_paths: &[String],
     destination_folder: &str,
 ) -> (HashMap<String, String>, Result<(), String>) {
-    move_files_on_disk_with_ops(source_paths, destination_folder, fs::rename, |from, to| {
-        fs::copy(from, to).map(|_| ())
-    })
+    move_files_on_disk_with_ops(
+        source_paths,
+        destination_folder,
+        |from, to| fs::rename(from, to),
+        |from, to| fs::copy(from, to).map(|_| ()),
+    )
 }
 
 fn move_files_on_disk_with_ops(
