@@ -1,0 +1,13 @@
+{
+  "id": "denoise-never-overwrites",
+  "title": "Denoise no longer replaces an earlier denoised photo or the edits saved for it",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Running Denoise on a photo again, or on two photos with the same file name stem, now saves the result under the next free name (`_Denoised_1`, `_Denoised_2`, ...) instead of replacing `<name>_Denoised.*` and overwriting its edits. A name that still has a leftover sidecar is skipped too. If the save fails, the denoised result stays in memory so it can be saved again."
+}
