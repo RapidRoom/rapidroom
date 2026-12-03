@@ -97,7 +97,7 @@ import { useExternalEditSession } from './hooks/useExternalEditSession';
 import ExternalEditBar from './components/panel/ExternalEditBar';
 import { Status } from './types/export';
 
-import { useEditorActions } from './hooks/useEditorActions';
+import { editorCloseGuard, useEditorActions } from './hooks/useEditorActions';
 import { useLibraryActions } from './hooks/useLibraryActions';
 import { useProductivityActions } from './hooks/useProductivityActions';
 
@@ -819,10 +819,12 @@ function App() {
   }, [setUI]);
 
   useEffect(() => {
-    const unguard = guardWindowClose(projectCloseGuard);
+    const unguardProject = guardWindowClose(projectCloseGuard);
+    const unguardEditor = guardWindowClose(editorCloseGuard);
     const unlisten = watchWindowClose();
     return () => {
-      unguard();
+      unguardProject();
+      unguardEditor();
       void unlisten.then((stop) => stop());
     };
   }, []);

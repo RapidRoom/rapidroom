@@ -6,6 +6,7 @@ import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
 import { getDpr, transformFromPercent } from '../utils/zoom';
 import { useCallback, useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import * as dialog from '@tauri-apps/plugin-dialog';
 import debounce from 'lodash.debounce';
 import { toast } from 'react-toastify';
 import { convertToPixelCrop } from 'react-image-crop';
@@ -105,10 +106,51 @@ export interface XmpEditorDraft {
 }
 let queuedEditorDraft: XmpEditorDraft | undefined;
 let persistedEditorDraft: XmpEditorDraft | undefined;
+let cleanEditorDraft: XmpEditorDraft | undefined;
+let inFlightEditorDraft: (XmpEditorDraft & { save: Promise<unknown> }) | undefined;
+
+const EDITOR_CLOSE_SAVE_WAIT_MS = 3000;
+const CLOSE_TIMEOUT_MESSAGE =
+  'Your latest photo edits are still saving and may not be saved if you close now. Close anyway?';
+const CLOSE_FAILED_MESSAGE =
+  'Your latest photo edits could not be saved. Cancel to stay open and retry saving, or close anyway (unsaved edits will be lost).';
+
+export interface CloseConfirmOptions {
+  okLabel?: string;
+  cancelLabel?: string;
+}
+
+async function confirmCloseWithPendingSave(message: string, options?: CloseConfirmOptions): Promise<boolean> {
+  if (typeof dialog.ask === 'function') {
+    return Boolean(
+      await dialog.ask(message, {
+        title: 'Unsaved edits',
+        kind: 'warning',
+        okLabel: options?.okLabel ?? 'Close anyway',
+        cancelLabel: options?.cancelLabel ?? 'Cancel',
+      }),
+    );
+  }
+  return false;
+}
+
+export function markEditorDraftLoaded(path: string, adjustments: Adjustments): void {
+  cleanEditorDraft = { path, adjustments };
+}
 
 export function markEditorDraftPersisted(path: string, adjustments: Adjustments): void {
   persistedEditorDraft = { path, adjustments };
+  cleanEditorDraft = { path, adjustments };
 }
+
+useEditorStore.subscribe((state, prev) => {
+  const image = state.selectedImage;
+  if (!image?.isReady) return;
+  if (image.path !== prev.selectedImage?.path || !prev.selectedImage?.isReady) {
+    cleanEditorDraft = { path: image.path, adjustments: state.adjustments };
+  }
+});
+
 let importSavePause: Map<string, XmpEditorDraft> | undefined;
 
 const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => {
@@ -121,12 +163,29 @@ const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => 
     }
     return;
   }
+  const draft: XmpEditorDraft = { path, adjustments: adjustmentsToSave };
   const save = queuePhotoWrite(path, editorDraftWrite(path, adjustmentsToSave));
+  const entry = { ...draft, save };
+  inFlightEditorDraft = entry;
   pendingEditorSaves.add(save);
   void save.then(
-    () => pendingEditorSaves.delete(save),
+    () => {
+      pendingEditorSaves.delete(save);
+      if (!cleanEditorDraft || cleanEditorDraft.path === path) {
+        cleanEditorDraft = draft;
+      }
+      if (inFlightEditorDraft === entry) {
+        inFlightEditorDraft = undefined;
+      }
+    },
     (err) => {
       pendingEditorSaves.delete(save);
+      if (inFlightEditorDraft === entry) {
+        inFlightEditorDraft = undefined;
+      }
+      if (persistedEditorDraft?.path === path && persistedEditorDraft.adjustments === adjustmentsToSave) {
+        persistedEditorDraft = undefined;
+      }
       console.error('Auto-save failed:', err);
       toast.error(`Failed to save changes: ${err}`);
     },
@@ -151,11 +210,81 @@ export const debouncedSave = Object.assign(
   {
     cancel: () => {
       queuedEditorDraft = undefined;
+      persistedEditorDraft = undefined;
+      if (pendingEditorSaves.size === 0) inFlightEditorDraft = undefined;
       saveDebounce.cancel();
     },
     flush: () => saveDebounce.flush(),
   },
 );
+
+export function flushEditorDraft(): void {
+  const selectedImage = photoEditorImage();
+  let flushedDraft: XmpEditorDraft | undefined;
+  if (selectedImage?.isReady) {
+    const { adjustments } = useEditorStore.getState();
+    const { path } = selectedImage;
+    const matches = (draft: XmpEditorDraft | undefined) => draft?.path === path && draft.adjustments === adjustments;
+    const committedOrInFlight = inFlightEditorDraft?.path === path ? inFlightEditorDraft : cleanEditorDraft;
+
+    if (queuedEditorDraft?.path === path) {
+      if (!matches(queuedEditorDraft)) {
+        if (matches(committedOrInFlight) || matches(persistedEditorDraft)) {
+          // The user undid back to what is already on disk / in flight: drop the stale queued edit.
+          queuedEditorDraft = undefined;
+          saveDebounce.cancel();
+        } else {
+          debouncedSave(path, adjustments);
+          if (!importSavePause) flushedDraft = { path, adjustments };
+        }
+      }
+    } else if (!matches(committedOrInFlight) && !matches(persistedEditorDraft)) {
+      debouncedSave(path, adjustments);
+      if (!importSavePause) flushedDraft = { path, adjustments };
+    }
+  }
+  debouncedSave.flush();
+  if (flushedDraft) {
+    persistedEditorDraft = flushedDraft;
+  }
+}
+
+export async function editorCloseGuard(
+  confirmClose: (message: string, options?: CloseConfirmOptions) => Promise<boolean> = confirmCloseWithPendingSave,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    flushEditorDraft();
+    const outcome = await Promise.race<'saved' | 'failed' | 'timeout'>([
+      waitForPendingEditorSaves().then(
+        () => 'saved' as const,
+        () => 'failed' as const,
+      ),
+      new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), EDITOR_CLOSE_SAVE_WAIT_MS);
+      }),
+    ]);
+    if (outcome === 'saved') return true;
+    if (outcome === 'failed') {
+      return await confirmClose(CLOSE_FAILED_MESSAGE, {
+        okLabel: 'Close anyway (unsaved edits will be lost)',
+        cancelLabel: 'Cancel',
+      }).catch(() => false);
+    }
+    return await confirmClose(CLOSE_TIMEOUT_MESSAGE, {
+      okLabel: 'Close anyway (unsaved edits will be lost)',
+      cancelLabel: 'Cancel',
+    }).catch(() => false);
+  } catch (err) {
+    console.error('Failed to flush pending edits before closing:', err);
+    return await confirmClose(CLOSE_FAILED_MESSAGE, {
+      okLabel: 'Close anyway (unsaved edits will be lost)',
+      cancelLabel: 'Cancel',
+    }).catch(() => false);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 export async function waitForPendingEditorSaves(): Promise<void> {
   let failure: PromiseRejectedResult | undefined;
@@ -306,6 +435,7 @@ export const reloadAdjustmentsForPaths = async (
       current.adjustments === editor.adjustments
     ) {
       const normalized = normalizeLoadedAdjustments(meta.adjustments);
+      markEditorDraftLoaded(selectedImage.path, normalized);
       current.setEditor({ adjustments: normalized });
       current.resetHistory(normalized);
     }

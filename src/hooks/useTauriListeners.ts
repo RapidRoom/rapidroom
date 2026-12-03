@@ -20,6 +20,7 @@ import { getVideo } from '../store/useVideoStore';
 import { photoEditorImage, shownContent } from '../store/videoIntegration';
 import { adjustmentsFromMetadata, fetchImageDefaults } from '../utils/developDefaults';
 import { globalImageCache } from '../utils/ImageLRUCache';
+import { markEditorDraftLoaded } from './useEditorActions';
 
 const THUMBNAIL_REFRESH_LIMIT = 500;
 
@@ -121,6 +122,7 @@ export function useTauriListeners({
     const fresh = adjustmentsFromMetadata(metadata.adjustments);
     if (JSON.stringify(fresh) === JSON.stringify(adjustments)) return;
     if (prevAdjustmentsRef.current) prevAdjustmentsRef.current = { path, adjustments: fresh };
+    markEditorDraftLoaded(path, fresh);
     setEditor({ adjustments: fresh });
     resetHistory(fresh);
   };
