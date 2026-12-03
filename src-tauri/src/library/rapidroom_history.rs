@@ -520,7 +520,7 @@ fn changed_keys(from: &Value, to: &Value) -> Vec<String> {
     keys
 }
 
-fn emit_warning(app: &AppHandle, path: &str, warning: Option<String>) {
+pub(crate) fn emit_warning(app: &AppHandle, path: &str, warning: Option<String>) {
     if let Some(warning) = warning {
         let _ = app.emit(WARNING_EVENT, json!({ "path": path, "warning": warning }));
     }
@@ -546,17 +546,6 @@ pub(crate) fn record_saved_step(
     })()
     .err();
     emit_warning(app, path, warning);
-}
-
-/// A library batch action (paste/sync, Reset, auto lens) on one photo, recorded as a user step.
-pub(crate) fn record_library_step(
-    app: &AppHandle,
-    path: &str,
-    before: &Value,
-    after: &ImageMetadata,
-    label: &str,
-) {
-    record_saved_step(app, path, before, &after.adjustments, label, Actor::User);
 }
 
 /// A committed background AI result, recorded as one assistant step.

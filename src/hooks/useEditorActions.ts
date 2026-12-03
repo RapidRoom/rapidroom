@@ -72,6 +72,27 @@ interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
 }
 
+export interface BatchSidecarFailure {
+  path: string;
+  error: string;
+}
+
+export interface BatchSidecarResult {
+  succeeded: string[];
+  failed: BatchSidecarFailure[];
+}
+
+function resolveBatchResult(result: BatchSidecarResult | undefined, requestedPaths: string[]): BatchSidecarResult {
+  if (!result || !Array.isArray(result.succeeded) || !Array.isArray(result.failed)) {
+    return { succeeded: requestedPaths, failed: [] };
+  }
+  return result;
+}
+
+function formatBatchFailure(failed: BatchSidecarFailure[]): string {
+  return failed.map((item) => item.error).join('\n');
+}
+
 let copyRequest = 0;
 
 export { debouncedSetHistory };
@@ -615,9 +636,13 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          invoke(Invokes.ResetAdjustmentsForPaths, { paths: otherPaths, toNeutral }).then(async () => {
+          invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
+            paths: otherPaths,
+            toNeutral,
+          }).then(async (raw) => {
+            const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
             const currentLibraryActivePath = useLibraryStore.getState().libraryActivePath;
-            if (currentLibraryActivePath && otherPaths.includes(currentLibraryActivePath)) {
+            if (currentLibraryActivePath && succeeded.includes(currentLibraryActivePath)) {
               const reset = await resetTarget({
                 path: currentLibraryActivePath,
                 width: 0,
@@ -625,6 +650,9 @@ export function useEditorActions() {
               });
               if (useLibraryStore.getState().libraryActivePath === currentLibraryActivePath)
                 setLibrary({ libraryActiveAdjustments: reset });
+            }
+            if (failed.length) {
+              toast.error(`Failed to reset adjustments: ${formatBatchFailure(failed)}`);
             }
           }),
         );
@@ -684,17 +712,23 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          invoke('apply_auto_lens_correction_to_paths', { paths: otherPaths }).then(async () => {
-            if (libraryActivePath && otherPaths.includes(libraryActivePath)) {
-              const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: libraryActivePath });
-              if (
-                useLibraryStore.getState().libraryActivePath === libraryActivePath &&
-                meta.adjustments &&
-                !meta.adjustments.is_null
-              )
-                setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
-            }
-          }),
+          invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', { paths: otherPaths }).then(
+            async (raw) => {
+              const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
+              if (libraryActivePath && succeeded.includes(libraryActivePath)) {
+                const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: libraryActivePath });
+                if (
+                  useLibraryStore.getState().libraryActivePath === libraryActivePath &&
+                  meta.adjustments &&
+                  !meta.adjustments.is_null
+                )
+                  setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
+              }
+              if (failed.length) {
+                toast.error(`Failed to apply auto lens correction: ${formatBatchFailure(failed)}`);
+              }
+            },
+          ),
         );
       }
       void Promise.all(operations).catch((error) => toast.error(`Failed to apply auto lens correction: ${error}`));
@@ -734,10 +768,22 @@ export function useEditorActions() {
       }
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
-      invoke(Invokes.ApplyAdjustmentsToPaths, { paths: batchPaths, adjustments: patch })
-        .then(() =>
-          reloadAdjustmentsForPaths(batchPaths, { path: selectedImage?.path, adjustments: beforeBatch.adjustments }),
-        )
+      invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
+        paths: batchPaths,
+        adjustments: patch,
+      })
+        .then(async (raw) => {
+          const { succeeded, failed } = resolveBatchResult(raw, batchPaths);
+          if (succeeded.length) {
+            await reloadAdjustmentsForPaths(succeeded, {
+              path: selectedImage?.path,
+              adjustments: beforeBatch.adjustments,
+            });
+          }
+          if (failed.length) {
+            toast.error(`Failed to apply adjustments: ${formatBatchFailure(failed)}`);
+          }
+        })
         .catch((err) => toast.error(`Failed to apply adjustments: ${err}`));
     },
     [setAdjustments],
@@ -877,9 +923,34 @@ export function useEditorActions() {
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;
 
-      invoke(Invokes.ApplyAdjustmentsToPaths, { paths: pathsToUpdate, adjustments: adjustmentsToApply })
-        .then(async () => {
-          if (!openPath || !pastedSnapshot) return;
+      invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
+        paths: pathsToUpdate,
+        adjustments: adjustmentsToApply,
+      })
+        .then(async (raw) => {
+          const { succeeded, failed } = resolveBatchResult(raw, pathsToUpdate);
+          if (succeeded.length > 0) {
+            setProcess({ isPasted: true });
+          }
+          if (failed.length > 0) {
+            toast.error(`Failed to paste adjustments: ${formatBatchFailure(failed)}`);
+          }
+          const library = useLibraryStore.getState();
+          if (
+            library.libraryActivePath &&
+            library.libraryActivePath !== openPath &&
+            succeeded.includes(library.libraryActivePath)
+          ) {
+            const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: library.libraryActivePath });
+            if (
+              meta.adjustments &&
+              !meta.adjustments.is_null &&
+              useLibraryStore.getState().libraryActivePath === library.libraryActivePath
+            ) {
+              library.setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
+            }
+          }
+          if (!openPath || !pastedSnapshot || !succeeded.includes(openPath)) return;
           // The backend resolves the lens and may drop AI results copied from another photo
           // (they are regenerated for this one). Take those disk values, but only for pasted
           // keys the user has not changed since the paste, and never a pre-paste value from a
@@ -908,8 +979,6 @@ export function useEditorActions() {
           setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments');
         })
         .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
-
-      setProcess({ isPasted: true });
     },
     [setAdjustments],
   );

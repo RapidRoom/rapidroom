@@ -280,74 +280,80 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
             kept_stored_auto_profile: false,
         });
     }
-    let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
-    if let Some(pending) = pending_adjustments {
-        if !pending.is_object() {
-            return Err("Pending editor adjustments must be an object".to_string());
-        }
-        metadata.adjustments = pending.clone();
-    }
-    let mut kept_stored_auto_profile = false;
-    if has_supported_adjustments {
-        // Captured before fresh defaults invent a profile. A later Auto import
-        // must not replace coefficients that were already resolved.
-        let stored_auto = stored_auto_profile(&metadata.adjustments);
-        apply_fresh_raw_defaults(
-            &mut metadata,
-            &source_path,
-            &sidecar_path,
-            settings,
-            lens_db,
-        );
-        let before = metadata.adjustments.clone();
-        let imported = converted_preset.adjustments;
-        merge_imported_adjustments(&mut metadata.adjustments, imported.clone());
-        normalize_lens_policy_version(&before, &imported, &mut metadata.adjustments, 100.0);
-        let imported_exposure_without_policy = imported.get("exposure").is_some()
-            && imported.get("cameraExposureCompensation").is_none();
-        if imported_exposure_without_policy
-            && metadata
-                .adjustments
-                .get("cameraExposureCompensation")
-                .and_then(Value::as_bool)
-                == Some(true)
-        {
-            metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
-        }
-        let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
-        if imported_auto {
-            if let Some(stored) = stored_auto {
-                restore_stored_auto_profile(&mut metadata.adjustments, &stored);
-                kept_stored_auto_profile = true;
-            } else {
-                // Fresh defaults may have stored a profile before the source
-                // EXIF was the one this import should resolve against.
-                clear_lens_identity(&mut metadata.adjustments);
-                resolve_unresolved_auto_lens(&mut metadata, &source_path, &sidecar_path, lens_db);
-            }
-        } else {
-            resolve_lens_params_in_adjustments(
-                &mut metadata.adjustments,
-                &metadata.exif,
-                lens_db,
-                &source_path,
-            );
-        }
+    if let Some(pending) = pending_adjustments
+        && !pending.is_object()
+    {
+        return Err("Pending editor adjustments must be an object".to_string());
     }
     let draft_preserved = !has_supported_adjustments && pending_adjustments.is_some();
-    let preserved_adjustments =
-        (!has_supported_adjustments).then(|| std::mem::take(&mut metadata.adjustments));
-    merge_xmp_metadata_fields(&xmp_content, &mut metadata);
-    if let Some(preserved) = preserved_adjustments {
-        metadata.adjustments = preserved;
-    }
+    let will_write = has_supported_adjustments || has_supported_metadata || draft_preserved;
+    let fallback_exif = has_supported_adjustments
+        .then(|| crate::metadata::exif_processing::read_exif_for_query(&sidecar_path, &source_path))
+        .flatten();
+    let mut kept_stored_auto_profile = false;
 
-    if has_supported_adjustments || has_supported_metadata || draft_preserved {
-        let json_string =
-            serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
-        write_file_atomic(&sidecar_path, json_string.as_bytes())
-            .map_err(|error| error.to_string())?;
-    }
+    let mut apply_xmp_import = |metadata: &mut ImageMetadata| {
+        if let Some(pending) = pending_adjustments {
+            metadata.adjustments = pending.clone();
+        }
+        if has_supported_adjustments {
+            if metadata.exif.is_none() {
+                metadata.exif = fallback_exif.clone();
+            }
+            // Captured before fresh defaults invent a profile. A later Auto import
+            // must not replace coefficients that were already resolved.
+            let stored_auto = stored_auto_profile(&metadata.adjustments);
+            apply_fresh_raw_defaults(metadata, &source_path, &sidecar_path, settings, lens_db);
+            let before = metadata.adjustments.clone();
+            let imported = converted_preset.adjustments.clone();
+            merge_imported_adjustments(&mut metadata.adjustments, imported.clone());
+            normalize_lens_policy_version(&before, &imported, &mut metadata.adjustments, 100.0);
+            let imported_exposure_without_policy = imported.get("exposure").is_some()
+                && imported.get("cameraExposureCompensation").is_none();
+            if imported_exposure_without_policy
+                && metadata
+                    .adjustments
+                    .get("cameraExposureCompensation")
+                    .and_then(Value::as_bool)
+                    == Some(true)
+            {
+                metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
+            }
+            let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
+            if imported_auto {
+                if let Some(stored) = stored_auto {
+                    restore_stored_auto_profile(&mut metadata.adjustments, &stored);
+                    kept_stored_auto_profile = true;
+                } else {
+                    // Fresh defaults may have stored a profile before the source
+                    // EXIF was the one this import should resolve against.
+                    clear_lens_identity(&mut metadata.adjustments);
+                    resolve_unresolved_auto_lens(metadata, &source_path, &sidecar_path, lens_db);
+                }
+            } else {
+                resolve_lens_params_in_adjustments(
+                    &mut metadata.adjustments,
+                    &metadata.exif,
+                    lens_db,
+                    &source_path,
+                );
+            }
+        }
+        let preserved_adjustments =
+            (!has_supported_adjustments).then(|| std::mem::take(&mut metadata.adjustments));
+        merge_xmp_metadata_fields(&xmp_content, metadata);
+        if let Some(preserved) = preserved_adjustments {
+            metadata.adjustments = preserved;
+        }
+    };
+
+    let metadata = if will_write {
+        crate::metadata::sidecar::update_sidecar_file(&sidecar_path, apply_xmp_import)?
+    } else {
+        let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+        apply_xmp_import(&mut metadata);
+        metadata
+    };
 
     Ok(ImportedXmpSidecar {
         sidecar_path,
