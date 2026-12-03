@@ -24,8 +24,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use source::{SourceLoader, source_paths};
-use std::sync::Arc;
+use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 
 pub trait MergeSession: Send {
@@ -161,9 +162,50 @@ pub async fn update_merge_preview(
     .map_err(|e| format!("Merge preview task failed: {}", e))?
 }
 
+fn render_and_save_merge(
+    slot: &Mutex<Option<Box<dyn MergeSession>>>,
+    settings: &Value,
+    context: &MergeContext,
+    destination: Option<&Path>,
+) -> Result<String, String> {
+    if let Some(directory) = destination {
+        crate::library::file_ops::ensure_card_writable(directory)?;
+        drop(
+            tempfile::NamedTempFile::new_in(directory)
+                .map_err(|error| format!("Could not write to the merge destination: {error}"))?,
+        );
+    }
+
+    let mut session = {
+        let mut guard = slot.lock().unwrap();
+        if (context.cancelled)() {
+            return Err(CANCELLED.into());
+        }
+        guard
+            .take()
+            .ok_or("The merge is no longer available to save.")?
+    };
+
+    let result = session.render(settings, context).and_then(|output| {
+        if (context.cancelled)() {
+            return Err(CANCELLED.into());
+        }
+        context.report("Saving...");
+        save_output(output, destination)
+    });
+    if result.is_err() {
+        let mut guard = slot.lock().unwrap();
+        if !(context.cancelled)() {
+            *guard = Some(session);
+        }
+    }
+    result
+}
+
 #[tauri::command]
 pub async fn save_merge(
     settings: Value,
+    destination_dir: Option<String>,
     app_handle: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
@@ -171,10 +213,6 @@ pub async fn save_merge(
     let current_generation = state.merge_generation.clone();
     let generation = current_generation.load(Ordering::SeqCst);
     let memory_budget = state.memory_budget.clone();
-    let mut session = slot.lock().unwrap().take().ok_or_else(|| {
-        "No merged image found in memory to save. It might have already been saved.".to_string()
-    })?;
-
     tokio::task::spawn_blocking(move || {
         let app_settings = load_settings(app_handle.clone()).unwrap_or_default();
         let progress = |message: String| {
@@ -188,21 +226,16 @@ pub async fn save_merge(
             cancelled: &cancelled,
         };
         let start = std::time::Instant::now();
-        match session.render(&settings, &context) {
-            Ok(output) => {
-                drop(session);
-                context.report("Saving...");
-                let path = save_output(output);
-                log::info!("Full resolution merge saved in {:.2?}", start.elapsed());
-                path
-            }
-            Err(e) => {
-                if !cancelled() {
-                    *slot.lock().unwrap() = Some(session);
-                }
-                Err(e)
-            }
+        let result = render_and_save_merge(
+            &slot,
+            &settings,
+            &context,
+            destination_dir.as_deref().map(Path::new),
+        );
+        if result.is_ok() {
+            log::info!("Full resolution merge saved in {:.2?}", start.elapsed());
         }
+        result
     })
     .await
     .map_err(|e| format!("Merge save task failed: {}", e))?
@@ -235,6 +268,97 @@ pub async fn save_collage(base64_data: String, first_path_str: String) -> Result
         "Collage",
         "png",
         &decoded_bytes,
+        None,
     )?;
     Ok(output_path.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod save_merge_tests {
+    use super::*;
+    use crate::library::rapidroom_file_ops::card_mode_test_support::CardMode;
+    use crate::merge::raster::Raster;
+    use std::path::PathBuf;
+
+    struct TestMerge {
+        source: String,
+        remove_on_render: Option<PathBuf>,
+    }
+
+    impl MergeSession for TestMerge {
+        fn preview(&mut self, _settings: &Value) -> Result<MergePreview, String> {
+            unreachable!("the save tests start with a prepared session")
+        }
+
+        fn render(
+            &mut self,
+            _settings: &Value,
+            _context: &MergeContext,
+        ) -> Result<MergeOutput, String> {
+            if let Some(directory) = self.remove_on_render.take() {
+                std::fs::remove_dir(directory).unwrap();
+            }
+            Ok(MergeOutput {
+                image: Raster::new(2, 2, 3),
+                rendition: output::Rendition::Display,
+                suffix: "Merge",
+                name_source: self.source.clone(),
+                metadata_source: self.source.clone(),
+                keeps_lens_geometry: false,
+                tone_mapper: None,
+            })
+        }
+    }
+
+    #[test]
+    fn destination_lost_after_render_keeps_session_for_another_location() {
+        let dir = tempfile::tempdir().unwrap();
+        let unavailable = dir.path().join("unavailable");
+        std::fs::create_dir(&unavailable).unwrap();
+        let slot: Mutex<Option<Box<dyn MergeSession>>> = Mutex::new(Some(Box::new(TestMerge {
+            source: dir.path().join("source.jpg").to_string_lossy().into_owned(),
+            remove_on_render: Some(unavailable.clone()),
+        })));
+        let context = MergeContext {
+            settings: &AppSettings::default(),
+            memory_budget: &MemoryBudget::new(1024),
+            progress: &|_| {},
+            cancelled: &|| false,
+        };
+
+        assert!(render_and_save_merge(&slot, &Value::Null, &context, Some(&unavailable)).is_err());
+        assert!(slot.lock().unwrap().is_some());
+        let saved = render_and_save_merge(&slot, &Value::Null, &context, Some(dir.path())).unwrap();
+        assert_eq!(Path::new(&saved), dir.path().join("source_Merge.tiff"));
+        assert!(Path::new(&saved).is_file());
+        assert!(slot.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn card_destination_is_rejected_before_render_and_external_destination_is_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let card = dir.path().join("card");
+        std::fs::create_dir(&card).unwrap();
+        let _card = CardMode::on(&card);
+        let slot: Mutex<Option<Box<dyn MergeSession>>> = Mutex::new(Some(Box::new(TestMerge {
+            source: card.join("source.jpg").to_string_lossy().into_owned(),
+            // If render runs on the first call, it removes this directory.
+            remove_on_render: Some(card.clone()),
+        })));
+        let context = MergeContext {
+            settings: &AppSettings::default(),
+            memory_budget: &MemoryBudget::new(1024),
+            progress: &|_| {},
+            cancelled: &|| false,
+        };
+
+        assert_eq!(
+            render_and_save_merge(&slot, &Value::Null, &context, Some(&card)).unwrap_err(),
+            crate::library::file_ops::CARD_READ_ONLY_ERROR
+        );
+        assert!(card.is_dir());
+        assert!(slot.lock().unwrap().is_some());
+        let saved = render_and_save_merge(&slot, &Value::Null, &context, Some(dir.path())).unwrap();
+        assert!(Path::new(&saved).is_file());
+    }
 }

@@ -1,5 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { dirname } from '@tauri-apps/api/path';
+import { open } from '@tauri-apps/plugin-dialog';
 import { stackMergedResult } from '../utils/photoStacks';
 import { toast } from 'react-toastify';
 import { MergeModalState, useUIStore } from '../store/useUIStore';
@@ -79,16 +81,21 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
     [updateMerge],
   );
 
-  const handleSaveMerge = useCallback(async (): Promise<string> => {
+  const handleSaveMerge = useCallback(async (): Promise<string | null> => {
     const { settings, sourcePaths } = useUIStore.getState().mergeModalState;
     try {
-      const savedPath: string = await invoke(Invokes.SaveMerge, { settings });
+      const destinationDir = await open({
+        directory: true,
+        defaultPath: sourcePaths[0] ? await dirname(sourcePaths[0]) : undefined,
+      });
+      if (!destinationDir) return null;
+      updateMerge({ error: null });
+      const savedPath: string = await invoke(Invokes.SaveMerge, { settings, destinationDir });
       await stackMergedResult(savedPath, sourcePaths);
       await refreshImageList();
       return savedPath;
     } catch (err) {
-      console.error('Failed to save the merged image:', err);
-      updateMerge({ error: String(err) });
+      toast.error(String(err));
       throw err;
     }
   }, [refreshImageList, updateMerge]);

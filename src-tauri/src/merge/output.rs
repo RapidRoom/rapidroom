@@ -159,11 +159,13 @@ pub fn write_output(
     suffix: &str,
     extension: &str,
     bytes: &[u8],
+    destination: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let (first_path, _) = parse_virtual_path(name_source);
-    let parent_dir = first_path
-        .parent()
+    let parent_dir = destination
+        .or_else(|| first_path.parent())
         .ok_or_else(|| "Could not determine the folder of the first image.".to_string())?;
+    crate::library::file_ops::ensure_card_writable(parent_dir)?;
     let stem = first_path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -194,7 +196,7 @@ fn encode_display_tiff(image: &Raster, metadata_source: &str) -> Result<Vec<u8>,
     )
 }
 
-pub fn save_output(output: MergeOutput) -> Result<String, String> {
+pub fn save_output(output: MergeOutput, destination: Option<&Path>) -> Result<String, String> {
     let mut exif = source_exif(&output.metadata_source);
     if !output.keeps_lens_geometry {
         for key in LENS_KEYS {
@@ -224,8 +226,13 @@ pub fn save_output(output: MergeOutput) -> Result<String, String> {
     };
     drop(output.image);
 
-    crate::library::file_ops::ensure_card_writable_for_paths(&[&output.name_source])?;
-    let path = write_output(&output.name_source, output.suffix, extension, &bytes)?;
+    let path = write_output(
+        &output.name_source,
+        output.suffix,
+        extension,
+        &bytes,
+        destination,
+    )?;
     if !exif.is_empty() {
         let _ = crate::metadata::sidecar::update_primary_metadata(&path, true, |metadata| {
             metadata.exif = Some(exif);
