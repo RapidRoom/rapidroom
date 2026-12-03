@@ -24,6 +24,7 @@ use crate::metadata::sidecar::{
 };
 use crate::metadata::xmp::{sync_metadata_from_xmp, sync_metadata_to_xmp};
 use crate::render::adjustment_utils::{default_adjustments, effective_baseline_exposure};
+use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use image::DynamicImage;
 use rayon::prelude::*;
@@ -163,18 +164,6 @@ fn queue_import_thumbnail_refresh(
     app_handle: AppHandle,
     state: &tauri::State<'_, AppState>,
 ) {
-    let loaded_image_lock = state.original_image.lock().unwrap();
-    let preloaded_image_option = if let Some(loaded_image) = loaded_image_lock.as_ref() {
-        if loaded_image.path == path && !crate::decode::formats::is_video_file(&path) {
-            Some(loaded_image.image.clone())
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-    drop(loaded_image_lock);
-
     let gpu_context = get_or_init_gpu_context(state, &app_handle).ok();
     let app_handle_clone = app_handle.clone();
     let path_clone = path.clone();
@@ -203,7 +192,8 @@ fn queue_import_thumbnail_refresh(
             &path_clone,
             &thumb_cache_dir,
             gpu_context.as_ref(),
-            preloaded_image_option.as_deref(),
+            // Import can run while the editor still holds pixels from an earlier file.
+            None,
             true,
             &app_handle_clone,
             &settings,
@@ -683,12 +673,13 @@ async fn update_sidecars_from_images(
         let gpu_context = get_or_init_gpu_context(&state, &app_handle).ok();
 
         let process = |path: &String| {
-            let loaded_image: Option<DynamicImage> =
-                (|| -> Result<Option<DynamicImage>, String> {
+            let loaded_image =
+                (|| -> Result<Option<(DynamicImage, ThumbnailSourceFingerprint)>, String> {
                     let (source_path, sidecar_path) = parse_virtual_path(path);
                     let source_path_str = source_path.to_string_lossy().to_string();
 
                     let snapshot = snapshot_analysis_sidecar(&sidecar_path)?;
+                    let fingerprint = ThumbnailSourceFingerprint::read(&source_path);
                     let file_bytes = fs::read(&source_path).map_err(|e| e.to_string())?;
                     let source_hash = blake3::hash(&file_bytes);
                     let image = image_loader::load_base_image_from_bytes(
@@ -743,10 +734,9 @@ async fn update_sidecars_from_images(
                     }
                     // A fast analysis base cannot stand in for native repair coordinates,
                     // which require a fresh full-resolution base for the thumbnail.
-                    Ok(
-                        (!fast_decode || !has_ai_patches(&existing_metadata.adjustments))
-                            .then_some(image),
-                    )
+                    Ok(fingerprint
+                        .filter(|_| !fast_decode || !has_ai_patches(&existing_metadata.adjustments))
+                        .map(|fingerprint| (image, fingerprint)))
                 })()
                 .map_err(|e| eprintln!("Failed to apply {} to {}: {}", operation, path, e))
                 .ok()
@@ -758,7 +748,8 @@ async fn update_sidecars_from_images(
                 gpu_context.as_ref(),
                 loaded_image
                     .as_ref()
-                    .filter(|_| !crate::decode::formats::is_video_file(path)),
+                    .filter(|_| !crate::decode::formats::is_video_file(path))
+                    .map(|(image, fingerprint)| (image, *fingerprint)),
                 true,
                 &app_handle,
                 &settings,

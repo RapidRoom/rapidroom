@@ -9,6 +9,7 @@ use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
 use crate::masks::generation::MaskDefinition;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::render::adjustment_utils::{effective_baseline_exposure, is_default_adjustments};
+use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::geometry::{
     Crop, apply_coarse_rotation, get_geometry_params_from_json, is_geometry_identity,
 };
@@ -37,7 +38,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::library::rapidroom_thumbnails;
 
-pub use rapidroom_thumbnails::generate_single_thumbnail_and_cache;
+pub(crate) use rapidroom_thumbnails::generate_single_thumbnail_and_cache;
 pub(crate) use rapidroom_thumbnails::{
     cached_thumbnail, has_ai_patches, invalidate_renamed_thumbnails, stream_thumbnail_regeneration,
     write_thumbnail_pair,
@@ -188,25 +189,6 @@ pub(crate) fn try_load_embedded_raw_preview(
         .filter(|preview| preview.width().max(preview.height()) >= min_size)
 }
 
-pub fn generate_thumbnail_data(
-    path_str: &str,
-    gpu_context: Option<&GpuContext>,
-    preloaded_image: Option<&DynamicImage>,
-    app_handle: &AppHandle,
-) -> anyhow::Result<DynamicImage> {
-    let metadata = read_thumbnail_metadata(path_str, app_handle);
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    generate_thumbnail_data_with_metadata(
-        path_str,
-        gpu_context,
-        preloaded_image,
-        app_handle,
-        metadata.as_ref(),
-        &settings,
-        None,
-    )
-}
-
 pub(crate) fn read_thumbnail_metadata(
     path_str: &str,
     app_handle: &AppHandle,
@@ -252,14 +234,16 @@ pub(crate) fn resolve_unedited_metadata(
     true
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn generate_thumbnail_data_with_metadata(
     path_str: &str,
     gpu_context: Option<&GpuContext>,
-    preloaded_image: Option<&DynamicImage>,
+    preloaded_image: Option<rapidroom_thumbnails::ThumbnailPreload<'_>>,
     app_handle: &AppHandle,
     metadata: Option<&ImageMetadata>,
     settings: &AppSettings,
     before_decode: Option<&dyn Fn()>,
+    fingerprint: ThumbnailSourceFingerprint,
 ) -> anyhow::Result<DynamicImage> {
     let (source_path, _) = parse_virtual_path(path_str);
     let source_path_str = source_path.to_string_lossy().to_string();
@@ -267,6 +251,8 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
 
     let null_adjustments = serde_json::Value::Null;
     let adjustments = metadata.map_or(&null_adjustments, |m| &m.adjustments);
+    let preloaded_image =
+        rapidroom_thumbnails::checked_thumbnail_preload(preloaded_image, fingerprint);
     let cached_patched = preloaded_image
         .and_then(|img| cached_patched_image(&app_handle.state::<AppState>(), img, adjustments));
 
@@ -302,6 +288,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
         let base_cache_hash = crate::render::cache_utils::calculate_thumbnail_source_hash(
             path_str,
             &meta.adjustments,
+            Some(fingerprint),
         );
 
         let crop_data: Option<Crop> = serde_json::from_value(meta.adjustments["crop"].clone()).ok();
@@ -449,6 +436,10 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 raw_scale_factor,
             });
             let mut cache = state.thumbnail_source_cache.lock().unwrap();
+            anyhow::ensure!(
+                fingerprint.matches(&source_path),
+                "Thumbnail source changed during decode"
+            );
             cache.remove(path_str);
             let bytes = |entry: &ThumbnailSource| entry.image.as_bytes().len();
             let mut total: usize = cache.values().map(|entry| bytes(entry)).sum();
@@ -652,10 +643,21 @@ pub(crate) fn generate_project_thumbnail(
     app_handle: &AppHandle,
     settings: &AppSettings,
 ) -> Option<(String, String, u8, bool)> {
-    let cover = crate::video::project_files::project_cover(Path::new(path_str))
+    let project_path = Path::new(path_str);
+    let fingerprint = ThumbnailSourceFingerprint::read(project_path)?;
+    let cover = crate::video::project_files::project_cover(project_path)
         .filter(|cover| !is_video_project_file(cover))?;
     let cover_hash = get_cache_key_hash(&cover, settings)?;
-    let cache_hash = compute_thumbnail_cache_hash(path_str, cover_hash.as_bytes(), settings)?;
+    let cache_hash = rapidroom_thumbnails::thumbnail_cache_hash(
+        path_str,
+        fingerprint,
+        cover_hash.as_bytes(),
+        &thumbnail_render_key(settings, false),
+    );
+    let still_current = || {
+        fingerprint.matches(project_path)
+            && get_cache_key_hash(&cover, settings).as_ref() == Some(&cover_hash)
+    };
     let small_path = thumb_cache_dir.join(format!("{}_small.jpg", cache_hash));
     let medium_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
 
@@ -673,7 +675,13 @@ pub(crate) fn generate_project_thumbnail(
         )?;
         let small_data = fs::read(cover_small).ok()?;
         let medium_data = fs::read(cover_medium).ok()?;
+        if !still_current() {
+            return None;
+        }
         write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
+    }
+    if !still_current() {
+        return None;
     }
     Some((
         small_path.to_string_lossy().into_owned(),
@@ -945,33 +953,51 @@ pub fn get_cached_or_generate_thumbnail_image(
     let target_width_small = settings.small_thumbnail_resolution.unwrap_or(480);
     let target_width_medium = settings.medium_thumbnail_resolution.unwrap_or(1280);
 
-    if let Some(cache_hash) = get_cache_key_hash(path_str, &settings) {
-        let cache_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
+    let (source_path, _) = parse_virtual_path(path_str);
+    let fingerprint = ThumbnailSourceFingerprint::read(&source_path)
+        .ok_or_else(|| anyhow::anyhow!("Could not read thumbnail source identity"))?;
+    let metadata = read_thumbnail_metadata(path_str, app_handle);
+    let adjustments = metadata_adjustments_bytes(&metadata);
+    let cache_hash = rapidroom_thumbnails::thumbnail_cache_hash(
+        path_str,
+        fingerprint,
+        &adjustments,
+        &thumbnail_render_key(&settings, is_raw_file(&source_path)),
+    );
+    let cache_path = thumb_cache_dir.join(format!("{cache_hash}_medium.jpg"));
 
-        if cached_thumbnail(&cache_path) {
-            if let Ok(image) = image::open(&cache_path) {
-                crate::app::storage::mark_used(&cache_path);
-                return Ok(image);
-            }
-            eprintln!(
-                "Could not open cached thumbnail, regenerating: {:?}",
-                cache_path
-            );
-        }
-
-        let thumb_image = generate_thumbnail_data(path_str, gpu_context, None, app_handle)?;
-        if let (Ok(small_data), Ok(medium_data)) = (
-            encode_thumbnail(&thumb_image, target_width_small),
-            encode_thumbnail(&thumb_image, target_width_medium),
-        ) {
-            let small_path = thumb_cache_dir.join(format!("{}_small.jpg", cache_hash));
-            let _ = write_thumbnail_pair(&small_path, &small_data, &cache_path, &medium_data);
-        }
-
-        Ok(thumb_image)
-    } else {
-        generate_thumbnail_data(path_str, gpu_context, None, app_handle)
+    if cached_thumbnail(&cache_path)
+        && let Ok(image) = image::open(&cache_path)
+        && fingerprint.matches(&source_path)
+    {
+        crate::app::storage::mark_used(&cache_path);
+        return Ok(image);
     }
+
+    let thumb_image = generate_thumbnail_data_with_metadata(
+        path_str,
+        gpu_context,
+        None,
+        app_handle,
+        metadata.as_ref(),
+        &settings,
+        None,
+        fingerprint,
+    )?;
+    let encoded = (
+        encode_thumbnail(&thumb_image, target_width_small),
+        encode_thumbnail(&thumb_image, target_width_medium),
+    );
+    anyhow::ensure!(
+        fingerprint.matches(&source_path),
+        "Thumbnail source changed during generation"
+    );
+    if let (Ok(small_data), Ok(medium_data)) = encoded {
+        let small_path = thumb_cache_dir.join(format!("{cache_hash}_small.jpg"));
+        let _ = write_thumbnail_pair(&small_path, &small_data, &cache_path, &medium_data);
+    }
+
+    Ok(thumb_image)
 }
 
 pub(crate) fn regenerate_thumbnails(

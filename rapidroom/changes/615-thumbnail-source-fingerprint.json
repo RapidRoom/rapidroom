@@ -1,6 +1,6 @@
 {
   "id": "thumbnail-source-fingerprint",
-  "title": "Invalidate cached thumbnail decodes when source photos change",
+  "title": "Rebuild thumbnails when source photos change",
   "category": "fix",
   "landed": "2026-12-03",
   "authors": ["yojen7"],

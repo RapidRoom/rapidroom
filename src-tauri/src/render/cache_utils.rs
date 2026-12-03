@@ -278,13 +278,33 @@ pub fn calculate_effects_hash(adjustments: &serde_json::Value) -> u64 {
     hasher.finish()
 }
 
-pub fn calculate_thumbnail_source_hash(path: &str, adjustments: &serde_json::Value) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    let (source, _) = crate::library::sidecars::parse_virtual_path(path);
-    if let Ok(metadata) = source.metadata() {
-        metadata.len().hash(&mut hasher);
-        metadata.modified().ok().hash(&mut hasher);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ThumbnailSourceFingerprint {
+    pub(crate) len: u64,
+    pub(crate) modified: SystemTime,
+}
+
+impl ThumbnailSourceFingerprint {
+    pub(crate) fn read(path: &Path) -> Option<Self> {
+        let metadata = path.metadata().ok()?;
+        Some(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok()?,
+        })
     }
+
+    pub(crate) fn matches(self, path: &Path) -> bool {
+        Self::read(path) == Some(self)
+    }
+}
+
+pub(crate) fn calculate_thumbnail_source_hash(
+    path: &str,
+    adjustments: &serde_json::Value,
+    fingerprint: Option<ThumbnailSourceFingerprint>,
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    fingerprint.hash(&mut hasher);
     calculate_patch_hash(adjustments).hash(&mut hasher);
     (!is_geometry_identity(&get_geometry_params_from_json(path, adjustments))).hash(&mut hasher);
     adjustments["video"]["thumbnail"]
@@ -990,18 +1010,22 @@ mod tests {
         let red = general_purpose::STANDARD.decode(red).unwrap();
         let mut blue = general_purpose::STANDARD.decode(blue).unwrap();
         write_at(&red, 1_700_000_000);
-        let original = calculate_thumbnail_source_hash(&virtual_path, &adjustments);
+        let hash = || {
+            calculate_thumbnail_source_hash(
+                &virtual_path,
+                &adjustments,
+                ThumbnailSourceFingerprint::read(&path),
+            )
+        };
+        let original = hash();
 
         write_at(&blue, 1_700_000_010);
-        let changed = calculate_thumbnail_source_hash(&virtual_path, &adjustments);
+        let changed = hash();
         assert_ne!(original, changed);
 
         blue.push(0);
         write_at(&blue, 1_700_000_010);
-        assert_ne!(
-            changed,
-            calculate_thumbnail_source_hash(&virtual_path, &adjustments)
-        );
+        assert_ne!(changed, hash());
     }
 
     fn assert_patch_stages_invalidated(before: &Value, after: &Value) {
@@ -1009,7 +1033,9 @@ mod tests {
             ("patch", calculate_patch_hash as fn(&Value) -> u64),
             ("geometry", calculate_geometry_hash),
             ("transform", calculate_transform_hash),
-            ("thumbnail", |adj| calculate_thumbnail_source_hash("", adj)),
+            ("thumbnail", |adj| {
+                calculate_thumbnail_source_hash("", adj, None)
+            }),
         ] {
             assert_ne!(hash(before), hash(after), "stale {stage} cache");
         }
@@ -1127,8 +1153,8 @@ mod tests {
                     calculate_transform_hash(&after)
                 );
                 assert_eq!(
-                    calculate_thumbnail_source_hash("", &before),
-                    calculate_thumbnail_source_hash("", &after)
+                    calculate_thumbnail_source_hash("", &before, None),
+                    calculate_thumbnail_source_hash("", &after, None)
                 );
             }
         }
