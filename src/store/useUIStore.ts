@@ -26,6 +26,7 @@ import {
 } from './rapidroomWorkspace';
 import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
+import type { LibraryPresentation } from '../utils/libraryPresentation';
 
 export * from './rapidroomUISlices';
 export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
@@ -517,6 +518,7 @@ const placePanel = (
 
 export interface UIState extends RapidRoomUIState {
   activeView: string;
+  libraryPresentation: LibraryPresentation | null;
   isFullScreen: boolean;
   isWindowFullScreen: boolean;
   isViewerOpen: boolean;
@@ -607,6 +609,7 @@ export interface UIState extends RapidRoomUIState {
 export const useUIStore = create<UIState>((set, get) => ({
   ...createRapidRoomSlices(set, get),
   activeView: 'library',
+  libraryPresentation: null,
   isFullScreen: false,
   isWindowFullScreen: false,
   isViewerOpen: false,
