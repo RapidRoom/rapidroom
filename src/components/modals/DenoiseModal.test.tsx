@@ -250,6 +250,18 @@ describe('Denoise dialog cancellation', () => {
     });
   });
 
+  it('releases the completed job when closing without saving', async () => {
+    mockCommand(Invokes.ApplyDenoising, () => {});
+    await mount();
+    await click(button('btnStart'));
+    await act(async () => emit('denoise-complete', { jobId: 1, denoised: 'preview', original: 'original' }));
+
+    await click(button('close'));
+
+    expect(state().denoiseModalState).toMatchObject({ isOpen: false, jobId: null });
+    expect(calls(Invokes.CancelDenoise)).toEqual([{ jobId: 1 }]);
+  });
+
   it('saves the shown preview by its job ID and blocks dismissal while saving', async () => {
     mockCommand(Invokes.ApplyDenoising, () => {});
     const save = deferred<string>();
