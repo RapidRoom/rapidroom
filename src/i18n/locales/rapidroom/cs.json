@@ -211,7 +211,8 @@
     },
     "viewer": {
       "windowTitle": "Prohlížeč RapidRoom"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "Vaše úpravy jsou zachovány. Obnovte rozhraní a pokračujte bez restartu.",

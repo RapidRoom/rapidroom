@@ -256,7 +256,8 @@
     },
     "viewer": {
       "windowTitle": "Visualizador do RapidRoom"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "As suas edições foram mantidas. Restaure a interface para continuar sem reiniciar.",

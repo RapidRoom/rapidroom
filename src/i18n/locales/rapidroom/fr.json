@@ -256,7 +256,8 @@
     },
     "viewer": {
       "windowTitle": "Visionneuse RapidRoom"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "Vos modifications sont conservées. Restaurez l'interface pour continuer sans redémarrer.",

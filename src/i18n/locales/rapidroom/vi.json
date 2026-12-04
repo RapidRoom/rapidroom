@@ -255,7 +255,8 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "Các chỉnh sửa của bạn vẫn được giữ. Khôi phục giao diện để tiếp tục mà không cần khởi động lại.",

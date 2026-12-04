@@ -247,7 +247,8 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom-viewer"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "Je bewerkingen blijven behouden. Herstel de interface om verder te gaan zonder opnieuw op te starten.",

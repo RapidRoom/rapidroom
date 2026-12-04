@@ -253,7 +253,8 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom-Betrachter"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "Deine Bearbeitungen bleiben erhalten. Stelle die Oberfläche wieder her, um ohne Neustart weiterzumachen.",

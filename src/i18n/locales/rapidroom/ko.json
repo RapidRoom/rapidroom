@@ -250,7 +250,8 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom 뷰어"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "편집 내용은 유지됩니다. 인터페이스를 복원하면 다시 시작하지 않고 계속할 수 있습니다.",

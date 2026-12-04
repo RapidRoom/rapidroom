@@ -250,7 +250,8 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom 查看器"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "你的编辑已保留。恢复界面即可继续使用，无需重启。",

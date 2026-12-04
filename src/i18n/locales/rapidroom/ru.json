@@ -259,7 +259,8 @@
     },
     "viewer": {
       "windowTitle": "Просмотр RapidRoom"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "errorBoundary": {
     "description": "Ваши правки сохранены. Восстановите интерфейс, чтобы продолжить без перезапуска.",
