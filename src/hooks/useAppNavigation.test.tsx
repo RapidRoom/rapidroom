@@ -508,7 +508,7 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       await act(async () => navigation.handleOpenImage(photo.path));
       expect(useEditorStore.getState().selectedImage?.path).toBe(photo.path);
       await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
-      expect(useLibraryStore.getState().imageList[0].exif).toEqual({ ISO: '800' });
+      expect(useLibraryStore.getState().exifByPath[photo.path]).toEqual({ ISO: '800' });
       expect(useLibraryStore.getState().currentFolderPath).toBe('/A');
     } finally {
       await unmount();

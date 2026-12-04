@@ -365,7 +365,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         };
       });
 
-      // RapidRoom code reads image.exif and upstream code reads exifByPath; update both.
+      // Keep the EXIF index and any EXIF carried by library entries in sync.
       setLibrary((state) => {
         const exifByPath = { ...state.exifByPath };
         const imageList = state.imageList.map((img) => {
