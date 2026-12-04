@@ -1371,6 +1371,13 @@ mod streamed_audio_tests {
             ));
             std::fs::copy(&stage, &orphan).unwrap();
             filetime::set_file_mtime(&orphan, old).unwrap();
+            filetime::set_file_mtime(
+                &stage,
+                filetime::FileTime::from_system_time(
+                    session_start + std::time::Duration::from_secs(1),
+                ),
+            )
+            .unwrap();
             crate::video::proxy::prune_cache(dir.path(), u64::MAX, session_start);
             assert!(!orphan.exists());
             assert!(stage.exists());
