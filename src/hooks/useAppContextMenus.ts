@@ -133,6 +133,7 @@ import {
 } from './useEditorActions';
 import { useLibraryActions } from './useLibraryActions';
 import { transferFiles } from './useFileOperations';
+import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
@@ -2029,7 +2030,23 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   isDestructive: true,
                   onClick: async () => {
                     try {
-                      await followProjectDelete([targetPath], () => invoke(Invokes.DeleteFolder, { path: targetPath }));
+                      let kept = false;
+                      await followProjectDelete(
+                        [targetPath],
+                        async () => {
+                          const result = await trashOrAskPermanent(
+                            'folder',
+                            () => invoke<DeleteOutcome>(Invokes.DeleteFolder, { path: targetPath }),
+                            () => invoke(Invokes.DeleteFolderPermanently, { path: targetPath }),
+                          );
+                          kept = result.declined;
+                        },
+                        () => (kept ? [] : [targetPath]),
+                      );
+                      if (kept) {
+                        toast.info(t('permanentDelete.kept', { count: 1 }));
+                        return;
+                      }
                       await refreshAlbumTree();
 
                       const isCurrentInTarget =
