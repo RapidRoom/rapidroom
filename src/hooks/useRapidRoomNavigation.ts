@@ -70,25 +70,9 @@ export interface UseRapidRoomNavigationParams {
   getActions: () => RapidRoomNavigationActions;
 }
 
-// RapidRoom code still reads image.exif; upstream code reads exifByPath. Keep both.
-export const mergeExifIntoImageList = (
-  files: ImageFile[],
-  knownExif: Record<string, Record<string, string>>,
-): ImageFile[] => files.map((image) => ({ ...image, exif: knownExif[image.path] || image.exif || null }));
-
-export const mergeExifChunkIntoLibrary = (state: LibraryState, chunkExif: Record<string, Record<string, string>>) => {
-  let changed = false;
-  const imageList = state.imageList.map((image: ImageFile) => {
-    const exif = chunkExif[image.path] || image.exif || null;
-    if (exif === image.exif) return image;
-    changed = true;
-    return { ...image, exif };
-  });
-  return {
-    ...(changed ? { imageList } : {}),
-    exifByPath: { ...state.exifByPath, ...chunkExif },
-  };
-};
+export const mergeExifChunkIntoLibrary = (state: LibraryState, chunkExif: Record<string, Record<string, string>>) => ({
+  exifByPath: { ...state.exifByPath, ...chunkExif },
+});
 
 export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigationParams) {
   const { transformWrapperRef, selectedImagePathRef } = refs;
