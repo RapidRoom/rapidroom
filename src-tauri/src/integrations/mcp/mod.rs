@@ -54,19 +54,20 @@ pub fn ui_response(
 pub fn sync_editor_state(
     path: String,
     adjustments: Value,
+    generation: u64,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
-    ui::sync_editor_state(path, adjustments, state)
+    ui::sync_editor_state(path, adjustments, generation, state)
 }
 
 #[tauri::command]
-pub fn clear_editor_session(state: State<'_, AppState>) {
-    ui::clear_editor_session(state);
+pub fn clear_editor_session(generation: u64, state: State<'_, AppState>) -> Result<(), String> {
+    ui::clear_editor_session(generation, state)
 }
 
 #[tauri::command]
 pub fn mcp_status(state: State<'_, AppState>) -> Value {
-    serde_json::json!({ "port": *state.mcp.port.lock().unwrap() })
+    serde_json::json!({ "port": *state.mcp.mirror.lock().unwrap().port })
 }
 
 use std::time::Duration;

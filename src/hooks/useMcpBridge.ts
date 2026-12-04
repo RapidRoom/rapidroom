@@ -34,6 +34,7 @@ import { buildParametricCurves, normalizeLoadedAdjustments, type Adjustments } f
 
 interface McpCommand {
   requestId: string;
+  generation: number;
   kind:
     | 'adopt-virtual-copy'
     | 'create-virtual-copy'
@@ -183,12 +184,12 @@ async function applyEdit(
   return pixelsChanged ? waitForAdjustmentRender(path, previousRenderVersion, nextAdjustments) : true;
 }
 
-async function syncState(path: string): Promise<McpStateResponse> {
+async function syncState(path: string, generation: number): Promise<McpStateResponse> {
   const editor = useEditorStore.getState();
   if (editor.selectedImage?.path !== path || !editor.selectedImage.isReady) {
     throw new Error('Active image changed before the MCP command completed');
   }
-  return invoke<McpStateResponse>('sync_editor_state', { path, adjustments: editor.adjustments });
+  return invoke<McpStateResponse>('sync_editor_state', { path, adjustments: editor.adjustments, generation });
 }
 
 function normalizeMcpAdjustments(adjustments: Adjustments): Adjustments {
@@ -217,6 +218,7 @@ export function useMcpBridge(
   const adjustments = useEditorStore((state) => state.adjustments);
   const [control, setControl] = useState<McpControlStatus | null>(null);
   const enabled = control?.enabled === true;
+  const generation = control?.generation;
   const available = control?.available === true;
   const selectImageRef = useRef(handleImageSelect);
   useEffect(() => {
@@ -245,7 +247,9 @@ export function useMcpBridge(
   useEffect(() => {
     if (!enabled) return;
     if (!selectedImage?.path || !selectedImage.isReady) {
-      invoke('clear_editor_session').catch((error) => console.warn('Failed to clear the MCP editor session:', error));
+      invoke('clear_editor_session', { generation }).catch((error) =>
+        console.warn('Failed to clear the MCP editor session:', error),
+      );
       return;
     }
 
@@ -253,10 +257,11 @@ export function useMcpBridge(
       invoke('sync_editor_state', {
         path: selectedImage.path,
         adjustments,
+        generation,
       }).catch((error) => console.warn('Failed to mirror editor state for MCP:', error));
     };
     sync();
-  }, [enabled, selectedImage?.path, selectedImage?.isReady, adjustments]);
+  }, [enabled, generation, selectedImage?.path, selectedImage?.isReady, adjustments]);
 
   useEffect(() => {
     if (!available) return;
@@ -320,7 +325,7 @@ export function useMcpBridge(
           if (readOnly && ['create-virtual-copy', 'request-delete-image'].includes(command.kind))
             throw new Error('Card mode is read-only');
           if (command.kind === 'assess-edits') {
-            const state = await syncState(command.path);
+            const state = await syncState(command.path, command.generation);
             assertCurrentDraft();
             await invoke('ui_response', {
               requestId: command.requestId,
@@ -413,7 +418,7 @@ export function useMcpBridge(
             useEditorStore.getState().selectedImage !== editor.selectedImage
           )
             throw new Error('Image changed during Style read; retry');
-          const state = await syncState(command.path);
+          const state = await syncState(command.path, command.generation);
           await invoke('ui_response', {
             requestId: command.requestId,
             response: { imagePath: command.path, editRevision: state.editRevision, styles, limit: 3 },
@@ -465,7 +470,7 @@ export function useMcpBridge(
             );
           });
           renderPending = !(await rendered);
-          const response = await syncState(command.path);
+          const response = await syncState(command.path, command.generation);
           const changedKeys = Object.keys(plan.application.result).filter(
             (key) => !sameAdjustmentValue(before.adjustments[key], plan.application.result[key]),
           );
@@ -500,6 +505,7 @@ export function useMcpBridge(
           const state = await invoke<McpStateResponse>('sync_editor_state', {
             path: command.path,
             adjustments: current.adjustments,
+            generation: command.generation,
           });
           const actor = sameAdjustmentValue(current.adjustments, current.history[current.historyIndex])
             ? (current.historyDetails[current.historyIndex]?.actor ?? 'user')
@@ -593,7 +599,7 @@ export function useMcpBridge(
               : {
                   imagePath: current.selectedImage?.isReady ? current.selectedImage.path : null,
                   editRevision: current.selectedImage?.isReady
-                    ? (await syncState(current.selectedImage.path)).editRevision
+                    ? (await syncState(current.selectedImage.path, command.generation)).editRevision
                     : null,
                   dimensions: current.selectedImage?.isReady
                     ? { width: current.selectedImage.width, height: current.selectedImage.height }
@@ -697,7 +703,7 @@ export function useMcpBridge(
           ));
         }
 
-        const response = await syncState(command.path);
+        const response = await syncState(command.path, command.generation);
         const history = useEditorStore.getState();
         await invoke('ui_response', {
           requestId: command.requestId,

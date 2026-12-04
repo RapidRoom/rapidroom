@@ -10,9 +10,10 @@ pub(super) fn active_session(app_handle: &AppHandle) -> Option<McpEditorState> {
     app_handle
         .state::<AppState>()
         .mcp
-        .editor_state
+        .mirror
         .lock()
         .unwrap()
+        .editor
         .clone()
 }
 
@@ -23,9 +24,10 @@ pub(super) fn require_active_session(
     let state = app_handle.state::<AppState>();
     let editor_state = state
         .mcp
-        .editor_state
+        .mirror
         .lock()
         .unwrap()
+        .editor
         .clone()
         .ok_or_else(|| {
             "RapidRAW MCP is available only while an image is loaded in the editor session"
@@ -60,6 +62,10 @@ pub(super) async fn request_ui(
     if let Some(object) = command.as_object_mut() {
         object.insert("requestId".to_string(), Value::String(request_id.clone()));
         object.insert("kind".to_string(), Value::String(kind.to_string()));
+        object.insert(
+            "generation".into(),
+            json!(state.mcp.mirror.lock().unwrap().generation),
+        );
     }
     if let Err(error) = app_handle.emit("mcp-command", command) {
         state.mcp.ui_waiters.lock().unwrap().remove(&request_id);
@@ -97,6 +103,7 @@ pub fn ui_response(
 pub fn sync_editor_state(
     path: String,
     adjustments: Value,
+    generation: u64,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     // The editor's state is the truth even when it is outside the MCP schema
@@ -111,12 +118,17 @@ pub fn sync_editor_state(
         validation_error,
     };
     let value = editor_state_value(&editor_state);
-    *state.mcp.editor_state.lock().unwrap() = Some(editor_state);
+    state
+        .mcp
+        .mirror
+        .lock()
+        .unwrap()
+        .publish(generation, Some(editor_state))?;
     Ok(value)
 }
 
-pub fn clear_editor_session(state: State<'_, AppState>) {
-    *state.mcp.editor_state.lock().unwrap() = None;
+pub fn clear_editor_session(generation: u64, state: State<'_, AppState>) -> Result<(), String> {
+    state.mcp.mirror.lock().unwrap().publish(generation, None)
 }
 
 pub(super) fn editor_state_value(state: &McpEditorState) -> Value {
@@ -172,5 +184,43 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod mirror_restart_tests {
+    use crate::app::state::{McpEditorState, McpMirror};
+
+    fn photo(path: &str) -> McpEditorState {
+        McpEditorState {
+            path: path.into(),
+            adjustments: serde_json::json!({}),
+            revision: path.into(),
+            validation_error: None,
+        }
+    }
+
+    #[test]
+    fn restarted_listener_has_no_editor_until_a_current_mirror_arrives() {
+        let mut mirror = McpMirror {
+            port: 7790,
+            ..Default::default()
+        };
+        let old = mirror.generation;
+        mirror.publish(old, Some(photo("/a.raw"))).unwrap();
+
+        mirror.stop();
+        assert!(mirror.publish(old, Some(photo("/a.raw"))).is_err());
+        // The listener can restart on the same port before the UI mirrors B.
+        mirror.port = 7790;
+        assert!(mirror.editor.is_none());
+        assert!(mirror.publish(old, Some(photo("/a.raw"))).is_err());
+        assert!(mirror.editor.is_none());
+
+        mirror
+            .publish(mirror.generation, Some(photo("/b.raw")))
+            .unwrap();
+        assert!(mirror.publish(old, None).is_err());
+        assert_eq!(mirror.editor.unwrap().path, "/b.raw");
     }
 }

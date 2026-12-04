@@ -35,7 +35,7 @@ beforeEach(() => {
   mockCommand('validate_mcp_adjustments', () => undefined);
   mockCommand('load_applied_preset', () => null);
   mockCommand('save_metadata_and_update_thumbnail', () => undefined);
-  mockCommand('mcp_control_status', () => ({ available: true, enabled: true, port: 7790 }));
+  mockCommand('mcp_control_status', () => ({ available: true, enabled: true, port: 7790, generation: 2 }));
   mockCommand('clear_editor_session', () => undefined);
   mockCommand('get_default_raw_lens_adjustments', () => ({}));
   mockCommand('sync_editor_state', () => ({
@@ -143,18 +143,18 @@ describe('MCP editor bridge review', () => {
   });
 
   it('mirrors only while AI control is listening and syncs the current draft when enabled', async () => {
-    mockCommand('mcp_control_status', () => ({ available: true, enabled: false, port: 0 }));
+    mockCommand('mcp_control_status', () => ({ available: true, enabled: false, port: 0, generation: 3 }));
     useEditorStore.setState({ selectedImage: image });
     await mount();
     await act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } }));
     const mirrors = () => invoke.mock.calls.filter(([name]) => name === 'sync_editor_state');
     expect(mirrors()).toHaveLength(0);
 
-    await act(async () => emit('mcp-control-changed', { available: true, enabled: true, port: 7790 }));
+    await act(async () => emit('mcp-control-changed', { available: true, enabled: true, port: 7790, generation: 2 }));
     expect(mirrors()).toHaveLength(1);
-    expect(mirrors()[0][1]).toMatchObject({ path, adjustments: { exposure: 1 } });
+    expect(mirrors()[0][1]).toMatchObject({ path, adjustments: { exposure: 1 }, generation: 2 });
 
-    await act(async () => emit('mcp-control-changed', { available: true, enabled: false, port: 0 }));
+    await act(async () => emit('mcp-control-changed', { available: true, enabled: false, port: 0, generation: 3 }));
     await act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 } }));
     expect(mirrors()).toHaveLength(1);
   });
