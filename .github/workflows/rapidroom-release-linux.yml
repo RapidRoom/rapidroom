@@ -186,7 +186,7 @@ jobs:
       - name: Fetch a CC0 raw to test the installed thumbnailer
         run: |
           export RAPIDROOM_CORPUS="$PWD/thumbnail-sample"
-          python3 rapidroom/regression/baseline.py fetch --only sony-a7c2-15mp-compressed
+          python3 rapidroom/fetch-corpus-raw.py sony-a7c2-15mp-compressed "$RAPIDROOM_CORPUS"
 
       - name: Upload the thumbnail sample
         uses: actions/upload-artifact@v4

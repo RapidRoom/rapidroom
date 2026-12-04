@@ -42,8 +42,10 @@ fn preview(request: &Request) -> Result<DynamicImage, String> {
     let bytes = read_file_mapped(request.input)
         .map_err(|e| format!("cannot read {}: {e:?}", request.input.display()))?;
     let path = request.input.to_string_lossy();
-    let mut settings = AppSettings::default();
-    settings.medium_thumbnail_resolution = Some(request.size);
+    let settings = AppSettings {
+        medium_thumbnail_resolution: Some(request.size),
+        ..AppSettings::default()
+    };
     // Prefer a preview big enough for N; otherwise take the largest one there is.
     thumbnail_embedded_preview(&serde_json::Value::Null, &settings, &bytes, &path)
         .or_else(|| image_loader::safe_embedded_preview(&bytes, &path, None))
