@@ -433,10 +433,14 @@ async fn run_batch_denoise(
 
     tokio::task::spawn_blocking(move || {
         run_batch(&job, &paths, |path| {
-            denoise_image(path, &options, &app_handle, ai_session.clone(), &job).map(
-                |(image, _, raw)| {
-                    raw.map_or_else(|| DenoisedOutput::Image(image), DenoisedOutput::Raw)
-                },
+            denoise_for_save(
+                path,
+                &options,
+                &app_handle,
+                ai_session.clone(),
+                &job,
+                load_settings(app_handle.clone()).unwrap_or_default(),
+                None,
             )
         })
     })
@@ -828,6 +832,71 @@ fn denoise_image(
     )
 }
 
+fn denoise_for_save(
+    path: &str,
+    options: &DenoiseOptions,
+    app_handle: &AppHandle,
+    models: DenoiseModels,
+    job: &DenoiseJob,
+    settings: crate::app::settings::AppSettings,
+    recipe: Option<&queue::RenderedRecipe>,
+) -> Result<DenoisedOutput, String> {
+    prepare_output_for_save(
+        models,
+        |sessions, fast, sharpen| {
+            let (source, _) = parse_virtual_path(path);
+            if !source.exists() {
+                return Err("File not found".into());
+            }
+            job.progress("Loading image...");
+            let source_bytes = fs::read(source).map_err(|e| e.to_string())?;
+            let (_, dng) = read_tree_dng(&source_bytes, app_handle, sessions, fast, sharpen, job)?;
+            Ok(dng)
+        },
+        |models| {
+            denoise_image_with_settings(path, options, app_handle, models, job, settings, recipe)
+                .map(|(image, _, _)| image)
+        },
+    )
+}
+
+fn prepare_output_for_save(
+    models: DenoiseModels,
+    tree_dng: impl FnOnce(&crate::ai::tree_denoise::Models, bool, bool) -> Result<Vec<u8>, String>,
+    develop: impl FnOnce(DenoiseModels) -> Result<DynamicImage, String>,
+) -> Result<DenoisedOutput, String> {
+    match models {
+        DenoiseModels::Tree {
+            sessions,
+            fast,
+            sharpen,
+        } => tree_dng(&sessions, fast, sharpen).map(DenoisedOutput::Raw),
+        other => develop(other).map(DenoisedOutput::Image),
+    }
+}
+
+fn read_tree_dng(
+    source: &[u8],
+    app: &AppHandle,
+    sessions: &crate::ai::tree_denoise::Models,
+    fast: bool,
+    sharpen: bool,
+    job: &DenoiseJob,
+) -> Result<(PathBuf, Vec<u8>), String> {
+    job.check()?;
+    let cached = crate::ai::tree_denoise::cached_sensor(source, app, fast, sharpen, sessions, job)
+        .map_err(|e| {
+            if job.is_cancelled() {
+                DENOISE_CANCELLED.to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
+    job.check()?;
+    Ok((cached, bytes))
+}
+
 fn denoise_image_with_settings(
     image_path: &str,
     options: &DenoiseOptions,
@@ -899,22 +968,8 @@ fn denoise_image_with_settings(
         sharpen,
     } = &ai_session
     {
-        let cached = crate::ai::tree_denoise::cached_sensor(
-            &file_bytes,
-            app_handle,
-            *fast,
-            *sharpen,
-            sessions,
-            job,
-        )
-        .map_err(|e| {
-            if job.is_cancelled() {
-                DENOISE_CANCELLED.to_string()
-            } else {
-                e.to_string()
-            }
-        })?;
-        let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
+        let (cached, bytes) =
+            read_tree_dng(&file_bytes, app_handle, sessions, *fast, *sharpen, job)?;
         let developed = load_base_image_from_bytes(
             &bytes,
             &cached.to_string_lossy(),
@@ -1950,6 +2005,41 @@ mod tests {
             DENOISE_CANCELLED
         );
         assert_eq!(slot.lock().unwrap().as_ref().unwrap().0, new.id);
+    }
+
+    #[test]
+    fn tree_batch_publishes_sensor_bytes_without_developing_previews() {
+        let _card = crate::library::file_ops::card_mode_test_support::CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("sample.arw");
+        fs::write(&source, b"RAW fixture").unwrap();
+        let path = source.to_string_lossy().into_owned();
+        let output = b"DNG bytes from the sensor pipeline";
+        let job = DenoiseJob::testing();
+        let mut developments = 0;
+        let saved = run_batch(&job, &[path], |_| {
+            prepare_output_for_save(
+                DenoiseModels::Tree {
+                    sessions: Vec::new(),
+                    fast: true,
+                    sharpen: false,
+                },
+                |_, fast, sharpen| {
+                    assert!(fast);
+                    assert!(!sharpen);
+                    Ok(output.to_vec())
+                },
+                |_| {
+                    developments += 1;
+                    Err("Batch Tree output should not be developed".into())
+                },
+            )
+        });
+
+        assert_eq!(developments, 0);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(fs::read(&saved[0]).unwrap(), output);
+        assert_eq!(fs::read(source).unwrap(), b"RAW fixture");
     }
 
     fn batch_dir() -> (tempfile::TempDir, Vec<String>) {
