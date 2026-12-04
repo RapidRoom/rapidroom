@@ -399,6 +399,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Закрыть презентацию",
+      "interval": "Интервал между слайдами",
+      "loop": "Повторять слайд-шоу",
+      "next": "Следующее фото",
+      "pause": "Приостановить слайд-шоу",
+      "play": "Запустить слайд-шоу",
+      "previewUnavailable": "Предпросмотр недоступен",
+      "previous": "Предыдущее фото",
+      "seconds": "{{seconds}} с",
+      "title": "Презентация"
     }
   },
   "modals": {
@@ -647,7 +659,8 @@
         "flag_reject": "Отметить как «отклонено»",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Переключить эталонный вид"
+        "toggle_reference_view": "Переключить эталонный вид",
+        "toggle_window_fullscreen": "Переключить полноэкранный режим"
       }
     },
     "processing": {

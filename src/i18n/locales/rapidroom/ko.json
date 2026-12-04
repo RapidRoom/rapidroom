@@ -378,6 +378,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "프레젠테이션 닫기",
+      "interval": "슬라이드 표시 간격",
+      "loop": "슬라이드 쇼 반복",
+      "next": "다음 사진",
+      "pause": "슬라이드 쇼 일시 정지",
+      "play": "슬라이드 쇼 재생",
+      "previewUnavailable": "미리 보기를 사용할 수 없음",
+      "previous": "이전 사진",
+      "seconds": "{{seconds}}초",
+      "title": "프레젠테이션"
     }
   },
   "modals": {
@@ -614,7 +626,8 @@
         "flag_reject": "거부 플래그 지정",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "참조 보기 전환"
+        "toggle_reference_view": "참조 보기 전환",
+        "toggle_window_fullscreen": "전체 화면 전환"
       }
     },
     "processing": {

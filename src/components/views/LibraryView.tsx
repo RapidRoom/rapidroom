@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import CommunityPage from '../panel/CommunityPage';
 import MainLibrary from '../panel/MainLibrary';
 import BottomBar from '../panel/BottomBar';
+import LibraryPresentation from '../panel/library/LibraryPresentation';
 
 import { useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -77,9 +78,10 @@ export default function LibraryView({
   handleResetAdjustments,
   requestThumbnails,
 }: LibraryViewProps) {
-  const { activeView, setUI } = useUIStore(
+  const { activeView, libraryPresentation, setUI } = useUIStore(
     useShallow((state) => ({
       activeView: state.activeView,
+      libraryPresentation: state.libraryPresentation,
       setUI: state.setUI,
     })),
   );
@@ -135,6 +137,9 @@ export default function LibraryView({
 
   return (
     <div className="flex flex-row grow h-full min-h-0">
+      {activeView === 'library' && libraryPresentation && (
+        <LibraryPresentation session={libraryPresentation} requestThumbnails={requestThumbnails} />
+      )}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 gap-2">
         {activeView === 'community' ? (
           <CommunityPage

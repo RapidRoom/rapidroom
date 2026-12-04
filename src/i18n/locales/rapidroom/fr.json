@@ -390,6 +390,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Fermer la présentation",
+      "interval": "Durée par photo",
+      "loop": "Lire le diaporama en boucle",
+      "next": "Photo suivante",
+      "pause": "Mettre le diaporama en pause",
+      "play": "Lancer le diaporama",
+      "previewUnavailable": "Aperçu indisponible",
+      "previous": "Photo précédente",
+      "seconds": "{{seconds}} s",
+      "title": "Présentation"
     }
   },
   "modals": {
@@ -633,7 +645,8 @@
         "flag_reject": "Marquer comme rejetée",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Afficher/masquer la vue de référence"
+        "toggle_reference_view": "Afficher/masquer la vue de référence",
+        "toggle_window_fullscreen": "Basculer en plein écran"
       }
     },
     "processing": {

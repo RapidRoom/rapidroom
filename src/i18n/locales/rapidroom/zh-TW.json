@@ -378,6 +378,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "關閉簡報",
+      "interval": "投影片間隔",
+      "loop": "循環播放投影片",
+      "next": "下一張相片",
+      "pause": "暫停播放投影片",
+      "play": "播放投影片",
+      "previewUnavailable": "無法預覽",
+      "previous": "上一張相片",
+      "seconds": "{{seconds}} 秒",
+      "title": "簡報"
     }
   },
   "modals": {
@@ -617,7 +629,8 @@
         "flag_reject": "標記為拒絕",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "切換參考檢視"
+        "toggle_reference_view": "切換參考檢視",
+        "toggle_window_fullscreen": "切換全螢幕"
       }
     },
     "processing": {
