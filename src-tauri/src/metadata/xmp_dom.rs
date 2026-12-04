@@ -586,6 +586,7 @@ pub(crate) const ADOBE_USER_BEACH_PACKET: &str = r#"<?xpacket begin="" id="W5M0M
 </x:xmpmeta>
 <?xpacket end="w"?>"#;
 
+#[cfg(test)]
 pub(crate) fn update(
     content: &str,
     rating: i16,
