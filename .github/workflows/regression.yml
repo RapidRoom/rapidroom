@@ -4,6 +4,7 @@ name: Regression check
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src-tauri/**'
       - 'rapidroom/regression/**'
@@ -35,6 +36,7 @@ env:
 
 jobs:
   regression:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
