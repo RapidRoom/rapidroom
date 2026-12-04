@@ -36,6 +36,8 @@ function DetailsPanel({
   onDragStateChange,
 }: DetailsPanelProps) {
   const { t } = useTranslation();
+  // Defringe values from an import or a paste must stay visible while the section is hidden.
+  const hasDefringe = (adjustments.defringePurpleAmount ?? 0) > 0 || (adjustments.defringeGreenAmount ?? 0) > 0;
   const setEditor = useEditorStore((state) => state.setEditor);
   const aiDenoiseProgress = useEditorStore((state) =>
     state.selectedImage ? state.aiDenoiseProgress[state.selectedImage.path] : undefined,
@@ -299,7 +301,7 @@ function DetailsPanel({
         </AdjustmentSubSection>
       )}
 
-      {!isForMask && !hiddenTools.includes('chromaticAberration') && (
+      {!isForMask && (!hiddenTools.includes('chromaticAberration') || hasDefringe) && (
         <AdjustmentSubSection
           id="chromaticAberration"
           order={toolOrder.indexOf('chromaticAberration')}
