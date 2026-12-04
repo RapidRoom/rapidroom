@@ -150,3 +150,28 @@ describe('delete falls back to a permanent delete only after a yes (#645)', () =
     expect(permanentCalls()).toHaveLength(0);
   });
 });
+
+describe('the network check cannot hold up the delete dialog (#645)', () => {
+  it('opens the dialog without the network note when the check hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      mockCommand('paths_on_network_share', () => new Promise(() => {}));
+      const getFileOps = mountFileOps();
+
+      await act(async () => {
+        getFileOps().handleDeleteSelected();
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(useUIStore.getState().confirmModalState.isOpen).toBe(false);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+      const modal = useUIStore.getState().confirmModalState;
+      expect(modal.isOpen).toBe(true);
+      expect(modal.message).not.toContain('permanentDelete.networkNote');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

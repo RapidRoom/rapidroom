@@ -45,7 +45,18 @@ export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: st
         }),
   );
 
-const isOnNetworkShare = (paths: string[]) => invoke<boolean>('paths_on_network_share', { paths }).catch(() => false);
+// A hung mount can block the check; the dialog only loses its network note then.
+const NETWORK_CHECK_TIMEOUT_MS = 1500;
+
+const isOnNetworkShare = (paths: string[]) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), NETWORK_CHECK_TIMEOUT_MS);
+  });
+  return Promise.race([invoke<boolean>('paths_on_network_share', { paths }).catch(() => false), timeout]).finally(() =>
+    clearTimeout(timer),
+  );
+};
 
 export function useFileOperations(
   refreshImageList: () => Promise<void>,

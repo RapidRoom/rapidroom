@@ -54,24 +54,38 @@ fn any_on_network(paths: &[PathBuf]) -> bool {
     })
 }
 
-/// Trashes `files`. After a failed batch each remaining file is tried alone, so one bad file does
-/// not keep the others out of the trash. Nothing is ever deleted permanently.
-pub(crate) fn trash_files(
-    files: &[PathBuf],
-    requests: &HashSet<String>,
-    trash: TrashFn<'_>,
-) -> DeleteOutcome {
-    let mut outcome = DeleteOutcome::default();
-    if files.is_empty() {
-        return outcome;
-    }
+fn is_photo(path: &Path) -> bool {
+    crate::decode::formats::is_supported_image_file(path)
+        || crate::decode::formats::is_video_project_file(path)
+}
 
-    let mut failed: Vec<PathBuf> = Vec::new();
+/// True when `file` belongs to `photo`: `IMG_1.ARW.rrdata`, `IMG_1.ARW.xmp`, `IMG_1.xmp`, ...
+fn belongs_to(file: &Path, photo: &Path) -> bool {
+    let (Some(name), Some(photo_name)) = (file.file_name(), photo.file_name()) else {
+        return false;
+    };
+    if file.parent() != photo.parent() {
+        return false;
+    }
+    let name = name.to_string_lossy();
+    let photo_name = photo_name.to_string_lossy();
+    let stem = photo.file_stem().map(|s| s.to_string_lossy());
+    name.starts_with(&format!("{photo_name}."))
+        || stem.is_some_and(|stem| name.starts_with(&format!("{stem}.")))
+}
+
+/// Trashes `files` in one batch; after a failure each leftover is tried alone, so one bad file does
+/// not keep the others out of the trash. Returns the files still on disk.
+fn trash_group(files: &[PathBuf], trash: TrashFn<'_>, outcome: &mut DeleteOutcome) -> Vec<PathBuf> {
+    let mut failed = Vec::new();
+    if files.is_empty() {
+        return failed;
+    }
     match trash(files) {
-        Ok(()) => outcome.trashed = files.len(),
+        Ok(()) => outcome.trashed += files.len(),
         Err(batch_error) => {
             log::warn!("Could not move files to the trash: {batch_error}");
-            outcome.trash_error = Some(batch_error);
+            outcome.trash_error.get_or_insert(batch_error);
             for file in files {
                 if is_gone(file) {
                     outcome.trashed += 1;
@@ -84,6 +98,30 @@ pub(crate) fn trash_files(
             }
         }
     }
+    failed
+}
+
+/// Trashes `files`, photos first. A sidecar, history or XMP file of a photo the trash refused is
+/// not even tried: it stays next to the kept photo and is listed in `not_trashed`, so a yes to the
+/// permanent delete still removes it. Nothing is ever deleted permanently here.
+pub(crate) fn trash_files(
+    files: &[PathBuf],
+    requests: &HashSet<String>,
+    trash: TrashFn<'_>,
+) -> DeleteOutcome {
+    let mut outcome = DeleteOutcome::default();
+    if files.is_empty() {
+        return outcome;
+    }
+
+    let (photos, others): (Vec<PathBuf>, Vec<PathBuf>) =
+        files.iter().cloned().partition(|file| is_photo(file));
+    let mut failed = trash_group(&photos, trash, &mut outcome);
+    let (held, to_trash): (Vec<PathBuf>, Vec<PathBuf>) = others
+        .into_iter()
+        .partition(|file| failed.iter().any(|photo| belongs_to(file, photo)));
+    failed.extend(trash_group(&to_trash, trash, &mut outcome));
+    failed.extend(held);
 
     outcome.network = any_on_network(&failed);
     outcome.unfinished_requests = unfinished_requests(requests, &failed);
@@ -120,14 +158,15 @@ pub(crate) fn unfinished_requests(
 }
 
 /// Deletes `files` for good. Returns what could not be deleted, with the reason. Only call this
-/// after the user said yes to a permanent delete.
+/// after the user said yes to a permanent delete. It never removes a folder (a symlink to a folder
+/// is removed as a link): folders have their own command.
 pub(crate) fn delete_permanently(files: &[PathBuf]) -> Vec<(PathBuf, String)> {
     let mut failed = Vec::new();
     for file in files {
         let result = match fs::symlink_metadata(file) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(e) => Err(e),
-            Ok(meta) if meta.is_dir() => fs::remove_dir_all(file),
+            Ok(meta) if meta.is_dir() => Err(io::Error::other("is a folder")),
             Ok(_) => fs::remove_file(file),
         };
         if let Err(e) = result {
@@ -136,6 +175,14 @@ pub(crate) fn delete_permanently(files: &[PathBuf]) -> Vec<(PathBuf, String)> {
         }
     }
     failed
+}
+
+/// A path the delete plan could have produced: absolute and free of `..`.
+pub(crate) fn is_plain_absolute(path: &Path) -> bool {
+    path.is_absolute()
+        && path
+            .components()
+            .all(|c| !matches!(c, std::path::Component::ParentDir))
 }
 
 /// Trashes a folder. A refusal leaves the folder untouched.
@@ -304,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn permanent_delete_removes_files_and_folders_and_skips_missing() {
+    fn permanent_delete_removes_files_and_skips_missing_but_refuses_folders() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.raw");
         let folder = dir.path().join("folder");
@@ -314,7 +361,58 @@ mod tests {
 
         let failed = delete_permanently(&[file.clone(), folder.clone(), dir.path().join("gone")]);
 
-        assert!(failed.is_empty());
-        assert!(!file.exists() && !folder.exists());
+        assert!(!file.exists());
+        assert!(folder.join("sub/b.raw").exists(), "a folder must survive");
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].0, folder);
+    }
+
+    #[test]
+    fn plain_absolute_paths_only() {
+        assert!(is_plain_absolute(Path::new("/photos/a.raw")));
+        assert!(!is_plain_absolute(Path::new("a.raw")));
+        assert!(!is_plain_absolute(Path::new("/photos/../etc/a.raw")));
+    }
+
+    #[test]
+    fn refused_photo_keeps_its_sidecars_even_if_the_trash_would_take_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = [
+            "IMG_1.ARW",
+            "IMG_1.ARW.rrdata",
+            "IMG_1.ARW.rrhistory",
+            "IMG_1.xmp",
+            "IMG_2.ARW",
+            "IMG_2.ARW.rrdata",
+        ];
+        let paths: Vec<PathBuf> = names.iter().map(|n| dir.path().join(n)).collect();
+        for path in &paths {
+            fs::write(path, "x").unwrap();
+        }
+        let trash = trash_except(&["IMG_1.ARW"]);
+
+        let outcome = trash_files(&paths, &requests(&[&paths[0], &paths[4]]), &trash);
+
+        for name in &names[..4] {
+            assert!(
+                dir.path().join(name).exists(),
+                "{name} must stay with its photo"
+            );
+        }
+        assert!(!dir.path().join("IMG_2.ARW").exists());
+        assert!(!dir.path().join("IMG_2.ARW.rrdata").exists());
+        assert_eq!(outcome.trashed, 2);
+        let mut not_trashed = outcome.not_trashed.clone();
+        not_trashed.sort();
+        let mut expected: Vec<String> = paths[..4]
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        expected.sort();
+        assert_eq!(not_trashed, expected);
+        assert_eq!(
+            outcome.unfinished_requests,
+            vec![paths[0].to_string_lossy().into_owned()]
+        );
     }
 }

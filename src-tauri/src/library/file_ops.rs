@@ -652,6 +652,9 @@ pub fn delete_files_permanently(
 ) -> Result<(), String> {
     let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
     for file in &files {
+        if !rapidroom_delete::is_plain_absolute(file) {
+            return Err(format!("Not a file path: {}", file.display()));
+        }
         ensure_card_writable(file)?;
     }
     let failed = rapidroom_delete::delete_permanently(&files);
@@ -674,7 +677,7 @@ pub fn delete_files_permanently(
 }
 
 /// Which of these paths are on a network share (the delete dialog says so before deleting).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn paths_on_network_share(paths: Vec<String>) -> bool {
     let mut checked = HashSet::new();
     paths.iter().any(|path| {
