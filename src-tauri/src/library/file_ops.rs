@@ -16,6 +16,7 @@ use std::{fmt, fs};
 use tauri::{AppHandle, Emitter, Manager};
 use tempfile::NamedTempFile;
 
+use crate::library::rapidroom_delete::{self, DeleteOutcome};
 use crate::library::rapidroom_file_ops;
 use crate::library::rapidroom_file_ops::card_read_only_io_error;
 
@@ -599,89 +600,88 @@ pub fn show_in_finder(path: String) -> Result<(), String> {
     }
 }
 
+/// Trashes the planned files and syncs albums for what actually went. Files the trash refused stay
+/// on disk; the frontend asks before calling `delete_files_permanently` for them.
+fn trash_planned_files(
+    app_handle: &AppHandle,
+    files: Vec<PathBuf>,
+    deletions: HashSet<String>,
+) -> Result<DeleteOutcome, String> {
+    if files.is_empty() {
+        return Ok(DeleteOutcome::default());
+    }
+    let outcome =
+        rapidroom_delete::trash_files(&files, &deletions, &rapidroom_delete::system_trash);
+    let unfinished: HashSet<&String> = outcome.unfinished_requests.iter().collect();
+    let finished: HashSet<String> = deletions
+        .iter()
+        .filter(|path| !unfinished.contains(path))
+        .cloned()
+        .collect();
+    sync_album_path_changes(app_handle, None, Some(&finished), None);
+    Ok(outcome)
+}
+
 #[tauri::command]
-pub fn delete_files_from_disk(paths: Vec<String>, app_handle: AppHandle) -> Result<(), String> {
+pub fn delete_files_from_disk(
+    paths: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<DeleteOutcome, String> {
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, false)?;
-    let (final_paths_to_delete, deletions) = rapidroom_file_ops::plan_file_deletions(paths)?;
-    if final_paths_to_delete.is_empty() {
-        return Ok(());
-    }
-
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    if let Err(trash_error) = trash::delete_all(&final_paths_to_delete) {
-        log::warn!(
-            "Failed to move files to trash: {}. Falling back to permanent delete.",
-            trash_error
-        );
-        for path in final_paths_to_delete {
-            if path.is_file() {
-                if let Err(e) = fs::remove_file(&path) {
-                    log::warn!("Failed to delete file {}: {}", path.display(), e);
-                }
-            } else if path.is_dir()
-                && let Err(e) = fs::remove_dir_all(&path)
-            {
-                log::warn!("Failed to delete directory {}: {}", path.display(), e);
-            }
-        }
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    for path in final_paths_to_delete {
-        if path.is_file() {
-            if let Err(e) = fs::remove_file(&path) {
-                log::warn!("Failed to delete file {}: {}", path.display(), e);
-            }
-        } else if path.is_dir() {
-            if let Err(e) = fs::remove_dir_all(&path) {
-                log::warn!("Failed to delete directory {}: {}", path.display(), e);
-            }
-        }
-    }
-
-    sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-
-    Ok(())
+    let (files, deletions) = rapidroom_file_ops::plan_file_deletions(paths)?;
+    trash_planned_files(&app_handle, files, deletions)
 }
 
 #[tauri::command]
 pub fn delete_files_with_associated(
     paths: Vec<String>,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<DeleteOutcome, String> {
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, true)?;
-    let (final_paths_to_delete, deletions) = rapidroom_file_ops::plan_associated_deletions(&paths)?;
-    if final_paths_to_delete.is_empty() {
-        return Ok(());
+    let (files, deletions) = rapidroom_file_ops::plan_associated_deletions(&paths)?;
+    trash_planned_files(&app_handle, files, deletions)
+}
+
+/// Permanent delete for the files the trash refused, after the user said yes.
+/// `requests` are the paths from `unfinished_requests`; their albums are synced afterwards.
+#[tauri::command]
+pub fn delete_files_permanently(
+    files: Vec<String>,
+    requests: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
+    for file in &files {
+        ensure_card_writable(file)?;
     }
-
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    if let Err(trash_error) = trash::delete_all(&final_paths_to_delete) {
-        log::warn!(
-            "Failed to move files to trash: {}. Falling back to permanent delete.",
-            trash_error
-        );
-        for path in final_paths_to_delete {
-            if path.is_file()
-                && let Err(e) = fs::remove_file(&path)
-            {
-                log::warn!("Failed to delete file {}: {}", path.display(), e);
-            }
-        }
+    let failed = rapidroom_delete::delete_permanently(&files);
+    let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
+    let requests: HashSet<String> = requests.into_iter().collect();
+    let unfinished: HashSet<String> =
+        rapidroom_delete::unfinished_requests(&requests, &failed_paths)
+            .into_iter()
+            .collect();
+    let finished: HashSet<String> = requests.difference(&unfinished).cloned().collect();
+    sync_album_path_changes(&app_handle, None, Some(&finished), None);
+    match failed.first() {
+        None => Ok(()),
+        Some((path, error)) => Err(format!(
+            "Could not delete {} item(s); first: {}: {error}",
+            failed.len(),
+            path.display()
+        )),
     }
+}
 
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    for path in final_paths_to_delete {
-        if path.is_file() {
-            if let Err(e) = fs::remove_file(&path) {
-                log::warn!("Failed to delete file {}: {}", path.display(), e);
-            }
-        }
-    }
-
-    sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-
-    Ok(())
+/// Which of these paths are on a network share (the delete dialog says so before deleting).
+#[tauri::command]
+pub fn paths_on_network_share(paths: Vec<String>) -> bool {
+    let mut checked = HashSet::new();
+    paths.iter().any(|path| {
+        let physical = parse_virtual_path(path).0;
+        let dir = physical.parent().unwrap_or(&physical).to_path_buf();
+        checked.insert(dir.clone()) && crate::library::linux_mounts::is_network_path(&dir)
+    })
 }
 
 #[tauri::command]
