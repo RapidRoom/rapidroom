@@ -165,7 +165,7 @@ jobs:
           deb_paths="$(dpkg-deb --fsys-tarfile "$deb" | tar -tf - | sed -e 's|^\./|/|' -e 's|/$||')"
           rpm_paths="$(rpm -qpl "$rpm")"
           for paths in "$deb_paths" "$rpm_paths"; do
-            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/lib/RapidRoom/resources/libonnxruntime.so; do
+            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/share/thumbnailers/rapidroom.thumbnailer /usr/lib/RapidRoom/resources/libonnxruntime.so; do
               if ! grep -Fxq "$path" <<< "$paths"; then
                 echo "::error::Package is missing $path"
                 exit 1
@@ -182,6 +182,18 @@ jobs:
           done
           (cd release-assets && sha256sum * > SHA256SUMS)
           cat release-assets/SHA256SUMS
+
+      - name: Fetch a CC0 raw to test the installed thumbnailer
+        run: |
+          export RAPIDROOM_CORPUS="$PWD/thumbnail-sample"
+          python3 rapidroom/regression/baseline.py fetch --only sony-a7c2-15mp-compressed
+
+      - name: Upload the thumbnail sample
+        uses: actions/upload-artifact@v4
+        with:
+          name: thumbnail-sample
+          path: thumbnail-sample/sony-a7c2-15mp-compressed.ARW
+          if-no-files-found: error
 
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
@@ -206,6 +218,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux-release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: thumbnail-sample
+          path: thumbnail-sample
       - name: Install package and verify the headless CLI
         env:
           IMAGE: ${{ matrix.image }}
@@ -233,6 +249,21 @@ jobs:
           echo "$usage"
           [[ "$status" == 2 ]]
           grep -Fq 'rapidroom denoise-selective --pair pair.json --output result.tiff' <<< "$usage"
+          # The freedesktop thumbnailer: installed, pointing at a real binary, and working without a display.
+          thumbnailer=/usr/share/thumbnailers/rapidroom.thumbnailer
+          test -f "$thumbnailer"
+          [[ "$(sed -n 's/^Exec=//p' "$thumbnailer")" == '/usr/bin/rapidroom thumbnail --size %s %i %o' ]]
+          grep -Fq 'image/x-sony-arw;' "$thumbnailer"
+          out="$(mktemp -d)/thumb.png"
+          timeout 60s env -u DISPLAY -u WAYLAND_DISPLAY /usr/bin/rapidroom thumbnail --size 256 thumbnail-sample/sony-a7c2-15mp-compressed.ARW "$out"
+          [[ "$(head -c 8 "$out" | od -An -tx1 | tr -d ' \n')" == 89504e470d0a1a0a ]]
+          read -r width height < <(dd if="$out" bs=1 skip=16 count=8 2>/dev/null | od -An -tu1 -w8 | awk '{print $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8}')
+          echo "thumbnail is ${width}x${height}"
+          (( (width > height ? width : height) == 256 ))
+          if timeout 60s env -u DISPLAY -u WAYLAND_DISPLAY /usr/bin/rapidroom thumbnail --size 256 /nonexistent.ARW "$out.bad"; then
+            echo "::error::thumbnail of a missing file should fail"
+            exit 1
+          fi
 
   draft:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)

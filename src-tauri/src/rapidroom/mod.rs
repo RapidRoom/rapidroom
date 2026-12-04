@@ -4,6 +4,7 @@ pub(crate) mod influence;
 pub(crate) mod launch;
 pub(crate) mod plugins;
 pub(crate) mod runtime;
+pub(crate) mod thumbnail_cli;
 
 pub(crate) use commands::commands;
 
