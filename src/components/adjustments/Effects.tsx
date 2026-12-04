@@ -14,6 +14,8 @@ import {
   getAdjustmentToolOrder,
   getHiddenAdjustmentTools,
   createRelightLight,
+  insertRelightLight,
+  MAX_RELIGHT_LIGHTS,
   getRelightLightColor,
   MotionBlurLayer,
   MotionBlurType,
@@ -402,6 +404,7 @@ function EffectsPanel({
   };
 
   const relightLights: Array<RelightLight> = adjustments.relightLights || [];
+  const relightLimitReached = relightLights.length >= MAX_RELIGHT_LIGHTS;
   const activeLight = relightLights.find((light) => light.id === activeRelightLightId);
 
   const handleSelectLight = (id: string) => {
@@ -415,17 +418,22 @@ function EffectsPanel({
     });
   };
 
-  const handleAddLight = () => {
-    const light = createRelightLight(0.5, 0.5);
-    setAdjustments((prev: Partial<Adjustments>) => ({
-      ...prev,
-      relightLights: [...(prev.relightLights || []), light],
-    }));
-    setEditor({
-      activeRelightLightId: light.id,
-      ...canvasToolState({ isRelightPickerActive: true }),
+  const insertLight = (light: RelightLight, afterId?: string) => {
+    let inserted = false;
+    setAdjustments((prev: Partial<Adjustments>) => {
+      const next = insertRelightLight(prev, light, afterId);
+      inserted = next !== prev;
+      return next;
     });
+    if (inserted) {
+      setEditor({
+        activeRelightLightId: light.id,
+        ...canvasToolState({ isRelightPickerActive: true }),
+      });
+    }
   };
+
+  const handleAddLight = () => insertLight(createRelightLight(0.5, 0.5));
 
   const focusRelightLight = (lights: Array<RelightLight> = []) => {
     if (!lights.length) {
@@ -471,16 +479,7 @@ function EffectsPanel({
   const handleDuplicateLight = (id: string) => {
     const source = relightLights.find((light) => light.id === id);
     if (!source) return;
-    const light = { ...source, id: uuidv4() };
-    setAdjustments((prev: Partial<Adjustments>) => {
-      const lights = prev.relightLights || [];
-      const index = lights.findIndex((l: RelightLight) => l.id === id);
-      return { ...prev, relightLights: [...lights.slice(0, index + 1), light, ...lights.slice(index + 1)] };
-    });
-    setEditor({
-      activeRelightLightId: light.id,
-      ...canvasToolState({ isRelightPickerActive: true }),
-    });
+    insertLight({ ...source, id: uuidv4() }, id);
   };
 
   const handleLightContextMenu = (e: React.MouseEvent, id: string) => {
@@ -490,6 +489,7 @@ function EffectsPanel({
       {
         label: t('adjustments.effects.relightDuplicateLight'),
         icon: CopyPlus,
+        disabled: relightLimitReached,
         onClick: () => handleDuplicateLight(id),
       },
       {
@@ -964,7 +964,8 @@ function EffectsPanel({
                               aria-label={t('adjustments.effects.relightAddLight')}
                               data-tooltip={t('adjustments.effects.relightAddLight')}
                               onClick={handleAddLight}
-                              className="w-6 h-6 flex items-center justify-center rounded-full border-2 border-dashed border-text-secondary text-text-secondary hover:border-text-primary hover:text-text-primary transition-colors"
+                              disabled={relightLimitReached}
+                              className="w-6 h-6 flex items-center justify-center rounded-full border-2 border-dashed border-text-secondary text-text-secondary hover:border-text-primary hover:text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               <Plus size={14} />
                             </button>

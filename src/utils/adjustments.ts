@@ -183,6 +183,9 @@ export enum Effect {
 export type MotionBlurType = 'linear' | 'zoom' | 'spin' | 'smooth' | 'shutter';
 export type MotionBlurLayer = 'auto' | 'subject' | 'panning' | 'uniform';
 
+// Keep in sync with MAX_RELIGHT_LIGHTS in the Relight renderer.
+export const MAX_RELIGHT_LIGHTS = 8;
+
 export interface RelightLight {
   id: string;
   type: 'point' | 'spot' | 'directional';
@@ -216,6 +219,18 @@ export const createRelightLight = (x: number, y: number): RelightLight => ({
   tint: 0,
   color: '#ffffff',
 });
+
+export function insertRelightLight<T extends Pick<Partial<Adjustments>, 'relightLights'>>(
+  adjustments: T,
+  light: RelightLight,
+  afterId?: string,
+): T {
+  const lights = adjustments.relightLights ?? [];
+  if (lights.length >= MAX_RELIGHT_LIGHTS) return adjustments;
+  const index = afterId === undefined ? lights.length : lights.findIndex((existing) => existing.id === afterId) + 1;
+  if (afterId !== undefined && index === 0) return adjustments;
+  return { ...adjustments, relightLights: [...lights.slice(0, index), light, ...lights.slice(index)] };
+}
 
 export const getRelightLightColor = (light: RelightLight): string => {
   const hex = parseInt((light.color || '#ffffff').slice(1), 16);

@@ -23,6 +23,7 @@ import {
   GuideOrientation,
   RelightLight,
   createRelightLight,
+  insertRelightLight,
 } from '../../../utils/adjustments';
 import { Mask, SubMask, SubMaskMode, ToolType, type MaskParameters } from '../../../types/masks';
 import { AppSettings } from '../../../types/settings';
@@ -2667,8 +2668,13 @@ const ImageCanvas = memo(
       (pos: Coord) => {
         const uv = mapCanvasPointToUv(pos, true);
         const light = createRelightLight(uv.x, uv.y);
-        setAdjustments((prev: Adjustments) => ({ ...prev, relightLights: [...(prev.relightLights || []), light] }));
-        setEditor({ activeRelightLightId: light.id });
+        let inserted = false;
+        setAdjustments((prev: Adjustments) => {
+          const next = insertRelightLight(prev, light);
+          inserted = next !== prev;
+          return next;
+        });
+        if (inserted) setEditor({ activeRelightLightId: light.id });
       },
       [mapCanvasPointToUv, setAdjustments, setEditor],
     );
