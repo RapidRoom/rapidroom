@@ -188,6 +188,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'view',
   },
   {
+    action: 'toggle_af_points',
+    description: 'settings.keybinds.actions.toggle_af_points',
+    defaultCombo: ['KeyH'],
+    section: 'view',
+  },
+  {
     action: 'show_original',
     description: 'settings.keybinds.actions.show_original',
     tooltip: 'settings.keybinds.tips.show_original',

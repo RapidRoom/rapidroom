@@ -183,6 +183,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -586,6 +588,7 @@
         "cycle_lights_out_reverse": "Lights Out 역순 순환",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "참조 보기 전환"

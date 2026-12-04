@@ -207,7 +207,7 @@ fn scientific(digits: &[u8], exp: i32) -> String {
     out
 }
 
-fn maker_note_has_header(bytes: &[u8], offset: usize) -> bool {
+pub(super) fn maker_note_has_header(bytes: &[u8], offset: usize) -> bool {
     let Some(head) = bytes.get(offset..offset.saturating_add(12)) else {
         return false;
     };
@@ -218,13 +218,13 @@ fn maker_note_has_header(bytes: &[u8], offset: usize) -> bool {
         || head.starts_with(b"VHAB     \0")
 }
 
-struct Tiff<'a> {
-    data: &'a [u8],
+pub(super) struct Tiff<'a> {
+    pub(super) data: &'a [u8],
     little: bool,
 }
 
 impl<'a> Tiff<'a> {
-    fn open(data: &'a [u8]) -> Option<Self> {
+    pub(super) fn open(data: &'a [u8]) -> Option<Self> {
         let little = match data.get(..2)? {
             b"II" => true,
             b"MM" => false,
@@ -237,7 +237,7 @@ impl<'a> Tiff<'a> {
         Some(tiff)
     }
 
-    fn u16(&self, at: usize) -> Option<u16> {
+    pub(super) fn u16(&self, at: usize) -> Option<u16> {
         let bytes: [u8; 2] = self.data.get(at..at.checked_add(2)?)?.try_into().ok()?;
         Some(if self.little {
             u16::from_le_bytes(bytes)
@@ -246,7 +246,15 @@ impl<'a> Tiff<'a> {
         })
     }
 
-    fn u32(&self, at: usize) -> Option<u32> {
+    pub(super) fn u16_from(&self, bytes: [u8; 2]) -> u16 {
+        if self.little {
+            u16::from_le_bytes(bytes)
+        } else {
+            u16::from_be_bytes(bytes)
+        }
+    }
+
+    pub(super) fn u32(&self, at: usize) -> Option<u32> {
         let bytes: [u8; 4] = self.data.get(at..at.checked_add(4)?)?.try_into().ok()?;
         Some(if self.little {
             u32::from_le_bytes(bytes)
@@ -256,7 +264,7 @@ impl<'a> Tiff<'a> {
     }
 }
 
-fn for_entries(
+pub(super) fn for_entries(
     tiff: &Tiff<'_>,
     ifd: usize,
     mut visit: impl FnMut(u16, u16, u32, usize) -> bool,
@@ -278,7 +286,12 @@ fn for_entries(
     Some(())
 }
 
-fn located(tiff: &Tiff<'_>, kind: u16, count: u32, value_at: usize) -> Option<(usize, usize)> {
+pub(super) fn located(
+    tiff: &Tiff<'_>,
+    kind: u16,
+    count: u32,
+    value_at: usize,
+) -> Option<(usize, usize)> {
     let unit = match kind {
         1 | 2 | 6 | 7 => 1,
         3 | 8 => 2,
@@ -297,7 +310,7 @@ fn located(tiff: &Tiff<'_>, kind: u16, count: u32, value_at: usize) -> Option<(u
     Some((offset, size))
 }
 
-fn ascii_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<String> {
+pub(super) fn ascii_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<String> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag != wanted || kind != 2 {
@@ -320,7 +333,7 @@ fn ascii_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<String> {
     found.filter(|text| !text.is_empty())
 }
 
-fn long_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<usize> {
+pub(super) fn long_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<usize> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag == wanted && kind == 4 && count >= 1 {
@@ -334,7 +347,7 @@ fn long_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<usize> {
     found
 }
 
-fn short_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<u16> {
+pub(super) fn short_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<u16> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag == wanted && kind == 3 && count >= 1 {
@@ -346,7 +359,7 @@ fn short_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<u16> {
     found
 }
 
-fn tag_bytes(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<(usize, usize)> {
+pub(super) fn tag_bytes(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<(usize, usize)> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag == wanted {

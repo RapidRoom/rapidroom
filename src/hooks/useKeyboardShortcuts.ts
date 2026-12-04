@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import { ImageFile, ImageFlag } from '../types/library';
 import { Panel } from '../types/ui';
-import { ExifOverlay, LibraryViewMode } from '../types/settings';
+import { ExifOverlay, LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ToolType } from '../types/masks';
 import { comboCandidates, comboMapFor, normalizeCombo, refreshKeyboardLayout } from '../utils/keyboardUtils';
 import { cancelCanvasTool, getZoomContentSize, getZoomPercent, useEditorStore } from '../store/useEditorStore';
@@ -38,6 +38,7 @@ import {
 } from '../store/videoIntegration';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
+import { toggleAfPoints } from './useAfPoints';
 
 // Use the requested transform so repeated key presses do not wait for the
 // debounced display-size readout to catch up.
@@ -377,7 +378,9 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           const canvas = programCanvas();
-          const currentPercent = Math.round((canvas ? getZoomPercent(s.editor, canvas) : getCurrentZoomPercent(s.editor)) * 100);
+          const currentPercent = Math.round(
+            (canvas ? getZoomPercent(s.editor, canvas) : getCurrentZoomPercent(s.editor)) * 100,
+          );
           const renderScale = s.editor.baseRenderSize?.renderScale;
           const fitPercent = canvas
             ? (() => {
@@ -514,6 +517,15 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           toggleFocusPeaking();
+        },
+      },
+      toggle_af_points: {
+        shouldFire: (s: StoreState) =>
+          (s.ui.activeView === 'editor' && !!s.editor.selectedImage && !programCanvas()) ||
+          (s.ui.activeView === 'library' && s.settings.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          toggleAfPoints();
         },
       },
       show_original: {

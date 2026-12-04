@@ -183,6 +183,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -589,6 +591,7 @@
         "cycle_lights_out_reverse": "反向循環切換熄燈模式",
         "flag_pick": "標記為留用",
         "flag_reject": "標記為拒絕",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "切換參考檢視"
