@@ -1,0 +1,35 @@
+{
+  "preserved": [
+    "baselineExposure",
+    "cameraExposureCompensation",
+    "cameraLensCorrectionVersion",
+    "lensDistortionParams",
+    "orientationSteps",
+    "flipHorizontal",
+    "flipVertical",
+    "lensCorrectionMode",
+    "lensMaker",
+    "lensModel",
+    "lensProfileFromExif",
+    "lensDistortionAmount",
+    "lensVignetteAmount",
+    "lensTcaAmount",
+    "lensDistortionEnabled",
+    "lensTcaEnabled",
+    "lensVignetteEnabled"
+  ],
+  "crop": [
+    "crop",
+    "aspectRatio",
+    "rotation",
+    "guidedPerspective",
+    "transformDistortion",
+    "transformVertical",
+    "transformHorizontal",
+    "transformRotate",
+    "transformAspect",
+    "transformScale",
+    "transformXOffset",
+    "transformYOffset"
+  ]
+}

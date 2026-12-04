@@ -1,0 +1,14 @@
+{
+  "id": "512-glue-export-backend",
+  "title": "Move RapidRoom export extensions out of upstream export/mod.rs into export/rapidroom_export.rs",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Structural refactor (#512) that moves RapidRoom's export helpers (source-view rendering, Instagram framing/validation, headless recipe resolution, MCP export entrypoint, Card-mode destination guard, atomic .cube write, collision-safe paired-original/mask path reservation, and tests) into RapidRoom-only src-tauri/src/export/rapidroom_export.rs behind thin hooks in src-tauri/src/export/mod.rs. No behavior or rendering changes."
+}

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../../test/tauriMock';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { AppSettings, Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
+import { AppSettings } from '../../types/settings';
 import LightroomImportModal, { LightroomImportPreview } from './LightroomImportModal';
 
 const pickFolder = vi.hoisted(() => vi.fn());
@@ -73,7 +74,7 @@ async function mount() {
   mockCommand(Invokes.PreviewLightroomCollections, (args) => previewFor(args?.mappings as Record<string, string>));
   mockCommand(Invokes.ImportLightroomCollections, (args) => previewFor(args?.mappings as Record<string, string>));
   const importedTree = [{ type: 'group', id: 'lightroom-import:abc', name: 'Lightroom Catalog', children: [] }];
-  mockCommand(Invokes.GetAlbums, () => importedTree);
+  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: importedTree, revision: 1 }));
 
   const onClose = vi.fn();
   const refreshAllFolderTrees = vi.fn(async () => {});

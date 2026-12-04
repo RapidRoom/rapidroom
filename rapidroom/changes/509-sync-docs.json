@@ -1,0 +1,14 @@
+{
+  "id": "sync-routine-operations-docs",
+  "title": "Document sync triggers and the 48-hour render hold rule",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original documentation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Document webhook triggers, render hold rules, local catch-up and the shared Claude quota."
+}

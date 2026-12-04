@@ -5,11 +5,11 @@ import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import type { ParseKeys } from 'i18next';
 import { useShallow } from 'zustand/react/shallow';
-import { AdjustmentLayout } from '../../ui/AppProperties';
+import { AdjustmentLayout } from '../../../types/settings';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import {
   ADJUSTMENT_SECTIONS,
-  ADJUSTMENT_SECTION_TOOLS,
+  ADJUSTMENT_TOOLS_BY_ID,
   AdjustmentSectionTool,
   DEFAULT_HIDDEN_ADJUSTMENT_TOOLS,
   getAdjustmentSectionOrder,
@@ -51,9 +51,6 @@ interface SectionRowProps {
   section: string;
   toolOrder: string[];
 }
-
-const ALL_TOOLS = Object.values(ADJUSTMENT_SECTION_TOOLS).flat();
-const TOOLS_BY_ID = Object.fromEntries(ALL_TOOLS.map((tool) => [tool.id, tool]));
 
 const toggleId = (ids: string[], id: string) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
 
@@ -116,7 +113,7 @@ function ToolRow({ isHidden, isSectionHidden, onDragEnd, onToggle, tool }: ToolR
   return (
     <Reorder.Item
       as="div"
-      className="flex items-center gap-1 pl-6 pr-1 rounded-md bg-surface hover:bg-bg-primary transition-colors"
+      className="flex items-center gap-1 pl-6 pr-1 rounded-md bg-surface hover:bg-menu-hover transition-colors"
       dragControls={dragControls}
       dragListener={false}
       layout="position"
@@ -162,7 +159,7 @@ function SectionRow({
       transition={{ duration: 0 }}
       value={section}
     >
-      <div className="flex items-center gap-1 pl-2 pr-1 rounded-md hover:bg-bg-primary transition-colors">
+      <div className="flex items-center gap-1 pl-2 pr-1 rounded-md hover:bg-menu-hover transition-colors">
         <DragHandle
           dragControls={dragControls}
           isMuted={isHidden}
@@ -187,7 +184,7 @@ function SectionRow({
               key={tool}
               onDragEnd={tools.handleDragEnd}
               onToggle={() => onToggleTool(tool)}
-              tool={TOOLS_BY_ID[tool]}
+              tool={ADJUSTMENT_TOOLS_BY_ID[tool]}
             />
           ))}
         </Reorder.Group>
@@ -292,7 +289,7 @@ function AdjustmentSectionsSubMenu() {
       </Reorder.Group>
       <div className="h-px bg-text-secondary/20 my-1 mx-2" />
       <button
-        className="w-full text-left px-3 py-2 text-sm rounded-md flex items-center gap-3 transition-colors duration-150 text-text-primary hover:bg-bg-primary disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+        className="w-full text-left px-3 py-2 text-sm rounded-md flex items-center gap-3 transition-colors duration-150 text-text-primary hover:bg-menu-hover disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         disabled={isDefaultLayout}
         onClick={handleReset}
         role="menuitem"

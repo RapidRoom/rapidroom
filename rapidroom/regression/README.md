@@ -31,3 +31,41 @@ The maintainers run this locally on a real GPU. Issue #6 tracks running it in CI
 python3 rapidroom/regression/baseline.py hashes <renders> --out ci-reference.json --by "<who>"   # record hashes
 python3 rapidroom/regression/baseline.py check ci-reference.json <renders>                       # or two render dirs
 ```
+
+## Nightly full60 check (#473)
+
+`regression-full60.yml` runs nightly at 11:37 UTC and on demand. It selects a main
+commit, builds that commit once, and sends the same binary/runtime artifact to
+four jobs. Each job renders five CC0 RAWs with all three canonical adjustment sets
+(15 cases), twice. Every job has a timeout of at most 180 minutes. First-pass TIFFs
+are deleted before the second pass. Manifests, logs and provenance are retained
+for 14 days. A failed scheduled run opens or updates the same tracking issue.
+
+The collector requires exactly 60 unique cases, all four shards, matching source,
+engine and recipe provenance, and byte-exact pixel hashes/dimensions between both
+passes. Check mode compares every case with `ci-reference-full60.json`. A missing
+full reference is an error (`full reference missing`), never an automatic recording.
+Any missing job, render failure, nondeterminism or reference difference fails the
+workflow and writes an explicit step summary. The existing 18-case PR workflow and
+`ci-reference.json` are unchanged.
+
+After the maintainer approves a rendering change, the nightly check will fail
+while the committed reference differs and will update the same tracking issue.
+Re-record the full60 reference from a main commit that includes the approved change.
+
+1. Dispatch `regression-full60.yml` twice with `record=true` and the same full
+   `source_sha` from main. Both runs must succeed.
+2. Download each `full60-result-<run-id>-<attempt>` artifact and compare its
+   `ci-reference-full60.json` byte for byte with the other run's file.
+3. If the files match, commit one copy unchanged. Include both run IDs and the
+   source SHA in the commit message and PR body.
+
+Re-recording the 18-case `ci-reference.json` does not update the full60 reference.
+The full60 reference contains the source, recipe and all 60 pixel hashes and
+dimensions. Host details, binary hashes and run IDs remain in the provenance
+artifacts.
+
+Local guards: `python3 -m unittest discover -s rapidroom/regression -p test_full60.py -v`.
+They cover missing/extra/duplicate cases and shards, wrong sources or engines,
+nondeterminism, recipe changes, old 18-case references, missing full references,
+and byte-stable canonical recordings. They do not render or use a local GPU.

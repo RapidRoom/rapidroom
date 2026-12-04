@@ -1,8 +1,25 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { useUIStore } from '../store/useUIStore';
-import { Invokes } from '../components/ui/AppProperties';
+import { dirname } from '@tauri-apps/api/path';
+import { open } from '@tauri-apps/plugin-dialog';
+import { stackMergedResult } from '../utils/photoStacks';
+import { toast } from 'react-toastify';
+import { MergeModalState, useUIStore } from '../store/useUIStore';
+import { Invokes } from '../types/invokes';
 import type { DenoiseMethod } from '../components/modals/DenoiseModal';
+import { useEditorStore } from '../store/useEditorStore';
+import { MergePreview, MergeSettings } from '../types/library';
+
+function denoiseExposurePolicies(paths: string[]) {
+  const { selectedImage, adjustments } = useEditorStore.getState();
+  if (!selectedImage || !paths.includes(selectedImage.path)) return undefined;
+  return {
+    [selectedImage.path]: {
+      baselineExposure: adjustments.baselineExposure,
+      cameraExposureCompensation: adjustments.cameraExposureCompensation,
+    },
+  };
+}
 
 function isCurrentDenoiseRun(run: number) {
   const { denoiseRun, denoiseModalState } = useUIStore.getState();
@@ -20,125 +37,113 @@ async function createDenoiseJob(run: number): Promise<number | null> {
   return jobId;
 }
 
+// Prefix of the backend error for an image saved without its sidecar settings.
+const SIDECAR_INCOMPLETE = 'MERGE_SIDECAR_INCOMPLETE:';
+// Prefix of the backend error for a save folder that cannot be written to.
+const DESTINATION_UNWRITABLE = 'MERGE_DESTINATION_UNWRITABLE:';
+
 export function useProductivityActions(refreshImageList: () => Promise<void>) {
   const setUI = useUIStore((state) => state.setUI);
+  const mergeRequest = useRef(0);
+  // After the backend reports the image saved without its sidecar, saving again
+  // only completes that sidecar, so there is no folder to choose.
+  const sidecarPending = useRef(false);
+  // Set after a failed save or an unwritable source folder: save asks for a folder.
+  const chooseFolder = useRef(false);
 
-  const handleStartPanorama = useCallback(
-    (paths: string[]) => {
-      setUI((state) => ({
-        panoramaModalState: {
-          ...state.panoramaModalState,
-          isProcessing: true,
-          error: null,
-          finalImageBase64: null,
-          progressMessage: 'Starting panorama process...',
-        },
-      }));
-      invoke(Invokes.StitchPanorama, { paths }).catch((err) => {
-        setUI((state) => ({
-          panoramaModalState: { ...state.panoramaModalState, isProcessing: false, error: String(err) },
-        }));
-      });
+  const updateMerge = useCallback(
+    (patch: Partial<MergeModalState>) => {
+      setUI((state) => ({ mergeModalState: { ...state.mergeModalState, ...patch } }));
     },
     [setUI],
   );
 
-  const handleSavePanorama = useCallback(async (): Promise<string> => {
-    const { panoramaModalState } = useUIStore.getState();
-    if (panoramaModalState.stitchingSourcePaths.length === 0) {
-      const err = 'Source paths for panorama not found.';
-      setUI((state) => ({ panoramaModalState: { ...state.panoramaModalState, error: err } }));
-      throw new Error(err);
-    }
+  const handleStartMerge = useCallback(async () => {
+    const request = ++mergeRequest.current;
+    sidecarPending.current = false;
+    chooseFolder.current = false;
+    const { kind, settings, sourcePaths } = useUIStore.getState().mergeModalState;
+    updateMerge({ error: null, isProcessing: true, isUpdatingPreview: false, preview: null, progressMessage: null });
     try {
-      const savedPath: string = await invoke(Invokes.SavePanorama, {
-        firstPathStr: panoramaModalState.stitchingSourcePaths[0],
-      });
-      await refreshImageList();
-      return savedPath;
+      const preview: MergePreview = await invoke(Invokes.StartMerge, { kind, paths: sourcePaths, settings });
+      if (request !== mergeRequest.current || !useUIStore.getState().mergeModalState.isOpen) return;
+      updateMerge({ isProcessing: false, preview, progressMessage: null });
     } catch (err) {
-      console.error('Failed to save panorama:', err);
-      setUI((state) => ({ panoramaModalState: { ...state.panoramaModalState, error: String(err) } }));
-      throw err;
+      if (request !== mergeRequest.current || !useUIStore.getState().mergeModalState.isOpen) return;
+      updateMerge({ error: String(err), isProcessing: false, progressMessage: null });
     }
-  }, [refreshImageList, setUI]);
+  }, [updateMerge]);
 
-  const handleStartFocusStack = useCallback(
-    (paths: string[]) => {
-      setUI((state) => ({
-        focusStackModalState: {
-          ...state.focusStackModalState,
-          isProcessing: true,
-          error: null,
-          finalImageBase64: null,
-          depthMapBase64: null,
-          progressMessage: 'Starting focus stacking process...',
-        },
-      }));
-      invoke(Invokes.StitchFocusStack, { paths }).catch((err) => {
-        setUI((state) => ({
-          focusStackModalState: { ...state.focusStackModalState, isProcessing: false, error: String(err) },
-        }));
-      });
+  const handleMergeSettingsChange = useCallback(
+    async (settings: MergeSettings) => {
+      const request = ++mergeRequest.current;
+      // New settings mean a new image, so there is no unfinished sidecar to complete.
+      sidecarPending.current = false;
+      const previousSettings = useUIStore.getState().mergeModalState.settings;
+      updateMerge({ isUpdatingPreview: true, settings });
+      try {
+        const preview: MergePreview = await invoke(Invokes.UpdateMergePreview, { settings });
+        if (request !== mergeRequest.current) return;
+        updateMerge({ isUpdatingPreview: false, preview });
+      } catch (err) {
+        if (request !== mergeRequest.current) return;
+        console.error('Failed to update the merge preview:', err);
+        toast.error(String(err));
+        updateMerge({ isUpdatingPreview: false, settings: previousSettings });
+      }
     },
-    [setUI],
+    [updateMerge],
   );
 
-  const handleSaveFocusStack = useCallback(async (): Promise<string> => {
-    const { focusStackModalState } = useUIStore.getState();
-    if (focusStackModalState.sourcePaths.length === 0) {
-      const err = 'Source paths for focus stack not found.';
-      setUI((state) => ({ focusStackModalState: { ...state.focusStackModalState, error: err } }));
-      throw new Error(err);
-    }
+  const handleSaveMerge = useCallback(async (): Promise<string | null> => {
+    const { settings, sourcePaths } = useUIStore.getState().mergeModalState;
+    const sourceDir = sourcePaths[0] ? await dirname(sourcePaths[0]) : null;
+    const pickFolder = () => open({ directory: true, defaultPath: sourceDir ?? undefined });
+    const save = (destinationDir: string | null): Promise<string> =>
+      invoke(Invokes.SaveMerge, { settings, destinationDir });
     try {
-      const savedPath: string = await invoke(Invokes.SaveFocusStack, {
-        firstPathStr: focusStackModalState.sourcePaths[0],
-      });
+      let savedPath: string;
+      if (sidecarPending.current) {
+        savedPath = await save(null);
+      } else if (chooseFolder.current) {
+        const destinationDir = await pickFolder();
+        if (!destinationDir) return null;
+        updateMerge({ error: null });
+        savedPath = await save(destinationDir);
+      } else {
+        // As before: save next to the first source, and ask for a folder only
+        // when that one cannot be written to.
+        updateMerge({ error: null });
+        try {
+          savedPath = await save(sourceDir);
+        } catch (err) {
+          if (!String(err).includes(DESTINATION_UNWRITABLE)) throw err;
+          chooseFolder.current = true;
+          const destinationDir = await pickFolder();
+          if (!destinationDir) return null;
+          savedPath = await save(destinationDir);
+        }
+      }
+      sidecarPending.current = false;
+      chooseFolder.current = false;
+      await stackMergedResult(savedPath, sourcePaths);
       await refreshImageList();
       return savedPath;
     } catch (err) {
-      console.error('Failed to save focus stack:', err);
-      setUI((state) => ({ focusStackModalState: { ...state.focusStackModalState, error: String(err) } }));
+      const message = String(err);
+      const incomplete = message.includes(SIDECAR_INCOMPLETE);
+      sidecarPending.current = incomplete;
+      // After a failed save, the next one asks where to save.
+      if (!incomplete) chooseFolder.current = true;
+      toast.error(
+        [SIDECAR_INCOMPLETE, DESTINATION_UNWRITABLE].reduce((text, prefix) => {
+          const at = text.indexOf(prefix);
+          return at === -1 ? text : text.slice(at + prefix.length);
+        }, message),
+      );
       throw err;
     }
-  }, [refreshImageList, setUI]);
-
-  const handleStartHdr = useCallback(
-    (paths: string[]) => {
-      setUI((state) => ({
-        hdrModalState: {
-          ...state.hdrModalState,
-          isProcessing: true,
-          error: null,
-          finalImageBase64: null,
-          progressMessage: 'Starting HDR process...',
-        },
-      }));
-      invoke(Invokes.MergeHdr, { paths }).catch((err) => {
-        setUI((state) => ({ hdrModalState: { ...state.hdrModalState, isProcessing: false, error: String(err) } }));
-      });
-    },
-    [setUI],
-  );
-
-  const handleSaveHdr = useCallback(async (): Promise<string> => {
-    const { hdrModalState } = useUIStore.getState();
-    if (hdrModalState.stitchingSourcePaths.length === 0) {
-      const err = 'Source paths for HDR not found.';
-      setUI((state) => ({ hdrModalState: { ...state.hdrModalState, error: err } }));
-      throw new Error(err);
-    }
-    try {
-      const savedPath: string = await invoke(Invokes.SaveHdr, { firstPathStr: hdrModalState.stitchingSourcePaths[0] });
-      await refreshImageList();
-      return savedPath;
-    } catch (err) {
-      console.error('Failed to save HDR image:', err);
-      setUI((state) => ({ hdrModalState: { ...state.hdrModalState, error: String(err) } }));
-      throw err;
-    }
-  }, [refreshImageList, setUI]);
+  }, [refreshImageList, updateMerge]);
 
   const handleApplyDenoise = useCallback(
     async (intensity: number, method: DenoiseMethod, sharpen = true) => {
@@ -161,6 +166,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       }));
 
       try {
+        const exposurePolicies = denoiseExposurePolicies(denoiseModalState.targetPaths);
         const jobId = await createDenoiseJob(run);
         if (jobId === null) return;
         await invoke(Invokes.ApplyDenoising, {
@@ -169,6 +175,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
           intensity: intensity,
           method: method,
           sharpen,
+          exposurePolicies,
         });
       } catch (err) {
         if (isCurrentDenoiseRun(run))
@@ -190,6 +197,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
         denoiseModalState: { ...state.denoiseModalState, isProcessing: true, jobId: null, error: null },
       }));
       try {
+        const exposurePolicies = denoiseExposurePolicies(paths);
         const jobId = await createDenoiseJob(run);
         if (jobId === null) return [];
         const savedPaths: string[] = await invoke(Invokes.BatchDenoiseImages, {
@@ -198,6 +206,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
           intensity,
           method,
           sharpen,
+          exposurePolicies,
         });
         await refreshImageList();
         return savedPaths;
@@ -240,15 +249,12 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   );
 
   return {
-    handleStartPanorama,
-    handleSavePanorama,
-    handleStartHdr,
-    handleSaveHdr,
+    handleMergeSettingsChange,
     handleApplyDenoise,
     handleBatchDenoise,
     handleSaveDenoisedImage,
     handleSaveCollage,
-    handleStartFocusStack,
-    handleSaveFocusStack,
+    handleSaveMerge,
+    handleStartMerge,
   };
 }

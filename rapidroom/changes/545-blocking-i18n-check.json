@@ -1,0 +1,14 @@
+{
+  "id": "blocking-i18n-check",
+  "title": "Fail pull requests whose translation catalogs are out of sync",
+  "category": "ci",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The Vitest job in the RapidRoom-only frontend-test.yml now runs npm run i18n:check (the extractor in CI mode plus the runtime plural and placeholder check) as a blocking step. Upstream's lint.yml keeps its non-blocking copy, so syncs are unaffected. Missing Vietnamese overlay keys went unnoticed in #529 and #534 because that copy never fails (fixed in #545). The same PR adds the eight curve-preset keys from #527 to the Vietnamese overlay as English copies, which the new step would otherwise fail on, and removes the duplicate history and affected-areas entries left in vi.json when #536 and #545 both added them."
+}

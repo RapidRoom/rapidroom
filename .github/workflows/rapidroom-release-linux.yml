@@ -7,9 +7,19 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (for example v2.5.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Upload workflow artifacts only'
+        default: true
+        type: boolean
 
 concurrency:
-  group: rapidroom-release-${{ github.ref }}
+  group: rapidroom-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -17,16 +27,22 @@ jobs:
     if: github.repository == 'RapidRoom/rapidroom'
     runs-on: ubuntu-22.04
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.rapidroom }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
       - name: Check the tag against RAPIDROOM_VERSION
         id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
+          tag="$RELEASE_TAG"
           rr="$(sed -nE "s/^export const RAPIDROOM_VERSION = '([^']+)';$/\1/p" src/utils/rapidroom.ts)"
           if [[ -z "$rr" ]]; then
             echo "::error::Could not read RAPIDROOM_VERSION from src/utils/rapidroom.ts"
@@ -79,16 +95,42 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
-            pkg-config
+            pkg-config \
+            rpm \
+            libarchive-tools \
+            cpio
+
+      - name: Set up RPM payload extraction
+        run: |
+          # Jammy's rpm2cpio checks an archive-size field that Tauri's RPM writer omits.
+          mkdir -p "$RUNNER_TEMP/rpm-tools"
+          ln -s /usr/bin/bsdcat "$RUNNER_TEMP/rpm-tools/rpm2cpio"
+          echo "$RUNNER_TEMP/rpm-tools" >> "$GITHUB_PATH"
 
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build .deb and AppImage
+      - name: Generate release changelog and status snapshot
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node rapidroom/status.mjs --check
+          node rapidroom/status.mjs --refresh
+          node rapidroom/status.mjs --check-generated
+
+      - name: Stage checksum-pinned native OpenVINO CPU runtime
+        run: |
+          python3 rapidroom/openvino/test_stage.py
+          python3 rapidroom/openvino/test_packages.py
+          python3 rapidroom/fetch-openvino.py --out src-tauri/resources/openvino-cpu/runtime --appimagetool-out "$RUNNER_TEMP/appimagetool.AppImage"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool.AppImage" >> "$GITHUB_ENV"
+          python3 rapidroom/stage-openvino.py --source src-tauri/resources/openvino-cpu/runtime --check-staged
+
+      - name: Build .deb, RPM and AppImage
         env:
           NO_STRIP: 'true'
           BUNDLE_VERSION: ${{ steps.version.outputs.bundle }}
-        run: python3 rapidroom/build-linux-packages.py --version "$BUNDLE_VERSION"
+        run: python3 rapidroom/build-linux-packages.py --bundles deb,rpm,appimage --version "$BUNDLE_VERSION"
 
       - name: Collect release assets
         env:
@@ -97,37 +139,121 @@ jobs:
           set -euo pipefail
           bundle=src-tauri/target/release/bundle
           mkdir -p release-assets
+          cp "$bundle/mcp-build.json" release-assets/LINUX-PACKAGE-VERIFICATION.json
+          cp CHANGES.md release-assets/CHANGES.md
+          cp .github/README.md release-assets/RAPIDROOM-STATUS.md
+          shopt -s nullglob
           debs=("$bundle"/deb/*.deb)
+          rpms=("$bundle"/rpm/*.rpm)
           appimages=("$bundle"/appimage/*.AppImage)
-          if [[ ${#debs[@]} -ne 1 || ${#appimages[@]} -ne 1 || ! -f "${debs[0]}" || ! -f "${appimages[0]}" ]]; then
-            echo "::error::Expected exactly one .deb and one .AppImage"
+          if [[ ${#debs[@]} -ne 1 || ${#rpms[@]} -ne 1 || ${#appimages[@]} -ne 1 ]]; then
+            echo "::error::Expected exactly one .deb, one .rpm and one .AppImage"
             ls -R "$bundle"
             exit 1
           fi
-          cp "${debs[0]}" "release-assets/RapidRoom_v${RR_VERSION}_amd64.deb"
+          deb="release-assets/RapidRoom_v${RR_VERSION}_amd64.deb"
+          rpm="release-assets/RapidRoom_v${RR_VERSION}_x86_64.rpm"
+          cp "${debs[0]}" "$deb"
+          cp "${rpms[0]}" "$rpm"
           cp "${appimages[0]}" "release-assets/RapidRoom_v${RR_VERSION}_amd64.AppImage"
-          dpkg-deb --field "release-assets/RapidRoom_v${RR_VERSION}_amd64.deb" Package Version
-          contents="$(dpkg-deb --contents "release-assets/RapidRoom_v${RR_VERSION}_amd64.deb")"
-          for path in usr/bin/rapidroom usr/bin/rapidroom-mcp-stdio usr/share/applications/RapidRoom.desktop usr/lib/RapidRoom/resources/libonnxruntime.so usr/lib/RapidRoom/lensfun_db; do
-            if ! grep -qE " (\./)?${path}/?$" <<< "$contents"; then
-              echo "::error::The .deb has no ${path}"
+          dpkg-deb --field "$deb" Package Version
+          rpm_metadata="$(rpm -qp --queryformat '%{NAME} %{VERSION} %{ARCH}' "$rpm")"
+          if [[ "$rpm_metadata" != "rapid-room $RR_VERSION x86_64" ]]; then
+            echo "::error::Unexpected RPM metadata ($rpm_metadata)"
+            exit 1
+          fi
+          deb_paths="$(dpkg-deb --fsys-tarfile "$deb" | tar -tf - | sed -e 's|^\./|/|' -e 's|/$||')"
+          rpm_paths="$(rpm -qpl "$rpm")"
+          for paths in "$deb_paths" "$rpm_paths"; do
+            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/lib/RapidRoom/resources/libonnxruntime.so; do
+              if ! grep -Fxq "$path" <<< "$paths"; then
+                echo "::error::Package is missing $path"
+                exit 1
+              fi
+            done
+            if ! grep -q '^/usr/lib/RapidRoom/lensfun_db/' <<< "$paths"; then
+              echo "::error::Package is missing lensfun database files"
+              exit 1
+            fi
+            if grep -iq 'rapidraw' <<< "$paths"; then
+              echo "::error::Package installs files under a RapidRAW name"
               exit 1
             fi
           done
-          if grep -q 'RapidRAW' <<< "$contents"; then
-            echo "::error::The .deb installs files under a RapidRAW name; it would clash with a RapidRAW install."
-            exit 1
-          fi
           (cd release-assets && sha256sum * > SHA256SUMS)
           cat release-assets/SHA256SUMS
 
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-assets
+          path: release-assets/
+          if-no-files-found: error
+
+  install:
+    name: Install on ${{ matrix.image }}
+    needs: linux
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['fedora:latest', 'debian:stable']
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release-assets
+      - name: Install package and verify the headless CLI
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          case "$IMAGE" in
+            fedora:latest)
+              dnf install -y ./RapidRoom_*.rpm
+              ;;
+            debian:stable)
+              apt-get update
+              apt install -y ./RapidRoom_*.deb
+              ;;
+          esac
+          for binary in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio; do
+            libraries="$(ldd "$binary")"
+            echo "$libraries"
+            if grep -q 'not found' <<< "$libraries"; then
+              exit 1
+            fi
+          done
+          # With no arguments, this subcommand prints usage and exits before GTK starts.
+          status=0
+          usage="$(timeout 30s env -u DISPLAY -u WAYLAND_DISPLAY /usr/bin/rapidroom denoise-selective 2>&1)" || status=$?
+          echo "$usage"
+          [[ "$status" == 2 ]]
+          grep -Fq 'rapidroom denoise-selective --pair pair.json --output result.tiff' <<< "$usage"
+
+  draft:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)
+    needs: [linux, install]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release-assets
+          path: release-assets
       - name: Attach to a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RR_VERSION: ${{ steps.version.outputs.rapidroom }}
+          RR_VERSION: ${{ needs.linux.outputs.version }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
+          tag="$RELEASE_TAG"
           if is_draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)"; then
             if [[ "$is_draft" != "true" ]]; then
               echo "::error::Release $tag is already published; not touching it."

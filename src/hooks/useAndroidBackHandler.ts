@@ -1,98 +1,26 @@
 import { useEffect } from 'react';
-import { useUIStore } from '../store/useUIStore';
+import { closeTopModal, useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+
+type AndroidBackWindow = Window & { __handleAndroidBack?: () => void };
 
 export function useAndroidBackHandler() {
   useEffect(() => {
     const osPlatform = useSettingsStore.getState().osPlatform;
     if (osPlatform !== 'android') return;
 
-    (window as any).__handleAndroidBack = () => {
-      const ui = useUIStore.getState();
+    const androidWindow = window as AndroidBackWindow;
+    androidWindow.__handleAndroidBack = () => {
+      if (closeTopModal()) return;
 
-      if (ui.confirmModalState.isOpen) {
-        ui.setUI((state: any) => ({ confirmModalState: { ...state.confirmModalState, isOpen: false } }));
-        return;
-      }
-      if (ui.isCreateFolderModalOpen) {
-        ui.setUI({ isCreateFolderModalOpen: false });
-        return;
-      }
-      if (ui.isRenameFolderModalOpen) {
-        ui.setUI({ isRenameFolderModalOpen: false });
-        return;
-      }
-      if (ui.isRenameFileModalOpen) {
-        ui.setUI({ isRenameFileModalOpen: false });
-        return;
-      }
-      if (ui.isImportModalOpen) {
-        ui.setUI({ isImportModalOpen: false });
-        return;
-      }
-      if (ui.isCopyPasteSettingsModalOpen) {
-        ui.setUI({ isCopyPasteSettingsModalOpen: false });
-        return;
-      }
-      if (ui.isCreateAlbumModalOpen) {
-        ui.setUI({ isCreateAlbumModalOpen: false });
-        return;
-      }
-      if (ui.isCreateAlbumGroupModalOpen) {
-        ui.setUI({ isCreateAlbumGroupModalOpen: false });
-        return;
-      }
-      if (ui.isRenameAlbumModalOpen) {
-        ui.setUI({ isRenameAlbumModalOpen: false });
-        return;
-      }
+      const ui = useUIStore.getState();
       if (ui.lightroomImportCatalog) {
         ui.setUI({ lightroomImportCatalog: null });
         return;
       }
-      if (ui.panoramaModalState.isOpen) {
-        ui.setUI({
-          panoramaModalState: {
-            isOpen: false,
-            isProcessing: false,
-            progressMessage: '',
-            finalImageBase64: null,
-            error: null,
-            stitchingSourcePaths: [],
-          },
-        });
-        return;
-      }
-      if (ui.hdrModalState.isOpen) {
-        ui.setUI({
-          hdrModalState: {
-            isOpen: false,
-            isProcessing: false,
-            progressMessage: '',
-            finalImageBase64: null,
-            error: null,
-            stitchingSourcePaths: [],
-          },
-        });
-        return;
-      }
-      if (ui.negativeModalState.isOpen) {
-        ui.setUI((state: any) => ({ negativeModalState: { ...state.negativeModalState, isOpen: false } }));
-        return;
-      }
       if (ui.denoiseModalState.isOpen) {
         if (ui.denoiseModalState.isProcessing) return;
-        ui.setUI((state: any) => ({ denoiseModalState: { ...state.denoiseModalState, isOpen: false } }));
-        return;
-      }
-      if (ui.cullingModalState.isOpen) {
-        ui.setUI({
-          cullingModalState: { isOpen: false, progress: null, suggestions: null, error: null, pathsToCull: [] },
-        });
-        return;
-      }
-      if (ui.collageModalState.isOpen) {
-        ui.setUI({ collageModalState: { isOpen: false, sourceImages: [] } });
+        ui.closeDenoiseModal();
         return;
       }
 
@@ -102,7 +30,7 @@ export function useAndroidBackHandler() {
     };
 
     return () => {
-      delete (window as any).__handleAndroidBack;
+      delete androidWindow.__handleAndroidBack;
     };
   }, []);
 }

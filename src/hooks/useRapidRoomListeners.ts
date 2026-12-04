@@ -1,0 +1,133 @@
+import { useEffect } from 'react';
+import { useSavedHistorySync } from './useRapidRoomHistory';
+import { showHistoryWarning } from '../utils/savedHistory';
+import { refreshAlbumTree } from '../utils/albums';
+import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
+import type { Progress, StackMember, ImageFlag } from '../types/library';
+import type { TransferSummary } from '../utils/fileTransfers';
+import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
+import {
+  isActiveDenoiseEvent,
+  useUIStore,
+  type DenoiseCompleteEvent,
+  type DenoiseErrorEvent,
+  type DenoiseProgressEvent,
+} from '../store/useUIStore';
+
+export interface TauriEventPayloads {
+  'albums-changed': null;
+  'batch-export-progress': Progress & { path?: string };
+  'denoise-complete': DenoiseCompleteEvent;
+  'denoise-error': DenoiseErrorEvent;
+  'denoise-progress': DenoiseProgressEvent;
+  'develop-defaults-changed': null;
+  'external-edit-session': ExternalEditSession;
+  'export-cancelled': null;
+  'export-cancelling': null;
+  'export-complete': {
+    exported?: number;
+    skipped?: number;
+    instagramOutputFolder?: string | null;
+  } | null;
+  'display-changed': null;
+  'edit-history-warning': { path: string; warning: string };
+  'merge-progress': string;
+  'export-error': string;
+  'image-metadata-loaded': {
+    flag: ImageFlag | null;
+    is_edited: boolean;
+    path: string;
+    rating: number;
+    tags: string[] | null;
+    stack?: StackMember | null;
+    needs_ai: boolean;
+  };
+  'import-complete': TransferSummary;
+  'import-error': string;
+  'import-progress': { current: number; path: string; total: number };
+  'import-start': { total: number };
+  'indexing-finished': null;
+  'indexing-cancelled': null;
+  'open-with-files': OpenedFiles;
+  'panorama-complete': { base64: string };
+  'panorama-error': string;
+  'panorama-progress': string;
+  'preview-update-uncropped': string;
+  'thumbnail-generated': {
+    data?: string;
+    is_edited?: boolean;
+    path: string;
+    previewPath?: string;
+    rating?: number;
+    thumbnailPath?: string;
+  };
+  'thumbnail-generation-complete': boolean;
+  'thumbnail-progress': Progress;
+  'viewer-closed': null;
+  'wgpu-frame-ready': { path: string; loadGeneration: number };
+}
+
+export function listen<T extends keyof TauriEventPayloads>(
+  eventName: T,
+  handler: (event: Event<TauriEventPayloads[T]>) => void,
+): Promise<UnlistenFn>;
+export function listen<P>(eventName: string, handler: (event: Event<P>) => void): Promise<UnlistenFn>;
+export function listen<P>(eventName: string, handler: (event: Event<P>) => void): Promise<UnlistenFn> {
+  return tauriListen<P>(eventName, handler);
+}
+
+export function useRapidRoomListeners() {
+  useSavedHistorySync();
+  useEffect(() => {
+    let isEffectActive = true;
+
+    const listeners = [
+      listen('albums-changed', () => {
+        if (isEffectActive) void refreshAlbumTree();
+      }),
+      listen('edit-history-warning', (event) => {
+        if (isEffectActive) showHistoryWarning(event.payload.path, event.payload.warning);
+      }),
+      listen('denoise-progress', (event) => {
+        if (isEffectActive && isActiveDenoiseEvent(event.payload))
+          useUIStore.getState().setUI((state) => ({
+            denoiseModalState: { ...state.denoiseModalState, progressMessage: event.payload.message },
+          }));
+      }),
+      listen('denoise-complete', (event) => {
+        if (
+          isEffectActive &&
+          useUIStore.getState().denoiseModalState.targetPaths.length === 1 &&
+          isActiveDenoiseEvent(event.payload)
+        ) {
+          useUIStore.getState().setUI((state) => ({
+            denoiseModalState: {
+              ...state.denoiseModalState,
+              isProcessing: false,
+              previewBase64: event.payload.denoised,
+              originalBase64: event.payload.original ?? null,
+              progressMessage: null,
+            },
+          }));
+        }
+      }),
+      listen('denoise-error', (event) => {
+        if (isEffectActive && isActiveDenoiseEvent(event.payload)) {
+          useUIStore.getState().setUI((state) => ({
+            denoiseModalState: {
+              ...state.denoiseModalState,
+              isProcessing: state.denoiseModalState.targetPaths.length > 1,
+              error: String(event.payload.message),
+              progressMessage: null,
+            },
+          }));
+        }
+      }),
+    ];
+
+    return () => {
+      isEffectActive = false;
+      listeners.forEach((p) => p.then((unlisten) => unlisten()));
+    };
+  }, []);
+}

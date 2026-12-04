@@ -1,0 +1,12 @@
+{
+  "id": "per-photo-history",
+  "title": "Keep undo history when switching photos",
+  "category": "fix",
+  "landed": "2026-10-28",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Superseded by upstream 1b9707b8 (CyberTimon/RapidRAW#2053). RapidRoom's PhotoHistory/rememberPhotoHistory store fields were dropped in favor of upstream's session-scoped storedHistories/restoreStoredHistory (20-photo LRU) in useEditorStore.ts; readable historyDetails metadata for MCP and the history dropdown remains under 377-readable-edit-history."
+}

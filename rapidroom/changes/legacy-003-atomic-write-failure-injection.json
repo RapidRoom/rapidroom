@@ -1,0 +1,13 @@
+{
+  "id": "atomic-write-failure-injection",
+  "title": "Test atomic file writes under failure conditions",
+  "category": "ci",
+  "landed": "2026-10-13",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original failure-injection tests)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Superseded by upstream 922fb901 (file_ops::write_file_atomic). RapidRoom's custom AtomicWriteBackend/TempfileAtomicWriteBackend abstraction and injected-backend tests were dropped when consolidating onto upstream's write_file_atomic; real-filesystem permission, symlink, and failed-replace tests remain in file_ops.rs."
+}

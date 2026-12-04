@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { emit, listen, mockCommand } from '../test/tauriMock';
-import { Theme } from '../components/ui/AppProperties';
+import { Theme } from '../types/settings';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { visibleControls, WindowControlState } from './windowControls';
 import TitleBar from './TitleBar';

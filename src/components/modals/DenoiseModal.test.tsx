@@ -7,7 +7,7 @@ import { useUIStore } from '../../store/useUIStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import { useProductivityActions } from '../../hooks/useProductivityActions';
 import { useTauriListeners } from '../../hooks/useTauriListeners';
-import { Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
 import DenoiseModal from './DenoiseModal';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -52,6 +52,7 @@ async function mount(paths = ['/photos/a.raw']) {
     handleSelectSubfolder: vi.fn(),
     refreshImageList,
     markGenerated: vi.fn(),
+    prevAdjustmentsRef: { current: null },
   };
   let actions!: ReturnType<typeof useProductivityActions>;
   function Harness() {
@@ -273,19 +274,19 @@ describe('AI raw denoise presets', () => {
     expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
     const dropdown = container.querySelector('button[aria-haspopup="listbox"]')!;
     await click(dropdown);
-    expect(container.textContent).toContain('modals.denoise.presetFast');
-    expect(container.textContent).not.toContain('modals.denoise.methodBm3d');
+    expect(document.body.textContent).toContain('modals.denoise.presetFast');
+    expect(document.body.textContent).not.toContain('modals.denoise.methodBm3d');
     await click(dropdown);
     await click(button('moreMethods'));
     await click(dropdown);
-    expect(container.textContent).toContain('modals.denoise.methodBm3d');
+    expect(document.body.textContent).toContain('modals.denoise.methodBm3d');
   });
 
   it('runs Fast without sharpening when the user switches it off', async () => {
     mockCommand(Invokes.ApplyDenoising, () => {});
     await mount();
     await click(container.querySelector('button[aria-haspopup="listbox"]')!);
-    const option = [...container.querySelectorAll('[role="option"]')].find(
+    const option = [...document.querySelectorAll('[role="option"]')].find(
       (el) => el.textContent === 'modals.denoise.presetFast',
     )!;
     await click(option);

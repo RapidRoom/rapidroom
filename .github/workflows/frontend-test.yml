@@ -1,6 +1,7 @@
 name: Frontend Tests
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -18,8 +19,22 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
+      - name: Check assistant judge registry and policy
+        run: |
+          node rapidroom/assist/generate-controls.mjs --check
+          node --test rapidroom/assist/judge.test.mjs
+
       - name: Install dependencies
         run: npm ci
 
+      # Blocking here: upstream's lint.yml runs the same check with continue-on-error.
+      - name: Check translation catalogs
+        run: |
+          npm run i18n:check
+          node src/i18n/check-duplicate-keys.mjs
+
       - name: Run tests
         run: npm test
+
+      - name: Public MCP reproduction guards
+        run: node --test rapidroom/validation/mcp-gap-repro/contract.test.mjs

@@ -1,0 +1,13 @@
+{
+  "category": "fix",
+  "landed": "2026-10-02",
+  "source": "sheldonxxxx/RapidRAW (extended by yojen7 to newer upstream save paths)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "id": "atomic-sidecars",
+  "title": "Edit and metadata sidecars (.rrdata, .rrexif, XMP) are saved atomically, so a crash, power loss or full disk can't leave a half-written edit",
+  "authors": ["sheldonxxxx", "yojen7"],
+  "commits": ["https://github.com/sheldonxxxx/RapidRAW/commit/b54be6fef1e2533ecaf258143ad61fed6330244c"],
+  "notes": "Superseded by upstream 922fb901 (file_ops::write_file_atomic). RapidRoom's duplicate write_file_atomically wrapper and custom temp-file backend have been dropped in favor of upstream's write_file_atomic (temp + sync + Windows PermissionDenied retry), keeping RapidRoom's Card-mode read-only guard, symlink/permission preservation, and .rrdata parse-safety/owned-field locking."
+}

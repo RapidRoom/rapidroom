@@ -10,6 +10,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-minimize",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "core:window:allow-toggle-maximize",
     "process:default",
     "os:allow-os-type",
@@ -17,6 +18,10 @@
     "core:window:allow-set-decorations",
     "shell:default",
     "core:window:allow-maximize",
-    "core:window:allow-unmaximize"
+    "core:window:allow-unmaximize",
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "https://clerk.getrapidraw.com/*" }, { "url": "https://www.getrapidraw.com/*" }]
+    }
   ]
 }
