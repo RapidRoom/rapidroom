@@ -8,5 +8,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "New AI tags stay in RapidRoom. Existing XMP keywords, including those written by older versions, are treated as user keywords."
+  "notes": "New AI tags stay in RapidRoom. Existing XMP keywords, including those written by older versions, are treated as user keywords. A keyword that older versions stored as user:<tag> in a Lightroom or other third-party XMP stays one keyword, and removing that tag also removes the user:<tag> subject instead of leaving it behind."
 }

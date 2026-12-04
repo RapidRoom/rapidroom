@@ -241,6 +241,30 @@ mod xmp_and_compare_tests {
     }
 
     #[test]
+    fn explicit_import_keeps_one_keyword_for_a_240_pair_in_a_lightroom_packet() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        let xmp = source.with_extension("xmp");
+        let sidecar = source.with_extension("jpg.rrdata");
+        let tags = vec!["user:beach".to_owned()];
+        let existing = crate::metadata::sidecar::ImageMetadata {
+            tags: Some(tags.clone()),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&existing).unwrap()).unwrap();
+        fs::write(&xmp, crate::metadata::xmp_dom::ADOBE_USER_BEACH_PACKET).unwrap();
+
+        let imported =
+            import_xmp_adjustments_to_sidecar(source.to_str().unwrap(), &xmp, None).unwrap();
+        assert_eq!(imported.metadata.tags, Some(tags.clone()));
+        crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &imported.metadata, false);
+        assert_eq!(
+            crate::metadata::xmp::extract_xmp_tags(&fs::read_to_string(xmp).unwrap()),
+            tags
+        );
+    }
+
+    #[test]
     fn imports_metadata_only_lightroom_xmp_to_sidecar() {
         let test_directory =
             std::env::temp_dir().join(format!("rapidraw-xmp-metadata-{}", Uuid::new_v4()));

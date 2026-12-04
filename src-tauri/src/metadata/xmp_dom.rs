@@ -569,6 +569,23 @@ pub(crate) fn metadata(content: &str) -> Metadata {
 
 pub(crate) const SKELETON: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\"/></rdf:RDF></x:xmpmeta>";
 
+/// An XMP packet as Lightroom writes it (it carries `x:xmptk`), holding the
+/// single keyword `user:beach` that a 2.4.0 sync stored verbatim.
+#[cfg(test)]
+pub(crate) const ADOBE_USER_BEACH_PACKET: &str = r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="0">
+   <dc:subject>
+    <rdf:Bag>
+     <rdf:li>user:beach</rdf:li>
+    </rdf:Bag>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>"#;
+
 pub(crate) fn update(
     content: &str,
     rating: i16,

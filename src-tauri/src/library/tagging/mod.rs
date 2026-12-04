@@ -867,7 +867,7 @@ mod card_mode_tests {
     }
 
     #[test]
-    fn removing_ordinary_tag_keeps_a_single_unmarked_literal_keyword() {
+    fn removing_ordinary_tag_drops_its_unmarked_user_prefixed_keyword() {
         let _card = CardMode::off();
         let dir = tempfile::tempdir().unwrap();
         let photo = dir.path().join("photo.jpg");
@@ -896,12 +896,40 @@ mod card_mode_tests {
         })
         .unwrap();
         let packet = fs::read_to_string(&xmp_path).unwrap();
-        assert_eq!(xmp::extract_xmp_tags(&packet), ["user:beach"]);
-        assert_eq!(
+        assert!(xmp::extract_xmp_tags(&packet).is_empty());
+        assert!(
             xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
                 .tags
-                .unwrap(),
-            ["user:user:beach"]
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn removing_ordinary_tag_drops_its_keyword_from_a_lightroom_packet() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let sidecar = photo.with_extension("jpg.rrdata");
+        let xmp_path = photo.with_extension("xmp");
+        let metadata = ImageMetadata {
+            tags: Some(vec!["user:beach".into()]),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
+        fs::write(&xmp_path, crate::metadata::xmp_dom::ADOBE_USER_BEACH_PACKET).unwrap();
+
+        modify_tags_for_path(&path_str(&photo), Some(false), Some("user:beach"), |tags| {
+            tags.retain(|tag| tag != "user:beach");
+        })
+        .unwrap();
+        let packet = fs::read_to_string(&xmp_path).unwrap();
+        assert!(xmp::extract_xmp_tags(&packet).is_empty());
+        assert!(tags_in(&sidecar).is_empty());
+        assert!(
+            xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
+                .tags
+                .is_none()
         );
     }
 

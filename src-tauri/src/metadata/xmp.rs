@@ -98,7 +98,7 @@ impl SubjectKeywords {
 
         Self {
             values,
-            unmarked: !parsed.literal_subjects && parsed.toolkit.is_none(),
+            unmarked: !parsed.literal_subjects && !legacy_toolkit,
         }
     }
 
@@ -417,7 +417,14 @@ pub(crate) fn sync_xmp_retaining_subjects(
     let subjects = SubjectKeywords::read(content);
     let mut kept_aliases = std::collections::HashSet::new();
     for keyword in &subjects.values {
-        if retain_subject(&format!("{USER_TAG_PREFIX}{keyword}")) && !tags.contains(keyword) {
+        // In an unmarked packet, a `user:`-prefixed subject may be the old
+        // spelling of the ordinary tag it names, so removing that tag drops it.
+        let removed_alias =
+            subjects.unmarked && keyword.starts_with(USER_TAG_PREFIX) && !retain_subject(keyword);
+        if retain_subject(&format!("{USER_TAG_PREFIX}{keyword}"))
+            && !removed_alias
+            && !tags.contains(keyword)
+        {
             if subjects.is_ambiguous_alias(keyword, saved_tags) {
                 kept_aliases.insert(keyword.as_str());
             }
@@ -513,6 +520,35 @@ mod xmp_safety_tests {
         assert_eq!(
             extract_xmp_tags(&xmp_dom::read(&xmp).unwrap()),
             ["Paris", "user:beach", "beach"]
+        );
+    }
+
+    #[test]
+    fn lightroom_packet_with_a_240_pair_keeps_one_keyword_through_every_path() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("sample.arw");
+        let sidecar = get_primary_sidecar_path(&raw);
+        let xmp = raw.with_extension("xmp");
+        fs::write(&xmp, xmp_dom::ADOBE_USER_BEACH_PACKET).unwrap();
+
+        let mut metadata = ImageMetadata {
+            tags: Some(vec!["user:beach".into()]),
+            ..Default::default()
+        };
+        assert!(!sync_metadata_from_xmp(&raw, &sidecar, &mut metadata));
+        assert_eq!(metadata.tags.as_deref().unwrap(), ["user:beach"]);
+        let mut imported = ImageMetadata {
+            tags: Some(vec!["user:beach".into()]),
+            ..Default::default()
+        };
+        merge_xmp_metadata_fields(xmp_dom::ADOBE_USER_BEACH_PACKET, &mut imported);
+        assert_eq!(imported.tags.as_deref().unwrap(), ["user:beach"]);
+
+        sync_metadata_to_xmp(&raw, &sidecar, &metadata, true);
+        assert_eq!(
+            extract_xmp_tags(&xmp_dom::read(&xmp).unwrap()),
+            ["user:beach"]
         );
     }
 
