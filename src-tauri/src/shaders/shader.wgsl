@@ -1393,13 +1393,21 @@ fn centre_tonal_at(color_in: vec3<f32>, centre_amount: f32, uv_centered: vec2<f3
     return processed_color;
 }
 
+// Distance of a pixel from the vignette centre, 0.5 at the left and right frame edges for every roundness.
+// Roundness 0 is a circle in pixels. Below 0 the contours square off (exponent 1..2). Above 0 the circle stretches
+// toward the frame's own aspect (an ellipse that touches all four edges); the exponent is never below 1.
+fn vignette_distance(uv_centered: vec2<f32>, aspect: f32, roundness: f32) -> f32 {
+    let v_round = 1.0 - min(roundness, 0.0);
+    let v_aspect = mix(aspect, 1.0, max(roundness, 0.0));
+    let uv_round = sign(uv_centered) * pow(abs(uv_centered), vec2<f32>(v_round, v_round));
+    return length(uv_round * vec2<f32>(1.0, v_aspect)) * 0.5;
+}
+
 fn apply_vignette_at(rgb: vec3<f32>, uv_centered: vec2<f32>, aspect: f32) -> vec3<f32> {
     let v_amount = adjustments.global.vignette_amount;
     let v_mid = adjustments.global.vignette_midpoint;
-    let v_round = 1.0 - adjustments.global.vignette_roundness;
     let v_feather = adjustments.global.vignette_feather * 0.5;
-    let uv_round = sign(uv_centered) * pow(abs(uv_centered), vec2<f32>(v_round, v_round));
-    let d = length(uv_round * vec2<f32>(1.0, aspect)) * 0.5;
+    let d = vignette_distance(uv_centered, aspect, adjustments.global.vignette_roundness);
     let vignette_mask = smoothstep(v_mid - v_feather, v_mid + v_feather, d);
     if (v_amount < 0.0) {
         return rgb * (1.0 + v_amount * vignette_mask);

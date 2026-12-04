@@ -199,7 +199,7 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `vignetteAmount`    | number | `0`     | -100 to 100  | 1    |       | − darkens the corners (the usual edge burn); + lightens them towards white. |
 | `vignetteFeather`   | number | `50`    | 0 to 100     | 1    |       | Width of the transition: higher is softer.                                  |
 | `vignetteMidpoint`  | number | `50`    | 0 to 100     | 1    |       | Where the transition sits: higher pushes it towards the corners.            |
-| `vignetteRoundness` | number | `0`     | -100 to 100  | 1    |       | Changes the shape between rectangular and round.                            |
+| `vignetteRoundness` | number | `0`     | -100 to 100  | 1    |       | Negative squares the vignette; positive follows the frame shape.            |
 | `vignetteCenterX`   | number | `0.5`   |              |      |       | Normalized horizontal vignette centre (0–1); default 0.5.                   |
 | `vignetteCenterY`   | number | `0.5`   |              |      |       | Normalized vertical vignette centre (0–1); default 0.5.                     |
 
