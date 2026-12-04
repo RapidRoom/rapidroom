@@ -33,7 +33,12 @@ const editor = useEditorStore.getState(),
   settings = useSettingsStore.getState();
 beforeEach(async () => {
   useUIStore.setState({ ...ui, activeView: 'editor', isSettingsOpen: false });
-  useEditorStore.setState({ ...editor, compareView: 'off', showOriginal: false, selectedImage: { path: '/image.raw', isReady: true } as SelectedImage });
+  useEditorStore.setState({
+    ...editor,
+    compareView: 'off',
+    showOriginal: false,
+    selectedImage: { path: '/image.raw', isReady: true } as SelectedImage,
+  });
   useSettingsStore.setState({
     ...settings,
     osPlatform: 'linux',

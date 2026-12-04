@@ -3,9 +3,7 @@
   "title": "Optional Lightroom Classic workspace and shortcuts",
   "category": "feature",
   "landed": "2026-10-10",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom (original implementation with Codex; design ideas from rawmakase, lightcraft and Redlamp)",
   "commits": [],
   "upstream_issues": [],
