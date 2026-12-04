@@ -179,6 +179,17 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `chromaticAberrationRedCyan`    | number | `0`     | -100 to 100  | 1    |       | Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies. |
 | `chromaticAberrationBlueYellow` | number | `0`     | -100 to 100  | 1    |       | Scales the blue channel against green by up to 1 %. Try both signs, as above.                                                    |
 
+### Defringe
+
+| Key                    | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                                                                           |
+| ---------------------- | ------ | ------- | ------------ | ---- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defringePurpleAmount` | number | `0`     | 0 to 20      | 1    |       | Lightroom Defringe, purple fringes: 0 (off) to 20. Removes chroma from hues inside the purple hue range, more from stronger colours. Fitted to Camera Raw on Sony A7 II frames. |
+| `defringePurpleHueLo`  | number | `30`    | 0 to 100     | 1    |       | Low end of the purple hue range, 0 to 100 (default 30).                                                                                                                         |
+| `defringePurpleHueHi`  | number | `70`    | 0 to 100     | 1    |       | High end of the purple hue range, 0 to 100 (default 70).                                                                                                                        |
+| `defringeGreenAmount`  | number | `0`     | 0 to 20      | 1    |       | Lightroom Defringe, green fringes: 0 (off) to 20. As `defringePurpleAmount`, for the green range.                                                                               |
+| `defringeGreenHueLo`   | number | `40`    | 0 to 100     | 1    |       | Low end of the green hue range, 0 to 100 (default 40).                                                                                                                          |
+| `defringeGreenHueHi`   | number | `60`    | 0 to 100     | 1    |       | High end of the green hue range, 0 to 100 (default 60).                                                                                                                         |
+
 ### Negative Conversion
 
 | Key                         | Type    | Default | Slider range | Step | Masks | Notes                                                                                              |

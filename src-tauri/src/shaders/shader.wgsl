@@ -139,6 +139,7 @@ struct GlobalAdjustments {
 
     monochrome: MonochromeSettings,
     frame_view: array<vec4<f32>, 2>,
+    defringe: array<vec4<f32>, 2>,
 }
 
 struct MaskAdjustments {
@@ -350,6 +351,7 @@ const F_MONOCHROME: u32 = 2048u;
 const F_FRAME_VIEW: u32 = 4096u;
 const F_GRAIN_SHIFT: u32 = 8192u;
 const F_INFLUENCE: u32 = 16384u;
+const F_DEFRINGE: u32 = 32768u;
 
 fn has_feature(f: u32) -> bool {
     return (FEATURES & f) != 0u;
@@ -1141,6 +1143,46 @@ fn oklab_to_working(lab: vec3<f32>) -> vec3<f32> {
     let m_ = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z;
     let s_ = lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z;
     return OKLAB_LMS_TO_WORKING * vec3<f32>(l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_);
+}
+
+// Lightroom's Defringe. Per pixel in Oklab on the finished display colour:
+// chroma of hues inside the Purple and Green ranges is reduced. Constants fitted
+// to Camera Raw 18.6 by RAWmakase (MIT, pch/rawmakase@82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4).
+// CPU reference: adjustments/defringe.rs.
+const DEFRINGE_CENTERS: vec2<f32> = vec2<f32>(0.875, 0.46);
+const DEFRINGE_WINDOW: f32 = 0.5;
+const DEFRINGE_SOFT: f32 = 0.025;
+const DEFRINGE_KEEP: f32 = 0.45;
+const DEFRINGE_CHROMA: f32 = 0.09;
+const DEFRINGE_RATE: f32 = 2.5;
+
+fn defringe_step(x: f32) -> f32 {
+    let t = clamp((x + DEFRINGE_SOFT) / (2.0 * DEFRINGE_SOFT), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+fn apply_defringe(display: vec3<f32>) -> vec3<f32> {
+    var lab = working_to_oklab(sign(display) * srgb_to_linear(abs(display)));
+    var changed = false;
+    for (var i = 0u; i < 2u; i = i + 1u) {
+        let row = adjustments.global.defringe[i];
+        let chroma = length(lab.yz);
+        if (row.x <= 0.0 || chroma <= 1.0e-6) {
+            continue;
+        }
+        let hue = fract(atan2(lab.z, lab.y) / 6.283185307179586);
+        let d = fract(hue - DEFRINGE_CENTERS[i] + 0.5) - 0.5;
+        let weight = defringe_step(d - (row.y - 0.5) * DEFRINGE_WINDOW)
+            * defringe_step((row.z - 0.5) * DEFRINGE_WINDOW - d);
+        let strength = (1.0 - DEFRINGE_KEEP * exp(-chroma / DEFRINGE_CHROMA))
+            * (1.0 - exp(-row.x * 20.0 / DEFRINGE_RATE));
+        lab = vec3<f32>(lab.x, lab.yz * (1.0 - weight * strength));
+        changed = true;
+    }
+    if (!changed) {
+        return display;
+    }
+    return linear_to_srgb_extended(oklab_to_working(lab));
 }
 
 fn apply_monochrome_toning(srgb_gray: f32, mono: MonochromeSettings) -> vec3<f32> {
@@ -2388,6 +2430,10 @@ fn main(
             let mask_curved_srgb = apply_all_curves(final_rgb, i);
             final_rgb = mix(final_rgb, mask_curved_srgb, influence);
         }
+    }
+
+    if (has_feature(F_DEFRINGE) && !is_monochrome) {
+        final_rgb = apply_defringe(final_rgb);
     }
 
     if (is_monochrome) {

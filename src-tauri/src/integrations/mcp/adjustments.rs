@@ -280,6 +280,30 @@ pub(super) fn adjustments_schema() -> Value {
             "chromaticAberrationBlueYellow",
             "Blue/yellow chromatic aberration.",
         ),
+        (
+            "defringePurpleAmount",
+            "Defringe amount for purple fringes; 0 is off.",
+        ),
+        (
+            "defringePurpleHueLo",
+            "Low end of the purple defringe hue range.",
+        ),
+        (
+            "defringePurpleHueHi",
+            "High end of the purple defringe hue range.",
+        ),
+        (
+            "defringeGreenAmount",
+            "Defringe amount for green fringes; 0 is off.",
+        ),
+        (
+            "defringeGreenHueLo",
+            "Low end of the green defringe hue range.",
+        ),
+        (
+            "defringeGreenHueHi",
+            "High end of the green defringe hue range.",
+        ),
         ("vignetteAmount", "Vignette amount."),
         ("vignetteRoundness", "Vignette roundness."),
         ("lensDistortionAmount", "Lens distortion correction."),
@@ -1296,6 +1320,11 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "transformAspect"
         | "transformXOffset"
         | "transformYOffset" => Some((-100.0, 100.0)),
+        "defringePurpleAmount" | "defringeGreenAmount" => Some((0.0, 20.0)),
+        "defringePurpleHueLo"
+        | "defringePurpleHueHi"
+        | "defringeGreenHueLo"
+        | "defringeGreenHueHi" => Some((0.0, 100.0)),
         "hue" | "transformRotate" | "rotation" => Some((-180.0, 180.0)),
         "sharpnessThreshold" => Some((0.0, 80.0)),
         "lumaNoiseReduction"
