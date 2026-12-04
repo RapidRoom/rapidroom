@@ -209,7 +209,7 @@ export const useKeyboardShortcuts = ({
     const rateAndAdvance = (rating: number) => {
       const s = getStoreState();
       if (s.ui.libraryPresentation) {
-        handleRate(rating, presentationTarget(), false);
+        handleRate(rating, presentationTarget());
         return;
       }
       const list = sortedListRef.current;

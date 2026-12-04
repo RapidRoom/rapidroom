@@ -235,3 +235,50 @@ it.each(['linux', 'windows', 'macos'])('preserves the photo keymap and Lightroom
   expect(presentationAction(key('Digit6', '6'), bindings, custom, platform)).toBeUndefined();
   expect(presentationAction(key('Digit7', '7'), bindings, custom, platform)).toBeUndefined();
 });
+
+it('returns focus to the stage after a HUD control is used, so arrows and Space keep working', async () => {
+  await press('KeyF', 'f');
+  const select = document.querySelector('dialog select') as HTMLSelectElement;
+  const next = document.querySelector<HTMLButtonElement>('dialog [aria-label="library.presentation.next"]')!;
+  const fire = (code: string, value: string) =>
+    act(async () => {
+      (document.activeElement ?? document.body).dispatchEvent(key(code, value));
+    });
+  select.focus();
+  await act(async () => {
+    select.value = '5';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(document.activeElement).not.toBe(select);
+  await fire('ArrowRight', 'ArrowRight');
+  expect(session()?.index).toBe(1);
+  next.focus();
+  await act(async () => next.click());
+  expect(session()?.index).toBe(2);
+  expect(document.activeElement).not.toBe(next);
+  await fire('Space', ' ');
+  expect(session()?.playing).toBe(true);
+});
+
+it('clears a rating when its key is pressed on a photo that already has it, like the grid', async () => {
+  useLibraryStore.setState({ imageRatings: { '/a.raw': 3 } });
+  await press('KeyF', 'f');
+  await press('Digit3', '3');
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('set_rating_for_paths', { paths: ['/a.raw'], rating: 0 });
+});
+
+it('shows a loading state, not a failure, and holds autoplay while a thumbnail is still being generated', async () => {
+  useProcessStore.setState({ mediumThumbnails: {}, thumbnails: {} });
+  await press('KeyF', 'f');
+  await press('Space', ' ');
+  await tick(6000);
+  expect(session()).toMatchObject({ index: 0, playing: true });
+  expect(document.querySelector('dialog [aria-busy="true"]')).not.toBeNull();
+  expect(document.querySelector('dialog')!.textContent).not.toContain('previewUnavailable');
+  await act(async () => useProcessStore.setState({ mediumThumbnails: { '/a.raw': '/a.raw.jpg' } }));
+  expect(session()?.readyPath).toBe('/a.raw');
+  await tick(2999);
+  expect(session()?.index).toBe(0);
+  await tick(1);
+  expect(session()?.index).toBe(1);
+});

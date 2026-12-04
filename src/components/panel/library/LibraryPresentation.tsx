@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Maximize, Pause, Play, Repeat, Star, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Maximize, Pause, Play, Repeat, Star, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
@@ -142,7 +142,8 @@ export default function LibraryPresentation({
     const candidates: string[] = JSON.parse(sourceKey);
     let cancelled = false;
     void (async () => {
-      for (const src of new Set(candidates.filter(Boolean))) {
+      const sources = [...new Set(candidates.filter(Boolean))];
+      for (const src of sources) {
         const image = new Image();
         image.src = src;
         try {
@@ -159,7 +160,7 @@ export default function LibraryPresentation({
         updateSession((current) => (current.index === index ? { ...current, readyPath: path } : current));
         return;
       }
-      if (!cancelled) setFailedSource(`${path}:${sourceKey}`);
+      if (!cancelled && sources.length > 0) setFailedSource(`${path}:${sourceKey}`);
     })();
     return () => {
       cancelled = true;
@@ -169,6 +170,7 @@ export default function LibraryPresentation({
   const current = slides.current;
   const failed = failedSource === `${path}:${sourceKey}` && current?.path !== path;
   const settled = session.readyPath === path || failed;
+  const loading = !failed && current?.path !== path && !urls.slice(0, 3).some(Boolean);
 
   useEffect(() => {
     if (!playing || !settled) return;
@@ -183,6 +185,7 @@ export default function LibraryPresentation({
     );
   }, [index, playing, seconds, loop, settled, updateSession]);
 
+  const refocus = () => stage.current?.focus();
   const move = (direction: number) => updateSession((current) => stepPresentation(current, direction));
   const button =
     'grid h-10 w-10 shrink-0 place-items-center rounded hover:bg-white/20 focus-visible:outline focus-visible:outline-white disabled:opacity-40';
@@ -221,6 +224,11 @@ export default function LibraryPresentation({
             src={current.src}
           />
         )}
+        {loading && (
+          <div className="absolute inset-0 grid place-items-center" role="status" aria-busy="true">
+            <Loader2 size={32} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          </div>
+        )}
         {failed && (
           <p className="absolute inset-0 grid place-items-center" role="status">
             {t('library.presentation.previewUnavailable')}
@@ -235,7 +243,10 @@ export default function LibraryPresentation({
           className={button}
           aria-label={t('library.presentation.previous')}
           {...shortcut('preview_prev')}
-          onClick={() => move(-1)}
+          onClick={() => {
+            move(-1);
+            refocus();
+          }}
           disabled={presentationIndex(index, paths.length, -1, loop) === null}
         >
           <ChevronLeft size={22} />
@@ -245,7 +256,10 @@ export default function LibraryPresentation({
           className={button}
           aria-label={t(playing ? 'library.presentation.pause' : 'library.presentation.play')}
           {...shortcut('cycle_zoom')}
-          onClick={() => updateSession(togglePresentationPlayback)}
+          onClick={() => {
+            updateSession(togglePresentationPlayback);
+            refocus();
+          }}
           disabled={paths.length < 2}
         >
           {playing ? <Pause size={20} /> : <Play size={20} />}
@@ -255,7 +269,10 @@ export default function LibraryPresentation({
           className={button}
           aria-label={t('library.presentation.next')}
           {...shortcut('preview_next')}
-          onClick={() => move(1)}
+          onClick={() => {
+            move(1);
+            refocus();
+          }}
           disabled={presentationIndex(index, paths.length, 1, loop) === null}
         >
           <ChevronRight size={22} />
@@ -267,6 +284,7 @@ export default function LibraryPresentation({
           onChange={(event) => {
             const value = PRESENTATION_INTERVALS.find((item) => item === Number(event.target.value));
             if (value) updateSession((current) => ({ ...current, seconds: value }));
+            refocus();
           }}
         >
           {PRESENTATION_INTERVALS.map((value) => (
@@ -280,7 +298,10 @@ export default function LibraryPresentation({
           className={`${button} ${loop ? 'bg-white/25' : ''}`}
           aria-pressed={loop}
           aria-label={t('library.presentation.loop')}
-          onClick={() => updateSession((current) => ({ ...current, loop: !current.loop }))}
+          onClick={() => {
+            updateSession((current) => ({ ...current, loop: !current.loop }));
+            refocus();
+          }}
         >
           <Repeat size={20} />
         </button>
@@ -303,7 +324,10 @@ export default function LibraryPresentation({
             className={button}
             aria-label={t('settings.keybinds.actions.toggle_window_fullscreen')}
             {...shortcut('toggle_window_fullscreen')}
-            onClick={() => executeAppAction('toggle_window_fullscreen')}
+            onClick={() => {
+              executeAppAction('toggle_window_fullscreen');
+              refocus();
+            }}
           >
             <Maximize size={20} />
           </button>
