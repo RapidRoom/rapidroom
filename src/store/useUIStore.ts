@@ -688,7 +688,13 @@ export const useUIStore = create<UIState>((set, get) => ({
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
 
-  setUI: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
+  setUI: (updater) =>
+    set((state) => {
+      const changes = typeof updater === 'function' ? updater(state) : updater;
+      return changes.activeView && changes.activeView !== 'library' && state.libraryPresentation
+        ? { ...changes, libraryPresentation: null }
+        : changes;
+    }),
 
   setLayoutDragItem: (panel) => set({ activeLayoutDragItem: panel }),
 

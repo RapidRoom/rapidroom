@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
   Rows3,
   MemoryStick,
+  Presentation,
 } from 'lucide-react';
 import CullingView from './library/CullingView';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -49,6 +50,8 @@ import EmptyFolderPhotos from '../ui/EmptyFolderPhotos';
 import { JobsMenu } from './library/JobsMenu';
 import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
 import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
+import { executeAppAction } from '../../utils/appActions';
+import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
 
 interface MainLibraryProps {
@@ -171,6 +174,7 @@ export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
   const isCardFolder = isPathInCardRoot(props.currentFolderPath, props.cardBrowseRoot);
   const settingsShortcut = useShortcut('open_settings');
+  const presentationShortcut = useShortcut('toggle_fullscreen');
   const setUI = useUIStore((state) => state.setUI);
   const [appVersion, setAppVersion] = useState('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
@@ -633,6 +637,17 @@ export default function MainLibrary(props: MainLibraryProps) {
           )}
         </div>
         <div className="flex items-center gap-4 shrink-0">
+          {props.imageList.some(isPresentationImage) && (
+            <Button
+              variant="ghost"
+              aria-label={t('library.presentation.title')}
+              data-tooltip={t('library.presentation.title')}
+              onClick={() => executeAppAction('toggle_fullscreen')}
+              {...presentationShortcut}
+            >
+              <Presentation size={18} />
+            </Button>
+          )}
           {props.importState.status === Status.Importing && (
             <Text as="div" color={TextColors.accent} className="flex items-center gap-2 animate-pulse">
               <FolderInput size={16} />

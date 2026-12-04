@@ -367,6 +367,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "关闭演示",
+      "interval": "幻灯片间隔",
+      "loop": "循环播放幻灯片",
+      "next": "下一张照片",
+      "pause": "暂停幻灯片",
+      "play": "播放幻灯片",
+      "previewUnavailable": "预览不可用",
+      "previous": "上一张照片",
+      "seconds": "{{seconds}} 秒",
+      "title": "演示"
     }
   },
   "modals": {
@@ -603,7 +615,8 @@
         "flag_reject": "标记为拒绝",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "切换参考视图"
+        "toggle_reference_view": "切换参考视图",
+        "toggle_window_fullscreen": "切换全屏"
       }
     },
     "processing": {

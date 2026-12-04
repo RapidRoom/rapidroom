@@ -322,6 +322,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Закрити презентацію",
+      "interval": "Інтервал між слайдами",
+      "loop": "Повторювати показ слайдів",
+      "next": "Наступне фото",
+      "pause": "Призупинити показ слайдів",
+      "play": "Запустити показ слайдів",
+      "previewUnavailable": "Попередній перегляд недоступний",
+      "previous": "Попереднє фото",
+      "seconds": "{{seconds}} с",
+      "title": "Презентація"
     }
   },
   "modals": {
@@ -549,7 +561,8 @@
     },
     "keybinds": {
       "actions": {
-        "toggle_focus_peaking": "Toggle Focus Peaking"
+        "toggle_focus_peaking": "Toggle Focus Peaking",
+        "toggle_window_fullscreen": "Перемкнути повноекранний режим"
       }
     }
   },

@@ -392,6 +392,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Đóng chế độ trình chiếu",
+      "interval": "Thời gian hiển thị mỗi ảnh",
+      "loop": "Lặp lại trình chiếu",
+      "next": "Ảnh tiếp theo",
+      "pause": "Tạm dừng trình chiếu",
+      "play": "Bắt đầu trình chiếu",
+      "previewUnavailable": "Không có bản xem trước",
+      "previous": "Ảnh trước",
+      "seconds": "{{seconds}} giây",
+      "title": "Trình chiếu"
     }
   },
   "modals": {
@@ -658,7 +670,8 @@
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_dock_height": "Expand or restore AI panel",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Toggle reference view"
+        "toggle_reference_view": "Toggle reference view",
+        "toggle_window_fullscreen": "Bật hoặc tắt toàn màn hình"
       }
     },
     "processing": {

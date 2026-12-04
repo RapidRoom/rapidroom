@@ -1,0 +1,13 @@
+{
+  "id": "library-presentation",
+  "title": "Present and cull photos in a full-window slideshow",
+  "category": "feature",
+  "landed": "2026-12-04",
+  "authors": ["on370", "yojen7"],
+  "source": "on370/rapidready (MIT), adapted for RapidRoom",
+  "commits": ["https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Press F in the library for a full-window slideshow with rating, flag, and color shortcuts."
+}

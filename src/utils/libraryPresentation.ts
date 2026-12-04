@@ -15,10 +15,11 @@ export interface LibraryPresentation {
   loop: boolean;
 }
 
+export const isPresentationImage = (image: ImageFile): boolean =>
+  !image.is_video && !image.is_video_project && !image.is_cloud_placeholder;
+
 export function startPresentation(images: readonly ImageFile[], activePath: string | null): LibraryPresentation | null {
-  const paths = images
-    .filter((image) => !image.is_video && !image.is_video_project && !image.is_cloud_placeholder)
-    .map((image) => image.path);
+  const paths = images.filter(isPresentationImage).map((image) => image.path);
   if (!paths.length) return null;
   return {
     paths,
@@ -41,6 +42,14 @@ export function stepPresentation(session: LibraryPresentation, direction: number
   const next = presentationIndex(session.index, session.paths.length, direction, session.loop);
   if (next === null) return { ...session, playing: false };
   return { ...session, index: next, readyPath: null };
+}
+
+export function togglePresentationPlayback(session: LibraryPresentation): LibraryPresentation {
+  if (session.paths.length < 2) return session;
+  if (!session.playing && session.index === session.paths.length - 1 && !session.loop) {
+    return { ...session, playing: true, index: 0, readyPath: null };
+  }
+  return { ...session, playing: !session.playing };
 }
 
 export function schedulePresentationStep(seconds: LibraryPresentation['seconds'], advance: () => void): () => void {

@@ -331,6 +331,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Zavřít prezentaci",
+      "interval": "Interval snímků",
+      "loop": "Opakovat prezentaci",
+      "next": "Další fotografie",
+      "pause": "Pozastavit prezentaci",
+      "play": "Spustit prezentaci",
+      "previewUnavailable": "Náhled není k dispozici",
+      "previous": "Předchozí fotografie",
+      "seconds": "{{seconds}} s",
+      "title": "Prezentace"
     }
   },
   "modals": {
@@ -574,7 +586,8 @@
     "keybinds": {
       "actions": {
         "toggle_denoise_mark": "Toggle denoise mark",
-        "toggle_focus_peaking": "Toggle Focus Peaking"
+        "toggle_focus_peaking": "Toggle Focus Peaking",
+        "toggle_window_fullscreen": "Přepnout režim celé obrazovky"
       }
     },
     "processing": {
