@@ -485,12 +485,23 @@ pub async fn move_files(
     for source in &sources {
         crate::integrations::immich::ensure_local(&app_handle, source).await?;
     }
+    let receipts = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("move-receipts");
     tauri::async_runtime::spawn_blocking(move || {
         rapidroom_file_ops::move_files_and_update_references(
             &source_paths,
             &destination_folder,
+            &receipts,
             |renames| {
-                sync_album_path_changes(&app_handle, Some(renames), None, None);
+                crate::library::albums::sync_album_path_changes_checked(
+                    &app_handle,
+                    Some(renames),
+                    None,
+                    None,
+                )
             },
         )
     })

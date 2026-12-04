@@ -397,7 +397,7 @@ pub fn video_save_project(
     if existing_only.unwrap_or(false)
         && !Path::new(&path).try_exists().map_err(|e| e.to_string())?
     {
-        return Ok(());
+        return Err(format!("Project file no longer exists: {path}"));
     }
     let revision = video.revisions.get(revision)?;
     crate::video::proxy::pin_project(

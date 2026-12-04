@@ -8,7 +8,7 @@ import { Invokes } from '../types/invokes';
 import type { Album, AlbumItem } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
-import { currentProjectPath, setVideo } from '../store/useVideoStore';
+import { currentProjectPath, openProjectFile, setVideo } from '../store/useVideoStore';
 import { createProject, settingsFor } from '../utils/video/model';
 import { JobKind } from '../store/useProcessStore';
 import { transferFiles, useFileOperations } from './useFileOperations';
@@ -16,6 +16,12 @@ import { resetAlbumSyncState } from '../utils/albums';
 import { DEFAULT_RENAME_OPTIONS } from '../utils/batchRename';
 import { useLibraryActions } from './useLibraryActions';
 import { useRapidRoomListeners } from './useRapidRoomListeners';
+
+const { prepareProject } = vi.hoisted(() => ({ prepareProject: vi.fn() }));
+vi.mock('../store/videoTimelapse', async (load) => ({
+  ...(await load<typeof import('../store/videoTimelapse')>()),
+  prepareTimelapses: prepareProject,
+}));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -248,6 +254,37 @@ describe('album tree synchronization after file operations (#565)', () => {
       expect(useLibraryStore.getState().albumTree).toEqual(albums);
       expect(result).toContain(failure);
     } finally {
+      setVideo({ session: null, project: null });
+    }
+  });
+
+  it('retargets a real project open paused after loading the source file', async () => {
+    const from = '/p/pending.rrproj';
+    const to = '/dst/pending.rrproj';
+    const project = createProject('pending', settingsFor(undefined));
+    let loaded!: () => void;
+    let resume!: (value: typeof project) => void;
+    const reading = new Promise<void>((resolve) => (loaded = resolve));
+    const preparing = new Promise<typeof project>((resolve) => (resume = resolve));
+    prepareProject.mockImplementationOnce(() => {
+      loaded();
+      return preparing;
+    });
+    setVideo({ session: null, project: null });
+    mockCommand(Invokes.VideoLoadProject, () => project);
+    mockCommand(Invokes.MoveFiles, () => ({ moved: { [from]: to }, error: null }));
+    mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [], revision: 1 }));
+    const opening = openProjectFile(from);
+    try {
+      await reading;
+      await transferFiles(JobKind.Move, [from], '/dst');
+      expect(currentProjectPath()).toBeNull();
+      resume(project);
+      await opening;
+      expect(currentProjectPath()).toBe(to);
+    } finally {
+      resume(project);
+      await opening;
       setVideo({ session: null, project: null });
     }
   });
