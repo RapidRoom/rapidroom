@@ -2814,7 +2814,13 @@ mod associated_xmp_sidecar_tests {
             |from, to| fs::copy(from, to).map(|_| ()),
         );
         retry_result.unwrap();
-        assert_eq!(retry_renames.len(), 1);
+        assert_eq!(
+            retry_renames,
+            HashMap::from([
+                (p(&src.join("IMG_1.ARW")), p(&dst.join("IMG_1.ARW"))),
+                (p(&src.join("IMG_2.ARW")), p(&dst.join("IMG_2.ARW"))),
+            ])
+        );
         assert_eq!(
             fs::read(dst.join("IMG_1.ARW")).unwrap(),
             b"edited after publication"
