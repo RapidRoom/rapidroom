@@ -31,7 +31,7 @@ use crate::masks::face::{
     FaceAnalysis, FacePart, FittedFace, analyze_faces, compose_face_mask, fit_faces,
 };
 use crate::render::cache_utils::GEOMETRY_KEYS;
-use crate::render::preview::get_cached_full_warped_image;
+use crate::render::preview::get_cached_full_warped_image_for_loaded;
 
 const NO_FOREGROUND_FOUND: &str = "No foreground found";
 const NO_SKY_FOUND: &str = "No sky found";
@@ -168,9 +168,29 @@ pub fn ai_cache_key(path: &str, adjustments: &serde_json::Value) -> String {
     hasher.finalize().to_hex().to_string()
 }
 
-fn loaded_source_id(state: &tauri::State<'_, AppState>) -> Option<String> {
-    let loaded = state.original_image.lock().unwrap().clone()?;
-    crate::ai::jobs::source_id_for(&loaded.path)
+/// The photo a mask command was asked about, taken before the model is loaded. Loading can take
+/// many seconds (a download on first use), and the user may open another photo meanwhile; the
+/// command must keep working on the photo it was asked about and cache under that photo's key.
+fn capture_mask_source(
+    state: &tauri::State<'_, AppState>,
+    path: &str,
+) -> Result<crate::app::state::LoadedImage, String> {
+    let loaded_image = state
+        .original_image
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    capture_loaded_for_path(loaded_image.as_ref(), path)
+}
+
+fn capture_loaded_for_path(
+    loaded_image: Option<&crate::app::state::LoadedImage>,
+    path: &str,
+) -> Result<crate::app::state::LoadedImage, String> {
+    let image = loaded_image.ok_or("No original image loaded")?;
+    if image.path != path {
+        return Err("The photo changed before the AI mask could start".to_string());
+    }
+    Ok(image.clone())
 }
 
 fn check_cancelled(guard: &Option<AiTaskGuard>) -> Result<(), String> {
@@ -601,6 +621,7 @@ pub fn generate_subject_mask(
 #[tauri::command]
 pub async fn generate_ai_foreground_mask(
     js_adjustments: serde_json::Value,
+    path: String,
     rotation: f32,
     flip_horizontal: bool,
     flip_vertical: bool,
@@ -612,6 +633,8 @@ pub async fn generate_ai_foreground_mask(
     let guard = task_id.map(|id| AiTaskGuard::new(&state.active_ai_tasks, id));
     check_cancelled(&guard)?;
 
+    let source = capture_mask_source(&state, &path)?;
+
     let models = get_or_init_ai_models(
         &app_handle,
         &state.ai_state,
@@ -622,7 +645,7 @@ pub async fn generate_ai_foreground_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -631,7 +654,7 @@ pub async fn generate_ai_foreground_mask(
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = loaded_source_id(&state);
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_foreground_mask(&models, &warped_image, transform, ai_source.clone())
             .and_then(to_json),
@@ -658,6 +681,8 @@ pub async fn generate_ai_sky_mask(
     let guard = task_id.map(|id| AiTaskGuard::new(&state.active_ai_tasks, id));
     check_cancelled(&guard)?;
 
+    let source = capture_mask_source(&state, &path)?;
+
     let models = get_or_init_ai_models(
         &app_handle,
         &state.ai_state,
@@ -668,7 +693,7 @@ pub async fn generate_ai_sky_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -677,7 +702,7 @@ pub async fn generate_ai_sky_mask(
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = loaded_source_id(&state);
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_sky_mask(
             &state.ai_state,
@@ -712,6 +737,8 @@ pub async fn generate_ai_text_mask(
     let guard = task_id.map(|id| AiTaskGuard::new(&state.active_ai_tasks, id));
     check_cancelled(&guard)?;
 
+    let source = capture_mask_source(&state, &path)?;
+
     let models = get_or_init_ai_models(
         &app_handle,
         &state.ai_state,
@@ -722,7 +749,7 @@ pub async fn generate_ai_text_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -731,7 +758,7 @@ pub async fn generate_ai_text_mask(
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = loaded_source_id(&state);
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_text_mask(
             &state.ai_state,
@@ -767,6 +794,8 @@ pub async fn generate_ai_face_mask(
     let guard = task_id.map(|id| AiTaskGuard::new(&state.active_ai_tasks, id));
     check_cancelled(&guard)?;
 
+    let source = capture_mask_source(&state, &path)?;
+
     let models = get_or_init_ai_models(
         &app_handle,
         &state.ai_state,
@@ -777,7 +806,7 @@ pub async fn generate_ai_face_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -786,7 +815,7 @@ pub async fn generate_ai_face_mask(
         flip_vertical,
         orientation_steps,
     };
-    let ai_source = loaded_source_id(&state);
+    let ai_source = crate::ai::jobs::source_id_for(&source.path);
     let params = mask_command_result(
         generate_face_mask(
             &state.ai_state,
@@ -826,6 +855,8 @@ pub async fn generate_ai_depth_mask(
     let guard = task_id.map(|id| AiTaskGuard::new(&state.active_ai_tasks, id));
     check_cancelled(&guard)?;
 
+    let source = capture_mask_source(&state, &path)?;
+
     let models = get_or_init_ai_models(
         &app_handle,
         &state.ai_state,
@@ -836,7 +867,7 @@ pub async fn generate_ai_depth_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -860,7 +891,7 @@ pub async fn generate_ai_depth_mask(
         &warped_image,
         params,
         transform,
-        loaded_source_id(&state),
+        crate::ai::jobs::source_id_for(&source.path),
     )?;
     check_cancelled(&guard)?;
     Ok(params)
@@ -885,6 +916,8 @@ pub async fn generate_ai_subject_mask(
     let guard = task_id.map(|id| AiTaskGuard::new(&state.active_ai_tasks, id));
     check_cancelled(&guard)?;
 
+    let source = capture_mask_source(&state, &path)?;
+
     let models = get_or_init_ai_models(
         &app_handle,
         &state.ai_state,
@@ -895,7 +928,7 @@ pub async fn generate_ai_subject_mask(
     .map_err(|e| e.to_string())?;
     check_cancelled(&guard)?;
 
-    let warped_image = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     check_cancelled(&guard)?;
 
     let transform = MaskTransform {
@@ -913,7 +946,7 @@ pub async fn generate_ai_subject_mask(
         end_point,
         skip_refinement.unwrap_or(false),
         transform,
-        loaded_source_id(&state),
+        crate::ai::jobs::source_id_for(&source.path),
     )?;
     check_cancelled(&guard)?;
     Ok(params)
@@ -926,6 +959,7 @@ pub async fn precompute_ai_subject_mask(
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<(), String> {
+    let source = capture_mask_source(&state, &path)?;
     let models = get_or_init_ai_models(
         &app_handle,
         &state.ai_state,
@@ -947,7 +981,7 @@ pub async fn precompute_ai_subject_mask(
         return Ok(());
     }
 
-    let warped_image = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped_image = get_cached_full_warped_image_for_loaded(&state, &source, &js_adjustments)?;
     cached_image_embeddings(&state.ai_state, &models, &cache_key, &warped_image)?;
     Ok(())
 }
@@ -1179,5 +1213,64 @@ mod effect_map_source_tests {
         assert!(capture_map_source(Some(&current), "/a.raw?vc=first").is_ok());
         assert!(capture_map_source(Some(&current), "/a.raw?vc=second").is_err());
         assert!(capture_map_source(Some(&current), "/a.raw").is_err());
+    }
+}
+
+#[cfg(test)]
+mod mask_source_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    fn loaded(path: &str, color: [u8; 3]) -> crate::app::state::LoadedImage {
+        crate::app::state::LoadedImage {
+            generation: 0,
+            path: path.to_string(),
+            image: Arc::new(image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                2,
+                2,
+                image::Rgb(color),
+            ))),
+            is_raw: false,
+            as_shot: crate::decode::as_shot::AsShot::reference(),
+            source_epoch: 0,
+            has_gain_map: false,
+            source_time: None,
+            footage: false,
+            lens_source: None,
+        }
+    }
+
+    #[test]
+    fn mask_keeps_the_photo_it_was_asked_about_when_another_opens_during_model_load() {
+        let current = Mutex::new(Some(loaded("/a.raw", [255, 0, 0])));
+        let source = capture_loaded_for_path(current.lock().unwrap().as_ref(), "/a.raw").unwrap();
+
+        // The model is still loading; the user opens photo B.
+        *current.lock().unwrap() = Some(loaded("/b.raw", [0, 0, 255]));
+
+        // The command goes on with its own copy: A's pixels, A's key, A's source id.
+        assert_eq!(source.path, "/a.raw");
+        assert_eq!(source.image.to_rgb8().get_pixel(0, 0).0, [255, 0, 0]);
+        assert_eq!(
+            ai_cache_key(&source.path, &serde_json::json!({})),
+            ai_cache_key("/a.raw", &serde_json::json!({}))
+        );
+        assert_ne!(
+            ai_cache_key(&source.path, &serde_json::json!({})),
+            ai_cache_key("/b.raw", &serde_json::json!({}))
+        );
+
+        // A command for A that starts after B was opened is refused instead of reading B.
+        let refused = capture_loaded_for_path(current.lock().unwrap().as_ref(), "/a.raw");
+        assert!(refused.is_err());
+        assert!(capture_loaded_for_path(None, "/a.raw").is_err());
+    }
+
+    #[test]
+    fn a_virtual_copy_is_not_confused_with_its_original_or_another_copy() {
+        let current = loaded("/a.raw?vc=first", [255, 0, 0]);
+        assert!(capture_loaded_for_path(Some(&current), "/a.raw?vc=first").is_ok());
+        assert!(capture_loaded_for_path(Some(&current), "/a.raw?vc=second").is_err());
+        assert!(capture_loaded_for_path(Some(&current), "/a.raw").is_err());
     }
 }

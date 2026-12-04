@@ -584,6 +584,38 @@ pub fn build_image_file(
     }
 }
 
+struct ListingRow {
+    virtual_path: String,
+    sidecar_path: PathBuf,
+    sidecar_exists: bool,
+}
+
+/// Rows shown for one source photo: the physical original always comes first,
+/// then each virtual copy that has a sidecar. A copy sidecar never hides the
+/// original, for example after importing only a Lightroom virtual copy of an
+/// unedited photo.
+fn listing_rows(
+    image_path: &Path,
+    file_name: &str,
+    sidecars: Option<Vec<Option<String>>>,
+) -> Vec<ListingRow> {
+    let sidecars = sidecars.unwrap_or_default();
+    let path_str = image_path.to_string_lossy().into_owned();
+    let primary_sidecar_exists = sidecars.iter().any(Option::is_none);
+
+    let mut rows = vec![ListingRow {
+        virtual_path: path_str.clone(),
+        sidecar_path: image_path.with_file_name(format!("{file_name}.rrdata")),
+        sidecar_exists: primary_sidecar_exists,
+    }];
+    rows.extend(sidecars.into_iter().flatten().map(|id| ListingRow {
+        virtual_path: format!("{path_str}?vc={id}"),
+        sidecar_path: image_path.with_file_name(format!("{file_name}.{id}.rrdata")),
+        sidecar_exists: true,
+    }));
+    rows
+}
+
 fn collect_image_files<E: Send>(
     entries: Vec<E>,
     describe: impl Fn(E) -> ListedImage + Sync + Send,
@@ -606,30 +638,18 @@ fn collect_image_files<E: Send>(
     let mut result_list: Vec<ImageFile> = tasks
         .into_par_iter()
         .flat_map_iter(|(image, sidecars)| {
-            let path_str = image.path.to_string_lossy().into_owned();
             let is_cloud_placeholder = is_cloud_placeholder(&image.path);
-            let sidecar_exists = sidecars.is_some();
 
-            sidecars
-                .unwrap_or_else(|| vec![None])
+            listing_rows(&image.path, &image.file_name, sidecars)
                 .into_iter()
-                .map(|copy_id| {
-                    let (virtual_path, sidecar_filename) = match copy_id {
-                        Some(id) => (
-                            format!("{}?vc={}", path_str, id),
-                            format!("{}.{}.rrdata", image.file_name, id),
-                        ),
-                        None => (path_str.clone(), format!("{}.rrdata", image.file_name)),
-                    };
-                    let sidecar_path = image.path.with_file_name(sidecar_filename);
-
+                .map(|row| {
                     build_image_file(
                         app_handle,
                         &settings,
                         &image.path,
-                        virtual_path,
-                        &sidecar_path,
-                        sidecar_exists,
+                        row.virtual_path,
+                        &row.sidecar_path,
+                        row.sidecar_exists,
                         image.modified,
                         is_cloud_placeholder,
                         false,
@@ -653,18 +673,16 @@ pub async fn list_images_in_dir(
         .map_err(|e| format!("Task failed: {}", e))?
 }
 
-pub fn list_images_in_dir_blocking(
-    path: String,
-    app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
+type SidecarIndex = HashMap<PathBuf, Vec<Option<String>>>;
 
-    let entries = fs::read_dir(&path).map_err(|e| e.to_string())?;
+fn scan_dir(
+    path: &str,
+    videos_supported: &impl Fn() -> bool,
+) -> std::io::Result<(Vec<(fs::DirEntry, String)>, SidecarIndex)> {
     let mut images = Vec::new();
-    let mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>> = HashMap::new();
+    let mut sidecars_by_path = SidecarIndex::new();
 
-    for entry in entries.filter_map(Result::ok) {
+    for entry in fs::read_dir(path)?.filter_map(Result::ok) {
         let file_name = entry
             .file_name()
             .into_string()
@@ -675,10 +693,48 @@ pub fn list_images_in_dir_blocking(
                 .entry(entry.path().with_file_name(source_filename))
                 .or_default()
                 .push(copy_id.map(str::to_string));
-        } else if is_supported_media_file(&file_name, || *videos_supported) {
+        } else if is_supported_media_file(&file_name, videos_supported) {
             images.push((entry, file_name));
         }
     }
+    Ok((images, sidecars_by_path))
+}
+
+fn scan_recursive(
+    path: &str,
+    videos_supported: &impl Fn() -> bool,
+) -> (Vec<walkdir::DirEntry>, SidecarIndex) {
+    let mut images = Vec::new();
+    let mut sidecars_by_path = SidecarIndex::new();
+
+    for entry in WalkDir::new(path).into_iter().filter_map(Result::ok) {
+        let file_type = entry.file_type();
+        if !(file_type.is_file() || (file_type.is_symlink() && entry.path().is_file())) {
+            continue;
+        }
+
+        let file_name = entry.file_name().to_string_lossy();
+        if let Some((source_filename, copy_id)) = parse_sidecar_name(&file_name) {
+            sidecars_by_path
+                .entry(entry.path().with_file_name(source_filename))
+                .or_default()
+                .push(copy_id.map(str::to_string));
+        } else if is_supported_media_file(file_name.as_ref(), videos_supported) {
+            images.push(entry);
+        }
+    }
+    (images, sidecars_by_path)
+}
+
+pub fn list_images_in_dir_blocking(
+    path: String,
+    app_handle: AppHandle,
+) -> Result<Vec<ImageFile>, String> {
+    update_rotational_disk_flag(&path, &app_handle);
+    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
+
+    let (images, sidecars_by_path) =
+        scan_dir(&path, &|| *videos_supported).map_err(|e| e.to_string())?;
 
     Ok(collect_image_files(
         images,
@@ -712,25 +768,7 @@ pub fn list_images_recursive_blocking(
     update_rotational_disk_flag(&path, &app_handle);
     let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
 
-    let mut images = Vec::new();
-    let mut sidecars_by_path: HashMap<PathBuf, Vec<Option<String>>> = HashMap::new();
-
-    for entry in WalkDir::new(&path).into_iter().filter_map(Result::ok) {
-        let file_type = entry.file_type();
-        if !(file_type.is_file() || (file_type.is_symlink() && entry.path().is_file())) {
-            continue;
-        }
-
-        let file_name = entry.file_name().to_string_lossy();
-        if let Some((source_filename, copy_id)) = parse_sidecar_name(&file_name) {
-            sidecars_by_path
-                .entry(entry.path().with_file_name(source_filename))
-                .or_default()
-                .push(copy_id.map(str::to_string));
-        } else if is_supported_media_file(file_name.as_ref(), || *videos_supported) {
-            images.push(entry);
-        }
-    }
+    let (images, sidecars_by_path) = scan_recursive(&path, &|| *videos_supported);
 
     Ok(collect_image_files(
         images,
@@ -896,5 +934,83 @@ mod embedded_rating_tests {
 
         fs::remove_file(&shot.raw).unwrap();
         assert_eq!(shown_rating(&shot, false), 0);
+    }
+}
+
+#[cfg(test)]
+mod virtual_copy_listing_tests {
+    use super::{listing_rows, scan_dir, scan_recursive};
+    use std::fs;
+    use std::path::Path;
+
+    const UUID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    /// (virtual path relative to `root`, sidecar exists) per listed row, through
+    /// both folder-listing entry points.
+    fn listed(root: &Path) -> [Vec<(String, bool)>; 2] {
+        let rel = |path: String| path.replace(&format!("{}/", root.display()), "");
+        let no_video = || false;
+        let root_str = root.to_string_lossy();
+
+        let (images, mut sidecars) = scan_dir(&root_str, &no_video).unwrap();
+        let mut flat = Vec::new();
+        for (entry, name) in images {
+            let rows = sidecars.remove(&entry.path());
+            flat.extend(listing_rows(&entry.path(), &name, rows));
+        }
+
+        let (images, mut sidecars) = scan_recursive(&root_str, &no_video);
+        let mut recursive = Vec::new();
+        for entry in images {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rows = sidecars.remove(entry.path());
+            recursive.extend(listing_rows(entry.path(), &name, rows));
+        }
+
+        [flat, recursive].map(|rows| {
+            let mut rows: Vec<_> = rows
+                .into_iter()
+                .map(|row| (rel(row.virtual_path), row.sidecar_exists))
+                .collect();
+            rows.sort();
+            rows
+        })
+    }
+
+    #[test]
+    fn imported_lightroom_copy_does_not_hide_the_original() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.ARW"), "raw").unwrap();
+        fs::write(dir.path().join(format!("a.ARW.{UUID}.rrdata")), "{}").unwrap();
+
+        for rows in listed(dir.path()) {
+            assert_eq!(
+                rows,
+                vec![
+                    ("a.ARW".to_string(), false),
+                    (format!("a.ARW?vc={UUID}"), true)
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn copy_beside_an_edited_original_lists_each_row_once() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.ARW"), "raw").unwrap();
+        fs::write(dir.path().join("a.ARW.rrdata"), "{}").unwrap();
+        fs::write(dir.path().join(format!("a.ARW.{UUID}.rrdata")), "{}").unwrap();
+        fs::write(dir.path().join("a.ARW.abc123.rrdata"), "{}").unwrap();
+
+        for rows in listed(dir.path()) {
+            assert_eq!(
+                rows,
+                vec![
+                    ("a.ARW".to_string(), true),
+                    (format!("a.ARW?vc={UUID}"), true),
+                    ("a.ARW?vc=abc123".to_string(), true),
+                ]
+            );
+        }
     }
 }

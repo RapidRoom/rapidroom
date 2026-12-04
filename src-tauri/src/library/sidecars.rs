@@ -42,11 +42,10 @@ pub use rapidroom::*;
 
 pub fn parse_sidecar_name(file_name: &str) -> Option<(&str, Option<&str>)> {
     let base = file_name.strip_suffix(".rrdata")?;
-    if base.len() >= 7 && base.as_bytes()[base.len() - 7] == b'.' {
-        let id = &base[base.len() - 6..];
-        if id.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')) {
-            return Some((&base[..base.len() - 7], Some(id)));
-        }
+    if let Some((source, id)) = base.rsplit_once('.')
+        && is_virtual_copy_id(id)
+    {
+        return Some((source, Some(id)));
     }
     Some((base, None))
 }
