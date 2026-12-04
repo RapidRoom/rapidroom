@@ -1,0 +1,14 @@
+{
+  "id": "glue-tauri-listeners",
+  "title": "Move RapidRoom's Tauri event listeners out of upstream's listener hook",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original refactor)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves code only; no behaviour change. The denoise queue listeners and the typed event-payload map now live in src/hooks/useRapidRoomListeners.ts, called once from useTauriListeners. Listeners whose explicit payload generics RapidRoom had only rewritten for inference go back to upstream's text, which cuts sync conflicts in the upstream file."
+}

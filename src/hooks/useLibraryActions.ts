@@ -1,27 +1,24 @@
 import { snapshotLibraryMetadata, showFilterExitUndo, filterExitScope } from '../utils/filterExitUndo';
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import i18n from 'i18next';
 import { toast } from 'react-toastify';
 import { useLibraryStore } from '../store/useLibraryStore';
-import { useEditorStore } from '../store/useEditorStore';
+import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import {
-  Invokes,
-  ImageFile,
-  ImageFlag,
-  LibraryViewMode,
-  AlbumItem,
-  Album,
-  AlbumGroup,
-} from '../components/ui/AppProperties';
+import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
+import { Invokes } from '../types/invokes';
+import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
+import { LibraryViewMode } from '../types/settings';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { computeSortedLibrary } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
+import { applyTagChange, type TagChange } from '../utils/tagChange';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
-import type { FolderTree } from '../components/panel/right/FolderTree';
 import { getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
+import { editAlbumTree } from '../utils/albums';
 import {
   afterPendingLibraryMetadataWrites,
   enqueueLibraryMetadataWrite,
@@ -30,10 +27,11 @@ import {
 
 const resolveTargetPaths = (paths?: string[]) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
-  const { selectedImage } = useEditorStore.getState();
+  const selectedImage = photoEditorImage();
 
-  const selectedPaths =
-    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+  const selectedPaths = (
+    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : [])
+  ).filter((path) => !isProjectPath(path));
 
   const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
@@ -53,12 +51,9 @@ const resolveTargetPaths = (paths?: string[]) => {
     ],
   };
 };
-export const clearLibrarySelection = () => {
-  useLibraryStore.getState().setLibrary({
-    multiSelectedPaths: [],
-    libraryActivePath: null,
-    selectionAnchorPath: null,
-  });
+// Drops the photo held open in the editor session; the library selection stays as it is.
+export const clearOpenEditorImage = () => {
+  if (videoKind() === 'project') return;
 
   useEditorStore.getState().setEditor({
     selectedImage: null,
@@ -70,12 +65,19 @@ export const clearLibrarySelection = () => {
     activeMaskContainerId: null,
     activeAiPatchContainerId: null,
     activeAiSubMaskId: null,
-    isWbPickerActive: false,
-    mixerPickerProperty: null,
-    isRelightPickerActive: false,
+    ...canvasToolState(),
     activeRelightLightId: null,
-    activeCenterMarker: null,
   });
+};
+
+export const clearLibrarySelection = () => {
+  useLibraryStore.getState().setLibrary({
+    multiSelectedPaths: [],
+    libraryActivePath: null,
+    selectionAnchorPath: null,
+  });
+
+  clearOpenEditorImage();
 };
 
 function trackMetadataExit(paths: string[]) {
@@ -169,7 +171,7 @@ const applyWithAutoAdvance = (changedPaths: string[], apply: () => void) => {
 };
 
 export function useLibraryActions(handleImageSelect?: (path: string, openInEditor?: boolean) => void) {
-  const handleRate = useCallback((newRating: number, paths?: string[]) => {
+  const handleRate = useCallback((newRating: number, paths?: string[], toggle = true) => {
     const { imageRatings, imageList, setLibrary } = useLibraryStore.getState();
 
     const { selectedPaths, expandedPaths: pathsToRate, applyToStack } = resolveTargetPaths(paths);
@@ -177,7 +179,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const isRejected = getImageFlag(imageList, selectedPaths[0]) === ImageFlag.Reject;
     const currentRating = imageRatings[selectedPaths[0]] || 0;
-    const finalRating = newRating === currentRating && !isRejected ? 0 : newRating;
+    const finalRating = toggle && newRating === currentRating && !isRejected ? 0 : newRating;
 
     const exit = trackMetadataExit(pathsToRate);
     enqueueLibraryMetadataWrite({
@@ -270,12 +272,12 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleSetColorLabel = useCallback((color: string | null, paths?: string[]) => {
     const { libraryActivePath, imageList, setLibrary } = useLibraryStore.getState();
-    const { selectedImage } = useEditorStore.getState();
+    const selectedImage = photoEditorImage();
 
     const { selectedPaths, expandedPaths: pathsToUpdate } = resolveTargetPaths(paths);
     if (selectedPaths.length === 0) return;
 
-    const primaryPath = selectedImage?.path || libraryActivePath;
+    const primaryPath = paths ? selectedPaths[0] : selectedImage?.path || libraryActivePath;
     const primaryImage = imageList.find((img: ImageFile) => img.path === primaryPath);
     let currentColor = null;
     if (primaryImage && primaryImage.tags) {
@@ -313,26 +315,19 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     });
   }, []);
 
-  const handleTagsChanged = useCallback((changedPaths: string[], newTags: { tag: string; isUser: boolean }[]) => {
+  const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {
     const { imageList } = useLibraryStore.getState();
     const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-    const pathsToUpdate = expandGroupedPaths(imageList, changedPaths, groupingMode);
+    const failed = new Set(failedPaths);
+    const pathsToUpdate = expandGroupedPaths(imageList, changedPaths, groupingMode).filter((path) => !failed.has(path));
+    if (pathsToUpdate.length === 0) return;
     const pathSet = new Set(pathsToUpdate);
 
     applyWithAutoAdvance(pathsToUpdate, () =>
       useLibraryStore.getState().setLibrary((state) => ({
-        imageList: state.imageList.map((image) => {
-          if (pathSet.has(image.path)) {
-            const colorTags = (image.tags || []).filter((t) => t.startsWith('color:'));
-            const prefixedNewTags = newTags.map((t) => (t.isUser ? `user:${t.tag}` : t.tag));
-            const finalTags = [...colorTags, ...prefixedNewTags].sort();
-            return {
-              ...image,
-              tags: finalTags.length > 0 ? finalTags : null,
-            };
-          }
-          return image;
-        }),
+        imageList: state.imageList.map((image) =>
+          pathSet.has(image.path) ? { ...image, tags: applyTagChange(image.tags, change) } : image,
+        ),
       })),
     );
   }, []);
@@ -370,7 +365,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         };
       });
 
-      // RapidRoom code reads image.exif and upstream code reads exifByPath; update both.
+      // Keep the EXIF index and any EXIF carried by library entries in sync.
       setLibrary((state) => {
         const exifByPath = { ...state.exifByPath };
         const imageList = state.imageList.map((img) => {
@@ -550,10 +545,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     const expandedArray = Array.from(expandedFolders);
 
     try {
-      const updates: { folderTrees?: FolderTree[]; pinnedFolderTrees?: FolderTree[] } = {};
+      const updates: { folderTrees?: FolderNode[]; pinnedFolderTrees?: FolderNode[] } = {};
 
       if (rootPaths && rootPaths.length > 0) {
-        const treesData = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+        const treesData = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
           paths: rootPaths,
           expandedFolders: expandedArray,
           showImageCounts,
@@ -564,7 +559,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       }
 
       if (pinnedFolders && pinnedFolders.length > 0) {
-        const pinnedTreesData = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+        const pinnedTreesData = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
           paths: pinnedFolders,
           expandedFolders: expandedArray,
           showImageCounts,
@@ -596,7 +591,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     handleSettingsChange({ ...appSettings, pinnedFolders: newPins });
 
     try {
-      const trees = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+      const trees = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
         paths: newPins,
         expandedFolders: Array.from(expandedFolders),
         showImageCounts: appSettings.enableFolderImageCounts ?? false,
@@ -608,10 +603,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
   }, []);
 
   const handleCreateAlbumItem = useCallback(async (name: string, type: 'album' | 'group') => {
-    const { albumTree, setLibrary } = useLibraryStore.getState();
     const { albumActionTarget } = useUIStore.getState();
 
-    const newTree = structuredClone(albumTree);
     const newItem: AlbumItem =
       type === 'album'
         ? ({
@@ -626,8 +619,6 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
             name,
             children: [],
           } as AlbumGroup);
-
-    let actualTarget = albumActionTarget;
 
     const findNode = (nodes: AlbumItem[], id: string): AlbumItem | undefined => {
       for (const n of nodes) {
@@ -651,14 +642,6 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       return undefined;
     };
 
-    if (actualTarget) {
-      const targetNode = findNode(newTree, actualTarget);
-      if (targetNode && targetNode.type === 'album') {
-        const pId = findParentId(newTree, actualTarget, null);
-        actualTarget = pId === undefined ? null : pId;
-      }
-    }
-
     const insert = (nodes: AlbumItem[], target: string | null): boolean => {
       if (!target) {
         nodes.push(newItem);
@@ -675,23 +658,27 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       return false;
     };
 
-    if (insert(newTree, actualTarget)) {
-      try {
-        await invoke(Invokes.SaveAlbums, { tree: newTree });
-        const sortedTree = await invoke(Invokes.GetAlbums);
-        setLibrary({ albumTree: sortedTree as AlbumItem[] });
-      } catch (err) {
-        toast.error(`Failed to create: ${err}`);
-      }
+    try {
+      const created = await editAlbumTree((newTree) => {
+        let actualTarget = albumActionTarget;
+        if (actualTarget) {
+          const targetNode = findNode(newTree, actualTarget);
+          if (targetNode && targetNode.type === 'album') {
+            const pId = findParentId(newTree, actualTarget, null);
+            actualTarget = pId === undefined ? null : pId;
+          }
+        }
+        return insert(newTree, actualTarget);
+      });
+      if (!created) throw new Error('The target group was removed. Choose another location and retry.');
+    } catch (err) {
+      toast.error(`Failed to create: ${err}`);
     }
   }, []);
 
   const handleRenameAlbumItem = useCallback(async (newName: string) => {
-    const { albumTree, setLibrary } = useLibraryStore.getState();
     const { albumActionTarget } = useUIStore.getState();
     if (!albumActionTarget) return;
-
-    const newTree = structuredClone(albumTree);
 
     const rename = (nodes: AlbumItem[]) => {
       for (const n of nodes) {
@@ -704,14 +691,10 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
       return false;
     };
 
-    if (rename(newTree)) {
-      try {
-        await invoke(Invokes.SaveAlbums, { tree: newTree });
-        const sortedTree = await invoke(Invokes.GetAlbums);
-        setLibrary({ albumTree: sortedTree as AlbumItem[] });
-      } catch (err) {
-        toast.error(`Failed to rename: ${err}`);
-      }
+    try {
+      await editAlbumTree(rename);
+    } catch (err) {
+      toast.error(`Failed to rename: ${err}`);
     }
   }, []);
 

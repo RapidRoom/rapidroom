@@ -1,0 +1,337 @@
+[
+  {
+    "adjustments": {
+      "activeTools": {},
+      "blacks": 0,
+      "brightness": 0,
+      "clarity": 0,
+      "colorGrading": {
+        "balance": 0,
+        "blending": 50,
+        "global": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "highlights": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "midtones": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "shadows": { "hue": 0, "saturation": 0, "luminance": 0 }
+      },
+      "colorNoiseReduction": 0,
+      "contrast": 0,
+      "curves": {
+        "blue": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "green": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "luma": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "red": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ]
+      },
+      "pointCurves": {
+        "blue": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "green": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "luma": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "red": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ]
+      },
+      "parametricCurve": {
+        "luma": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        },
+        "red": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        },
+        "green": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        },
+        "blue": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        }
+      },
+      "curveMode": "point",
+      "dehaze": 0,
+      "exposure": 0,
+      "flareAmount": 0,
+      "glowAmount": 0,
+      "halationAmount": 0,
+      "highlights": 0,
+      "pointColor": [],
+      "hsl": {
+        "aquas": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "blues": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "greens": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "magentas": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "oranges": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "purples": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "reds": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "yellows": { "hue": 0, "saturation": 0, "luminance": 0 }
+      },
+      "hue": 0,
+      "lumaNoiseReduction": 0,
+      "motionBlurAmount": 0,
+      "motionBlurAngle": 0,
+      "motionBlurDepth": 50,
+      "motionBlurDepthEnabled": false,
+      "motionBlurHighlights": 30,
+      "pixelateAmount": 0,
+      "motionBlurLayer": "auto",
+      "motionBlurType": "linear",
+      "saturation": 0,
+      "shadows": 0,
+      "sharpness": 0,
+      "sharpnessThreshold": 15,
+      "structure": 0,
+      "temperature": 0,
+      "tint": 0,
+      "vibrance": 0,
+      "whites": 0
+    },
+    "invert": false,
+    "name": "Mask 1",
+    "opacity": 100,
+    "subMasks": [
+      {
+        "id": "gui-radial",
+        "visible": true,
+        "invert": false,
+        "opacity": 100,
+        "mode": "additive",
+        "name": "Radial",
+        "type": "radial",
+        "parameters": {
+          "centerX": -10000,
+          "centerY": -10000,
+          "radiusX": 0,
+          "radiusY": 0,
+          "rotation": 0,
+          "feather": 0.5,
+          "isInitialDraw": true,
+          "startX": -10000,
+          "startY": -10000,
+          "endX": -10000,
+          "endY": -10000
+        }
+      }
+    ],
+    "visible": true,
+    "id": "gui-added"
+  },
+  {
+    "adjustments": {
+      "activeTools": {
+        "whiteBalance": false,
+        "colorPresence": false,
+        "hue": false,
+        "colorGrading": false,
+        "colorMixer": false,
+        "colorCalibration": false
+      },
+      "blacks": 0,
+      "brightness": 0,
+      "clarity": 0,
+      "colorGrading": {
+        "balance": 0,
+        "blending": 50,
+        "global": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "highlights": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "midtones": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "shadows": { "hue": 0, "saturation": 0, "luminance": 0 }
+      },
+      "colorNoiseReduction": 0,
+      "contrast": 0,
+      "curves": {
+        "blue": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "green": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "luma": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "red": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ]
+      },
+      "pointCurves": {
+        "blue": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "green": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "luma": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ],
+        "red": [
+          { "x": 0, "y": 0 },
+          { "x": 255, "y": 255 }
+        ]
+      },
+      "parametricCurve": {
+        "luma": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        },
+        "red": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        },
+        "green": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        },
+        "blue": {
+          "darks": 0,
+          "shadows": 0,
+          "highlights": 0,
+          "lights": 0,
+          "whiteLevel": 0,
+          "blackLevel": 0,
+          "split1": 25,
+          "split2": 50,
+          "split3": 75
+        }
+      },
+      "curveMode": "point",
+      "dehaze": 0,
+      "exposure": 0.5,
+      "flareAmount": 0,
+      "glowAmount": 0,
+      "halationAmount": 0,
+      "highlights": 0,
+      "pointColor": [],
+      "hsl": {
+        "aquas": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "blues": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "greens": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "magentas": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "oranges": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "purples": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "reds": { "hue": 0, "saturation": 0, "luminance": 0 },
+        "yellows": { "hue": 0, "saturation": 0, "luminance": 0 }
+      },
+      "hue": 0,
+      "lumaNoiseReduction": 0,
+      "motionBlurAmount": 0,
+      "motionBlurAngle": 0,
+      "motionBlurDepth": 50,
+      "motionBlurDepthEnabled": false,
+      "motionBlurHighlights": 30,
+      "pixelateAmount": 0,
+      "motionBlurLayer": "auto",
+      "motionBlurType": "linear",
+      "saturation": 0,
+      "shadows": 0,
+      "sharpness": 0,
+      "sharpnessThreshold": 15,
+      "structure": 0,
+      "temperature": 0,
+      "tint": 0,
+      "vibrance": 0,
+      "whites": 0
+    },
+    "invert": false,
+    "name": "Mask 2",
+    "opacity": 80,
+    "subMasks": [
+      {
+        "visible": true,
+        "mode": "additive",
+        "invert": false,
+        "opacity": 100,
+        "id": "gui-radial",
+        "name": "Radial",
+        "type": "radial",
+        "parameters": {
+          "centerX": -10000,
+          "centerY": -10000,
+          "radiusX": 0,
+          "radiusY": 0,
+          "rotation": 0,
+          "feather": 0.5,
+          "isInitialDraw": true
+        }
+      }
+    ],
+    "visible": true,
+    "id": "gui-loaded"
+  }
+]

@@ -1,0 +1,14 @@
+{
+  "id": "glue-image-loader",
+  "title": "Move RapidRoom's decode helpers out of upstream's image loader",
+  "category": "ci",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original refactor)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves code only; no behaviour change. RapidRoom's embedded-preview extraction and its panic guard, the standard-image check for RAW extensions, read-only decoding, patch-only compositing, the pristine-cache policy and decode-flight sharing, the cached or permit-gated editor decode and the exact background re-decode now live in src-tauri/src/decode/rapidroom_image_loader.rs. src-tauri/src/decode/image_loader.rs calls them from its decision points, and upstream's own embedded-preview functions are back to upstream's text."
+}

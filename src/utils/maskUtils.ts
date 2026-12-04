@@ -1,7 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
-import { Mask, SubMaskMode, formatMaskTypeName, type SubMask } from '../components/panel/right/Masks';
+import { Mask, SubMaskMode, type SubMask } from '../types/masks';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
-import { MaskContainer } from './adjustments';
+import { AiPatch, Coord, MaskContainer } from './adjustments';
+import { formatMaskTypeName } from './maskNames';
 
 const AI_MASK_TYPES = new Set<string>([
   Mask.AiDepth,
@@ -85,10 +86,37 @@ export const createSubMask = (
         ...common,
         parameters: { startX: width * 0.25, startY: height / 2, endX: width * 0.75, endY: height / 2, range: 50 },
       };
+    case Mask.Rectangle:
+      return {
+        ...common,
+        parameters: {
+          centerX: width / 2,
+          centerY: height / 2,
+          width: width / 2,
+          height: height / 2,
+          rotation: 0,
+          roundness: 0,
+          feather: 0.1,
+        },
+      };
+    case Mask.Pen:
+      return { ...common, parameters: { points: [], closed: false, feather: 0.02 } };
     case Mask.Brush:
       return { ...common, parameters: { lines: [] } };
     case Mask.Flow:
       return { ...common, parameters: { lines: [], flow: 10 } };
+    case Mask.MatchBrush:
+      return {
+        ...common,
+        parameters: {
+          lines: [],
+          tolerance: 30,
+          rotation: 0,
+          flipHorizontal: false,
+          flipVertical: false,
+          orientationSteps: 0,
+        },
+      };
     case Mask.AiSubject:
       return { ...common, parameters: { maskDataBase64: null, grow: 0, feather: 0 } };
     case Mask.AiForeground:
@@ -103,3 +131,107 @@ export const createSubMask = (
       return { ...common, parameters: {} };
   }
 };
+
+const OFF_CANVAS = -10000;
+
+export const initialDrawParameters = (type: Mask): Record<string, unknown> | null => {
+  switch (type) {
+    case Mask.Rectangle:
+      return { isInitialDraw: true, width: 0, height: 0 };
+    case Mask.Pen:
+      return { isInitialDraw: true };
+    case Mask.Linear:
+    case Mask.Radial:
+      return {
+        isInitialDraw: true,
+        startX: OFF_CANVAS,
+        startY: OFF_CANVAS,
+        endX: OFF_CANVAS,
+        endY: OFF_CANVAS,
+        centerX: OFF_CANVAS,
+        centerY: OFF_CANVAS,
+        radiusX: 0,
+        radiusY: 0,
+      };
+    default:
+      return null;
+  }
+};
+
+interface MaskGeometry {
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
+  orientationSteps?: number;
+  rotation?: number;
+}
+
+// A sub-mask as the Masks panel adds it. The MCP mask schema round-trips these shapes
+// (maskSchemaFixture.test.ts), so changes here must stay accepted there.
+export const createPanelSubMask = (
+  type: Mask,
+  image: ImageDimensions | null | undefined,
+  geometry: MaskGeometry | null | undefined,
+  mode: SubMaskMode = SubMaskMode.Additive,
+): SubMask => {
+  if (!image) return createSubMask(type, {}, mode);
+  const subMask = createSubMask(type, image, mode);
+
+  const steps = geometry?.orientationSteps || 0;
+  const isRotated = steps === 1 || steps === 3;
+  const imgW = isRotated ? image.height || 1000 : image.width || 1000;
+  const imgH = isRotated ? image.width || 1000 : image.height || 1000;
+
+  if (type === Mask.Linear && subMask.parameters) {
+    subMask.parameters.range = Math.min(imgW, imgH) * 0.1;
+  }
+
+  const drawn = initialDrawParameters(type);
+  if (drawn) {
+    subMask.parameters = { ...subMask.parameters, ...drawn };
+  } else if (type === Mask.Color || type === Mask.Luminance) {
+    subMask.parameters = {
+      ...subMask.parameters,
+      isInitialDraw: true,
+      targetX: -10000,
+      targetY: -10000,
+      tolerance: 20,
+      feather: 35,
+    };
+  }
+
+  if (type === Mask.MatchBrush && subMask.parameters) {
+    subMask.parameters.rotation = geometry?.rotation || 0;
+    subMask.parameters.flipHorizontal = geometry?.flipHorizontal || false;
+    subMask.parameters.flipVertical = geometry?.flipVertical || false;
+    subMask.parameters.orientationSteps = steps;
+  }
+
+  if (type === Mask.AiDepth) {
+    if (!subMask.parameters) subMask.parameters = {};
+    subMask.parameters.minDepth = 20;
+    subMask.parameters.maxDepth = 80;
+    subMask.parameters.minFade = 15;
+    subMask.parameters.maxFade = 15;
+    subMask.parameters.feather = 10;
+  }
+  return subMask;
+};
+
+export const getStrokeCenter = (lines: Array<{ points: Array<Coord> }> | undefined): Coord | null => {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const line of lines || []) {
+    for (const pt of line.points) {
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.y < minY) minY = pt.y;
+      if (pt.y > maxY) maxY = pt.y;
+    }
+  }
+  return minX === Infinity ? null : { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+};
+
+export const countPatchesOfType = (patches: Array<AiPatch> | undefined, type: Mask) =>
+  (patches || []).filter((p) => p.subMasks.some((sm: SubMask) => sm.type === type)).length;

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
-import { useDevicePixelRatio } from '../../hooks/useDevicePixelRatio';
+import { resolveEditorCanvasBackground } from '../../utils/editorCanvasBackground';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import {
   ArrowLeft,
   Cloud,
@@ -23,6 +23,10 @@ import {
   ChevronDown,
   ChevronRight,
   Settings as SettingsIcon,
+  Move,
+  MousePointerClick,
+  ArrowBigUp,
+  RotateCcw,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -36,32 +40,43 @@ import { useCloudStore } from '../../store/useCloudStore';
 import { useCloudUsage } from '../../hooks/useCloudUsage';
 import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useUIStore } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
 import Dropdown, { OptionItem } from '../ui/Dropdown';
+import SegmentedControl from '../ui/SegmentedControl';
 import Switch from '../ui/Switch';
 import McpControlSettings from './McpControlSettings';
 import Input from '../ui/Input';
-import Slider from '../ui/Slider';
+import Slider, { SliderChangeEvent } from '../ui/Slider';
 import { ThemeProps, THEMES, DEFAULT_THEME_ID } from '../../utils/themes';
 import { useTranslation } from 'react-i18next';
-import { Invokes, type AppSettings } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
+import { type AppSettings } from '../../types/settings';
 import {
+  formatCombo,
   formatKeyCode,
   getDefaultCombo,
   KeybindDefinition,
+  keybindContext,
   KEYBIND_DEFINITIONS,
   KEYBIND_SECTIONS,
   normalizeCombo,
 } from '../../utils/keyboardUtils';
+import { DEFAULT_SPEED_EDIT_ADJUSTMENTS, SPEED_EDIT_ADJUSTMENTS } from '../../utils/adjustments';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { useOsPlatform } from '../../hooks/useOsPlatform';
-import { RotateCcw } from 'lucide-react';
-import { useUIStore } from '../../store/useUIStore';
-import { formatBytes } from '../../utils/formatBytes';
+import { useDisplayStatus } from '../../hooks/useDisplayStatus';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import ImmichSettings from '../immich/ImmichSettings';
 import DataManagementSettings from './settings/DataManagementSettings';
+import DefaultAdjustmentsSettings from './settings/DefaultAdjustmentsSettings';
+import EditInAppsSettings from './settings/EditInAppsSettings';
+import SettingItem, { SettingsSection, settingTitle, TooltipLabel } from './settings/SettingItem';
+import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
+import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
+import type { ParseKeys } from 'i18next';
 
 interface ConfirmModalState {
   confirmText: string;
@@ -82,10 +97,10 @@ interface KeybindRowProps {
   isConflicting: boolean;
 }
 
-interface SettingItemProps {
-  children: ReactNode;
-  description?: string;
-  label: string;
+interface GpuFallbacks {
+  backend: { failed: string; using: string; retryPending: boolean } | null;
+  rawDecodingMegapixels: number | null;
+  rawDecodingUnavailable: boolean;
 }
 
 interface SettingsPanelAppSettings extends AppSettings {
@@ -116,9 +131,11 @@ type ProcessingSettingKey =
   | 'imageCacheSize'
   | 'rawHighlightCompression'
   | 'rawPreprocessingColorNr'
+  | 'captureSharpening'
   | 'rawPreprocessingSharpening'
   | 'applyPreprocessingToNonRaws'
-  | 'useAppleRaw9';
+  | 'useAppleRaw9'
+  | 'removeHotPixels';
 
 interface SettingsPanelProps {
   appSettings: SettingsPanelAppSettings;
@@ -139,8 +156,22 @@ interface MyLens {
   model: string;
 }
 
+const BACKEND_NAME_KEYS = {
+  auto: 'settings.processing.backends.auto',
+  vulkan: 'settings.processing.backends.vulkan',
+  dx12: 'settings.processing.backends.dx12',
+  metal: 'settings.processing.backends.metal',
+  gl: 'settings.processing.backends.gl',
+} as const;
+
 const EXECUTE_TIMEOUT = 3000;
 const DEFAULT_BASELINE_EXPOSURE = 0.7;
+const DISPLAY_STATUS_INTERVAL = 3000;
+const PREVIEW_SPACE_NAMES: Record<string, string> = {
+  displayP3: 'Display P3',
+  adobeRgb: 'Adobe RGB',
+  rec2020: 'Rec. 2020',
+};
 
 const resolutions: OptionItem<number>[] = [
   { value: 720, label: '720px' },
@@ -195,12 +226,12 @@ const KeybindRow = ({
   useEffect(() => {
     if (!recording) return;
     const handler = (e: KeyboardEvent) => {
+      e.preventDefault();
       if (e.key === 'Escape') {
-        onSave(def.action, []);
+        e.stopImmediatePropagation();
         onStartRecording('');
         return;
       }
-      e.preventDefault();
       const parts = normalizeCombo(e, osPlatform);
       if (parts.length > 0 && !['ctrl', 'shift', 'alt'].includes(parts[parts.length - 1])) {
         onSave(def.action, parts);
@@ -209,16 +240,39 @@ const KeybindRow = ({
     };
     window.addEventListener('keydown', handler, { capture: true });
     return () => window.removeEventListener('keydown', handler, { capture: true });
-  }, [recording, def.action, onSave, onStartRecording]);
+  }, [recording, def.action, onSave, onStartRecording, osPlatform]);
 
-  const displayCombo =
-    currentCombo !== undefined ? (currentCombo.length ? currentCombo : null) : getDefaultCombo(def, osPlatform);
+  const defaultCombo = getDefaultCombo(def, osPlatform);
+  const displayCombo = currentCombo ?? defaultCombo;
+  const isAssigned = displayCombo.length > 0;
+  const actionLabel = recording
+    ? t('contextMenus.editor.cancel')
+    : isAssigned
+      ? t('settings.data.clear')
+      : t('settings.controls.speedEdit.keys.reset');
 
   return (
-    <div className="flex justify-between items-center py-2">
-      <Text variant={TextVariants.label}>{t(def.description, { defaultValue: def.description })}</Text>
+    <div className="group/keybind-row flex justify-between items-center py-2">
+      <Text variant={TextVariants.label}>
+        <TooltipLabel tooltip={def.tooltip && t(def.tooltip)}>{t(def.description as ParseKeys)}</TooltipLabel>
+      </Text>
       <div className="flex items-center gap-1">
         {isConflicting && <span className="text-yellow-400 text-xs">⚠</span>}
+        <button
+          aria-label={actionLabel}
+          className={clsx(
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-surface hover:text-text-primary',
+            !recording && isAssigned && 'invisible group-hover/keybind-row:visible',
+          )}
+          onClick={() => {
+            if (recording) onStartRecording('');
+            else onSave(def.action, isAssigned ? [] : defaultCombo);
+          }}
+          data-tooltip={actionLabel}
+          type="button"
+        >
+          {recording ? <X size={14} /> : isAssigned ? <Trash2 size={14} /> : <RotateCcw size={14} />}
+        </button>
         <button onClick={() => onStartRecording(def.action)} className="flex items-center gap-1 flex-wrap shrink-0">
           {recording ? (
             <Text
@@ -238,8 +292,8 @@ const KeybindRow = ({
               weight={TextWeights.semibold}
               className={`px-2 py-1 font-sans bg-bg-primary border rounded-md cursor-pointer hover:border-accent transition-colors ${isConflicting ? 'border-yellow-400' : 'border-border-color'}`}
             >
-              {displayCombo ? (
-                displayCombo.map((k) => formatKeyCode(k, osPlatform)).join(' + ')
+              {isAssigned ? (
+                formatCombo(displayCombo, osPlatform)
               ) : (
                 <span className="text-text-secondary italic">{t('settings.controls.notAssigned')}</span>
               )}
@@ -251,18 +305,113 @@ const KeybindRow = ({
   );
 };
 
-const SettingItem = ({ children, description, label }: SettingItemProps) => (
-  <div>
-    <Text variant={TextVariants.heading} className="block mb-2">
-      {label}
-    </Text>
-    {children}
-    {description && (
-      <Text variant={TextVariants.small} className="mt-2">
-        {description}
-      </Text>
-    )}
-  </div>
+const FfmpegSetting = () => {
+  const { t } = useTranslation();
+  const [version, setVersion] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    invoke<string | null>(Invokes.VideoFfmpegVersion)
+      .then((found) => alive && setVersion(found))
+      .catch(() => alive && setVersion(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return (
+    <SettingItem
+      label={t('settings.processing.ffmpeg')}
+      description={t('settings.processing.ffmpegDesc')}
+      status={
+        version === undefined
+          ? undefined
+          : version
+            ? t('settings.processing.ffmpegBundledDesc', { version })
+            : t('settings.processing.ffmpegMissing')
+      }
+    />
+  );
+};
+
+const SPEED_EDIT_KEY_ROWS = [
+  {
+    offset: '',
+    keys: [
+      { code: 'KeyQ', label: 'settings.controls.speedEdit.keys.previousImage' },
+      { code: 'KeyW', label: 'settings.controls.speedEdit.keys.hold' },
+      { code: 'KeyE', label: 'settings.controls.speedEdit.keys.nextImage' },
+      { code: 'KeyR', label: 'settings.controls.speedEdit.keys.reset' },
+    ],
+  },
+  {
+    offset: 'ml-4',
+    keys: [
+      { code: 'KeyA', label: 'settings.controls.speedEdit.keys.previousAdjustment' },
+      { code: 'KeyS', label: null },
+      { code: 'KeyD', label: 'settings.controls.speedEdit.keys.nextAdjustment' },
+    ],
+  },
+  {
+    offset: 'ml-12',
+    keys: [
+      { code: 'KeyZ', label: null },
+      { code: 'KeyX', label: null },
+      { code: 'KeyC', label: 'settings.controls.speedEdit.keys.copy' },
+      { code: 'KeyV', label: 'settings.controls.speedEdit.keys.paste' },
+    ],
+  },
+] as const;
+
+const SPEED_EDIT_ARROW_ROWS = [
+  { offset: 'ml-[70px]', keys: [{ code: 'ArrowUp', label: null }] },
+  {
+    offset: '',
+    keys: [
+      { code: 'ArrowLeft', label: 'settings.controls.speedEdit.keys.stepDown' },
+      { code: 'ArrowDown', label: null },
+      { code: 'ArrowRight', label: 'settings.controls.speedEdit.keys.stepUp' },
+    ],
+  },
+] as const;
+
+const SPEED_EDIT_GESTURES = [
+  { icon: Move, label: 'settings.controls.speedEdit.gestures.drag', isPrimary: true },
+  { icon: ArrowBigUp, label: 'settings.controls.speedEdit.gestures.fine', isPrimary: false },
+  { icon: MousePointerClick, label: 'settings.controls.speedEdit.gestures.doubleClick', isPrimary: false },
+] as const;
+
+interface SpeedEditKeyProps {
+  code: string;
+  label: string | null;
+  osPlatform: string;
+}
+
+const SpeedEditKey = ({ code, label, osPlatform }: SpeedEditKeyProps) => {
+  const isHold = code === 'KeyW';
+  return (
+    <kbd
+      className={clsx(
+        'flex flex-col items-center justify-center gap-1 w-16 h-14 px-1 rounded-lg border font-sans text-center',
+        isHold && 'bg-accent border-accent text-button-text',
+        !isHold && label && 'bg-bg-primary border-border-color shadow-[inset_0_-2px_0_rgba(0,0,0,0.25)]',
+        !label && 'border-dashed border-border-color text-text-secondary opacity-40',
+      )}
+    >
+      <span className="text-sm font-semibold leading-none">{formatKeyCode(code, osPlatform)}</span>
+      {label && (
+        <span className={clsx('text-[9px] leading-tight', isHold ? 'text-button-text/80' : 'text-text-secondary')}>
+          {label}
+        </span>
+      )}
+    </kbd>
+  );
+};
+
+const MiniKey = ({ code, osPlatform }: { code: string; osPlatform: string }) => (
+  <kbd className="px-1.5 py-0.5 rounded-sm border border-border-color bg-bg-primary font-sans text-[10px] font-semibold">
+    {formatKeyCode(code, osPlatform)}
+  </kbd>
 );
 
 interface AiProviderSwitchProps {
@@ -290,37 +439,7 @@ const AiProviderSwitch = ({ selectedProvider, onProviderChange }: AiProviderSwit
   );
 
   return (
-    <div className="relative flex w-full p-1 bg-bg-primary rounded-md border border-border-color">
-      {aiProviders.map((provider) => (
-        <button
-          key={provider.id}
-          onClick={() => onProviderChange(provider.id)}
-          disabled={provider.disabled}
-          title={provider.disabled ? t('settings.processing.ai.cloud.unavailableDesc') : undefined}
-          className={clsx(
-            'relative flex-1 flex items-center justify-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-            {
-              'text-text-primary hover:bg-surface': selectedProvider !== provider.id,
-              'text-button-text': selectedProvider === provider.id,
-            },
-          )}
-          style={{ WebkitTapHighlightColor: 'transparent' }}
-        >
-          {selectedProvider === provider.id && (
-            <motion.span
-              layoutId="ai-provider-switch-bubble"
-              className="absolute inset-0 z-0 bg-accent"
-              style={{ borderRadius: 6 }}
-              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-            />
-          )}
-          <span className="relative z-10 flex items-center">
-            <provider.icon size={16} className="mr-2" />
-            {provider.label}
-          </span>
-        </button>
-      ))}
-    </div>
+    <SegmentedControl variant="outlined" options={aiProviders} value={selectedProvider} onChange={onProviderChange} />
   );
 };
 
@@ -460,43 +579,13 @@ const CanvasInputModeSwitch = ({ mode, onModeChange }: CanvasInputModeSwitchProp
 
   const canvasInputModes = useMemo(
     () => [
-      { id: 'mouse', label: t('settings.controls.modes.mouse'), icon: Mouse },
-      { id: 'trackpad', label: t('settings.controls.modes.trackpad'), icon: Touchpad },
+      { id: 'mouse' as const, label: t('settings.controls.modes.mouse'), icon: Mouse },
+      { id: 'trackpad' as const, label: t('settings.controls.modes.trackpad'), icon: Touchpad },
     ],
     [t],
   );
 
-  return (
-    <div className="relative flex w-full p-1 bg-bg-primary rounded-md border border-border-color">
-      {canvasInputModes.map((item) => (
-        <button
-          key={item.id}
-          onClick={() => onModeChange(item.id as 'mouse' | 'trackpad')}
-          className={clsx(
-            'relative flex-1 flex items-center justify-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-            {
-              'text-text-primary hover:bg-surface': mode !== item.id,
-              'text-button-text': mode === item.id,
-            },
-          )}
-          style={{ WebkitTapHighlightColor: 'transparent' }}
-        >
-          {mode === item.id && (
-            <motion.span
-              layoutId="canvas-input-mode-switch-bubble"
-              className="absolute inset-0 z-0 bg-accent"
-              style={{ borderRadius: 6 }}
-              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-            />
-          )}
-          <span className="relative z-10 flex items-center">
-            <item.icon size={16} className="mr-2" />
-            {item.label}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
+  return <SegmentedControl variant="outlined" options={canvasInputModes} value={mode} onChange={onModeChange} />;
 };
 
 interface PreviewModeSwitchProps {
@@ -509,44 +598,79 @@ const PreviewModeSwitch = ({ mode, onModeChange }: PreviewModeSwitchProps) => {
 
   const previewModes = useMemo(
     () => [
-      { id: 'static', label: t('settings.processing.modes.static'), icon: ImageIcon },
-      { id: 'dynamic', label: t('settings.processing.modes.dynamic'), icon: Scaling },
+      {
+        id: 'static' as const,
+        label: t('settings.processing.modes.static'),
+        icon: ImageIcon,
+        tooltip: t('settings.processing.staticDesc'),
+      },
+      {
+        id: 'dynamic' as const,
+        label: t('settings.processing.modes.dynamic'),
+        icon: Scaling,
+        tooltip: t('settings.processing.dynamicDesc'),
+      },
     ],
     [t],
   );
 
-  return (
-    <div className="relative flex w-full p-1 bg-bg-primary rounded-md border border-border-color">
-      {previewModes.map((item) => (
-        <button
-          key={item.id}
-          onClick={() => onModeChange(item.id as 'static' | 'dynamic')}
-          className={clsx(
-            'relative flex-1 flex items-center justify-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-            {
-              'text-text-primary hover:bg-surface': mode !== item.id,
-              'text-button-text': mode === item.id,
-            },
-          )}
-          style={{ WebkitTapHighlightColor: 'transparent' }}
-        >
-          {mode === item.id && (
-            <motion.span
-              layoutId="preview-mode-switch-bubble"
-              className="absolute inset-0 z-0 bg-accent"
-              style={{ borderRadius: 6 }}
-              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-            />
-          )}
-          <span className="relative z-10 flex items-center">
-            <item.icon size={16} className="mr-2" />
-            {item.label}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
+  return <SegmentedControl variant="outlined" options={previewModes} value={mode} onChange={onModeChange} />;
 };
+
+const THANKS_CREDITS: Array<{ name: string; url: string; description: ParseKeys }> = [
+  {
+    name: 'rawler',
+    url: 'https://github.com/dnglab/dnglab/tree/main/rawler',
+    description: 'settings.thanks.list.rawler',
+  },
+  { name: 'lensfun', url: 'https://lensfun.github.io/', description: 'settings.thanks.list.lensfun' },
+  {
+    name: 'spektrafilm',
+    url: 'https://github.com/andreavolpato/spektrafilm',
+    description: 'settings.thanks.list.spektrafilm',
+  },
+  { name: 'NegPy', url: 'https://github.com/marcinz606/NegPy', description: 'settings.thanks.list.negpy' },
+  { name: 'LaMa', url: 'https://github.com/advimman/lama', description: 'settings.thanks.list.lama' },
+  {
+    name: 'Segment Anything',
+    url: 'https://github.com/facebookresearch/segment-anything',
+    description: 'settings.thanks.list.sam2',
+  },
+  {
+    name: 'EfficientSAM3',
+    url: 'https://github.com/SimonZeng7108/efficientsam3',
+    description: 'settings.thanks.list.efficientsam3',
+  },
+  { name: 'BiRefNet', url: 'https://github.com/ZhengPeng7/BiRefNet', description: 'settings.thanks.list.birefnet' },
+  {
+    name: 'MediaPipe',
+    url: 'https://github.com/google-ai-edge/mediapipe',
+    description: 'settings.thanks.list.mediapipe',
+  },
+  {
+    name: 'Depth Anything V2',
+    url: 'https://github.com/DepthAnything/Depth-Anything-V2',
+    description: 'settings.thanks.list.depth',
+  },
+  { name: 'nind-denoise', url: 'https://github.com/trougnouf/nind-denoise', description: 'settings.thanks.list.nind' },
+  {
+    name: '2xBHI_small_span_pretrain',
+    url: 'https://github.com/Phhofm/models/releases/tag/2xBHI_small_span_pretrain',
+    description: 'settings.thanks.list.span',
+  },
+  {
+    name: 'Parakeet TDT 0.6B v3',
+    url: 'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3',
+    description: 'settings.thanks.list.parakeet',
+  },
+  { name: 'FFmpeg', url: 'https://ffmpeg.org', description: 'settings.thanks.list.ffmpeg' },
+  { name: 'libgphoto2', url: 'http://gphoto.org/', description: 'settings.thanks.list.libgphoto2' },
+  {
+    name: 'darktable & co.',
+    url: 'https://github.com/darktable-org/darktable',
+    description: 'settings.thanks.list.darktable',
+  },
+];
 
 export default function SettingsPanel({
   appSettings,
@@ -586,6 +710,81 @@ export default function SettingsPanel({
   const [tempLensModel, setTempLensModel] = useState<string>('');
 
   const osPlatform = useOsPlatform();
+  const [isWgpuSupported, setIsWgpuSupported] = useState(true);
+  useEffect(() => {
+    invoke<boolean>(Invokes.IsWgpuRendererSupported)
+      .then(setIsWgpuSupported)
+      .catch(() => setIsWgpuSupported(false));
+  }, []);
+  const displayStatus = useDisplayStatus(DISPLAY_STATUS_INTERVAL);
+  const [gpuFallbacks, setGpuFallbacks] = useState<GpuFallbacks | null>(null);
+  const refreshGpuFallbacks = useCallback(() => {
+    invoke<GpuFallbacks>('get_gpu_fallbacks').then(setGpuFallbacks).catch(console.error);
+  }, []);
+  useEffect(() => {
+    refreshGpuFallbacks();
+  }, [refreshGpuFallbacks]);
+  const resetGpuFallback = async (kind: 'backend' | 'rawDecoding') => {
+    await invoke('reset_gpu_fallback', { kind });
+    refreshGpuFallbacks();
+  };
+  const backendName = (backend: string) =>
+    t(BACKEND_NAME_KEYS[backend as keyof typeof BACKEND_NAME_KEYS] ?? BACKEND_NAME_KEYS.auto);
+  const backendFallback = gpuFallbacks?.backend;
+  const rawDecodingUnavailable = gpuFallbacks?.rawDecodingUnavailable ?? false;
+  const rawDecodingMegapixels = rawDecodingUnavailable ? null : gpuFallbacks?.rawDecodingMegapixels;
+  const displayColorMode = appSettings?.displayColorMode ?? 'auto';
+  const displayColorOptions = useMemo<OptionItem<string>[]>(
+    () => [
+      { value: 'auto', label: t('settings.processing.colorManagement.modeAuto') },
+      { value: 'custom', label: t('settings.processing.colorManagement.modeCustom') },
+      { value: 'off', label: t('settings.processing.colorManagement.modeOff') },
+    ],
+    [t],
+  );
+  const gainMapOptions = useMemo<OptionItem<string>[]>(
+    () => [
+      { value: 'auto', label: t('settings.processing.hdr.gainMapsAuto') },
+      { value: 'never', label: t('settings.processing.hdr.gainMapsNever') },
+    ],
+    [t],
+  );
+  const previewGamutOptions = useMemo<OptionItem<string>[]>(() => {
+    const space = displayStatus && PREVIEW_SPACE_NAMES[displayStatus.previewSpace];
+    return [
+      { value: 'srgb', label: t('settings.processing.colorManagement.previewGamutSrgb') },
+      {
+        value: 'wide',
+        label: space
+          ? t('settings.processing.colorManagement.previewGamutWideSpace', { space })
+          : t('settings.processing.colorManagement.previewGamutWide'),
+      },
+    ];
+  }, [displayStatus, t]);
+  const displayColorStatus = useMemo(() => {
+    if (!displayStatus || displayColorMode === 'off') return null;
+    if (!displayStatus.rendererActive) return t('settings.processing.colorManagement.statusUnavailable');
+    const space = PREVIEW_SPACE_NAMES[displayStatus.previewSpace];
+    const wideGamut = space ? ` ${t('settings.processing.colorManagement.wideGamut', { space })}` : '';
+    switch (displayStatus.colorManagement) {
+      case 'profile':
+        return t('settings.processing.colorManagement.statusProfile', { name: displayStatus.profileName }) + wideGamut;
+      case 'system':
+        return t('settings.processing.colorManagement.statusSystem') + wideGamut;
+      default:
+        if (displayColorMode === 'auto') return t('settings.processing.colorManagement.statusNone');
+        return appSettings?.displayIccProfile ? t('settings.processing.colorManagement.statusInvalid') : null;
+    }
+  }, [displayStatus, displayColorMode, appSettings?.displayIccProfile, t]);
+  const pickDisplayProfile = async () => {
+    const selected = await openDialog({
+      multiple: false,
+      filters: [{ name: t('settings.processing.colorManagement.modeCustom'), extensions: ['icc', 'icm'] }],
+    });
+    if (typeof selected === 'string') {
+      onSettingsChange({ ...appSettings, displayIccProfile: selected });
+    }
+  };
   const [processingSettings, setProcessingSettings] = useState({
     editorPreviewResolution: appSettings?.editorPreviewResolution || 1920,
     smallThumbnailResolution: appSettings?.smallThumbnailResolution || 480,
@@ -601,16 +800,18 @@ export default function SettingsPanel({
     thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
     imageCacheSize: appSettings?.imageCacheSize ?? 5,
     rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
-    rawPreprocessingSharpening: appSettings?.rawPreprocessingSharpening ?? 0.35,
+    captureSharpening: appSettings?.captureSharpening ?? 100,
     applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
     useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
+    removeHotPixels: appSettings?.removeHotPixels ?? true,
   });
   const [restartRequired, setRestartRequired] = useState(false);
-  const [activeCategory, setActiveCategory] = useState('general');
-  const [logPath, setLogPath] = useState<string | null>(null);
-  const [logPathLoading, setLogPathLoading] = useState(true);
-  const [logPathError, setLogPathError] = useState(false);
-  const dpr = useDevicePixelRatio();
+  const [activeCategory, setActiveCategory] = useState(() => useUIStore.getState().settingsCategory ?? 'general');
+
+  useEffect(() => {
+    useUIStore.getState().setUI({ settingsCategory: null });
+  }, []);
+  const [dpr, setDpr] = useState(() => getDevicePixelRatio());
 
   const settingCategories = useMemo(
     () => [
@@ -646,19 +847,20 @@ export default function SettingsPanel({
       { value: 'metal', label: t('settings.processing.backends.metal') },
       { value: 'gl', label: t('settings.processing.backends.gl') },
     ];
-    return rawOptions.filter((opt) => {
-      if (opt.value === 'metal' && osPlatform !== 'macos') return false;
-      if (opt.value === 'dx12' && osPlatform === 'macos') return false;
-      return true;
-    });
+    const available =
+      osPlatform === 'macos'
+        ? ['auto', 'metal']
+        : osPlatform === 'windows'
+          ? ['auto', 'dx12', 'vulkan', 'gl']
+          : ['auto', 'vulkan', 'gl'];
+    return rawOptions.filter((opt) => available.includes(opt.value));
   }, [t, osPlatform]);
 
-  const linearRawOptions = useMemo<OptionItem<string>[]>(
+  const rawDecodingOptions = useMemo<OptionItem<string>[]>(
     () => [
-      { value: 'auto', label: t('settings.processing.preprocessing.linearOptions.auto') },
-      { value: 'gamma', label: t('settings.processing.preprocessing.linearOptions.gamma') },
-      { value: 'skip_calib', label: t('settings.processing.preprocessing.linearOptions.skip_calib') },
-      { value: 'gamma_skip_calib', label: t('settings.processing.preprocessing.linearOptions.gamma_skip_calib') },
+      { value: 'auto', label: t('settings.processing.rawDecodingOptions.auto') },
+      { value: 'gpu', label: t('settings.processing.rawDecodingOptions.gpu') },
+      { value: 'cpu', label: t('settings.processing.rawDecodingOptions.cpu') },
     ],
     [t],
   );
@@ -679,8 +881,37 @@ export default function SettingsPanel({
     [t],
   );
 
+  const uiScaleOptions = useMemo<OptionItem<number>[]>(() => {
+    const presetNames: Record<number, string> = {
+      0.8: t('settings.general.uiScaleCompact'),
+      1: t('settings.general.uiScaleDefault'),
+      1.25: t('settings.general.uiScaleLarge'),
+    };
+    return UI_SCALE_PRESETS.map((scale) => {
+      const percent = `${Math.round(scale * 100)}%`;
+      return { value: scale, label: presetNames[scale] ? `${percent} · ${presetNames[scale]}` : percent };
+    });
+  }, [t]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const updateDpr = () => setDpr(getDevicePixelRatio());
+
+    const mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    mediaQuery.addEventListener('change', updateDpr);
+
+    window.addEventListener('resize', updateDpr);
+
+    return () => {
+      mediaQuery.removeEventListener('change', updateDpr);
+      window.removeEventListener('resize', updateDpr);
+    };
+  }, []);
+
   const customAiTags = Array.from(new Set<string>(appSettings?.customAiTags || []));
   const taggingShortcuts = Array.from(new Set<string>(appSettings?.taggingShortcuts || []));
+  const speedEditAdjustments: string[] = appSettings?.speedEditAdjustments ?? DEFAULT_SPEED_EDIT_ADJUSTMENTS;
 
   useEffect(() => {
     if (appSettings?.aiConnectorAddress !== aiConnectorAddress) {
@@ -699,13 +930,15 @@ export default function SettingsPanel({
       linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
       highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
       useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
-      useWgpuRenderer: appSettings?.useWgpuRenderer ?? true,
+      useWgpuRenderer:
+        appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' || osPlatform === 'android' ? false : true),
       thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
       imageCacheSize: appSettings?.imageCacheSize ?? 5,
       rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
-      rawPreprocessingSharpening: appSettings?.rawPreprocessingSharpening ?? 0.35,
+      captureSharpening: appSettings?.captureSharpening ?? 100,
       applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
       useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
+      removeHotPixels: appSettings?.removeHotPixels ?? true,
     });
     setRestartRequired(false);
   }, [appSettings]);
@@ -732,9 +965,10 @@ export default function SettingsPanel({
       if (
         key === 'rawHighlightCompression' ||
         key === 'rawPreprocessingColorNr' ||
-        key === 'rawPreprocessingSharpening' ||
+        key === 'captureSharpening' ||
         key === 'applyPreprocessingToNonRaws' ||
-        key === 'useAppleRaw9'
+        key === 'useAppleRaw9' ||
+        key === 'removeHotPixels'
       ) {
         await invoke('clear_image_caches');
       }
@@ -891,7 +1125,7 @@ export default function SettingsPanel({
           ? getDefaultCombo(def, osPlatform)
           : null;
       if (!effective) continue;
-      const key = effective.join('+');
+      const key = `${keybindContext(def)}:${effective.join('+')}`;
       if (!map.has(key)) map.set(key, new Set());
       map.get(key)!.add(def.action);
     }
@@ -923,35 +1157,13 @@ export default function SettingsPanel({
               </Text>
             </div>
 
-            <div className="relative flex w-full min-[1200px]:w-112.5 p-2 bg-surface rounded-md">
-              {settingCategories.map((category) => (
-                <button
-                  key={category.id}
-                  onClick={() => setActiveCategory(category.id)}
-                  className={clsx(
-                    'relative flex-1 flex items-center justify-center gap-2 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
-                    {
-                      'text-text-primary hover:bg-surface': activeCategory !== category.id,
-                      'text-button-text': activeCategory === category.id,
-                    },
-                  )}
-                  style={{ WebkitTapHighlightColor: 'transparent' }}
-                >
-                  {activeCategory === category.id && (
-                    <motion.span
-                      layoutId="settings-category-switch-bubble"
-                      className="absolute inset-0 z-0 bg-accent"
-                      style={{ borderRadius: 6 }}
-                      transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center">
-                    <category.icon size={16} className="mr-2 shrink-0" />
-                    <span className="truncate">{category.label}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              variant="embedded"
+              className="min-[1200px]:w-112.5 p-2 bg-surface rounded-md"
+              options={settingCategories}
+              value={activeCategory}
+              onChange={setActiveCategory}
+            />
           </header>
 
           <div className="flex-1 overflow-y-auto overflow-x-hidden pr-2 -mr-2 custom-scrollbar">
@@ -986,10 +1198,7 @@ export default function SettingsPanel({
                   transition={{ duration: 0.2 }}
                   className="space-y-10"
                 >
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.general.title')}
-                    </Text>
+                  <SettingsSection title={t('settings.general.title')}>
                     <div className="space-y-8">
                       <SettingItem label={t('settings.general.theme')} description={t('settings.general.themeDesc')}>
                         <Dropdown
@@ -1016,11 +1225,14 @@ export default function SettingsPanel({
                             { value: 'nl', label: 'Nederlands' },
                             { value: 'pl', label: 'Polski' },
                             { value: 'pt', label: 'Português' },
+                            { value: 'sv', label: 'Svenska' },
+                            { value: 'vi', label: 'Tiếng Việt' },
                             { value: 'ru', label: 'Русский' },
                             { value: 'uk', label: 'Українська' },
                             { value: 'ja', label: '日本語' },
                             { value: 'ko', label: '한국어' },
                             { value: 'cs', label: 'Čeština' },
+                            { value: 'lt', label: 'Lietuvių' },
                             { value: 'zh-CN', label: '简体中文' },
                             { value: 'zh-TW', label: '繁體中文' },
                           ]}
@@ -1029,15 +1241,15 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         <SettingItem
+                          inline
                           label={t('settings.general.xmpSync')}
                           description={t('settings.general.xmpSyncDesc')}
                         >
                           <Switch
                             checked={appSettings?.enableXmpSync ?? true}
                             id="enable-xmp-sync-toggle"
-                            label={t('settings.general.enableXmpSync')}
                             onChange={(checked) => {
                               const newSettings = { ...appSettings, enableXmpSync: checked };
                               if (!checked) {
@@ -1071,13 +1283,13 @@ export default function SettingsPanel({
                             >
                               <div className="pl-4 border-l-2 border-border-color ml-1">
                                 <SettingItem
+                                  inline
                                   label={t('settings.general.createXmp')}
                                   description={t('settings.general.createXmpDesc')}
                                 >
                                   <Switch
                                     checked={appSettings?.createXmpIfMissing ?? false}
                                     id="create-xmp-missing-toggle"
-                                    label={t('settings.general.createXmpMissing')}
                                     onChange={(checked) =>
                                       onSettingsChange({ ...appSettings, createXmpIfMissing: checked })
                                     }
@@ -1090,28 +1302,44 @@ export default function SettingsPanel({
                       </div>
 
                       <SettingItem
-                        label={t('library.photoCounts.albumCountsLabel')}
-                        description={t('library.photoCounts.albumCountsDesc')}
+                        inline
+                        label={t('settings.general.folderImageCounts')}
+                        description={t('settings.general.folderImageCountsDesc')}
                       >
                         <Switch
                           checked={appSettings?.enableFolderImageCounts ?? false}
                           id="folder-image-counts-toggle"
-                          label={t('settings.general.showImageCounts')}
                           onChange={(checked) => onSettingsChange({ ...appSettings, enableFolderImageCounts: checked })}
                         />
                       </SettingItem>
 
                       <SettingItem
-                        label={t('settings.general.neutralGreyCanvas')}
-                        description={t('settings.general.neutralGreyCanvasDesc')}
+                        label={t('settings.general.canvasBackground')}
+                        description={t('settings.general.canvasBackgroundDesc')}
                       >
-                        <Switch
-                          checked={appSettings?.editorNeutralGreyBg ?? false}
-                          id="neutral-grey-bg-toggle"
-                          label={t('settings.general.enableNeutralGreyCanvas')}
-                          onChange={(checked) => onSettingsChange({ ...appSettings, editorNeutralGreyBg: checked })}
+                        <Dropdown
+                          onChange={(value: string) =>
+                            onSettingsChange({
+                              ...appSettings,
+                              editorCanvasBackground: resolveEditorCanvasBackground(value, false),
+                              editorNeutralGreyBg: value === 'mid-grey',
+                            })
+                          }
+                          options={[
+                            { value: 'theme', label: t('settings.general.canvasBackgroundTheme') },
+                            { value: 'black', label: t('settings.general.canvasBackgroundBlack') },
+                            { value: 'dark-grey', label: t('settings.general.canvasBackgroundDarkGrey') },
+                            { value: 'mid-grey', label: t('settings.general.canvasBackgroundMidGrey') },
+                            { value: 'white', label: t('settings.general.canvasBackgroundWhite') },
+                          ]}
+                          value={
+                            appSettings?.editorCanvasBackground ||
+                            (appSettings?.editorNeutralGreyBg ? 'mid-grey' : 'theme')
+                          }
                         />
                       </SettingItem>
+
+                      <FocusPeakingSetting appSettings={appSettings} onSettingsChange={onSettingsChange} />
 
                       <SettingItem
                         label={t('settings.general.compactAdjustments')}
@@ -1128,61 +1356,61 @@ export default function SettingsPanel({
                       </SettingItem>
 
                       <SettingItem
+                        inline
                         label={t('settings.general.displayEditIcon')}
                         description={t('settings.general.displayEditIconDesc')}
                       >
                         <Switch
                           checked={appSettings?.displayEditIcon ?? true}
                           id="display-edit-icon-toggle"
-                          label={t('settings.general.displayEditIcon')}
                           onChange={(checked) => onSettingsChange({ ...appSettings, displayEditIcon: checked })}
                         />
                       </SettingItem>
 
                       <SettingItem
+                        inline
                         label={t('settings.general.focusMode')}
                         description={t('settings.general.focusModeDesc')}
                       >
                         <Switch
                           checked={appSettings?.enableFocusMode ?? false}
                           id="focus-mode-toggle"
-                          label={t('settings.general.enableFocusMode')}
                           onChange={(checked) => onSettingsChange({ ...appSettings, enableFocusMode: checked })}
                         />
                       </SettingItem>
 
                       <SettingItem
+                        inline
                         label={t('settings.general.toolFocusMode')}
                         description={t('settings.general.toolFocusModeDesc')}
                       >
                         <Switch
                           checked={appSettings?.enableToolFocusMode ?? false}
                           id="tool-focus-mode-toggle"
-                          label={t('settings.general.enableToolFocusMode')}
                           onChange={(checked) => onSettingsChange({ ...appSettings, enableToolFocusMode: checked })}
                         />
                       </SettingItem>
 
                       <SettingItem
+                        inline
                         label={t('settings.general.autoAdvance')}
                         description={t('settings.general.autoAdvanceDesc')}
                       >
                         <Switch
                           checked={appSettings?.autoAdvanceOnRate ?? false}
                           id="auto-advance-toggle"
-                          label={t('settings.general.enableAutoAdvance')}
                           onChange={(checked) => onSettingsChange({ ...appSettings, autoAdvanceOnRate: checked })}
                         />
                       </SettingItem>
 
                       <SettingItem
+                        inline
                         label={t('settings.general.hideCollapsedPanels')}
                         description={t('settings.general.hideCollapsedPanelsDesc')}
                       >
                         <Switch
                           checked={appSettings?.hideCollapsedPanels ?? false}
                           id="hide-collapsed-panels-toggle"
-                          label={t('settings.general.hideCollapsedPanels')}
                           onChange={(checked) => onSettingsChange({ ...appSettings, hideCollapsedPanels: checked })}
                         />
                       </SettingItem>
@@ -1198,15 +1426,30 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
+                      <SettingItem
+                        label={t('settings.general.uiScale')}
+                        description={t('settings.general.uiScaleDesc')}
+                      >
+                        <Dropdown
+                          onChange={(value: number) => {
+                            onSettingsChange({ ...appSettings, uiScale: value });
+                            applyUiScale(value);
+                          }}
+                          options={uiScaleOptions}
+                          value={clampUiScale(appSettings?.uiScale)}
+                          triggerClassName="bg-bg-primary"
+                        />
+                      </SettingItem>
+
                       {osPlatform === 'linux' && (
                         <SettingItem
+                          inline
                           label={t('settings.general.nativeTitlebar')}
                           description={t('settings.general.nativeTitlebarDesc')}
                         >
                           <Switch
                             checked={appSettings?.decorations ?? false}
                             id="native-titlebar-toggle"
-                            label={t('settings.general.enableOsTitlebar')}
                             onChange={(checked) => {
                               onSettingsChange({ ...appSettings, decorations: checked });
                               getCurrentWindow().setDecorations(checked).catch(console.error);
@@ -1215,14 +1458,12 @@ export default function SettingsPanel({
                         </SettingItem>
                       )}
                     </div>
-                  </div>
+                  </SettingsSection>
 
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.processing.ai.title')}
-                    </Text>
-                    <Text className="mb-4">{t('settings.processing.ai.description')}</Text>
-
+                  <SettingsSection
+                    title={t('settings.processing.ai.title')}
+                    description={t('settings.processing.ai.description')}
+                  >
                     <AiProviderSwitch selectedProvider={aiProvider} onProviderChange={handleProviderChange} />
 
                     <div className="mt-8">
@@ -1235,23 +1476,20 @@ export default function SettingsPanel({
                             exit={{ opacity: 0, x: -10 }}
                             transition={{ duration: 0.2 }}
                           >
-                            <Text variant={TextVariants.heading}>{t('settings.processing.ai.cpu.title')}</Text>
-                            <Text className="mt-1">{t('settings.processing.ai.cpu.description')}</Text>
-                            <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
-                              <li>{t('settings.processing.ai.cpu.feature1')}</li>
-                              <li>{t('settings.processing.ai.cpu.feature2')}</li>
-                              <li>{t('settings.processing.ai.cpu.feature3')}</li>
-                            </Text>
-                            {(osPlatform === 'windows' || osPlatform === 'macos') && (
+                            <SettingItem
+                              label={t('settings.processing.ai.cpu.title')}
+                              description={t('settings.processing.ai.cpu.description')}
+                            />
+                            {(osPlatform === 'windows' || osPlatform === 'macos' || osPlatform === 'linux') && (
                               <div className="mt-8">
                                 <SettingItem
+                                  inline
                                   label={t('settings.processing.ai.cpu.gpuAcceleration')}
                                   description={t('settings.processing.ai.cpu.gpuAccelerationDesc')}
                                 >
                                   <Switch
                                     checked={appSettings?.aiGpuAcceleration ?? true}
                                     id="ai-gpu-acceleration-toggle"
-                                    label={t('settings.processing.ai.cpu.gpuAccelerationLabel')}
                                     onChange={(checked) =>
                                       onSettingsChange({ ...appSettings, aiGpuAcceleration: checked })
                                     }
@@ -1270,13 +1508,10 @@ export default function SettingsPanel({
                             exit={{ opacity: 0, x: -10 }}
                             transition={{ duration: 0.2 }}
                           >
-                            <Text variant={TextVariants.heading}>{t('settings.processing.ai.aiFree.title')}</Text>
-                            <Text className="mt-1">{t('settings.processing.ai.aiFree.description')}</Text>
-                            <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
-                              <li>{t('settings.processing.ai.aiFree.feature1')}</li>
-                              <li>{t('settings.processing.ai.aiFree.feature2')}</li>
-                              <li>{t('settings.processing.ai.aiFree.feature3')}</li>
-                            </Text>
+                            <SettingItem
+                              label={t('settings.processing.ai.aiFree.title')}
+                              description={t('settings.processing.ai.aiFree.description')}
+                            />
                           </motion.div>
                         )}
 
@@ -1289,18 +1524,12 @@ export default function SettingsPanel({
                             transition={{ duration: 0.2 }}
                           >
                             <div className="space-y-8">
-                              <div>
-                                <Text variant={TextVariants.heading}>
-                                  {t('settings.processing.ai.connector.title')}
-                                </Text>
-                                <Text className="mt-1">{t('settings.processing.ai.connector.description')}</Text>
-                                <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
-                                  <li>{t('settings.processing.ai.connector.feature1')}</li>
-                                  <li>{t('settings.processing.ai.connector.feature2')}</li>
-                                  <li>{t('settings.processing.ai.connector.feature3')}</li>
-                                </Text>
-                              </div>
                               <SettingItem
+                                label={t('settings.processing.ai.connector.title')}
+                                description={t('settings.processing.ai.connector.description')}
+                              />
+                              <SettingItem
+                                wide
                                 label={t('settings.processing.ai.connector.address')}
                                 description={t('settings.processing.ai.connector.addressDesc')}
                               >
@@ -1351,13 +1580,10 @@ export default function SettingsPanel({
                             exit={{ opacity: 0, x: -10 }}
                             transition={{ duration: 0.2 }}
                           >
-                            <Text variant={TextVariants.heading}>{t('settings.processing.ai.cloud.title')}</Text>
-                            <Text className="mt-1">{t('settings.processing.ai.cloud.description')}</Text>
-                            <Text as="ul" className="mt-3 space-y-1 list-disc list-inside">
-                              <li>{t('settings.processing.ai.cloud.feature1')}</li>
-                              <li>{t('settings.processing.ai.cloud.feature2')}</li>
-                              <li>{t('settings.processing.ai.cloud.feature3')}</li>
-                            </Text>
+                            <SettingItem
+                              label={t('settings.processing.ai.cloud.title')}
+                              description={t('settings.processing.ai.cloud.description')}
+                            />
 
                             <div className="mt-8">
                               {cloudEnabled && authStatus === 'ready' && user && (
@@ -1403,17 +1629,19 @@ export default function SettingsPanel({
                         )}
                       </AnimatePresence>
                     </div>
-                  </div>
+                  </SettingsSection>
 
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.lenses.title')}
-                    </Text>
-                    <Text className="mb-6">{t('settings.lenses.description')}</Text>
+                  <SettingsSection
+                    title={t('settings.processing.defaultAdjustments.title')}
+                    tooltip={t('settings.processing.defaultAdjustments.description')}
+                  >
+                    <DefaultAdjustmentsSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
+                  </SettingsSection>
 
+                  <SettingsSection title={t('settings.lenses.title')} tooltip={t('settings.lenses.description')}>
                     <div className="space-y-8">
                       <div className="bg-bg-primary rounded-lg p-4 border border-border-color">
-                        <Text variant={TextVariants.heading} className="mb-3">
+                        <Text variant={settingTitle} className="mb-3">
                           {t('settings.lenses.addNew')}
                         </Text>
                         <div className="space-y-4">
@@ -1442,7 +1670,7 @@ export default function SettingsPanel({
                       </div>
 
                       <div>
-                        <Text variant={TextVariants.heading} className="mb-2">
+                        <Text variant={settingTitle} className="mb-2">
                           {t('settings.lenses.saved')}
                         </Text>
                         {(!appSettings?.myLenses || appSettings.myLenses.length === 0) && (
@@ -1477,24 +1705,21 @@ export default function SettingsPanel({
                         </div>
                       </div>
                     </div>
-                  </div>
+                  </SettingsSection>
 
                   <ImmichSettings />
 
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.tagging.title')}
-                    </Text>
+                  <SettingsSection title={t('settings.tagging.title')}>
                     <div className="space-y-8">
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         <SettingItem
-                          description={t('settings.tagging.aiTaggingDesc')}
+                          inline
                           label={t('settings.tagging.aiTagging')}
+                          description={t('settings.tagging.aiTaggingDesc')}
                         >
                           <Switch
                             checked={appSettings?.enableAiTagging ?? false}
                             id="ai-tagging-toggle"
-                            label={t('settings.tagging.automaticAiTagging')}
                             onChange={(checked) => onSettingsChange({ ...appSettings, enableAiTagging: checked })}
                           />
                         </SettingItem>
@@ -1508,12 +1733,13 @@ export default function SettingsPanel({
                               transition={{ duration: 0.3, ease: 'easeInOut' }}
                               className="overflow-hidden"
                             >
-                              <div className="pl-4 border-l-2 border-border-color ml-1 space-y-8">
+                              <div className="pl-4 border-l-2 border-border-color ml-1 space-y-6">
                                 <SettingItem
                                   label={t('settings.tagging.maxAiTags')}
                                   description={t('settings.tagging.maxAiTagsDesc')}
                                 >
                                   <Slider
+                                    fillOrigin="min"
                                     label={t('settings.tagging.amount')}
                                     min={1}
                                     max={20}
@@ -1527,6 +1753,7 @@ export default function SettingsPanel({
                                 </SettingItem>
 
                                 <SettingItem
+                                  stacked
                                   label={t('settings.tagging.customList')}
                                   description={t('settings.tagging.customListDesc')}
                                 >
@@ -1606,6 +1833,7 @@ export default function SettingsPanel({
                       </div>
 
                       <SettingItem
+                        stacked
                         label={t('settings.tagging.shortcuts')}
                         description={t('settings.tagging.shortcutsDesc')}
                       >
@@ -1678,163 +1906,30 @@ export default function SettingsPanel({
                         </div>
                       </SettingItem>
                     </div>
-                  </div>
+                  </SettingsSection>
 
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-4">
-                      {t('settings.thanks.title')}
-                    </Text>
-                    <Text className="mb-4">{t('settings.thanks.description')}</Text>
+                  <SettingsSection title={t('settings.thanks.title')}>
+                    <Text className="mb-6">{t('settings.thanks.description')}</Text>
                     <Text as="ul" className="space-y-3 list-disc ml-5 pl-1">
-                      <li>
-                        <a
-                          href="https://github.com/dnglab/dnglab/tree/main/rawler"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          rawler
-                        </a>
-                        : {t('settings.thanks.list.rawler')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://lensfun.github.io/"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          lensfun
-                        </a>
-                        : {t('settings.thanks.list.lensfun')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/andreavolpato/spektrafilm"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          spektrafilm
-                        </a>
-                        : {t('settings.thanks.list.spektrafilm')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/marcinz606/NegPy"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          NegPy
-                        </a>
-                        : {t('settings.thanks.list.negpy')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/advimman/lama"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          LaMa
-                        </a>
-                        : {t('settings.thanks.list.lama')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/facebookresearch/segment-anything"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          Segment Anything
-                        </a>
-                        : {t('settings.thanks.list.sam2')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/SimonZeng7108/efficientsam3"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          EfficientSAM3
-                        </a>
-                        : {t('settings.thanks.list.efficientsam3')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/ZhengPeng7/BiRefNet"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          BiRefNet
-                        </a>
-                        : {t('settings.thanks.list.birefnet')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/google-ai-edge/mediapipe"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          MediaPipe
-                        </a>
-                        : {t('settings.thanks.list.mediapipe')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/DepthAnything/Depth-Anything-V2"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          Depth Anything V2
-                        </a>
-                        : {t('settings.thanks.list.depth')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/trougnouf/nind-denoise"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          nind-denoise
-                        </a>
-                        : {t('settings.thanks.list.nind')}
-                      </li>
-                      <li>
-                        <a
-                          href="http://gphoto.org/"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          libgphoto2
-                        </a>
-                        : {t('settings.thanks.list.libgphoto2')}
-                      </li>
-                      <li>
-                        <a
-                          href="https://github.com/darktable-org/darktable"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-accent hover:underline"
-                        >
-                          darktable & co.
-                        </a>
-                        : {t('settings.thanks.list.darktable')}
-                      </li>
+                      {THANKS_CREDITS.map((credit) => (
+                        <li key={credit.name}>
+                          <a
+                            href={credit.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-accent hover:underline"
+                          >
+                            {credit.name}
+                          </a>
+                          : {t(credit.description)}
+                        </li>
+                      ))}
                       <li>
                         <span className="font-semibold text-accent">{t('settings.thanks.list.youLabel')}</span>:{' '}
                         {t('settings.thanks.list.you')}
                       </li>
                     </Text>
-                  </div>
+                  </SettingsSection>
                 </motion.div>
               )}
               {activeCategory === 'processing' && (
@@ -1846,21 +1941,21 @@ export default function SettingsPanel({
                   transition={{ duration: 0.2 }}
                   className="space-y-10"
                 >
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.processing.title')}
-                    </Text>
+                  <SettingsSection title={t('settings.processing.title')}>
                     <div className="space-y-8">
                       <div>
-                        <Text variant={TextVariants.heading} className="mb-2">
-                          {t('settings.processing.previewStrategy')}
-                        </Text>
-                        <PreviewModeSwitch
-                          mode={appSettings?.enableZoomHifi ? 'dynamic' : 'static'}
-                          onModeChange={handlePreviewModeChange}
-                        />
+                        <SettingItem
+                          wide
+                          label={t('settings.processing.previewStrategy')}
+                          description={t('settings.processing.previewStrategyDesc')}
+                        >
+                          <PreviewModeSwitch
+                            mode={appSettings?.enableZoomHifi ? 'dynamic' : 'static'}
+                            onModeChange={handlePreviewModeChange}
+                          />
+                        </SettingItem>
 
-                        <div className="mt-3">
+                        <div className="mt-5">
                           <AnimatePresence mode="wait">
                             {!(appSettings?.enableZoomHifi ?? true) ? (
                               <motion.div
@@ -1870,13 +1965,10 @@ export default function SettingsPanel({
                                 exit={{ opacity: 0, x: -10 }}
                                 transition={{ duration: 0.2 }}
                               >
-                                <Text variant={TextVariants.small} className="mb-4">
-                                  {t('settings.processing.staticDesc')}
-                                </Text>
                                 <div className="pl-4 border-l-2 border-border-color ml-1">
                                   <SettingItem
-                                    description={t('settings.processing.previewResDesc')}
                                     label={t('settings.processing.previewRes')}
+                                    description={t('settings.processing.previewResDesc')}
                                   >
                                     <Dropdown
                                       onChange={(value) =>
@@ -1897,24 +1989,7 @@ export default function SettingsPanel({
                                 exit={{ opacity: 0, x: -10 }}
                                 transition={{ duration: 0.2 }}
                               >
-                                <Text variant={TextVariants.small} className="mb-4">
-                                  {t('settings.processing.dynamicDesc')}
-                                </Text>
-                                <div className="pl-4 border-l-2 border-border-color ml-1 space-y-3">
-                                  <SettingItem
-                                    description={t('settings.processing.staticPreviewResDesc')}
-                                    label={t('settings.processing.staticPreviewRes')}
-                                  >
-                                    <Dropdown
-                                      onChange={(value) =>
-                                        handleProcessingSettingChange('editorPreviewResolution', value)
-                                      }
-                                      options={resolutions}
-                                      value={processingSettings.editorPreviewResolution}
-                                      triggerClassName="bg-bg-primary"
-                                    />
-                                  </SettingItem>
-
+                                <div className="pl-4 border-l-2 border-border-color ml-1 space-y-6">
                                   <SettingItem
                                     label={t('settings.processing.renderScale')}
                                     description={t('settings.processing.renderScaleDesc')}
@@ -1930,6 +2005,7 @@ export default function SettingsPanel({
                                   </SettingItem>
 
                                   <SettingItem
+                                    inline
                                     label={t('settings.processing.highDpi')}
                                     description={
                                       dpr > 1
@@ -1941,7 +2017,6 @@ export default function SettingsPanel({
                                       checked={processingSettings.useFullDpiRendering}
                                       disabled={dpr <= 1}
                                       id="full-dpi-rendering-toggle"
-                                      label={t('settings.processing.nativeDpi')}
                                       onChange={(checked) =>
                                         handleProcessingSettingChange('useFullDpiRendering', checked)
                                       }
@@ -1954,15 +2029,15 @@ export default function SettingsPanel({
                         </div>
                       </div>
 
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         <SettingItem
+                          inline
                           label={t('settings.processing.livePreviews')}
                           description={t('settings.processing.livePreviewsDesc')}
                         >
                           <Switch
                             checked={appSettings?.enableLivePreviews ?? true}
                             id="live-previews-toggle"
-                            label={t('settings.processing.enableLivePreviews')}
                             onChange={(checked) => {
                               setHasInteractedWithLivePreview(true);
                               onSettingsChange({ ...appSettings, enableLivePreviews: checked });
@@ -1999,8 +2074,8 @@ export default function SettingsPanel({
                       </div>
 
                       <SettingItem
-                        description={t('settings.processing.smallThumbnailResDesc')}
                         label={t('settings.processing.smallThumbnailRes')}
+                        description={t('settings.processing.smallThumbnailResDesc')}
                       >
                         <Dropdown
                           onChange={(value) => handleProcessingSettingChange('smallThumbnailResolution', value)}
@@ -2011,8 +2086,8 @@ export default function SettingsPanel({
                       </SettingItem>
 
                       <SettingItem
-                        description={t('settings.processing.mediumThumbnailResDesc')}
                         label={t('settings.processing.mediumThumbnailRes')}
+                        description={t('settings.processing.mediumThumbnailResDesc')}
                       >
                         <Dropdown
                           onChange={(value) => handleProcessingSettingChange('mediumThumbnailResolution', value)}
@@ -2023,13 +2098,13 @@ export default function SettingsPanel({
                       </SettingItem>
 
                       <SettingItem
+                        inline
                         label={t('settings.processing.alwaysDecodeRaw')}
                         description={t('settings.processing.alwaysDecodeRawDesc')}
                       >
                         <Switch
                           checked={appSettings?.alwaysDecodeRawThumbnails ?? false}
                           id="always-decode-raw-thumbnails-toggle"
-                          label={t('settings.processing.alwaysDecodeRawLabel')}
                           onChange={(checked) => {
                             onSettingsChange({ ...appSettings, alwaysDecodeRawThumbnails: checked });
                           }}
@@ -2037,56 +2112,23 @@ export default function SettingsPanel({
                       </SettingItem>
 
                       <SettingItem
-                        label={t('settings.processing.workerThreads')}
-                        description={t('settings.processing.workerThreadsDesc')}
-                      >
-                        <Slider
-                          label={t('settings.processing.threads')}
-                          min={2}
-                          max={10}
-                          step={1}
-                          value={processingSettings.thumbnailWorkerThreads}
-                          defaultValue={4}
-                          onChange={(e) =>
-                            handleProcessingSettingChange('thumbnailWorkerThreads', parseInt(String(e.target.value)))
-                          }
-                          fillOrigin="min"
-                        />
-                      </SettingItem>
-
-                      <SettingItem
-                        label={t('settings.processing.imageCache')}
-                        description={t('settings.processing.imageCacheDesc')}
-                      >
-                        <Slider
-                          label={t('settings.processing.images')}
-                          min={2}
-                          max={10}
-                          step={1}
-                          value={processingSettings.imageCacheSize}
-                          defaultValue={5}
-                          onChange={(e) =>
-                            handleProcessingSettingChange('imageCacheSize', parseInt(String(e.target.value)))
-                          }
-                          fillOrigin="min"
-                        />
-                      </SettingItem>
-
-                      <SettingItem
+                        inline
                         label={t('settings.processing.wgpu')}
-                        description={
-                          osPlatform === 'linux'
-                            ? t('settings.processing.wgpuDescLinux')
-                            : osPlatform === 'android'
-                              ? t('settings.processing.wgpuDescAndroid')
-                              : t('settings.processing.wgpuDescRecommended')
+                        description={t('settings.processing.wgpuDesc')}
+                        status={
+                          osPlatform === 'android'
+                            ? t('settings.processing.wgpuDescAndroid')
+                            : osPlatform === 'linux'
+                              ? isWgpuSupported
+                                ? t('settings.processing.wgpuDescLinuxExperimental')
+                                : t('settings.processing.wgpuDescLinuxX11')
+                              : null
                         }
                       >
                         <Switch
                           checked={processingSettings.useWgpuRenderer}
-                          disabled={osPlatform === 'linux' || osPlatform === 'android'}
+                          disabled={osPlatform === 'android' || !isWgpuSupported}
                           id="wgpu-renderer-toggle"
-                          label={t('settings.processing.wgpuLabel')}
                           onChange={(checked) => handleProcessingSettingChange('useWgpuRenderer', checked)}
                         />
                       </SettingItem>
@@ -2094,6 +2136,27 @@ export default function SettingsPanel({
                       <SettingItem
                         label={t('settings.processing.backend')}
                         description={t('settings.processing.backendDesc')}
+                        status={
+                          backendFallback &&
+                          (backendFallback.retryPending
+                            ? t('settings.processing.backendFallbackRetryPending', {
+                                failed: backendName(backendFallback.failed),
+                              })
+                            : t('settings.processing.backendFallback', {
+                                failed: backendName(backendFallback.failed),
+                                using: backendName(backendFallback.using),
+                              }))
+                        }
+                        statusAction={
+                          backendFallback && !backendFallback.retryPending
+                            ? {
+                                label: t('settings.processing.backendFallbackRetry', {
+                                  failed: backendName(backendFallback.failed),
+                                }),
+                                onClick: () => resetGpuFallback('backend'),
+                              }
+                            : null
+                        }
                       >
                         <Dropdown
                           onChange={(value) => handleProcessingSettingChange('processingBackend', value)}
@@ -2109,21 +2172,53 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
+                      <FfmpegSetting />
+
+                      <SettingItem
+                        label={t('settings.processing.rawDecoding')}
+                        description={t('settings.processing.rawDecodingDesc')}
+                        status={
+                          rawDecodingUnavailable
+                            ? t('settings.processing.rawDecodingUnavailable')
+                            : rawDecodingMegapixels
+                              ? t('settings.processing.rawDecodingFallback', {
+                                  megapixels: Math.round(rawDecodingMegapixels),
+                                })
+                              : null
+                        }
+                        statusAction={
+                          rawDecodingMegapixels
+                            ? {
+                                label: t('settings.processing.rawDecodingFallbackRetry'),
+                                onClick: () => resetGpuFallback('rawDecoding'),
+                              }
+                            : null
+                        }
+                      >
+                        <Dropdown
+                          onChange={(value: string) => onSettingsChange({ ...appSettings, rawDecoding: value })}
+                          options={rawDecodingOptions}
+                          value={appSettings?.rawDecoding ?? 'auto'}
+                          triggerClassName="bg-bg-primary"
+                        />
+                      </SettingItem>
+
                       {osPlatform !== 'macos' && osPlatform !== 'windows' && (
                         <SettingItem
+                          inline
                           label={t('settings.processing.linuxCompat')}
                           description={t('settings.processing.linuxCompatDesc')}
                         >
                           <Switch
                             checked={processingSettings.linuxGpuOptimization}
                             id="gpu-compat-toggle"
-                            label={t('settings.processing.linuxCompatLabel')}
                             onChange={(checked) => handleProcessingSettingChange('linuxGpuOptimization', checked)}
                           />
                         </SettingItem>
                       )}
 
                       <SettingItem
+                        stacked
                         label={t('settings.processing.advanced.heading')}
                         description={t('settings.processing.advanced.headingDesc')}
                       >
@@ -2153,7 +2248,46 @@ export default function SettingsPanel({
                                 transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
                                 className="overflow-hidden"
                               >
-                                <div className="px-4 pb-4 pt-4 border-t border-surface/50 space-y-8">
+                                <div className="px-4 pb-4 pt-4 border-t border-surface/50 space-y-6">
+                                  <SettingItem
+                                    label={t('settings.processing.workerThreads')}
+                                    description={t('settings.processing.workerThreadsDesc')}
+                                  >
+                                    <Slider
+                                      label={t('settings.processing.threads')}
+                                      min={2}
+                                      max={10}
+                                      step={1}
+                                      value={processingSettings.thumbnailWorkerThreads}
+                                      defaultValue={4}
+                                      onChange={(e) =>
+                                        handleProcessingSettingChange(
+                                          'thumbnailWorkerThreads',
+                                          parseInt(String(e.target.value)),
+                                        )
+                                      }
+                                      fillOrigin="min"
+                                    />
+                                  </SettingItem>
+
+                                  <SettingItem
+                                    label={t('settings.processing.imageCache')}
+                                    description={t('settings.processing.imageCacheDesc')}
+                                  >
+                                    <Slider
+                                      label={t('settings.processing.images')}
+                                      min={2}
+                                      max={10}
+                                      step={1}
+                                      value={processingSettings.imageCacheSize}
+                                      defaultValue={5}
+                                      onChange={(e) =>
+                                        handleProcessingSettingChange('imageCacheSize', parseInt(String(e.target.value)))
+                                      }
+                                      fillOrigin="min"
+                                    />
+                                  </SettingItem>
+
                                   <SettingItem
                                     label={t('settings.processing.advanced.exportThreads')}
                                     description={t('settings.processing.advanced.exportThreadsDesc')}
@@ -2204,27 +2338,83 @@ export default function SettingsPanel({
                         </>
                       )}
                     </div>
-                  </div>
+                  </SettingsSection>
 
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.processing.preprocessing.title')}
-                    </Text>
+                  <SettingsSection title={t('settings.processing.display.title')}>
                     <div className="space-y-8">
                       <SettingItem
-                        label={t('settings.processing.preprocessing.autoLensCorrection')}
-                        description={t('settings.processing.preprocessing.autoLensCorrectionDesc')}
+                        label={t('settings.processing.colorManagement.profile')}
+                        description={t('settings.processing.colorManagement.profileDesc')}
+                        status={displayColorStatus}
                       >
-                        <Switch
-                          checked={appSettings?.autoLensCorrectionOnNewRaws ?? true}
-                          id="auto-lens-correction-new-raws"
-                          label={t('settings.processing.preprocessing.enableAutoLensCorrection')}
-                          onChange={(checked) =>
-                            onSettingsChange({ ...appSettings, autoLensCorrectionOnNewRaws: checked })
+                        <Dropdown
+                          onChange={(value: string) => {
+                            if (value === 'auto' || value === 'off' || value === 'custom') {
+                              onSettingsChange({ ...appSettings, displayColorMode: value });
+                            }
+                          }}
+                          options={displayColorOptions}
+                          value={displayColorMode}
+                          triggerClassName="bg-bg-primary"
+                        />
+                        {displayColorMode === 'custom' && (
+                          <div className="mt-3 flex items-center gap-3">
+                            <Button onClick={pickDisplayProfile}>
+                              {t('settings.processing.colorManagement.chooseProfile')}
+                            </Button>
+                            {appSettings?.displayIccProfile && (
+                              <Text variant={TextVariants.small} className="truncate">
+                                {appSettings.displayIccProfile.split(/[\\/]/).pop()}
+                              </Text>
+                            )}
+                          </div>
+                        )}
+                      </SettingItem>
+                      {displayColorMode !== 'off' && (
+                        <SettingItem
+                          label={t('settings.processing.colorManagement.previewGamut')}
+                          description={t('settings.processing.colorManagement.previewGamutDesc')}
+                        >
+                          <Dropdown
+                            onChange={(value: string) =>
+                              onSettingsChange({ ...appSettings, wideGamutPreview: value === 'wide' })
+                            }
+                            options={previewGamutOptions}
+                            value={appSettings?.wideGamutPreview ? 'wide' : 'srgb'}
+                            triggerClassName="bg-bg-primary"
+                          />
+                        </SettingItem>
+                      )}
+
+                      <SettingItem
+                        label={t('settings.processing.hdr.gainMaps')}
+                        description={t('settings.processing.hdr.gainMapsDesc')}
+                        status={
+                          displayStatus &&
+                          (!displayStatus.hdrSupported
+                            ? t('settings.processing.hdr.statusUnsupported')
+                            : displayStatus.hdrActive
+                              ? t('settings.processing.hdr.statusActive')
+                              : t('settings.processing.hdr.statusInactive'))
+                        }
+                      >
+                        <Dropdown
+                          onChange={(value: string) =>
+                            onSettingsChange({
+                              ...appSettings,
+                              gainMapMode: value as 'auto' | 'never',
+                            })
                           }
+                          options={gainMapOptions}
+                          value={appSettings?.gainMapMode ?? 'auto'}
+                          triggerClassName="bg-bg-primary"
                         />
                       </SettingItem>
+                    </div>
+                  </SettingsSection>
 
+                  <SettingsSection title={t('settings.processing.preprocessing.title')}>
+                    <div className="space-y-8">
                       {/* turn off highlights clipping setting for now - needs clean cleanup across other files.
                       <SettingItem
                         label={t('settings.processing.preprocessing.highlightRecovery')}
@@ -2246,6 +2436,18 @@ export default function SettingsPanel({
                       */}
 
                       <SettingItem
+                        inline
+                        label={t('settings.processing.preprocessing.hotPixels')}
+                        description={t('settings.processing.preprocessing.hotPixelsDesc')}
+                      >
+                        <Switch
+                          checked={processingSettings.removeHotPixels}
+                          id="hot-pixels-toggle"
+                          onChange={(checked) => handleProcessingSettingChange('removeHotPixels', checked)}
+                        />
+                      </SettingItem>
+
+                      <SettingItem
                         label={t('settings.processing.preprocessing.colorNr')}
                         description={t('settings.processing.preprocessing.colorNrDesc')}
                       >
@@ -2264,73 +2466,58 @@ export default function SettingsPanel({
                       </SettingItem>
 
                       <SettingItem
-                        label={t('settings.processing.preprocessing.sharpening')}
-                        description={t('settings.processing.preprocessing.sharpeningDesc')}
+                        label={t('settings.processing.preprocessing.captureSharpening')}
+                        description={t('settings.processing.preprocessing.captureSharpeningDesc')}
                       >
                         <Slider
                           label={t('settings.tagging.amount')}
                           min={0}
-                          max={1.0}
-                          step={0.05}
-                          value={processingSettings.rawPreprocessingSharpening}
-                          defaultValue={0.35}
-                          onChange={(e) =>
-                            handleProcessingSettingChange(
-                              'rawPreprocessingSharpening',
-                              parseFloat(String(e.target.value)),
-                            )
+                          max={100}
+                          step={1}
+                          value={processingSettings.captureSharpening}
+                          defaultValue={100}
+                          onChange={(e: SliderChangeEvent) =>
+                            handleProcessingSettingChange('captureSharpening', Number(e.target.value))
                           }
                           fillOrigin="min"
                         />
                       </SettingItem>
 
                       <SettingItem
+                        inline
                         label={t('settings.processing.preprocessing.applyPreprocessing')}
                         description={t('settings.processing.preprocessing.applyPreprocessingDesc')}
                       >
                         <Switch
                           checked={processingSettings.applyPreprocessingToNonRaws}
                           id="preprocessing-non-raws-toggle"
-                          label={t('settings.processing.preprocessing.enablePreprocessingNonRaws')}
                           onChange={(checked) => handleProcessingSettingChange('applyPreprocessingToNonRaws', checked)}
                         />
                       </SettingItem>
 
                       {osPlatform === 'macos' && (
                         <SettingItem
+                          inline
                           label={t('settings.processing.preprocessing.appleRaw9')}
                           description={t('settings.processing.preprocessing.appleRaw9Desc')}
                         >
                           <Switch
                             checked={processingSettings.useAppleRaw9}
                             id="apple-raw9-toggle"
-                            label={t('settings.processing.preprocessing.enableAppleRaw9')}
                             onChange={(checked) => handleProcessingSettingChange('useAppleRaw9', checked)}
                           />
                         </SettingItem>
                       )}
 
-                      <SettingItem
-                        label={t('settings.processing.preprocessing.linearRaw')}
-                        description={t('settings.processing.preprocessing.linearRawDesc')}
-                      >
-                        <Dropdown
-                          onChange={(value) => onSettingsChange({ ...appSettings, linearRawMode: value })}
-                          options={linearRawOptions}
-                          value={appSettings?.linearRawMode || 'auto'}
-                          triggerClassName="bg-bg-primary"
-                        />
-                      </SettingItem>
-
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         <SettingItem
+                          inline
                           label={t('settings.processing.preprocessing.baselineExposure')}
                           description={t('settings.processing.preprocessing.baselineExposureDesc')}
                         >
                           <Switch
-                            checked={appSettings?.enableBaselineExposure ?? false}
+                            checked={appSettings?.enableBaselineExposure ?? true}
                             id="baseline-exposure-toggle"
-                            label={t('settings.processing.preprocessing.enableBaselineExposure')}
                             onChange={(checked) =>
                               onSettingsChange({ ...appSettings, enableBaselineExposure: checked })
                             }
@@ -2338,14 +2525,14 @@ export default function SettingsPanel({
                         </SettingItem>
 
                         <AnimatePresence>
-                          {(appSettings?.enableBaselineExposure ?? false) && (
+                          {(appSettings?.enableBaselineExposure ?? true) && (
                             <motion.div
                               initial={{ height: 0, opacity: 0 }}
                               animate={{ height: 'auto', opacity: 1 }}
                               exit={{ height: 0, opacity: 0 }}
                               transition={{ duration: 0.3, ease: 'easeInOut' }}
                             >
-                              <div className="pl-4 border-l-2 border-border-color ml-1 space-y-3">
+                              <div className="pl-4 border-l-2 border-border-color ml-1 space-y-6">
                                 <SettingItem
                                   label={t('settings.processing.preprocessing.baselineExposureAmount')}
                                   description={t('settings.processing.preprocessing.baselineExposureAmountDesc')}
@@ -2371,28 +2558,28 @@ export default function SettingsPanel({
                       </div>
 
                       <SettingItem
+                        inline
                         label={t('settings.processing.preprocessing.highlightPreservation')}
                         description={t('settings.processing.preprocessing.highlightPreservationDesc')}
                       >
                         <Switch
                           checked={appSettings?.compensateHighlightPreservation ?? true}
                           id="highlight-preservation-toggle"
-                          label={t('settings.processing.preprocessing.enableHighlightPreservation')}
                           onChange={(checked) =>
                             onSettingsChange({ ...appSettings, compensateHighlightPreservation: checked })
                           }
                         />
                       </SettingItem>
 
-                      <div className="space-y-4">
+                      <div className="space-y-5">
                         <SettingItem
+                          inline
                           label={t('settings.processing.preprocessing.tonemapperOverride')}
                           description={t('settings.processing.preprocessing.tonemapperOverrideDesc')}
                         >
                           <Switch
                             checked={appSettings?.tonemapperOverrideEnabled ?? false}
                             id="tonemapper-override-toggle"
-                            label={t('settings.processing.preprocessing.enableTonemapperOverride')}
                             onChange={(checked) =>
                               onSettingsChange({ ...appSettings, tonemapperOverrideEnabled: checked })
                             }
@@ -2407,7 +2594,7 @@ export default function SettingsPanel({
                               exit={{ height: 0, opacity: 0 }}
                               transition={{ duration: 0.3, ease: 'easeInOut' }}
                             >
-                              <div className="pl-4 border-l-2 border-border-color ml-1 space-y-3">
+                              <div className="pl-4 border-l-2 border-border-color ml-1 space-y-6">
                                 <SettingItem
                                   label={t('settings.processing.preprocessing.defaultRawTonemapper')}
                                   description={t('settings.processing.preprocessing.defaultRawTonemapperDesc')}
@@ -2441,12 +2628,16 @@ export default function SettingsPanel({
                         </AnimatePresence>
                       </div>
                     </div>
-                  </div>
+                  </SettingsSection>
 
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.data.title')}
-                    </Text>
+                  <SettingsSection
+                    title={t('settings.processing.editIn.title')}
+                    tooltip={t('settings.processing.editIn.description')}
+                  >
+                    <EditInAppsSettings appSettings={appSettings} onSettingsChange={onSettingsChange} />
+                  </SettingsSection>
+
+                  <SettingsSection title={t('settings.data.title')}>
                     <DataManagementSettings
                       appSettings={appSettings}
                       onLibraryRefresh={onLibraryRefresh}
@@ -2456,7 +2647,7 @@ export default function SettingsPanel({
                       onSettingsChange={onSettingsChange}
                       rootPaths={effectiveRootPaths}
                     />
-                  </div>
+                  </SettingsSection>
                 </motion.div>
               )}
 
@@ -2469,23 +2660,17 @@ export default function SettingsPanel({
                   transition={{ duration: 0.2 }}
                   className="space-y-10"
                 >
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.controls.title')}
-                    </Text>
+                  <SettingsSection title={t('settings.controls.title')}>
                     <div className="space-y-8">
-                      <div>
-                        <Text variant={TextVariants.heading} className="mb-2">
-                          {t('settings.controls.optimization')}
-                        </Text>
-                        <Text variant={TextVariants.small} className="mb-4">
-                          {t('settings.controls.optimizationDesc')}
-                        </Text>
+                      <SettingItem
+                        label={t('settings.controls.optimization')}
+                        description={t('settings.controls.optimizationDesc')}
+                      >
                         <CanvasInputModeSwitch
                           mode={(appSettings?.canvasInputMode as 'mouse' | 'trackpad') || 'mouse'}
                           onModeChange={(value) => onSettingsChange({ ...appSettings, canvasInputMode: value })}
                         />
-                      </div>
+                      </SettingItem>
 
                       <SettingItem label={t('settings.controls.zoom')} description={t('settings.controls.zoomDesc')}>
                         <Slider
@@ -2505,34 +2690,109 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
                       <SettingItem
+                        inline
                         label={t('settings.controls.zoomClick')}
                         description={t('settings.controls.zoomClickInfo')}
                       >
                         <Switch
                           checked={appSettings?.zoomPhotoToPixelClick ?? false}
                           id="zoom-photo-to-pixel-click"
-                          label={t('settings.controls.zoomClickDesc')}
                           onChange={(checked) => {
                             onSettingsChange({ ...appSettings, zoomPhotoToPixelClick: checked });
                           }}
                         />
                       </SettingItem>
                     </div>
-                  </div>
+                  </SettingsSection>
 
-                  <div className="p-6 bg-surface rounded-xl shadow-md">
-                    <Text variant={TextVariants.title} color={TextColors.accent} className="mb-5">
-                      {t('settings.controls.keyboardTitle')}
-                    </Text>
+                  <SettingsSection title={t('settings.controls.speedEdit.title')}>
                     <div className="space-y-8">
-                      {' '}
+                      <div>
+                        <div className="flex items-end gap-6">
+                          {[SPEED_EDIT_KEY_ROWS, SPEED_EDIT_ARROW_ROWS].map((rows) => (
+                            <div className="space-y-1.5" key={rows[0].keys[0].code}>
+                              {rows.map(({ offset, keys }) => (
+                                <div className={clsx('flex gap-1.5', offset)} key={keys[0].code}>
+                                  {keys.map(({ code, label }) => (
+                                    <SpeedEditKey
+                                      code={code}
+                                      key={code}
+                                      label={label && t(label)}
+                                      osPlatform={osPlatform}
+                                    />
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-2 mt-5">
+                          {SPEED_EDIT_GESTURES.map(({ icon: Icon, label, isPrimary }) => (
+                            <span
+                              className={clsx(
+                                'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs',
+                                isPrimary
+                                  ? 'bg-accent text-button-text font-semibold'
+                                  : 'bg-bg-primary text-text-secondary',
+                              )}
+                              key={label}
+                            >
+                              <Icon size={14} />
+                              {t(label)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <SettingItem
+                        stacked
+                        label={t('settings.controls.speedEdit.adjustments')}
+                        description={t('settings.controls.speedEdit.adjustmentsDesc')}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5 mb-4 text-xs">
+                          <MiniKey code="KeyA" osPlatform={osPlatform} />
+                          {SPEED_EDIT_ADJUSTMENTS.filter(({ id }) => speedEditAdjustments.includes(id)).map(
+                            ({ id, label }, index) => (
+                              <Fragment key={id}>
+                                {index > 0 && <ChevronRight size={12} className="text-text-secondary" />}
+                                <span className="px-2 py-0.5 rounded-full bg-bg-primary">{t(label)}</span>
+                              </Fragment>
+                            ),
+                          )}
+                          <MiniKey code="KeyD" osPlatform={osPlatform} />
+                        </div>
+                        <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+                          {SPEED_EDIT_ADJUSTMENTS.map(({ id, label }) => (
+                            <Switch
+                              checked={speedEditAdjustments.includes(id)}
+                              id={`speed-edit-${id}`}
+                              key={id}
+                              label={t(label)}
+                              onChange={(checked) =>
+                                onSettingsChange({
+                                  ...appSettings,
+                                  speedEditAdjustments: checked
+                                    ? [...speedEditAdjustments, id]
+                                    : speedEditAdjustments.filter((item) => item !== id),
+                                })
+                              }
+                            />
+                          ))}
+                        </div>
+                      </SettingItem>
+                    </div>
+                  </SettingsSection>
+
+                  <SettingsSection title={t('settings.controls.keyboardTitle')}>
+                    <div className="space-y-8">
                       {KEYBIND_SECTIONS.map((section) => {
                         const sectionDefs = KEYBIND_DEFINITIONS.filter((d) => d.section === section.id);
                         const userKb = appSettings?.keybinds || {};
                         return (
                           <div key={section.id}>
-                            <Text variant={TextVariants.heading}>
-                              {t(section.label, { defaultValue: section.label })}
+                            <Text variant={settingTitle}>
+                              <TooltipLabel tooltip={section.tooltip && t(section.tooltip)}>
+                                {t(section.label as ParseKeys)}
+                              </TooltipLabel>
                             </Text>
                             <div className="divide-y divide-border-color">
                               {sectionDefs.map((def) => (
@@ -2557,7 +2817,7 @@ export default function SettingsPanel({
                         </Button>
                       </div>
                     </div>
-                  </div>
+                  </SettingsSection>
                 </motion.div>
               )}
             </AnimatePresence>

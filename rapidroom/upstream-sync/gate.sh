@@ -16,6 +16,7 @@ workflow, base, head = sys.argv[1:]
 filters = {
     "regression.yml": ["src-tauri/**", "rapidroom/regression/**", ".github/workflows/regression.yml"],
     "mcp-client.yml": ["rapidroom/mcp-client/**", ".github/workflows/mcp-client.yml"],
+    "rapidroom-mcp-tests.yml": ["src-tauri/**", "src/**", "rapidroom/**", ".github/workflows/rapidroom-mcp-tests.yml"],
     "rapidroom-status.yml": ["rapidroom/**", ".github/README.md", "CHANGES.md"],
 }
 patterns = filters[workflow]
@@ -49,15 +50,21 @@ workflow, path = sys.argv[1:]
 jobs = json.load(open(path))["jobs"]
 required = {
     "lint.yml": {"Frontend Lint & Format", "cargo fmt", "cargo clippy", "Headless CLI exit codes"},
+    # Upstream folded cargo fmt into one "Lint & Format" job (a step there, checked below).
+    "lint.yml:merged": {"Lint & Format", "cargo clippy", "Headless CLI exit codes"},
     "csp.yml": {"csp"},
     "frontend-test.yml": {"Vitest"},
     "regression.yml": {"regression"},
     "mcp-client.yml": {"client"},
+    "rapidroom-mcp-tests.yml": {"MCP unit tests"},
     "rapidroom-status.yml": {"check"},
 }
 names = {job["name"] for job in jobs}
 if workflow == "pr-ci.yml":
     if not any(name.startswith("build") and name.endswith(" / build") for name in names):
+        sys.exit(1)
+elif workflow == "lint.yml" and "Lint & Format" in names:
+    if not required["lint.yml:merged"].issubset(names):
         sys.exit(1)
 elif not required[workflow].issubset(names):
     sys.exit(1)
@@ -65,6 +72,10 @@ for job in jobs:
     if workflow == "rapidroom-status.yml" and job["name"] == "refresh" and job["conclusion"] == "skipped":
         continue
     if job["conclusion"] != "success":
+        sys.exit(1)
+if workflow == "lint.yml" and "Lint & Format" in names:
+    steps = {step["name"]: step["conclusion"] for job in jobs for step in job.get("steps", [])}
+    if steps.get("cargo fmt") != "success":
         sys.exit(1)
 if workflow == "regression.yml":
     steps = {step["name"]: step["conclusion"] for job in jobs for step in job["steps"]}
@@ -110,7 +121,7 @@ report_failed() {
 wait_for_checks() {
   local runs workflow row id status conclusion jobs pending failed
   local -a required=(pr-ci.yml csp.yml lint.yml frontend-test.yml)
-  for workflow in regression.yml mcp-client.yml rapidroom-status.yml; do
+  for workflow in regression.yml mcp-client.yml rapidroom-mcp-tests.yml rapidroom-status.yml; do
     if ! filter_excludes_diff "$workflow" "$BASE" "$HEAD"; then
       required+=("$workflow")
     else
@@ -183,7 +194,7 @@ verify_merged_base() {
   gh issue create --title "Upstream sync base changed during merge (${commit:0:8})" \
     --label upstream-sync --label needs-human --assignee yojen7 --body-file "$RUNNER_TEMP/upstream-sync-base-race.md" || true
   local workflow
-  for workflow in ci.yml csp.yml lint.yml frontend-test.yml regression.yml mcp-client.yml rapidroom-status.yml; do
+  for workflow in ci.yml csp.yml lint.yml frontend-test.yml regression.yml mcp-client.yml rapidroom-mcp-tests.yml rapidroom-status.yml; do
     gh workflow run "$workflow" --ref main || echo "::error::Could not dispatch $workflow; human follow-up required."
   done
   return 1

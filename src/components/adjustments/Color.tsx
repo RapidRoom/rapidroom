@@ -12,12 +12,19 @@ import {
   INITIAL_ADJUSTMENTS,
   MonochromeFilm,
   MonochromeToning,
+  Adjustments,
+  ColorGrading,
+  getAdjustmentToolOrder,
+  getHiddenAdjustmentTools,
+  areSectionPropsEqual,
+  withToolCollapsed,
 } from '../../utils/adjustments';
-import { Adjustments, ColorGrading, getAdjustmentToolOrder, getHiddenAdjustmentTools } from '../../utils/adjustments';
-import { AppSettings } from '../ui/AppProperties';
+import { AppSettings } from '../../types/settings';
 import Text from '../ui/Text';
+import SegmentedControl from '../ui/SegmentedControl';
 import AdjustmentSubSection from './AdjustmentSubSection';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { canvasToolState, useEditorStore } from '../../store/useEditorStore';
 import {
   getRelativeWhiteBalance,
   getWhiteBalanceMode,
@@ -33,10 +40,14 @@ import {
   withRelativeWhiteBalance,
 } from '../../utils/whiteBalance';
 import { TextColors, TextWeights } from '../../types/typography';
-import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { HSL_MIXER_BANDS, HslMixerBand, HslMixerProperty } from '../../utils/hslMixer';
-import { areSectionPropsEqual } from '../../utils/adjustments';
+import {
+  GRADING_INFLUENCE,
+  HSL_INFLUENCE_PROPERTIES,
+  InfluenceTarget,
+  influenceAttributes,
+} from '../../utils/rapidroom/influencePreview';
 
 interface ColorProps {
   color: string;
@@ -55,7 +66,7 @@ interface ColorPanelProps {
   onDragStateChange?: (isDragging: boolean) => void;
 }
 
-interface ToggleIconButtonProps {
+interface HeaderToggleButtonProps {
   isActive: boolean;
   onClick: () => void;
   tooltip: string;
@@ -75,10 +86,23 @@ const MIXER_SWATCHES: Record<HslMixerBand, { color: string; hue: number }> = {
 
 const MIXER_TRACK_PREFIX: Record<HslMixerProperty, string> = { hue: 'hue', saturation: 'sat', luminance: 'lum' };
 
-const ToggleIconButton = ({ isActive, onClick, tooltip, children }: ToggleIconButtonProps) => (
+const MIXER_TAB_ICONS: Record<HslMixerProperty, string> = {
+  hue: 'conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)',
+  saturation: 'linear-gradient(135deg, #f43f5e 50%, #777 50%)',
+  luminance: 'linear-gradient(135deg, #fff 50%, #111 50%)',
+};
+
+const tabPillClassName = (isActive: boolean) =>
+  `w-7 h-7 rounded-full flex items-center justify-center transition-all focus:outline-none ${
+    isActive
+      ? 'ring-2 ring-offset-2 ring-offset-surface ring-accent text-text-primary'
+      : 'bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-secondary/80'
+  }`;
+
+const HeaderToggleButton = ({ isActive, onClick, tooltip, children }: HeaderToggleButtonProps) => (
   <button
     onClick={onClick}
-    className={`p-1.5 rounded-md transition-colors ${
+    className={`min-w-6 h-6 px-1 flex items-center justify-center rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
       isActive ? 'bg-accent text-button-text' : 'hover:bg-bg-secondary text-text-secondary'
     }`}
     data-tooltip={tooltip}
@@ -169,10 +193,20 @@ export const ColorSwatch = ({ color, name, isActive, ariaLabel, tooltip, onClick
   );
 };
 
-const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: ColorPanelProps) => {
+const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange, isForMask }: ColorPanelProps) => {
   const { t } = useTranslation();
+  const zoneInfluence = (zone: keyof typeof GRADING_INFLUENCE) =>
+    influenceAttributes(
+      isForMask
+        ? null
+        : {
+            kind: 'grading',
+            index: GRADING_INFLUENCE[zone],
+            label: `${t('adjustments.color.colorGrading')} · ${t(`adjustments.color.grading.${zone}`)}`,
+          },
+    );
   const [activeTab, setActiveTab] = useState<'3way' | 'global'>('3way');
-  const [isExpanded, setIsExpanded] = useState(false);
+  const isExpanded = useUIStore((state) => state.isColorGradingExpanded);
   const colorGrading = adjustments.colorGrading || INITIAL_ADJUSTMENTS.colorGrading;
 
   const handleChange = (grading: ColorGrading, newValue: HueSatLum) => {
@@ -226,32 +260,12 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as '3way' | 'global')}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-all focus:outline-none
-                ${
-                  isActive
-                    ? 'ring-2 ring-offset-2 ring-offset-surface ring-accent text-text-primary'
-                    : 'bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-secondary/80'
-                }`}
+              className={tabPillClassName(isActive)}
             >
               {tab.icon}
             </button>
           );
         })}
-
-        <div className="w-px h-5 bg-text-secondary/20 mx-1" />
-
-        <button
-          onClick={() => setIsExpanded(!isExpanded)}
-          className={`w-7 h-7 rounded-full flex items-center justify-center transition-all focus:outline-none
-            ${
-              isExpanded
-                ? 'bg-accent text-button-text'
-                : 'bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-secondary/80'
-            }`}
-          data-tooltip={t('adjustments.color.toggleSliders')}
-        >
-          <Sliders size={14} />
-        </button>
       </div>
 
       <div className="relative w-full mb-4">
@@ -266,10 +280,11 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
               className="w-full"
             >
               <div className="flex justify-center mb-4">
-                <div className="w-[calc(50%-0.5rem)]">
+                <div className="w-[calc(50%-0.5rem)]" {...zoneInfluence('midtones')}>
                   <ColorWheel
                     defaultValue={INITIAL_ADJUSTMENTS.colorGrading.midtones}
                     label={t('adjustments.color.grading.midtones')}
+                    liveKey="colorGrading.midtones"
                     onChange={(val: HueSatLum) => handleChange(ColorGrading.Midtones, val)}
                     value={colorGrading.midtones}
                     onDragStateChange={onDragStateChange}
@@ -278,20 +293,22 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
                 </div>
               </div>
               <div className="flex justify-between mb-2 gap-4">
-                <div className="w-full flex-1 min-w-0">
+                <div className="w-full flex-1 min-w-0" {...zoneInfluence('shadows')}>
                   <ColorWheel
                     defaultValue={INITIAL_ADJUSTMENTS.colorGrading.shadows}
                     label={t('adjustments.color.grading.shadows')}
+                    liveKey="colorGrading.shadows"
                     onChange={(val: HueSatLum) => handleChange(ColorGrading.Shadows, val)}
                     value={colorGrading.shadows}
                     onDragStateChange={onDragStateChange}
                     isExpanded={isExpanded}
                   />
                 </div>
-                <div className="w-full flex-1 min-w-0">
+                <div className="w-full flex-1 min-w-0" {...zoneInfluence('highlights')}>
                   <ColorWheel
                     defaultValue={INITIAL_ADJUSTMENTS.colorGrading.highlights}
                     label={t('adjustments.color.grading.highlights')}
+                    liveKey="colorGrading.highlights"
                     onChange={(val: HueSatLum) => handleChange(ColorGrading.Highlights, val)}
                     value={colorGrading.highlights}
                     onDragStateChange={onDragStateChange}
@@ -313,6 +330,7 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
                 <ColorWheel
                   defaultValue={INITIAL_ADJUSTMENTS.colorGrading.global}
                   label={t('adjustments.color.grading.global')}
+                  liveKey="colorGrading.global"
                   onChange={(val: HueSatLum) => handleChange(ColorGrading.Global, val)}
                   value={colorGrading.global || INITIAL_ADJUSTMENTS.colorGrading.global}
                   onDragStateChange={onDragStateChange}
@@ -326,12 +344,14 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
 
       <div>
         <Slider
+          fillOrigin="min"
           defaultValue={50}
           label={t('adjustments.color.grading.blending')}
           max={100}
           min={0}
           onChange={(e) => handleColorGradingSliderChange(ColorGrading.Blending, e.target.value)}
           step={1}
+          resetKey="colorGrading.blending"
           value={colorGrading.blending}
           onDragStateChange={onDragStateChange}
         />
@@ -342,6 +362,7 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
           min={-100}
           onChange={(e) => handleColorGradingSliderChange(ColorGrading.Balance, e.target.value)}
           step={1}
+          resetKey="colorGrading.balance"
           value={colorGrading.balance}
           onDragStateChange={onDragStateChange}
         />
@@ -405,6 +426,7 @@ const ColorCalibrationPanel = ({ adjustments, setAdjustments, onDragStateChange 
           max={100}
           step={1}
           defaultValue={0}
+          resetKey="colorCalibration.shadowsTint"
           value={colorCalibration.shadowsTint}
           onChange={(e) => handleShadowsChange(e.target.value)}
           onDragStateChange={onDragStateChange}
@@ -434,6 +456,7 @@ const ColorCalibrationPanel = ({ adjustments, setAdjustments, onDragStateChange 
           max={100}
           step={1}
           defaultValue={0}
+          resetKey={`colorCalibration.${activePrimary}Hue`}
           value={currentValues.hue}
           onChange={(e) => handlePrimaryChange('Hue', e.target.value)}
           onDragStateChange={onDragStateChange}
@@ -446,6 +469,7 @@ const ColorCalibrationPanel = ({ adjustments, setAdjustments, onDragStateChange 
           max={100}
           step={1}
           defaultValue={0}
+          resetKey={`colorCalibration.${activePrimary}Saturation`}
           value={currentValues.saturation}
           onChange={(e) => handlePrimaryChange('Saturation', e.target.value)}
           onDragStateChange={onDragStateChange}
@@ -507,7 +531,7 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
   const activeFilm = adjustments.monochromeFilm ?? MonochromeFilm.Neutral;
 
   const handleChange = (key: keyof Adjustments, value: number | string) => {
-    setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, [key]: value }));
+    setAdjustments((prev: Adjustments) => ({ ...prev, [key]: value }));
   };
 
   const handleFilterSelect = (name: string) => {
@@ -515,7 +539,7 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
     if (!filter) {
       return;
     }
-    setAdjustments((prev: Partial<Adjustments>) => ({
+    setAdjustments((prev: Adjustments) => ({
       ...prev,
       monochromeFilterHue: filter.strength > 0 ? filter.hue : prev.monochromeFilterHue,
       monochromeFilterStrength: filter.strength,
@@ -530,22 +554,15 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
       <Text color={TextColors.primary} weight={TextWeights.medium} className="mb-2">
         {t('adjustments.color.monochrome.film')}
       </Text>
-      <div className="grid grid-cols-2 gap-1.5">
-        {Object.values(MonochromeFilm).map((film) => (
-          <button
-            key={film}
-            onClick={() => handleChange('monochromeFilm', film)}
-            className={`px-2 py-1.5 rounded-md text-xs text-left truncate transition-colors ${
-              activeFilm === film
-                ? 'bg-accent text-button-text font-semibold'
-                : 'bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-secondary/80'
-            }`}
-            data-tooltip={t(`adjustments.color.monochrome.filmDescriptions.${film}`)}
-          >
-            {t(`adjustments.color.monochrome.films.${film}`)}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        options={Object.values(MonochromeFilm).map((film) => ({
+          id: film,
+          label: t(`adjustments.color.monochrome.films.${film}`),
+          tooltip: t(`adjustments.color.monochrome.filmDescriptions.${film}`),
+        }))}
+        value={activeFilm}
+        onChange={(film) => handleChange('monochromeFilm', film)}
+      />
       <div className="mt-4">
         <Text color={TextColors.primary} weight={TextWeights.medium} className="mb-3">
           {t('adjustments.color.monochrome.filter')}
@@ -569,6 +586,7 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
           min={0}
           step={1}
           defaultValue={0}
+          resetKey="monochromeFilterHue"
           value={filterHue}
           data-adjustment-key="monochromeFilterHue"
           onChange={(e: SliderChangeEvent) => handleChange('monochromeFilterHue', Number(e.target.value))}
@@ -581,6 +599,7 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
           min={0}
           step={1}
           defaultValue={0}
+          resetKey="monochromeFilterStrength"
           value={filterStrength}
           data-adjustment-key="monochromeFilterStrength"
           onChange={(e: SliderChangeEvent) => handleChange('monochromeFilterStrength', Number(e.target.value))}
@@ -597,23 +616,32 @@ interface MonochromeMixPanelProps {
   values: Record<string, number>;
   onChange(name: string, value: number | string): void;
   onDragStateChange?: (isDragging: boolean) => void;
+  animateValueChanges?: boolean;
 }
 
-const MonochromeMixPanel = ({ colors, values, onChange, onDragStateChange }: MonochromeMixPanelProps) => {
+const MonochromeMixPanel = ({
+  colors,
+  values,
+  onChange,
+  onDragStateChange,
+  animateValueChanges,
+}: MonochromeMixPanelProps) => {
   const trackStyle = Object.fromEntries(colors.map(({ name }) => [`--hsl-mixer-sat-${name}`, '60%'])) as CSSProperties;
 
   return (
     <div style={trackStyle}>
       {colors.map(({ name, label }) => (
         <Slider
+          animateValueChanges={animateValueChanges}
           key={name}
           label={label}
           max={100}
           min={-100}
           step={1}
           defaultValue={0}
-          value={values[name] ?? 0}
           data-adjustment-key="monochromeMix.*"
+          resetKey={`monochromeMix.${name}`}
+          value={values[name] ?? 0}
           onChange={(e: SliderChangeEvent) => onChange(name, e.target.value)}
           onDragStateChange={onDragStateChange}
           trackClassName={`lum-slider-${name}`}
@@ -628,7 +656,7 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
   const toning = adjustments.monochromeToning || INITIAL_ADJUSTMENTS.monochromeToning;
 
   const handleToningChange = (key: keyof MonochromeToning, value: number | string) => {
-    setAdjustments((prev: Partial<Adjustments>) => ({
+    setAdjustments((prev: Adjustments) => ({
       ...prev,
       monochromeToning: {
         ...(prev.monochromeToning || INITIAL_ADJUSTMENTS.monochromeToning),
@@ -642,7 +670,7 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
     if (!preset) {
       return;
     }
-    setAdjustments((prev: Partial<Adjustments>) => ({
+    setAdjustments((prev: Adjustments) => ({
       ...prev,
       monochromeToning: {
         ...(prev.monochromeToning || INITIAL_ADJUSTMENTS.monochromeToning),
@@ -668,6 +696,7 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
           min={0}
           step={1}
           defaultValue={INITIAL_ADJUSTMENTS.monochromeToning[hueKey]}
+          resetKey={`monochromeToning.${hueKey}`}
           value={toning[hueKey]}
           data-adjustment-key="monochromeToning.*Hue"
           onChange={(e: SliderChangeEvent) => handleToningChange(hueKey, e.target.value)}
@@ -680,6 +709,7 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
           min={0}
           step={1}
           defaultValue={0}
+          resetKey={`monochromeToning.${saturationKey}`}
           value={toning[saturationKey]}
           data-adjustment-key="monochromeToning.*Saturation"
           onChange={(e: SliderChangeEvent) => handleToningChange(saturationKey, e.target.value)}
@@ -713,8 +743,9 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
         min={-100}
         step={1}
         defaultValue={0}
-        value={toning.balance}
         data-adjustment-key="monochromeToning.balance"
+        resetKey="monochromeToning.balance"
+        value={toning.balance}
         onChange={(e: SliderChangeEvent) => handleToningChange('balance', e.target.value)}
         onDragStateChange={onDragStateChange}
       />
@@ -762,14 +793,16 @@ function ColorPanel({
     [hsl],
   );
 
+  const isGradingExpanded = useUIStore((state) => state.isColorGradingExpanded);
   const isMixerExpanded = useUIStore((state) => state.isColorMixerExpanded);
   const setUI = useUIStore((state) => state.setUI);
   const pointPickerActive = useEditorStore((state) => state.isPointColorPickerActive);
   const pointPickerMask = useEditorStore((state) => state.pointColorPickerMaskId);
   const activeMask = useEditorStore((state) => state.activeMaskContainerId);
   const [mixerMode, setMixerMode] = useState<'hsl' | 'pointColor'>('hsl');
-  const [mixerTab, setMixerTab] = useState<HslMixerProperty>('hue');
-  const mixerPickerProperty = useEditorStore((state) => (isForMask ? null : state.mixerPickerProperty));
+  const [localMixerTab, setLocalMixerTab] = useState<HslMixerProperty>('hue');
+  const mixerPickerProperty = useEditorStore((state) => state.mixerPickerProperty);
+  const mixerTab = mixerPickerProperty ?? localMixerTab;
   const isMixerPickerDragging = useEditorStore((state) => mixerPickerProperty !== null && state.isSliderDragging);
   const setEditor = useEditorStore((state) => state.setEditor);
 
@@ -786,9 +819,20 @@ function ColorPanel({
     [t],
   );
 
-  useEffect(() => {
-    if (!isForMask) return () => setEditor({ mixerPickerProperty: null });
-  }, [isForMask, setEditor]);
+  const mixerInfluence = useMemo(() => {
+    const targets = new Map<string, InfluenceTarget>();
+    if (isForMask) return targets;
+    HSL_COLORS.forEach(({ name, label }, band) =>
+      mixerTabs.forEach(({ id, label: property }) =>
+        targets.set(`${name}-${id}`, {
+          kind: 'hsl',
+          index: band * 3 + HSL_INFLUENCE_PROPERTIES.indexOf(id),
+          label: `${label} · ${property}`,
+        }),
+      ),
+    );
+    return targets;
+  }, [HSL_COLORS, mixerTabs, isForMask]);
 
   const toggleMixerExpanded = () => {
     if (isMixerExpanded && mixerPickerProperty) setEditor({ mixerPickerProperty: null });
@@ -796,15 +840,20 @@ function ColorPanel({
   };
 
   const toggleMixerPicker = () => {
-    setEditor({
-      mixerPickerProperty: mixerPickerProperty ? null : mixerTab,
-      isWbPickerActive: false,
-      isRelightPickerActive: false,
-    });
+    if (!mixerPickerProperty && appSettings?.adjustmentLayout?.collapsedTools?.includes('colorMixer')) {
+      handleSettingsChange(withToolCollapsed(appSettings, 'colorMixer', false));
+    }
+    setEditor(canvasToolState({ mixerPickerProperty: mixerPickerProperty ? null : mixerTab }));
   };
 
+  const renderMixerPicker = (tooltip: string) => (
+    <HeaderToggleButton isActive={mixerPickerProperty !== null} onClick={toggleMixerPicker} tooltip={tooltip}>
+      <Pipette size={16} />
+    </HeaderToggleButton>
+  );
+
   const selectMixerTab = (tab: HslMixerProperty) => {
-    setMixerTab(tab);
+    setLocalMixerTab(tab);
     if (mixerPickerProperty) setEditor({ mixerPickerProperty: tab });
   };
 
@@ -819,8 +868,10 @@ function ColorPanel({
     setAdjustments((prev: Adjustments) => ({ ...prev, [key]: parseFloat(String(value)) }));
   };
 
+  useEffect(() => () => setEditor({ mixerPickerProperty: null }), [setEditor]);
+
   const toggleMonochrome = () => {
-    setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, monochromeEnabled: !prev.monochromeEnabled }));
+    setAdjustments((prev: Adjustments) => ({ ...prev, monochromeEnabled: !prev.monochromeEnabled }));
   };
 
   const monochromeMixValues = isMonochrome
@@ -828,7 +879,7 @@ function ColorPanel({
     : Object.fromEntries(HSL_COLORS.map(({ name }) => [name, adjustments.hsl?.[name]?.luminance ?? 0]));
 
   const handleMonochromeMixChange = (name: string, value: number | string) => {
-    setAdjustments((prev: Partial<Adjustments>) =>
+    setAdjustments((prev: Adjustments) =>
       isMonochrome
         ? {
             ...prev,
@@ -872,14 +923,14 @@ function ColorPanel({
     });
   };
 
-  const handleHslChange = (color: string, key: HslMixerProperty, value: string | number) => {
+  const handleHslChange = (color: string, key: HslMixerProperty, value: number | string) => {
     setAdjustments((prev: Adjustments) => ({
       ...prev,
       hsl: {
         ...(prev.hsl || {}),
         [color]: {
           ...(prev.hsl?.[color] || {}),
-          [key]: parseFloat(String(value)),
+          [key]: Number(value),
         },
       },
     }));
@@ -892,11 +943,13 @@ function ColorPanel({
       label={label}
       max={100}
       min={-100}
-      onChange={(e) => handleHslChange(color, property, e.target.value)}
+      onChange={(e: SliderChangeEvent) => handleHslChange(color, property, e.target.value)}
       step={1}
+      resetKey={`hsl.${color}.${property}`}
       value={hsl[color][property]}
       trackClassName={`${MIXER_TRACK_PREFIX[property]}-slider-${color}`}
       onDragStateChange={onDragStateChange}
+      influence={mixerInfluence.get(`${color}-${property}`)}
     />
   );
 
@@ -907,25 +960,21 @@ function ColorPanel({
           actions={
             !isForMask && (
               <div className="flex items-center gap-1">
-                <button
+                <HeaderToggleButton
+                  isActive={isKelvinMode}
                   onClick={toggleWhiteBalanceMode}
-                  className={`w-6 h-6 flex items-center justify-center rounded-md text-xs font-semibold transition-colors ${
-                    isKelvinMode ? 'bg-accent text-button-text' : 'hover:bg-bg-secondary text-text-secondary'
-                  }`}
-                  data-tooltip={t('adjustments.color.kelvinModeTooltip')}
+                  tooltip={t('adjustments.color.kelvinModeTooltip')}
                 >
                   K
-                </button>
+                </HeaderToggleButton>
                 {toggleWbPicker && (
-                  <button
+                  <HeaderToggleButton
+                    isActive={isWbPickerActive}
                     onClick={toggleWbPicker}
-                    className={`w-6 h-6 flex items-center justify-center rounded-md transition-colors ${
-                      isWbPickerActive ? 'bg-accent text-button-text' : 'hover:bg-bg-secondary text-text-secondary'
-                    }`}
-                    data-tooltip={t('adjustments.color.wbPickerTooltip')}
+                    tooltip={t('adjustments.color.wbPickerTooltip')}
                   >
                     <Pipette size={16} />
-                  </button>
+                  </HeaderToggleButton>
                 )}
               </div>
             )
@@ -942,6 +991,7 @@ function ColorPanel({
             min={kelvinAsShot ? MIN_TEMPERATURE : -RELATIVE_RANGE}
             onChange={(e: SliderChangeEvent) => handleWhiteBalanceChange('temperature', e.target.value)}
             scale={kelvinAsShot ? kelvinSliderScale : undefined}
+            speedEditId={ColorAdjustment.Temperature}
             step={kelvinAsShot ? 50 : 1}
             suffix={kelvinAsShot ? 'K' : undefined}
             value={displayedWhiteBalance.temperature}
@@ -955,6 +1005,7 @@ function ColorPanel({
             max={tintRange}
             min={-tintRange}
             onChange={(e: SliderChangeEvent) => handleWhiteBalanceChange('tint', e.target.value)}
+            speedEditId={ColorAdjustment.Tint}
             step={1}
             value={displayedWhiteBalance.tint}
             trackClassName="tint-gradient-track"
@@ -967,15 +1018,13 @@ function ColorPanel({
         <AdjustmentSubSection
           actions={
             !isForMask && (
-              <button
+              <HeaderToggleButton
+                isActive={isMonochrome}
                 onClick={toggleMonochrome}
-                className={`min-w-6 h-6 px-1 flex items-center justify-center rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
-                  isMonochrome ? 'bg-accent text-button-text' : 'hover:bg-bg-secondary text-text-secondary'
-                }`}
-                data-tooltip={t('adjustments.color.monochrome.blackWhite')}
+                tooltip={t('adjustments.color.monochrome.blackWhite')}
               >
                 {t('adjustments.color.monochrome.badge')}
-              </button>
+              </HeaderToggleButton>
             )
           }
           id="colorPresence"
@@ -992,19 +1041,23 @@ function ColorPanel({
           ) : (
             <>
               <Slider
+                resetKey="vibrance"
                 label={t('adjustments.color.vibrance')}
                 max={100}
                 min={-100}
                 onChange={(e) => handleAdjustmentChange(ColorAdjustment.Vibrance, e.target.value)}
+                speedEditId={ColorAdjustment.Vibrance}
                 step={1}
                 value={adjustments.vibrance || 0}
                 onDragStateChange={onDragStateChange}
               />
               <Slider
+                resetKey="saturation"
                 label={t('adjustments.color.saturation')}
                 max={100}
                 min={-100}
                 onChange={(e) => handleAdjustmentChange(ColorAdjustment.Saturation, e.target.value)}
+                speedEditId={ColorAdjustment.Saturation}
                 step={1}
                 value={adjustments.saturation || 0}
                 onDragStateChange={onDragStateChange}
@@ -1021,6 +1074,7 @@ function ColorPanel({
           title={isForMask ? t('adjustments.color.localHue') : t('adjustments.color.hue')}
         >
           <Slider
+            resetKey="hue"
             label={t('adjustments.color.hue')}
             max={180}
             min={-180}
@@ -1035,6 +1089,17 @@ function ColorPanel({
 
       {!isMonochromeMask && !hiddenTools.includes('colorGrading') && (
         <AdjustmentSubSection
+          actions={
+            !isMonochrome && (
+              <HeaderToggleButton
+                isActive={isGradingExpanded}
+                onClick={() => setUI({ isColorGradingExpanded: !isGradingExpanded })}
+                tooltip={t('adjustments.color.toggleSliders')}
+              >
+                <Sliders size={16} />
+              </HeaderToggleButton>
+            )
+          }
           id="colorGrading"
           order={isMonochrome ? Math.max(gradingOrder, mixerOrder) : gradingOrder}
           title={isMonochrome ? t('adjustments.color.monochrome.toning') : t('adjustments.color.colorGrading')}
@@ -1052,6 +1117,7 @@ function ColorPanel({
               setAdjustments={setAdjustments}
               appSettings={appSettings}
               onDragStateChange={onDragStateChange}
+              isForMask={isForMask}
             />
           )}
         </AdjustmentSubSection>
@@ -1060,24 +1126,20 @@ function ColorPanel({
       {!hiddenTools.includes('colorMixer') && (
         <AdjustmentSubSection
           actions={
-            <div className="flex items-center gap-1">
-              {isMixerExpanded && !isForMask && mixerMode === 'hsl' && (
-                <ToggleIconButton
-                  isActive={mixerPickerProperty !== null}
-                  onClick={toggleMixerPicker}
-                  tooltip={t('adjustments.color.mixerPickerTooltip')}
+            showMonochromeMix ? (
+              renderMixerPicker(t('adjustments.color.monochrome.mixPickerTooltip'))
+            ) : (
+              <div className="flex items-center gap-1">
+                {isMixerExpanded && mixerMode === 'hsl' && renderMixerPicker(t('adjustments.color.mixerPickerTooltip'))}
+                <HeaderToggleButton
+                  isActive={isMixerExpanded}
+                  onClick={toggleMixerExpanded}
+                  tooltip={t('adjustments.color.toggleSliders')}
                 >
-                  <Pipette size={16} />
-                </ToggleIconButton>
-              )}
-              <ToggleIconButton
-                isActive={isMixerExpanded}
-                onClick={toggleMixerExpanded}
-                tooltip={t('adjustments.color.toggleMixerExpanded')}
-              >
-                <Sliders size={16} />
-              </ToggleIconButton>
-            </div>
+                  <Sliders size={16} />
+                </HeaderToggleButton>
+              </div>
+            )
           }
           id="colorMixer"
           order={isMonochrome ? Math.min(gradingOrder, mixerOrder) : mixerOrder}
@@ -1089,6 +1151,7 @@ function ColorPanel({
               values={monochromeMixValues}
               onChange={handleMonochromeMixChange}
               onDragStateChange={onDragStateChange}
+              animateValueChanges={!isMixerPickerDragging}
             />
           ) : (
             <>
@@ -1117,43 +1180,49 @@ function ColorPanel({
                 />
               ) : (
                 <div style={mixerTrackStyle}>
-                  {isMixerExpanded ? (
-                    <>
-                      <div className="flex items-center gap-1 p-1 mb-3 rounded-lg bg-surface-secondary">
-                        {mixerTabs.map(({ id, label }) => (
-                          <button
-                            key={id}
-                            className={`flex-1 h-7 rounded-md text-xs transition-all ${
-                              mixerTab === id
-                                ? 'bg-surface text-text-primary'
-                                : 'text-text-secondary hover:text-text-primary'
-                            }`}
-                            onClick={() => selectMixerTab(id)}
-                            type="button"
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      {HSL_COLORS.map(({ name, label }) => renderMixerSlider(name, mixerTab, label))}
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex justify-between mb-4 px-1">
-                        {HSL_COLORS.map(({ name, color, label }) => (
-                          <ColorSwatch
-                            color={color}
-                            isActive={activeColor === name}
-                            key={name}
-                            name={name}
-                            onClick={setActiveColor}
-                            ariaLabel={t('adjustments.color.ariaSelectColor', { name: label })}
-                          />
-                        ))}
-                      </div>
-                      {mixerTabs.map(({ id, label }) => renderMixerSlider(activeColor, id, label))}
-                    </>
-                  )}
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={isMixerExpanded ? 'expanded' : 'swatches'}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                    >
+                      {isMixerExpanded ? (
+                        <>
+                          <div className="flex items-center h-6 gap-2 mb-4 px-1">
+                            {mixerTabs.map(({ id, label }) => (
+                              <button
+                                key={id}
+                                onClick={() => selectMixerTab(id)}
+                                className={tabPillClassName(mixerTab === id)}
+                                data-tooltip={label}
+                              >
+                                <div className="w-3.5 h-3.5 rounded-full" style={{ background: MIXER_TAB_ICONS[id] }} />
+                              </button>
+                            ))}
+                          </div>
+                          {HSL_COLORS.map(({ name, label }) => renderMixerSlider(name, mixerTab, label))}
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex justify-between mb-4 px-1">
+                            {HSL_COLORS.map(({ name, color, label }) => (
+                              <ColorSwatch
+                                color={color}
+                                isActive={activeColor === name}
+                                key={name}
+                                name={name}
+                                onClick={setActiveColor}
+                                ariaLabel={t('adjustments.color.ariaSelectColor', { name: label })}
+                              />
+                            ))}
+                          </div>
+                          {mixerTabs.map(({ id, label }) => renderMixerSlider(activeColor, id, label))}
+                        </>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
               )}
             </>

@@ -36,7 +36,9 @@ if a[0]=='api':
     elif '/jobs?' in path:
         ident=int(path.split('/runs/')[1].split('/')[0]);wf=c['workflows'][ident-1]
         jobs=c['jobs'][wf]
-        if c.get('missing_fmt') and wf=='lint.yml':jobs=[j for j in jobs if j['name']!='cargo fmt']
+        if c.get('missing_fmt') and wf=='lint.yml':
+            for j in jobs:
+                if 'steps' in j:j['steps']=[st for st in j['steps'] if st['name']!='cargo fmt']
         if c.get('skip_compare') and wf=='regression.yml':jobs[0]['steps'][1]['conclusion']='skipped'
         if c.get('render_change') and wf=='regression.yml':jobs[0]['steps'][1]['conclusion']='failure';jobs[0]['conclusion']='failure'
         print(json.dumps([{'jobs':jobs}]))
@@ -46,6 +48,7 @@ if a[0]=='api':
         rows=[]
         for index,wf in enumerate(c['workflows'],1):
             if c.get('reg_missing') and wf=='regression.yml':continue
+            if c.get('mcp_missing') and wf=='rapidroom-mcp-tests.yml':continue
             conclusion='failure' if wf==c.get('failed') or (c.get('render_change') and wf=='regression.yml') else 'success'
             rows.append({'id':index,'path':'.github/workflows/'+wf,'head_sha':sha,'status':'completed','conclusion':conclusion,'pull_requests':[{'number':7,'head':{'sha':sha},'base':{'sha':'e'*40 if c.get('stale_base') else base}}]})
         print(json.dumps({'workflow_runs':rows}))
@@ -65,7 +68,7 @@ class GateTests(unittest.TestCase):
             git("init", "-b", "main")
             git("config", "user.name", "Test")
             git("config", "user.email", "test@example.invalid")
-            for wf in ["regression.yml", "mcp-client.yml", "rapidroom-status.yml"]:
+            for wf in ["regression.yml", "mcp-client.yml", "rapidroom-mcp-tests.yml", "rapidroom-status.yml"]:
                 dest = repo / ".github/workflows" / wf
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 text = (ROOT / ".github/workflows" / wf).read_text()
@@ -113,10 +116,15 @@ class GateTests(unittest.TestCase):
             jobs = {
                 "pr-ci.yml": [{"name": "build (ubuntu-24.04, 03) / build", "conclusion": "success"}],
                 "csp.yml": [{"name": "csp", "conclusion": "success"}],
-                "lint.yml": [{"name": name, "conclusion": "success"} for name in ["Frontend Lint & Format", "cargo fmt", "cargo clippy", "Headless CLI exit codes"]],
+                "lint.yml": [
+                    {"name": "Lint & Format", "conclusion": "success", "steps": [{"name": "cargo fmt", "conclusion": "success"}]},
+                    {"name": "cargo clippy", "conclusion": "success"},
+                    {"name": "Headless CLI exit codes", "conclusion": "success"},
+                ],
                 "frontend-test.yml": [{"name": "Vitest", "conclusion": "success"}],
                 "regression.yml": [{"name": "regression", "conclusion": "success", "steps": [{"name": "Determinism (run 1 vs run 2)", "conclusion": "success"}, {"name": "Compare with ci-reference.json", "conclusion": "success"}]}],
                 "mcp-client.yml": [{"name": "client", "conclusion": "success"}],
+                "rapidroom-mcp-tests.yml": [{"name": "MCP unit tests", "conclusion": "success"}],
                 "rapidroom-status.yml": [{"name": "check", "conclusion": "success"}, {"name": "refresh", "conclusion": "skipped"}],
             }
             config = temp / "config.json"
@@ -147,6 +155,16 @@ class GateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertFalse(merged)
 
+    def test_missing_mcp_unit_tests_fail_closed_for_engine_changes(self):
+        result, _, merged, _ = self.run_case(mcp_missing=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(merged)
+
+    def test_docs_change_may_skip_mcp_unit_tests(self):
+        result, _, merged, _ = self.run_case(engine=False, mcp_missing=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(merged)
+
     def test_proven_docs_filter_skip_is_allowed(self):
         result, _, merged, _ = self.run_case(engine=False, reg_missing=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -158,7 +176,7 @@ class GateTests(unittest.TestCase):
         self.assertFalse(merged)
 
     def test_build_csp_fmt_and_vitest_failures_block(self):
-        for failed in ["pr-ci.yml", "csp.yml", "lint.yml", "frontend-test.yml"]:
+        for failed in ["pr-ci.yml", "csp.yml", "lint.yml", "frontend-test.yml", "rapidroom-mcp-tests.yml"]:
             with self.subTest(failed=failed):
                 result, _, merged, _ = self.run_case(failed=failed)
                 self.assertEqual(result.returncode, 1)
@@ -224,7 +242,7 @@ class GateTests(unittest.TestCase):
         self.assertTrue(merged)
         self.assertTrue(any(a[:2] == ["issue", "create"] and "needs-human" in a for a in calls))
         dispatched = [a[2] for a in calls if a[:2] == ["workflow", "run"]]
-        self.assertEqual(set(dispatched), {"ci.yml", "csp.yml", "lint.yml", "frontend-test.yml", "regression.yml", "mcp-client.yml", "rapidroom-status.yml"})
+        self.assertEqual(set(dispatched), {"ci.yml", "csp.yml", "lint.yml", "frontend-test.yml", "regression.yml", "mcp-client.yml", "rapidroom-mcp-tests.yml", "rapidroom-status.yml"})
         self.assertTrue(all(a[-2:] == ["--ref", "main"] for a in calls if a[:2] == ["workflow", "run"]))
 
     def test_unverifiable_merge_parent_also_escalates(self):
@@ -232,4 +250,4 @@ class GateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertTrue(merged)
         self.assertTrue(any(a[:2] == ["issue", "create"] and "needs-human" in a for a in calls))
-        self.assertEqual(sum(a[:2] == ["workflow", "run"] for a in calls), 7)
+        self.assertEqual(sum(a[:2] == ["workflow", "run"] for a in calls), 8)

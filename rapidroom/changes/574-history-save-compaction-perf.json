@@ -1,0 +1,14 @@
+{
+  "id": "history-save-compaction-perf",
+  "title": "Replace quadratic History byte compaction with single-pass linear compaction",
+  "category": "performance",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Enforces MAX_STEPS before measuring bytes, measures the History document shell (including snapshots) and each remaining step once with a zero-allocation byte/newline counter, and drops steps in O(1) so HistoryDocument::compact serialises the document once instead of O(N) times. Output bytes remain byte-identical to the previous version-1 .rrhistory format. Reducing the autosave IPC payload size is deferred."
+}

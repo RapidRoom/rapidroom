@@ -10,7 +10,8 @@ import { useUIStore } from '../store/useUIStore';
 import type { Adjustments } from '../utils/adjustments';
 import { createPointColor, POINT_COLOR_LIMIT, type PointColorSample } from '../utils/pointColor';
 import type { RenderSize } from './useImageRenderSize';
-import { Invokes, Panel } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { Panel } from '../types/ui';
 
 interface Options {
   getCanvasPointer(stage: Konva.Stage): { x: number; y: number } | null;

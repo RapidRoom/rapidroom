@@ -2,23 +2,29 @@
 import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify';
 import { mockCommand } from '../test/tauriMock';
 import { useEditorActions } from './useEditorActions';
 import { useEditorStore } from '../store/useEditorStore';
+import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useProcessStore } from '../store/useProcessStore';
-import { Invokes, Theme } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { Theme } from '../types/settings';
 import { INITIAL_ADJUSTMENTS, PasteMode } from '../utils/adjustments';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const initialEditorState = useEditorStore.getState();
+const initialLibraryState = useLibraryStore.getState();
 const initialSettingsState = useSettingsStore.getState();
 const initialProcessState = useProcessStore.getState();
 
 afterEach(() => {
+  vi.restoreAllMocks();
   useEditorStore.setState(initialEditorState, true);
+  useLibraryStore.setState(initialLibraryState, true);
   useSettingsStore.setState(initialSettingsState, true);
   useProcessStore.setState(initialProcessState, true);
 });
@@ -65,8 +71,97 @@ describe('useEditorActions.handlePasteAdjustments', () => {
     expect(applied).toEqual([
       { paths: ['/photos/a.raw'], adjustments: expect.objectContaining({ exposure: 1, contrast: 20 }) },
     ]);
+    await Promise.resolve();
     expect(useProcessStore.getState().isPasted).toBe(true);
     await unmount();
+  });
+
+  it('sets isPasted only after settlement when something succeeds, reconciles successes, and toasts failures', async () => {
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    useEditorStore.setState({
+      copiedAdjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1.5 },
+    });
+    useLibraryStore.setState({ libraryActivePath: '/photos/ok.raw' });
+
+    let resolvePaste!: (res: unknown) => void;
+    mockCommand(
+      Invokes.ApplyAdjustmentsToPaths,
+      () =>
+        new Promise((resolve) => {
+          resolvePaste = resolve;
+        }),
+    );
+    mockCommand(Invokes.LoadMetadata, ({ path } = {}) => ({
+      adjustments: path === '/photos/ok.raw' ? { ...INITIAL_ADJUSTMENTS, exposure: 1.5 } : null,
+    }));
+
+    const { actions, unmount } = await mountEditorActions();
+    try {
+      actions.handlePasteAdjustments(['/photos/ok.raw', '/photos/bad.raw']);
+      // Must not report pasted before the backend command settles.
+      expect(useProcessStore.getState().isPasted).toBe(false);
+
+      resolvePaste({
+        succeeded: ['/photos/ok.raw'],
+        failed: [{ path: '/photos/bad.raw', error: 'unreadable sidecar' }],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(useProcessStore.getState().isPasted).toBe(true);
+      expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ exposure: 1.5 });
+      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('unreadable sidecar'));
+
+      // When every write fails, isPasted must remain false.
+      useProcessStore.setState({ isPasted: false });
+      errorToast.mockClear();
+      mockCommand(Invokes.ApplyAdjustmentsToPaths, () => ({
+        succeeded: [],
+        failed: [{ path: '/photos/bad.raw', error: 'disk full' }],
+      }));
+      actions.handlePasteAdjustments(['/photos/bad.raw']);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(useProcessStore.getState().isPasted).toBe(false);
+      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('disk full'));
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('reconciles successful photos and toasts failures on partial failure for reset and auto-lens', async () => {
+    const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    useLibraryStore.setState({
+      libraryActivePath: '/photos/ok.raw',
+      libraryActiveAdjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2.0 },
+    });
+    mockCommand(Invokes.ResetAdjustmentsForPaths, () => ({
+      succeeded: ['/photos/ok.raw'],
+      failed: [{ path: '/photos/bad.raw', error: 'corrupt reset sidecar' }],
+    }));
+    mockCommand('apply_auto_lens_correction_to_paths', () => ({
+      succeeded: ['/photos/ok.raw'],
+      failed: [{ path: '/photos/bad.raw', error: 'corrupt lens sidecar' }],
+    }));
+    mockCommand(Invokes.LoadMetadata, () => ({
+      adjustments: { ...INITIAL_ADJUSTMENTS, lensCorrectionMode: 'auto' },
+    }));
+
+    const { actions, unmount } = await mountEditorActions();
+    try {
+      actions.handleResetAdjustments(['/photos/ok.raw', '/photos/bad.raw'], true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ exposure: 0 });
+      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('corrupt reset sidecar'));
+
+      errorToast.mockClear();
+      actions.handleAutoLensCorrection(['/photos/ok.raw', '/photos/bad.raw']);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(useLibraryStore.getState().libraryActiveAdjustments).toMatchObject({ lensCorrectionMode: 'auto' });
+      expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('corrupt lens sidecar'));
+    } finally {
+      await unmount();
+    }
   });
 
   it('freezes omitted legacy exposure policies when replacing exposure on a fresh target', async () => {
@@ -120,5 +215,49 @@ describe('useEditorActions.handlePasteAdjustments', () => {
       },
     ]);
     await unmount();
+  });
+});
+
+describe('upstream comparison modes', () => {
+  it('persists each selected mode and restores it when toggling comparison', async () => {
+    let saved: unknown;
+    mockCommand(Invokes.SaveSettings, (args) => {
+      saved = args?.settings;
+    });
+    useSettingsStore.setState({ appSettings: { lastRootPath: null, theme: Theme.Dark } });
+    const recipe = { ...INITIAL_ADJUSTMENTS, exposure: 1, rotation: 3, baselineExposure: false };
+    useEditorStore.setState({ adjustments: recipe });
+    const before = useEditorStore.getState();
+    const { actions, unmount } = await mountEditorActions();
+    try {
+      for (const mode of ['vertical', 'horizontal', 'sideBySide', 'toggle'] as const) {
+        await act(async () => actions.selectCompareMode(mode));
+        expect(saved).toMatchObject({ compareMode: mode });
+        expect(useEditorStore.getState().compareView).toBe(mode === 'toggle' ? 'off' : mode);
+        expect(useEditorStore.getState().showOriginal).toBe(mode === 'toggle');
+        await act(async () => actions.toggleCompare());
+        expect(useEditorStore.getState()).toMatchObject({
+          compareView: 'off',
+          showOriginal: false,
+          previewOverride: null,
+        });
+        // Rehydration uses the same persisted settings field as a fresh app session.
+        useSettingsStore
+          .getState()
+          .setAppSettings(saved as NonNullable<ReturnType<typeof useSettingsStore.getState>['appSettings']>);
+        await act(async () => actions.toggleCompare());
+        expect(useEditorStore.getState().compareView).toBe(mode === 'toggle' ? 'off' : mode);
+        expect(useEditorStore.getState().showOriginal).toBe(mode === 'toggle');
+      }
+      expect(useEditorStore.getState().adjustments).toBe(before.adjustments);
+      expect(useEditorStore.getState().history).toBe(before.history);
+      expect(useEditorStore.getState().previewOverride).toMatchObject({
+        exposure: 0,
+        rotation: 3,
+        baselineExposure: false,
+      });
+    } finally {
+      await unmount();
+    }
   });
 });

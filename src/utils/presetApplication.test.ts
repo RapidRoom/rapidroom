@@ -4,7 +4,7 @@ import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments } from './adjustments';
 import { commitPresetApplication, preparePresetApplication, usePresetApplication } from './presetApplication';
 import { mockCommand } from '../test/tauriMock';
 import stylePack from '../../src-tauri/resources/styles/styles-v1.json';
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 
 const image = { path: '/photo.raw', isReady: true, width: 6000, height: 4000, exif: {}, isRaw: true, thumbnailUrl: '' };
 const preset: Preset = { id: 'one', name: 'One', presetType: 'style', adjustments: { exposure: 2, contrast: 30 } };

@@ -1,3 +1,5 @@
+import { hasPaddedSequence } from '../types/export';
+
 export type RenameGroupMode = 'selection' | 'auto' | 'stack';
 
 export interface RenameOptions {
@@ -43,7 +45,12 @@ const UNIQUE_TOKENS = ['{sequence}', '{original_filename}', '{original_filename_
 // Several images need something that tells them apart.
 export function finalizeRenameTemplate(template: string, isSingleFile: boolean): string {
   const trimmed = template.trim();
-  if (!trimmed || isSingleFile || UNIQUE_TOKENS.some((token) => trimmed.includes(token))) {
+  if (
+    !trimmed ||
+    isSingleFile ||
+    UNIQUE_TOKENS.some((token) => trimmed.includes(token)) ||
+    hasPaddedSequence(trimmed)
+  ) {
     return trimmed;
   }
   return `${trimmed}_{sequence}`;

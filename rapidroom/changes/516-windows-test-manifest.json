@@ -1,0 +1,14 @@
+{
+  "id": "516-windows-test-manifest",
+  "title": "Let the Rust unit tests start on Windows",
+  "category": "ci",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The lib unit-test exe had no application manifest, so Windows loaded comctl32 5.82, which lacks TaskDialogIndirect (imported through Tauri's menu code), and the Shaders DX12 job died with STATUS_ENTRYPOINT_NOT_FOUND before any test ran. On Windows MSVC, build.rs now embeds tauri-build's default Common-Controls v6 manifest through the linker for every target and turns off tauri-build's resource copy, so the app exe still has exactly one manifest."
+}

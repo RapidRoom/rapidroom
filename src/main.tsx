@@ -12,9 +12,11 @@ import '@fontsource/poppins/600.css';
 import '@fontsource/poppins/600-italic.css';
 import '@fontsource/poppins/700.css';
 import '@fontsource/poppins/700-italic.css';
+import { initDisplayScale } from './utils/displayScale';
 import './styles.css';
 
 installFrontendLogBridge();
+initDisplayScale();
 
 const isViewerWindow = getCurrentWindow().label === 'viewer';
 

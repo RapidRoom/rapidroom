@@ -12,10 +12,11 @@ import {
 } from './adjustments';
 import { ADJUSTMENT_NOTES, MASK_TYPE_NOTES } from './adjustmentReferenceNotes';
 import { createSubMask } from './maskUtils';
-import { Mask, SubMaskMode } from '../components/panel/right/Masks';
+import { Mask, SubMaskMode } from '../types/masks';
 import type { Curves, ParametricCurve } from './adjustments';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import { RELATIVE_RANGE } from './whiteBalance';
+import { MAX_FINE_ROTATION } from './cropUtils';
 
 interface MaskPanelConfig {
   parameters?: Array<{
@@ -88,6 +89,10 @@ export const parseSliderProps = (source: string): Array<Record<string, string>> 
     while (i < source.length) {
       while (/\s/.test(source[i])) i++;
       if (source.startsWith('/>', i)) break;
+      if (source[i] === '{') {
+        i = readBalanced(source, i);
+        continue;
+      }
       const name = /^[\w-]+/.exec(source.slice(i));
       if (!name) throw new Error(`Unexpected "${source.slice(i, i + 20)}" in <Slider>`);
       i += name[0].length;
@@ -116,18 +121,22 @@ const parseBound = (expression: string): { value: number; maskValue?: number } =
   if (forMask) return { value: Number(forMask[2]), maskValue: Number(forMask[1]) };
   // These sliders display both modes; relative scalar keys keep their relative range.
   const relative = /^kelvinAsShot\s*\?[^:]+:\s*(.+)$/.exec(expression)?.[1] ?? expression;
+  const constants: Record<string, number> = {
+    tintRange: RELATIVE_RANGE,
+    RELATIVE_RANGE,
+    MAX_FINE_ROTATION,
+  };
+  const negated = relative.startsWith('-') && relative.slice(1) in constants;
   const value =
-    relative === 'tintRange' || relative === 'RELATIVE_RANGE'
-      ? RELATIVE_RANGE
-      : relative === '-RELATIVE_RANGE' || relative === '-tintRange'
-        ? -RELATIVE_RANGE
-        : Number(relative);
+    relative in constants ? constants[relative] : negated ? -constants[relative.slice(1)] : Number(relative);
   if (Number.isNaN(value)) throw new Error(`Can't read slider bound "${expression}"`);
   return { value };
 };
 
 export const sliderPath = (valueExpression: string): string | null => {
   const bare = valueExpression
+    .replace(/^[\w.]+\s*\?\s*0\s*:\s*/, '')
+    .replace(/^\((.*)\)$/, '$1')
     .replace(/\s*(\|\||\?\?)\s*[-\d.]+$/, '')
     .replace(/^\((.*)\)$/, '$1')
     .trim();

@@ -2,15 +2,17 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { toast } from 'react-toastify';
 import DenoiseQueue, { DenoiseBadge } from './DenoiseQueue';
 import { useLibraryStore } from '../../store/useLibraryStore';
 import { useDenoiseQueueStore } from '../../store/useDenoiseQueueStore';
 import { computeSortedLibrary } from '../../hooks/useSortedLibrary';
-import { RawStatus, type ImageFile } from '../ui/AppProperties';
+import { RawStatus, type ImageFile } from '../../types/library';
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock('@tauri-apps/plugin-os', () => ({ platform: () => 'linux' }));
+vi.mock('react-toastify', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn() }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => vi.useRealTimers());
@@ -25,6 +27,7 @@ it('keeps badges and filters coherent across same-path backend refresh and then 
     tags: [],
     exif: null,
     is_virtual_copy: false,
+    is_video: false,
     is_cloud_placeholder: false,
     group_id: null,
     modified: 0,
@@ -67,6 +70,45 @@ it('keeps badges and filters coherent across same-path backend refresh and then 
     await act(async () => vi.advanceTimersByTimeAsync(100));
     expect(visible()).toEqual([]);
     expect(host.querySelector('[title="denoiseQueue.marked"]')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it('runs the usable marked photos and lists the skipped ones in the summary', async () => {
+  mocks.invoke.mockReset();
+  mocks.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+    if (command === 'denoise_queue_paths')
+      return { paths: ['/photos/a.ARW', '/photos/c.ARW'], skipped: ['/photos/b.ARW.rrdata: Unexpected end of file'] };
+    if (command === 'create_denoise_job') return 7;
+    if (command === 'run_denoise_queue')
+      return {
+        completed: (args?.paths as string[]).length,
+        skipped: 0,
+        failed: 0,
+        cancelled: false,
+        errors: [],
+        outputs: [],
+      };
+    return {};
+  });
+  useLibraryStore.setState({ imageList: [], denoiseStatuses: {}, currentFolderPath: '/photos' });
+  useDenoiseQueueStore.setState({ setupOpen: true, jobId: null, starting: false, summary: null });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<DenoiseQueue />));
+    const start = [...host.querySelectorAll('button')].find((b) => b.textContent === 'denoiseQueue.start');
+    expect(start).toBeTruthy();
+    await act(async () => start!.click());
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      'run_denoise_queue',
+      expect.objectContaining({ paths: ['/photos/a.ARW', '/photos/c.ARW'] }),
+    );
+    expect(toast.warning).toHaveBeenCalled();
+    expect(useDenoiseQueueStore.getState().summary?.errors).toEqual(['/photos/b.ARW.rrdata: Unexpected end of file']);
   } finally {
     await act(async () => root.unmount());
     host.remove();

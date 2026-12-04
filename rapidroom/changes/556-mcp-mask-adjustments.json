@@ -1,0 +1,14 @@
+{
+  "id": "mcp-mask-adjustments-gui-keys",
+  "title": "MCP mask edits accept the motion blur and pixelate settings GUI masks store",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "upsert_mask rejected every GUI-made mask because the MCP mask schema lacked the motion blur and pixelate keys that every mask container stores. They are now allowed, with the editor's ranges and enums also enforced for the photo-level values, which were previously unchecked. MCP reads no longer blank activeTools keys or motion blur values when the text budget is spent. A Vitest-generated fixture of GUI mask containers keeps the allowed keys equal to the frontend's INITIAL_MASK_ADJUSTMENTS."
+}

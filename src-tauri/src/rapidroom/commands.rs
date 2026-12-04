@@ -1,0 +1,110 @@
+macro_rules! commands {
+    ($($upstream:tt)*) => {
+        tauri::generate_handler![
+            $($upstream)*
+            crate::library::culling_preview::begin_culling_preview_batch,
+            crate::rapidroom::focus_map::compute_focus_map,
+            crate::render::commands::generate_culling_preview_for_path,
+            crate::integrations::mcp_control::mcp_control_status,
+            crate::integrations::mcp_control::set_mcp_enabled,
+            crate::decode::apple_raw::is_raw9_available,
+            crate::ai::denoising::create_denoise_job,
+            crate::ai::denoising::cancel_denoise,
+            crate::ai::denoising::apply_denoising,
+            crate::ai::denoising::batch_denoise_images,
+            crate::ai::denoising::queue::set_denoise_mark,
+            crate::ai::denoising::queue::denoise_mark_status,
+            crate::ai::denoising::queue::denoise_queue_paths,
+            crate::ai::denoising::queue::run_denoise_queue,
+            crate::ai::denoising::save_denoised_image,
+            crate::export::export_recipes::get_export_recipes,
+            crate::library::file_ops::set_card_browse_root,
+            crate::library::folder_counts::count_folder_photos,
+            crate::library::file_ops::preview_rename_files,
+            crate::library::file_ops::get_last_rename,
+            crate::library::file_ops::undo_last_rename,
+            crate::library::albums::get_albums_snapshot,
+            crate::library::file_ops::instagram_export_folder,
+            crate::library::file_ops::open_export_folder,
+            crate::platform::terminal::open_terminal_here,
+            crate::platform::terminal::is_terminal_supported,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal::launch_terminal_agent,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal::terminal_agent_command,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal_pty::pty_open,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal_pty::pty_write,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal_pty::pty_resize,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal_pty::pty_ack,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal_pty::pty_detach,
+            #[cfg(all(
+                feature = "terminal",
+                any(target_os = "linux", target_os = "macos", target_os = "windows")
+            ))]
+            crate::platform::terminal_pty::pty_close,
+            crate::library::sidecars::import_xmp_adjustments_for_image,
+            crate::library::sidecars::import_matching_xmp_sidecars_in_folder,
+            crate::library::sidecars::read_compare_adjustments,
+            crate::library::sidecars::get_default_raw_lens_adjustments,
+            crate::library::preset_application::load_applied_preset,
+            crate::library::preset_application::save_applied_preset,
+            crate::library::rapidroom_history::read_edit_history,
+            crate::library::rapidroom_history::save_metadata_and_edit_history,
+            crate::export::export_framing::get_instagram_framing_preview,
+            crate::export::export_framing::save_instagram_framing,
+            crate::library::presets::export_lightroom_preset,
+            crate::library::thumbnails::get_thumbnail_cache_usage,
+            crate::library::jpeg_culling::write_jpeg_metadata_for_paths,
+            crate::library::jpeg_culling::undo_jpeg_metadata_write,
+            crate::library::photo_stacks::edit_photo_stack,
+            crate::library::photo_stacks::preview_photo_stacks,
+            crate::library::photo_stacks::apply_photo_stacks,
+            crate::integrations::lightroom::collections::preview_lightroom_collections,
+            crate::integrations::lightroom::collections::import_lightroom_collections,
+            crate::integrations::lightroom::develop::preview_lightroom_develop,
+            crate::integrations::lightroom::develop::import_lightroom_develop,
+            #[cfg(feature = "mcp")]
+            crate::integrations::mcp::validate_mcp_adjustments,
+            #[cfg(feature = "mcp")]
+            crate::integrations::mcp::create_mcp_virtual_copy,
+            #[cfg(feature = "mcp")]
+            crate::integrations::mcp::set_mcp_image_metadata,
+            #[cfg(feature = "mcp")]
+            crate::integrations::mcp::ui_response,
+            #[cfg(feature = "mcp")]
+            crate::integrations::mcp::sync_editor_state,
+            #[cfg(feature = "mcp")]
+            crate::integrations::mcp::clear_editor_session,
+            #[cfg(feature = "mcp")]
+            crate::integrations::mcp::mcp_status,
+        ]
+    };
+}
+
+pub(crate) use commands;

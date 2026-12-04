@@ -8,8 +8,9 @@ import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { createImmichAlbum, DEFAULT_IMMICH_SETTINGS, ImmichSettings } from './immichApi';
-import { useImmichStore } from './useImmichStore';
+import { createImmichAlbum, DEFAULT_IMMICH_SETTINGS } from '../../utils/immichApi';
+import { ImmichSettings } from '../../types/settings';
+import { useImmichStore } from '../../store/useImmichStore';
 
 export function useImmichExportAvailable() {
   return useImmichStore((state) => state.isConfigured);
@@ -24,7 +25,13 @@ export function useImmichExportChoice() {
   return { album: isKnown ? album : 'source', withOriginal: settings.exportWithOriginal };
 }
 
-export default function ImmichExportOptions({ disabled }: { disabled?: boolean }) {
+export default function ImmichExportOptions({
+  disabled,
+  showOriginal = true,
+}: {
+  disabled?: boolean;
+  showOriginal?: boolean;
+}) {
   const { t } = useTranslation();
   const appSettings = useSettingsStore((state) => state.appSettings);
   const handleSettingsChange = useSettingsStore((state) => state.handleSettingsChange);
@@ -101,14 +108,16 @@ export default function ImmichExportOptions({ disabled }: { disabled?: boolean }
           </Button>
         </div>
       )}
-      <Switch
-        id="immich-export-with-original"
-        label={t('immich.export.withOriginal')}
-        tooltip={t('immich.export.withOriginalDesc')}
-        checked={withOriginal}
-        onChange={(exportWithOriginal) => change({ exportWithOriginal })}
-        disabled={disabled}
-      />
+      {showOriginal && (
+        <Switch
+          id="immich-export-with-original"
+          label={t('immich.export.withOriginal')}
+          tooltip={t('immich.export.withOriginalDesc')}
+          checked={withOriginal}
+          onChange={(exportWithOriginal) => change({ exportWithOriginal })}
+          disabled={disabled}
+        />
+      )}
     </div>
   );
 }

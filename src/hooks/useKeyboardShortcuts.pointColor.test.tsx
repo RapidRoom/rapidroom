@@ -11,7 +11,9 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS, INITIAL_MASK_ADJUSTMENTS } from '../utils/adjustments';
 import { createPointColor } from '../utils/pointColor';
 import Color from '../components/adjustments/Color';
-import { Panel, Theme, type SelectedImage } from '../components/ui/AppProperties';
+import type { SelectedImage } from '../types/editor';
+import { Theme } from '../types/settings';
+import { Panel } from '../types/ui';
 import '../i18n';
 const callbacks = {
   sortedImageList: [],

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import type { InstagramPreview } from './InstagramFraming';
-import type { InstagramRatio } from './ExportImportProperties';
+import type { InstagramRatio } from '../../types/export';
 
 interface Props {
   paths: string[];

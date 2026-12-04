@@ -22,7 +22,8 @@ import {
 } from '../../utils/commandPalette';
 import type { Adjustments } from '../../utils/adjustments';
 import { pointColorScope } from '../../utils/pointColorCommands';
-import { Panel, type Preset } from './AppProperties';
+import { Panel } from '../../types/ui';
+import type { Preset } from '../../types/editor';
 import { calculateCenteredCrop, forceCropInBounds, getOrientedDimensions } from '../../utils/cropUtils';
 
 interface Entry {

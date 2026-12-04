@@ -109,6 +109,10 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   aiDenoiseAmount: 'Blend of the AI-denoised base, 0–100; 0 leaves the image unchanged. Needs `aiDenoiseEnabled`.',
   aiDenoiseDetail:
     '+ keeps more of the original luminance texture while colour noise stays removed (0–100). Needs `aiDenoiseEnabled`.',
+  aiUpscaleEnabled:
+    'Turns on upstream 2× AI super-resolution: the model runs once per photo (cached) and the editor and export work at twice the resolution. Global only.',
+  aiUpscaleDetail:
+    '+ adds back more noise-aware fine detail from the source on the 2× result (0–100, default 30). Needs `aiUpscaleEnabled`.',
   negativeConversionEnabled:
     'Treats the photo as a film negative and inverts it non-destructively before all other adjustments.',
   negativeExposure: 'Brightness of the converted positive. Only used with `negativeConversionEnabled`.',
@@ -194,6 +198,17 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   fogGlow: 'Increases light scattered into the fog.',
   fogTemperature: '+ warms the fog colour; − cools it.',
   fogTint: '+ magenta, − green, in the fog colour.',
+  motionBlurAmount: 'Blur strength; 0 leaves the image unchanged. Also available per mask.',
+  motionBlurAngle: 'Direction of linear blur, in degrees. Ignored by the other blur types.',
+  motionBlurType: '`linear`, `zoom`, `spin` or `smooth`.',
+  motionBlurShutter: 'Optical-flow shutter angle for video clip motion blur; 0 leaves footage unblurred.',
+  motionBlurFootage: 'Enables optical-flow motion blur across video footage frames.',
+  motionBlurHighlights: 'Boosts bright areas so they streak through the blur.',
+  motionBlurDepthEnabled: 'Scales the blur by distance using the generated depth map (parallax). Off by default.',
+  motionBlurDepth: 'How strongly depth changes the blur length; applies when depth is enabled.',
+  motionBlurDepthMap: 'Generated source-space depth map. Set by the GUI; leave its encoded data alone.',
+  motionBlurLayer: 'Which motion the blur simulates: `auto`, `subject`, `panning` or `uniform`.',
+  pixelateAmount: 'Mosaic pixelation strength; 0 leaves the image unchanged. Also available per mask.',
   'relightLights.<light>.id':
     'Stable light ID. Retain it when editing an existing light; use a new UUID for a new light.',
   'relightLights.<light>.type': '`point`, `spot` or `directional`; controls which geometry and aiming fields apply.',
@@ -218,6 +233,7 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   activeTools:
     'Per-tool boolean map; omitted keys are enabled. Set colorMixer or colorGrading to false to bypass that tool without losing its values. Applies to global and mask edits; legacy sectionVisibility sidecars are migrated on load.',
   showClipping: 'Shows the clipping overlay in the editor. Display only; doesn’t change the photo.',
+  video: 'Per-clip trim and mute settings (`in`, `out`, `muted`) for standalone video files; `null` on still photos.',
 };
 
 export const MASK_TYPE_NOTES: Record<string, string> = {
@@ -235,10 +251,14 @@ export const MASK_TYPE_NOTES: Record<string, string> = {
   color: 'Selects colours like the pixel at `targetX`, `targetY`; picked in the GUI.',
   linear:
     'Gradient: the start → end line is the 50 % contour, `range` its half-width in pixels. Full effect left of the direction: above a line drawn left to right.',
+  'match-brush': 'Paints a selection refined against nearby colour, tone and texture. GUI only.',
   luminance: 'Selects tones like the pixel at `targetX`, `targetY`; picked in the GUI.',
+  pen: 'Freeform vector path mask (`points`, `closed`, `feather` 0–1) drawn with Bezier handles in the GUI.',
   'quick-eraser': 'AI removal area for generative edits. GUI only.',
   radial:
     'Ellipse around `centerX`, `centerY` with `radiusX`, `radiusY` (pixels) and `rotation` (degrees); full effect inside. `feather` 0–1.',
+  rectangle:
+    'Axis-aligned or rotated rectangle (`centerX`, `centerY`, `width`, `height`, `rotation`, `roundness` 0–1, `feather` 0–1); full effect inside.',
   clone: 'AI patch area (Clone). GUI only.',
   heal: 'AI patch area (Heal). GUI only.',
   liquify: 'AI patch area (Liquify). GUI only.',

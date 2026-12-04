@@ -1,0 +1,12 @@
+{
+  "id": "629-mask-composition-tests",
+  "title": "Mask add, subtract and intersect checked by unit tests and a native-UI probe",
+  "category": "ci",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": ["CyberTimon/RapidRAW#2224"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Tests and harness only, no rendering change. Upstream's add/subtract report does not reproduce on this fork; the likely cause there (a drop index written into the sub-mask mode) was already fixed here."
+}
