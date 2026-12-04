@@ -252,6 +252,16 @@
       "windowTitle": "RapidRoom ビューアー"
     }
   },
+  "errorBoundary": {
+    "description": "編集内容は保持されています。インターフェースを復元すると、再起動せずに続けられます。",
+    "restore": "インターフェースを復元",
+    "title": {
+      "app": "インターフェースでエラーが発生しました",
+      "editor": "エディターでエラーが発生しました",
+      "library": "ライブラリでエラーが発生しました",
+      "timeline": "タイムラインでエラーが発生しました"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

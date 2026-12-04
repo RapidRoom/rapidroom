@@ -258,6 +258,16 @@
       "windowTitle": "Visualizzatore RapidRoom"
     }
   },
+  "errorBoundary": {
+    "description": "Le tue modifiche sono al sicuro. Ripristina l'interfaccia per continuare senza riavviare.",
+    "restore": "Ripristina interfaccia",
+    "title": {
+      "app": "L'interfaccia ha riscontrato un errore",
+      "editor": "L'editor ha riscontrato un errore",
+      "library": "La libreria ha riscontrato un errore",
+      "timeline": "La timeline ha riscontrato un errore"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

@@ -252,6 +252,16 @@
       "windowTitle": "RapidRoom 뷰어"
     }
   },
+  "errorBoundary": {
+    "description": "편집 내용은 유지됩니다. 인터페이스를 복원하면 다시 시작하지 않고 계속할 수 있습니다.",
+    "restore": "인터페이스 복원",
+    "title": {
+      "app": "인터페이스에 오류가 발생했습니다",
+      "editor": "편집기에 오류가 발생했습니다",
+      "library": "라이브러리에 오류가 발생했습니다",
+      "timeline": "타임라인에 오류가 발생했습니다"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

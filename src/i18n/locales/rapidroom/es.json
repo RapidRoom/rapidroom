@@ -258,6 +258,16 @@
       "windowTitle": "Visor de RapidRoom"
     }
   },
+  "errorBoundary": {
+    "description": "Tus ediciones se conservan. Restaura la interfaz para continuar sin reiniciar.",
+    "restore": "Restaurar interfaz",
+    "title": {
+      "app": "La interfaz encontró un error",
+      "editor": "El editor encontró un error",
+      "library": "La biblioteca encontró un error",
+      "timeline": "La línea de tiempo encontró un error"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

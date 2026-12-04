@@ -252,6 +252,16 @@
       "windowTitle": "RapidRoom 檢視器"
     }
   },
+  "errorBoundary": {
+    "description": "你的編輯已保留。還原介面即可繼續使用，無需重新啟動。",
+    "restore": "還原介面",
+    "title": {
+      "app": "介面發生錯誤",
+      "editor": "編輯器發生錯誤",
+      "library": "圖庫發生錯誤",
+      "timeline": "時間軸發生錯誤"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

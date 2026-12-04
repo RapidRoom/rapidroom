@@ -213,6 +213,16 @@
       "windowTitle": "Prohlížeč RapidRoom"
     }
   },
+  "errorBoundary": {
+    "description": "Vaše úpravy jsou zachovány. Obnovte rozhraní a pokračujte bez restartu.",
+    "restore": "Obnovit rozhraní",
+    "title": {
+      "app": "Rozhraní narazilo na chybu",
+      "editor": "Editor narazil na chybu",
+      "library": "Knihovna narazila na chybu",
+      "timeline": "Časová osa narazila na chybu"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

@@ -255,6 +255,16 @@
       "windowTitle": "RapidRoom-Betrachter"
     }
   },
+  "errorBoundary": {
+    "description": "Deine Bearbeitungen bleiben erhalten. Stelle die Oberfläche wieder her, um ohne Neustart weiterzumachen.",
+    "restore": "Oberfläche wiederherstellen",
+    "title": {
+      "app": "Die Oberfläche hat einen Fehler gemeldet",
+      "editor": "Der Editor hat einen Fehler gemeldet",
+      "library": "Die Bibliothek hat einen Fehler gemeldet",
+      "timeline": "Die Zeitleiste hat einen Fehler gemeldet"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",
