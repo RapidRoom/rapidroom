@@ -479,6 +479,27 @@ fn finish_move_bundle(
         .collect::<Result<_, _>>()?;
 
     sync_move_publication(&bundle, dest_dir)?;
+    let unchanged =
+        |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
+    // Journal the verified images before unlinking any companion in this bundle.
+    if let Some(receipts) = receipts {
+        for (member, (source_stamp, dest_stamp)) in bundle.members.iter().zip(&verified) {
+            if !member.is_image
+                || member.retain_source
+                || crate::integrations::immich::is_remote(&member.source)
+            {
+                continue;
+            }
+            if !unchanged(&member.dest, dest_stamp) || !unchanged(&member.source, source_stamp) {
+                return Err(format!(
+                    "Source or destination changed; {} retained",
+                    member.source.display()
+                ));
+            }
+            record_move_receipt(receipts, &member.source, &member.dest)
+                .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
+        }
+    }
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
@@ -496,27 +517,11 @@ fn finish_move_bundle(
                 ));
             }
         }
-        let unchanged = |path: &Path, stamp: &MoveFileStamp| {
-            move_file_stamp(path).is_ok_and(|now| &now == stamp)
-        };
         if !unchanged(&member.dest, &dest_stamp) || !unchanged(&member.source, &source_stamp) {
             return Err(format!(
                 "Source or destination changed before removing {}; source retained",
                 member.source.display()
             ));
-        }
-        if member.is_image
-            && !crate::integrations::immich::is_remote(&member.source)
-            && let Some(receipts) = receipts
-        {
-            record_move_receipt(receipts, &member.source, &member.dest)
-                .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
-            if !unchanged(&member.dest, &dest_stamp) || !unchanged(&member.source, &source_stamp) {
-                return Err(format!(
-                    "Source or destination changed; {} retained",
-                    member.source.display()
-                ));
-            }
         }
         fs::remove_file(&member.source).map_err(|e| {
             format!(
@@ -3337,6 +3342,30 @@ mod associated_xmp_sidecar_tests {
             fs::read(dst.join("unrelated.rrproj")).unwrap(),
             b"unrelated project"
         );
+    }
+
+    #[test]
+    fn move_retains_source_bundle_when_a_receipt_cannot_be_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        fs::write(&receipts, b"not a directory").unwrap();
+        let source = src.join("photo.ARW");
+        let sidecar = src.join("photo.ARW.rrdata");
+        fs::write(&source, b"photo").unwrap();
+        fs::write(&sidecar, b"edits").unwrap();
+
+        let outcome = move_files_and_update_references(&[p(&source)], &p(&dst), &receipts, |_| {
+            panic!("no completed move to reconcile")
+        })
+        .unwrap();
+        assert!(outcome.error.unwrap().contains("Cannot record move"));
+        assert!(outcome.moved.is_empty());
+        assert_eq!(fs::read(source).unwrap(), b"photo");
+        assert_eq!(fs::read(sidecar).unwrap(), b"edits");
     }
 
     #[test]
