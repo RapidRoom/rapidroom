@@ -14,6 +14,7 @@ macro_rules! commands {
             crate::ai::denoising::cancel_denoise,
             crate::ai::denoising::apply_denoising,
             crate::ai::denoising::batch_denoise_images,
+            crate::ai::okeinla_denoise::okeinla_model_installed,
             crate::ai::denoising::queue::set_denoise_mark,
             crate::ai::denoising::queue::denoise_mark_status,
             crate::ai::denoising::queue::denoise_queue_paths,

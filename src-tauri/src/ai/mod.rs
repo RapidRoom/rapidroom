@@ -10,6 +10,7 @@ pub mod guided_filter;
 pub mod jobs;
 pub mod lama;
 pub mod models;
+pub mod okeinla_denoise;
 #[cfg(all(
     feature = "native-openvino",
     target_os = "linux",
