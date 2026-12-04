@@ -586,6 +586,25 @@
       "undone": "Rinomina annullata"
     }
   },
+  "permanentDelete": {
+    "confirm": "Delete Permanently",
+    "files": {
+      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+    },
+    "folder": {
+      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
+    },
+    "kept_many": "Kept {{count}} items that could not be moved to the trash.",
+    "kept_one": "Kept {{count}} item that could not be moved to the trash.",
+    "kept_other": "Kept {{count}} items that could not be moved to the trash.",
+    "networkNote": "This is on a network share. If the share has no trash, you will be asked before anything is deleted permanently.",
+    "partial_many": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "partial_one": "{{count}} other item was moved to the trash. Nothing else has been deleted.",
+    "partial_other": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "title": "Can't Move to Trash"
+  },
   "settings": {
     "categories": {
       "view": "View"

@@ -1,0 +1,14 @@
+{
+  "id": "ai-denoise-colour-balance",
+  "title": "AI denoise (Best and Fast) keeps the photo's colour balance in deep shadows and bright warm lights",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "The whole-image colour restore used the model's clamped [0, 1] input as its reference, so noise below black lifted deep shadows (most in blue) and warm highlights lost red. The reference is now the unclamped demosaic, and the final CFA write no longer clamps noise at black. Only the model input is clamped. Denoised output changes for Best and Fast; caches use a new pipeline identity. Default renders bypass this path."
+}
