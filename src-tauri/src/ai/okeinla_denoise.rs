@@ -8,7 +8,6 @@ use crate::ai::denoise_quality::{Axis, reflect_index};
 use crate::ai::denoising::DenoiseJob;
 use crate::ai::tree_denoise::{
     Area, CacheRecord, Model, ModelSession, area, black, black_levels, cache_hit, evict,
-    ort_anyhow,
 };
 use anyhow::{Result, anyhow, ensure};
 use ort::session::{RunOptions, Session};
@@ -42,8 +41,10 @@ const OUTPUT_OVERLAP: usize = 128;
 const CLIP: f32 = 0.999;
 
 pub(crate) fn installed(path: &Path) -> Result<bool> {
-    Ok(fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == BYTES)
-        && crate::ai::models::verify_sha256(path, MODEL.sha256)?)
+    Ok(
+        fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == BYTES)
+            && crate::ai::models::verify_sha256(path, MODEL.sha256)?,
+    )
 }
 
 #[tauri::command]
@@ -81,6 +82,7 @@ fn model_session(path: &Path, allow_gpu: bool) -> Result<ModelSession> {
     target_arch = "x86_64"
 ))]
 fn openvino_session(path: &Path, device: &str) -> Result<Session> {
+    use crate::ai::tree_denoise::ort_anyhow;
     crate::ai::models::session_builder()
         .map_err(ort_anyhow)?
         .with_execution_providers([ort::ep::OpenVINO::default()
@@ -253,9 +255,9 @@ fn fit(source: &[f32], model: &[f32], tile: (usize, usize), stride: usize, out_w
             return None;
         }
         let (mut cov, mut var) = (0., 0.);
-        for k in 0..4 {
-            cov += sum_ms[k] - sum_m[k] * sum_s[k] / n[k];
-            var += sum_mm[k] - sum_m[k] * sum_m[k] / n[k];
+        for (k, count) in n.iter().enumerate() {
+            cov += sum_ms[k] - sum_m[k] * sum_s[k] / count;
+            var += sum_mm[k] - sum_m[k] * sum_m[k] / count;
         }
         let gain = if var > 1e-20 * n.iter().sum::<f64>() {
             cov / var
@@ -327,11 +329,10 @@ fn denoise_packed(
                 for dx in 0..2 * tw {
                     let weight = wy * xs.weights[xi][dx];
                     let o = 3 * (row + ox + dx);
-                    for c in 0..3 {
-                        output[o + c] += (tile[c * out_tile * out_tile + dy * out_tile + dx]
-                            * gain
-                            + offsets[c])
-                            * weight;
+                    for (c, offset) in offsets.iter().enumerate() {
+                        output[o + c] +=
+                            (tile[c * out_tile * out_tile + dy * out_tile + dx] * gain + offset)
+                                * weight;
                     }
                 }
             }
@@ -407,7 +408,12 @@ fn linear_raw(source: &RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
         let right = (crop.p.x + crop.d.w).min(a.x + a.w);
         let bottom = (crop.p.y + crop.d.h).min(a.y + a.h);
         (right > x && bottom > y)
-            .then(|| Rect::new(Point::new(x - a.x, y - a.y), Dim2::new(right - x, bottom - y)))
+            .then(|| {
+                Rect::new(
+                    Point::new(x - a.x, y - a.y),
+                    Dim2::new(right - x, bottom - y),
+                )
+            })
             .filter(|crop| *crop != full)
     });
     raw.default_crop = None;
@@ -517,7 +523,10 @@ mod tests {
             for x in 0..out {
                 let p = (y / 2) * TILE + x / 2;
                 let g = (input[TILE * TILE + p] + input[2 * TILE * TILE + p]) / 2.;
-                for (c, v) in [input[p], g, input[3 * TILE * TILE + p]].into_iter().enumerate() {
+                for (c, v) in [input[p], g, input[3 * TILE * TILE + p]]
+                    .into_iter()
+                    .enumerate()
+                {
                     tile[c * out * out + y * out + x] = v * FAKE_GAIN + FAKE_OFFSETS[c];
                 }
             }
@@ -619,8 +628,8 @@ mod tests {
         }
         let fitted = fit(&source, &model, (TILE, TILE), TILE, out);
         assert!((fitted.gain * -4400. - 1.).abs() < 1e-4, "{fitted:?}");
-        for k in 0..4 {
-            assert!((fitted.offsets[k] - offsets[k]).abs() < 1e-5, "{fitted:?}");
+        for (got, want) in fitted.offsets.iter().zip(offsets) {
+            assert!((got - want).abs() < 1e-5, "{fitted:?}");
         }
     }
 
@@ -646,7 +655,8 @@ mod tests {
                 (clean + 0.0005 * x) * FAKE_GAIN
             })
             .collect();
-        let mean = |values: &[f32]| values.iter().map(|&v| v as f64).sum::<f64>() / values.len() as f64;
+        let mean =
+            |values: &[f32]| values.iter().map(|&v| v as f64).sum::<f64>() / values.len() as f64;
         let fitted = fit(&source, &model, (TILE, TILE), TILE, out);
         let restored: Vec<f32> = model[..out * out]
             .iter()
@@ -692,17 +702,12 @@ mod tests {
             for oy in 0..2 * h {
                 for ox in 0..2 * w {
                     let (x, y) = (ox / 2, oy / 2);
-                    let want = [
-                        at(0, x, y),
-                        (at(1, x, y) + at(2, x, y)) / 2.,
-                        at(3, x, y),
-                    ];
-                    for c in 0..3 {
+                    let want = [at(0, x, y), (at(1, x, y) + at(2, x, y)) / 2., at(3, x, y)];
+                    for (c, want) in want.into_iter().enumerate() {
                         let got = rgb[3 * (oy * 2 * w + ox) + c];
                         assert!(
-                            (got - want[c]).abs() < 2e-4,
-                            "{w}x{h} ({ox},{oy}) c{c}: {got} vs {}",
-                            want[c]
+                            (got - want).abs() < 2e-4,
+                            "{w}x{h} ({ox},{oy}) c{c}: {got} vs {want}"
                         );
                     }
                 }
@@ -799,7 +804,10 @@ mod tests {
         assert_eq!(u32_at(&entry(TiffCommonTag::PhotometricInt), 0), 34892);
         assert_eq!(u32_at(&entry(TiffCommonTag::SamplesPerPixel), 0), 3);
         assert_eq!(entry(TiffCommonTag::Make).as_string().unwrap(), "Sony");
-        assert_eq!(entry(TiffCommonTag::Model).as_string().unwrap(), "ILCE-7CM2");
+        assert_eq!(
+            entry(TiffCommonTag::Model).as_string().unwrap(),
+            "ILCE-7CM2"
+        );
         assert_eq!(
             u32_at(&tiff.get_entry(ExifTag::Orientation).unwrap().value, 0),
             6
@@ -814,15 +822,18 @@ mod tests {
             restored.photometric,
             RawPhotometricInterpretation::LinearRaw
         ));
-        assert_eq!((restored.width, restored.height, restored.cpp), (a.w, a.h, 3));
-        assert_eq!(restored.data.as_f32().as_ref(), linear.data.as_f32().as_ref());
+        assert_eq!(
+            (restored.width, restored.height, restored.cpp),
+            (a.w, a.h, 3)
+        );
+        assert_eq!(
+            restored.data.as_f32().as_ref(),
+            linear.data.as_f32().as_ref()
+        );
         // The crop is the source's, moved by the aligned area's origin.
         assert_eq!(
             restored.crop_area,
-            Some(Rect::new(
-                Point::new(6 - a.x, 4 - a.y),
-                Dim2::new(250, 240)
-            ))
+            Some(Rect::new(Point::new(6 - a.x, 4 - a.y), Dim2::new(250, 240)))
         );
         let metadata = decoder
             .raw_metadata(&source, &RawDecodeParams::default())
@@ -836,8 +847,8 @@ mod tests {
         for (got, want) in matrix(&restored).iter().zip(matrix(&raw).iter()) {
             assert!((got - want).abs() < 1e-4);
         }
-        for c in 0..3 {
-            assert!((restored.wb_coeffs[c] / restored.wb_coeffs[1] - raw.wb_coeffs[c]).abs() < 1e-3);
+        for (got, want) in restored.wb_coeffs.iter().zip(raw.wb_coeffs).take(3) {
+            assert!((got / restored.wb_coeffs[1] - want).abs() < 1e-3);
         }
     }
 
@@ -892,11 +903,8 @@ mod tests {
             *image.get_pixel(cw / 2, ch / 2)
         };
         let (a_px, b_px) = (centre(&from_cfa), centre(&from_linear));
-        for c in 0..3 {
-            assert!(
-                (a_px[c] - b_px[c]).abs() < 0.01 * a_px[c].max(0.05),
-                "{a_px:?} vs {b_px:?}"
-            );
+        for (a, b) in a_px.0.iter().zip(b_px.0) {
+            assert!((a - b).abs() < 0.01 * a.max(0.05), "{a_px:?} vs {b_px:?}");
         }
     }
 
@@ -960,9 +968,12 @@ mod tests {
         let plane = crop.w / 2 * crop.h / 2;
         let src = |k: usize| planes[k * plane..(k + 1) * plane].iter().sum::<f32>() / plane as f32;
         let want = [src(0), (src(1) + src(2)) / 2., src(3)];
-        for c in 0..3 {
+        for (c, want) in want.into_iter().enumerate() {
             let got = rgb.iter().skip(c).step_by(3).sum::<f32>() / (rgb.len() / 3) as f32;
-            assert!((got / want[c] - 1.).abs() < 0.05, "channel {c}: {got} vs {}", want[c]);
+            assert!(
+                (got / want - 1.).abs() < 0.05,
+                "channel {c}: {got} vs {want}"
+            );
         }
         println!("Okeinla {device}: {seconds:.2} s for a 1200x900 crop");
         if let Some(out) = std::env::var_os("RAPIDROOM_OKEINLA_OUT") {

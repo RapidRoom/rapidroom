@@ -264,14 +264,10 @@ async fn denoise_session(
 ) -> Result<DenoiseModels, String> {
     let (method, sharpen) = (options.method.as_str(), options.sharpen);
     if method == "okeinla" {
-        let session = crate::ai::okeinla_denoise::model(
-            app_handle,
-            state,
-            job,
-            options.allow_model_download,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
+        let session =
+            crate::ai::okeinla_denoise::model(app_handle, state, job, options.allow_model_download)
+                .await
+                .map_err(|e| e.to_string())?;
         return Ok(DenoiseModels::Okeinla(session));
     }
     if matches!(method, "tree_best" | "tree_fast") {
@@ -384,8 +380,7 @@ async fn run_single_denoise(
     app_handle: AppHandle,
     state: &AppState,
 ) -> Result<(), String> {
-    let ai_session =
-        denoise_session(&options, &job, &app_handle, state).await?;
+    let ai_session = denoise_session(&options, &job, &app_handle, state).await?;
     let (source_path, _) = parse_virtual_path(&path);
     let path_str = source_path.to_string_lossy().to_string();
     let denoise_result_handle = state.denoise_result.clone();
@@ -466,8 +461,7 @@ async fn run_batch_denoise(
     state: &AppState,
 ) -> Result<Vec<String>, String> {
     crate::library::file_ops::ensure_card_writable_for_paths(&paths)?;
-    let ai_session =
-        denoise_session(&options, &job, &app_handle, state).await?;
+    let ai_session = denoise_session(&options, &job, &app_handle, state).await?;
 
     tokio::task::spawn_blocking(move || {
         run_batch(&job, &paths, |path| {

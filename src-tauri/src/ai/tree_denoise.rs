@@ -628,7 +628,11 @@ pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     let bytes = fs::read(&path).ok()?;
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
-pub(super) fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
+pub(super) fn write_dng(
+    path: &Path,
+    raw: &RawImage,
+    metadata: &rawler::decoders::RawMetadata,
+) -> Result<()> {
     use rawler::{
         dng::{
             CompressionParams, CropMode, DNG_VERSION_V1_4, DngCompression,

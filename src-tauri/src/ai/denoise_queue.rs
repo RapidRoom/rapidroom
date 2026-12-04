@@ -867,7 +867,10 @@ pub async fn run(
         }
         let frozen_settings = load_settings(app.clone())?;
         if frozen_settings.ai_provider.as_deref() == Some("ai-free")
-            && matches!(options.method.as_str(), "best" | "fast" | "okeinla" | "nind")
+            && matches!(
+                options.method.as_str(),
+                "best" | "fast" | "okeinla" | "nind"
+            )
         {
             return Err("AI-Free mode allows only Basic or Apple RAW 9 denoise".into());
         }
