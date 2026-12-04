@@ -1799,11 +1799,9 @@ export const overwriteItemAt = (
   durations: MediaDurations,
 ) => sparingLocked(project, (current) => overwriteAt(current, item, target, time, durations));
 
-const snapItem = (item: TimelineItem, fps: FrameRate, ripple: boolean): TimelineItem => {
+const snapItem = (item: TimelineItem, fps: FrameRate): TimelineItem => {
   const start = snapTicks(item.start, fps);
-  const duration = ripple
-    ? Math.max(minItemDuration(fps), snapTicks(item.duration, fps))
-    : Math.max(minItemDuration(fps), snapTicks(itemEnd(item), fps) - start);
+  const duration = Math.max(minItemDuration(fps), snapTicks(itemEnd(item), fps) - start);
   const snapped = {
     ...item,
     start,
@@ -1825,18 +1823,38 @@ const snapItem = (item: TimelineItem, fps: FrameRate, ripple: boolean): Timeline
   return clampFades(withTransition, fps);
 };
 
-export const withFrameRate = (project: VideoProject, fps: FrameRate): VideoProject =>
-  tidy({
-    ...project,
-    settings: { ...project.settings, fps },
+const snapMain = (project: VideoProject, items: Array<VisualItem>, fps: FrameRate): Array<VisualItem> => {
+  let end = 0;
+  const placed: Array<VisualItem> = [];
+  items.forEach((item) => {
+    const snapped = snapItem(item, fps) as VisualItem;
+    const gap = gapOf(item) > 0 ? Math.max(0, snapped.start - end) : 0;
+    const lead = withGap(snapped, gap);
+    const start = Math.max(0, end - (gap > 0 ? 0 : transitionOverlap(project, placed[placed.length - 1], lead))) + gap;
+    const duration = Math.max(minItemDuration(fps), itemEnd(snapped) - start);
+    placed.push({ ...lead, start, duration });
+    end = start + duration;
+  });
+  return placed;
+};
+
+const snapRange = (range: TimeRange | null | undefined, fps: FrameRate): TimeRange | null | undefined =>
+  range && { start: snapTicks(range.start, fps), end: snapTicks(range.end, fps) };
+
+export const withFrameRate = (project: VideoProject, fps: FrameRate): VideoProject => {
+  const rated = { ...project, settings: { ...project.settings, fps } };
+  return tidy({
+    ...rated,
     videoTracks: project.videoTracks.map((track, index) => ({
       ...track,
-      items: track.items.map((item) => snapItem(item, fps, index === 0) as VisualItem),
+      items:
+        index === 0 ? snapMain(rated, track.items, fps) : track.items.map((item) => snapItem(item, fps) as VisualItem),
     })),
     audioTracks: project.audioTracks.map((track) => ({
       ...track,
-      items: track.items.map((item) => snapItem(item, fps, false) as AudioItem),
+      items: track.items.map((item) => snapItem(item, fps) as AudioItem),
     })),
+    range: snapRange(project.range, fps),
     markers: project.markers.map((marker) => ({ ...marker, time: snapTicks(marker.time, fps) })),
     captions: project.captions && {
       ...project.captions,
@@ -1850,6 +1868,7 @@ export const withFrameRate = (project: VideoProject, fps: FrameRate): VideoProje
       }),
     },
   });
+};
 
 export interface KeyRef {
   channel: string;
