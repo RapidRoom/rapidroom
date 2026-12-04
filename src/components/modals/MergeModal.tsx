@@ -124,7 +124,7 @@ interface MergeModalProps {
   loadingImageUrl: string | null;
   onClose(): void;
   onOpenFile(path: string): void;
-  onSave(): Promise<string>;
+  onSave(): Promise<string | null>;
   onSettingsChange(settings: MergeSettings): void;
   onStart(): void;
   state: MergeModalState;
