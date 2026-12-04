@@ -45,6 +45,11 @@ const PENDING_OUTPUT_LIMIT: usize = 1 << 30;
 /// sidecar could not be written. Saving again completes the sidecar only.
 pub const SIDECAR_INCOMPLETE: &str = "MERGE_SIDECAR_INCOMPLETE:";
 
+/// Prefix of the error returned when the chosen or default folder cannot be
+/// written to (Card mode, read-only, probe failed), before anything is rendered.
+/// The app then asks for another folder.
+pub const DESTINATION_UNWRITABLE: &str = "MERGE_DESTINATION_UNWRITABLE:";
+
 enum SaveStage {
     /// Rendered and encoded, not yet published.
     Rendered(PreparedOutput),
@@ -208,6 +213,13 @@ pub async fn update_merge_preview(
     .map_err(|e| format!("Merge preview task failed: {}", e))?
 }
 
+fn probe_destination(directory: &Path) -> Result<(), String> {
+    crate::library::file_ops::ensure_card_writable(directory)?;
+    tempfile::NamedTempFile::new_in(directory)
+        .map(drop)
+        .map_err(|error| format!("Could not write to the merge destination: {error}"))
+}
+
 fn sidecar_incomplete(path: &Path, error: &std::io::Error) -> String {
     format!(
         "{SIDECAR_INCOMPLETE}The merged image was saved as {}, but its settings could not be written: {error}. Save again to finish them; no second image will be written.",
@@ -224,6 +236,16 @@ fn render_and_save_merge(
     context: &MergeContext,
     destination: Option<&Path>,
 ) -> Result<String, String> {
+    render_and_save_merge_with_limit(slot, settings, context, destination, PENDING_OUTPUT_LIMIT)
+}
+
+fn render_and_save_merge_with_limit(
+    slot: &Mutex<MergeSlot>,
+    settings: &Value,
+    context: &MergeContext,
+    destination: Option<&Path>,
+    pending_limit: usize,
+) -> Result<String, String> {
     let MergeSlot {
         mut session,
         mut pending,
@@ -238,7 +260,14 @@ fn render_and_save_merge(
         std::mem::take(&mut *guard)
     };
 
-    let result = save_merge_step(&mut session, &mut pending, settings, context, destination);
+    let result = save_merge_step(
+        &mut session,
+        &mut pending,
+        settings,
+        context,
+        destination,
+        pending_limit,
+    );
     if result.is_err() {
         let mut guard = slot.lock().unwrap();
         if !(context.cancelled)() {
@@ -254,22 +283,38 @@ fn save_merge_step(
     settings: &Value,
     context: &MergeContext,
     destination: Option<&Path>,
+    pending_limit: usize,
 ) -> Result<String, String> {
     if let Some(PendingSave {
+        settings: saved_settings,
         stage: SaveStage::Published { path, sidecar },
-        ..
     }) = pending.as_ref()
     {
-        complete_sidecar(path, sidecar).map_err(|error| sidecar_incomplete(path, &error))?;
-        return Ok(path.to_string_lossy().into_owned());
+        if !path.is_file() {
+            let message = format!(
+                "The merged image {} was removed before its settings were written. Save again to write a new image.",
+                path.display()
+            );
+            *pending = None;
+            return Err(message);
+        }
+        if saved_settings == settings {
+            complete_sidecar(path, sidecar).map_err(|error| sidecar_incomplete(path, &error))?;
+            return Ok(path.to_string_lossy().into_owned());
+        }
+        // The settings changed after the partial save: that image stays on disk,
+        // and the new settings become a new image.
+        if let Err(error) = complete_sidecar(path, sidecar) {
+            log::warn!(
+                "Could not finish the sidecar of the earlier merge {}: {error}",
+                path.display()
+            );
+        }
+        *pending = None;
     }
 
     if let Some(directory) = destination {
-        crate::library::file_ops::ensure_card_writable(directory)?;
-        drop(
-            tempfile::NamedTempFile::new_in(directory)
-                .map_err(|error| format!("Could not write to the merge destination: {error}"))?,
-        );
+        probe_destination(directory).map_err(|error| format!("{DESTINATION_UNWRITABLE}{error}"))?;
     }
 
     // Settings that changed since the output was rendered make it stale.
@@ -305,8 +350,11 @@ fn save_merge_step(
         Ok(path) => path,
         Err(error) => {
             // Too large to hold for a retry: render again next time.
-            if prepared.size_bytes() > PENDING_OUTPUT_LIMIT {
+            if prepared.size_bytes() > pending_limit {
                 *pending = None;
+                return Err(format!(
+                    "{error} This merge is too large to keep. Saving again renders it again from the source files, which must stay connected."
+                ));
             }
             return Err(error);
         }
@@ -422,12 +470,13 @@ mod save_merge_tests {
     use crate::merge::raster::Raster;
     use std::sync::atomic::AtomicUsize;
 
-    /// Renders once; later renders fail the way an ejected card or replaced
-    /// source would.
+    /// Renders once by default; later renders fail the way an ejected card or
+    /// replaced source would.
     struct TestMerge {
         source: String,
         remove_on_render: Option<PathBuf>,
         renders: Arc<AtomicUsize>,
+        allowed_renders: usize,
         hdr: bool,
     }
 
@@ -441,7 +490,7 @@ mod save_merge_tests {
             _settings: &Value,
             _context: &MergeContext,
         ) -> Result<MergeOutput, String> {
-            if self.renders.fetch_add(1, Ordering::SeqCst) > 0 {
+            if self.renders.fetch_add(1, Ordering::SeqCst) >= self.allowed_renders {
                 return Err("The source images are no longer available.".into());
             }
             if let Some(directory) = self.remove_on_render.take() {
@@ -484,6 +533,7 @@ mod save_merge_tests {
                 source: source.to_string_lossy().into_owned(),
                 remove_on_render,
                 renders: renders.clone(),
+                allowed_renders: 1,
                 hdr,
             },
             renders,
@@ -622,6 +672,102 @@ mod save_merge_tests {
     }
 
     #[test]
+    fn changed_settings_after_a_partial_save_write_a_new_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut test, renders) = merge(&dir.path().join("source.jpg"), None, true);
+        test.allowed_renders = 2;
+        let slot = slot_with(test);
+        // The first save's sidecar fails, and so does the best-effort retry
+        // made when the settings change.
+        output::fault::fail_sidecar_writes(2);
+
+        let error = save(&slot, &Value::from(1), Some(dir.path())).unwrap_err();
+        assert!(error.starts_with(SIDECAR_INCOMPLETE), "{error}");
+        let first = dir.path().join("source_HDR.dng");
+
+        let second = save(&slot, &Value::from(2), Some(dir.path())).unwrap();
+        let second = PathBuf::from(second);
+        assert_ne!(second, first);
+        assert_eq!(renders.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            files_with_extension(dir.path(), "dng"),
+            vec![first.clone(), second.clone()]
+        );
+        let sidecar = |image: &Path| {
+            crate::metadata::sidecar::load_sidecar_unlocked(&PathBuf::from(format!(
+                "{}.rrdata",
+                image.display()
+            )))
+        };
+        assert_eq!(sidecar(&second).adjustments["toneMapper"], "agx");
+        let guard = slot.lock().unwrap();
+        assert!(guard.session.is_none() && guard.pending.is_none());
+    }
+
+    #[test]
+    fn changed_settings_finish_the_earlier_sidecar_when_they_can() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut test, _) = merge(&dir.path().join("source.jpg"), None, true);
+        test.allowed_renders = 2;
+        let slot = slot_with(test);
+        output::fault::fail_sidecar_writes(1);
+
+        assert!(save(&slot, &Value::from(1), Some(dir.path())).is_err());
+        save(&slot, &Value::from(2), Some(dir.path())).unwrap();
+        let first = crate::metadata::sidecar::load_sidecar_unlocked(
+            &dir.path().join("source_HDR.dng.rrdata"),
+        );
+        assert_eq!(first.adjustments["toneMapper"], "agx");
+    }
+
+    #[test]
+    fn a_saved_image_deleted_before_the_retry_gets_no_orphan_sidecar() {
+        let dir = tempfile::tempdir().unwrap();
+        let (test, _) = merge(&dir.path().join("source.jpg"), None, true);
+        let slot = slot_with(test);
+        output::fault::fail_sidecar_writes(1);
+
+        assert!(save(&slot, &Value::Null, Some(dir.path())).is_err());
+        std::fs::remove_file(dir.path().join("source_HDR.dng")).unwrap();
+
+        let error = save(&slot, &Value::Null, None).unwrap_err();
+        assert!(error.contains("was removed"), "{error}");
+        assert!(!error.starts_with(SIDECAR_INCOMPLETE), "{error}");
+        assert!(!dir.path().join("source_HDR.dng.rrdata").exists());
+        let guard = slot.lock().unwrap();
+        assert!(guard.session.is_some() && guard.pending.is_none());
+    }
+
+    #[test]
+    fn an_output_over_the_cap_says_it_must_be_rendered_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let unavailable = dir.path().join("unavailable");
+        std::fs::create_dir(&unavailable).unwrap();
+        let (test, renders) = merge(
+            &dir.path().join("source.jpg"),
+            Some(unavailable.clone()),
+            false,
+        );
+        let slot = slot_with(test);
+        let app_settings = AppSettings::default();
+        let budget = MemoryBudget::new(1024);
+        let context = MergeContext {
+            settings: &app_settings,
+            memory_budget: &budget,
+            progress: &|_| {},
+            cancelled: &|| false,
+        };
+
+        let error =
+            render_and_save_merge_with_limit(&slot, &Value::Null, &context, Some(&unavailable), 0)
+                .unwrap_err();
+        assert!(error.contains("too large to keep"), "{error}");
+        let guard = slot.lock().unwrap();
+        assert!(guard.session.is_some() && guard.pending.is_none());
+        assert_eq!(renders.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn card_destination_is_rejected_before_render_and_external_destination_is_allowed() {
         let dir = tempfile::tempdir().unwrap();
         let card = dir.path().join("card");
@@ -633,7 +779,10 @@ mod save_merge_tests {
 
         assert_eq!(
             save(&slot, &Value::Null, Some(&card)).unwrap_err(),
-            crate::library::file_ops::CARD_READ_ONLY_ERROR
+            format!(
+                "{DESTINATION_UNWRITABLE}{}",
+                crate::library::file_ops::CARD_READ_ONLY_ERROR
+            )
         );
         assert!(card.is_dir());
         assert!(slot.lock().unwrap().session.is_some());

@@ -1,6 +1,6 @@
 {
   "id": "merge-save-destination",
-  "title": "Choose a merge save folder and retry failed writes",
+  "title": "Merge saves next to the first photo, ask for a folder only when needed, and retry failed writes",
   "category": "fix",
   "landed": "2026-12-03",
   "authors": ["yojen7"],

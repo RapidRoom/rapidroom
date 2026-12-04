@@ -293,6 +293,13 @@ pub fn complete_sidecar(path: &Path, update: &SidecarUpdate) -> std::io::Result<
     if update.exif.is_empty() && update.tone_mapper.is_none() {
         return Ok(());
     }
+    // A sidecar for an image that is gone would only be an orphan.
+    if !path.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "the saved image no longer exists",
+        ));
+    }
     #[cfg(test)]
     if fault::take_sidecar_failure() {
         return Err(std::io::Error::other("injected sidecar failure"));
