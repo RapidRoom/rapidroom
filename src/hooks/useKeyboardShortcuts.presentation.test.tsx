@@ -179,6 +179,7 @@ it('honours the selected interval and loop, and cancels timers on pause and exit
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await press('Space', ' ');
+  await press('ArrowLeft', 'ArrowLeft');
   await tick(1999);
   expect(session()?.index).toBe(0);
   await tick(1);

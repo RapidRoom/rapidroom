@@ -87,7 +87,9 @@ export default function LibraryPresentation({
     (update: (current: Session) => Session) => {
       useUIStore.getState().setUI((state) => {
         const current = state.libraryPresentation;
-        return current?.paths === paths ? { libraryPresentation: update(current) } : {};
+        if (current?.paths !== paths) return state;
+        const next = update(current);
+        return next === current ? state : { libraryPresentation: next };
       });
     },
     [paths],
@@ -171,11 +173,13 @@ export default function LibraryPresentation({
   useEffect(() => {
     if (!playing || !settled) return;
     return schedulePresentationStep(seconds, () =>
-      updateSession((current) =>
-        current.playing && current.index === index && current.seconds === seconds
-          ? stepPresentation(current, 1)
-          : current,
-      ),
+      updateSession((current) => {
+        if (!current.playing || current.index !== index || current.seconds !== seconds || current.loop !== loop) {
+          return current;
+        }
+        const next = stepPresentation(current, 1);
+        return next === current ? { ...current, playing: false } : next;
+      }),
     );
   }, [index, playing, seconds, loop, settled, updateSession]);
 

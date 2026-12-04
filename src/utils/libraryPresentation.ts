@@ -40,7 +40,7 @@ export function presentationIndex(index: number, length: number, direction: numb
 
 export function stepPresentation(session: LibraryPresentation, direction: number): LibraryPresentation {
   const next = presentationIndex(session.index, session.paths.length, direction, session.loop);
-  if (next === null) return { ...session, playing: false };
+  if (next === null) return session;
   return { ...session, index: next, readyPath: null };
 }
 
