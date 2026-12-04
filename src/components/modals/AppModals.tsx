@@ -26,7 +26,7 @@ import { CopyPasteSettings } from '../../utils/adjustments';
 export interface AppModalsProps {
   handleImageSelect: (path: string) => void;
   handleMergeSettingsChange: (settings: MergeSettings) => void;
-  handleSaveMerge: () => Promise<string>;
+  handleSaveMerge: () => Promise<string | null>;
   handleStartMerge: () => void;
   handleApplyDenoise: (intensity: number, method: DenoiseMethod) => Promise<void>;
   handleBatchDenoise: (intensity: number, method: DenoiseMethod, paths: string[]) => Promise<string[]>;

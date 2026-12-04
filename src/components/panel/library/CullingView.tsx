@@ -39,6 +39,8 @@ import { editLabel, isProjectPath, libraryName } from '../../../store/videoInteg
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
+import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
+import { toast } from 'react-toastify';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
@@ -50,6 +52,11 @@ interface SyncViewport {
   zoom: number;
   pan: { x: number; y: number };
   isDragging: boolean;
+}
+
+function CullingShootingInfo({ image }: { image: ImageFile }) {
+  const exif = useLibraryStore((state) => state.exifByPath[image.path] ?? image.exif);
+  return <ShootingInfo exif={exif} className="px-3 py-1 text-center" />;
 }
 
 export function CullingPreview({
@@ -139,7 +146,7 @@ export function CullingPreview({
       .sort((a, b) => a.tag.localeCompare(b.tag));
   }, [image.tags]);
 
-  const imageExif = useLibraryStore((s) => s.exifByPath[image.path]);
+  const imageExif = useLibraryStore((s) => s.exifByPath[image.path] ?? image.exif);
   const { exifHeading, items, duration } = useMemo(() => {
     const facts = videoFacts(imageExif);
     return {
@@ -156,16 +163,17 @@ export function CullingPreview({
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
-    if (newTagValue && !currentTags.some((t) => t.tag === newTagValue)) {
+    const pathsToUpdate = getPathsToUpdate();
+    if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const pathsToUpdate = getPathsToUpdate();
-        await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-        const newTags = [...currentTags, { tag: newTagValue, isUser: true }];
-        handleTagsChanged([image.path], newTags);
+        const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+        const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+        handleTagsChanged([image.path], { add: prefixedTag }, failed);
         setTagInputValue('');
       } catch (err) {
         console.error(`Failed to add tag: ${err}`);
+        toast.error(`Failed to add keyword: ${err}`);
       }
     }
   };
@@ -174,11 +182,12 @@ export function CullingPreview({
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();
-      await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-      const newTags = currentTags.filter((t) => t.tag !== tagToRemove.tag);
-      handleTagsChanged([image.path], newTags);
+      const result = await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+      const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+      handleTagsChanged([image.path], { remove: prefixedTag }, failed);
     } catch (err) {
       console.error(`Failed to remove tag: ${err}`);
+      toast.error(`Failed to remove keyword: ${err}`);
     }
   };
 
@@ -515,7 +524,7 @@ export function CullingPreview({
             </div>
 
             <div className="flex flex-col gap-4">
-              <CaptureTime path={image.path} exif={image.exif} />
+              <CaptureTime path={image.path} exif={imageExif} />
               {imageWidth && imageHeight && (
                 <div>
                   <Text
@@ -1173,7 +1182,7 @@ export default function CullingView(props: any) {
                   ((displayCount === 3 && index === 2) || (displayCount === 5 && index === 4)) && 'col-span-2',
                 )}
               >
-                <ShootingInfo exif={img.exif} className="px-3 py-1 text-center" />
+                <CullingShootingInfo image={img} />
                 <CullingPreview
                   image={img}
                   failedPreviewKey={previewFailures[img.path]}

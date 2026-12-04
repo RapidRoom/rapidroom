@@ -28,7 +28,7 @@ import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions
 import { computeSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
-import { mergeExifChunkIntoLibrary, mergeExifIntoImageList, useRapidRoomNavigation } from './useRapidRoomNavigation';
+import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -131,7 +131,7 @@ const loadExifForImages = async (
     }
 
     if (!isCurrent()) return;
-    setLibrary({ imageList: mergeExifIntoImageList(files, knownExif), exifByPath: knownExif });
+    setLibrary({ imageList: files, exifByPath: knownExif });
   } else {
     setLibrary({ imageList: files, exifByPath: knownExif });
 
