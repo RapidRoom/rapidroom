@@ -18,6 +18,7 @@ import {
   debouncedSetHistory,
   getZoomContentSize,
   isAwaitingRecipe,
+  loadedRecipePath,
   resolvedCopiedDefaults,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -222,7 +223,8 @@ export const debouncedSave = Object.assign(
 export function flushEditorDraft(): void {
   const selectedImage = photoEditorImage();
   let flushedDraft: XmpEditorDraft | undefined;
-  if (selectedImage?.isReady) {
+  // Once the photo's own recipe has loaded, an edit made while it still decodes is this photo's too.
+  if (selectedImage && (selectedImage.isReady || loadedRecipePath() === selectedImage.path)) {
     const { adjustments } = useEditorStore.getState();
     const { path } = selectedImage;
     const matches = (draft: XmpEditorDraft | undefined) => draft?.path === path && draft.adjustments === adjustments;
@@ -1041,7 +1043,7 @@ export function useEditorActions() {
       // write, and `adjustments` is still the previous photo's. Leave it out and say so.
       if (selectedImage && isAwaitingRecipe(editorState) && pathsToUpdate.includes(selectedImage.path)) {
         pathsToUpdate = pathsToUpdate.filter((p) => p !== selectedImage.path);
-        toast.info('The photo that is still opening was not pasted to. Paste again once it has loaded.');
+        toast.info(i18n.t('editor.pasteSkippedLoading'));
       }
       if (pathsToUpdate.length === 0) return;
 

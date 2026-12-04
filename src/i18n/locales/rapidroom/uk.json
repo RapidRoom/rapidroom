@@ -202,7 +202,8 @@
     },
     "viewer": {
       "windowTitle": "Переглядач RapidRoom"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "export": {
     "instagram": {

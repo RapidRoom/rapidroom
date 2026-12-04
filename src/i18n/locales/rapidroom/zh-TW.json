@@ -250,7 +250,8 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom 檢視器"
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "export": {
     "instagram": {

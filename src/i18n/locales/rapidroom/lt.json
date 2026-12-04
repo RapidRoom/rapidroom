@@ -200,7 +200,8 @@
       "tooltips": {
         "referenceView": "Reference View (Shift+R)"
       }
-    }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
   },
   "export": {
     "instagram": {
