@@ -3,6 +3,7 @@ import { createLightroomWorkspace, lightroomDefaultCombo } from './lightroomWork
 import { KEYBIND_DEFINITIONS, getDefaultCombo, keybindContext } from './keyboardUtils';
 import { reconcileWorkspace } from '../store/useUIStore';
 import { Panel } from '../types/ui';
+import { workspaceForPreset } from './workspacePreset';
 
 describe('optional Lightroom workspace', () => {
   it('rearranges each supported panel once and leaves the original workspace available for restoration', () => {
@@ -49,5 +50,22 @@ describe('optional Lightroom keymap', () => {
     expect(effective.get('photo:KeyJ')).toBe('toggle_clipping');
     expect(effective.get('photo:Backslash')).toBe('show_original');
     expect(effective.get('photo:Digit5')).toBe('rate_5');
+  });
+});
+describe('switching workspace presets', () => {
+  it('keeps a supported Tethering tab in both directions', () => {
+    const original = reconcileWorkspace(undefined, true, true);
+    const support = { tethering: true, terminal: true };
+    const lightroom = workspaceForPreset('lightroom', original, undefined, support);
+    expect(Object.values(lightroom.panelLayout).flat()).toContain(Panel.Tethering);
+    const back = workspaceForPreset('rapidroom', lightroom, original, support);
+    expect(back.panelLayout).toEqual(original.panelLayout);
+    expect(Object.values(back.panelLayout).flat()).toContain(Panel.Tethering);
+  });
+  it('drops Tethering only where it is unsupported', () => {
+    const original = reconcileWorkspace(undefined, true, true);
+    const support = { tethering: false, terminal: true };
+    const lightroom = workspaceForPreset('lightroom', original, undefined, support);
+    expect(Object.values(lightroom.panelLayout).flat()).not.toContain(Panel.Tethering);
   });
 });

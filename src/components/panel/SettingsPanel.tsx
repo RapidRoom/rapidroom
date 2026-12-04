@@ -40,8 +40,8 @@ import { useCloudStore } from '../../store/useCloudStore';
 import { useCloudUsage } from '../../hooks/useCloudUsage';
 import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { createLightroomWorkspace } from '../../utils/lightroomWorkspace';
-import { reconcileWorkspace, useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
+import { workspaceForPreset } from '../../utils/workspacePreset';
+import { useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
 import Dropdown, { OptionItem } from '../ui/Dropdown';
@@ -994,12 +994,11 @@ export default function SettingsPanel({
       filmstripColumns: ui.filmstripColumns,
       filmstripShowFileInfo: ui.filmstripShowFileInfo,
     };
-    const workspace = reconcileWorkspace(
-      value === 'lightroom' ? createLightroomWorkspace(current) : (appSettings?.rapidroomWorkspaceBackup ?? current),
-      false,
-      'photo',
-      ui.terminalSupported,
-    );
+    const tethering = await invoke<boolean>(Invokes.IsTetheringSupported).catch(() => false);
+    const workspace = workspaceForPreset(value, current, appSettings?.rapidroomWorkspaceBackup, {
+      tethering,
+      terminal: ui.terminalSupported,
+    });
     ui.setUI({
       ...workspace,
       activePanel: workspace.activePanels.rightTop || null,
