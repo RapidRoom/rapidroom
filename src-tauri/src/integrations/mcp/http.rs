@@ -166,7 +166,7 @@ pub async fn set_enabled(
             }
         }
     }));
-    emit_control_status(&app_handle, port);
+    emit_control_status(&app_handle, *state.mcp.port.lock().unwrap());
     log::info!("MCP control enabled on authenticated loopback port {port}");
     Ok(())
 }
