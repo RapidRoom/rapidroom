@@ -932,6 +932,11 @@ pub fn clear_image_caches(state: tauri::State<AppState>) {
 
 #[tauri::command]
 pub fn clear_session_caches(state: tauri::State<AppState>) {
+    state
+        .ai_bitmap_cache
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clear();
     if let Ok(mut patch_cache) = state.patch_cache.lock() {
         patch_cache.clear();
     }
