@@ -82,7 +82,7 @@ describe('detached audio follows its clip when the rate changes', () => {
       { num: 25, den: 1 },
     ]) {
       const result = withFrameRate(project, to);
-      mainTrack(result).items.forEach((clip, index) => {
+      mainTrack(result).items.forEach((clip) => {
         const sound = result.audioTracks.flatMap((track) => track.items).find((item) => item.link === clip.link)!;
         expect([sound.start, sound.duration]).toEqual([clip.start, clip.duration]);
       });
