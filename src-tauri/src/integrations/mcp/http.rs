@@ -12,7 +12,7 @@ use ::http::{
 use bytes::Bytes;
 use http_body::Body;
 use http_body_util::{BodyExt, Full};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -67,6 +67,13 @@ pub fn cleanup_endpoint(app_handle: &AppHandle) {
     }
 }
 
+fn emit_control_status(app: &AppHandle, port: u16) {
+    let _ = app.emit(
+        "mcp-control-changed",
+        serde_json::json!({"available": true, "enabled": port != 0, "port": port}),
+    );
+}
+
 struct EndpointGuard(AppHandle);
 impl Drop for EndpointGuard {
     fn drop(&mut self) {
@@ -78,6 +85,7 @@ impl Drop for EndpointGuard {
             .lock()
             .unwrap() = 0;
         cleanup_endpoint(&self.0);
+        emit_control_status(&self.0, 0);
     }
 }
 
@@ -158,6 +166,7 @@ pub async fn set_enabled(
             }
         }
     }));
+    emit_control_status(&app_handle, port);
     log::info!("MCP control enabled on authenticated loopback port {port}");
     Ok(())
 }

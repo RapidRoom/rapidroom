@@ -26,6 +26,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { readMcpControl, type McpControlStatus } from '../utils/mcpControl';
 import { useEditorStore } from '../store/useEditorStore';
 import type { HistogramData } from '../types/editor';
 import { debouncedSetHistory } from './useEditorActions';
@@ -214,17 +215,31 @@ export function useMcpBridge(
   workflowRef.current = workflow;
   const selectedImage = useEditorStore((state) => state.selectedImage);
   const adjustments = useEditorStore((state) => state.adjustments);
-  const [enabled, setEnabled] = useState(false);
+  const [control, setControl] = useState<McpControlStatus | null>(null);
+  const enabled = control?.enabled === true;
+  const available = control?.available === true;
   const selectImageRef = useRef(handleImageSelect);
   useEffect(() => {
     selectImageRef.current = handleImageSelect;
   }, [handleImageSelect]);
 
   useEffect(() => {
-    // The commands below exist only in builds with the `mcp` cargo feature.
-    invoke('mcp_status')
-      .then(() => setEnabled(true))
-      .catch(() => setEnabled(false));
+    let active = true;
+    let receivedChange = false;
+    const subscription = listen<McpControlStatus>('mcp-control-changed', ({ payload }) => {
+      receivedChange = true;
+      if (active) setControl(payload);
+    });
+    void subscription
+      .then(readMcpControl)
+      .then((status) => {
+        if (active && !receivedChange) setControl(status);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      void subscription.then((unlisten) => unlisten()).catch(() => undefined);
+    };
   }, []);
 
   useEffect(() => {
@@ -244,7 +259,7 @@ export function useMcpBridge(
   }, [enabled, selectedImage?.path, selectedImage?.isReady, adjustments]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!available) return;
     let active = true;
     const unlistenPromise = listen<McpCommand>('mcp-command', async (event) => {
       if (!active) return;
@@ -714,5 +729,5 @@ export function useMcpBridge(
       active = false;
       unlistenPromise.then((unlisten) => unlisten()).catch(() => undefined);
     };
-  }, [enabled]);
+  }, [available]);
 }
