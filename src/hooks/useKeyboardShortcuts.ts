@@ -377,7 +377,9 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           const canvas = programCanvas();
-          const currentPercent = Math.round((canvas ? getZoomPercent(s.editor, canvas) : getCurrentZoomPercent(s.editor)) * 100);
+          const currentPercent = Math.round(
+            (canvas ? getZoomPercent(s.editor, canvas) : getCurrentZoomPercent(s.editor)) * 100,
+          );
           const renderScale = s.editor.baseRenderSize?.renderScale;
           const fitPercent = canvas
             ? (() => {
@@ -448,14 +450,16 @@ export const useKeyboardShortcuts = ({
         },
       },
       rotate_left: {
-        shouldFire: (s: StoreState) => !!s.editor.selectedImage || !!s.library.libraryActivePath,
+        shouldFire: (s: StoreState) =>
+          s.editor.selectedImage ? s.editor.selectedImage.isReady : !!s.library.libraryActivePath,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           handleRotate(-90);
         },
       },
       rotate_right: {
-        shouldFire: (s: StoreState) => !!s.editor.selectedImage || !!s.library.libraryActivePath,
+        shouldFire: (s: StoreState) =>
+          s.editor.selectedImage ? s.editor.selectedImage.isReady : !!s.library.libraryActivePath,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           handleRotate(90);

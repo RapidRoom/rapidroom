@@ -76,7 +76,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           await clearSessionCaches().catch((e) => console.warn('Cache clear failed:', e));
 
           const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
-          if (!isEffectActive) return;
+          if (!isEffectActive) return false;
 
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 
@@ -84,8 +84,16 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           setEditor({ adjustments: initialAdjusts });
           useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
           void loadSavedHistory(selectedImage.path);
+          return true;
         } catch (err) {
-          console.error('Failed to load metadata early:', err);
+          // Never mark the photo ready while `adjustments` still holds the previous photo's recipe.
+          if (isEffectActive) {
+            console.error('Failed to load metadata early:', err);
+            toast.error(`Failed to load image: ${err}`);
+            setEditor({ selectedImage: null });
+            setLibrary({ isViewLoading: false });
+          }
+          return false;
         }
       };
 
@@ -130,8 +138,8 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
       };
 
       const loadAll = async () => {
-        await loadMetadataEarly();
-        if (isEffectActive) {
+        const metadataLoaded = await loadMetadataEarly();
+        if (metadataLoaded && isEffectActive) {
           await loadFullImageData();
         }
       };

@@ -1,0 +1,12 @@
+{
+  "id": "edit-during-photo-load",
+  "title": "An edit made while the next photo loads no longer lands in that photo's History or sidecar",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "While an uncached photo loads, the editor still holds the previous photo's recipe. Edits made then (rotate shortcut, slider, paste) are now ignored, a reset History drops a pending step made on the old recipe, the History sync only saves the step the editor shows, and a failed metadata load abandons the open instead of marking the photo ready with the previous recipe."
+}
