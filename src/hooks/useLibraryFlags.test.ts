@@ -7,7 +7,8 @@ import { invoke, mockCommand } from '../test/tauriMock';
 import { useLibraryActions } from './useLibraryActions';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { ImageFile, ImageFlag, Invokes } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
+import { ImageFile, ImageFlag } from '../types/library';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

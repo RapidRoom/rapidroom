@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeSortedLibrary } from './useSortedLibrary';
-import { FlagStatus, ImageFlag, RawStatus, type ImageFile } from '../components/ui/AppProperties';
+import { FlagStatus, ImageFlag, RawStatus, type ImageFile } from '../types/library';
 
 const ratings: Record<string, number> = { '/a.raw': 0, '/b.raw': 2, '/c.raw': 3, '/d.raw': 4, '/e.raw': 5 };
 const makeImage = (path: string, modified: number, flag: ImageFile['flag'] = null): ImageFile => ({
@@ -11,6 +11,7 @@ const makeImage = (path: string, modified: number, flag: ImageFile['flag'] = nul
   is_edited: false,
   is_raw: true,
   is_virtual_copy: false,
+  is_video: false,
   modified,
   path,
   rating: 0,

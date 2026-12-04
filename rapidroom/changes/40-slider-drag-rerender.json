@@ -1,0 +1,13 @@
+{
+  "id": "slider-drag-rerender",
+  "title": "Eliminate slider drag-edge stalls and mask-slider Editor re-renders",
+  "category": "performance",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Avoid registering non-passive window touchmove listeners during mouse drags in Slider, Curves, and useHslMixerPicker; remove the Editor/ImageCanvas isSliderDragging subscription in favor of store reads and a narrow MaskOverlaySvg subscriber; narrow useViewerMode's drag subscription in photo mode; and ignore mask tonal adjustments in Editor's canvas adjustments selector."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "flush-editor-autosave",
+  "title": "Flush pending editor autosaves when closing the window or switching photos",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Adds flushEditorDraft() so photo navigation (including a second flush right before stashing/replacing the outgoing photo after async cache/decode waits) and back-to-library save edits made before the 50 ms idle timer arms debouncedSave while dropping stale queued edits when the user undid back to disk state; updates the clean marker whenever a write succeeds (even with a newer write in flight); and registers editorCloseGuard via guardWindowClose so window close waits for pending saves and offers 'Close anyway (unsaved edits will be lost)' alongside staying open/retrying on write failure or timeout."
+}

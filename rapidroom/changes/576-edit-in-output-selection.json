@@ -1,0 +1,13 @@
+{
+  "id": "edit-in-output-selection",
+  "title": "Protect unrelated images during Original-mode Edit In",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false
+}

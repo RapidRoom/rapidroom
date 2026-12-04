@@ -27,7 +27,7 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useEditorStore } from '../store/useEditorStore';
-import type { HistogramData } from '../components/ui/AppProperties';
+import type { HistogramData } from '../types/editor';
 import { debouncedSetHistory } from './useEditorActions';
 import { buildParametricCurves, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 
@@ -134,6 +134,7 @@ async function waitForAdjustmentRender(
     if (
       editor.selectedImage?.path === path &&
       editor.selectedImage.isReady &&
+      !editor.previewShowsInfluence &&
       editor.previewRenderVersion > previousRenderVersion &&
       rendered !== null &&
       (rendered === expected || JSON.stringify(rendered) === expectedKey)
@@ -172,7 +173,10 @@ async function applyEdit(
   const previousRenderVersion = editor.previewRenderVersion;
   editor.setEditor({ adjustments: nextAdjustments });
   const details = describeHistoryChange(editor.adjustments, nextAdjustments, 'assistant');
-  if (label) details.label = label;
+  if (label) {
+    details.label = label;
+    details.display = undefined;
+  }
   editor.pushHistory(nextAdjustments, details);
   toast.info(details.label, { autoClose: 2500 });
   return pixelsChanged ? waitForAdjustmentRender(path, previousRenderVersion, nextAdjustments) : true;
@@ -595,7 +599,7 @@ export function useMcpBridge(
                       'DateTimeOriginal',
                     ]
                       .filter((key) => current.selectedImage?.exif?.[key] !== undefined)
-                      .map((key) => [key, current.selectedImage?.exif[key]]),
+                      .map((key) => [key, current.selectedImage?.exif?.[key]]),
                   ),
                   crop: current.selectedImage?.isReady ? current.adjustments.crop : null,
                   maskCount: current.selectedImage?.isReady ? current.adjustments.masks.length : 0,

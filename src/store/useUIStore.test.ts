@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useUIStore, reconcileWorkspace, WORKSPACE_LAYOUT_VERSION } from './useUIStore';
-import { Panel, WorkspaceState } from '../components/ui/AppProperties';
+import { WorkspaceState } from '../types/settings';
+import { Panel } from '../types/ui';
 
 const initialState = useUIStore.getState();
 
@@ -29,21 +30,24 @@ describe('useUIStore.cycleLightsOut', () => {
   });
 });
 
-const savedWorkspace = (overrides: Partial<WorkspaceState>): WorkspaceState => ({
-  leftPanelWidth: 300,
-  rightPanelWidth: 400,
-  leftTopHeight: 450,
-  rightTopHeight: 450,
-  panelLayout: {
-    leftTop: [Panel.Metadata, Panel.FolderTree, Panel.Export],
-    leftBottom: [],
-    rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai, Panel.Presets],
-    rightBottom: [],
-  },
-  activePanels: { leftTop: Panel.FolderTree, leftBottom: null, rightTop: Panel.Adjustments, rightBottom: null },
-  panelSwitcherPlacement: { leftTop: 'bottom', leftBottom: 'bottom', rightTop: 'right', rightBottom: 'right' },
-  ...overrides,
-});
+const savedWorkspace = (overrides: Partial<WorkspaceState>): WorkspaceState =>
+  ({
+    leftPanelWidth: 300,
+    rightPanelWidth: 400,
+    leftTopHeight: 450,
+    rightTopHeight: 450,
+    panelLayout: {
+      leftTop: [Panel.Metadata, Panel.FolderTree, Panel.Export],
+      leftBottom: [],
+      rightTop: [Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai, Panel.Presets],
+      rightBottom: [],
+    },
+    activePanels: { leftTop: Panel.FolderTree, leftBottom: null, rightTop: Panel.Adjustments, rightBottom: null },
+    panelSwitcherPlacement: { leftTop: 'bottom', leftBottom: 'bottom', rightTop: 'right', rightBottom: 'right' },
+    filmstripColumns: 1,
+    filmstripShowFileInfo: false,
+    ...overrides,
+  }) as WorkspaceState;
 
 describe('reconcileWorkspace', () => {
   it('starts a saved open bottom dock collapsed without changing its panel layout', () => {
@@ -122,7 +126,13 @@ describe('reconcileWorkspace', () => {
       false,
     );
     expect(workspace.panelLayout.leftTop).toEqual([Panel.Metadata, Panel.FolderTree, Panel.Export, Panel.Presets]);
-    expect(workspace.panelLayout.rightTop).toEqual([Panel.Adjustments, Panel.Crop, Panel.Masks, Panel.Ai]);
+    expect(workspace.panelLayout.rightTop).toEqual([
+      Panel.Adjustments,
+      Panel.Crop,
+      Panel.Masks,
+      Panel.Ai,
+      Panel.History,
+    ]);
     expect(workspace.activePanels.rightTop).toBe(Panel.Adjustments);
     expect(workspace.layoutVersion).toBe(WORKSPACE_LAYOUT_VERSION);
   });
@@ -148,7 +158,7 @@ describe('reconcileWorkspace', () => {
     expect(workspace.panelLayout).toEqual({
       leftTop: [Panel.FolderTree, Panel.Presets],
       leftBottom: [Panel.Metadata],
-      rightTop: [Panel.Adjustments, Panel.Masks],
+      rightTop: [Panel.Adjustments, Panel.Masks, Panel.History],
       rightBottom: [Panel.Crop, Panel.Ai, Panel.Export],
       bottom: [],
     });
@@ -194,6 +204,7 @@ describe('reconcileWorkspace', () => {
       Panel.Masks,
       Panel.Ai,
       Panel.Presets,
+      Panel.History,
     ]);
     expect(workspace.panelLayout.leftTop).not.toContain(Panel.Presets);
   });

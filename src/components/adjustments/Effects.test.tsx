@@ -22,8 +22,8 @@ vi.mock('../ui/Switch', () => ({
   },
 }));
 vi.mock('../ui/Slider', () => ({ default: () => null }));
-vi.mock('../ui/LUTControl', () => ({ default: () => null }));
-vi.mock('../ui/DepthRangePicker', () => ({ DepthRangePicker: () => null }));
+vi.mock('./LUTControl', () => ({ default: () => null }));
+vi.mock('./DepthRangePicker', () => ({ DepthRangePicker: () => null }));
 vi.mock('./Color', () => ({ ColorSwatch: () => null }));
 vi.mock('./AdjustmentSubSection', () => ({ default: (props: { children: ReactNode }) => props.children }));
 

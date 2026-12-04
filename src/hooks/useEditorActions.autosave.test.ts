@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockCommand, invoke } from '../test/tauriMock';
-import { Invokes } from '../components/ui/AppProperties';
+import { Invokes } from '../types/invokes';
 import { rememberAppliedStyleStack, hashPresetAdjustments } from '../utils/appliedPreset';
 import { changeStyleStack } from '../utils/styleStack';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { useEditorStore } from '../store/useEditorStore';
-import { debouncedSave, waitForPendingEditorSaves, prepareEditorDraftForXmpImport } from './useEditorActions';
+import {
+  debouncedSave,
+  editorCloseGuard,
+  flushEditorDraft,
+  markEditorDraftLoaded,
+  markEditorDraftPersisted,
+  prepareEditorDraftForXmpImport,
+  waitForPendingEditorSaves,
+} from './useEditorActions';
 
 const finishWrites: Array<() => void> = [];
 
@@ -341,3 +349,251 @@ it.each([
     expect(writes[0]).toMatchObject({ record: { stack: { entries: [{ presetId: 'look', amount: 100 }] } } });
   },
 );
+
+describe('flushing pending editor drafts on navigation and window close', () => {
+  const readyImage = (path: string) => ({
+    path,
+    exif: {},
+    width: 100,
+    height: 100,
+    isRaw: true,
+    isReady: true,
+    thumbnailUrl: '',
+  });
+
+  it('saves an edit made before the 50 ms idle timer arms debouncedSave and avoids a duplicate save', async () => {
+    vi.useFakeTimers();
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+    const path = '/photos/quick-edit.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const edited = { ...INITIAL_ADJUSTMENTS, exposure: 1.25 };
+
+    useEditorStore.setState({ selectedImage: readyImage(path), adjustments: initial });
+    markEditorDraftPersisted(path, initial);
+    // Unedited photo should not trigger a write on flush.
+    flushEditorDraft();
+    expect(invoke).not.toHaveBeenCalled();
+
+    // Edit adjustments and flush before the 50 ms dragIdleTimer could queue debouncedSave.
+    useEditorStore.setState({ adjustments: edited });
+    vi.advanceTimersByTime(20);
+    flushEditorDraft();
+    await waitForPendingEditorSaves();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
+      path,
+      adjustments: edited,
+    });
+
+    // If the 50 ms idle timer fires afterward with the same adjustments object, it does not write twice.
+    debouncedSave(path, edited);
+    vi.advanceTimersByTime(500);
+    await waitForPendingEditorSaves();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits in editorCloseGuard until a flushed edit finishes writing', async () => {
+    vi.useFakeTimers();
+    const write = pendingWrite();
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => write.promise);
+    const path = '/photos/close-edit.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const edited = { ...INITIAL_ADJUSTMENTS, contrast: 35 };
+
+    useEditorStore.setState({ selectedImage: readyImage(path), adjustments: initial });
+    useEditorStore.setState({ adjustments: edited });
+    vi.advanceTimersByTime(10);
+
+    let closed = false;
+    const guard = editorCloseGuard().then((allowed) => {
+      closed = allowed;
+      return allowed;
+    });
+    await Promise.resolve();
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
+      path,
+      adjustments: edited,
+    });
+    expect(closed).toBe(false);
+
+    write.resolve();
+    await expect(guard).resolves.toBe(true);
+    expect(closed).toBe(true);
+  });
+
+  it('offers close-anyway or retry when a save fails, and retries on a subsequent close attempt', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const firstAttempt = pendingWrite();
+    const secondAttempt = pendingWrite();
+    const thirdAttempt = pendingWrite();
+    let calls = 0;
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => {
+      calls += 1;
+      if (calls === 1) return firstAttempt.promise;
+      if (calls === 2) return secondAttempt.promise;
+      return thirdAttempt.promise;
+    });
+    const path = '/photos/fail-then-retry.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const edited = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };
+
+    useEditorStore.setState({ selectedImage: readyImage(path), adjustments: initial });
+    useEditorStore.setState({ adjustments: edited });
+
+    // Cancel keeps the window open so the user can retry.
+    const cancelOnFail = vi.fn(async () => false);
+    const firstGuard = editorCloseGuard(cancelOnFail);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    firstAttempt.reject(new Error('disk full'));
+    await expect(firstGuard).resolves.toBe(false);
+    expect(cancelOnFail).toHaveBeenCalledTimes(1);
+    expect(cancelOnFail).toHaveBeenCalledWith(expect.stringContaining('unsaved edits will be lost'), {
+      okLabel: 'Close anyway (unsaved edits will be lost)',
+      cancelLabel: 'Cancel',
+    });
+
+    // Draft must not have been marked clean on failure, so a second close retries the write.
+    const secondGuard = editorCloseGuard(cancelOnFail);
+    await Promise.resolve();
+    expect(calls).toBe(2);
+    secondAttempt.resolve();
+    await expect(secondGuard).resolves.toBe(true);
+    expect(cancelOnFail).toHaveBeenCalledTimes(1);
+
+    // On a persistent failure, choosing "Close anyway" permits closing instead of trapping the window.
+    const editedAgain = { ...INITIAL_ADJUSTMENTS, exposure: 2.0 };
+    useEditorStore.setState({ adjustments: editedAgain });
+    const allowCloseOnFail = vi.fn(async () => true);
+    const thirdGuard = editorCloseGuard(allowCloseOnFail);
+    await Promise.resolve();
+    expect(calls).toBe(3);
+    thirdAttempt.reject(new Error('read-only filesystem'));
+    await expect(thirdGuard).resolves.toBe(true);
+    expect(allowCloseOnFail).toHaveBeenCalledTimes(1);
+    expect(allowCloseOnFail).toHaveBeenCalledWith(expect.stringContaining('unsaved edits will be lost'), {
+      okLabel: 'Close anyway (unsaved edits will be lost)',
+      cancelLabel: 'Cancel',
+    });
+  });
+
+  it('updates the clean marker when an earlier write succeeds while a newer write fails, so undo flushes original', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const e1Write = pendingWrite();
+    const e2Write = pendingWrite();
+    let calls = 0;
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => {
+      calls += 1;
+      if (calls === 1) return e1Write.promise;
+      if (calls === 2) return e2Write.promise;
+      return undefined;
+    });
+    const path = '/photos/overlapping-writes.NEF';
+    const original = { ...INITIAL_ADJUSTMENTS };
+    const edit1 = { ...INITIAL_ADJUSTMENTS, exposure: 0.75 };
+    const edit2 = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };
+
+    useEditorStore.setState({ selectedImage: readyImage(path), adjustments: original });
+    markEditorDraftLoaded(path, original);
+
+    // E1 starts saving; before E1 finishes, E2 also starts and takes over inFlightEditorDraft.
+    useEditorStore.setState({ adjustments: edit1 });
+    debouncedSave(path, edit1);
+    debouncedSave.flush();
+    useEditorStore.setState({ adjustments: edit2 });
+    debouncedSave(path, edit2);
+    debouncedSave.flush();
+    expect(calls).toBe(1);
+
+    // E1 succeeds on disk, then E2 fails.
+    e1Write.resolve();
+    for (let i = 0; i < 5; i += 1) {
+      await Promise.resolve();
+    }
+    expect(calls).toBe(2);
+    e2Write.reject(new Error('temporary I/O error'));
+    await expect(waitForPendingEditorSaves()).rejects.toThrow('temporary I/O error');
+
+    // Undo back to the original object reference and flush: disk holds E1, so O must be written.
+    useEditorStore.setState({ adjustments: original });
+    flushEditorDraft();
+    await waitForPendingEditorSaves();
+
+    expect(calls).toBe(3);
+    expect(invoke).toHaveBeenLastCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
+      path,
+      adjustments: original,
+    });
+  });
+
+  it('asks for user confirmation when a pending save exceeds the close timeout', async () => {
+    vi.useFakeTimers();
+    const write = pendingWrite();
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => write.promise);
+    const path = '/photos/slow-close.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const edited = { ...INITIAL_ADJUSTMENTS, contrast: 25 };
+
+    useEditorStore.setState({ selectedImage: readyImage(path), adjustments: initial });
+    useEditorStore.setState({ adjustments: edited });
+
+    const confirmCancel = vi.fn(async () => false);
+    const guardCancel = editorCloseGuard(confirmCancel);
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(guardCancel).resolves.toBe(false);
+    expect(confirmCancel).toHaveBeenCalledTimes(1);
+
+    const confirmAllow = vi.fn(async () => true);
+    const guardAllow = editorCloseGuard(confirmAllow);
+    await vi.advanceTimersByTimeAsync(3000);
+    await expect(guardAllow).resolves.toBe(true);
+    expect(confirmAllow).toHaveBeenCalledTimes(1);
+
+    write.resolve();
+    await waitForPendingEditorSaves();
+  });
+
+  it('does not write an undone edit that was still queued when flushing on switch or close', async () => {
+    vi.useFakeTimers();
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+    const path = '/photos/undo-before-flush.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const edited = { ...INITIAL_ADJUSTMENTS, exposure: 0.9 };
+
+    useEditorStore.setState({ selectedImage: readyImage(path), adjustments: initial });
+    markEditorDraftLoaded(path, initial);
+
+    // Edit and let the 50 ms timer queue debouncedSave(path, edited), then undo back to initial before 300 ms.
+    useEditorStore.setState({ adjustments: edited });
+    debouncedSave(path, edited);
+    useEditorStore.setState({ adjustments: initial });
+
+    flushEditorDraft();
+    vi.advanceTimersByTime(500);
+    await waitForPendingEditorSaves();
+
+    // The stale queued edit was cancelled because disk already holds initial.
+    expect(invoke).not.toHaveBeenCalled();
+
+    // Conversely, if an edit was already written to disk and then undone, flushing must write initial.
+    useEditorStore.setState({ adjustments: edited });
+    debouncedSave(path, edited);
+    debouncedSave.flush();
+    await waitForPendingEditorSaves();
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    useEditorStore.setState({ adjustments: initial });
+    flushEditorDraft();
+    await waitForPendingEditorSaves();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenLastCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
+      path,
+      adjustments: initial,
+    });
+  });
+});

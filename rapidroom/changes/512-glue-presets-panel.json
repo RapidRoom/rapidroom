@@ -1,0 +1,14 @@
+{
+  "id": "glue-presets-panel",
+  "title": "Move RapidRoom's separable presets-panel parts out of upstream's PresetsPanel",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original refactor)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves code only; no behaviour change. The Applied Styles section, search and compatible-only filter, XMP button, applied-row state, style removal, hover-preview reset and Lightroom XMP export now live in src/components/panel/right/RapidRoomPresetParts.tsx and src/hooks/useRapidRoomPresets.ts. RapidRoom's rewrite of upstream's preset application, list rows and folder rows stays in PresetsPanel.tsx; it replaces upstream code rather than adding to it, so it can't move behind a hook."
+}

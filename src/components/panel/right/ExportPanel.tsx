@@ -1,48 +1,71 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import type { ReactNode } from 'react';
-import { save, open, confirm } from '@tauri-apps/plugin-dialog';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { save, open } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
-import { FileInput, CheckCircle, XCircle, Loader, Ban, ChevronDown, ChevronRight, Settings, X } from 'lucide-react';
+import { FileInput, ChevronDown, ChevronLeft, ChevronRight, Film, Settings } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'react-toastify';
+import { useShallow } from 'zustand/react/shallow';
 import debounce from 'lodash.debounce';
 import Switch from '../../ui/Switch';
-import Button from '../../ui/Button';
+import ExportButton from '../../ui/ExportButton';
 import Dropdown from '../../ui/Dropdown';
 import Slider from '../../ui/Slider';
-import ImagePicker from '../../ui/ImagePicker';
-import ColorField, { normalizeHexColor, ParsedTextField, useParsedTextField } from '../../ui/ColorField';
+import PanelSection from '../../ui/PanelSection';
+import ColorField, { useParsedTextField } from '../../ui/ColorField';
+import ValidatedNumberInput from '../../ui/ValidatedNumberInput';
 import {
   BorderBasis,
+  ConflictAction,
   ExportPreset,
   ExportSettings,
-  InstagramFrame,
   FileFormat,
   FILE_FORMATS,
   FILENAME_VARIABLES,
   Status,
   ExportState,
   FileFormats,
-  SharpenAmount,
-  SharpenTarget,
   MAX_EXPORT_DPI,
   TiffBitDepth,
-  WatermarkAnchor,
-} from '../../ui/ExportImportProperties';
-import { Invokes, SelectedImage, AppSettings, Panel } from '../../ui/AppProperties';
-import ExportPresetsList from '../../ui/ExportPresetsList';
-import InstagramFraming from '../../ui/InstagramFraming';
-import { debouncedSave, waitForPendingEditorSaves } from '../../../hooks/useEditorActions';
-import { useExportSettings } from '../../../hooks/useExportSettings';
+  COLOR_SPACE_FILE_FORMATS,
+  DEFAULT_HDR_HEADROOM,
+  HDR_FILE_FORMATS,
+  EXPORT_COLOR_SPACES,
+  ExportColorSpace,
+  LAST_USED_PRESET_ID,
+} from '../../../types/export';
+import { Invokes } from '../../../types/invokes';
+import { SelectedImage } from '../../../types/editor';
+import { AppSettings } from '../../../types/settings';
+import { Panel } from '../../../types/ui';
+import ExportPresetsList from './ExportPresetsList';
+import RapidRoomExportOptions, { RapidRoomOutputSharpening } from '../../rapidroom/export/RapidRoomExportOptions';
+import {
+  captureClickedEditorEdit,
+  flushAndResolveCurrentEdit,
+  useRapidRoomExportPanel,
+} from '../../rapidroom/export/useRapidRoomExportPanel';
+import VideoExportSection from './VideoExportSection';
+import WatermarkSection from './WatermarkSection';
+import { lastUsedPreset, saveLastUsedPreset, useExportSettings } from '../../../hooks/useExportSettings';
 import { useOsPlatform } from '../../../hooks/useOsPlatform';
+import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
 import Text from '../../ui/Text';
+import PanelHeader from '../../ui/PanelHeader';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
+import { isVideoPath, photoEditorImage, useVideoKind } from '../../../store/videoIntegration';
+import {
+  VideoExportTarget,
+  changeVideoOutput,
+  isVideoExportBusy,
+  useVideoExportStore,
+  videoOutputOf,
+} from '../../../store/videoExport';
 import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } from '../../immich/ImmichExportOptions';
-import { prepareImmichExport } from '../../immich/immichApi';
+import { prepareImmichExport } from '../../../utils/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
+import { watermarkExportSettings } from '../../../utils/watermark';
 
 interface ExportPanelProps {
   exportState: ExportState;
@@ -56,7 +79,18 @@ interface ExportPanelProps {
   onClose?: () => void;
 }
 
+interface OutputFields {
+  destination: string;
+  subfolder: string;
+  filenameTemplate: string;
+  setDestination(value: string): void;
+  setSubfolder(value: string): void;
+  setFilenameTemplate(value: string): void;
+}
+
 const MAX_PAD_RATIO = 1000;
+
+const FILE_FORMAT_OPTIONS = FILE_FORMATS.map((format: FileFormat) => ({ label: format.name, value: format.id }));
 
 function parseRatio(value: string): number | null {
   const parsed = Number(value.trim().replace(',', '.'));
@@ -70,154 +104,17 @@ function parsePercent(value: string): number | null {
   return Number.isFinite(parsed) && parsed >= 0 && parsed <= MAX_BORDER_PERCENT ? parsed : null;
 }
 
-function parseDpi(value: string): number | null {
-  const parsed = Number(value.trim());
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_EXPORT_DPI ? parsed : null;
-}
+const MAX_RESIZE_VALUE = 65535;
 
-interface ValidatedNumberInputProps {
-  ariaLabel: string;
-  disabled: boolean;
-  field: ParsedTextField<number>;
-  max?: number;
-}
-
-function ValidatedNumberInput({ ariaLabel, disabled, field, max }: ValidatedNumberInputProps) {
-  return (
-    <input
-      aria-label={ariaLabel}
-      className={`w-20 bg-surface text-center rounded-md p-2 border focus:ring-accent text-text-secondary focus:text-text-primary ${
-        field.parsed === null ? 'border-red-500' : 'border-surface focus:border-accent'
-      }`}
-      disabled={disabled}
-      max={max}
-      min="0"
-      onChange={(e) => field.handleChange(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-      }}
-      step="any"
-      type="number"
-      value={field.text}
-    />
-  );
-}
-
-interface SectionProps {
-  children: ReactNode;
-  title: string;
-}
-
-function Section({ title, children }: SectionProps) {
-  return (
-    <div>
-      <Text variant={TextVariants.heading} className="mb-2">
-        {title}
-      </Text>
-      <div className="space-y-2">{children}</div>
-    </div>
-  );
-}
-
-function WatermarkPreview({
-  anchor,
-  scale,
-  spacing,
-  opacity,
-  watermarkPath,
-  imageAspectRatio,
-  watermarkImageAspectRatio,
-}: {
-  anchor: WatermarkAnchor;
-  scale: number;
-  spacing: number;
-  opacity: number;
-  watermarkPath: string | null;
-  imageAspectRatio: number;
-  watermarkImageAspectRatio: number;
-}) {
-  const { t } = useTranslation();
-
-  const getPositionStyles = () => {
-    const minDimPercent = imageAspectRatio > 1 ? 100 / imageAspectRatio : 100;
-    const watermarkSizePercent = minDimPercent * (scale / 100);
-    const spacingPercent = minDimPercent * (spacing / 100);
-
-    const styles: React.CSSProperties = {
-      width: `${watermarkSizePercent}%`,
-      opacity: opacity / 100,
-      position: 'absolute',
-    };
-
-    const spacingString = `${spacingPercent}%`;
-
-    switch (anchor) {
-      case WatermarkAnchor.TopLeft:
-        styles.top = spacingString;
-        styles.left = spacingString;
-        break;
-      case WatermarkAnchor.TopCenter:
-        styles.top = spacingString;
-        styles.left = '50%';
-        styles.transform = 'translateX(-50%)';
-        break;
-      case WatermarkAnchor.TopRight:
-        styles.top = spacingString;
-        styles.right = spacingString;
-        break;
-      case WatermarkAnchor.CenterLeft:
-        styles.top = '50%';
-        styles.left = spacingString;
-        styles.transform = 'translateY(-50%)';
-        break;
-      case WatermarkAnchor.Center:
-        styles.top = '50%';
-        styles.left = '50%';
-        styles.transform = 'translate(-50%, -50%)';
-        break;
-      case WatermarkAnchor.CenterRight:
-        styles.top = '50%';
-        styles.right = spacingString;
-        styles.transform = 'translateY(-50%)';
-        break;
-      case WatermarkAnchor.BottomLeft:
-        styles.bottom = spacingString;
-        styles.left = spacingString;
-        break;
-      case WatermarkAnchor.BottomCenter:
-        styles.bottom = spacingString;
-        styles.left = '50%';
-        styles.transform = 'translateX(-50%)';
-        break;
-      case WatermarkAnchor.BottomRight:
-        styles.bottom = spacingString;
-        styles.right = spacingString;
-        break;
-    }
-    return styles;
+const wholeNumberParser =
+  (max: number) =>
+  (value: string): number | null => {
+    const parsed = Number(value.trim());
+    return Number.isInteger(parsed) && parsed > 0 && parsed <= max ? parsed : null;
   };
 
-  return (
-    <div
-      className="w-full bg-surface rounded-md relative overflow-hidden border border-surface"
-      style={{ aspectRatio: imageAspectRatio }}
-    >
-      <div className="absolute inset-0 flex items-center justify-center">
-        <Text variant={TextVariants.label}>{t('export.watermark.previewText')}</Text>
-      </div>
-      {watermarkPath && (
-        <div style={getPositionStyles()}>
-          <div
-            className="w-full bg-accent/50 border-2 border-dashed border-accent rounded-xs flex items-center justify-center"
-            style={{ aspectRatio: watermarkImageAspectRatio }}
-          >
-            <span className="text-white text-[8px] font-bold">{t('export.watermark.logoText')}</span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+const parseDpi = wholeNumberParser(MAX_EXPORT_DPI);
+const parseResizeValue = wholeNumberParser(MAX_RESIZE_VALUE);
 
 export default function ExportPanel({
   exportState,
@@ -242,23 +139,6 @@ export default function ExportPanel({
     [t],
   );
 
-  const sharpenTargetOptions = useMemo(
-    () => [
-      { label: t('export.sharpening.targets.screen'), value: SharpenTarget.Screen },
-      { label: t('export.sharpening.targets.print'), value: SharpenTarget.Print },
-    ],
-    [t],
-  );
-
-  const sharpenAmountOptions = useMemo(
-    () => [
-      { label: t('export.sharpening.amounts.low'), value: SharpenAmount.Low },
-      { label: t('export.sharpening.amounts.standard'), value: SharpenAmount.Standard },
-      { label: t('export.sharpening.amounts.high'), value: SharpenAmount.High },
-    ],
-    [t],
-  );
-
   const borderBasisOptions = useMemo(
     () => [
       { label: t('export.border.bases.longEdge'), value: BorderBasis.LongEdge },
@@ -276,6 +156,16 @@ export default function ExportPanel({
     [t],
   );
 
+  const onConflictOptions = useMemo(
+    () => [
+      { label: t('export.conflict.createUnique'), value: ConflictAction.CreateUnique },
+      { label: t('export.conflict.overwrite'), value: ConflictAction.Overwrite },
+      { label: t('export.conflict.overwriteIfChanged'), value: ConflictAction.OverwriteIfChanged },
+      { label: t('export.conflict.skip'), value: ConflictAction.Skip },
+    ],
+    [t],
+  );
+
   const {
     fileFormat,
     setFileFormat,
@@ -283,6 +173,12 @@ export default function ExportPanel({
     setJpegQuality,
     tiffBitDepth,
     setTiffBitDepth,
+    colorSpace,
+    setColorSpace,
+    hdr,
+    setHdr,
+    hdrHeadroom,
+    setHdrHeadroom,
     dpi,
     setDpi,
     enableResize,
@@ -319,20 +215,15 @@ export default function ExportPanel({
     setStripGps,
     exportMasks,
     setExportMasks,
+    exportOriginal,
+    setExportOriginal,
+    originalCrop,
+    setOriginalCrop,
+    originalKeepExposure,
+    setOriginalKeepExposure,
     filenameTemplate,
     setFilenameTemplate,
-    enableWatermark,
-    setEnableWatermark,
-    watermarkPath,
-    setWatermarkPath,
-    watermarkAnchor,
-    setWatermarkAnchor,
-    watermarkScale,
-    setWatermarkScale,
-    watermarkSpacing,
-    setWatermarkSpacing,
-    watermarkOpacity,
-    setWatermarkOpacity,
+    watermark,
     preserveFolders,
     setPreserveFolders,
     handleApplyPreset,
@@ -344,107 +235,22 @@ export default function ExportPanel({
     outputSharpening,
     setOutputSharpening,
     instagramRatio,
-  } = useExportSettings();
+    onConflict,
+    setOnConflict,
+  } = useExportSettings(appSettings);
 
   const adjustmentsRef = useRef(useEditorStore.getState().adjustments);
 
-  const [overwriteExisting, setOverwriteExisting] = useState(false);
   const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(false);
-  const activePanels = useUIStore((state) => state.activePanels);
-  const isPanelReallyActive = Object.values(activePanels).includes(Panel.Export);
-  const initDone = useRef(false);
-  const instagramExportRequest = useUIStore((state) => state.instagramExportRequest);
-  const appliedInstagramRequest = useRef<number | null>(null);
-  const rememberRecipe = useCallback(
-    (preset: ExportPreset) => {
-      useUIStore.getState().setUI({ instagramExportRequest: null });
-      setShowInstagramFraming(false);
-      handleApplyPreset(preset);
-      if (!appSettings) return;
-      const prior = appSettings.exportPresets?.find((p) => p.id === '__last_used__');
-      const lastUsed: ExportPreset = {
-        ...preset,
-        id: '__last_used__',
-        name: '__last_used__',
-        lastExportPath: prior?.lastExportPath,
-      };
-      onSettingsChange({
-        ...appSettings,
-        lastSelectedExportPresetId: preset.id,
-        lastInstagramExportPresetId: preset.instagramRatio ? preset.id : appSettings.lastInstagramExportPresetId,
-        exportPresets: [...(appSettings.exportPresets ?? []).filter((p) => p.id !== '__last_used__'), lastUsed],
-      });
-    },
-    [appSettings, handleApplyPreset, onSettingsChange],
-  );
-
-  useEffect(() => {
-    if (initDone.current || appSettings === null || !isVisible || instagramExportRequest !== null) return;
-    initDone.current = true;
-    const lastUsed = appSettings.exportPresets?.find((p) => p.id === '__last_used__');
-    if (lastUsed) {
-      handleApplyPreset(lastUsed);
-    }
-  }, [appSettings, handleApplyPreset, isVisible, instagramExportRequest]);
-
-  useEffect(() => {
-    if (
-      instagramExportRequest === null ||
-      appSettings === null ||
-      !isVisible ||
-      (!onClose && !isPanelReallyActive) ||
-      appliedInstagramRequest.current === instagramExportRequest
-    )
-      return;
-    appliedInstagramRequest.current = instagramExportRequest;
-    let cancelled = false;
-    void invoke<ExportPreset[]>(Invokes.GetExportRecipes)
-      .then((recipes) => {
-        if (cancelled || useUIStore.getState().instagramExportRequest !== instagramExportRequest) return;
-        const candidates = [...(appSettings.exportPresets ?? []), ...recipes];
-        const recipe =
-          candidates.find((p) => p.id === appSettings.lastInstagramExportPresetId && p.instagramRatio) ??
-          recipes.find((p) => p.id === 'recipe-instagram-crop-3x4');
-        if (!recipe) throw new Error('Instagram export recipe unavailable');
-        initDone.current = true;
-        rememberRecipe(recipe);
-        useUIStore.getState().setUI({ instagramExportRequest: null });
-      })
-      .catch((error: unknown) => {
-        if (cancelled || useUIStore.getState().instagramExportRequest !== instagramExportRequest) return;
-        appliedInstagramRequest.current = null;
-        console.error('Failed to open Instagram export:', error);
-        toast.error(String(error));
-      });
-    return () => {
-      cancelled = true;
-      appliedInstagramRequest.current = null;
-    };
-  }, [instagramExportRequest, appSettings, isVisible, isPanelReallyActive, onClose, rememberRecipe]);
-
-  const saveLastUsedPreset = useCallback(
-    (exportPath: string) => {
-      if (!appSettings) return;
-      const lastUsedPreset: ExportPreset = {
-        ...currentSettingsObject,
-        id: '__last_used__',
-        name: '__last_used__',
-        lastExportPath: instagramRatio
-          ? appSettings.exportPresets?.find((p) => p.id === '__last_used__')?.lastExportPath
-          : exportPath,
-      };
-      const updatedPresets = [
-        ...(appSettings.exportPresets ?? []).filter((p) => p.id !== '__last_used__'),
-        lastUsedPreset,
-      ];
-      onSettingsChange({ ...appSettings, exportPresets: updatedPresets });
-    },
-    [appSettings, currentSettingsObject, onSettingsChange, instagramRatio],
-  );
+  const exportPresets = appSettings?.exportPresets ?? [];
+  const lastExportPath = lastUsedPreset(appSettings)?.lastExportPath ?? null;
+  const rememberExport = (folder: string | null) =>
+    saveLastUsedPreset(
+      !instagramRatio && folder ? { ...currentSettingsObject, lastExportPath: folder } : currentSettingsObject,
+    );
 
   const padRatioWidthField = useParsedTextField(padRatioWidth, setPadRatioWidth, parseRatio);
   const padRatioHeightField = useParsedTextField(padRatioHeight, setPadRatioHeight, parseRatio);
-  const padColorField = useParsedTextField(padColor, setPadColor, normalizeHexColor);
 
   const padRatioWidthValue = padRatioWidthField.parsed;
   const padRatioHeightValue = padRatioHeightField.parsed;
@@ -455,12 +261,11 @@ export default function ExportPanel({
       : null;
 
   const dpiField = useParsedTextField(dpi, setDpi, parseDpi);
-  const supportsDpi = [FileFormats.Jpeg, FileFormats.Png, FileFormats.Tiff].includes(fileFormat as FileFormats);
-  const isDpiValid = !supportsDpi || dpiField.parsed !== null;
+  const resizeValueField = useParsedTextField(resizeValue, setResizeValue, parseResizeValue);
+  const isResizeValid = !enableResize || resizeValueField.parsed !== null;
 
   const borderHorizontalField = useParsedTextField(borderHorizontalPercent, setBorderHorizontalPercent, parsePercent);
   const borderVerticalField = useParsedTextField(borderVerticalPercent, setBorderVerticalPercent, parsePercent);
-  const borderColorField = useParsedTextField(borderColor, setBorderColor, normalizeHexColor);
 
   const borderHorizontalValue = borderHorizontalField.parsed;
   const borderVerticalValue = borderVerticalField.parsed;
@@ -477,21 +282,48 @@ export default function ExportPanel({
 
   const [estimatedSize, setEstimatedSize] = useState<number | null>(null);
   const [isEstimating, setIsEstimating] = useState<boolean>(false);
-  const [watermarkImageAspectRatio, setWatermarkImageAspectRatio] = useState(1);
-  const [imageAspectRatio, setImageAspectRatio] = useState(16 / 9);
+  const estimateRequestIdRef = useRef(0);
   const filenameInputRef = useRef<HTMLInputElement>(null);
   const osPlatform = useOsPlatform();
+  const displayStatus = useDisplayStatus();
+  const hdrPreviewHint = !displayStatus
+    ? null
+    : !displayStatus.hdrActive
+      ? t('export.file.hdrNoPreview')
+      : !appSettings?.hdrDisplay
+        ? t('export.file.hdrPreviewOff')
+        : null;
   const isAndroid = osPlatform === 'android';
   const canExportToImmich = useImmichExportAvailable() && !isAndroid;
-  const destination = destinationType === 'immich' && !canExportToImmich ? 'customFolder' : destinationType;
+  const usableDestination = (type: string) => (type === 'immich' && !canExportToImmich ? 'customFolder' : type);
+  const destination = usableDestination(destinationType);
+  const videoOutput = useVideoExportStore(useShallow(videoOutputOf));
+  const videoLastExportPath = useVideoExportStore((state) => state.lastExportPath);
   const immichExport = useImmichExportChoice();
+  const activePanels = useUIStore((state) => state.activePanels);
+  const isPanelReallyActive = Object.values(activePanels).includes(Panel.Export);
 
-  const { status, progress, errorMessage } = exportState;
+  const { status, progress, errorMessage, exportedCount, skippedCount } = exportState;
   const isExporting = [Status.Exporting, Status.Cancelling].includes(status);
-  const isCancelling = status === Status.Cancelling;
   const isLibraryContext = !!onClose;
 
-  const pathsToExport = useMemo(() => {
+  const rapidRoom = useRapidRoomExportPanel({
+    appSettings,
+    onSettingsChange,
+    handleApplyPreset,
+    currentSettingsObject,
+    instagramRatio,
+    fileFormat,
+    dpi,
+    dpiParsed: dpiField.parsed,
+    outputSharpening,
+    isVisible,
+    isPanelReallyActive,
+    onClose,
+    isAndroid,
+  });
+
+  const selectionPaths = useMemo(() => {
     return isLibraryContext
       ? multiSelectedPaths
       : multiSelectedPaths.length > 0
@@ -501,120 +333,50 @@ export default function ExportPanel({
           : [];
   }, [isLibraryContext, multiSelectedPaths, selectedImage?.path]);
 
-  const numImages = pathsToExport.length;
-  const [instagramFrames, setInstagramFrames] = useState<Record<string, InstagramFrame>>({});
-  const [showInstagramFraming, setShowInstagramFraming] = useState(false);
-  useEffect(() => {
-    setInstagramFrames({});
-    setShowInstagramFraming(false);
-  }, [instagramRatio]);
-  const [instagramFolder, setInstagramFolder] = useState('');
-  useEffect(() => {
-    if (!instagramRatio || !isVisible) return;
-    let cancelled = false;
-    void invoke<string>('instagram_export_folder', {
-      folder: appSettings?.instagramExportFolder ?? null,
-      create: false,
-    })
-      .then((folder) => {
-        if (!cancelled) setInstagramFolder(folder);
-      })
-      .catch(() => {
-        if (!cancelled) setInstagramFolder('');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [instagramRatio, isVisible, appSettings?.instagramExportFolder]);
-  const chooseInstagramFolder = async () => {
-    try {
-      const folder = await open({
-        directory: true,
-        title: t('export.instagram.chooseFolder'),
-        defaultPath: instagramFolder || undefined,
-      });
-      if (typeof folder === 'string' && appSettings)
-        onSettingsChange({ ...appSettings, instagramExportFolder: folder });
-    } catch (error) {
-      toast.error(String(error));
-    }
-  };
-  const onInstagramFrame = useCallback((path: string, frame: InstagramFrame) => {
-    setInstagramFrames((frames) => ({ ...frames, [path]: frame }));
-  }, []);
+  const isEditorView = useUIStore((state) => state.activeView === 'editor');
+  const isVideoProject = useVideoKind() === 'project' && isEditorView;
+  const isVideoExporting = useVideoExportStore((state) => isVideoExportBusy(state.status));
+  const [videoChoice, setVideoChoice] = useState<Array<string> | null>(null);
+  const videoPaths = useMemo(() => selectionPaths.filter(isVideoPath), [selectionPaths]);
 
-  useEffect(() => {
-    const fetchDims = async () => {
-      if (!enableWatermark || numImages === 0 || !isVisible || !isPanelReallyActive) return;
-      if (!isLibraryContext && selectedImage && selectedImage.width && selectedImage.height) {
-        setImageAspectRatio(selectedImage.width / selectedImage.height);
-        return;
-      }
-      try {
-        const dims: { width: number; height: number } = await invoke('get_image_dimensions', {
-          path: pathsToExport[0],
-        });
-        if (dims.width > 0 && dims.height > 0) setImageAspectRatio(dims.width / dims.height);
-      } catch {
-        setImageAspectRatio(3 / 2);
-      }
-    };
-    fetchDims();
-  }, [pathsToExport, isLibraryContext, selectedImage, enableWatermark, numImages, isVisible]);
+  const videoTarget = useMemo<VideoExportTarget | null>(() => {
+    if (isVideoProject) return { kind: 'project' };
+    const onlyVideos = videoPaths.length === selectionPaths.length;
+    return videoPaths.length > 0 && (onlyVideos || videoChoice === selectionPaths)
+      ? { kind: 'videos', paths: videoPaths }
+      : null;
+  }, [isVideoProject, videoPaths, selectionPaths, videoChoice]);
 
-  useEffect(() => {
-    const fetchWatermarkDimensions = async () => {
-      if (!watermarkPath) {
-        setWatermarkImageAspectRatio(1);
-        return;
-      }
-      try {
-        const dimensions: { width: number; height: number } = await invoke('get_image_dimensions', {
-          path: watermarkPath,
-        });
-        setWatermarkImageAspectRatio(dimensions.height > 0 ? dimensions.width / dimensions.height : 1);
-      } catch {
-        setWatermarkImageAspectRatio(1);
-      }
-    };
-    fetchWatermarkDimensions();
-  }, [watermarkPath]);
-
-  const anchorOptions = useMemo(
-    () => [
-      { label: t('export.watermark.anchors.topLeft'), value: WatermarkAnchor.TopLeft },
-      { label: t('export.watermark.anchors.topCenter'), value: WatermarkAnchor.TopCenter },
-      { label: t('export.watermark.anchors.topRight'), value: WatermarkAnchor.TopRight },
-      { label: t('export.watermark.anchors.centerLeft'), value: WatermarkAnchor.CenterLeft },
-      { label: t('export.watermark.anchors.center'), value: WatermarkAnchor.Center },
-      { label: t('export.watermark.anchors.centerRight'), value: WatermarkAnchor.CenterRight },
-      { label: t('export.watermark.anchors.bottomLeft'), value: WatermarkAnchor.BottomLeft },
-      { label: t('export.watermark.anchors.bottomCenter'), value: WatermarkAnchor.BottomCenter },
-      { label: t('export.watermark.anchors.bottomRight'), value: WatermarkAnchor.BottomRight },
-    ],
-    [t],
+  const pathsToExport = useMemo(
+    () => (videoTarget ? [] : selectionPaths.filter((path) => !videoPaths.includes(path))),
+    [videoTarget, selectionPaths, videoPaths],
   );
+
+  const numImages = pathsToExport.length;
 
   const debouncedEstimateSize = useMemo(
     () =>
-      debounce(async (paths, currentAdj, currentPath, exportSettings, format) => {
+      debounce(async (requestId, paths, currentAdj, currentPath, exportSettings, format) => {
         if (paths.length === 0 || !isVisible) {
           setEstimatedSize(null);
+          setIsEstimating(false);
           return;
         }
         setIsEstimating(true);
         try {
-          const size: number = await invoke(Invokes.EstimateExportSizes, {
+          const size: number | null = await invoke(Invokes.EstimateExportSizes, {
             paths,
             exportSettings,
             outputFormat: format,
             currentEditPath: currentPath || null,
             currentEditAdjustments: currentAdj || null,
           });
+          if (requestId !== estimateRequestIdRef.current || size === null) return;
           setEstimatedSize(size);
+          setIsEstimating(false);
         } catch {
+          if (requestId !== estimateRequestIdRef.current) return;
           setEstimatedSize(null);
-        } finally {
           setIsEstimating(false);
         }
       }, 500),
@@ -622,7 +384,7 @@ export default function ExportPanel({
   );
 
   useEffect(() => {
-    if (!isPanelReallyActive || instagramRatio || instagramExportRequest !== null) {
+    if (!isPanelReallyActive || instagramRatio || rapidRoom.instagramExportRequest !== null) {
       debouncedEstimateSize.cancel();
       setIsEstimating(false);
       setEstimatedSize(null);
@@ -630,46 +392,45 @@ export default function ExportPanel({
     }
 
     const exportSettings: ExportSettings = {
-      instagram: instagramRatio ? { ratio: instagramRatio, framesByPath: instagramFrames } : null,
       filenameTemplate,
       jpegQuality,
       tiffBitDepth,
-      dpi: supportsDpi ? dpi : undefined,
+      colorSpace,
+      hdr,
+      hdrHeadroom,
       keepMetadata,
       preserveTimestamps,
       preserveFolders,
-      destinationType: instagramRatio && !isAndroid ? 'customFolder' : destination,
-      subfolder: instagramRatio && !isAndroid ? '' : subfolder,
+      destinationType: destination,
+      subfolder,
       resize: enableResize ? { mode: resizeMode, value: resizeValue, dontEnlarge } : null,
       border: borderSettings,
       pad: padSettings,
       stripGps,
       exportMasks: exportMasks,
-      outputSharpening,
-      watermark:
-        enableWatermark && watermarkPath
-          ? {
-              path: watermarkPath,
-              anchor: watermarkAnchor,
-              scale: watermarkScale,
-              spacing: watermarkSpacing,
-              opacity: watermarkOpacity,
-            }
-          : null,
+      watermark: watermarkExportSettings(watermark),
+      ...rapidRoom.exportSettingsExtras(destination, subfolder),
     };
     const format = FILE_FORMATS.find((f: FileFormat) => f.id === fileFormat)?.extensions[0] || 'jpeg';
     const runEstimate = () =>
-      debouncedEstimateSize(pathsToExport, adjustmentsRef.current, selectedImage?.path, exportSettings, format);
+      debouncedEstimateSize(
+        ++estimateRequestIdRef.current,
+        pathsToExport,
+        adjustmentsRef.current,
+        photoEditorImage()?.path,
+        exportSettings,
+        format,
+      );
 
     runEstimate();
 
-    let prevAdjustments = useEditorStore.getState().adjustments;
+    let { adjustments: prevAdjustments, originalSize: prevOriginalSize } = useEditorStore.getState();
     const unsubscribe = useEditorStore.subscribe((state) => {
-      if (state.adjustments !== prevAdjustments) {
-        prevAdjustments = state.adjustments;
-        adjustmentsRef.current = state.adjustments;
-        runEstimate();
-      }
+      if (state.adjustments === prevAdjustments && state.originalSize === prevOriginalSize) return;
+      prevAdjustments = state.adjustments;
+      prevOriginalSize = state.originalSize;
+      adjustmentsRef.current = state.adjustments;
+      runEstimate();
     });
 
     return () => {
@@ -678,15 +439,18 @@ export default function ExportPanel({
     };
   }, [
     isPanelReallyActive,
-    instagramExportRequest,
+    rapidRoom.instagramExportRequest,
     instagramRatio,
-    instagramFrames,
+    rapidRoom.instagramFrames,
     pathsToExport,
     selectedImage?.path,
     fileFormat,
     jpegQuality,
     tiffBitDepth,
     dpi,
+    colorSpace,
+    hdr,
+    hdrHeadroom,
     enableResize,
     resizeMode,
     resizeValue,
@@ -704,12 +468,7 @@ export default function ExportPanel({
     preserveTimestamps,
     stripGps,
     filenameTemplate,
-    enableWatermark,
-    watermarkPath,
-    watermarkAnchor,
-    watermarkScale,
-    watermarkSpacing,
-    watermarkOpacity,
+    watermark,
     debouncedEstimateSize,
     exportMasks,
     preserveFolders,
@@ -717,7 +476,7 @@ export default function ExportPanel({
     isLibraryContext,
   ]);
 
-  const handleVariableClick = (variable: string) => {
+  const handleVariableClick = (variable: string, setFilenameTemplate: (value: string) => void) => {
     if (!filenameInputRef.current) return;
     const input: HTMLInputElement = filenameInputRef.current;
     const start = Number(input.selectionStart);
@@ -732,85 +491,142 @@ export default function ExportPanel({
   };
 
   const submittingExport = useRef(false);
+  const renderOutputSections = (
+    output: OutputFields,
+    disabled: boolean,
+    source: 'photos' | VideoExportTarget['kind'],
+  ) => (
+    <>
+      {(source !== 'project' || canExportToImmich) && !(source === 'photos' && instagramRatio && !isAndroid) && (
+        <PanelSection title={t('export.sections.destination')}>
+          <div className="space-y-3">
+            <Dropdown
+              options={[
+                { label: t('export.destination.customFolder'), value: 'customFolder' },
+                ...(source !== 'project'
+                  ? [{ label: t('export.destination.originalFolder'), value: 'originalFolder' }]
+                  : []),
+                ...(canExportToImmich ? [{ label: t('immich.export.destination'), value: 'immich' }] : []),
+              ]}
+              value={output.destination || 'customFolder'}
+              onChange={(val) => output.setDestination(val as string)}
+              disabled={disabled}
+              className="w-full"
+            />
+
+            {output.destination === 'immich' && (
+              <ImmichExportOptions disabled={disabled} showOriginal={source === 'photos'} />
+            )}
+
+            {output.destination === 'originalFolder' && (
+              <div className="flex items-center gap-3 pl-2 border-l-2 border-surface">
+                <Text variant={TextVariants.label} className="whitespace-nowrap min-w-[70px]">
+                  {t('export.destination.subfolder')}
+                </Text>
+                <input
+                  className="w-full bg-surface border border-transparent rounded-md px-3 py-2 text-sm text-text-primary focus:outline-hidden truncate"
+                  disabled={disabled}
+                  onChange={(e) => output.setSubfolder(e.target.value)}
+                  type="text"
+                  value={output.subfolder}
+                  placeholder={t('export.destination.subfolderPlaceholder')}
+                />
+              </div>
+            )}
+          </div>
+        </PanelSection>
+      )}
+
+      {source !== 'project' && (
+        <PanelSection title={t('export.sections.fileNaming')}>
+          <input
+            className="w-full bg-surface border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
+            disabled={disabled}
+            onChange={(e) => output.setFilenameTemplate(e.target.value)}
+            ref={filenameInputRef}
+            type="text"
+            value={output.filenameTemplate}
+          />
+          <div className="flex flex-wrap gap-2 mt-2">
+            {FILENAME_VARIABLES.map((variable: string) => (
+              <button
+                className="px-2 py-1 bg-surface text-text-secondary text-xs rounded-md hover:bg-card-active transition-colors disabled:opacity-50"
+                disabled={disabled}
+                key={variable}
+                onClick={() => handleVariableClick(variable, output.setFilenameTemplate)}
+              >
+                {variable}
+              </button>
+            ))}
+          </div>
+        </PanelSection>
+      )}
+    </>
+  );
   const handleExport = async () => {
-    if (numImages === 0 || submittingExport.current || isExporting || instagramExportRequest !== null || !isDpiValid)
+    if (
+      numImages === 0 ||
+      submittingExport.current ||
+      isExporting ||
+      rapidRoom.instagramExportRequest !== null ||
+      !rapidRoom.isDpiValid ||
+      !isResizeValid ||
+      !isPadValid ||
+      !isBorderValid
+    )
       return;
 
-    const currentEditor = useEditorStore.getState();
-    const currentEditPath = selectedImage?.path || null;
-    const currentEditAdjustments =
-      currentEditor.selectedImage?.path === currentEditPath ? currentEditor.adjustments : null;
-
     const exportSettings: ExportSettings = {
-      instagram: instagramRatio ? { ratio: instagramRatio, framesByPath: instagramFrames } : null,
       filenameTemplate,
-      overwriteExisting:
-        overwriteExisting && (!!instagramRatio || numImages > 1 || preserveFolders || destination === 'originalFolder'),
       jpegQuality,
       tiffBitDepth,
-      dpi: supportsDpi ? dpi : undefined,
+      colorSpace,
+      hdr,
+      hdrHeadroom,
       keepMetadata,
       preserveTimestamps,
       preserveFolders,
-      destinationType: instagramRatio && !isAndroid ? 'customFolder' : destination,
-      subfolder: instagramRatio && !isAndroid ? '' : subfolder,
+      destinationType: destination,
+      subfolder,
+      onConflict: isAndroid ? ConflictAction.CreateUnique : onConflict,
       resize: enableResize ? { mode: resizeMode, value: resizeValue, dontEnlarge } : null,
       border: borderSettings,
       pad: padSettings,
       stripGps,
       exportMasks: exportMasks,
-      outputSharpening,
-      watermark:
-        enableWatermark && watermarkPath
-          ? {
-              path: watermarkPath,
-              anchor: watermarkAnchor,
-              scale: watermarkScale,
-              spacing: watermarkSpacing,
-              opacity: watermarkOpacity,
-            }
-          : null,
+      exportOriginal: exportOriginal ? { crop: originalCrop, keepExposure: originalKeepExposure } : null,
+      watermark: watermarkExportSettings(watermark),
+      ...rapidRoom.exportSettingsExtras(destination, subfolder),
     };
 
     submittingExport.current = true;
-    const lastExportPath = appSettings?.exportPresets?.find((p) => p.id === '__last_used__')?.lastExportPath;
+    const clickedEdit = captureClickedEditorEdit();
 
     try {
       const selectedFormat: FileFormat = FILE_FORMATS.find((format) => format.id === fileFormat) ?? FILE_FORMATS[0];
 
       let outputFolderOrFile = '';
-      const isInstagramFolder = !!instagramRatio && !isAndroid;
-      const isOriginalFolder = !isInstagramFolder && destination === 'originalFolder';
-      const isImmich = !isInstagramFolder && destination === 'immich';
+      const isOriginalFolder = !rapidRoom.isInstagramFolder && destination === 'originalFolder';
+      const isImmich = !rapidRoom.isInstagramFolder && destination === 'immich';
       const shouldChooseOutputFile =
-        !isInstagramFolder && numImages === 1 && !preserveFolders && !isOriginalFolder && !isImmich;
+        !rapidRoom.isInstagramFolder && numImages === 1 && !preserveFolders && !isOriginalFolder && !isImmich;
 
-      if (isInstagramFolder) {
-        outputFolderOrFile = await invoke<string>('instagram_export_folder', {
-          folder: appSettings?.instagramExportFolder ?? null,
-          create: true,
-        });
-        setInstagramFolder(outputFolderOrFile);
+      if (rapidRoom.isInstagramFolder) {
+        outputFolderOrFile = await rapidRoom.resolveInstagramExportFolder();
       } else if (isImmich) {
         exportSettings.preserveFolders = false;
+        exportSettings.exportOriginal = null;
+        exportSettings.exportMasks = false;
+        exportSettings.onConflict = ConflictAction.CreateUnique;
         outputFolderOrFile = await prepareImmichExport(immichExport.album, immichExport.withOriginal);
       } else if (isOriginalFolder) {
         outputFolderOrFile = 'originalFolderDummy';
       } else if (shouldChooseOutputFile) {
-        const template = filenameTemplate || '';
-        let suggestedName: string;
-        try {
-          // Resolve the template (dates, metadata tokens, original filename) in the
-          // backend so single-image export supports the same tokens as batch.
-          suggestedName = await invoke<string>(Invokes.GenerateExportFilename, {
-            path: pathsToExport[0],
-            template,
-          });
-        } catch {
-          const originalFilename = pathsToExport[0].split(/[\\/]/).pop() || '';
-          const stem = originalFilename.substring(0, originalFilename.lastIndexOf('.')) || originalFilename;
-          suggestedName = template.replace('{original_filename}', stem);
-        }
+        if (!isAndroid) exportSettings.onConflict = ConflictAction.Overwrite;
+        const suggestedName = await invoke<string>(Invokes.ResolveExportFileStem, {
+          path: pathsToExport[0],
+          filenameTemplate,
+        });
         const outputFileName = `${suggestedName}.${selectedFormat.extensions[0]}`;
 
         outputFolderOrFile = isAndroid
@@ -839,42 +655,29 @@ export default function ExportPanel({
       }
 
       if (isAndroid || outputFolderOrFile) {
-        if (
-          exportSettings.overwriteExisting &&
-          !(await confirm(t('export.overwrite.confirm'), {
-            title: t('export.overwrite.title'),
-            kind: 'warning',
-          }))
-        )
-          return;
-        // The desktop Save dialog already confirms replacement of this exact
-        // path. Automatic names still use the explicit overwrite toggle.
-        if (shouldChooseOutputFile && !isAndroid) exportSettings.overwriteExisting = true;
         if (!isAndroid) {
-          if (isOriginalFolder || isImmich) {
-            saveLastUsedPreset(lastExportPath || '');
-          } else {
-            const dir = shouldChooseOutputFile
-              ? outputFolderOrFile.substring(
-                  0,
-                  Math.max(outputFolderOrFile.lastIndexOf('/'), outputFolderOrFile.lastIndexOf('\\')),
-                )
-              : outputFolderOrFile;
-            if (dir) saveLastUsedPreset(dir);
-          }
+          rememberExport(
+            isOriginalFolder || isImmich
+              ? null
+              : shouldChooseOutputFile
+                ? outputFolderOrFile.substring(
+                    0,
+                    Math.max(outputFolderOrFile.lastIndexOf('/'), outputFolderOrFile.lastIndexOf('\\')),
+                  )
+                : outputFolderOrFile,
+          );
         }
 
         setExportState({
           destination: isOriginalFolder || isImmich || isAndroid ? null : outputFolderOrFile,
+          isOriginalFolder,
           errorMessage: '',
           progress: { current: 0, total: numImages },
           status: Status.Exporting,
+          exportedCount: undefined,
+          skippedCount: undefined,
         });
-        debouncedSave.flush();
-        await waitForPendingEditorSaves();
-        const latestEditor = useEditorStore.getState();
-        const exportAdjustments =
-          latestEditor.selectedImage?.path === currentEditPath ? latestEditor.adjustments : currentEditAdjustments;
+        const currentEditAdjustments = await flushAndResolveCurrentEdit(clickedEdit);
         await invoke(Invokes.ExportImages, {
           paths: pathsToExport,
           outputFolderOrFile: outputFolderOrFile,
@@ -882,8 +685,8 @@ export default function ExportPanel({
           baseOriginFolders: rootPaths,
           exportSettings,
           outputFormat: selectedFormat.extensions[0],
-          currentEditPath,
-          currentEditAdjustments: exportAdjustments,
+          currentEditPath: clickedEdit.path,
+          currentEditAdjustments,
         });
       }
     } catch (error) {
@@ -911,109 +714,126 @@ export default function ExportPanel({
     }
   };
 
-  const canExport = instagramExportRequest === null && numImages > 0 && isPadValid && isBorderValid && isDpiValid;
+  const canExport =
+    rapidRoom.instagramExportRequest === null &&
+    numImages > 0 &&
+    isPadValid &&
+    isBorderValid &&
+    rapidRoom.isDpiValid &&
+    isResizeValid;
   const isLut = fileFormat === FileFormats.Cube;
   const itemLabel = isLut ? t('export.labels.lut') : t('export.labels.image');
   const itemLabelPlural = isLut ? t('export.labels.lut_plural') : t('export.labels.image_plural');
+  const panelClassName = onClose ? 'h-full bg-bg-secondary rounded-lg flex flex-col' : 'flex flex-col h-full';
+  const panelHeader = <PanelHeader title={t('export.title')} />;
+
+  if (videoTarget) {
+    const videoType = usableDestination(videoOutput.destinationType);
+    const videoDestination =
+      videoType === 'immich' || (videoType === 'originalFolder' && videoTarget.kind === 'videos')
+        ? videoType
+        : 'customFolder';
+    return (
+      <div className={panelClassName}>
+        {panelHeader}
+        <VideoExportSection
+          target={videoTarget}
+          output={{
+            destination: videoDestination,
+            subfolder: videoOutput.subfolder,
+            filenameTemplate: videoOutput.filenameTemplate,
+            lastExportPath: videoLastExportPath,
+            immichAlbum: immichExport.album,
+          }}
+          notice={
+            videoTarget.kind === 'videos' &&
+            videoPaths.length < selectionPaths.length && (
+              <button
+                className="flex items-center gap-1 text-sm text-text-secondary hover:text-text-primary transition-colors disabled:opacity-50"
+                disabled={isVideoExporting}
+                onClick={() => setVideoChoice(null)}
+              >
+                <ChevronLeft size={16} />
+                {t('video.export.backToPhotos')}
+              </button>
+            )
+          }
+        >
+          {renderOutputSections(
+            {
+              ...videoOutput,
+              destination: videoDestination,
+              setDestination: (destinationType) => changeVideoOutput({ destinationType }),
+              setSubfolder: (subfolder) => changeVideoOutput({ subfolder }),
+              setFilenameTemplate: (filenameTemplate) => changeVideoOutput({ filenameTemplate }),
+            },
+            isVideoExporting,
+            videoTarget.kind,
+          )}
+        </VideoExportSection>
+      </div>
+    );
+  }
 
   return (
-    <div className={onClose ? 'h-full bg-bg-secondary rounded-lg flex flex-col' : 'flex flex-col h-full'}>
-      <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
-        <Text variant={TextVariants.title}>{t('export.title')}</Text>
-      </div>
+    <div className={panelClassName}>
+      {panelHeader}
       <div className="grow overflow-y-auto p-3 space-y-8">
         {numImages > 0 ? (
           <>
+            {videoPaths.length > 0 && (
+              <div className="flex items-center gap-3 p-3 rounded-md bg-surface">
+                <Film size={16} className="shrink-0 text-text-secondary" />
+                <Text variant={TextVariants.small} className="flex-1 min-w-0">
+                  {t('video.export.mixedNote', { count: videoPaths.length })}
+                </Text>
+                <button
+                  className="shrink-0 px-2 py-1 rounded-md text-xs font-medium bg-bg-secondary text-text-primary hover:bg-card-active transition-colors"
+                  onClick={() => setVideoChoice(selectionPaths)}
+                >
+                  {t('video.export.exportVideos')}
+                </button>
+              </div>
+            )}
             <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
-              <ExportPresetsList
-                appSettings={appSettings}
-                onSettingsChange={onSettingsChange}
+              <Text variant={TextVariants.heading} className="mb-2">
+                {t('ui.exportPresets.heading')}
+              </Text>
+              <ExportPresetsList<ExportPreset>
+                presets={exportPresets.filter((preset) => preset.id !== LAST_USED_PRESET_ID)}
                 currentSettings={currentSettingsObject}
-                onApplyPreset={rememberRecipe}
+                onPresetsChange={(presets) =>
+                  appSettings &&
+                  onSettingsChange({
+                    ...appSettings,
+                    exportPresets: [...presets, ...exportPresets.filter((preset) => preset.id === LAST_USED_PRESET_ID)],
+                  })
+                }
+                {...rapidRoom.presetListProps}
               />
             </div>
 
-            {instagramExportRequest !== null && <p role="status">{t('export.instagram.loading')}</p>}
-            {instagramRatio && (
-              <Section title={t('export.instagram.title')}>
-                {!isAndroid && (
-                  <div className="mb-3 space-y-2 text-xs">
-                    <p className="break-all" data-instagram-output-folder>
-                      {instagramFolder || t('export.instagram.defaultFolder')}
-                    </p>
-                    <div className="flex gap-3">
-                      <button
-                        type="button"
-                        className="underline"
-                        disabled={isExporting}
-                        onClick={() => void chooseInstagramFolder()}
-                      >
-                        {t('export.instagram.chooseFolder')}
-                      </button>
-                      {appSettings?.instagramExportFolder && (
-                        <button
-                          type="button"
-                          className="underline"
-                          disabled={isExporting}
-                          onClick={() => onSettingsChange({ ...appSettings, instagramExportFolder: null })}
-                        >
-                          {t('export.instagram.useDatedFolder')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="text-xs underline"
-                  aria-expanded={showInstagramFraming}
-                  disabled={isExporting}
-                  onClick={() => setShowInstagramFraming((visible) => !visible)}
-                >
-                  {t('export.instagram.adjustFrame')}
-                </button>
-                {showInstagramFraming && (
-                  <InstagramFraming
-                    paths={pathsToExport}
-                    ratio={instagramRatio}
-                    active={isVisible && isPanelReallyActive}
-                    disabled={isExporting}
-                    onFrame={onInstagramFrame}
-                  />
-                )}
-                <button
-                  type="button"
-                  className="text-xs underline mt-2"
-                  disabled={isExporting}
-                  onClick={() => rememberRecipe({ ...currentSettingsObject, id: '', name: '', instagramRatio: null })}
-                >
-                  {t('export.instagram.disable')}
-                </button>
-              </Section>
-            )}
+            <RapidRoomExportOptions
+              {...rapidRoom.optionsProps}
+              pathsToExport={pathsToExport}
+              isExporting={isExporting}
+            />
 
             <fieldset disabled={!!instagramRatio} className={instagramRatio ? 'opacity-50 pointer-events-none' : ''}>
-              <Section title={t('export.sections.fileSettings')}>
-                <div className="grid grid-cols-3 gap-2">
-                  {FILE_FORMATS.map((format: FileFormat) => (
-                    <button
-                      className={`px-2 py-1.5 rounded-md transition-colors ${fileFormat === format.id ? 'bg-accent' : 'bg-surface hover:bg-card-active'} disabled:opacity-50`}
-                      disabled={isExporting}
-                      key={format.id}
-                      onClick={() => setFileFormat(format.id)}
-                    >
-                      <Text color={fileFormat === format.id ? TextColors.button : TextColors.secondary}>
-                        {format.name}
-                      </Text>
-                    </button>
-                  ))}
-                </div>
+              <PanelSection title={t('export.sections.format')}>
+                <Dropdown
+                  options={FILE_FORMAT_OPTIONS}
+                  value={fileFormat}
+                  onChange={setFileFormat}
+                  disabled={isExporting}
+                  className="w-full"
+                />
                 {[FileFormats.Jpeg, FileFormats.Webp, FileFormats.Jxl].includes(fileFormat as FileFormats) && (
                   <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
                     <Slider
                       defaultValue={90}
                       label={
-                        fileFormat === FileFormats.Jxl && jpegQuality === 100
+                        fileFormat === FileFormats.Jxl && jpegQuality === 100 && !hdr
                           ? t('export.file.qualityLossless')
                           : t('export.file.quality')
                       }
@@ -1040,94 +860,25 @@ export default function ExportPanel({
                     />
                   </div>
                 )}
-                {supportsDpi && (
-                  <div className="flex items-center gap-2">
-                    <Text variant={TextVariants.label} className="flex-1">
-                      {t('export.file.resolution')}
-                    </Text>
-                    <ValidatedNumberInput
-                      ariaLabel={t('export.file.resolution')}
-                      disabled={isExporting}
-                      field={dpiField}
-                      max={MAX_EXPORT_DPI}
-                    />
-                    <Text variant={TextVariants.label}>{t('export.file.dpi')}</Text>
-                  </div>
-                )}
-              </Section>
+              </PanelSection>
             </fieldset>
-            {(!instagramRatio || isAndroid) && (
-              <Section title={t('export.sections.destination')}>
-                <div className="space-y-3">
-                  <Dropdown
-                    options={[
-                      { label: t('export.destination.customFolder'), value: 'customFolder' },
-                      { label: t('export.destination.originalFolder'), value: 'originalFolder' },
-                      ...(canExportToImmich ? [{ label: t('immich.export.destination'), value: 'immich' }] : []),
-                    ]}
-                    value={destination || 'customFolder'}
-                    onChange={(val) => setDestinationType(val as string)}
-                    disabled={isExporting}
-                    className="w-full"
-                  />
 
-                  {destination === 'immich' && <ImmichExportOptions disabled={isExporting} />}
-
-                  {destination === 'originalFolder' && (
-                    <div className="flex items-center gap-3 pl-2 border-l-2 border-surface">
-                      <Text variant={TextVariants.label} className="whitespace-nowrap min-w-[70px]">
-                        {t('export.destination.subfolder')}
-                      </Text>
-                      <input
-                        className="w-full bg-surface border border-transparent rounded-md px-3 py-2 text-sm text-text-primary focus:outline-hidden truncate"
-                        disabled={isExporting}
-                        onChange={(e) => setSubfolder(e.target.value)}
-                        type="text"
-                        value={subfolder || ''}
-                        placeholder={t('export.destination.subfolderPlaceholder')}
-                      />
-                    </div>
-                  )}
-                </div>
-              </Section>
+            {renderOutputSections(
+              {
+                destination,
+                subfolder,
+                filenameTemplate,
+                setDestination: setDestinationType,
+                setSubfolder,
+                setFilenameTemplate,
+              },
+              isExporting,
+              'photos',
             )}
-            <Section title={t('export.sections.fileNaming')}>
-              {!isAndroid &&
-                (instagramRatio || numImages > 1 || preserveFolders || destination === 'originalFolder') && (
-                  <Switch
-                    label={t('export.overwrite.label')}
-                    checked={overwriteExisting}
-                    onChange={setOverwriteExisting}
-                    disabled={isExporting}
-                  />
-                )}
-              <input
-                className="w-full bg-surface border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent"
-                disabled={isExporting}
-                onChange={(e) => setFilenameTemplate(e.target.value)}
-                ref={filenameInputRef}
-                type="text"
-                value={filenameTemplate}
-              />
-              <div className="flex flex-wrap gap-2 mt-2">
-                {FILENAME_VARIABLES.filter((variable: string) => numImages > 1 || variable !== '{sequence}').map(
-                  (variable: string) => (
-                    <button
-                      className="px-2 py-1 bg-surface text-text-secondary text-xs rounded-md hover:bg-card-active transition-colors disabled:opacity-50"
-                      disabled={isExporting}
-                      key={variable}
-                      onClick={() => handleVariableClick(variable)}
-                    >
-                      {variable}
-                    </button>
-                  ),
-                )}
-              </div>
-            </Section>
 
             {fileFormat !== FileFormats.Cube && (
               <fieldset disabled={!!instagramRatio} className={instagramRatio ? 'opacity-50 pointer-events-none' : ''}>
-                <Section title={t('export.sections.imageSizing')}>
+                <PanelSection title={t('export.sections.imageSizing')}>
                   <Switch
                     label={t('export.border.addBorder')}
                     checked={enableBorder}
@@ -1179,11 +930,10 @@ export default function ExportPanel({
                         </Text>
                       )}
                       <ColorField
-                        color={borderColor}
-                        disabled={isExporting}
-                        field={borderColorField}
                         label={t('export.border.color')}
-                        onColorChange={setBorderColor}
+                        value={borderColor}
+                        onChange={setBorderColor}
+                        disabled={isExporting}
                       />
                     </div>
                   )}
@@ -1218,11 +968,10 @@ export default function ExportPanel({
                         </Text>
                       )}
                       <ColorField
-                        color={padColor}
-                        disabled={isExporting}
-                        field={padColorField}
                         label={t('export.pad.backgroundColor')}
-                        onColorChange={setPadColor}
+                        value={padColor}
+                        onChange={setPadColor}
+                        disabled={isExporting}
                       />
                     </div>
                   )}
@@ -1243,13 +992,11 @@ export default function ExportPanel({
                           disabled={isExporting}
                           className="w-full"
                         />
-                        <input
-                          className="w-24 bg-surface text-center rounded-md p-2 border border-surface focus:border-accent focus:ring-accent text-text-secondary focus:text-text-primary"
+                        <ValidatedNumberInput
+                          ariaLabel={t('export.resize.pixels')}
                           disabled={isExporting}
-                          min="1"
-                          onChange={(e) => setResizeValue(parseInt(e?.target?.value))}
-                          type="number"
-                          value={resizeValue}
+                          field={resizeValueField}
+                          max={MAX_RESIZE_VALUE}
                         />
                         <Text variant={TextVariants.label}>{t('export.resize.pixels')}</Text>
                       </div>
@@ -1262,51 +1009,17 @@ export default function ExportPanel({
                       />
                     </div>
                   )}
-                  <Switch
-                    label={t('export.sharpening.outputSharpening')}
-                    checked={outputSharpening !== null}
-                    onChange={(checked: boolean) =>
-                      setOutputSharpening(
-                        checked ? { target: SharpenTarget.Screen, amount: SharpenAmount.Standard } : null,
-                      )
-                    }
+                  <RapidRoomOutputSharpening
+                    outputSharpening={outputSharpening}
+                    setOutputSharpening={setOutputSharpening}
                     disabled={isExporting}
-                    trackClassName="bg-surface"
                   />
-                  {outputSharpening && (
-                    <div className="space-y-4 pl-2 border-l-2 border-surface">
-                      <div className="flex items-center gap-2">
-                        <Text variant={TextVariants.label} className="w-20 shrink-0">
-                          {t('export.sharpening.target')}
-                        </Text>
-                        <Dropdown
-                          options={sharpenTargetOptions}
-                          value={outputSharpening.target}
-                          onChange={(target: SharpenTarget) => setOutputSharpening({ ...outputSharpening, target })}
-                          disabled={isExporting}
-                          className="w-full"
-                        />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Text variant={TextVariants.label} className="w-20 shrink-0">
-                          {t('export.sharpening.amount')}
-                        </Text>
-                        <Dropdown
-                          options={sharpenAmountOptions}
-                          value={outputSharpening.amount}
-                          onChange={(amount: SharpenAmount) => setOutputSharpening({ ...outputSharpening, amount })}
-                          disabled={isExporting}
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </Section>
+                </PanelSection>
 
-                {[FileFormats.Jpeg, FileFormats.Png, FileFormats.Webp, FileFormats.Jxl].includes(
+                {[FileFormats.Jpeg, FileFormats.Png, FileFormats.Tiff, FileFormats.Webp, FileFormats.Jxl].includes(
                   fileFormat as FileFormats,
                 ) && (
-                  <Section title={t('export.sections.metadata')}>
+                  <PanelSection title={t('export.sections.metadata')}>
                     <Switch
                       checked={keepMetadata}
                       disabled={isExporting}
@@ -1325,82 +1038,14 @@ export default function ExportPanel({
                         />
                       </div>
                     )}
-                  </Section>
+                  </PanelSection>
                 )}
 
-                <Section title={t('export.sections.watermark')}>
-                  <Switch
-                    label={t('export.watermark.addWatermark')}
-                    checked={enableWatermark}
-                    onChange={setEnableWatermark}
-                    disabled={isExporting}
-                    trackClassName="bg-surface"
-                  />
-                  {enableWatermark && (
-                    <div className="space-y-4 pl-2 border-l-2 border-surface">
-                      <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
-                        <ImagePicker
-                          label={t('export.watermark.watermarkImage')}
-                          imageName={watermarkPath ? watermarkPath.split(/[\\/]/).pop() || null : null}
-                          onImageSelect={setWatermarkPath}
-                          onClear={() => setWatermarkPath(null)}
-                        />
-                      </div>
-                      {watermarkPath && (
-                        <>
-                          <Dropdown
-                            options={anchorOptions}
-                            value={watermarkAnchor}
-                            onChange={(val) => setWatermarkAnchor(val as WatermarkAnchor)}
-                            disabled={isExporting}
-                            className="w-full"
-                          />
-                          <div>
-                            <Slider
-                              label={t('export.watermark.scale')}
-                              min={1}
-                              max={100}
-                              step={1}
-                              value={watermarkScale}
-                              onChange={(e) => setWatermarkScale(Number(e.target.value))}
-                              disabled={isExporting}
-                              defaultValue={10}
-                            />
-                            <Slider
-                              label={t('export.watermark.spacing')}
-                              min={0}
-                              max={25}
-                              step={1}
-                              value={watermarkSpacing}
-                              onChange={(e) => setWatermarkSpacing(Number(e.target.value))}
-                              disabled={isExporting}
-                              defaultValue={5}
-                            />
-                            <Slider
-                              label={t('export.watermark.opacity')}
-                              min={0}
-                              max={100}
-                              step={1}
-                              value={watermarkOpacity}
-                              onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
-                              disabled={isExporting}
-                              defaultValue={75}
-                            />
-                          </div>
-                          <WatermarkPreview
-                            imageAspectRatio={imageAspectRatio}
-                            watermarkImageAspectRatio={watermarkImageAspectRatio}
-                            watermarkPath={watermarkPath}
-                            anchor={watermarkAnchor as WatermarkAnchor}
-                            scale={watermarkScale}
-                            spacing={watermarkSpacing}
-                            opacity={watermarkOpacity}
-                          />
-                        </>
-                      )}
-                    </div>
-                  )}
-                </Section>
+                <WatermarkSection
+                  disabled={isExporting}
+                  layout={{ border: borderSettings, pad: padSettings }}
+                  previewPaths={isEditorView ? null : pathsToExport}
+                />
               </fieldset>
             )}
 
@@ -1436,27 +1081,133 @@ export default function ExportPanel({
                       className="overflow-hidden"
                     >
                       <div className="px-4 pb-4 pt-2 border-t border-surface/50 flex flex-col gap-4">
-                        <Switch
-                          label={t('export.advanced.preserveFolders')}
-                          checked={preserveFolders}
-                          onChange={setPreserveFolders}
-                          disabled={isExporting}
-                        />
+                        {HDR_FILE_FORMATS.includes(fileFormat) && (
+                          <Switch
+                            label={t('export.file.hdr')}
+                            tooltip={t(
+                              fileFormat === FileFormats.Jpeg ? 'export.file.hdrJpegHint' : 'export.file.hdrJxlHint',
+                            )}
+                            checked={hdr}
+                            onChange={setHdr}
+                            disabled={isExporting}
+                          />
+                        )}
+                        {HDR_FILE_FORMATS.includes(fileFormat) && hdr && (
+                          <div className="pl-2 border-l-2 border-card-active">
+                            <Slider
+                              label={
+                                <span
+                                  data-tooltip={[t('export.file.hdrHeadroomHint'), hdrPreviewHint]
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                >
+                                  {t('export.file.hdrHeadroom')}
+                                </span>
+                              }
+                              min={1}
+                              max={4}
+                              step={0.1}
+                              value={hdrHeadroom}
+                              defaultValue={DEFAULT_HDR_HEADROOM}
+                              onChange={(e) => setHdrHeadroom(Number(e.target.value))}
+                              fillOrigin="min"
+                              suffix=" EV"
+                              disabled={isExporting}
+                            />
+                          </div>
+                        )}
+                        {COLOR_SPACE_FILE_FORMATS.includes(fileFormat) && !(hdr && fileFormat === FileFormats.Jxl) && (
+                          <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
+                            <Text variant={TextVariants.label} className="mb-1">
+                              {t('export.file.colorSpace')}
+                            </Text>
+                            <Dropdown
+                              options={EXPORT_COLOR_SPACES}
+                              value={colorSpace}
+                              onChange={(value) => setColorSpace(value as ExportColorSpace)}
+                              disabled={isExporting}
+                              className="w-full"
+                            />
+                          </div>
+                        )}
+                        {!isAndroid && destination !== 'immich' && (
+                          <div className={isExporting ? 'opacity-50 pointer-events-none' : ''}>
+                            <Text variant={TextVariants.label} className="mb-1">
+                              {t('export.conflict.label')}
+                            </Text>
+                            <Dropdown
+                              options={onConflictOptions}
+                              value={onConflict}
+                              onChange={(value) => setOnConflict(value as ConflictAction)}
+                              disabled={isExporting}
+                              className="w-full"
+                            />
+                          </div>
+                        )}
+                        {destination !== 'immich' && destination !== 'originalFolder' && (
+                          <Switch
+                            label={t('export.advanced.preserveFolders')}
+                            checked={preserveFolders}
+                            onChange={setPreserveFolders}
+                            disabled={isExporting}
+                          />
+                        )}
                         {fileFormat !== FileFormats.Cube && (
+                          <Switch
+                            checked={preserveTimestamps}
+                            disabled={isExporting}
+                            label={t('export.advanced.preserveTimestamps')}
+                            onChange={setPreserveTimestamps}
+                          />
+                        )}
+                        {fileFormat !== FileFormats.Cube && destination !== 'immich' && (
                           <>
                             <Switch
-                              checked={preserveTimestamps}
-                              disabled={isExporting}
-                              label={t('export.advanced.preserveTimestamps')}
-                              onChange={setPreserveTimestamps}
-                            />
-                            <Switch
-                              label={t('export.advanced.exportMasks')}
-                              checked={exportMasks}
-                              onChange={setExportMasks}
+                              label={t('export.advanced.exportOriginal')}
+                              checked={exportOriginal}
+                              onChange={setExportOriginal}
                               disabled={isExporting}
                             />
+                            {exportOriginal && (
+                              <div className="pl-2 border-l-2 border-card-active flex flex-col gap-4">
+                                <Switch
+                                  label={t('export.advanced.originalCrop')}
+                                  checked={originalCrop}
+                                  onChange={setOriginalCrop}
+                                  disabled={isExporting}
+                                />
+                                <Switch
+                                  label={t('export.advanced.originalKeepExposure')}
+                                  checked={originalKeepExposure}
+                                  onChange={setOriginalKeepExposure}
+                                  disabled={isExporting}
+                                />
+                              </div>
+                            )}
                           </>
+                        )}
+                        {fileFormat !== FileFormats.Cube && destination !== 'immich' && (
+                          <Switch
+                            label={t('export.advanced.exportMasks')}
+                            checked={exportMasks}
+                            onChange={setExportMasks}
+                            disabled={isExporting}
+                          />
+                        )}
+                        {[FileFormats.Jpeg, FileFormats.Png, FileFormats.Tiff].includes(fileFormat as FileFormats) && (
+                          <div className="flex items-center gap-2">
+                            <Text variant={TextVariants.label} className="flex-1">
+                              {t('export.file.resolution')}
+                            </Text>
+                            <ValidatedNumberInput
+                              ariaLabel={t('export.file.resolution')}
+                              background="bg-bg-secondary"
+                              disabled={isExporting}
+                              field={dpiField}
+                              max={MAX_EXPORT_DPI}
+                            />
+                            <Text variant={TextVariants.label}>{t('export.file.dpi')}</Text>
+                          </div>
                         )}
                       </div>
                     </motion.div>
@@ -1495,68 +1246,33 @@ export default function ExportPanel({
             ) : null}
           </Text>
         )}
-        <motion.div
-          whileTap={!(isCancelling || (status !== Status.Exporting && !canExport)) ? { scale: 0.98 } : undefined}
-          transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-          className="w-full"
-        >
-          <Button
-            className={`group rounded-md h-11 w-full flex items-center text-md font-bold! justify-center transition-colors ${
-              status === Status.Exporting
-                ? 'bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 shadow-none'
-                : status === Status.Cancelling
-                  ? 'bg-yellow-500/20 text-yellow-400 shadow-none'
-                  : status === Status.Success
-                    ? 'bg-green-500/70 text-white shadow-none'
-                    : status === Status.Error
-                      ? 'bg-red-500/20 text-red-400 shadow-none'
-                      : status === Status.Cancelled
-                        ? 'bg-yellow-500/20 text-yellow-400 shadow-none'
-                        : ''
-            }`}
-            disabled={isCancelling || (status !== Status.Exporting && !canExport)}
-            onClick={status === Status.Exporting ? handleCancel : handleExport}
-            size="lg"
-          >
-            {status === Status.Exporting ? (
-              <>
-                <span className="flex items-center group-hover:hidden">
-                  <Loader size={18} className="animate-spin mr-2" />
-                  {progress.total > 1
-                    ? t('export.status.exportingProgress', { current: progress.current, total: progress.total })
-                    : t('export.status.exporting')}
-                </span>
-                <span className="hidden items-center group-hover:flex">
-                  <X size={18} className="mr-2" />
-                  {t('export.status.cancelExport')}
-                </span>
-              </>
-            ) : status === Status.Cancelling ? (
-              <>
-                <Loader size={18} className="animate-spin mr-2" /> {t('export.status.cancelling')}
-              </>
-            ) : status === Status.Success ? (
-              <>
-                <CheckCircle size={18} className="mr-2" /> {t('export.status.success')}
-              </>
-            ) : status === Status.Error ? (
-              <>
-                <XCircle size={18} className="mr-2" /> {errorMessage || t('export.status.failed')}
-              </>
-            ) : status === Status.Cancelled ? (
-              <>
-                <Ban size={18} className="mr-2" /> {t('export.status.cancelled')}
-              </>
-            ) : (
-              <>
-                <FileInput size={18} className="mr-2" />{' '}
-                {numImages > 1
-                  ? t('export.status.exportMultiple', { count: numImages, label: itemLabelPlural })
-                  : t('export.status.exportSingle', { label: itemLabel })}
-              </>
-            )}
-          </Button>
-        </motion.div>
+        <ExportButton
+          status={status}
+          progress={isExporting && progress.total > 1 ? (progress.current ?? 0) / progress.total : null}
+          canExport={canExport}
+          icon={FileInput}
+          label={
+            numImages > 1
+              ? t('export.status.exportMultiple', { count: numImages, label: itemLabelPlural })
+              : t('export.status.exportSingle', { label: itemLabel })
+          }
+          progressLabel={
+            progress.total > 1
+              ? t('export.status.exportingProgress', { current: progress.current, total: progress.total })
+              : t('export.status.exporting')
+          }
+          successLabel={
+            !skippedCount
+              ? undefined
+              : exportedCount
+                ? t('export.status.successWithSkipped', { exported: exportedCount, skipped: skippedCount })
+                : t('export.status.allSkipped')
+          }
+          errorLabel={errorMessage || undefined}
+          warning={!!skippedCount && !exportedCount}
+          onExport={handleExport}
+          onCancel={handleCancel}
+        />
       </div>
     </div>
   );

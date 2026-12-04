@@ -342,9 +342,9 @@ describe('MCP editor bridge review', () => {
       response: {
         historyIndex: 2,
         entries: [
-          { label: 'Initial State' },
-          { actor: 'assistant', label: 'AI: Exposure +0.4' },
-          { actor: 'assistant', label: 'AI: Highlights -30' },
+          { label: 'Initial state' },
+          { actor: 'assistant', label: 'AI: Exposure 0 → +0.4' },
+          { actor: 'assistant', label: 'AI: Highlights 0 → -30' },
         ],
       },
     });
@@ -452,6 +452,30 @@ describe('MCP editor bridge review', () => {
       'sync_editor_state',
       expect.objectContaining({ path, adjustments: expect.objectContaining({ exposure: 2 }) }),
     ]);
+  });
+
+  it('waits for the photo when a matching render was followed by an influence frame', async () => {
+    useEditorStore.setState({ selectedImage: image });
+    await mount();
+    await command('apply-adjustments', { ...INITIAL_ADJUSTMENTS, contrast: 20 });
+    await act(async () => {
+      useEditorStore.setState((state) => ({
+        lastRenderedAdjustments: state.adjustments,
+        previewRenderVersion: state.previewRenderVersion + 1,
+        previewShowsInfluence: true,
+      }));
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(responses).toHaveLength(0);
+    await act(async () => {
+      useEditorStore.setState((state) => ({
+        previewShowsInfluence: false,
+        previewRenderVersion: state.previewRenderVersion + 1,
+      }));
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({ error: null, response: { renderPending: false } });
   });
 
   it('reports an applied edit as renderPending at 40 seconds instead of losing it', async () => {

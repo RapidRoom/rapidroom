@@ -11,10 +11,16 @@ import {
   INITIAL_ADJUSTMENTS,
   MonochromeFilm,
   MonochromeToning,
+  Adjustments,
+  ColorGrading,
+  getAdjustmentToolOrder,
+  getHiddenAdjustmentTools,
+  areSectionPropsEqual,
+  withToolCollapsed,
 } from '../../utils/adjustments';
-import { Adjustments, ColorGrading, getAdjustmentToolOrder, getHiddenAdjustmentTools } from '../../utils/adjustments';
-import { AppSettings } from '../ui/AppProperties';
+import { AppSettings } from '../../types/settings';
 import Text from '../ui/Text';
+import SegmentedControl from '../ui/SegmentedControl';
 import AdjustmentSubSection from './AdjustmentSubSection';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { canvasToolState, useEditorStore } from '../../store/useEditorStore';
@@ -35,7 +41,12 @@ import {
 import { TextColors, TextWeights } from '../../types/typography';
 import { useUIStore } from '../../store/useUIStore';
 import { HSL_MIXER_BANDS, HslMixerBand, HslMixerProperty } from '../../utils/hslMixer';
-import { areSectionPropsEqual, withToolCollapsed } from '../../utils/adjustments';
+import {
+  GRADING_INFLUENCE,
+  HSL_INFLUENCE_PROPERTIES,
+  InfluenceTarget,
+  influenceAttributes,
+} from '../../utils/rapidroom/influencePreview';
 
 interface ColorProps {
   color: string;
@@ -181,8 +192,18 @@ export const ColorSwatch = ({ color, name, isActive, ariaLabel, tooltip, onClick
   );
 };
 
-const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: ColorPanelProps) => {
+const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange, isForMask }: ColorPanelProps) => {
   const { t } = useTranslation();
+  const zoneInfluence = (zone: keyof typeof GRADING_INFLUENCE) =>
+    influenceAttributes(
+      isForMask
+        ? null
+        : {
+            kind: 'grading',
+            index: GRADING_INFLUENCE[zone],
+            label: `${t('adjustments.color.colorGrading')} · ${t(`adjustments.color.grading.${zone}`)}`,
+          },
+    );
   const [activeTab, setActiveTab] = useState<'3way' | 'global'>('3way');
   const isExpanded = useUIStore((state) => state.isColorGradingExpanded);
   const colorGrading = adjustments.colorGrading || INITIAL_ADJUSTMENTS.colorGrading;
@@ -258,10 +279,11 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
               className="w-full"
             >
               <div className="flex justify-center mb-4">
-                <div className="w-[calc(50%-0.5rem)]">
+                <div className="w-[calc(50%-0.5rem)]" {...zoneInfluence('midtones')}>
                   <ColorWheel
                     defaultValue={INITIAL_ADJUSTMENTS.colorGrading.midtones}
                     label={t('adjustments.color.grading.midtones')}
+                    liveKey="colorGrading.midtones"
                     onChange={(val: HueSatLum) => handleChange(ColorGrading.Midtones, val)}
                     value={colorGrading.midtones}
                     onDragStateChange={onDragStateChange}
@@ -270,20 +292,22 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
                 </div>
               </div>
               <div className="flex justify-between mb-2 gap-4">
-                <div className="w-full flex-1 min-w-0">
+                <div className="w-full flex-1 min-w-0" {...zoneInfluence('shadows')}>
                   <ColorWheel
                     defaultValue={INITIAL_ADJUSTMENTS.colorGrading.shadows}
                     label={t('adjustments.color.grading.shadows')}
+                    liveKey="colorGrading.shadows"
                     onChange={(val: HueSatLum) => handleChange(ColorGrading.Shadows, val)}
                     value={colorGrading.shadows}
                     onDragStateChange={onDragStateChange}
                     isExpanded={isExpanded}
                   />
                 </div>
-                <div className="w-full flex-1 min-w-0">
+                <div className="w-full flex-1 min-w-0" {...zoneInfluence('highlights')}>
                   <ColorWheel
                     defaultValue={INITIAL_ADJUSTMENTS.colorGrading.highlights}
                     label={t('adjustments.color.grading.highlights')}
+                    liveKey="colorGrading.highlights"
                     onChange={(val: HueSatLum) => handleChange(ColorGrading.Highlights, val)}
                     value={colorGrading.highlights}
                     onDragStateChange={onDragStateChange}
@@ -305,6 +329,7 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
                 <ColorWheel
                   defaultValue={INITIAL_ADJUSTMENTS.colorGrading.global}
                   label={t('adjustments.color.grading.global')}
+                  liveKey="colorGrading.global"
                   onChange={(val: HueSatLum) => handleChange(ColorGrading.Global, val)}
                   value={colorGrading.global || INITIAL_ADJUSTMENTS.colorGrading.global}
                   onDragStateChange={onDragStateChange}
@@ -318,12 +343,14 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
 
       <div>
         <Slider
+          fillOrigin="min"
           defaultValue={50}
           label={t('adjustments.color.grading.blending')}
           max={100}
           min={0}
           onChange={(e) => handleColorGradingSliderChange(ColorGrading.Blending, e.target.value)}
           step={1}
+          resetKey="colorGrading.blending"
           value={colorGrading.blending}
           onDragStateChange={onDragStateChange}
         />
@@ -334,6 +361,7 @@ const ColorGradingPanel = ({ adjustments, setAdjustments, onDragStateChange }: C
           min={-100}
           onChange={(e) => handleColorGradingSliderChange(ColorGrading.Balance, e.target.value)}
           step={1}
+          resetKey="colorGrading.balance"
           value={colorGrading.balance}
           onDragStateChange={onDragStateChange}
         />
@@ -397,6 +425,7 @@ const ColorCalibrationPanel = ({ adjustments, setAdjustments, onDragStateChange 
           max={100}
           step={1}
           defaultValue={0}
+          resetKey="colorCalibration.shadowsTint"
           value={colorCalibration.shadowsTint}
           onChange={(e) => handleShadowsChange(e.target.value)}
           onDragStateChange={onDragStateChange}
@@ -426,6 +455,7 @@ const ColorCalibrationPanel = ({ adjustments, setAdjustments, onDragStateChange 
           max={100}
           step={1}
           defaultValue={0}
+          resetKey={`colorCalibration.${activePrimary}Hue`}
           value={currentValues.hue}
           onChange={(e) => handlePrimaryChange('Hue', e.target.value)}
           onDragStateChange={onDragStateChange}
@@ -438,6 +468,7 @@ const ColorCalibrationPanel = ({ adjustments, setAdjustments, onDragStateChange 
           max={100}
           step={1}
           defaultValue={0}
+          resetKey={`colorCalibration.${activePrimary}Saturation`}
           value={currentValues.saturation}
           onChange={(e) => handlePrimaryChange('Saturation', e.target.value)}
           onDragStateChange={onDragStateChange}
@@ -522,22 +553,15 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
       <Text color={TextColors.primary} weight={TextWeights.medium} className="mb-2">
         {t('adjustments.color.monochrome.film')}
       </Text>
-      <div className="grid grid-cols-2 gap-1.5">
-        {Object.values(MonochromeFilm).map((film) => (
-          <button
-            key={film}
-            onClick={() => handleChange('monochromeFilm', film)}
-            className={`px-2 py-1.5 rounded-md text-xs text-left truncate transition-colors ${
-              activeFilm === film
-                ? 'bg-accent text-button-text font-semibold'
-                : 'bg-bg-secondary text-text-secondary hover:text-text-primary hover:bg-bg-secondary/80'
-            }`}
-            data-tooltip={t(`adjustments.color.monochrome.filmDescriptions.${film}`)}
-          >
-            {t(`adjustments.color.monochrome.films.${film}`)}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        options={Object.values(MonochromeFilm).map((film) => ({
+          id: film,
+          label: t(`adjustments.color.monochrome.films.${film}`),
+          tooltip: t(`adjustments.color.monochrome.filmDescriptions.${film}`),
+        }))}
+        value={activeFilm}
+        onChange={(film) => handleChange('monochromeFilm', film)}
+      />
       <div className="mt-4">
         <Text color={TextColors.primary} weight={TextWeights.medium} className="mb-3">
           {t('adjustments.color.monochrome.filter')}
@@ -561,6 +585,7 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
           min={0}
           step={1}
           defaultValue={0}
+          resetKey="monochromeFilterHue"
           value={filterHue}
           data-adjustment-key="monochromeFilterHue"
           onChange={(e: SliderChangeEvent) => handleChange('monochromeFilterHue', Number(e.target.value))}
@@ -573,6 +598,7 @@ const MonochromePanel = ({ adjustments, setAdjustments, onDragStateChange }: Col
           min={0}
           step={1}
           defaultValue={0}
+          resetKey="monochromeFilterStrength"
           value={filterStrength}
           data-adjustment-key="monochromeFilterStrength"
           onChange={(e: SliderChangeEvent) => handleChange('monochromeFilterStrength', Number(e.target.value))}
@@ -589,15 +615,23 @@ interface MonochromeMixPanelProps {
   values: Record<string, number>;
   onChange(name: string, value: number | string): void;
   onDragStateChange?: (isDragging: boolean) => void;
+  animateValueChanges?: boolean;
 }
 
-const MonochromeMixPanel = ({ colors, values, onChange, onDragStateChange }: MonochromeMixPanelProps) => {
+const MonochromeMixPanel = ({
+  colors,
+  values,
+  onChange,
+  onDragStateChange,
+  animateValueChanges,
+}: MonochromeMixPanelProps) => {
   const trackStyle = Object.fromEntries(colors.map(({ name }) => [`--hsl-mixer-sat-${name}`, '60%'])) as CSSProperties;
 
   return (
     <div style={trackStyle}>
       {colors.map(({ name, label }) => (
         <Slider
+          animateValueChanges={animateValueChanges}
           key={name}
           label={label}
           max={100}
@@ -605,6 +639,7 @@ const MonochromeMixPanel = ({ colors, values, onChange, onDragStateChange }: Mon
           step={1}
           defaultValue={0}
           data-adjustment-key="monochromeMix.*"
+          resetKey={`monochromeMix.${name}`}
           value={values[name] ?? 0}
           onChange={(e: SliderChangeEvent) => onChange(name, e.target.value)}
           onDragStateChange={onDragStateChange}
@@ -660,6 +695,7 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
           min={0}
           step={1}
           defaultValue={INITIAL_ADJUSTMENTS.monochromeToning[hueKey]}
+          resetKey={`monochromeToning.${hueKey}`}
           value={toning[hueKey]}
           data-adjustment-key="monochromeToning.*Hue"
           onChange={(e: SliderChangeEvent) => handleToningChange(hueKey, e.target.value)}
@@ -672,6 +708,7 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
           min={0}
           step={1}
           defaultValue={0}
+          resetKey={`monochromeToning.${saturationKey}`}
           value={toning[saturationKey]}
           data-adjustment-key="monochromeToning.*Saturation"
           onChange={(e: SliderChangeEvent) => handleToningChange(saturationKey, e.target.value)}
@@ -706,6 +743,7 @@ const MonochromeToningPanel = ({ adjustments, setAdjustments, onDragStateChange 
         step={1}
         defaultValue={0}
         data-adjustment-key="monochromeToning.balance"
+        resetKey="monochromeToning.balance"
         value={toning.balance}
         onChange={(e: SliderChangeEvent) => handleToningChange('balance', e.target.value)}
         onDragStateChange={onDragStateChange}
@@ -772,6 +810,21 @@ function ColorPanel({
     [t],
   );
 
+  const mixerInfluence = useMemo(() => {
+    const targets = new Map<string, InfluenceTarget>();
+    if (isForMask) return targets;
+    HSL_COLORS.forEach(({ name, label }, band) =>
+      mixerTabs.forEach(({ id, label: property }) =>
+        targets.set(`${name}-${id}`, {
+          kind: 'hsl',
+          index: band * 3 + HSL_INFLUENCE_PROPERTIES.indexOf(id),
+          label: `${label} · ${property}`,
+        }),
+      ),
+    );
+    return targets;
+  }, [HSL_COLORS, mixerTabs, isForMask]);
+
   const toggleMixerExpanded = () => {
     if (isMixerExpanded && mixerPickerProperty) setEditor({ mixerPickerProperty: null });
     setUI({ isColorMixerExpanded: !isMixerExpanded });
@@ -783,6 +836,12 @@ function ColorPanel({
     }
     setEditor(canvasToolState({ mixerPickerProperty: mixerPickerProperty ? null : mixerTab }));
   };
+
+  const renderMixerPicker = (tooltip: string) => (
+    <HeaderToggleButton isActive={mixerPickerProperty !== null} onClick={toggleMixerPicker} tooltip={tooltip}>
+      <Pipette size={16} />
+    </HeaderToggleButton>
+  );
 
   const selectMixerTab = (tab: HslMixerProperty) => {
     setLocalMixerTab(tab);
@@ -801,10 +860,6 @@ function ColorPanel({
   };
 
   useEffect(() => () => setEditor({ mixerPickerProperty: null }), [setEditor]);
-
-  useEffect(() => {
-    if (showMonochromeMix && mixerPickerProperty) setEditor({ mixerPickerProperty: null });
-  }, [showMonochromeMix, mixerPickerProperty, setEditor]);
 
   const toggleMonochrome = () => {
     setAdjustments((prev: Adjustments) => ({ ...prev, monochromeEnabled: !prev.monochromeEnabled }));
@@ -881,9 +936,11 @@ function ColorPanel({
       min={-100}
       onChange={(e: SliderChangeEvent) => handleHslChange(color, property, e.target.value)}
       step={1}
+      resetKey={`hsl.${color}.${property}`}
       value={hsl[color][property]}
       trackClassName={`${MIXER_TRACK_PREFIX[property]}-slider-${color}`}
       onDragStateChange={onDragStateChange}
+      influence={mixerInfluence.get(`${color}-${property}`)}
     />
   );
 
@@ -975,6 +1032,7 @@ function ColorPanel({
           ) : (
             <>
               <Slider
+                resetKey="vibrance"
                 label={t('adjustments.color.vibrance')}
                 max={100}
                 min={-100}
@@ -985,6 +1043,7 @@ function ColorPanel({
                 onDragStateChange={onDragStateChange}
               />
               <Slider
+                resetKey="saturation"
                 label={t('adjustments.color.saturation')}
                 max={100}
                 min={-100}
@@ -1006,6 +1065,7 @@ function ColorPanel({
           title={isForMask ? t('adjustments.color.localHue') : t('adjustments.color.hue')}
         >
           <Slider
+            resetKey="hue"
             label={t('adjustments.color.hue')}
             max={180}
             min={-180}
@@ -1048,6 +1108,7 @@ function ColorPanel({
               setAdjustments={setAdjustments}
               appSettings={appSettings}
               onDragStateChange={onDragStateChange}
+              isForMask={isForMask}
             />
           )}
         </AdjustmentSubSection>
@@ -1056,17 +1117,11 @@ function ColorPanel({
       {!hiddenTools.includes('colorMixer') && (
         <AdjustmentSubSection
           actions={
-            !showMonochromeMix && (
+            showMonochromeMix ? (
+              renderMixerPicker(t('adjustments.color.monochrome.mixPickerTooltip'))
+            ) : (
               <div className="flex items-center gap-1">
-                {isMixerExpanded && (
-                  <HeaderToggleButton
-                    isActive={mixerPickerProperty !== null}
-                    onClick={toggleMixerPicker}
-                    tooltip={t('adjustments.color.mixerPickerTooltip')}
-                  >
-                    <Pipette size={16} />
-                  </HeaderToggleButton>
-                )}
+                {isMixerExpanded && renderMixerPicker(t('adjustments.color.mixerPickerTooltip'))}
                 <HeaderToggleButton
                   isActive={isMixerExpanded}
                   onClick={toggleMixerExpanded}
@@ -1087,6 +1142,7 @@ function ColorPanel({
               values={monochromeMixValues}
               onChange={handleMonochromeMixChange}
               onDragStateChange={onDragStateChange}
+              animateValueChanges={!isMixerPickerDragging}
             />
           ) : (
             <div style={mixerTrackStyle}>

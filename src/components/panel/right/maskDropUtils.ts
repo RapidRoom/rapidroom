@@ -1,4 +1,4 @@
-import { SubMaskMode, type SubMask } from './Masks';
+import { SubMaskMode, type SubMask } from '../../../types/masks';
 
 export interface CreatedSubMaskDropOptions {
   insertIndex: number;

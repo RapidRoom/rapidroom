@@ -1,0 +1,17 @@
+{
+  "id": "affected-areas",
+  "title": "Alt affected-area preview for tone, mixer, and grading controls",
+  "category": "feature",
+  "landed": "2026-12-01",
+  "authors": ["tybiboune", "yojen7"],
+  "source": "fork:tybiboune/RapidRAW",
+  "commits": [
+    "https://github.com/tybiboune/RapidRAW/commit/77872db12e14f5f6434f3e05854431340b88ace9",
+    "https://github.com/RapidRoom/rapidroom/commit/99250ecf039ea999564ae02d412074ff81a47091"
+  ],
+  "upstream_issues": ["CyberTimon/RapidRAW#2059"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Holding Alt on Highlights, Shadows, Whites, Blacks, a Colour Mixer slider, or a Colour Grading zone shows where that control acts, including at zero. The view is a gated shader branch (feature bit 16384) plus a label. influence_kind and influence_index replace two padding slots and default to 0. They are set on the preview request and stay out of the adjustment JSON, so history, sidecars, exports, the histogram, and the viewer keep the normal path. The photo is unchanged when the view is off. Alt still fine-adjusts, and Shift still does too. Slider reset is still a label click or a double-click. Ctrl+Alt and Meta+Alt do not arm the preview. Linux window managers may take Alt+drag to move the window, so the view starts on keydown while the pointer is already over the control. UI screenshot is pending."
+}

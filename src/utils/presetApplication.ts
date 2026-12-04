@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 import { useEditorStore } from '../store/useEditorStore';
 import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
 import { mixPresetAdjustments } from './presetAmount';

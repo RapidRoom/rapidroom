@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SubMaskMode } from './Masks';
+import { SubMaskMode } from '../../../types/masks';
 import { getCreatedSubMaskDropOptions, insertSubMask } from './maskDropUtils';
 
 describe('created sub-mask drop options', () => {

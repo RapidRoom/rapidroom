@@ -1,0 +1,14 @@
+{
+  "id": "keywords-per-photo",
+  "title": "Adding or removing a keyword on several selected photos keeps each photo's other keywords",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The library list used to give every selected photo the active photo's whole keyword list, so searches and filters were wrong until the folder was reloaded. Each photo now gets only the added or removed keyword. The keyword can be added to the rest of the selection even when the active photo already has it. When a sidecar cannot be written, the keyword is not shown on that photo and a message says so. The check for \"this photo already has the keyword\" is made on the photos that will really be written, so group members that lack it still get it."
+}

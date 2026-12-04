@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
-import { ImageFile } from '../components/ui/AppProperties';
+import { ImageFile } from '../types/library';
 import { buildImageGroups } from './imageGrouping';
 import { collapseStacks, expandStackPaths, stackKey, toggleStack } from './photoStacks';
 import { useLibraryStore } from '../store/useLibraryStore';

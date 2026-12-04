@@ -1,13 +1,22 @@
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
-import { ExifOverlay, ImageFile, ImageFlag, LibraryViewMode, Panel } from '../components/ui/AppProperties';
-import { ToolType } from '../components/panel/right/Masks';
-import { resolveKeybindMap, normalizeCombo } from '../utils/keyboardUtils';
-import { useEditorStore } from '../store/useEditorStore';
+import { ImageFile, ImageFlag } from '../types/library';
+import { Panel } from '../types/ui';
+import { ExifOverlay, LibraryViewMode } from '../types/settings';
+import { ToolType } from '../types/masks';
+import { comboCandidates, comboMapFor, normalizeCombo, refreshKeyboardLayout } from '../utils/keyboardUtils';
+import { cancelCanvasTool, getZoomContentSize, getZoomPercent, useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { getReopenedPanelWidth, useUIStore } from '../store/useUIStore';
+import {
+  isPanelVisible,
+  toggleBottomPanel,
+  toggleSidePanel,
+  toggleTimeline,
+  usableActivePanel,
+  useUIStore,
+} from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { applyCrop, cancelCrop, debouncedSetHistory, useEditorActions } from './useEditorActions';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
@@ -16,6 +25,19 @@ import { editStack } from '../utils/photoStacks';
 import { useLibraryActions } from './useLibraryActions';
 import { registerAppActions, executeAppAction } from '../utils/appActions';
 import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, stepZoomOut } from '../utils/zoom';
+import {
+  blocksPhotoAction,
+  canOpenInEditor,
+  newVideoProject,
+  openProjectSwitcher,
+  programCanvas,
+  projectMediaRating,
+  shortcutEditorState,
+  videoEscape,
+  videoShortcutMatcher,
+} from '../store/videoIntegration';
+import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
+import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
 
 // Use the requested transform so repeated key presses do not wait for the
 // debounced display-size readout to catch up.
@@ -25,6 +47,7 @@ const getCurrentZoomPercent = (editor: { baseRenderSize?: { renderScale: number 
 };
 
 const SPEED_EDIT_IMAGE_DIRECTIONS: Record<string, number> = { KeyQ: -1, KeyE: 1 };
+const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file']);
 
 const getParentFolder = (path: string) => {
   const physicalPath = path.split('?vc=')[0];
@@ -64,12 +87,34 @@ export const useKeyboardShortcuts = ({
     handleCropOrientationToggle,
     handleEnableAdjustments,
   } = useEditorActions();
-  const { handleRate, handleSetFlag, handleToggleFlag, handleSetColorLabel } = useLibraryActions();
+  const { handleRate, handleSetFlag, handleToggleFlag, handleSetColorLabel, handleClearSelection } =
+    useLibraryActions();
+  const rate = (rating: number) => {
+    const media = projectMediaRating();
+    if (media) media.rate(rating);
+    else handleRate(rating);
+  };
+  const toggleFlag = (flag: ImageFlag) => {
+    const media = projectMediaRating();
+    if (media) media.toggleFlag(flag);
+    else handleToggleFlag(flag);
+  };
+  const setFlag = (flag: ImageFlag | null) => {
+    const media = projectMediaRating();
+    if (media) media.setFlag(flag);
+    else handleSetFlag(flag);
+  };
 
   const sortedListRef = useRef(sortedImageList);
   useEffect(() => {
     sortedListRef.current = sortedImageList;
   }, [sortedImageList]);
+
+  useEffect(() => {
+    void refreshKeyboardLayout();
+    window.addEventListener('focus', refreshKeyboardLayout);
+    return () => window.removeEventListener('focus', refreshKeyboardLayout);
+  }, []);
 
   const handleCopyImagePaths = useCallback(async (paths: Array<string>) => {
     const physicalPaths = [...new Set(paths.map((path) => path.split('?vc=')[0]))];
@@ -87,13 +132,16 @@ export const useKeyboardShortcuts = ({
   const keybindSettings = useSettingsStore((state) => state.appSettings?.keybinds);
   const shortcutPlatform = useSettingsStore((state) => state.osPlatform);
   useEffect(() => {
-    const getStoreState = () => ({
-      editor: useEditorStore.getState(),
-      library: useLibraryStore.getState(),
-      ui: useUIStore.getState(),
-      settings: useSettingsStore.getState(),
-      process: useProcessStore.getState(),
-    });
+    const getStoreState = () => {
+      const ui = useUIStore.getState();
+      return {
+        editor: shortcutEditorState(useEditorStore.getState(), ui),
+        library: useLibraryStore.getState(),
+        ui,
+        settings: useSettingsStore.getState(),
+        process: useProcessStore.getState(),
+      };
+    };
     type StoreState = ReturnType<typeof getStoreState>;
     interface ShortcutAction {
       shouldFire?: (state: StoreState) => boolean;
@@ -103,14 +151,23 @@ export const useKeyboardShortcuts = ({
       match(event: KeyboardEvent, state: StoreState): boolean;
       execute(event: KeyboardEvent, state: StoreState): void;
     }
+
     const { appSettings, osPlatform } = useSettingsStore.getState();
-    const comboMap = resolveKeybindMap(appSettings?.keybinds, osPlatform);
+    const comboMap = comboMapFor('photo', appSettings?.keybinds, osPlatform);
+    const matchVideoShortcut = videoShortcutMatcher(appSettings?.keybinds, osPlatform);
+    const videoShortcut = (e: KeyboardEvent, s: StoreState) =>
+      s.ui.activeView === 'editor' ? matchVideoShortcut(e) : null;
 
     const selectAdjacentImage = (s: StoreState, direction: number) => {
       const currentIndex = getPreviewIndex(s);
       if (currentIndex === -1) return;
       const list = sortedListRef.current;
-      handleImageSelect(list[(currentIndex + direction + list.length) % list.length].path, true);
+      for (let step = 1; step < list.length; step++) {
+        const { path } = list[(currentIndex + direction * step + list.length * step) % list.length];
+        if (!canOpenInEditor(path)) continue;
+        handleImageSelect(path, true);
+        return;
+      }
     };
 
     const getImagePathsForCopy = (s: StoreState): Array<string> => {
@@ -245,6 +302,11 @@ export const useKeyboardShortcuts = ({
         shouldFire: () => sortedListRef.current.length > 0,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
+          const selected = new Set(s.library.multiSelectedPaths);
+          if (sortedListRef.current.every((f: ImageFile) => selected.has(f.path))) {
+            handleClearSelection();
+            return;
+          }
           s.library.setLibrary({ multiSelectedPaths: sortedListRef.current.map((f: ImageFile) => f.path) });
           if (s.ui.activeView === 'library') {
             const lastPath = sortedListRef.current[sortedListRef.current.length - 1].path;
@@ -254,7 +316,8 @@ export const useKeyboardShortcuts = ({
         },
       },
       delete_selected: {
-        shouldFire: (s: StoreState) => !s.editor.activeMaskContainerId && !s.editor.activeAiPatchContainerId,
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView !== 'editor' || (!s.editor.activeMaskContainerId && !s.editor.activeAiPatchContainerId),
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           handleDeleteSelected();
@@ -285,9 +348,13 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          const currentPercent = getCurrentZoomPercent(s.editor);
+          const currentPercent = programCanvas()
+            ? getZoomPercent(s.editor, programCanvas())
+            : getCurrentZoomPercent(s.editor);
           handleZoomChange(
-            stepZoomIn(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
+            programCanvas()
+              ? Math.min(currentPercent + 0.1, 2.0)
+              : stepZoomIn(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
           );
         },
       },
@@ -295,9 +362,13 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          const currentPercent = getCurrentZoomPercent(s.editor);
+          const currentPercent = programCanvas()
+            ? getZoomPercent(s.editor, programCanvas())
+            : getCurrentZoomPercent(s.editor);
           handleZoomChange(
-            stepZoomOut(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
+            programCanvas()
+              ? Math.max(currentPercent - 0.1, 0.1)
+              : stepZoomOut(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
           );
         },
       },
@@ -305,9 +376,24 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          const currentPercent = Math.round(getCurrentZoomPercent(s.editor) * 100);
+          const canvas = programCanvas();
+          const currentPercent = Math.round((canvas ? getZoomPercent(s.editor, canvas) : getCurrentZoomPercent(s.editor)) * 100);
           const renderScale = s.editor.baseRenderSize?.renderScale;
-          const fitPercent = renderScale > 0 ? Math.round(getFitPercent(renderScale, getDpr()) * 100) : 100;
+          const fitPercent = canvas
+            ? (() => {
+                const content = getZoomContentSize(s.editor, canvas);
+                const { baseRenderSize } = s.editor;
+                if (!(content.width > 0 && content.height > 0 && baseRenderSize?.width > 0)) return 100;
+                const contentAspect = content.width / content.height;
+                const baseAspect = baseRenderSize.width / baseRenderSize.height;
+                const dpr = getDpr();
+                return contentAspect > baseAspect
+                  ? Math.round(((baseRenderSize.width * dpr) / content.width) * 100)
+                  : Math.round(((baseRenderSize.height * dpr) / content.height) * 100);
+              })()
+            : renderScale > 0
+              ? Math.round(getFitPercent(renderScale, getDpr()) * 100)
+              : 100;
 
           const doubleFitPercent = fitPercent * 2;
           if (Math.abs(currentPercent - fitPercent) < 5) {
@@ -323,9 +409,13 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          const currentPercent = getCurrentZoomPercent(s.editor);
+          const currentPercent = programCanvas()
+            ? getZoomPercent(s.editor, programCanvas())
+            : getCurrentZoomPercent(s.editor);
           handleZoomChange(
-            stepZoomIn(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
+            programCanvas()
+              ? Math.min(currentPercent * 1.2, 2.0)
+              : stepZoomIn(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
           );
         },
       },
@@ -333,9 +423,13 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          const currentPercent = getCurrentZoomPercent(s.editor);
+          const currentPercent = programCanvas()
+            ? getZoomPercent(s.editor, programCanvas())
+            : getCurrentZoomPercent(s.editor);
           handleZoomChange(
-            stepZoomOut(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
+            programCanvas()
+              ? Math.max(currentPercent / 1.2, 0.1)
+              : stepZoomOut(currentPercent, getFitPercent(s.editor.baseRenderSize?.renderScale || 0, getDpr())),
           );
         },
       },
@@ -369,7 +463,9 @@ export const useKeyboardShortcuts = ({
       },
       undo: {
         shouldFire: (s: StoreState) =>
-          s.ui.activeView === 'editor' && !!s.editor.selectedImage && s.editor.historyIndex > 0,
+          s.ui.activeView === 'editor' &&
+          !!s.editor.selectedImage &&
+          (s.editor.historyIndex > 0 || s.editor.adjustments !== s.editor.history[s.editor.historyIndex]),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           s.editor.undo();
@@ -411,6 +507,13 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           s.ui.toggleViewerWindow();
+        },
+      },
+      toggle_focus_peaking: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage && !programCanvas(),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          toggleFocusPeaking();
         },
       },
       show_original: {
@@ -518,24 +621,16 @@ export const useKeyboardShortcuts = ({
       },
       toggle_left_panel: {
         shouldFire: () => true,
-        execute: (e: KeyboardEvent, s: StoreState) => {
+        execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          const isOpening = !s.ui.uiVisibility.leftPanel;
-          s.ui.setUI((state) => ({
-            uiVisibility: { ...state.uiVisibility, leftPanel: isOpening },
-            leftPanelWidth: isOpening ? getReopenedPanelWidth(state.leftPanelWidth) : state.leftPanelWidth,
-          }));
+          toggleSidePanel('left');
         },
       },
       toggle_right_panel: {
         shouldFire: () => true,
-        execute: (e: KeyboardEvent, s: StoreState) => {
+        execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          const isOpening = !s.ui.uiVisibility.rightPanel;
-          s.ui.setUI((state) => ({
-            uiVisibility: { ...state.uiVisibility, rightPanel: isOpening },
-            rightPanelWidth: isOpening ? getReopenedPanelWidth(state.rightPanelWidth) : state.rightPanelWidth,
-          }));
+          toggleSidePanel('right');
         },
       },
       toggle_dock_height: {
@@ -549,13 +644,13 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) => s.ui.activeView !== 'library',
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          s.ui.setUI((state) => ({
-            uiVisibility: { ...state.uiVisibility, filmstrip: !state.uiVisibility.filmstrip },
-          }));
+          if (s.ui.workspaceMode === 'video') toggleTimeline();
+          else toggleBottomPanel();
         },
       },
       toggle_library_exif: {
-        shouldFire: (s: StoreState) => s.ui.activeView === 'library',
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'library' || (s.ui.filmstripShowFileInfo && isPanelVisible(s.ui, Panel.Filmstrip)),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           if (!s.settings.appSettings) return;
@@ -580,6 +675,20 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           s.ui.requestSearchFocus();
+        },
+      },
+      new_video_project: {
+        shouldFire: () => true,
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          newVideoProject();
+        },
+      },
+      open_recent_project: {
+        shouldFire: () => true,
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          openProjectSwitcher();
         },
       },
       toggle_crop: {
@@ -680,21 +789,21 @@ export const useKeyboardShortcuts = ({
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleToggleFlag(ImageFlag.Pick);
+          toggleFlag(ImageFlag.Pick);
         },
       },
       toggle_reject: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleToggleFlag(ImageFlag.Reject);
+          toggleFlag(ImageFlag.Reject);
         },
       },
       unflag: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetFlag(null);
+          setFlag(null);
         },
       },
       color_label_none: {
@@ -743,7 +852,7 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&
           !!s.editor.selectedImage &&
-          (s.ui.activePanel === Panel.Masks || s.ui.activePanel === Panel.Ai),
+          (usableActivePanel(s.ui) === Panel.Masks || usableActivePanel(s.ui) === Panel.Ai),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           const currentSettings = s.editor.brushSettings ?? { size: 50, feather: 50, tool: ToolType.Brush };
@@ -757,7 +866,7 @@ export const useKeyboardShortcuts = ({
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&
           !!s.editor.selectedImage &&
-          (s.ui.activePanel === Panel.Masks || s.ui.activePanel === Panel.Ai),
+          (usableActivePanel(s.ui) === Panel.Masks || usableActivePanel(s.ui) === Panel.Ai),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           const currentSettings = s.editor.brushSettings ?? { size: 50, feather: 50, tool: ToolType.Brush };
@@ -821,7 +930,7 @@ export const useKeyboardShortcuts = ({
       },
       {
         match: (e: KeyboardEvent, s: StoreState) =>
-          s.editor.isSpeedEditHeld &&
+          s.editor.isSpeedEditActive &&
           !!s.editor.selectedImage &&
           (normalizeCombo(e, s.settings.osPlatform).at(-1) ?? '') in SPEED_EDIT_IMAGE_DIRECTIONS,
         execute: (e: KeyboardEvent, s: StoreState) => {
@@ -833,6 +942,7 @@ export const useKeyboardShortcuts = ({
         match: (e: KeyboardEvent) => e.code === 'Escape',
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
+          if (cancelCanvasTool()) return;
           if (s.ui.lightsOutMode !== 'off') s.ui.setUI({ lightsOutMode: 'off' });
           else if (s.editor.isStraightenActive) s.editor.setEditor({ isStraightenActive: false });
           else if (s.ui.customEscapeHandler) s.ui.customEscapeHandler();
@@ -842,38 +952,52 @@ export const useKeyboardShortcuts = ({
           else if (s.editor.activeAiPatchContainerId) s.editor.setEditor({ activeAiPatchContainerId: null });
           else if (s.editor.activeMaskId) s.editor.setEditor({ activeMaskId: null });
           else if (s.editor.activeMaskContainerId) s.editor.setEditor({ activeMaskContainerId: null });
-          else if (s.ui.activePanel === Panel.Crop) cancelCrop();
+          else if (s.ui.activeView === 'editor' && s.ui.activePanel === Panel.Crop) cancelCrop();
           else if (s.ui.isFullScreen) s.ui.toggleFullScreen();
+          else if (videoEscape()) return;
           else if (s.ui.activeView === 'editor') handleBackToLibrary();
           else if (s.ui.activeView === 'library' && s.library.rootPaths?.length > 0) handleGoHome();
         },
       },
       {
+        match: (e: KeyboardEvent, s: StoreState) =>
+          s.ui.activeView === 'editor' && (e.code === 'Delete' || e.code === 'Backspace') && hasActivePenPoint(),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          deleteActivePenPoint();
+        },
+      },
+      {
         match: (e: KeyboardEvent, s: StoreState) => {
           const isDeleteKey = s.settings.osPlatform === 'macos' ? e.code === 'Backspace' : e.code === 'Delete';
-          return isDeleteKey && (!!s.editor.activeMaskContainerId || !!s.editor.activeAiPatchContainerId);
+          return (
+            s.ui.activeView === 'editor' &&
+            isDeleteKey &&
+            (!!s.editor.activeMaskContainerId || !!s.editor.activeAiPatchContainerId)
+          );
         },
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
           if (s.editor.activeMaskContainerId) {
-            s.editor.setEditor((state) => ({
-              adjustments: {
-                ...state.adjustments,
-                masks: state.adjustments.masks.filter((c) => c.id !== s.editor.activeMaskContainerId),
-              },
-              activeMaskContainerId: null,
-              activeMaskId: null,
+            setAdjustments((prev) => ({
+              ...prev,
+              masks: prev.masks.filter((c) => c.id !== s.editor.activeMaskContainerId),
             }));
+            s.editor.setEditor({ activeMaskContainerId: null, activeMaskId: null });
           } else if (s.editor.activeAiPatchContainerId) {
-            s.editor.setEditor((state) => ({
-              adjustments: {
-                ...state.adjustments,
-                aiPatches: state.adjustments.aiPatches.filter((c) => c.id !== s.editor.activeAiPatchContainerId),
-              },
-              activeAiPatchContainerId: null,
-              activeAiSubMaskId: null,
+            setAdjustments((prev) => ({
+              ...prev,
+              aiPatches: prev.aiPatches.filter((c) => c.id !== s.editor.activeAiPatchContainerId),
             }));
+            s.editor.setEditor({ activeAiPatchContainerId: null, activeAiSubMaskId: null });
           }
+        },
+      },
+      {
+        match: (e: KeyboardEvent, s: StoreState) => videoShortcut(e, s) !== null,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          videoShortcut(e, s)?.();
         },
       },
       {
@@ -949,12 +1073,12 @@ export const useKeyboardShortcuts = ({
         state.ui.isImportModalOpen ||
         state.ui.isCopyPasteSettingsModalOpen ||
         state.ui.confirmModalState.isOpen ||
-        state.ui.panoramaModalState.isOpen ||
+        state.ui.mergeModalState.isOpen ||
         state.ui.cullingModalState.isOpen ||
         state.ui.collageModalState.isOpen ||
         state.ui.denoiseModalState.isOpen;
 
-      if (isModalOpen || state.library.stackPreviewOpen) return;
+      if (state.ui.openModals > 0 || isModalOpen || state.library.stackPreviewOpen) return;
 
       if (state.ui.isSettingsOpen) {
         if (event.code === 'Escape') {
@@ -964,11 +1088,12 @@ export const useKeyboardShortcuts = ({
         return;
       }
 
-      const isInputFocused =
-        document.activeElement?.tagName === 'INPUT' ||
-        document.activeElement?.tagName === 'TEXTAREA' ||
-        (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable);
-      if (isInputFocused) return;
+      const target = event.target instanceof HTMLElement ? event.target : document.activeElement;
+      const isInputTarget =
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(target.type)) ||
+        (target instanceof HTMLElement && target.isContentEditable);
+      if (isInputTarget) return;
 
       for (const builtin of builtinShortcuts) {
         if (builtin.match(event, state)) {
@@ -977,8 +1102,14 @@ export const useKeyboardShortcuts = ({
         }
       }
 
-      const normalized = normalizeCombo(event, state.settings.osPlatform);
-      const action = comboMap.get(normalized.join('+'));
+      const action = comboCandidates(event, state.settings.osPlatform)
+        .map((combo) => comboMap.get(combo.join('+')))
+        .find(Boolean);
+
+      if (action && blocksPhotoAction(action)) {
+        event.preventDefault();
+        return;
+      }
 
       if (action) {
         if (executeAppAction(action)) {
@@ -1016,6 +1147,8 @@ export const useKeyboardShortcuts = ({
     handleSetFlag,
     handleToggleFlag,
     handleSetColorLabel,
+    setAdjustments,
+    handleClearSelection,
     toggleCompare,
   ]);
 };

@@ -1,4 +1,4 @@
-import type { ImageFile } from '../components/ui/AppProperties';
+import type { ImageFile } from '../types/library';
 
 interface MetadataWrite {
   apply(): () => void;

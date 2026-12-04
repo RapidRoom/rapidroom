@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke, mockCommand } from '../../test/tauriMock';
-import { Invokes } from '../ui/AppProperties';
+import { Invokes } from '../../types/invokes';
 import { RenamePreview, finalizeRenameTemplate, pathMapper } from '../../utils/batchRename';
 import RenameFileModal from './RenameFileModal';
 
@@ -193,6 +193,7 @@ describe('batch rename helpers', () => {
     expect(finalizeRenameTemplate('trip', false)).toBe('trip_{sequence}');
     expect(finalizeRenameTemplate('trip', true)).toBe('trip');
     expect(finalizeRenameTemplate('trip_{member}', false)).toBe('trip_{member}');
+    expect(finalizeRenameTemplate('trip_{sequence:4}', false)).toBe('trip_{sequence:4}');
     expect(finalizeRenameTemplate('  ', false)).toBe('');
   });
 

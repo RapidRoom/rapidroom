@@ -34,7 +34,7 @@ export default function AppNotifications({ isLightTheme }: { isLightTheme: boole
         clsx(
           defaultClassName,
           'min-h-16 p-4 rounded-lg overflow-hidden mb-4',
-          'bg-surface! text-text-primary! border! border-border-color! shadow-2xl! max-w-[420px]!',
+          'bg-surface! text-text-primary! border! border-border-color! shadow-2xl! w-[380px]! max-w-[calc(100vw-2rem)]!',
           type === 'error' && 'order-first',
         )
       }

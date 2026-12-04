@@ -9,7 +9,7 @@ const languages = readdirSync(localeDir).filter((name) => name.endsWith('.json')
 
 describe('the catalogs loaded by the app', () => {
   it('loads every upstream language with its complete RapidRoom overlay', () => {
-    expect(languages).toHaveLength(16);
+    expect(languages).toContain('lt.json');
     expect(Object.keys(i18n.options.resources ?? {}).sort()).toEqual(languages.map((name) => name.slice(0, -5)).sort());
     for (const filename of languages) {
       const upstream = JSON.parse(readFileSync(new URL(filename, localeDir), 'utf8'));

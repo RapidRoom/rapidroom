@@ -1,39 +1,40 @@
-import { useCallback, useRef, type RefObject } from 'react';
+import { loadAlbumTree } from '../utils/albums';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import { dirname, homeDir, resolve } from '@tauri-apps/api/path';
+import { homeDir } from '@tauri-apps/api/path';
 import { toast } from 'react-toastify';
 import i18n from 'i18next';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import {
-  Invokes,
-  LibraryViewMode,
-  ImageFile,
-  AlbumItem,
-  SelectedImage,
-  HistogramData,
-  WaveformData,
-} from '../components/ui/AppProperties';
-import type { FolderTree } from '../components/ui/AppProperties';
-import { Adjustments, INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments } from '../utils/adjustments';
+import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
+import { Invokes } from '../types/invokes';
+import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
+import { ImageFile, type FolderNode } from '../types/library';
+import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
+import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
+import { loadImage } from '../utils/backendPayload';
+import { adjustmentsFromMetadata } from '../utils/developDefaults';
+import { sameAdjustmentValue } from '../utils/editHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import { debouncedSave, debouncedSetHistory } from './useEditorActions';
-import { clearLibrarySelection } from './useLibraryActions';
+import { decodeImage } from '../utils/decodeImage';
+import { hasDeferredCacheHistoryMismatch, loadSavedHistory } from '../utils/savedHistory';
+import { debouncedSetHistory, flushEditorDraft, markEditorDraftLoaded } from './useEditorActions';
+import { notifyEmbeddedPreview } from './useImageLoader';
+import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
-import { isPathInCardRoot } from '../utils/cardMode';
 import type { ImageDimensions } from './useImageRenderSize';
-import { getImmichAlbumImages, isImmichAlbumId } from '../components/immich/immichApi';
+import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
+import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
 
 interface CachedEditorState {
   adjustments: Adjustments;
   finalPreviewUrl: string | null;
   histogram: HistogramData | null;
   originalSize: ImageDimensions;
-  previewSize: ImageDimensions;
   selectedImage: SelectedImage;
   uncroppedPreviewUrl: string | null;
   waveform: WaveformData | null;
@@ -43,7 +44,7 @@ interface PreloadedLibraryData {
   currentPath?: string;
   images?: Promise<ImageFile[]>;
   rootPaths?: string[];
-  trees?: Promise<FolderTree[]>;
+  trees?: Promise<FolderNode[]>;
 }
 
 interface LoadedImageMetadata {
@@ -53,7 +54,7 @@ interface LoadedImageMetadata {
 interface LoadedImageResult {
   load_generation: number;
   height: number;
-  used_embedded_preview: boolean;
+  is_embedded_preview?: boolean;
   width: number;
 }
 
@@ -92,6 +93,7 @@ const loadExifForImages = async (
   sortKey: string,
   setLibrary: ReturnType<typeof useLibraryStore.getState>['setLibrary'],
   canCommit = () => useLibraryStore.getState().currentFolderPath === expectedFolderPath,
+  readOnly = false,
 ) => {
   const exifSortKeys = ['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
   const isExifSortActive = exifSortKeys.includes(sortKey);
@@ -120,6 +122,7 @@ const loadExifForImages = async (
       try {
         const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
           paths: chunk,
+          readOnly,
         });
         Object.assign(knownExif, chunkExif);
       } catch (err) {
@@ -128,12 +131,7 @@ const loadExifForImages = async (
     }
 
     if (!isCurrent()) return;
-    // RapidRoom code still reads image.exif; upstream code reads exifByPath. Keep both.
-    const finalImageList = files.map((image) => ({
-      ...image,
-      exif: knownExif[image.path] || image.exif || null,
-    }));
-    setLibrary({ imageList: finalImageList, exifByPath: knownExif });
+    setLibrary({ imageList: files, exifByPath: knownExif });
   } else {
     setLibrary({ imageList: files, exifByPath: knownExif });
 
@@ -146,21 +144,10 @@ const loadExifForImages = async (
           try {
             const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
               paths: chunk,
+              readOnly,
             });
             if (!isCurrent()) break;
-            setLibrary((state) => {
-              let changed = false;
-              const imageList = state.imageList.map((image: ImageFile) => {
-                const exif = chunkExif[image.path] || image.exif || null;
-                if (exif === image.exif) return image;
-                changed = true;
-                return { ...image, exif };
-              });
-              return {
-                ...(changed ? { imageList } : {}),
-                exifByPath: { ...state.exifByPath, ...chunkExif },
-              };
-            });
+            setLibrary((state) => mergeExifChunkIntoLibrary(state, chunkExif));
             await new Promise((resolve) => setTimeout(resolve, 50));
           } catch (err) {
             console.error('Failed to read EXIF chunk:', err);
@@ -171,6 +158,11 @@ const loadExifForImages = async (
     }, 500);
   }
 };
+
+// Culling draws its own previews, so browsing it does not need the photo loaded in the editor session.
+const isCullingBrowse = () =>
+  useUIStore.getState().activeView === 'library' &&
+  useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
 
 export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationProps) {
   const {
@@ -185,16 +177,12 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     prevAdjustmentsRef,
   } = refs;
 
-  const externalOpenGenerationRef = useRef(0);
-  const libraryContextGenerationRef = useRef(0);
-
-  const handleGoHome = useCallback(() => {
-    libraryContextGenerationRef.current += 1;
-    externalOpenGenerationRef.current += 1;
-    void invoke(Invokes.SetCardBrowseRoot, { path: null });
+  const goHome = useCallback(() => {
+    const rapidRoomHomeState = rapidRoom.leaveHome();
+    enterLibrary();
     useLibraryStore.getState().setLibrary({
       rootPaths: [],
-      cardBrowseRoot: null,
+      ...rapidRoomHomeState,
       currentFolderPath: null,
       activeAlbumId: null,
       imageList: [],
@@ -207,13 +195,20 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     useUIStore.getState().setUI({ isLibraryExportPanelVisible: false });
   }, []);
 
-  const handleBackToLibrary = useCallback(() => {
-    externalOpenGenerationRef.current += 1;
+  const handleGoHome = useCallback(() => {
+    void confirmProjectLeave().then((confirmed) => {
+      if (confirmed) goHome();
+    });
+  }, [goHome]);
+
+  const backToLibrary = useCallback(() => {
+    rapidRoom.invalidateExternalOpens();
+    const projectPath = enterLibrary();
     const { selectedImage } = useEditorStore.getState();
     const { setLibrary } = useLibraryStore.getState();
     const { setUI } = useUIStore.getState();
 
-    if (selectedImage?.path && cachedEditStateRef.current) {
+    if (!projectPath && selectedImage?.path && cachedEditStateRef.current) {
       globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
     }
     if (transformWrapperRef.current) {
@@ -225,11 +220,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       previewOverride: null,
     });
 
-    debouncedSave.flush();
+    flushEditorDraft();
     debouncedSetHistory.flush();
-    useEditorStore.getState().saveHistory();
 
-    const lastActivePath = selectedImage?.path ?? null;
+    const lastActivePath = projectPath ?? selectedImage?.path ?? null;
     const isStillVisible =
       lastActivePath !== null &&
       computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).some(
@@ -238,45 +232,52 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
     if (isStillVisible) {
       setLibrary({ libraryActivePath: lastActivePath });
-    } else {
+    } else if (!projectPath) {
       clearLibrarySelection();
     }
     setUI({ activeView: 'library', slideDirection: 1 });
   }, [refs]);
 
-  const imageSelectionGenerationRef = useRef(0);
-  const committedImageGenerationRef = useRef(0);
+  const handleBackToLibrary = useCallback(() => {
+    void confirmProjectLeave().then((confirmed) => {
+      if (confirmed) backToLibrary();
+    });
+  }, [backToLibrary]);
 
   const handleImageSelect = useCallback(
     async (path: string, openInEditor: boolean = true) => {
-      externalOpenGenerationRef.current += 1;
-      const { selectedImage, isSliderDragging, restoreHistory, saveHistory, setEditor } = useEditorStore.getState();
-      const { setLibrary, multiSelectedPaths } = useLibraryStore.getState();
+      if (routeLibraryOpen(path, openInEditor)) return;
+      rapidRoom.invalidateExternalOpens();
+      const { selectedImage, resetHistory, stashHistory, setEditor } = useEditorStore.getState();
+      const { setLibrary } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
+      const wasEditorVisible = useUIStore.getState().activeView === 'editor';
 
       if (openInEditor) {
         setUI({ activeView: 'editor' });
       }
 
-      const generation = ++imageSelectionGenerationRef.current;
-      // Keyboard navigation follows the requested photo even while its cache lookup awaits.
-      const newMultiSelectedPaths = multiSelectedPaths.includes(path) ? multiSelectedPaths : [path];
-
-      setLibrary({
-        multiSelectedPaths: newMultiSelectedPaths,
-        libraryActivePath: path,
-        selectionAnchorPath: path,
-      });
+      const generation = rapidRoom.beginImageSelection(path);
 
       if (selectedImage?.path === path) return;
 
-      useEditorStore.getState().patchesSentToBackend.clear();
-      debouncedSave.flush();
+      flushEditorDraft();
       debouncedSetHistory.flush();
-      saveHistory();
 
       if (selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
+      }
+
+      // Culling draws its own previews, so a photo it browses past is not opened in the editor session.
+      // That would run load_image and the editor setup for every arrow press. Opening one for editing still loads it.
+      if (!openInEditor && isCullingBrowse()) {
+        if (selectedImage) {
+          stashHistory();
+          setEditor({ wgpuPhase: 'hidden' });
+          clearOpenEditorImage();
+          setLibrary({ isViewLoading: false });
+        }
+        return;
       }
 
       const cachedThumb = useProcessStore.getState().thumbnails[path];
@@ -284,32 +285,39 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       const cached = globalImageCache.get(path);
       const isFrontendCached = cached !== undefined && Boolean(cached.selectedImage?.isReady);
-      const isCachedInBackend = isFrontendCached
+      const canKeepWgpuLive =
+        useSettingsStore.getState().appSettings?.useWgpuRenderer !== false &&
+        wasEditorVisible &&
+        useEditorStore.getState().wgpuPhase === 'live';
+      const isCachedInBackend = canKeepWgpuLive
         ? await invoke<boolean>('is_image_cached', { path }).catch(() => false)
         : false;
 
       // A cached selection can await the backend while later arrow presses overtake it.
-      if (generation !== imageSelectionGenerationRef.current) return;
-      const pendingZoom = useEditorStore.getState().zoomRequest;
-      const currentPath = useEditorStore.getState().selectedImage?.path;
-      const percent =
-        pendingZoom && pendingZoom.imagePath === currentPath
-          ? pendingZoom.percent
-          : (transformWrapperRef.current?.getZoomIntent?.() ?? null);
-      const zoomRequest = { imagePath: path, percent, resetPosition: true };
-      committedImageGenerationRef.current = generation;
-      const isCurrentSelection = () =>
-        committedImageGenerationRef.current === generation && selectedImagePathRef.current === path;
+      if (!rapidRoom.isImageSelectionCurrent(generation)) return;
+      const { zoomRequest, isCurrentSelection } = rapidRoom.commitImageSelection(generation, path);
 
-      const hasDifferentResolution =
-        cached &&
-        (useEditorStore.getState().originalSize.width !== cached.originalSize.width ||
-          useEditorStore.getState().originalSize.height !== cached.originalSize.height);
+      const keepWgpuLive = canKeepWgpuLive && isCachedInBackend && useEditorStore.getState().wgpuPhase === 'live';
 
-      if (!isCachedInBackend || hasDifferentResolution) {
-        setEditor({ hasRenderedFirstFrame: false });
+      if (!keepWgpuLive) {
+        await decodeImage((isFrontendCached && cached?.finalPreviewUrl) || cachedMedium);
+        if (!rapidRoom.isImageSelectionCurrent(generation)) return;
+        setEditor({ wgpuPhase: 'hidden' });
       }
 
+      // Flush again immediately before replacing the outgoing photo in case an edit landed
+      // during the async cache check or preview decode.
+      flushEditorDraft();
+      debouncedSetHistory.flush();
+      const outgoing = useEditorStore.getState().selectedImage;
+      if (outgoing?.path && cachedEditStateRef.current) {
+        globalImageCache.set(outgoing.path, {
+          ...cachedEditStateRef.current,
+          adjustments: useEditorStore.getState().adjustments,
+        });
+      }
+
+      stashHistory();
       selectedImagePathRef.current = path;
 
       setEditor({
@@ -328,7 +336,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         compactEditorPanelHeightOverride: null,
       });
 
-      if (isFrontendCached) {
+      if (isFrontendCached && cached) {
         setEditor({
           zoomRequest,
           selectedImage: {
@@ -337,15 +345,17 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
             thumbnailUrl: cachedMedium || cached.selectedImage.thumbnailUrl,
           },
           originalSize: cached.originalSize,
-          previewSize: cached.previewSize,
           histogram: cached.histogram,
           waveform: cached.waveform,
           finalPreviewUrl: cached.finalPreviewUrl,
           uncroppedAdjustedPreviewUrl: cached.uncroppedPreviewUrl,
         });
 
+        let cacheUnverified = true;
+        markEditorDraftLoaded(path, cached.adjustments);
         setEditor({ adjustments: cached.adjustments });
-        restoreHistory(cached.adjustments, { keepSavedOnMismatch: true });
+        resetHistory(cached.adjustments, path);
+        void loadSavedHistory(path, { unverifiedCache: () => cacheUnverified });
         prevAdjustmentsRef.current = { path, adjustments: cached.adjustments };
 
         setLibrary({ isViewLoading: false });
@@ -354,7 +364,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         isBackendReadyRef.current = false;
         currentResRef.current = Infinity;
 
-        invoke<LoadedImageResult>(Invokes.LoadImage, { path })
+        loadImage<LoadedImageResult>(path)
           .then((_result) => {
             if (!isCurrentSelection()) return;
             isBackendReadyRef.current = true;
@@ -366,10 +376,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
                 selectedImage: {
                   ...state.selectedImage,
                   loadGeneration: _result.load_generation,
-                  usedEmbeddedPreview: _result.used_embedded_preview,
                 },
               };
             });
+            notifyEmbeddedPreview(_result);
           })
           .catch((err: unknown) => {
             if (!isCurrentSelection() || String(err).includes('cancelled')) return;
@@ -381,17 +391,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path })
           .then((metadata) => {
             if (!isCurrentSelection()) return;
-            let freshAdjustments: Adjustments;
-            if (metadata.adjustments && !metadata.adjustments.is_null) {
-              freshAdjustments = normalizeLoadedAdjustments(metadata.adjustments);
-            } else {
-              freshAdjustments = { ...INITIAL_ADJUSTMENTS };
-            }
-            if (!isSliderDragging && JSON.stringify(cached.adjustments) !== JSON.stringify(freshAdjustments)) {
+            const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
+            const cacheMatchesDisk = sameAdjustmentValue(cached.adjustments, freshAdjustments);
+            cacheUnverified = !cacheMatchesDisk;
+            if (!useEditorStore.getState().isSliderDragging && !cacheMatchesDisk) {
+              markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
-              restoreHistory(freshAdjustments);
+              resetHistory(freshAdjustments, path);
+              void loadSavedHistory(path);
               prevAdjustmentsRef.current = { path, adjustments: freshAdjustments };
               globalImageCache.set(path, { ...cached, adjustments: freshAdjustments });
+            } else if (cacheMatchesDisk && hasDeferredCacheHistoryMismatch(path)) {
+              void loadSavedHistory(path);
             }
           })
           .catch((err) => console.error('Failed background metadata sync on cache hit:', err));
@@ -416,7 +427,6 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           width: 0,
         },
         originalSize: { width: 0, height: 0 },
-        previewSize: { width: 0, height: 0 },
         histogram: null,
         waveform: null,
         uncroppedAdjustedPreviewUrl: null,
@@ -444,6 +454,20 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     [refs],
   );
 
+  // Switching from culling to another library display mode loads the active photo into the editor session,
+  // as selecting it there would have.
+  const inCulling = useSettingsStore((state) => state.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull);
+  const wasInCulling = useRef(inCulling);
+  useEffect(() => {
+    const was = wasInCulling.current;
+    wasInCulling.current = inCulling;
+    if (!was || inCulling || useUIStore.getState().activeView !== 'library') return;
+    const { libraryActivePath } = useLibraryStore.getState();
+    if (libraryActivePath && useEditorStore.getState().selectedImage?.path !== libraryActivePath) {
+      void handleImageSelect(libraryActivePath, false);
+    }
+  }, [inCulling, handleImageSelect]);
+
   const handleSelectSubfolder = useCallback(
     async (
       path: string | null,
@@ -453,19 +477,21 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       preserveEditor = false,
       skipHistory = false,
     ) => {
-      libraryContextGenerationRef.current += 1;
-      externalOpenGenerationRef.current += 1;
+      if (!preserveEditor && !(await confirmProjectLeave())) return;
+      rapidRoom.invalidateLibraryAndExternal();
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
       const { pinnedFolders } = appSettings || { pinnedFolders: [] };
       const { setLibrary, sortCriteria } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
       const { setProcess } = useProcessStore.getState();
-      const { selectedImage, resetHistory, setEditor } = useEditorStore.getState();
+      const { selectedImage, resetHistory, stashHistory, setEditor } = useEditorStore.getState();
       const libraryViewMode = appSettings?.libraryViewMode;
 
       if (!skipHistory && path) {
         useLibraryStore.getState().pushNavHistory({ type: 'folder', path });
       }
+
+      const projectPath = preserveEditor ? null : enterLibrary();
 
       if (!preserveEditor) {
         await invoke('cancel_thumbnail_generation');
@@ -475,7 +501,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         globalImageCache.clear();
         setUI({ activeView: 'library' });
       } else {
-        setLibrary({ isViewLoading: true });
+        setLibrary({ isViewLoading: true, activeAlbumId: null });
       }
 
       try {
@@ -518,14 +544,12 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           ...(preserveEditor ? {} : { imageList: [], multiSelectedPaths: [], libraryActivePath: null }),
         });
 
-        if (!preserveEditor && selectedImage) {
-          debouncedSave.flush();
-          debouncedSetHistory.flush();
-          useEditorStore.getState().saveHistory();
+        if (!preserveEditor && !projectPath && selectedImage) {
+          flushEditorDraft();
+          stashHistory();
           setEditor({ selectedImage: null, finalPreviewUrl: null, uncroppedAdjustedPreviewUrl: null, histogram: null });
           setEditor({ adjustments: INITIAL_ADJUSTMENTS });
-          resetHistory(INITIAL_ADJUSTMENTS);
-          useEditorStore.getState().patchesSentToBackend.clear();
+          resetHistory(INITIAL_ADJUSTMENTS, null);
         }
 
         const command =
@@ -549,7 +573,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
         await loadExifForImages(files, path, sortCriteria.key, setLibrary);
 
-        if (!preserveEditor && !useLibraryStore.getState().cardBrowseRoot) {
+        if (!preserveEditor && rapidRoom.mayIndexFolder()) {
           invoke(Invokes.StartBackgroundIndexing, { folderPath: path }).catch((err) => {
             console.error('Failed to start background indexing:', err);
           });
@@ -566,88 +590,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     [clearThumbnailQueue, refs],
   );
 
-  // OS/CLI and MCP opens can arrive before Continue Session has loaded any library.
-  // Internal clicks/arrows keep their existing album, recursive view and selection semantics.
-  const handleOpenImage = useCallback(
-    async (inputPath: string, openInEditor = true) => {
-      const generation = ++externalOpenGenerationRef.current;
-      const current = () => generation === externalOpenGenerationRef.current;
-      const [inputBase, vcId] = inputPath.split('?vc=');
-      if (useSettingsStore.getState().osPlatform === 'android') {
-        await handleImageSelect(inputPath, openInEditor);
-        return;
-      }
-      const basePath = await resolve(inputBase);
-      if (!current()) return;
-      const path = vcId === undefined ? basePath : `${basePath}?vc=${vcId}`;
-      const library = useLibraryStore.getState();
-      if (library.cardBrowseRoot && !isPathInCardRoot(basePath, library.cardBrowseRoot)) {
-        throw new Error('Leave read-only card browsing before opening a photo outside the card.');
-      }
-      if (library.imageList.some((image) => image.path.split('?vc=')[0] === basePath)) {
-        await handleImageSelect(path, openInEditor);
-        return;
-      }
-      const folder = await dirname(basePath);
-      if (!current()) return;
-      const settings = useSettingsStore.getState().appSettings;
-      const command =
-        settings?.libraryViewMode === LibraryViewMode.Recursive ? Invokes.ListImagesRecursive : Invokes.ListImagesInDir;
-      const files = await invoke<ImageFile[]>(command, { path: folder });
-      if (!current()) return;
-      const state = useLibraryStore.getState();
-      const needsRoot = !state.rootPaths.some((root) => isPathInCardRoot(folder, root));
-      let tree: FolderTree | null = null;
-      if (needsRoot) {
-        tree = await invoke<FolderTree>(Invokes.GetFolderTree, {
-          path: folder,
-          expandedFolders: [folder],
-          showImageCounts: settings?.enableFolderImageCounts || settings?.folderTreeSort?.key === 'imageCount',
-        }).catch(() => null);
-        if (!current()) return;
-      }
-      let committed = false;
-      let handedOff = false;
-      let contextGeneration = 0;
-      const canCommit = () =>
-        (!committed || useLibraryStore.getState().currentFolderPath === folder) &&
-        (current() || (handedOff && contextGeneration === libraryContextGenerationRef.current));
-      const commitLibrary: ReturnType<typeof useLibraryStore.getState>['setLibrary'] = (updater) => {
-        if (!canCommit()) return;
-        if (committed) {
-          useLibraryStore.getState().setLibrary(updater);
-          return;
-        }
-        // Commit folder context and its EXIF-sorted filmstrip together, never a half-loaded old request.
-        committed = true;
-        contextGeneration = ++libraryContextGenerationRef.current;
-        useLibraryStore.getState().setLibrary((state) => ({
-          currentFolderPath: folder,
-          activeAlbumId: null,
-          rootPaths: needsRoot ? [...state.rootPaths, folder] : state.rootPaths,
-          folderTrees: tree ? [...state.folderTrees, tree] : state.folderTrees,
-          expandedFolders: new Set([...state.expandedFolders, folder]),
-          imageRatings: Object.fromEntries(
-            files.filter((file) => file.rating !== undefined).map((file) => [file.path, file.rating]),
-          ),
-          libraryScrollTop: 0,
-          ...(typeof updater === 'function' ? updater(state) : updater),
-        }));
-      };
-      // Session context only: an external open does not add a permanent configured root.
-      await loadExifForImages(files, folder, useLibraryStore.getState().sortCriteria.key, commitLibrary, canCommit);
-      if (!current() || useLibraryStore.getState().currentFolderPath !== folder) return;
-      // Delayed metadata may continue for this context after selection increments the image generation.
-      handedOff = true;
-      await handleImageSelect(path, openInEditor);
-    },
-    [handleImageSelect],
-  );
-
   const handleSelectAlbum = useCallback(
-    async (albumId: string, albumName: string, imagePaths: string[], preserveEditor = false, skipHistory = false) => {
-      libraryContextGenerationRef.current += 1;
-      externalOpenGenerationRef.current += 1;
+    async (
+      albumId: string,
+      albumName: string,
+      imagePaths: string[],
+      preserveEditor = false,
+      skipHistory = false,
+      readOnly = false,
+      expectedCardRoot?: string | null,
+    ) => {
+      if (!preserveEditor && !(await confirmProjectLeave())) return;
+      rapidRoom.invalidateLibraryAndExternal();
       const { setLibrary, sortCriteria } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
 
@@ -656,6 +610,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       }
 
       if (!preserveEditor) {
+        enterLibrary();
         await invoke('cancel_thumbnail_generation');
         clearThumbnailQueue();
         setLibrary({ libraryScrollTop: 0 });
@@ -664,10 +619,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       }
 
       const albumFolderPath = `Album: ${albumName}`;
-      const isCurrentAlbum = () => {
-        const { currentFolderPath, activeAlbumId } = useLibraryStore.getState();
-        return currentFolderPath === albumFolderPath && activeAlbumId === albumId;
-      };
+      const isCurrentAlbum = () => rapidRoom.isCurrentAlbumContext(albumFolderPath, albumId, expectedCardRoot);
 
       setLibrary({
         isViewLoading: true,
@@ -678,7 +630,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       try {
         const files: ImageFile[] = isImmichAlbumId(albumId)
           ? await getImmichAlbumImages(albumId)
-          : await invoke(Invokes.GetAlbumImages, { paths: imagePaths });
+          : await invoke(Invokes.GetAlbumImages, { paths: imagePaths, readOnly });
         if (!isCurrentAlbum()) return true;
 
         if (imagePaths.length > 0 && files.length === 0) {
@@ -695,7 +647,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           ...(preserveEditor ? {} : { multiSelectedPaths: [], libraryActivePath: null }),
         });
 
-        await loadExifForImages(files, albumFolderPath, sortCriteria.key, setLibrary);
+        await loadExifForImages(files, albumFolderPath, sortCriteria.key, setLibrary, isCurrentAlbum, readOnly);
         return true;
       } catch (err) {
         console.error('Failed to load album images:', err);
@@ -710,63 +662,39 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     [clearThumbnailQueue],
   );
 
-  const handleNavBack = useCallback(async () => {
-    const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
+  const getRapidRoomActions = useCallback(
+    () => ({ handleImageSelect, handleSelectSubfolder, handleSelectAlbum, handleGoHome, loadExifForImages }),
+    [handleImageSelect, handleSelectSubfolder, handleSelectAlbum, handleGoHome],
+  );
 
-    if (navIndex > 0) {
-      const targetIndex = navIndex - 1;
+  const rapidRoom = useRapidRoomNavigation({
+    refs: { transformWrapperRef, selectedImagePathRef },
+    getActions: getRapidRoomActions,
+  });
+
+  const revisit = useCallback(
+    (targetIndex: number) => {
+      const { navHistory, albumTree, setLibrary } = useLibraryStore.getState();
       const target = navHistory[targetIndex];
+      if (!target) return;
       setLibrary({ navIndex: targetIndex });
 
       if (target.type === 'folder') {
         handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
+      } else {
+        const album = findAlbum(albumTree, target.path);
+        handleSelectAlbum(target.path, album?.name ?? target.albumName!, album?.images ?? target.images!, false, true);
       }
-    }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
+    },
+    [handleSelectSubfolder, handleSelectAlbum],
+  );
 
-  const handleNavForward = useCallback(async () => {
-    const { navHistory, navIndex, setLibrary } = useLibraryStore.getState();
+  const handleNavBack = useCallback(async () => revisit(useLibraryStore.getState().navIndex - 1), [revisit]);
 
-    if (navIndex < navHistory.length - 1) {
-      const targetIndex = navIndex + 1;
-      const target = navHistory[targetIndex];
-      setLibrary({ navIndex: targetIndex });
-
-      if (target.type === 'folder') {
-        handleSelectSubfolder(target.path, false, undefined, true, false, true);
-      } else if (target.type === 'album') {
-        handleSelectAlbum(target.path, target.albumName!, target.images!, false, true);
-      }
-    }
-  }, [handleSelectSubfolder, handleSelectAlbum]);
-
-  // Card mode replaced the library roots with the card, so put the saved roots back.
-  const leaveCardMode = async () => {
-    const { appSettings } = useSettingsStore.getState();
-    const rootFolders: string[] = appSettings?.rootFolders ?? [];
-    await invoke(Invokes.SetCardBrowseRoot, { path: null });
-    let folderTrees: FolderTree[] = [];
-    if (rootFolders.length > 0) {
-      folderTrees = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
-        paths: rootFolders,
-        expandedFolders: rootFolders,
-        showImageCounts: appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
-      }).catch(() => []);
-    }
-    useLibraryStore.getState().setLibrary({
-      cardBrowseRoot: null,
-      rootPaths: rootFolders,
-      folderTrees,
-      expandedFolders: new Set(rootFolders),
-    });
-  };
+  const handleNavForward = useCallback(async () => revisit(useLibraryStore.getState().navIndex + 1), [revisit]);
 
   const handleOpenFolder = useCallback(async () => {
-    const { osPlatform, appSettings, handleSettingsChange } = useSettingsStore.getState();
-    const { setLibrary } = useLibraryStore.getState();
-    const isAndroid = osPlatform === 'android';
+    const isAndroid = useSettingsStore.getState().osPlatform === 'android';
 
     try {
       let selectedPath = '';
@@ -780,10 +708,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       }
 
       if (selectedPath) {
-        if (useLibraryStore.getState().cardBrowseRoot) {
-          await leaveCardMode();
-        }
-        const { rootPaths, folderTrees } = useLibraryStore.getState();
+        await rapidRoom.leaveCardModeIfBrowsing();
+        const { appSettings, handleSettingsChange } = useSettingsStore.getState();
+        const { rootPaths, setLibrary } = useLibraryStore.getState();
         if (!rootPaths.includes(selectedPath)) {
           const newRootPaths = [...rootPaths, selectedPath];
           setLibrary({ rootPaths: newRootPaths });
@@ -794,13 +721,13 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
           setLibrary({ isTreeLoading: true });
           try {
-            const newTree = await invoke<FolderTree>(Invokes.GetFolderTree, {
+            const newTree = await invoke<FolderNode>(Invokes.GetFolderTree, {
               path: selectedPath,
               expandedFolders: [selectedPath],
               showImageCounts:
                 appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
             });
-            setLibrary({ folderTrees: [...folderTrees, newTree] });
+            setLibrary({ folderTrees: [...useLibraryStore.getState().folderTrees, newTree] });
           } catch (e) {
             toast.error(`Failed to load folder tree: ${e}`);
           } finally {
@@ -815,36 +742,6 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     }
   }, [handleSelectSubfolder]);
 
-  const handleBrowseCard = async () => {
-    const { osPlatform, appSettings } = useSettingsStore.getState();
-    if (osPlatform === 'android') return;
-
-    try {
-      const selected = await open({ directory: true, multiple: false });
-      if (typeof selected !== 'string' || !selected) return;
-
-      await invoke(Invokes.SetCardBrowseRoot, { path: selected });
-      const newTree = await invoke<FolderTree>(Invokes.GetFolderTree, {
-        path: selected,
-        expandedFolders: [selected],
-        showImageCounts: appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
-      });
-
-      useLibraryStore.getState().setLibrary({
-        rootPaths: [selected],
-        cardBrowseRoot: selected,
-        folderTrees: [newTree],
-        expandedFolders: new Set([selected]),
-      });
-      await handleSelectSubfolder(selected, false);
-      toast.success(i18n.t('library.cardMode.opened'));
-    } catch (err) {
-      await invoke(Invokes.SetCardBrowseRoot, { path: null }).catch(() => undefined);
-      useLibraryStore.getState().setLibrary({ cardBrowseRoot: null });
-      toast.error(i18n.t('library.cardMode.browseFailed', { error: String(err) }));
-    }
-  };
-
   const handleContinueSession = () => {
     const restore = async () => {
       const { appSettings } = useSettingsStore.getState();
@@ -858,8 +755,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (rootFolders.length === 0) return;
 
-      await invoke(Invokes.SetCardBrowseRoot, { path: null });
-      setLibrary({ cardBrowseRoot: null });
+      await rapidRoom.beginSessionRestore();
 
       const folderState = appSettings?.lastFolderState;
       const pathToSelect = folderState?.currentFolderPath || rootFolders[0];
@@ -875,7 +771,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       setLibrary({ isTreeLoading: true });
       try {
-        let treesData: FolderTree[];
+        let treesData: FolderNode[];
         const preloadedData = preloadedDataRef.current;
         if (preloadedData?.rootPaths?.join() === rootFolders.join() && preloadedData.trees) {
           treesData = await preloadedData.trees;
@@ -884,7 +780,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           const expandedArr = folderState?.expandedFolders
             ? Array.from(new Set(folderState.expandedFolders))
             : rootFolders;
-          treesData = await invoke<FolderTree[]>(Invokes.GetPinnedFolderTrees, {
+          treesData = await invoke<FolderNode[]>(Invokes.GetPinnedFolderTrees, {
             paths: rootFolders,
             expandedFolders: expandedArr,
             showImageCounts: appSettings?.enableFolderImageCounts || appSettings?.folderTreeSort?.key === 'imageCount',
@@ -912,22 +808,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         const activeAlbumId = folderState?.activeAlbumId;
         if (activeAlbumId) {
           try {
-            const albumTree = await invoke<AlbumItem[]>(Invokes.GetAlbums);
-            setLibrary({ albumTree });
+            const albumTree = await loadAlbumTree();
 
-            const findObj = (nodes: AlbumItem[]): AlbumItem | null => {
-              for (const n of nodes) {
-                if (n.id === activeAlbumId) return n;
-                if (n.type === 'group') {
-                  const f = findObj(n.children);
-                  if (f) return f;
-                }
-              }
-              return null;
-            };
-
-            const album = findObj(albumTree);
-            if (album?.type === 'album') {
+            const album = findAlbum(albumTree, activeAlbumId);
+            if (album) {
               await handleSelectAlbum(album.id, album.name, album.images);
             } else if (
               !isImmichAlbumId(activeAlbumId) ||
@@ -959,13 +843,14 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     handleGoHome,
     handleBackToLibrary,
     handleImageSelect,
-    handleOpenImage,
+    handleOpenImage: rapidRoom.handleOpenImage,
     handleSelectSubfolder,
     handleSelectAlbum,
     handleOpenFolder,
     handleNavBack,
     handleNavForward,
-    handleBrowseCard,
+    handleBrowseCard: rapidRoom.handleBrowseCard,
     handleContinueSession,
+    externalOpenGenerationRef: rapidRoom.externalOpenGenerationRef,
   };
 }

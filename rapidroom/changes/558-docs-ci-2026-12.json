@@ -1,0 +1,14 @@
+{
+  "id": "ci-docs-agent-build-i18n-mcp-tests",
+  "title": "Docs describe the Agent build workflow and the new blocking CI checks",
+  "category": "ci",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "AGENTS.md has a new section on the Agent build workflow (build and check modes, fork branches), shared Cargo target dirs, the blocking translation catalog and duplicate-key checks, and the MCP unit tests job. CONTRIBUTING, RELEASING and UPSTREAM-SYNC point to them. Docs only."
+}

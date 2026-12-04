@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it } from 'vitest';
 import ShootingInfo from './ShootingInfo';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import type { AppSettings } from './AppProperties';
+import type { AppSettings } from '../../types/settings';
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const initial = useSettingsStore.getState();
 afterEach(() => useSettingsStore.setState(initial, true));

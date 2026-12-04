@@ -114,7 +114,10 @@ def run_jpeg_checks(smoke, wait_for):
         smoke.step('JPEG independent preservation', {'file': path.name, 'rating': rating,
                    'label': label, 'evidence': evidence(path), 'metadata': grouped})
 
+    toggles = []
+
     def toggle(enabled):
+        toggles.append(enabled)
         smoke.key('Comma', ',', True)
         wait_for(lambda: smoke.execute("return !!document.querySelector('#write-jpeg-metadata-toggle');"),
                  'JPEG setting')
@@ -124,7 +127,7 @@ def run_jpeg_checks(smoke, wait_for):
             smoke.execute("document.querySelector('#write-jpeg-metadata-toggle').click();return true;")
         wait_for(lambda: json.loads(settings.read_text()).get('writeJpegMetadata', False) == enabled,
                  'persisted JPEG opt-in')
-        smoke.capture('jpeg-setting-' + str(enabled).lower())
+        smoke.capture(f'jpeg-setting-{len(toggles)}-' + str(enabled).lower())
         smoke.key('Escape', 'Escape')
         wait_for(lambda: not smoke.execute("return !!document.querySelector('#write-jpeg-metadata-toggle');"),
                  'settings closed')
@@ -139,9 +142,10 @@ def run_jpeg_checks(smoke, wait_for):
         smoke.execute("const e=[...document.images].find(e=>e.alt===arguments[0]);const r=e.getBoundingClientRect();"
                       "e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:r.x+5,clientY:r.y+5}));"
                       "return true;", [paths[0].name])
-        wait_for(lambda: smoke.execute('return [...document.querySelectorAll("button")].some(e=>e.innerText.trim()===arguments[0]);',
+        # The write report toast has an Undo button with the same label; click the menu item itself.
+        wait_for(lambda: smoke.execute('return [...document.querySelectorAll("[role=menu] [role=menuitem]")].some(e=>e.innerText.trim()===arguments[0]);',
                                       [label]), 'metadata context action')
-        smoke.execute('const e=[...document.querySelectorAll("button")].find(e=>e.innerText.trim()===arguments[0]);'
+        smoke.execute('const e=[...document.querySelectorAll("[role=menu] [role=menuitem]")].find(e=>e.innerText.trim()===arguments[0]);'
                       'if(e.disabled)throw Error("Metadata action disabled");e.click();return true;', [label])
 
     original = [digest(path.read_bytes()) for path in paths]
@@ -150,7 +154,7 @@ def run_jpeg_checks(smoke, wait_for):
     invoke('set_rating_for_paths', paths=[str(path) for path in paths], rating=3)
     assert original == [digest(path.read_bytes()) for path in paths], 'Default-off modified originals'
     toggle(True)
-    smoke.execute("const e=document.querySelector('[data-tooltip=\"Back to Library\"]');"
+    smoke.execute("const e=document.querySelector('[data-bench-id=\"back-to-library\"]');"
                   "if(!e)throw Error('Back to Library missing');e.click();return true;")
     select(paths[0])
     smoke.key('Digit4', '4')
@@ -204,7 +208,7 @@ def run_jpeg_checks(smoke, wait_for):
     toggle(False)
     smoke.execute("const e=[...document.images].find(e=>e.alt==='smoke.ARW');"
                   "e.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0}));return true;")
-    wait_for(lambda: smoke.execute("return [...document.querySelectorAll('[data-editor-info-line] [title]')].some(e=>e.title==='smoke.ARW - 4608 × 3072') && document.body.innerText.includes('Exposure');"),
+    wait_for(lambda: smoke.editor_shows('smoke.ARW'),
              'return to RAW editor')
     (case / 'jpeg-metadata-result.json').write_text(json.dumps({'pass': True,
         'default_off_bytes_identical': True, 'automatic_native_rating_and_reject': True,

@@ -1,0 +1,12 @@
+{
+  "id": "512-glue-lib-rs",
+  "title": "Extract RapidRoom application glue from lib.rs",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Moves RapidRoom command registrations, CLI handling, plugins, runtime hooks and the allocator regression test into RapidRoom-only Rust modules. Leaves small integration hooks in the upstream-owned lib.rs; behavior is unchanged."
+}

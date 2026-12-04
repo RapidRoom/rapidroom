@@ -1,0 +1,14 @@
+{
+  "id": "package-repo-pages",
+  "title": "Install RapidRoom from a signed dnf and apt repository, so upgrades arrive with your system updates",
+  "category": "platform",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "On Fedora, Debian and Ubuntu, add the signed RapidRoom package repository once and `dnf upgrade` or `apt upgrade` installs new releases.",
+  "notes": "A new workflow rebuilds a GitHub Pages site from the .deb and .rpm assets of the latest three published releases whenever a release is published. A dedicated key signs the repository metadata and RPMs. The workflow checks package installation from the live site on Debian and on Fedora when the repository has an RPM."
+}

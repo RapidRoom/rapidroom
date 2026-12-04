@@ -1,0 +1,13 @@
+{
+  "id": "culling-per-press-work",
+  "title": "Culling no longer opens every browsed photo in the editor session",
+  "category": "performance",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Arrowing through photos in the culling view skips load_image, default adjustments, session-cache clear and editor setup for each press. A photo still loads normally when it is opened for editing. No rendering change."
+}

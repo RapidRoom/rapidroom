@@ -1,37 +1,12 @@
+import originalAdjustmentKeys from './originalAdjustmentKeys.json';
 import { Adjustments, INITIAL_ADJUSTMENTS } from './adjustments';
 
 /** The neutral recipe used by the Editor's Original control, with display geometry retained. */
 export const originalComparisonAdjustments = (adjustments: Adjustments): Adjustments => {
   const original: Adjustments = { ...INITIAL_ADJUSTMENTS };
-  const preservedKeys: Array<keyof Adjustments> = [
-    'baselineExposure',
-    'cameraExposureCompensation',
-    'crop',
-    'rotation',
-    'flipHorizontal',
-    'flipVertical',
-    'orientationSteps',
-    'aspectRatio',
-    'transformDistortion',
-    'transformVertical',
-    'transformHorizontal',
-    'transformRotate',
-    'transformAspect',
-    'transformScale',
-    'transformXOffset',
-    'transformYOffset',
-    'lensDistortionAmount',
-    'lensCorrectionMode',
-    'cameraLensCorrectionVersion',
-    'lensVignetteAmount',
-    'lensTcaAmount',
-    'lensDistortionParams',
-    'lensMaker',
-    'lensModel',
-    'lensDistortionEnabled',
-    'lensTcaEnabled',
-    'lensVignetteEnabled',
-  ];
+  const preservedKeys = [...originalAdjustmentKeys.preserved, ...originalAdjustmentKeys.crop] as Array<
+    keyof Adjustments
+  >;
   preservedKeys.forEach((key) => {
     original[key] = adjustments[key];
   });

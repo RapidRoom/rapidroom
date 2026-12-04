@@ -45,7 +45,7 @@ review_covers() {
 checks_pass() {
   local head=$1 base=$2 runs workflow row id status conclusion jobs
   local -a required=(pr-ci.yml csp.yml lint.yml frontend-test.yml)
-  for workflow in regression.yml mcp-client.yml rapidroom-status.yml; do
+  for workflow in regression.yml mcp-client.yml rapidroom-mcp-tests.yml rapidroom-status.yml; do
     filter_excludes_diff "$workflow" "$base" "$head" || required+=("$workflow")
   done
   git cat-file -e "$head:rapidroom/regression/ci-reference.json" || { echo "the head has no ci-reference.json"; return 1; }
@@ -73,7 +73,7 @@ verify_first_parent() {
   gh issue create --title "Upstream sync base changed during merge (${commit:0:8})" --label upstream-sync --label needs-human \
     --assignee "$REVIEWER" --body "PR #$PR merged as \`$commit\`, but its first parent \`$parent\` differs from the verified base \`$MAIN\`. Checked head: \`$HEAD\`. The full hosted check set is being dispatched on main. Run: https://github.com/$GH_REPO/actions/runs/${GITHUB_RUN_ID:-}" || true
   local workflow
-  for workflow in ci.yml csp.yml lint.yml frontend-test.yml regression.yml mcp-client.yml rapidroom-status.yml; do
+  for workflow in ci.yml csp.yml lint.yml frontend-test.yml regression.yml mcp-client.yml rapidroom-mcp-tests.yml rapidroom-status.yml; do
     gh workflow run "$workflow" --ref main || echo "::error::Could not dispatch $workflow; human follow-up required."
   done
   return 1

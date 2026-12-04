@@ -8,7 +8,9 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { LibraryViewMode, Theme, type ImageFile, type SelectedImage } from '../components/ui/AppProperties';
+import { type SelectedImage } from '../types/editor';
+import { type ImageFile } from '../types/library';
+import { LibraryViewMode, Theme } from '../types/settings';
 const zoom = vi.fn((percent: number) => useEditorStore.setState({ zoom: percent / 0.2 }));
 const callbacks = {
   sortedImageList: [] as ImageFile[],

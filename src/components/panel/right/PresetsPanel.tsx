@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import {
@@ -37,13 +36,14 @@ import {
   Trash2,
   Users,
   Layers,
+  Layers2,
   Crop,
   Save,
   Wrench,
   Star,
   Settings2,
   Check,
-  X,
+  Camera as CameraIcon,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ConfigurePresetModal from '../../modals/ConfigurePresetModal';
@@ -51,23 +51,43 @@ import CreateFolderModal from '../../modals/CreateFolderModal';
 import RenameFolderModal from '../../modals/RenameFolderModal';
 import Button from '../../ui/Button';
 import Text from '../../ui/Text';
+import PanelHeader from '../../ui/PanelHeader';
 import Slider from '../../ui/Slider';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
-import { ADJUSTMENT_GROUPS } from '../../../utils/adjustments';
-import { OPTION_SEPARATOR, Preset, type Folder } from '../../ui/AppProperties';
+import { Adjustments, ADJUSTMENT_GROUPS } from '../../../utils/adjustments';
+import { hasAiSubMasks, stripAiMaskResults } from '../../../utils/maskUtils';
+import { mixPresetAdjustments } from '../../../utils/presetAmount';
+import { cameraDisplayName, isSameCamera } from '../../../utils/developDefaults';
+import { useSettingsStore } from '../../../store/useSettingsStore';
+import type { CameraDefaults, DevelopDefaultsSettings } from '../../../types/settings';
+import { OPTION_SEPARATOR, type Option } from '../../../types/ui';
+import { Preset } from '../../../types/editor';
+import type { Folder } from '../../../types/library';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { debouncedSetHistory, useEditorActions } from '../../../hooks/useEditorActions';
-import { mixPresetAdjustments } from '../../../utils/presetAmount';
+import { debouncedSetHistory, useEditorActions, useHoverPreview } from '../../../hooks/useEditorActions';
 import {
   usePresetApplication,
   preparePresetApplication,
   commitPresetApplication,
-  prepareStyleRemoval,
 } from '../../../utils/presetApplication';
-import { useAppliedPreset } from '../../../hooks/useAppliedPreset';
+import {
+  rapidRoomPresetRowState,
+  removeRapidRoomStyle,
+  useRapidRoomAppliedPresets,
+  useRapidRoomPresetPreviewReset,
+  useRapidRoomPresetXmp,
+} from '../../../hooks/useRapidRoomPresets';
+import { RapidRoomAppliedStyles, RapidRoomNewXmpButton, RapidRoomPresetFilters } from './RapidRoomPresetParts';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
-import { clearPresetHoverPreview, showPresetHoverPreview } from '../../../utils/presetHoverPreview';
+import {
+  MenuEntry,
+  clearPresetSource,
+  editorMenu,
+  routeLookPatch,
+  routeSelectionLook,
+  usePresetSource,
+} from '../../../store/videoIntegration';
 
 interface DroppableFolderItemProps {
   children: ReactNode;
@@ -80,6 +100,8 @@ interface DroppableFolderItemProps {
 
 interface DraggablePresetItemProps {
   onApply(preset: Preset): void;
+  onHover(preset: Preset): void;
+  onLeave(): void;
   onContextMenu(event: ReactMouseEvent, item: UserPreset): void;
   onToggleFavorite(): void;
   preset: Preset;
@@ -91,7 +113,6 @@ interface DraggablePresetItemProps {
   intensity?: number;
   onIntensityChange?: (val: number) => void;
   onDragStateChange?: (isDragging: boolean) => void;
-  onHoverChange?: (preset: Preset | null) => void;
 }
 
 interface FolderProps {
@@ -157,6 +178,14 @@ const handleActivationKey = (event: React.KeyboardEvent, activate: () => void) =
   activate();
 };
 
+const presetPatch = (preset: Preset): Partial<Adjustments> => {
+  const presetMasks = preset.adjustments.masks || [];
+  return {
+    ...preset.adjustments,
+    ...(hasAiSubMasks(presetMasks) ? { masks: stripAiMaskResults(presetMasks) } : {}),
+  };
+};
+
 function PresetItemDisplay({
   preset,
   onToggleFavorite,
@@ -174,6 +203,17 @@ function PresetItemDisplay({
   const supportsGeometry =
     preset.includeCropTransform ?? geometryKeys.some((key) => preset.adjustments?.[key] !== undefined);
   const isTool = preset.presetType === 'tool';
+  const developDefaults = useSettingsStore((state) => state.appSettings?.developDefaults);
+  const defaultForLabel = useMemo(() => {
+    const labels: string[] = [];
+    if (developDefaults?.presetId === preset.id) labels.push(t('editor.presets.defaultForAllCameras'));
+    for (const rule of developDefaults?.cameras ?? []) {
+      if (rule.presetId === preset.id) {
+        labels.push(t('editor.presets.defaultForCamera', { camera: cameraDisplayName(rule) }));
+      }
+    }
+    return labels.length > 0 ? labels.join(', ') : null;
+  }, [developDefaults, preset.id, t]);
   const tooltipContent = useMemo(() => {
     const features = [];
     if (supportsMasks) features.push(t('editor.presets.supports.masks'));
@@ -185,13 +225,36 @@ function PresetItemDisplay({
 
   return (
     <div
-      className={`group flex flex-col px-2.5 py-1.5 rounded-md hover:bg-surface-hover transition-colors cursor-grabbing ${isApplied ? 'bg-primary/10 ring-1 ring-inset ring-primary/50' : 'bg-surface'}`}
+      className={`group flex flex-col p-2 rounded-lg cursor-grabbing ${isApplied ? 'bg-primary/10 ring-1 ring-inset ring-primary/50' : 'bg-surface'}`}
     >
-      <div className="flex items-center gap-2">
-        <div className="grow min-w-0" data-tooltip={preset.description}>
-          <Text color={TextColors.primary} className="truncate">
-            {preset.name}
-          </Text>
+      <div className="flex items-center gap-3">
+        <div
+          className="w-20 h-14 bg-bg-tertiary rounded-md flex items-center justify-center shrink-0 relative overflow-hidden"
+          data-tooltip={tooltipContent}
+        >
+          {(supportsMasks || supportsGeometry) && (
+            <>
+              <div className="absolute top-0 right-0 w-1/2 h-1/2 bg-linear-to-bl from-black/30 via-black/0 to-transparent pointer-events-none z-0" />
+
+              <div className="absolute top-1 right-1 bg-primary rounded-full px-1.5 py-0.5 flex items-center gap-1.5 backdrop-blur-xs shadow-xs z-10 pointer-events-none">
+                {supportsMasks && <Layers size={11} className="text-white" />}
+                {supportsGeometry && <Crop size={11} className="text-white" />}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="grow min-w-0 flex flex-col justify-center">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Text color={TextColors.primary} className="truncate">
+              {preset.name}
+            </Text>
+            {defaultForLabel && (
+              <span className="shrink-0 text-accent" data-tooltip={defaultForLabel}>
+                <Star size={12} fill="currentColor" />
+              </span>
+            )}
+          </div>
           {preset.description && <p className="text-xs text-text-secondary truncate">{preset.description}</p>}
         </div>
         {isApplied && (
@@ -285,6 +348,8 @@ function FolderItemDisplay({ folder }: FolderProps) {
 function DraggablePresetItem({
   preset,
   onApply,
+  onHover,
+  onLeave,
   onContextMenu,
   onToggleFavorite,
   dndId,
@@ -295,7 +360,6 @@ function DraggablePresetItem({
   intensity,
   onIntensityChange,
   onDragStateChange,
-  onHoverChange,
 }: DraggablePresetItemProps) {
   const {
     attributes,
@@ -338,9 +402,9 @@ function DraggablePresetItem({
       aria-disabled={!!unavailable}
       onClick={() => !unavailable && onApply(preset)}
       onKeyDown={(e) => handleActivationKey(e, () => !unavailable && onApply(preset))}
+      onMouseEnter={() => !unavailable && onHover(preset)}
+      onMouseLeave={onLeave}
       onContextMenu={(e) => onContextMenu(e, { preset })}
-      onMouseEnter={() => onHoverChange?.(preset)}
-      onMouseLeave={() => onHoverChange?.(null)}
       ref={setCombinedRef}
       style={style}
     >
@@ -461,16 +525,13 @@ function RootDroppableArea({
 export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProps) {
   const { t } = useTranslation();
   const selectedImage = useEditorStore((s) => s.selectedImage);
-  const appliedPreset = useAppliedPreset();
-  const appliedStyles = appliedPreset?.stack?.entries ?? [];
-  const appliedPosition = (id: string) => {
-    const index = appliedStyles.findIndex((entry) => entry.presetId === id);
-    return index < 0 ? undefined : index + 1;
-  };
-  const [appliedExpanded, setAppliedExpanded] = useState(true);
+  const applied = useRapidRoomAppliedPresets();
+  const { appliedStyles, appliedPosition, appliedExpanded, setAppliedExpanded } = applied;
   const adjustments = useEditorStore((s) => s.adjustments);
+  const presetSource = usePresetSource((s) => s.source);
   const setEditor = useEditorStore((s) => s.setEditor);
   const { setAdjustments } = useEditorActions();
+  const hoverPreview = useHoverPreview();
 
   const {
     addFolder,
@@ -488,7 +549,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     reorderItems,
     sortAllPresetsAlphabetically,
     toggleFavorite,
-  } = usePresets(adjustments);
+  } = usePresets(presetSource ?? adjustments);
   const { showContextMenu } = useContextMenu();
   const [configureModalState, setConfigureModalState] = useState<ModalState>({ isOpen: false, preset: null });
   const [isAddFolderModalOpen, setIsAddFolderModalOpen] = useState(false);
@@ -505,52 +566,28 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   const activePresetId = application?.stack ? null : (application?.preset.id ?? null);
   const presetIntensity = application?.amount ?? 100;
   const [isActivePresetExpanded, setIsActivePresetExpanded] = useState(true);
+  const presetRowState = rapidRoomPresetRowState(applied, activePresetId, presetIntensity, isActivePresetExpanded);
 
   const activeView = useUIStore((s) => s.activeView);
 
-  // Hovering a preset renders it on the editor image via previewOverride, leaving adjustments untouched.
-  const setHoverPreview = useCallback(
-    (preset: Preset | null) => {
-      if (
-        preset &&
-        !presetUnavailableReason(preset, selectedImage?.exif?.Model) &&
-        !appliedPosition(preset.id) &&
-        preset.id !== activePresetId &&
-        activeView === 'editor' &&
-        selectedImage?.isReady
-      ) {
-        showPresetHoverPreview(mixPresetAdjustments(preset, 100, useEditorStore.getState().adjustments, selectedImage));
-      } else {
-        clearPresetHoverPreview();
-      }
-    },
-    [activePresetId, activeView, selectedImage, appliedPreset],
-  );
-
-  useEffect(() => clearPresetHoverPreview, []);
-
-  // Rows can unmount under the pointer without a mouseleave, so any of these changes ends the preview.
-  useEffect(() => {
-    clearPresetHoverPreview();
-  }, [
+  useRapidRoomPresetPreviewReset(hoverPreview, {
     adjustments,
     activeView,
     presets,
     query,
     compatibleOnly,
-    selectedImage?.path,
-    selectedImage?.isReady,
-    selectedImage?.exif?.Model,
-  ]);
+    selectedImage,
+    modalsOpen: [configureModalState.isOpen, isAddFolderModalOpen, renameFolderState.isOpen],
+  });
 
   useEffect(() => {
-    if (configureModalState.isOpen || isAddFolderModalOpen || renameFolderState.isOpen) clearPresetHoverPreview();
-  }, [configureModalState.isOpen, isAddFolderModalOpen, renameFolderState.isOpen]);
+    if (presetSource) setConfigureModalState({ isOpen: true, preset: null });
+  }, [presetSource]);
 
-  useEffect(() => {
-    window.addEventListener('blur', clearPresetHoverPreview);
-    return () => window.removeEventListener('blur', clearPresetHoverPreview);
-  }, []);
+  const closeConfigureModal = () => {
+    setConfigureModalState({ isOpen: false, preset: null });
+    clearPresetSource();
+  };
 
   const handleDragStateChange = useCallback(
     (isDragging: boolean) => {
@@ -608,21 +645,33 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     });
   };
 
-  const handleRemoveStyle = (id: string) => {
-    clearPresetHoverPreview();
-    debouncedSetHistory.flush();
-    try {
-      const plan = prepareStyleRemoval(id);
-      commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label));
-      debouncedSetHistory.flush();
-    } catch (error) {
-      toast.info(String(error instanceof Error ? error.message : error));
+  const handleRemoveStyle = (id: string) => removeRapidRoomStyle(id, hoverPreview, setAdjustments);
+
+  const handlePresetHover = (preset: Preset) => {
+    if (
+      activeItem ||
+      preset.id === activePresetId ||
+      appliedPosition(preset.id) ||
+      presetUnavailableReason(preset, selectedImage?.exif?.Model)
+    ) {
+      hoverPreview.show(null);
+      return;
     }
+    hoverPreview.show((current) => {
+      const patch = mixPresetAdjustments(preset, 100, current, selectedImage);
+      const masks = patch.masks;
+      return {
+        ...current,
+        ...patch,
+        ...(masks && hasAiSubMasks(masks) ? { masks: stripAiMaskResults(masks) } : {}),
+      };
+    });
   };
 
   const handleApplyPreset = (preset: Preset) => {
     if (!selectedImage?.isReady || presetUnavailableReason(preset, selectedImage.exif?.Model)) return;
-    setHoverPreview(null);
+    hoverPreview.show(null);
+    if (routeLookPatch(presetPatch(preset))) return;
     if (appliedPosition(preset.id)) {
       handleRemoveStyle(preset.id);
       return;
@@ -671,7 +720,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         await handleExportXmp(preset);
       }
     }
-    setConfigureModalState({ isOpen: false, preset: null });
+    closeConfigureModal();
   };
 
   const handleAddFolder = (name: string) => {
@@ -705,8 +754,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   };
 
   const handleDragStart = (event: DragStartEvent) => {
-    setHoverPreview(null);
-    setActiveItem(allItemsMap.get(String(event.active.id)) ?? null);
+    hoverPreview.show(null);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -764,12 +812,15 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
 
   const handleImportPresets = async () => {
     try {
+      const isAndroid = useSettingsStore.getState().osPlatform === 'android';
       const selectedPaths = await openDialog({
-        filters: [
-          { name: t('editor.presets.dialog.allPresetFiles'), extensions: ['rrpreset', 'xmp', 'lrtemplate'] },
-          { name: t('editor.presets.dialog.rapidRawPreset'), extensions: ['rrpreset'] },
-          { name: t('editor.presets.dialog.legacyPreset'), extensions: ['xmp', 'lrtemplate'] },
-        ],
+        filters: isAndroid
+          ? []
+          : [
+              { name: t('editor.presets.dialog.allPresetFiles'), extensions: ['rrpreset', 'xmp', 'lrtemplate'] },
+              { name: t('editor.presets.dialog.rapidRawPreset'), extensions: ['rrpreset'] },
+              { name: t('editor.presets.dialog.legacyPreset'), extensions: ['xmp', 'lrtemplate'] },
+            ],
         multiple: true,
         title: t('editor.presets.dialog.importPresetsTitle'),
       });
@@ -785,9 +836,10 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
 
       const { failures, warnings } = await importPresetsFromFiles(paths);
 
-      failures.forEach((failure: PresetImportFailure) =>
-        console.error(`Failed to import ${failure.fileName}: ${failure.error}`),
-      );
+      failures.forEach((failure: PresetImportFailure) => {
+        console.error(`Failed to import ${failure.fileName}: ${failure.error}`);
+        toast.error(t('editor.presets.toasts.importFailed', { fileName: failure.fileName, error: failure.error }));
+      });
       warnings.forEach((warning: PresetImportWarning) => console.warn(`${warning.fileName}: ${warning.message}`));
     } catch (error) {
       console.error('Failed to import presets:', error);
@@ -816,29 +868,13 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     }
   };
 
-  const handleExportXmp = async (preset: Preset) => {
-    try {
-      const filePath = await saveDialog({
-        defaultPath: `${preset.name.replace(/[<>:"/\\|?*]/g, '_')}.xmp`,
-        filters: [{ name: t('editor.presets.lightroomXmp'), extensions: ['xmp'] }],
-      });
-      if (!filePath) return;
-      const unsupported = await invoke<string[]>('export_lightroom_preset', { preset, filePath });
-      if (unsupported.length) toast.info(t('editor.presets.xmpExportLimited', { keys: unsupported.join(', ') }));
-      else toast.success(t('editor.presets.xmpSaved'));
-    } catch (error) {
-      toast.error(String(error));
-    }
-  };
-
-  const presetCreationRequested = useUIStore((s) => s.presetCreationRequested);
-  useEffect(() => {
-    if (!presetCreationRequested || activeView !== 'editor' || !selectedImage?.isReady) return;
-    clearPresetHoverPreview();
-    exportNewXmp.current = true;
-    setConfigureModalState({ isOpen: true, preset: null });
-    useUIStore.getState().setUI({ presetCreationRequested: false });
-  }, [presetCreationRequested, activeView, selectedImage?.isReady]);
+  const { handleExportXmp } = useRapidRoomPresetXmp({
+    hoverPreview,
+    activeView,
+    isImageReady: selectedImage?.isReady,
+    exportNewXmp,
+    openNewPreset: () => setConfigureModalState({ isOpen: true, preset: null }),
+  });
 
   const handleExportAllPresets = async () => {
     if (presets.length === 0) {
@@ -859,68 +895,131 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     }
   };
 
+  const defaultPresetOptions = (presetId: string | undefined): Option[] => {
+    const { appSettings, handleSettingsChange } = useSettingsStore.getState();
+    if (!presetId || !appSettings) return [];
+    const developDefaults: DevelopDefaultsSettings = appSettings.developDefaults ?? {};
+    const saveDefaults = (patch: Partial<DevelopDefaultsSettings>) =>
+      handleSettingsChange({ ...appSettings, developDefaults: { ...developDefaults, ...patch } });
+
+    const isAllCamerasDefault = developDefaults.presetId === presetId;
+    const options: Option[] = [
+      {
+        icon: Star,
+        label: isAllCamerasDefault
+          ? t('editor.presets.menu.unsetDefaultAllCameras')
+          : t('editor.presets.menu.setDefaultAllCameras'),
+        onClick: () => saveDefaults({ presetId: isAllCamerasDefault ? null : presetId }),
+      },
+    ];
+
+    const camera = useEditorStore.getState().imageDefaults?.camera;
+    if (camera) {
+      const rules = developDefaults.cameras ?? [];
+      const ruleIndex = rules.findIndex((rule) => isSameCamera(rule, camera));
+      const rule: CameraDefaults | undefined = rules[ruleIndex];
+      const isCameraDefault = rule?.presetId === presetId;
+      const name = cameraDisplayName(camera);
+      options.push({
+        icon: CameraIcon,
+        label: isCameraDefault
+          ? t('editor.presets.menu.unsetDefaultForCamera', { camera: name })
+          : t('editor.presets.menu.setDefaultForCamera', { camera: name }),
+        onClick: () => {
+          let cameras: CameraDefaults[];
+          if (!rule) {
+            cameras = [...rules, { ...camera, presetId }];
+          } else if (isCameraDefault) {
+            cameras = rules.filter((_, i) => i !== ruleIndex);
+          } else {
+            cameras = rules.map((r, i) => (i === ruleIndex ? { ...r, presetId } : r));
+          }
+          saveDefaults({ cameras });
+        },
+      });
+    }
+    return options;
+  };
+
   const handleContextMenu = (event: ReactMouseEvent, item: UserPreset) => {
     event.preventDefault();
-    clearPresetHoverPreview();
+    hoverPreview.show(null);
     event.stopPropagation();
 
-    const options = item.folder
-      ? [
-          {
-            icon: Edit,
-            label: t('editor.presets.menu.renameFolder'),
-            onClick: () => {
-              if (isFolderPresetItem(item)) setRenameFolderState({ isOpen: true, folder: item.folder });
-            },
-          },
-          {
-            icon: FileDown,
-            label: t('editor.presets.menu.exportFolder'),
-            onClick: () => handleExport(item),
-          },
-          { type: OPTION_SEPARATOR },
-          {
-            icon: Trash2,
-            isDestructive: true,
-            label: t('editor.presets.menu.deleteFolder'),
-            onClick: () => handleDeleteItem(item.folder?.id ?? null, true),
-          },
-        ]
-      : item.preset
-        ? [
-            {
-              icon: Save,
-              label: t('editor.presets.menu.overwrite'),
-              onClick: () => overwritePreset(item.preset?.id ?? null),
-            },
-            {
-              icon: Settings2,
-              label: t('editor.presets.menu.configurePreset'),
-              onClick: () => setConfigureModalState({ isOpen: true, preset: item.preset ?? null }),
-            },
-            { type: OPTION_SEPARATOR },
-            {
-              icon: CopyPlus,
-              label: t('editor.presets.menu.duplicatePreset'),
-              onClick: () => duplicatePreset(item.preset?.id ?? null),
-            },
-            {
-              icon: FileDown,
-              label: t('editor.presets.menu.exportPreset'),
-              onClick: () => handleExport(item),
-            },
-            { label: t('editor.presets.lightroomXmp'), onClick: () => item.preset && handleExportXmp(item.preset) },
-            { type: OPTION_SEPARATOR },
-            {
-              icon: Trash2,
-              isDestructive: true,
-              label: t('editor.presets.menu.deletePreset'),
-              onClick: () => handleDeleteItem(item.preset?.id ?? null, false),
-            },
-          ]
-        : [];
+    const isFolder = !!item.folder;
+    const data = isFolder ? item.folder : item.preset;
 
-    showContextMenu(event.clientX, event.clientY, options);
+    let options: Array<MenuEntry>;
+    if (isFolder) {
+      options = [
+        {
+          icon: Edit,
+          label: t('editor.presets.menu.renameFolder'),
+          onClick: () => {
+            if (isFolderPresetItem(item)) setRenameFolderState({ isOpen: true, folder: item.folder });
+          },
+        },
+        {
+          icon: FileDown,
+          label: t('editor.presets.menu.exportFolder'),
+          onClick: () => handleExport(item),
+        },
+        { type: OPTION_SEPARATOR },
+        {
+          icon: Trash2,
+          isDestructive: true,
+          label: t('editor.presets.menu.deleteFolder'),
+          onClick: () => handleDeleteItem(data?.id ?? null, true),
+        },
+      ];
+    } else {
+      options = [
+        {
+          projectOnly: true,
+          icon: Layers2,
+          label: t('video.presets.applyToSelection'),
+          onClick: () => routeSelectionLook(presetPatch(data as Preset)),
+        },
+        { projectOnly: true, type: OPTION_SEPARATOR },
+        {
+          icon: Save,
+          label: t('editor.presets.menu.overwrite'),
+          onClick: async () => {
+            await overwritePreset(data?.id ?? null);
+          },
+        },
+        {
+          icon: Settings2,
+          label: t('editor.presets.menu.configurePreset'),
+          onClick: () => setConfigureModalState({ isOpen: true, preset: (data as Preset) ?? null }),
+        },
+        { type: OPTION_SEPARATOR },
+        ...defaultPresetOptions(data?.id),
+        { type: OPTION_SEPARATOR },
+        {
+          icon: CopyPlus,
+          label: t('editor.presets.menu.duplicatePreset'),
+          onClick: () => {
+            duplicatePreset(data?.id ?? null);
+          },
+        },
+        {
+          icon: FileDown,
+          label: t('editor.presets.menu.exportPreset'),
+          onClick: () => handleExport(item),
+        },
+        { label: t('editor.presets.lightroomXmp'), onClick: () => item.preset && handleExportXmp(item.preset) },
+        { type: OPTION_SEPARATOR },
+        {
+          icon: Trash2,
+          isDestructive: true,
+          label: t('editor.presets.menu.deletePreset'),
+          onClick: () => handleDeleteItem(data?.id ?? null, false),
+        },
+      ];
+    }
+
+    showContextMenu(event.clientX, event.clientY, editorMenu(options));
   };
 
   const handleBackgroundContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -928,7 +1027,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       return;
     }
     event.preventDefault();
-    clearPresetHoverPreview();
+    hoverPreview.show(null);
     const options = [
       {
         icon: Plus,
@@ -971,140 +1070,64 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   return (
     <DndContext id="presets-panel-dnd" sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div className="flex flex-col h-full">
-        <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
-          <Text variant={TextVariants.title}>{t('editor.presets.title')}</Text>
-          <div className="flex items-center gap-1">
-            <button
-              className="p-2 rounded-full hover:bg-surface transition-colors"
-              onClick={onNavigateToCommunity}
-              data-tooltip={t('editor.presets.tooltips.explore')}
-            >
-              <Users size={18} />
-            </button>
-            <button
-              className="p-2 rounded-full hover:bg-surface transition-colors"
-              disabled={isLoading}
-              onClick={handleImportPresets}
-              data-tooltip={t('editor.presets.tooltips.import')}
-            >
-              <FileUp size={18} />
-            </button>
-            <button
-              className="p-2 rounded-full hover:bg-surface transition-colors"
-              disabled={presets.length === 0 || isLoading}
-              onClick={handleExportAllPresets}
-              data-tooltip={t('editor.presets.tooltips.export')}
-            >
-              <FileDown size={18} />
-            </button>
-            <button
-              className="px-2 py-1 rounded hover:bg-surface text-xs"
-              disabled={!selectedImage?.isReady || isLoading}
-              data-tooltip={t('editor.presets.newXmp')}
-              onClick={() => {
-                exportNewXmp.current = true;
-                setConfigureModalState({ isOpen: true, preset: null });
-              }}
-            >
-              XMP
-            </button>
-            <button
-              className="p-2 rounded-full hover:bg-surface transition-colors"
-              disabled={isLoading}
-              onClick={() => {
-                exportNewXmp.current = false;
-                setConfigureModalState({ isOpen: true, preset: null });
-              }}
-              data-tooltip={t('editor.presets.tooltips.saveNew')}
-            >
-              <Plus size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="px-3 py-2 space-y-2">
-          <input
-            aria-label={t('editor.presets.search')}
-            placeholder={t('editor.presets.search')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full rounded bg-surface px-2 py-1 text-sm"
-          />
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={compatibleOnly} onChange={(e) => setCompatibleOnly(e.target.checked)} />
-            {t('editor.presets.compatibleOnly')}
-          </label>
-        </div>
-        {appliedStyles.length > 0 && (
-          <section
-            aria-label="Applied Styles"
-            className="mx-3 mb-2 rounded-lg border border-border-color bg-surface shrink-0 max-h-[45%] overflow-y-auto"
+        <PanelHeader title={t('editor.presets.title')}>
+          <button
+            className="p-2 rounded-full hover:bg-surface transition-colors"
+            onClick={onNavigateToCommunity}
+            data-tooltip={t('editor.presets.tooltips.explore')}
           >
-            <button
-              type="button"
-              className="flex items-center gap-2 w-full p-2 text-left"
-              aria-expanded={appliedExpanded}
-              onClick={() => setAppliedExpanded((expanded) => !expanded)}
-            >
-              {appliedExpanded ? <FolderOpen size={18} /> : <FolderIcon size={18} />}
-              <span className="grow font-medium">{t('editor.presets.appliedFolder')}</span>
-              <span>{appliedStyles.length}/3</span>
-            </button>
-            {appliedExpanded && (
-              <div className="pl-3 pr-2 pb-2 space-y-2">
-                {appliedStyles.map((entry, index) => (
-                  <div key={entry.presetId} data-applied-style={entry.presetId} className="rounded-md bg-card p-2">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="flex items-center gap-2 grow min-w-0 text-left"
-                        aria-label={`Remove Style ${index + 1}: ${entry.name}`}
-                        onClick={() => handleRemoveStyle(entry.presetId)}
-                      >
-                        <span className="shrink-0 rounded-full bg-primary/20 min-w-5 h-5 text-center leading-5 text-primary">
-                          {index + 1}
-                        </span>
-                        <span className="truncate">{entry.name}</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${entry.name}`}
-                        className="shrink-0 p-1"
-                        onClick={() => handleRemoveStyle(entry.presetId)}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                    {entry.bakedIn ? (
-                      <p className="text-xs text-text-secondary mt-1">{t('editor.presets.bakedInNotice')}</p>
-                    ) : (
-                      <Slider
-                        min={0}
-                        max={200}
-                        step={1}
-                        defaultValue={100}
-                        value={entry.amount}
-                        label={t('editor.presets.amount')}
-                        onChange={(event) =>
-                          handleIntensityChange(
-                            {
-                              id: entry.presetId,
-                              name: entry.name,
-                              adjustments: entry.adjustments,
-                              presetType: 'style',
-                            },
-                            Number(event.target.value),
-                          )
-                        }
-                        onDragStateChange={handleDragStateChange}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+            <Users size={18} />
+          </button>
+          <button
+            className="p-2 rounded-full hover:bg-surface transition-colors"
+            disabled={isLoading}
+            onClick={handleImportPresets}
+            data-tooltip={t('editor.presets.tooltips.import')}
+          >
+            <FileUp size={18} />
+          </button>
+          <button
+            className="p-2 rounded-full hover:bg-surface transition-colors"
+            disabled={presets.length === 0 || isLoading}
+            onClick={handleExportAllPresets}
+            data-tooltip={t('editor.presets.tooltips.export')}
+          >
+            <FileDown size={18} />
+          </button>
+          <RapidRoomNewXmpButton
+            disabled={!selectedImage?.isReady || isLoading}
+            onClick={() => {
+              exportNewXmp.current = true;
+              setConfigureModalState({ isOpen: true, preset: null });
+            }}
+          />
+          <button
+            className="p-2 rounded-full hover:bg-surface transition-colors"
+            disabled={isLoading}
+            onClick={() => {
+              exportNewXmp.current = false;
+              setConfigureModalState({ isOpen: true, preset: null });
+            }}
+            data-tooltip={t('editor.presets.tooltips.saveNew')}
+          >
+            <Plus size={18} />
+          </button>
+        </PanelHeader>
+
+        <RapidRoomPresetFilters
+          query={query}
+          onQueryChange={setQuery}
+          compatibleOnly={compatibleOnly}
+          onCompatibleOnlyChange={setCompatibleOnly}
+        />
+        <RapidRoomAppliedStyles
+          entries={appliedStyles}
+          expanded={appliedExpanded}
+          onToggleExpanded={() => setAppliedExpanded((expanded) => !expanded)}
+          onRemove={handleRemoveStyle}
+          onIntensityChange={handleIntensityChange}
+          onDragStateChange={handleDragStateChange}
+        />
         <RootDroppableArea onContextMenu={handleBackgroundContextMenu}>
           {isLoading && presets.length === 0 ? (
             <Text
@@ -1140,23 +1163,14 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                       dndId={`${FAVORITES_FOLDER_ID}:${preset.id}`}
                       disabled
                       onApply={handleApplyPreset}
+                      onHover={handlePresetHover}
+                      onLeave={hoverPreview.leave}
                       onContextMenu={(e) => handleContextMenu(e, { preset })}
                       onToggleFavorite={() => toggleFavorite(preset.id)}
                       preset={preset}
-                      isActive={preset.id === activePresetId && isActivePresetExpanded}
-                      isApplied={!!appliedPosition(preset.id) || preset.id === appliedPreset?.id}
-                      appliedPosition={appliedPosition(preset.id)}
-                      intensity={
-                        appliedStyles.find((entry) => entry.presetId === preset.id)?.amount ??
-                        (preset.id === activePresetId
-                          ? presetIntensity
-                          : preset.id === appliedPreset?.id
-                            ? appliedPreset.amount
-                            : 100)
-                      }
+                      {...presetRowState(preset.id)}
                       onIntensityChange={(val) => handleIntensityChange(preset, val)}
                       onDragStateChange={handleDragStateChange}
-                      onHoverChange={setHoverPreview}
                     />
                   ))}
                 </DroppableFolderItem>
@@ -1191,23 +1205,14 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                               >
                                 <DraggablePresetItem
                                   onApply={handleApplyPreset}
+                                  onHover={handlePresetHover}
+                                  onLeave={hoverPreview.leave}
                                   onContextMenu={(e) => handleContextMenu(e, { preset })}
                                   onToggleFavorite={() => toggleFavorite(preset.id)}
                                   preset={preset}
-                                  isActive={preset.id === activePresetId && isActivePresetExpanded}
-                                  isApplied={!!appliedPosition(preset.id) || preset.id === appliedPreset?.id}
-                                  appliedPosition={appliedPosition(preset.id)}
-                                  intensity={
-                                    appliedStyles.find((entry) => entry.presetId === preset.id)?.amount ??
-                                    (preset.id === activePresetId
-                                      ? presetIntensity
-                                      : preset.id === appliedPreset?.id
-                                        ? appliedPreset.amount
-                                        : 100)
-                                  }
+                                  {...presetRowState(preset.id)}
                                   onIntensityChange={(val) => handleIntensityChange(preset, val)}
                                   onDragStateChange={handleDragStateChange}
-                                  onHoverChange={setHoverPreview}
                                 />
                               </motion.div>
                             ))}
@@ -1231,22 +1236,13 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                     >
                       <DraggablePresetItem
                         onApply={handleApplyPreset}
+                        onHover={handlePresetHover}
+                        onLeave={hoverPreview.leave}
                         onContextMenu={(e) => handleContextMenu(e, item)}
                         onToggleFavorite={() => item.preset && toggleFavorite(item.preset.id)}
                         preset={item.preset}
-                        isActive={item.preset?.id === activePresetId && isActivePresetExpanded}
-                        isApplied={!!appliedPosition(item.preset.id) || item.preset?.id === appliedPreset?.id}
-                        appliedPosition={appliedPosition(item.preset.id)}
-                        intensity={
-                          appliedStyles.find((entry) => entry.presetId === item.preset.id)?.amount ??
-                          (item.preset.id === activePresetId
-                            ? presetIntensity
-                            : item.preset.id === appliedPreset?.id
-                              ? appliedPreset.amount
-                              : 100)
-                        }
+                        {...presetRowState(item.preset.id)}
                         onIntensityChange={(val) => handleIntensityChange(item.preset as Preset, val)}
-                        onHoverChange={setHoverPreview}
                       />
                     </motion.div>
                   ))}
@@ -1258,7 +1254,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         <ConfigurePresetModal
           isOpen={configureModalState.isOpen}
           initialPreset={configureModalState.preset}
-          onClose={() => setConfigureModalState({ isOpen: false, preset: null })}
+          onClose={closeConfigureModal}
           onSave={handleSaveConfiguredPreset}
         />
         <CreateFolderModal

@@ -1,0 +1,14 @@
+{
+  "id": "glue-app-shell",
+  "title": "Move RapidRoom app-shell wiring out of upstream's App.tsx",
+  "category": "fix",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Glue extraction #512 item 14: Lights Out chrome state and fullscreen sync, the assistant MCP bridge, the library view mode refresh, the terminal dock and its lazy panel, and the bundled modals/library-view callback props move from src/App.tsx into a RapidRoom-only useRapidRoomApp() hook and RapidRoomAppShell components, leaving one hook call and prop spreads in the upstream shell. Code motion only; render output and behaviour are unchanged (npx tsc --noEmit and the full Vitest suite pass)."
+}

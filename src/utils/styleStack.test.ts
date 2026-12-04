@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Preset } from '../components/ui/AppProperties';
+import type { Preset } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
 import { changeStyleStack, keepManualStyleEdits, migrateAppliedStyle } from './styleStack';
 import styles from '../../src-tauri/resources/styles/styles-v1.json';

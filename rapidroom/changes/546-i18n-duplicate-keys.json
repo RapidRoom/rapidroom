@@ -1,0 +1,14 @@
+{
+  "id": "i18n-duplicate-keys",
+  "title": "Fail pull requests that leave duplicate keys in a RapidRoom translation overlay",
+  "category": "ci",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "JSON parsing keeps the last of two equal keys, so the extractor and the runtime check never notice duplicates; they appear when two branches add the same strings and git merges both, as #536 and #545 did in vi.json. src/i18n/check-duplicate-keys.mjs scans every catalog with a string-aware scanner and runs after npm run i18n:check in the blocking Vitest step. Duplicates in RapidRoom overlays fail the job; duplicates in upstream's top-level catalogs are only reported, since those stay byte-identical to upstream. It is a separate RapidRoom-only script so upstream's check-runtime.mjs and package.json stay unchanged for syncs."
+}

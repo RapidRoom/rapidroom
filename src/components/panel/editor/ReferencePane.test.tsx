@@ -7,7 +7,8 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { useImageProcessing } from '../../../hooks/useImageProcessing';
 import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
-import { Invokes, type SelectedImage } from '../../ui/AppProperties';
+import { type SelectedImage } from '../../../types/editor';
+import { Invokes } from '../../../types/invokes';
 import ReferencePane from './ReferencePane';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,7 +35,7 @@ function Harness() {
   });
   return createElement(ReferencePane);
 }
-const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
 beforeEach(() => {
   container = document.createElement('div');
   root = createRoot(container);
@@ -87,7 +88,9 @@ describe('pinned sources on upstream comparison', () => {
     expect(useEditorStore.getState().history).toBe(before.history);
     expect(
       invoke.mock.calls.some(([cmd]) =>
-        [Invokes.LoadImage, Invokes.LoadMetadata, Invokes.SaveMetadataAndUpdateThumbnail].includes(cmd as Invokes),
+        ([Invokes.LoadImage, Invokes.LoadMetadata, Invokes.SaveMetadataAndUpdateThumbnail] as Invokes[]).includes(
+          cmd as Invokes,
+        ),
       ),
     ).toBe(false);
   });

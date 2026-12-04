@@ -10,6 +10,7 @@ on:
   workflow_run:
     workflows:
       [CI Build, Production CSP, Lint, Frontend Tests, Regression check, RapidRoom change list, MCP stdio client]
+    branches: ['sync/upstream-**']
     types: [completed]
   schedule:
     - cron: '37 * * * *'

@@ -1,0 +1,14 @@
+{
+  "id": "mcp-mask-schema-gui-shapes",
+  "title": "MCP edits accept every mask the GUI creates",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The MCP mask schema rejected real GUI masks: AI results carry aiSource (so generate_ai_mask refused its own result), rectangle, pen, match-brush, AI text and AI face masks were missing, radial and linear masks keep the other shape's handles, and shape rotation can pass ±180. The schema now covers these with its bounds kept, and the assistant text projection keeps the new fields. A Vitest-generated fixture of every sub-mask the Masks panel creates is validated by a Rust test, together with the AI result structs, so the schema cannot drift from the GUI."
+}

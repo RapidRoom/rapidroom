@@ -8,12 +8,15 @@ import {
   flushCatalogWrites,
 } from '../store/usePresetCatalog';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS, ADJUSTMENT_GROUPS, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { Folder, Invokes, Preset } from '../components/ui/AppProperties';
+import { Folder } from '../types/library';
+import { Invokes } from '../types/invokes';
+import { Preset } from '../types/editor';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { toast } from 'react-toastify';
+import { curvePresetOverwriteKeys, useRapidRoomCurvePresets } from './useRapidRoomCurvePresets';
 
 export enum PresetListType {
   Folder = 'folder',
@@ -56,7 +59,12 @@ export function usePresets(currentAdjustments: Adjustments) {
   presetsRef.current = presets;
   const captureRequest = useRef(0);
 
-  const captureCurrent = async (includeMasks: boolean, includeCropTransform: boolean, tool: boolean) => {
+  const captureCurrent = async (
+    includeMasks: boolean,
+    includeCropTransform: boolean,
+    tool: boolean,
+    includedKeys: string[] = COPYABLE_ADJUSTMENT_KEYS,
+  ) => {
     const request = ++captureRequest.current;
     const image = useEditorStore.getState().selectedImage;
     const settings = useSettingsStore.getState().appSettings;
@@ -86,7 +94,7 @@ export function usePresets(currentAdjustments: Adjustments) {
     }
     const geometry = ADJUSTMENT_GROUPS.geometry.flatMap((group) => group.keys);
     const masks = ADJUSTMENT_GROUPS.masks.flatMap((group) => group.keys);
-    const keys = COPYABLE_ADJUSTMENT_KEYS.filter(
+    const keys = includedKeys.filter(
       (key) => (includeMasks || !masks.includes(key)) && (includeCropTransform || !geometry.includes(key)),
     );
     return { adjustments: captureAdjustments(snapshot, keys, defaults), isCurrent };
@@ -96,6 +104,12 @@ export function usePresets(currentAdjustments: Adjustments) {
   const setIsLoading = (value: boolean) => usePresetCatalog.setState({ isLoading: value });
   const loadPresets = useCallback(() => loadPresetCatalog(true), []);
   const savePresetsToBackend = saveCatalogPresets;
+  const { addCurvePreset, hasCurveChanges, isEmptyCurveOverwrite } = useRapidRoomCurvePresets(
+    captureCurrent,
+    presetsRef,
+    setPresets,
+    savePresetsToBackend,
+  );
 
   useEffect(() => {
     void loadPresetCatalog().catch((error) => console.error('Failed to load presets:', error));
@@ -129,9 +143,10 @@ export function usePresets(currentAdjustments: Adjustments) {
       presetType,
     };
 
+    const currentPresets = presetsRef.current;
     let updatedPresets: Array<UserPreset>;
     if (folderId) {
-      updatedPresets = presets.map((item: UserPreset) => {
+      updatedPresets = currentPresets.map((item: UserPreset) => {
         if (item.folder && item.folder.id === folderId) {
           return {
             folder: {
@@ -143,7 +158,7 @@ export function usePresets(currentAdjustments: Adjustments) {
         return item;
       });
     } else {
-      updatedPresets = [...presets, { preset: newPresetData }];
+      updatedPresets = [...currentPresets, { preset: newPresetData }];
     }
 
     setPresets(updatedPresets);
@@ -310,6 +325,7 @@ export function usePresets(currentAdjustments: Adjustments) {
           includeMasks,
           includeCropTransform,
           presetType,
+          curvePreset: presetType === 'tool' ? existingPreset.curvePreset : undefined,
         };
         return { preset: updatedPreset };
       }
@@ -325,6 +341,7 @@ export function usePresets(currentAdjustments: Adjustments) {
               includeMasks,
               includeCropTransform,
               presetType,
+              curvePreset: presetType === 'tool' ? existingPreset.curvePreset : undefined,
             };
             return updatedPreset;
           }
@@ -373,8 +390,13 @@ export function usePresets(currentAdjustments: Adjustments) {
       false;
     const presetType = existingPreset.presetType || 'style';
 
-    const capture = await captureCurrent(includeMasks, includeCropTransform, presetType === 'tool');
-    if (!capture?.isCurrent()) return null;
+    const capture = await captureCurrent(
+      includeMasks,
+      includeCropTransform,
+      presetType === 'tool',
+      curvePresetOverwriteKeys(existingPreset),
+    );
+    if (!capture?.isCurrent() || isEmptyCurveOverwrite(existingPreset, capture.adjustments)) return null;
     const presetAdjustments = capture.adjustments;
 
     if (presetAdjustments.exposure !== undefined) {
@@ -453,6 +475,7 @@ export function usePresets(currentAdjustments: Adjustments) {
         includeMasks: presetToDuplicate.includeMasks,
         includeCropTransform: presetToDuplicate.includeCropTransform,
         presetType: presetToDuplicate.presetType || 'style',
+        curvePreset: presetToDuplicate.curvePreset,
       };
 
       let updatedPresets;
@@ -687,12 +710,14 @@ export function usePresets(currentAdjustments: Adjustments) {
   }, []);
 
   return {
+    addCurvePreset,
     addFolder,
     addPreset,
     configurePreset,
     deleteItem,
     duplicatePreset,
     exportPresetsToFile,
+    hasCurveChanges,
     importPresetsFromFile,
     importPresetsFromFiles,
     importLegacyPresetsFromFile,
