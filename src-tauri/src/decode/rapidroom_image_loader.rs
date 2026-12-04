@@ -8,7 +8,8 @@ use crate::decode::image_loader::{
     composite_patches_cow, get_or_decode_pristine, load_and_composite_inner,
 };
 use crate::render::cache_utils::{
-    DecodeFingerprint, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode, clear_preview_slot,
+    DecodeFingerprint, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode,
+    clear_preview_slot,
 };
 use crate::render::geometry::apply_orientation;
 use anyhow::Result;
@@ -21,7 +22,7 @@ use std::io::Cursor;
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
 use std::time::Instant;
@@ -252,11 +253,12 @@ pub fn safe_embedded_preview(
     }
 }
 
-/// Editor opens store a full-precision entry. Background work may reuse one,
-/// or join a decode that is already running, without entering the window.
+/// Editor opens and the selected culling photo store a full-precision entry.
+/// Other background work can reuse an existing entry or join an in-flight decode.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PristineCachePolicy {
     Store,
+    StoreCulling,
     Reuse,
 }
 
@@ -275,7 +277,7 @@ fn exact_redecode_can_replace(
 /// A follower of a path-keyed decode flight reuses the leader's buffer when
 /// it decoded the same file with the same settings.
 pub(crate) fn follower_hit(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     flight: &Flight,
     fingerprint: &Option<DecodeFingerprint>,
     policy: PristineCachePolicy,
@@ -284,13 +286,13 @@ pub(crate) fn follower_hit(
     let Some(Ok(shared)) = flight.outcome() else {
         return None;
     };
-    let mut cache = state.decoded_image_cache.lock().unwrap();
+    let mut cache = decoded_cache.lock().unwrap();
     shared_decode_for_fingerprint(&shared, fingerprint, policy, &mut cache, path)
 }
 
 /// The flight leader stores its decode (editor opens only) and shares it with followers.
 pub(crate) fn publish_decode(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     flight: &FlightGuard<'_>,
     path_str: String,
     fingerprint: Option<DecodeFingerprint>,
@@ -301,17 +303,30 @@ pub(crate) fn publish_decode(
     let image = Arc::new(image);
     // A flip during demosaic used to throw this buffer away. The caller
     // still refuses to install it once the generation has moved, and the
-    // next visit can reuse it. Background jobs keep that buffer to
-    // themselves so they do not push viewed photos out of the window.
-    if policy == PristineCachePolicy::Store
+    // next visit can reuse it. Only the selected culling photo can add a
+    // cache entry; other background jobs keep that buffer to themselves.
+    if policy != PristineCachePolicy::Reuse
         && let Some(fp) = fingerprint.clone()
     {
-        state.decoded_image_cache.lock().unwrap().insert(
-            path_str.clone(),
-            fp,
-            Arc::clone(&image),
-            exif.clone(),
-        );
+        match policy {
+            PristineCachePolicy::Store => {
+                decoded_cache.lock().unwrap().insert(
+                    path_str.clone(),
+                    fp,
+                    Arc::clone(&image),
+                    exif.clone(),
+                );
+            }
+            PristineCachePolicy::StoreCulling => {
+                decoded_cache.lock().unwrap().insert_culling_if_retained(
+                    path_str.clone(),
+                    fp,
+                    Arc::clone(&image),
+                    exif.clone(),
+                );
+            }
+            PristineCachePolicy::Reuse => {}
+        }
     }
     flight.publish(Ok(Arc::new(SharedDecode {
         image: Arc::clone(&image),
@@ -334,32 +349,46 @@ fn shared_decode_for_fingerprint(
     if shared.fingerprint != *fingerprint {
         return None;
     }
-    if policy == PristineCachePolicy::Store
-        && let Some(fp) = fingerprint
+    if let Some(fp) = fingerprint
         && cache.peek_exact(path, fp).is_none()
     {
-        cache.insert(
-            path.to_string(),
-            fp.clone(),
-            Arc::clone(&shared.image),
-            shared.exif.clone(),
-        );
+        match policy {
+            PristineCachePolicy::Store => {
+                cache.insert(
+                    path.to_string(),
+                    fp.clone(),
+                    Arc::clone(&shared.image),
+                    shared.exif.clone(),
+                );
+            }
+            PristineCachePolicy::StoreCulling => {
+                cache.insert_culling_if_retained(
+                    path.to_string(),
+                    fp.clone(),
+                    Arc::clone(&shared.image),
+                    shared.exif.clone(),
+                );
+            }
+            PristineCachePolicy::Reuse => {}
+        }
     }
     Some((Arc::clone(&shared.image), shared.exif.clone(), true))
 }
 
 pub(crate) fn lookup_pristine(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     path: &str,
     fingerprint: &DecodeFingerprint,
     policy: PristineCachePolicy,
 ) -> Option<crate::render::cache_utils::DecodedImageCacheHit> {
-    let mut cache = state.decoded_image_cache.lock().unwrap();
+    let mut cache = decoded_cache.lock().unwrap();
     match policy {
         // The editor is opening this photo, so it becomes the newest entry.
         PristineCachePolicy::Store => cache.get_exact(path, fingerprint),
-        // A background hit must not move the entry to the end of the window.
-        PristineCachePolicy::Reuse => cache.peek_exact(path, fingerprint),
+        // Culling and background hits must not move the entry to the end of the window.
+        PristineCachePolicy::StoreCulling | PristineCachePolicy::Reuse => {
+            cache.peek_exact(path, fingerprint)
+        }
     }
 }
 

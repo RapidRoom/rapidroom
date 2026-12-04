@@ -1202,12 +1202,10 @@ pub fn import_source(
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
     {
         transfer::remove_import_sources(files, |source| {
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-            trash::delete(source)
-                .map_err(|e| format!("Copied, but could not trash {}: {e}", source.display()))?;
-            #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-            fs::remove_file(source).map_err(|e| e.to_string())?;
-            Ok(())
+            crate::library::rapidroom_delete::trash_import_source(
+                source,
+                &crate::library::rapidroom_delete::system_trash,
+            )
         })?;
     }
 

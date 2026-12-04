@@ -7,6 +7,11 @@ on:
       - main
   pull_request:
 
+# Pushes to main: a newer push cancels a queued or running run for an older main commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main-push') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
 jobs:
   vitest:
     name: Vitest
