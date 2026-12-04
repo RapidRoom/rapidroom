@@ -465,16 +465,21 @@ fn modify_tags_for_path(
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     crate::library::file_ops::ensure_card_writable(&source_path)?;
 
+    let previous_tags = std::cell::RefCell::new(Vec::new());
+    let label_changed = std::cell::Cell::new(false);
     crate::metadata::sidecar::update_sidecar_file_with(
         &sidecar_path,
         |current| {
             let mut tags = current.tags.clone().unwrap_or_default();
+            let mut before = previous_tags.borrow_mut();
+            before.clone_from(&tags);
             if xmp_sync.is_some() {
                 xmp::import_xmp_subjects(&source_path, &sidecar_path, &mut tags);
             }
             modify_fn(&mut tags);
             tags.sort_unstable();
             tags.dedup();
+            label_changed.set(xmp::xmp_label(&before) != xmp::xmp_label(&tags));
             current.tags = if tags.is_empty() { None } else { Some(tags) };
         },
         |metadata| {
@@ -484,7 +489,14 @@ fn modify_tags_for_path(
                     &sidecar_path,
                     metadata,
                     create_if_missing,
-                    true,
+                    if label_changed.get()
+                        || removed_tag.is_some_and(|tag| tag.starts_with(COLOR_TAG_PREFIX))
+                    {
+                        xmp::XmpCullingUpdate::Label
+                    } else {
+                        xmp::XmpCullingUpdate::Preserve
+                    },
+                    Some(&previous_tags.borrow()),
                     |tag| Some(tag) != removed_tag,
                 );
             }
@@ -632,7 +644,8 @@ fn clear_tags_in_tree(
                     path,
                     &metadata,
                     changed && create_if_missing,
-                    false,
+                    xmp::XmpCullingUpdate::Preserve,
+                    None,
                     &keep,
                 );
             }
@@ -696,6 +709,164 @@ mod card_mode_tests {
             clear_ai_tags_in_tree(&path_str(dir.path()), Some(false)).unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn new_literal_prefix_round_trips_and_removes_without_touching_culling() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let rrdata = photo.with_extension("jpg.rrdata");
+        let xmp_path = photo.with_extension("xmp");
+        let packet = crate::metadata::xmp_dom::update(
+            crate::metadata::xmp_dom::SKELETON,
+            4,
+            Some("Blue"),
+            &["Paris".into(), "beach".into()],
+        )
+        .unwrap();
+        fs::write(&xmp_path, packet).unwrap();
+
+        modify_tags_for_path(&path_str(&photo), Some(false), None, |tags| {
+            tags.push("user:user:beach".into())
+        })
+        .unwrap();
+        let packet = fs::read_to_string(&xmp_path).unwrap();
+        assert_eq!(xmp::extract_xmp_rating(&packet), Some(4));
+        assert_eq!(xmp::extract_xmp_label(&packet).as_deref(), Some("Blue"));
+        assert_eq!(
+            xmp::extract_xmp_tags(&packet),
+            ["Paris", "beach", "user:beach"]
+        );
+
+        let loaded = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
+        assert!(
+            loaded
+                .tags
+                .as_ref()
+                .unwrap()
+                .contains(&"user:user:beach".into())
+        );
+        modify_tags_for_path(
+            &path_str(&photo),
+            Some(false),
+            Some("user:user:beach"),
+            |tags| {
+                tags.retain(|tag| tag != "user:user:beach");
+            },
+        )
+        .unwrap();
+        let after = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
+        assert_eq!(
+            after.tags.unwrap(),
+            ["color:blue", "user:Paris", "user:beach"]
+        );
+        assert_eq!(
+            xmp::extract_xmp_tags(&fs::read_to_string(xmp_path).unwrap()),
+            ["Paris", "beach"]
+        );
+    }
+
+    #[test]
+    fn known_legacy_double_prefix_is_migrated_once() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let sidecar = photo.with_extension("jpg.rrdata");
+        let xmp_path = photo.with_extension("xmp");
+        let metadata = ImageMetadata {
+            tags: Some(vec!["user:beach".into(), "user:user:beach".into()]),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
+        fs::write(
+            &xmp_path,
+            crate::metadata::xmp_dom::update(
+                crate::metadata::xmp_dom::SKELETON,
+                0,
+                None,
+                metadata.tags.as_deref().unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+
+        let loaded = xmp::load_sidecar_syncing_xmp(&photo, &sidecar);
+        assert_eq!(loaded.tags, metadata.tags);
+        xmp::sync_metadata_to_xmp(&photo, &sidecar, &loaded, false);
+        assert_eq!(
+            xmp::extract_xmp_tags(&fs::read_to_string(&xmp_path).unwrap()),
+            ["beach", "user:beach"]
+        );
+        assert_eq!(
+            xmp::load_sidecar_syncing_xmp(&photo, &sidecar).tags,
+            metadata.tags
+        );
+    }
+
+    #[test]
+    fn editor_reload_waits_for_the_xmp_keyword_removal_transaction() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let sidecar = photo.with_extension("jpg.rrdata");
+        let xmp_path = photo.with_extension("xmp");
+        fs::write(
+            &xmp_path,
+            crate::metadata::xmp_dom::update(
+                crate::metadata::xmp_dom::SKELETON,
+                0,
+                None,
+                &["Paris".into()],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let (entered, in_transaction) = mpsc::channel();
+        let (resume, release) = mpsc::channel();
+        std::thread::scope(|scope| {
+            let photo_ref = &photo;
+            let writer = scope.spawn(move || {
+                modify_tags_for_path(
+                    &path_str(photo_ref),
+                    Some(false),
+                    Some("user:Paris"),
+                    |tags| {
+                        entered.send(()).unwrap();
+                        release.recv().unwrap();
+                        tags.retain(|tag| tag != "user:Paris");
+                    },
+                )
+                .unwrap();
+            });
+            in_transaction.recv_timeout(Duration::from_secs(5)).unwrap();
+            let (done, loaded) = mpsc::channel();
+            let sidecar_ref = &sidecar;
+            let reader = scope.spawn(move || {
+                done.send(xmp::load_sidecar_syncing_xmp(photo_ref, sidecar_ref))
+                    .unwrap()
+            });
+            let early = loaded.recv_timeout(Duration::from_millis(100));
+            resume.send(()).unwrap();
+            writer.join().unwrap();
+            assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
+            assert!(
+                loaded
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap()
+                    .tags
+                    .is_none()
+            );
+            reader.join().unwrap();
+        });
+        assert!(xmp::extract_xmp_tags(&fs::read_to_string(xmp_path).unwrap()).is_empty());
+        assert!(tags_in(&sidecar).is_empty());
     }
 
     #[test]

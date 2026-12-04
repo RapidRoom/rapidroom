@@ -6,6 +6,10 @@ const MAX_DEPTH: usize = 64;
 const MAX_NODES: usize = 200_000;
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const XMP: &str = "http://ns.adobe.com/xap/1.0/";
+const XMP_META: &str = "adobe:ns:meta/";
+const RAPIDROOM: &str = "https://rapidroom.org/ns/metadata/1.0/";
+const SUBJECT_ENCODING: &str = "SubjectEncoding";
+const LITERAL_SUBJECTS: &str = "literal-v1";
 const DC: &str = "http://purl.org/dc/elements/1.1/";
 pub(crate) const CRS: &str = "http://ns.adobe.com/camera-raw-settings/1.0/";
 
@@ -518,6 +522,8 @@ pub(crate) struct Metadata {
     pub rating: Option<i8>,
     pub label: Option<String>,
     pub tags: Vec<String>,
+    pub literal_subjects: bool,
+    pub toolkit: Option<String>,
 }
 
 pub(crate) fn metadata(content: &str) -> Metadata {
@@ -536,10 +542,28 @@ pub(crate) fn metadata(content: &str) -> Metadata {
             }
         }
     }
+    let literal_subjects = doc.image_descriptions().any(|index| {
+        doc.nodes[index].attributes.iter().any(|attribute| {
+            doc.matches(index, &attribute.name, RAPIDROOM, SUBJECT_ENCODING)
+                && attribute.value == LITERAL_SUBJECTS
+        })
+    });
+    let toolkit = doc.nodes.iter().enumerate().find_map(|(index, node)| {
+        doc.matches(index, &node.name, XMP_META, "xmpmeta")
+            .then(|| {
+                node.attributes
+                    .iter()
+                    .find(|attribute| doc.matches(index, &attribute.name, XMP_META, "xmptk"))
+                    .map(|attribute| attribute.value.clone())
+            })
+            .flatten()
+    });
     Metadata {
         rating: doc.scalar("Rating").and_then(|s| s.trim().parse().ok()),
         label: doc.scalar("Label"),
         tags,
+        literal_subjects,
+        toolkit,
     }
 }
 
@@ -551,7 +575,7 @@ pub(crate) fn update(
     label: Option<&str>,
     tags: &[String],
 ) -> Result<String, Error> {
-    update_values(content, Some(Some(rating)), Some(label), Some(tags))
+    update_values(content, Some(Some(rating)), Some(label), Some(tags), false)
 }
 
 /// Merge rendered-image metadata by namespace, retaining unspecified source
@@ -616,6 +640,7 @@ pub(crate) fn update_export(
         Some(rating.or(old.rating.map(i16::from))),
         Some(label.or(old.label.as_deref())),
         Some(tags),
+        false,
     )
 }
 
@@ -624,11 +649,16 @@ pub(crate) fn update_rating_label(
     rating: Option<i16>,
     label: Option<&str>,
 ) -> Result<String, Error> {
-    update_values(content, Some(rating), Some(label), None)
+    update_values(content, Some(rating), Some(label), None, false)
 }
 
-pub(crate) fn update_subjects(content: &str, tags: &[String]) -> Result<String, Error> {
-    update_values(content, None, None, Some(tags))
+pub(crate) fn update_sidecar_keywords(
+    content: &str,
+    rating: Option<i16>,
+    label: Option<Option<&str>>,
+    tags: &[String],
+) -> Result<String, Error> {
+    update_values(content, rating.map(Some), label, Some(tags), true)
 }
 
 fn update_values(
@@ -636,6 +666,7 @@ fn update_values(
     rating: Option<Option<i16>>,
     label: Option<Option<&str>>,
     tags: Option<&[String]>,
+    mark_subjects: bool,
 ) -> Result<String, Error> {
     if label
         .flatten()
@@ -659,7 +690,9 @@ fn update_values(
         for a in &doc.nodes[description].attributes {
             if a.name.contains(':')
                 && ((rating.is_some() && doc.matches(description, &a.name, XMP, "Rating"))
-                    || (label.is_some() && doc.matches(description, &a.name, XMP, "Label")))
+                    || (label.is_some() && doc.matches(description, &a.name, XMP, "Label"))
+                    || (mark_subjects
+                        && doc.matches(description, &a.name, RAPIDROOM, SUBJECT_ENCODING)))
             {
                 edits.push((a.range.clone(), String::new()));
             }
@@ -685,6 +718,11 @@ fn update_values(
     } else {
         String::new()
     };
+    if mark_subjects {
+        let (rr, namespace) = doc.prefix(index, "rr", RAPIDROOM);
+        attributes.push_str(&namespace);
+        attributes.push_str(&format!(" {rr}:{SUBJECT_ENCODING}=\"{LITERAL_SUBJECTS}\""));
+    }
     let mut subject = String::new();
     if let Some(tags) = tags.filter(|tags| !tags.is_empty()) {
         attributes.push_str(&dc_ns);
