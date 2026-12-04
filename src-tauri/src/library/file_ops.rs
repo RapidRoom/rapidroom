@@ -7,7 +7,7 @@ use crate::platform::android::*;
 use anyhow::Result;
 use memmap2::{Mmap, MmapOptions};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
@@ -476,7 +476,7 @@ pub async fn move_files(
     source_paths: Vec<String>,
     destination_folder: String,
     app_handle: AppHandle,
-) -> Result<HashMap<String, String>, String> {
+) -> Result<rapidroom_file_ops::MoveOutcome, String> {
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths
         .iter()

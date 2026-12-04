@@ -518,11 +518,17 @@ pub(crate) fn move_files_on_disk_with_partial(
     )
 }
 
+#[derive(serde::Serialize)]
+pub struct MoveOutcome {
+    pub(crate) moved: HashMap<String, String>,
+    pub(crate) error: Option<String>,
+}
+
 pub(crate) fn move_files_and_update_references(
     source_paths: &[String],
     destination_folder: &str,
     update: impl FnOnce(&HashMap<String, String>),
-) -> Result<HashMap<String, String>, String> {
+) -> Result<MoveOutcome, String> {
     with_move_lock(|| {
         let (renames, result) = move_files_locked(
             source_paths,
@@ -533,8 +539,11 @@ pub(crate) fn move_files_and_update_references(
         if !renames.is_empty() {
             update(&renames);
         }
-        result.map(|()| renames)
-    })?
+        MoveOutcome {
+            moved: renames,
+            error: result.err(),
+        }
+    })
 }
 
 #[cfg(test)]
@@ -587,16 +596,24 @@ fn move_files_locked(
         HashMap::new();
     let mut renames = HashMap::new();
 
+    let mut completed = HashMap::new();
+    let mut destination_counts = HashMap::new();
+    for name in ordered_source_images
+        .iter()
+        .filter_map(|path| path.file_name())
+    {
+        *destination_counts.entry(destination_key(name)).or_insert(0) += 1;
+    }
     for source_image_path in &ordered_source_images {
         let Some(source_parent) = source_image_path.parent() else {
-            return (HashMap::new(), Err("Could not get parent directory".into()));
+            return (completed, Err("Could not get parent directory".into()));
         };
 
         if source_parent == dest_path
             || same_move_directory(source_parent, dest_path).unwrap_or(false)
         {
             return (
-                HashMap::new(),
+                completed,
                 Err("Cannot move files into the same folder they are already in.".to_string()),
             );
         }
@@ -612,13 +629,21 @@ fn move_files_locked(
                 "Skipping move of {} because the source is gone and a destination file is present",
                 source_image_path.display()
             );
+            if destination_counts[&destination_key(name)] == 1
+                && !crate::integrations::immich::is_remote(source_image_path)
+            {
+                completed.insert(
+                    source_image_path.to_string_lossy().into_owned(),
+                    dest_path.join(name).to_string_lossy().into_owned(),
+                );
+            }
             continue;
         }
 
         let all_files_to_move =
             match crate::library::file_ops::find_all_associated_files(source_image_path) {
                 Ok(files) => files,
-                Err(e) => return (HashMap::new(), Err(e)),
+                Err(e) => return (completed, Err(e)),
             };
         let is_remote = crate::integrations::immich::is_remote(source_image_path);
 
@@ -653,7 +678,7 @@ fn move_files_locked(
                         String::new()
                     };
                     return (
-                        HashMap::new(),
+                        completed,
                         Err(format!(
                             "Move aborted: File already exists at destination: {}{}",
                             dest_file_path.display(),
@@ -686,7 +711,7 @@ fn move_files_locked(
                             ""
                         };
                         return (
-                            HashMap::new(),
+                            completed,
                             Err(format!(
                                 "Move aborted: File already exists at destination: {}{}",
                                 dest_file_path.display(),
@@ -697,7 +722,7 @@ fn move_files_locked(
                 };
                 if let Err(e) = move_file_stamp(file_to_move) {
                     return (
-                        HashMap::new(),
+                        completed,
                         Err(format!("Cannot move {}: {e}", file_to_move.display())),
                     );
                 }
@@ -781,7 +806,8 @@ fn move_files_locked(
     }
 
     renames.retain(|source, _| moved.contains(Path::new(source)));
-    (renames, result)
+    completed.extend(renames);
+    (completed, result)
 }
 
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
@@ -3091,7 +3117,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn move_retry_skips_a_completed_photo_without_a_session_receipt() {
+    fn move_retry_updates_album_references_for_a_completed_photo() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
         let dst = dir.path().join("dst");
@@ -3102,11 +3128,23 @@ mod associated_xmp_sidecar_tests {
         fs::write(dst.join("already.ARW"), b"published in a previous session").unwrap();
         fs::write(&pending, b"pending").unwrap();
 
-        let moved = move_files_on_disk(&[p(&completed), p(&pending)], &p(&dst)).unwrap();
+        let mut album = p(&completed);
+        let outcome =
+            move_files_and_update_references(&[p(&completed), p(&pending)], &p(&dst), |moved| {
+                if let Some(new_path) = moved.get(&album) {
+                    album = new_path.clone();
+                }
+            })
+            .unwrap();
+        assert!(outcome.error.is_none());
         assert_eq!(
-            moved,
-            HashMap::from([(p(&pending), p(&dst.join("pending.ARW")))])
+            outcome.moved,
+            HashMap::from([
+                (p(&pending), p(&dst.join("pending.ARW"))),
+                (p(&completed), p(&dst.join("already.ARW"))),
+            ])
         );
+        assert_eq!(album, p(&dst.join("already.ARW")));
         assert_eq!(
             fs::read(dst.join("already.ARW")).unwrap(),
             b"published in a previous session"
@@ -3156,9 +3194,9 @@ mod associated_xmp_sidecar_tests {
             second_move.recv().unwrap();
             let early = second_update.recv_timeout(Duration::from_millis(150));
             resume.send(()).unwrap();
-            first.join().unwrap().unwrap();
+            assert!(first.join().unwrap().unwrap().error.is_none());
             assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
-            second_update.recv().unwrap().unwrap();
+            assert!(second_update.recv().unwrap().unwrap().error.is_none());
         });
 
         assert_eq!(*album_path.lock().unwrap(), p(&original));

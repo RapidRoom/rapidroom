@@ -325,11 +325,14 @@ const probeMedia = (path: string) => {
 };
 
 let saveSubmit: Promise<unknown> = Promise.resolve();
+let movingProjectSources: Array<string> = [];
 
-const writeProject = async (path: string, project: VideoProject) => {
+const writeProject = async (path: string, project: VideoProject, existingOnly = false) => {
   const submit = saveSubmit
     .catch(() => undefined)
-    .then(() => withRevision(project, (revision) => invoke(Invokes.VideoSaveProject, { path, revision })));
+    .then(() =>
+      withRevision(project, (revision) => invoke(Invokes.VideoSaveProject, { path, revision, existingOnly })),
+    );
   saveSubmit = submit;
   await submit;
   await invoke(Invokes.VideoProjectSaved, { path });
@@ -338,7 +341,8 @@ const writeProject = async (path: string, project: VideoProject) => {
 const saveProject = debounce(() => {
   const { project, session } = getVideo();
   if (!project || session?.kind !== 'project' || session.draft) return;
-  return writeProject(session.path, project).catch((err) =>
+  if (movingProjectSources.some((path) => isWithin(session.path, path))) return;
+  return writeProject(session.path, project, true).catch((err) =>
     showError('video.toasts.saveFailed', err, { retry: () => saveProject() }),
   );
 }, SAVE_DELAY_MS);
@@ -1378,8 +1382,39 @@ const followProjectPath = async <T>(
 export const followProjectRename = (paths: Array<string>, rename: () => Promise<Array<string>>) =>
   followProjectPath(paths, rename, (renamed, index) => renamed[index]);
 
-export const followProjectMove = (paths: Array<string>, move: () => Promise<Record<string, string>>) =>
-  followProjectPath(paths, move, (moved, index) => moved[paths[index]]);
+interface MoveOutcome {
+  moved: Record<string, string>;
+  error: string | null;
+}
+
+let projectMoveQueue: Promise<unknown> = Promise.resolve();
+
+export const followProjectMove = (paths: Array<string>, move: () => Promise<MoveOutcome>) => {
+  const result = projectMoveQueue
+    .catch(() => undefined)
+    .then(async () => {
+      const { session, project } = getVideo();
+      const saving = isOpenWithin(paths) ? saveProject.flush() : undefined;
+      movingProjectSources = paths;
+      try {
+        await saving;
+        const outcome = await move();
+        const current = getVideo().session;
+        if (current?.kind === 'project') {
+          const source = Object.keys(outcome.moved).find((path) => isWithin(current.path, path));
+          if (source) moveProject(current, outcome.moved[source] + current.path.slice(source.length));
+        }
+        void refreshRecentProjects();
+        markOffline(Object.keys(outcome.moved));
+        return outcome;
+      } finally {
+        movingProjectSources = [];
+        if (isOpenWithin(paths) && (getVideo().session !== session || getVideo().project !== project)) saveProject();
+      }
+    });
+  projectMoveQueue = result;
+  return result;
+};
 
 const isOpenWithin = (paths: Array<string>) => {
   const { session } = getVideo();
