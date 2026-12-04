@@ -195,6 +195,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "aiDenoiseDetail",
         "aiUpscaleEnabled",
         "aiUpscaleDetail",
+        "autoLateralCa",
         "chromaticAberrationRedCyan",
         "chromaticAberrationBlueYellow",
         "defringePurpleAmount",

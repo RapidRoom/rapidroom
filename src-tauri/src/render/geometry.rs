@@ -66,6 +66,9 @@ pub struct GeometryParams {
     pub lens_vignette_enabled: bool,
     #[serde(default)]
     pub lens: Option<LensProfile>,
+    /// Remove Chromatic Aberration: the measurement replaces the lens data's lateral CA.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens_tca_auto: Option<crate::adjustments::auto_ca::AutoCa>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sony_distortion: Option<[i16; crate::adjustments::rapidroom_lens::SONY_KNOTS]>,
     #[serde(default)]
@@ -92,6 +95,7 @@ impl Default for GeometryParams {
             lens_tca_enabled: true,
             lens_vignette_enabled: true,
             lens: None,
+            lens_tca_auto: None,
             sony_distortion: None,
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
@@ -120,11 +124,12 @@ impl GeometryParams {
             .filter(|_| self.lens_distortion_enabled && self.lens_distortion_amount != 0.0)
     }
 
+    /// Lensfun's or the camera's lateral CA. Remove Chromatic Aberration replaces it, so
+    /// the two never correct the same aberration twice.
     fn lens_tca(&self) -> Option<&[f64; 6]> {
-        self.lens
-            .as_ref()
-            .and_then(|l| l.tca.as_ref())
-            .filter(|_| self.lens_tca_enabled && self.lens_tca_amount != 0.0)
+        self.lens.as_ref().and_then(|l| l.tca.as_ref()).filter(|_| {
+            self.lens_tca_enabled && self.lens_tca_amount != 0.0 && self.lens_tca_auto.is_none()
+        })
     }
 
     fn lens_vignetting(&self) -> Option<&[f64; 3]> {
@@ -141,6 +146,11 @@ pub fn get_geometry_params_from_json(
 ) -> GeometryParams {
     GeometryParams {
         lens: lens_profile(path, adjustments),
+        lens_tca_auto: adjustments["autoLateralCa"]
+            .as_bool()
+            .unwrap_or(false)
+            .then(|| crate::adjustments::auto_ca::measured(path))
+            .flatten(),
         sony_distortion: crate::adjustments::rapidroom_lens::distortion_for_source(
             path,
             adjustments,
@@ -184,6 +194,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         lens_vignette_enabled: adjustments["lensVignetteEnabled"].as_bool().unwrap_or(true),
 
         lens: None,
+        lens_tca_auto: None,
         sony_distortion: None,
         guided_lines,
         guided_perspective_enabled,
@@ -411,6 +422,7 @@ pub struct WarpModel {
     pub tca_red: [f64; 3],
     pub tca_blue: [f64; 3],
     pub tca_scale: f64,
+    pub tca_auto: Option<crate::adjustments::auto_ca::AutoCa>,
     pub has_tca: bool,
     pub vignette_k: [f64; 3],
     pub vignette_scale: f64,
@@ -459,8 +471,13 @@ impl WarpModel {
             auto_crop_scale: 1.0,
             tca_red,
             tca_blue,
-            tca_scale: radial_scale,
-            has_tca: params.lens_tca().is_some(),
+            tca_scale: if params.lens_tca_auto.is_some() {
+                1.0 / half_diagonal
+            } else {
+                radial_scale
+            },
+            tca_auto: params.lens_tca_auto,
+            has_tca: params.lens_tca().is_some() || params.lens_tca_auto.is_some(),
             vignette_k: params.lens_vignetting().copied().unwrap_or_default(),
             vignette_scale: lens.map_or(0.0, |l| l.vignetting_scale) / half_diagonal,
             vignette_amount: params.lens_vignette_amount as f64,
@@ -571,6 +588,9 @@ impl WarpModel {
 
     fn tca_scales(&self, dx: f64, dy: f64) -> (f32, f32) {
         let r = dx.hypot(dy) * self.tca_scale;
+        if let Some(auto) = &self.tca_auto {
+            return (auto.scale(0, r as f32), auto.scale(1, r as f32));
+        }
         let scale = |[v, c, b]: [f64; 3]| (v + r * (c + r * b)) as f32;
         (scale(self.tca_red), scale(self.tca_blue))
     }
@@ -1008,6 +1028,7 @@ pub fn is_geometry_identity(params: &GeometryParams) -> bool {
         && params.sony_distortion().is_none()
         && params.lens_distortion().is_none()
         && params.lens_tca().is_none()
+        && params.lens_tca_auto.is_none()
         && params.lens_vignetting().is_none()
 }
 

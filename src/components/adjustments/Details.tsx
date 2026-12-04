@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import Slider, { SliderChangeEvent } from '../ui/Slider';
+import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { SpatialEffect } from './Effects';
@@ -305,6 +306,13 @@ function DetailsPanel({
           order={toolOrder.indexOf('chromaticAberration')}
           title={t('adjustments.details.chromaticAberration')}
         >
+          <Switch
+            label={t('adjustments.details.removeChromaticAberration')}
+            checked={!!adjustments.autoLateralCa}
+            onChange={(checked: boolean) =>
+              setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, autoLateralCa: checked }))
+            }
+          />
           <Slider
             resetKey="chromaticAberrationRedCyan"
             label={t('adjustments.details.redCyan')}

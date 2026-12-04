@@ -1792,6 +1792,9 @@ fn convert_xmp_to_preset_with_crop(
         apply_missing_photo_defaults(&attrs, &properties, &mut adjustments, image_kind);
     }
 
+    if is_xmp_true(attrs.get("AutoLateralCA")) {
+        adjustments.insert("autoLateralCa".to_string(), json!(true));
+    }
     if include_crop_transform {
         import_xmp_crop(
             xmp_content,

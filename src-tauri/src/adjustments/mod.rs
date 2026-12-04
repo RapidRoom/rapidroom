@@ -1,5 +1,6 @@
 pub mod acr;
 pub mod auto_adjust;
+pub mod auto_ca;
 pub mod auto_straighten;
 pub mod capture_sharpening;
 pub mod dcp;
