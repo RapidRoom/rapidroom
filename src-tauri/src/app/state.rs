@@ -443,6 +443,7 @@ pub struct AppState {
     pub analytics_worker_tx: Mutex<Option<Sender<AnalyticsJob>>>,
     pub analytics_channel: Mutex<Option<tauri::ipc::Channel>>,
     pub mask_cache: Mutex<HashMap<u64, GrayImage>>,
+    pub ai_bitmap_cache: Mutex<crate::masks::ai::AiBitmapCache>,
     pub patch_cache: Mutex<HashMap<String, serde_json::Value>>,
     pub uncropped_source_cache: Mutex<HashMap<u64, Arc<DynamicImage>>>,
     pub thumbnail_source_cache: Mutex<HashMap<String, Arc<ThumbnailSource>>>,
