@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import type { Clerk } from '@clerk/clerk-js';
 import { initClerk } from 'tauri-plugin-clerk';
+import { invoke } from '@tauri-apps/api/core';
 import { fetch } from '@tauri-apps/plugin-http';
 import { platform } from '@tauri-apps/plugin-os';
 import { useSettingsStore } from './useSettingsStore';
+import { Invokes } from '../types/invokes';
 
 export const isCloudAuthAllowed = () => {
   const { appSettings, persistedAiProvider } = useSettingsStore.getState();
@@ -62,6 +64,9 @@ export const useCloudStore = create<CloudStoreState>((set, get) => ({
 
     set({ authStatus: 'loading' });
     try {
+      // Clerk runs script from its own host inside this webview. Close the terminal first so that
+      // script can never reach it; if the backend can't, don't load Clerk at all.
+      await invoke(Invokes.LockTerminalForCloudSession);
       const clerk = await initClerk({
         telemetry: false,
         routerPush: () => {},

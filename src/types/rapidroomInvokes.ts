@@ -13,6 +13,7 @@ export enum RapidRoomInvokes {
   GetDefaultRawLensAdjustments = 'get_default_raw_lens_adjustments',
   PreviewRenameFiles = 'preview_rename_files',
   OpenTerminalHere = 'open_terminal_here',
+  LockTerminalForCloudSession = 'lock_terminal_for_cloud_session',
   LaunchTerminalAgent = 'launch_terminal_agent',
   TerminalAgentCommand = 'terminal_agent_command',
   McpControlStatus = 'mcp_control_status',
