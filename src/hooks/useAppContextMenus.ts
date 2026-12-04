@@ -1229,7 +1229,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         !finalSelection[0].includes('?vc=') &&
         imageList.some((image) => image.path.startsWith(`${finalSelection[0]}?vc=`));
 
+      // A virtual copy owns only its own sidecar; it never offers the whole
+      // family, even though its base path matches the original and other copies.
       const hasAssociatedFiles = finalSelection.some((selectedPath) => {
+        if (selectedPath.includes('?vc=')) return false;
         const image = imageList.find((img) => img.path === selectedPath);
         if (image?.group_id != null) return true;
 

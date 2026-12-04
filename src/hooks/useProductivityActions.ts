@@ -1,5 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { dirname } from '@tauri-apps/api/path';
+import { open } from '@tauri-apps/plugin-dialog';
 import { stackMergedResult } from '../utils/photoStacks';
 import { toast } from 'react-toastify';
 import { MergeModalState, useUIStore } from '../store/useUIStore';
@@ -35,9 +37,19 @@ async function createDenoiseJob(run: number): Promise<number | null> {
   return jobId;
 }
 
+// Prefix of the backend error for an image saved without its sidecar settings.
+const SIDECAR_INCOMPLETE = 'MERGE_SIDECAR_INCOMPLETE:';
+// Prefix of the backend error for a save folder that cannot be written to.
+const DESTINATION_UNWRITABLE = 'MERGE_DESTINATION_UNWRITABLE:';
+
 export function useProductivityActions(refreshImageList: () => Promise<void>) {
   const setUI = useUIStore((state) => state.setUI);
   const mergeRequest = useRef(0);
+  // After the backend reports the image saved without its sidecar, saving again
+  // only completes that sidecar, so there is no folder to choose.
+  const sidecarPending = useRef(false);
+  // Set after a failed save or an unwritable source folder: save asks for a folder.
+  const chooseFolder = useRef(false);
 
   const updateMerge = useCallback(
     (patch: Partial<MergeModalState>) => {
@@ -48,6 +60,8 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
 
   const handleStartMerge = useCallback(async () => {
     const request = ++mergeRequest.current;
+    sidecarPending.current = false;
+    chooseFolder.current = false;
     const { kind, settings, sourcePaths } = useUIStore.getState().mergeModalState;
     updateMerge({ error: null, isProcessing: true, isUpdatingPreview: false, preview: null, progressMessage: null });
     try {
@@ -63,6 +77,8 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   const handleMergeSettingsChange = useCallback(
     async (settings: MergeSettings) => {
       const request = ++mergeRequest.current;
+      // New settings mean a new image, so there is no unfinished sidecar to complete.
+      sidecarPending.current = false;
       const previousSettings = useUIStore.getState().mergeModalState.settings;
       updateMerge({ isUpdatingPreview: true, settings });
       try {
@@ -79,16 +95,52 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
     [updateMerge],
   );
 
-  const handleSaveMerge = useCallback(async (): Promise<string> => {
+  const handleSaveMerge = useCallback(async (): Promise<string | null> => {
     const { settings, sourcePaths } = useUIStore.getState().mergeModalState;
+    const sourceDir = sourcePaths[0] ? await dirname(sourcePaths[0]) : null;
+    const pickFolder = () => open({ directory: true, defaultPath: sourceDir ?? undefined });
+    const save = (destinationDir: string | null): Promise<string> =>
+      invoke(Invokes.SaveMerge, { settings, destinationDir });
     try {
-      const savedPath: string = await invoke(Invokes.SaveMerge, { settings });
+      let savedPath: string;
+      if (sidecarPending.current) {
+        savedPath = await save(null);
+      } else if (chooseFolder.current) {
+        const destinationDir = await pickFolder();
+        if (!destinationDir) return null;
+        updateMerge({ error: null });
+        savedPath = await save(destinationDir);
+      } else {
+        // As before: save next to the first source, and ask for a folder only
+        // when that one cannot be written to.
+        updateMerge({ error: null });
+        try {
+          savedPath = await save(sourceDir);
+        } catch (err) {
+          if (!String(err).includes(DESTINATION_UNWRITABLE)) throw err;
+          chooseFolder.current = true;
+          const destinationDir = await pickFolder();
+          if (!destinationDir) return null;
+          savedPath = await save(destinationDir);
+        }
+      }
+      sidecarPending.current = false;
+      chooseFolder.current = false;
       await stackMergedResult(savedPath, sourcePaths);
       await refreshImageList();
       return savedPath;
     } catch (err) {
-      console.error('Failed to save the merged image:', err);
-      updateMerge({ error: String(err) });
+      const message = String(err);
+      const incomplete = message.includes(SIDECAR_INCOMPLETE);
+      sidecarPending.current = incomplete;
+      // After a failed save, the next one asks where to save.
+      if (!incomplete) chooseFolder.current = true;
+      toast.error(
+        [SIDECAR_INCOMPLETE, DESTINATION_UNWRITABLE].reduce((text, prefix) => {
+          const at = text.indexOf(prefix);
+          return at === -1 ? text : text.slice(at + prefix.length);
+        }, message),
+      );
       throw err;
     }
   }, [refreshImageList, updateMerge]);
