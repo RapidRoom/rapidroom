@@ -538,6 +538,10 @@ struct DecodedEntry {
     fingerprint: DecodeFingerprint,
     image: CachedImage,
     exif: HashMap<String, String>,
+    /// True when inserted only by culling preview rendering (not opened in the editor).
+    /// Moving culling selection away evicts `culling_only` entries immediately while leaving
+    /// editor-owned entries intact.
+    culling_only: bool,
 }
 
 pub struct DecodedImageCache {
@@ -545,6 +549,8 @@ pub struct DecodedImageCache {
     /// Source path of the photo in the editor. Eviction may halve other
     /// entries, and it must not drop this one while it is open.
     pinned_path: Option<String>,
+    /// Source path selected in culling. Only this photo can acquire a culling-only entry.
+    culling_retain_path: Option<String>,
     items: Vec<DecodedEntry>,
 }
 
@@ -553,6 +559,7 @@ impl DecodedImageCache {
         Self {
             capacity,
             pinned_path: None,
+            culling_retain_path: None,
             items: Vec::with_capacity(capacity),
         }
     }
@@ -567,7 +574,23 @@ impl DecodedImageCache {
 
     pub fn promote(&mut self, path: &str) {
         self.set_pinned_path(Some(path.to_owned()));
+        for entry in &mut self.items {
+            if entry.path == path {
+                entry.culling_only = false;
+            }
+        }
+        self.set_culling_retain_path(None);
         self.compact_except(path);
+    }
+
+    pub fn set_culling_retain_path(&mut self, path: Option<String>) {
+        self.items
+            .retain(|entry| !entry.culling_only || path.as_ref() == Some(&entry.path));
+        self.culling_retain_path = path;
+    }
+
+    pub fn retains_culling_path(&self, path: &str) -> bool {
+        self.culling_retain_path.as_deref() == Some(path)
     }
 
     pub fn set_capacity(&mut self, capacity: usize) {
@@ -587,10 +610,11 @@ impl DecodedImageCache {
         fingerprint: &DecodeFingerprint,
     ) -> Option<DecodedImageCacheHit> {
         let pos = self.items.iter().position(|e| e.path == path)?;
-        let entry = self.items.remove(pos);
+        let mut entry = self.items.remove(pos);
         if entry.fingerprint != *fingerprint {
             return None;
         }
+        entry.culling_only = false;
         let exact = matches!(entry.image, CachedImage::Full(_));
         let image = entry.image.expand();
         let exif = entry.exif.clone();
@@ -694,8 +718,44 @@ impl DecodedImageCache {
             fingerprint,
             image: CachedImage::Full(image),
             exif,
+            culling_only: false,
         });
         self.evict();
+    }
+
+    /// Recheck selection when a decode finishes, since culling may have moved on.
+    /// Existing editor-owned entries keep their editor ownership.
+    pub fn insert_culling_if_retained(
+        &mut self,
+        path: String,
+        fingerprint: DecodeFingerprint,
+        image: Arc<DynamicImage>,
+        exif: HashMap<String, String>,
+    ) -> bool {
+        if !self.retains_culling_path(&path) {
+            return false;
+        }
+        let mut culling_only = true;
+        if let Some(pos) = self.items.iter().position(|e| e.path == path) {
+            if !self.items[pos].culling_only {
+                if self.items[pos].fingerprint == fingerprint
+                    && matches!(self.items[pos].image, CachedImage::Full(_))
+                {
+                    return true;
+                }
+                culling_only = false;
+            }
+            self.items.remove(pos);
+        }
+        self.items.push(DecodedEntry {
+            path,
+            fingerprint,
+            image: CachedImage::Full(image),
+            exif,
+            culling_only,
+        });
+        self.evict();
+        true
     }
 
     fn compact_item(item: &mut DecodedEntry) {
@@ -1357,5 +1417,39 @@ mod tests {
         drop(open);
         drop(pinned);
         drop(removable);
+    }
+
+    #[test]
+    fn culling_retains_only_selection_and_preserves_editor_entries() {
+        let fp = DecodeFingerprint {
+            len: 1,
+            modified: None,
+            settings_hash: 1,
+        };
+        let image = Arc::new(DynamicImage::new_rgb8(2, 2));
+        let mut cache = DecodedImageCache::new(5);
+        cache.insert("editor".into(), fp.clone(), image.clone(), HashMap::new());
+
+        let insert_culled = |cache: &mut DecodedImageCache, path: &str| {
+            cache.insert_culling_if_retained(path.into(), fp.clone(), image.clone(), HashMap::new())
+        };
+        cache.set_culling_retain_path(Some("p0".into()));
+        assert!(insert_culled(&mut cache, "p0"));
+        assert!(!insert_culled(&mut cache, "p1"));
+        assert!(cache.peek_exact("p0", &fp).is_some());
+        assert!(!cache.contains("p1", &fp));
+
+        cache.set_culling_retain_path(Some("p1".into()));
+        assert!(!cache.contains("p0", &fp));
+        assert!(!insert_culled(&mut cache, "p0"));
+        assert!(insert_culled(&mut cache, "p1"));
+
+        cache.promote("p1");
+        cache.set_culling_retain_path(Some("p2".into()));
+        assert!(insert_culled(&mut cache, "p2"));
+        cache.set_culling_retain_path(None);
+        assert!(!cache.contains("p2", &fp));
+        assert!(cache.peek_exact("p1", &fp).is_some());
+        assert!(cache.contains("editor", &fp));
     }
 }
