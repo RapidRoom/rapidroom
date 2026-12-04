@@ -1843,16 +1843,26 @@ const snapRange = (range: TimeRange | null | undefined, fps: FrameRate): TimeRan
 
 export const withFrameRate = (project: VideoProject, fps: FrameRate): VideoProject => {
   const rated = { ...project, settings: { ...project.settings, fps } };
+  const main = snapMain(rated, project.videoTracks[0].items, fps);
+  const placed = new Map(main.filter((item) => item.link).map((item) => [item.link, item]));
+  const was = new Map(project.videoTracks[0].items.filter((item) => item.link).map((item) => [item.link, item]));
+  const snapLinked = <T extends TimelineItem>(item: T): T => {
+    const snapped = snapItem(item, fps) as T;
+    const old = was.get(item.link);
+    const now = placed.get(item.link);
+    return old && now && old.start === item.start && old.duration === item.duration
+      ? { ...snapped, start: now.start, duration: now.duration }
+      : snapped;
+  };
   return tidy({
     ...rated,
     videoTracks: project.videoTracks.map((track, index) => ({
       ...track,
-      items:
-        index === 0 ? snapMain(rated, track.items, fps) : track.items.map((item) => snapItem(item, fps) as VisualItem),
+      items: index === 0 ? main : track.items.map((item) => snapLinked(item) as VisualItem),
     })),
     audioTracks: project.audioTracks.map((track) => ({
       ...track,
-      items: track.items.map((item) => snapItem(item, fps) as AudioItem),
+      items: track.items.map((item) => snapLinked(item) as AudioItem),
     })),
     range: snapRange(project.range, fps),
     markers: project.markers.map((marker) => ({ ...marker, time: snapTicks(marker.time, fps) })),

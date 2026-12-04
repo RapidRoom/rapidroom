@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ClipItem, FrameRate, MediaInfo, VideoProject } from '../../types/video';
+import type { AudioItem, ClipItem, FrameRate, MediaInfo, VideoProject } from '../../types/video';
 import { addMedia, placeItem, tidy, withFrameRate } from './edit';
-import { createClipItem, createProject, itemEnd, mainTrack, settingsFor } from './model';
+import { createAudioItem, createClipItem, createProject, itemEnd, mainTrack, settingsFor } from './model';
 import { fromFrame, toFrame } from './time';
 
 const info = (duration: number): MediaInfo =>
@@ -51,5 +51,41 @@ describe('export at another frame rate keeps the timeline in time', () => {
     const range = { start: fromFrame(125, { num: 60, den: 1 }), end: fromFrame(241, { num: 60, den: 1 }) };
     const result = withFrameRate({ ...project, range }, half);
     expect(result.range).toEqual({ start: fromFrame(63, half), end: fromFrame(121, half) });
+  });
+});
+
+describe('detached audio follows its clip when the rate changes', () => {
+  it('keeps the same start and length across a transition overlap', () => {
+    const fps: FrameRate = { num: 60, den: 1 };
+    const settings = { ...settingsFor(undefined), fps };
+    const [withMedia, media] = addMedia(createProject('p', settings), '/main.mp4', 'video');
+    const length = fromFrame(61, fps);
+    const clips = [0, 1, 2, 3].map((index): ClipItem => {
+      const clip = createClipItem(media, info(61 / 60), settings, null);
+      const transitionIn = index > 0 ? { kind: 'dissolve' as const, duration: fromFrame(13, fps) } : null;
+      return { ...clip, start: index * length, duration: length, link: `link-${index}`, transitionIn };
+    });
+    const audio = clips.map((clip): AudioItem => ({
+      ...createAudioItem(media, info(61 / 60), clip.start, settings),
+      duration: clip.duration,
+      link: clip.link,
+    }));
+    let project: VideoProject = {
+      ...withMedia,
+      videoTracks: [{ ...withMedia.videoTracks[0], items: clips }],
+      audioTracks: [{ ...withMedia.audioTracks[0], items: audio }],
+    };
+    project = tidy(project);
+    for (const to of [
+      { num: 15, den: 1 },
+      { num: 24000, den: 1001 },
+      { num: 25, den: 1 },
+    ]) {
+      const result = withFrameRate(project, to);
+      mainTrack(result).items.forEach((clip, index) => {
+        const sound = result.audioTracks.flatMap((track) => track.items).find((item) => item.link === clip.link)!;
+        expect([sound.start, sound.duration]).toEqual([clip.start, clip.duration]);
+      });
+    }
   });
 });
