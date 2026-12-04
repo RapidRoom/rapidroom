@@ -199,7 +199,10 @@ mod xmp_and_compare_tests {
             })
         );
         assert_eq!(imported.metadata.rating, 4);
-        assert_eq!(imported.metadata.tags, Some(vec!["crop-test".to_string()]));
+        assert_eq!(
+            imported.metadata.tags,
+            Some(vec!["user:crop-test".to_string()])
+        );
         assert!(imported.sidecar_path.exists());
 
         let saved = crate::metadata::sidecar::load_sidecar(&imported.sidecar_path);
@@ -234,7 +237,7 @@ mod xmp_and_compare_tests {
         assert_eq!(imported.metadata.rating, 3);
         assert_eq!(
             imported.metadata.tags,
-            Some(vec!["portfolio".to_string(), "color:red".to_string()])
+            Some(vec!["user:portfolio".to_string(), "color:red".to_string()])
         );
         assert_eq!(imported.metadata.adjustments, Value::Null);
 
