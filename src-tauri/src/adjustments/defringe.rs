@@ -10,6 +10,11 @@
 //! The constants were fitted there to Camera Raw 18.6 renders of Sony A7 II
 //! photos made with an FE 55mm F1.8; the extra chroma cut Camera Raw makes next
 //! to strong edges is not reproduced.
+//!
+//! The formula runs in the shader; here it is the reference the tests check it
+//! against and what the eyedropper's canvas picker will call, so outside tests
+//! only the parameter parsing is used.
+#![cfg_attr(not(test), allow(dead_code))]
 
 use serde_json::Value;
 
