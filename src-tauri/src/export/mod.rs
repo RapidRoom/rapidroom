@@ -1034,9 +1034,41 @@ fn export_file_stem(
         total,
         &file_date,
     );
+    let stem = safe_export_stem(&stem, source_path);
     match copy_number {
         Some(copy_number) => format!("{}_VC{:02}", stem, copy_number),
         None => stem,
+    }
+}
+
+// The template is typed by the user, and literal text in it is copied as is.
+// Keep the result a single, visible file name inside the chosen folder.
+fn safe_export_stem(rendered: &str, source_path: &std::path::Path) -> String {
+    fn clean(name: &str) -> String {
+        let replaced: String = name
+            .chars()
+            .map(|c| match c {
+                '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+                c if c.is_control() => '_',
+                c => c,
+            })
+            .collect();
+        replaced
+            .trim_matches(|c: char| c == '.' || c.is_whitespace())
+            .to_string()
+    }
+    let stem = clean(rendered);
+    if !stem.is_empty() {
+        return stem;
+    }
+    let original = source_path
+        .file_stem()
+        .map(|stem| clean(&stem.to_string_lossy()))
+        .unwrap_or_default();
+    if original.is_empty() {
+        "export".to_string()
+    } else {
+        original
     }
 }
 
@@ -1235,4 +1267,49 @@ fn relative_export_dir_for_preserved_folders(
                 None
             }
         })
+}
+
+#[cfg(test)]
+mod export_file_stem_tests {
+    use super::*;
+    use std::path::Path;
+
+    fn stem(template: &str) -> String {
+        export_file_stem(
+            Some(template),
+            Path::new("/photos/IMG_0001.jpg"),
+            1,
+            1,
+            None,
+        )
+    }
+
+    #[test]
+    fn blank_template_falls_back_to_the_original_name() {
+        assert_eq!(stem(""), "IMG_0001");
+        assert_eq!(stem("   "), "IMG_0001");
+        assert_eq!(stem("..."), "IMG_0001");
+    }
+
+    #[test]
+    fn separators_and_parent_references_cannot_leave_the_folder() {
+        assert_eq!(stem("../{original_filename}"), "_IMG_0001");
+        assert_eq!(stem("a/b"), "a_b");
+        assert_eq!(stem("..\\..\\x"), "_.._x");
+        for template in ["../x", "a/b", "/abs/x", "C:\\x", "{original_filename}/"] {
+            let name = format!("{}.jpg", stem(template));
+            assert!(!name.starts_with('.'));
+            assert_eq!(Path::new(&name).components().count(), 1, "{template}");
+        }
+    }
+
+    #[test]
+    fn ordinary_templates_are_unchanged() {
+        assert_eq!(stem("{original_filename}_edited"), "IMG_0001_edited");
+        assert_eq!(stem("trip IMG-1 (final)"), "trip IMG-1 (final)");
+        assert_eq!(
+            export_file_stem(Some("a<b>"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
+            "a_b__VC02"
+        );
+    }
 }
