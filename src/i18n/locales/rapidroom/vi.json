@@ -757,5 +757,12 @@
       "transition_one": "Edit Transition",
       "transition_other": "Edit Transition"
     }
+  },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
   }
 }

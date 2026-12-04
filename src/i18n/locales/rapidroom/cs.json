@@ -705,5 +705,12 @@
     "compacted_one": "+{{count}} earlier step compacted",
     "branch_other": "New edits replace {{count}} later steps",
     "compacted_other": "+{{count}} earlier steps compacted"
+  },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
   }
 }

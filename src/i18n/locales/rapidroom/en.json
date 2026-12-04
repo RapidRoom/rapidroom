@@ -758,5 +758,12 @@
     "save": "Save",
     "cancel": "Cancel",
     "confirmDelete": "Delete this named snapshot? Its saved state will be removed."
+  },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
   }
 }

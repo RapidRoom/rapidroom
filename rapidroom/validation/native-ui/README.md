@@ -434,3 +434,15 @@ check persisted mode and zoom/focal-point preservation, and verify that pinned
 reference/virtual-copy rendering does not modify sidecars or legacy EXIF. The
 reference source uses the upstream canvas and shared zoom/pan; it no longer has
 an independent wipe/zoom renderer. Run under the shared GPU flock.
+
+### Hyprland window controls (#35)
+
+`window_controls.py --engine /path/to/native-engine/rapidroom --out /path/to/samples/controls --desktop`
+opens one isolated test app on the **current Hyprland desktop**. It uses fresh
+app data/config/cache and a private session bus, checks native Settings
+Auto/Always show/Hide, tests both minimize and maximize requests against actual
+GDK/compositor state, and captures only the owned app rectangle. It closes its
+own app at the end. This deliberately differs from the private Weston smoke,
+which cannot establish Hyprland capability behavior. Screenshots and receipts
+stay local; the native engine must include `native-ui-test`.
+
