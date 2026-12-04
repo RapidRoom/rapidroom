@@ -205,7 +205,10 @@ it('keeps one decoded-source subscription and renders the latest ready photo', a
   expect(listenerCount(event)).toBe(0);
 });
 
-it('defers a ready event delivered before the new selection commits', async () => {
+it.each([
+  ['before the new selection commits', false],
+  ['while a cached photo has no load generation', true],
+] as const)('defers a ready event delivered %s', async (_scenario, cached) => {
   const path = '/photos/B.ARW';
   const calls = vi.fn(() => new ArrayBuffer(0));
   mockCommand(Invokes.ApplyAdjustments, calls);
@@ -225,11 +228,20 @@ it('defers a ready event delivered before the new selection commits', async () =
   useEditorStore.setState({ selectedImage: { ...image('/photos/A.ARW', 1), isReady: true } });
   try {
     await act(async () => root.render(createElement(Harness)));
-    await act(async () => {
-      useEditorStore.setState({ selectedImage: { ...image(path, 2), isReady: true } });
-      void emit('decoded-source-ready', { path, loadGeneration: 2 });
+    if (cached) {
+      await act(async () =>
+        useEditorStore.setState({ selectedImage: { ...image(path, 2), isReady: true, loadGeneration: undefined } }),
+      );
+      await act(async () => emit('decoded-source-ready', { path, loadGeneration: 2 }));
       expect(calls).not.toHaveBeenCalled();
-    });
+      await act(async () => useEditorStore.setState({ selectedImage: { ...image(path, 2), isReady: true } }));
+    } else {
+      await act(async () => {
+        useEditorStore.setState({ selectedImage: { ...image(path, 2), isReady: true } });
+        void emit('decoded-source-ready', { path, loadGeneration: 2 });
+        expect(calls).not.toHaveBeenCalled();
+      });
+    }
     expect(calls).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ imagePath: path, loadGeneration: 2 }));
   } finally {
     await act(async () => root.unmount());

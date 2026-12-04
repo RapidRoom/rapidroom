@@ -530,7 +530,10 @@ export function useImageProcessing(
 
     const editor = useEditorStore.getState();
     const liveImage = editor.selectedImage;
-    if (liveImage?.path !== source.path || (liveImage.isReady && liveImage.loadGeneration !== source.loadGeneration)) {
+    if (
+      liveImage?.path !== source.path ||
+      (liveImage.loadGeneration !== undefined && liveImage.loadGeneration !== source.loadGeneration)
+    ) {
       pendingDecodedSourceRef.current = null;
       return;
     }
@@ -553,7 +556,11 @@ export function useImageProcessing(
     listen<PreviewSource>('decoded-source-ready', ({ payload }) => {
       if (!active || !payload) return;
       const liveImage = useEditorStore.getState().selectedImage;
-      if (liveImage?.path !== payload.path || (liveImage.isReady && !isReadySource(liveImage, payload))) return;
+      if (
+        liveImage?.path !== payload.path ||
+        (liveImage.loadGeneration !== undefined && liveImage.loadGeneration !== payload.loadGeneration)
+      )
+        return;
       const pending = pendingDecodedSourceRef.current;
       if (pending?.path === payload.path && pending.loadGeneration > payload.loadGeneration) return;
       pendingDecodedSourceRef.current = payload;
