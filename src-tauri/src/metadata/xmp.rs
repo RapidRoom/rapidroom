@@ -78,43 +78,62 @@ pub fn resolve_xmp_path(image_path: &Path) -> Option<PathBuf> {
     }
 }
 
-fn subject_keywords(content: &str, legacy_tags: &[String]) -> Vec<String> {
-    let parsed = xmp_dom::metadata(content);
-    if parsed.literal_subjects {
-        return parsed.tags;
-    }
-    let legacy_toolkit = matches!(parsed.toolkit.as_deref(), Some("RapidRAW" | "RapidRoom"));
-    parsed
-        .tags
-        .iter()
-        .map(|keyword| {
-            let Some(unprefixed) = keyword.strip_prefix(USER_TAG_PREFIX) else {
-                return keyword.clone();
-            };
-            // RapidRoom 2.4.0 packets lack a toolkit marker. The matching RRDATA
-            // tag supplies evidence for that spelling. Preserve unmarked pairs
-            // such as "beach" and "user:beach" as two independent subjects.
-            let old_sidecar = parsed.toolkit.is_none()
-                && legacy_tags.contains(keyword)
-                && (unprefixed.starts_with(USER_TAG_PREFIX)
-                    || !parsed.tags.iter().any(|subject| subject == unprefixed));
-            if legacy_toolkit || old_sidecar {
-                unprefixed.to_owned()
-            } else {
-                keyword.clone()
-            }
-        })
-        .collect()
+struct SubjectKeywords {
+    values: Vec<String>,
+    unmarked: bool,
 }
 
-fn merge_subject_keywords(tags: &mut Vec<String>, keywords: Vec<String>) {
-    for keyword in keywords {
+impl SubjectKeywords {
+    fn read(content: &str) -> Self {
+        let parsed = xmp_dom::metadata(content);
+        let legacy_toolkit = matches!(parsed.toolkit.as_deref(), Some("RapidRAW" | "RapidRoom"));
+        let mut values = parsed.tags;
+        if legacy_toolkit && !parsed.literal_subjects {
+            for keyword in &mut values {
+                if let Some(plain) = keyword.strip_prefix(USER_TAG_PREFIX) {
+                    *keyword = plain.to_owned();
+                }
+            }
+        }
+
+        Self {
+            values,
+            unmarked: !parsed.literal_subjects && parsed.toolkit.is_none(),
+        }
+    }
+
+    // An unmarked subject and an exact RRDATA tag may be an old pair, or
+    // two independent keywords. Coalesce exact matches in RRDATA while
+    // leaving the XMP spelling intact until the ambiguity is resolved.
+    fn is_ambiguous_alias(&self, keyword: &str, tags: &[String]) -> bool {
+        self.unmarked
+            && keyword.strip_prefix(USER_TAG_PREFIX).is_some_and(|plain| {
+                let literal_tag = format!("{USER_TAG_PREFIX}{keyword}");
+                (plain.starts_with(USER_TAG_PREFIX)
+                    || !self.values.iter().any(|value| value == plain))
+                    && tags.iter().any(|tag| tag == keyword)
+                    && (!tags.contains(&literal_tag) || self.values.contains(&literal_tag))
+            })
+    }
+}
+
+fn merge_subject_keywords(tags: &mut Vec<String>, keywords: &SubjectKeywords) {
+    let aliases: std::collections::HashSet<_> = keywords
+        .values
+        .iter()
+        .filter(|keyword| keywords.is_ambiguous_alias(keyword, tags))
+        .map(String::as_str)
+        .collect();
+    for keyword in &keywords.values {
+        if aliases.contains(keyword.as_str()) {
+            continue;
+        }
         let user_tag = format!("{USER_TAG_PREFIX}{keyword}");
         // Older releases imported keywords as bare tags. Promote those matches
         // so they remain visible and survive AI cleanup.
         if !keyword.starts_with(COLOR_TAG_PREFIX)
             && !keyword.starts_with(USER_TAG_PREFIX)
-            && let Some(index) = tags.iter().position(|tag| tag == &keyword)
+            && let Some(index) = tags.iter().position(|tag| tag == keyword)
         {
             if tags.contains(&user_tag) {
                 tags.remove(index);
@@ -132,8 +151,7 @@ pub(crate) fn import_xmp_subjects(source_path: &Path, sidecar_path: &Path, tags:
         && let Some(path) = resolve_xmp_path(source_path)
         && let Ok(content) = xmp_dom::read(&path)
     {
-        let keywords = subject_keywords(&content, tags);
-        merge_subject_keywords(tags, keywords);
+        merge_subject_keywords(tags, &SubjectKeywords::read(&content));
     }
 }
 
@@ -147,13 +165,13 @@ pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
     }
 
     let xmp_label = extract_xmp_label(content);
-    let xmp_tags = subject_keywords(content, &[]);
-    if xmp_label.is_none() && xmp_tags.is_empty() {
+    let xmp_tags = SubjectKeywords::read(content);
+    if xmp_label.is_none() && xmp_tags.values.is_empty() {
         return;
     }
 
     let mut current_tags = metadata.tags.clone().unwrap_or_default();
-    merge_subject_keywords(&mut current_tags, xmp_tags);
+    merge_subject_keywords(&mut current_tags, &xmp_tags);
 
     if let Some(label) = xmp_label {
         let label_tag = format!("{}{}", COLOR_TAG_PREFIX, label.to_lowercase());
@@ -211,10 +229,10 @@ pub fn sync_metadata_from_xmp(
         }
 
         let xmp_label = extract_xmp_label(&content);
-        let xmp_tags = subject_keywords(&content, metadata.tags.as_deref().unwrap_or_default());
+        let xmp_tags = SubjectKeywords::read(&content);
 
         let mut current_tags = metadata.tags.clone().unwrap_or_default();
-        merge_subject_keywords(&mut current_tags, xmp_tags);
+        merge_subject_keywords(&mut current_tags, &xmp_tags);
 
         if let Some(label) = xmp_label {
             let label_tag = format!("{}{}", COLOR_TAG_PREFIX, label.to_lowercase());
@@ -305,7 +323,6 @@ pub fn sync_metadata_to_xmp(
         metadata,
         create_if_missing,
         XmpCullingUpdate::All,
-        None,
         |_| true,
     );
 }
@@ -325,7 +342,6 @@ pub(crate) fn sync_xmp_retaining_subjects(
     metadata: &ImageMetadata,
     create_if_missing: bool,
     culling: XmpCullingUpdate,
-    previous_tags: Option<&[String]>,
     retain_subject: impl Fn(&str) -> bool,
 ) {
     if sidecar_path != get_primary_sidecar_path(source_path)
@@ -398,9 +414,14 @@ pub(crate) fn sync_xmp_retaining_subjects(
     let saved_tags = saved_tags.as_deref().unwrap_or_default();
     let mut label = None;
     let mut tags = Vec::new();
-    for keyword in subject_keywords(content, previous_tags.unwrap_or(saved_tags)) {
-        if retain_subject(&format!("{USER_TAG_PREFIX}{keyword}")) && !tags.contains(&keyword) {
-            tags.push(keyword);
+    let subjects = SubjectKeywords::read(content);
+    let mut kept_aliases = std::collections::HashSet::new();
+    for keyword in &subjects.values {
+        if retain_subject(&format!("{USER_TAG_PREFIX}{keyword}")) && !tags.contains(keyword) {
+            if subjects.is_ambiguous_alias(keyword, saved_tags) {
+                kept_aliases.insert(keyword.as_str());
+            }
+            tags.push(keyword.clone());
         }
     }
     for tag in saved_tags {
@@ -410,6 +431,7 @@ pub(crate) fn sync_xmp_retaining_subjects(
                 c.to_uppercase().collect::<String>() + chars.as_str()
             }));
         } else if let Some(keyword) = tag.strip_prefix(USER_TAG_PREFIX)
+            && !kept_aliases.contains(tag.as_str())
             && !tags.iter().any(|tag| tag == keyword)
         {
             tags.push(keyword.to_owned());
@@ -420,7 +442,8 @@ pub(crate) fn sync_xmp_retaining_subjects(
         XmpCullingUpdate::Label => (None, Some(label.as_deref())),
         XmpCullingUpdate::Preserve => (None, None),
     };
-    let update = xmp_dom::update_sidecar_keywords(content, rating, label, &tags);
+    let update =
+        xmp_dom::update_sidecar_keywords(content, rating, label, &tags, kept_aliases.is_empty());
     match update {
         Ok(updated) => {
             if updated.as_bytes() != bytes

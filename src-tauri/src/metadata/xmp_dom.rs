@@ -657,8 +657,9 @@ pub(crate) fn update_sidecar_keywords(
     rating: Option<i16>,
     label: Option<Option<&str>>,
     tags: &[String],
+    mark_subjects: bool,
 ) -> Result<String, Error> {
-    update_values(content, rating.map(Some), label, Some(tags), true)
+    update_values(content, rating.map(Some), label, Some(tags), mark_subjects)
 }
 
 fn update_values(
