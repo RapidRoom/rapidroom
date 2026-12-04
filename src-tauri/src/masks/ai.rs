@@ -126,8 +126,9 @@ pub fn generate_ai_depth_bitmap(
         .collect();
     let mut mask = GrayImage::from_raw(w, h, data)?;
 
-    if params.feather > 0.0 {
-        mask = image::imageops::blur(&mask, params.feather * 0.1);
+    let feather_sigma = params.feather * 0.1 * scale;
+    if feather_sigma > 0.01 {
+        mask = image::imageops::blur(&mask, feather_sigma);
     }
 
     apply_grow_and_feather(
@@ -355,5 +356,30 @@ mod ai_transform_sampling_tests {
         let upsampled = generate_ai_depth_bitmap(&selected, 16, 16, 1.0, (0.0, 0.0)).unwrap();
         assert!(upsampled.as_raw().contains(&0) && upsampled.as_raw().contains(&255));
         assert!(upsampled.as_raw().iter().any(|&v| v > 0 && v < 255));
+    }
+
+    #[test]
+    fn depth_feather_scales_with_output_size() {
+        let source = GrayImage::from_fn(256, 256, |x, _| Luma([if x < 128 { 0 } else { 255 }]));
+        let mut png = Cursor::new(Vec::new());
+        DynamicImage::ImageLuma8(source)
+            .write_to(&mut png, ImageFormat::Png)
+            .unwrap();
+        let params = serde_json::json!({"maskDataBase64":base64::Engine::encode(&general_purpose::STANDARD,png.into_inner()),
+            "minDepth":80.0,"maxDepth":100.0,"minFade":0.0,"maxFade":0.0,"feather":100.0,"grow":0.0});
+        let full = generate_ai_depth_bitmap(&params, 256, 256, 1.0, (0.0, 0.0)).unwrap();
+        let half = generate_ai_depth_bitmap(&params, 128, 128, 0.5, (0.0, 0.0)).unwrap();
+        let reduced = imageops::resize(&full, 128, 128, imageops::FilterType::Triangle);
+        let worst = reduced
+            .as_raw()
+            .iter()
+            .zip(half.as_raw())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(
+            worst <= 6,
+            "feather differs by {worst} levels between scales"
+        );
     }
 }
