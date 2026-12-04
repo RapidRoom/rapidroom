@@ -778,8 +778,8 @@ mod tests {
                 .value
                 .clone()
         };
-        let f32_at = |v: &rawler::formats::tiff::Value, i| v.get_f32(i).unwrap().unwrap();
-        let u32_at = |v: &rawler::formats::tiff::Value, i| v.get_u32(i).unwrap().unwrap();
+        let f32_at = |v: &rawler::formats::tiff::Value, i| v.get_f32(i).ok().flatten().unwrap();
+        let u32_at = |v: &rawler::formats::tiff::Value, i| v.get_u32(i).ok().flatten().unwrap();
         assert_eq!(
             tag(DngTag::UniqueCameraModel).as_string().unwrap(),
             "Sony ILCE-7CM2"
