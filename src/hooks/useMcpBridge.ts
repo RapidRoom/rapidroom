@@ -286,7 +286,7 @@ export function useMcpBridge(
           const response = await adoptVirtualCopy(command, {
             open: (path, editor) => selectImageRef.current(path, editor),
             waitForImage,
-            sync: syncState,
+            sync: (path) => syncState(path, command.generation),
             apply: applyEdit,
             requestDeletePaths: workflowRef.current.requestDeletePaths,
           });
