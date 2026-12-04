@@ -257,6 +257,16 @@
       "windowTitle": "RapidRoom Viewer"
     }
   },
+  "errorBoundary": {
+    "description": "Dina ändringar är kvar. Återställ gränssnittet för att fortsätta utan att starta om.",
+    "restore": "Återställ gränssnittet",
+    "title": {
+      "app": "Gränssnittet stötte på ett fel",
+      "editor": "Redigeraren stötte på ett fel",
+      "library": "Biblioteket stötte på ett fel",
+      "timeline": "Tidslinjen stötte på ett fel"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

@@ -257,6 +257,16 @@
       "windowTitle": "RapidRoom Viewer"
     }
   },
+  "errorBoundary": {
+    "description": "Các chỉnh sửa của bạn vẫn được giữ. Khôi phục giao diện để tiếp tục mà không cần khởi động lại.",
+    "restore": "Khôi phục giao diện",
+    "title": {
+      "app": "Giao diện gặp lỗi",
+      "editor": "Trình chỉnh sửa gặp lỗi",
+      "library": "Thư viện gặp lỗi",
+      "timeline": "Dòng thời gian gặp lỗi"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

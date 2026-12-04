@@ -258,6 +258,16 @@
       "windowTitle": "Visor del RapidRoom"
     }
   },
+  "errorBoundary": {
+    "description": "Les teves edicions es conserven. Restaura la interfície per continuar sense reiniciar.",
+    "restore": "Restaura la interfície",
+    "title": {
+      "app": "La interfície ha trobat un error",
+      "editor": "L'editor ha trobat un error",
+      "library": "La biblioteca ha trobat un error",
+      "timeline": "La línia de temps ha trobat un error"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

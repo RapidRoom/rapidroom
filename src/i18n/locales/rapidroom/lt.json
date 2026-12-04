@@ -202,6 +202,16 @@
       }
     }
   },
+  "errorBoundary": {
+    "description": "Jūsų redagavimai išsaugoti. Atkurkite sąsają ir tęskite be perkrovimo.",
+    "restore": "Atkurti sąsają",
+    "title": {
+      "app": "Sąsajoje įvyko klaida",
+      "editor": "Redaktoriuje įvyko klaida",
+      "library": "Bibliotekoje įvyko klaida",
+      "timeline": "Laiko juostoje įvyko klaida"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

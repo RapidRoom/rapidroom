@@ -4,6 +4,8 @@ RapidRoom is built on other people's work. This file lists where every non-upstr
 
 Filter-exit Undo is adapted from [CyberTimon’s RapidRAW commit 4eb6b2da](https://github.com/CyberTimon/RapidRAW/commit/4eb6b2da6a4d43ec2d137dda1977e6708a060336) and [the rated/rejected restoration fix 18ebf030](https://github.com/CyberTimon/RapidRAW/commit/18ebf0307336e955991a6af3356f7f8ce1f4a21b). yojen7 with Codex adapted snapshots, colour labels and Undo to RapidRoom’s ordered metadata writer and failure rollback.
 
+The interface error boundary and its Restore interface card are adapted from `src/components/ui/AppErrorBoundary.tsx` in [RapidReady](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src/components/ui/AppErrorBoundary.tsx) at `013c5bfcb19d210d413a531bd241aac64afdafbf` (MIT; the README says "MIT License. Created by Ole N"). Yojen adapted it to RapidRoom's views and edit autosave.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.

@@ -258,6 +258,16 @@
       "windowTitle": "Visionneuse RapidRoom"
     }
   },
+  "errorBoundary": {
+    "description": "Vos modifications sont conservées. Restaurez l'interface pour continuer sans redémarrer.",
+    "restore": "Restaurer l'interface",
+    "title": {
+      "app": "L'interface a rencontré une erreur",
+      "editor": "L'éditeur a rencontré une erreur",
+      "library": "La bibliothèque a rencontré une erreur",
+      "timeline": "La chronologie a rencontré une erreur"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

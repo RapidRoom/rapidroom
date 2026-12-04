@@ -249,6 +249,16 @@
       "windowTitle": "RapidRoom-viewer"
     }
   },
+  "errorBoundary": {
+    "description": "Je bewerkingen blijven behouden. Herstel de interface om verder te gaan zonder opnieuw op te starten.",
+    "restore": "Interface herstellen",
+    "title": {
+      "app": "De interface kreeg een fout",
+      "editor": "De editor kreeg een fout",
+      "library": "De bibliotheek kreeg een fout",
+      "timeline": "De tijdlijn kreeg een fout"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",

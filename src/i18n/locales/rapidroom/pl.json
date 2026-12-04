@@ -261,6 +261,16 @@
       "windowTitle": "Przeglądarka RapidRoom"
     }
   },
+  "errorBoundary": {
+    "description": "Twoje zmiany są zachowane. Przywróć interfejs, aby kontynuować bez ponownego uruchamiania.",
+    "restore": "Przywróć interfejs",
+    "title": {
+      "app": "Interfejs napotkał błąd",
+      "editor": "Edytor napotkał błąd",
+      "library": "Biblioteka napotkała błąd",
+      "timeline": "Oś czasu napotkała błąd"
+    }
+  },
   "export": {
     "instagram": {
       "adjustFrame": "Adjust frame",
