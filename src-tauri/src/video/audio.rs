@@ -1108,7 +1108,11 @@ fn write_wav_cache(
     crate::library::file_ops::ensure_card_writable(path)?;
     let parent = path.parent().ok_or("Missing audio cache directory")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    let mut temp = tempfile::Builder::new()
+        .prefix("wav-")
+        .suffix(".part")
+        .tempfile_in(parent)
+        .map_err(|e| e.to_string())?;
     {
         let mut out = BufWriter::new(temp.as_file_mut());
         write(&mut out)?;
@@ -1342,6 +1346,38 @@ mod streamed_audio_tests {
             "3.5 s nested mix, complete PCM/WAV buffer capacity before: {} bytes; complete buffers after: 0 bytes",
             samples.capacity() + reference.capacity()
         );
+    }
+
+    #[test]
+    fn video_cache_prunes_a_wav_stage_left_by_a_previous_process() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join(NESTED_AUDIO_DIR).join("nested.wav");
+        let session_start = std::time::SystemTime::now();
+        let old = filetime::FileTime::from_unix_time(1, 0);
+        write_wav_cache(&target, |output| {
+            output.write_all(b"valid cache payload").unwrap();
+            let stage = std::fs::read_dir(target.parent().unwrap())
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .path();
+            // Copy the actual stage under another name with the same suffix,
+            // as if a previous process had crashed while writing it.
+            let orphan = stage.with_file_name(format!(
+                "orphan-{}",
+                stage.file_name().unwrap().to_string_lossy()
+            ));
+            std::fs::copy(&stage, &orphan).unwrap();
+            filetime::set_file_mtime(&orphan, old).unwrap();
+            crate::video::proxy::prune_cache(dir.path(), u64::MAX, session_start);
+            assert!(!orphan.exists());
+            assert!(stage.exists());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(target).unwrap(), b"valid cache payload");
     }
 
     #[test]
