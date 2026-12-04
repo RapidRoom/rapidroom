@@ -104,11 +104,24 @@ export default function TitleBar() {
 
   const handleMaximize = useCallback(async () => {
     try {
-      const state = await invoke<WindowControlState>('get_window_control_state');
-      if (osPlatform === 'macos') await appWindow.setFullscreen(!state.fullscreen);
-      else if (state.fullscreen) await appWindow.setFullscreen(false);
-      else if (state.maximized) await appWindow.unmaximize();
-      else await appWindow.maximize();
+      // Only native Wayland follows the compositor-reported state; every other
+      // session keeps the original platform actions.
+      let state: WindowControlState | null = null;
+      try {
+        state = await invoke<WindowControlState>('get_window_control_state');
+      } catch (error) {
+        console.error('Failed to read window state:', error);
+      }
+      if (state?.nativeWayland) {
+        if (state.fullscreen) await appWindow.setFullscreen(false);
+        else if (state.maximized) await appWindow.unmaximize();
+        else await appWindow.maximize();
+      } else if (osPlatform === 'macos') {
+        const isFullscreen = await appWindow.isFullscreen();
+        await appWindow.setFullscreen(!isFullscreen);
+      } else {
+        await appWindow.toggleMaximize();
+      }
     } catch (error) {
       console.error('Failed to toggle maximize:', error);
     }

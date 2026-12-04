@@ -8,6 +8,9 @@ use tauri::WebviewWindow;
 pub struct WindowControlState {
     can_minimize: bool,
     can_maximize: bool,
+    /// True only on a native Wayland GTK display; every other session keeps the
+    /// ordinary titlebar controls.
+    native_wayland: bool,
     maximized: bool,
     fullscreen: bool,
     minimized: bool,
@@ -25,6 +28,17 @@ fn can_minimize(
             .and_then(|text| text.lines().nth(1))
             .is_some_and(|socket| socket.trim() == display_name);
     !(wayland && positive)
+}
+
+/// The frontend listens through `getCurrentWindow().listen`, which registers a
+/// `Window` target, while the webview-window helpers register `WebviewWindow`.
+/// Tauri only delivers a `WebviewWindow`-targeted event to the latter, so target
+/// the label without a kind and both listener kinds receive it.
+#[cfg(any(target_os = "linux", test))]
+fn state_event_target(label: &str) -> tauri::EventTarget {
+    tauri::EventTarget::AnyLabel {
+        label: label.to_owned(),
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -57,6 +71,7 @@ fn gtk_state(window: &gtk::ApplicationWindow) -> WindowControlState {
             lock.as_deref(),
         ),
         can_maximize: window.is_resizable(),
+        native_wayland: wayland,
         maximized: state.contains(gtk::gdk::WindowState::MAXIMIZED),
         fullscreen: state.contains(gtk::gdk::WindowState::FULLSCREEN),
         minimized: state.contains(gtk::gdk::WindowState::ICONIFIED),
@@ -85,6 +100,7 @@ pub async fn get_window_control_state(window: WebviewWindow) -> Result<WindowCon
         Ok(WindowControlState {
             can_minimize: window.is_minimizable().unwrap_or(true),
             can_maximize: window.is_maximizable().unwrap_or(true),
+            native_wayland: false,
             maximized: window.is_maximized().map_err(|e| e.to_string())?,
             fullscreen: window.is_fullscreen().map_err(|e| e.to_string())?,
             minimized: window.is_minimized().unwrap_or(false),
@@ -103,9 +119,7 @@ pub fn install(window: &WebviewWindow) {
                 let state_target = target.clone();
                 gtk.connect_window_state_event(move |window, _event| {
                     let _ = state_target.emit_to(
-                        tauri::EventTarget::WebviewWindow {
-                            label: state_target.label().to_owned(),
-                        },
+                        state_event_target(state_target.label()),
                         "window-control-state",
                         gtk_state(window),
                     );
@@ -113,9 +127,7 @@ pub fn install(window: &WebviewWindow) {
                 });
                 gtk.connect_resizable_notify(move |window| {
                     let _ = target.emit_to(
-                        tauri::EventTarget::WebviewWindow {
-                            label: target.label().to_owned(),
-                        },
+                        state_event_target(target.label()),
                         "window-control-state",
                         gtk_state(window),
                     );
@@ -130,6 +142,17 @@ pub fn install(window: &WebviewWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn state_events_reach_window_and_webview_window_listeners() {
+        // Tauri's filter only delivers a Window-listener event to AnyLabel or
+        // Window targets; WebviewWindow targets skip Window listeners.
+        assert_eq!(
+            state_event_target("main"),
+            tauri::EventTarget::AnyLabel {
+                label: "main".into()
+            }
+        );
+    }
     #[test]
     fn only_native_wayland_with_a_positive_hyprland_signature_hides_minimize() {
         assert!(!can_minimize(
