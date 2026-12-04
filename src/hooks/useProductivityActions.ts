@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { stackMergedResult } from '../utils/photoStacks';
 import { toast } from 'react-toastify';
 import { MergeModalState, useUIStore } from '../store/useUIStore';
+import { discardDenoiseJob } from '../store/rapidroomUISlices';
 import { Invokes } from '../types/invokes';
 import type { DenoiseMethod } from '../components/modals/DenoiseModal';
 import { useEditorStore } from '../store/useEditorStore';
@@ -99,6 +100,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
       if (!denoiseModalState.isOpen || denoiseModalState.isProcessing || denoiseModalState.targetPaths.length === 0)
         return;
 
+      discardDenoiseJob(denoiseModalState.jobId);
       const run = denoiseRun + 1;
       setUI((state) => ({
         denoiseRun: run,
@@ -139,6 +141,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
     async (intensity: number, method: DenoiseMethod, paths: string[], sharpen = true) => {
       const { denoiseModalState, denoiseRun } = useUIStore.getState();
       if (!denoiseModalState.isOpen || denoiseModalState.isProcessing || paths.length === 0) return [];
+      discardDenoiseJob(denoiseModalState.jobId);
       const run = denoiseRun + 1;
       setUI((state) => ({
         denoiseRun: run,
