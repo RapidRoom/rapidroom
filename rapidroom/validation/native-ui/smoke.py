@@ -427,6 +427,9 @@ class Smoke:
             wait_for(lambda: self.slider("Exposure")["value"] == 0, "neutral fit-resolution preview")
             baseline = self.stable_preview("post-zoom-fit")
             self.step("post-zoom fit preview", {"capture": str(baseline.relative_to(self.case))})
+        if (self.case / "af-points-test.json").exists():
+            from af_points import run_af_points_checks
+            run_af_points_checks(self, wait_for, baseline)
         if (self.case / "style-stack-test.json").exists():
             from style_stack import run_style_stack_checks
             run_style_stack_checks(self, wait_for, baseline)
@@ -692,6 +695,8 @@ def launch(args):
                         str(wheel_source), "-o", str(case / "native-wheel.so"), *flags], check=True)
         save(case / "native-wheel-injector.json", {"source_sha256": sha(wheel_source),
              "library_sha256": sha(case / "native-wheel.so"), "method": "GTK GDK_SCROLL_UP/DOWN through gtk_widget_event(WebView)"})
+    if args.af_points:
+        save(case / "af-points-test.json", {"issue": 634, "fixture": FIXTURE})
     if args.stacks:
         from stacks import prepare_stacks
         prepare_stacks(case)
@@ -886,6 +891,7 @@ def main():
     parser.add_argument("--mask-drop", action="store_true", help="Check mask creation drop insertion on a sub-mask row")
     parser.add_argument("--untrusted-text", action="store_true", help="Check hostile descriptive text against real authenticated MCP without model requests")
     parser.add_argument("--stacks", action="store_true", help="Manual and capture-time stacks, sidecars, cover and native grid/filmstrip")
+    parser.add_argument("--af-points", action="store_true", help="Press H for the AF overlay on the CC0 ILCE-7CM2 photo, then off; the preview pixels must not change")
     parser.add_argument("--palette", action="store_true", help="Keyboard-only palette edits, aliases, preview/cancel and Undo")
     parser.add_argument("--inside", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
