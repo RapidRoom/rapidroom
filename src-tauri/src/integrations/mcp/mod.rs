@@ -67,7 +67,7 @@ pub fn clear_editor_session(generation: u64, state: State<'_, AppState>) -> Resu
 
 #[tauri::command]
 pub fn mcp_status(state: State<'_, AppState>) -> Value {
-    serde_json::json!({ "port": *state.mcp.mirror.lock().unwrap().port })
+    serde_json::json!({ "port": state.mcp.mirror.lock().unwrap().port })
 }
 
 use std::time::Duration;
