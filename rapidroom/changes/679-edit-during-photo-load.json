@@ -8,5 +8,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "While an uncached photo loads, the editor still holds the previous photo's recipe. Edits made then (rotate shortcut, slider, paste) are now ignored, a reset History drops a pending step made on the old recipe, the History sync only saves the step the editor shows, and a failed metadata load abandons the open instead of marking the photo ready with the previous recipe."
+  "notes": "While an uncached photo loads, the editor still holds the previous photo's recipe. Until that photo's own recipe has loaded, edits made then (rotate shortcut, slider) are ignored and a paste leaves that photo out with a message; edits made after the recipe loads but before the image has decoded are kept and saved. A reset History drops a pending step made on the old recipe, the History sync only saves the step the editor shows, and a failed metadata load abandons the open instead of marking the photo ready with the previous recipe."
 }

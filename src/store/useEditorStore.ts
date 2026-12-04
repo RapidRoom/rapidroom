@@ -200,6 +200,13 @@ export const getZoomPercent = (
     : 1.0;
 };
 
+/** The photo whose recipe and History the store holds; null between leaving one photo and loading the next. */
+export const loadedRecipePath = () => historyPath;
+
+/** True while the open photo's own recipe has not arrived: `adjustments` still holds the previous photo's. */
+export const isAwaitingRecipe = (state: Pick<EditorState, 'selectedImage'>) =>
+  !!state.selectedImage && !state.selectedImage.isReady && historyPath !== state.selectedImage.path;
+
 export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string) => {
   if (label) useEditorStore.getState().pushHistory(newAdj, label);
   else useEditorStore.getState().pushHistory(newAdj);

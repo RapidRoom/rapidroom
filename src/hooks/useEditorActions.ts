@@ -17,6 +17,7 @@ import {
   useEditorStore,
   debouncedSetHistory,
   getZoomContentSize,
+  isAwaitingRecipe,
   resolvedCopiedDefaults,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -602,8 +603,7 @@ export function useEditorActions() {
       // A labelled action gets its own history step instead of merging with pending slider edits.
       if (label) debouncedSetHistory.flush();
       setEditor((state) => {
-        // While the next photo loads, `adjustments` still holds the previous photo's recipe.
-        if (state.selectedImage && !state.selectedImage.isReady) return state;
+        if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
         const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
         if (newAdjustments === prev) return state;
@@ -1035,10 +1035,15 @@ export function useEditorActions() {
         return;
       }
 
-      const pathsToUpdate =
+      let pathsToUpdate =
         paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+      // The open photo's recipe has not loaded: its sidecar may be read before or after the backend
+      // write, and `adjustments` is still the previous photo's. Leave it out and say so.
+      if (selectedImage && isAwaitingRecipe(editorState) && pathsToUpdate.includes(selectedImage.path)) {
+        pathsToUpdate = pathsToUpdate.filter((p) => p !== selectedImage.path);
+        toast.info('The photo that is still opening was not pasted to. Paste again once it has loaded.');
+      }
       if (pathsToUpdate.length === 0) return;
-      if (selectedImage && !selectedImage.isReady && pathsToUpdate.includes(selectedImage.path)) return;
 
       pathsToUpdate.forEach((p) => globalImageCache.delete(p));
 

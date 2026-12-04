@@ -11,7 +11,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
-import { markEditorDraftLoaded } from './useEditorActions';
+import { debouncedSave, markEditorDraftLoaded } from './useEditorActions';
 
 export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
   if (loadImageResult?.is_embedded_preview) {
@@ -76,7 +76,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           await clearSessionCaches().catch((e) => console.warn('Cache clear failed:', e));
 
           const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
-          if (!isEffectActive) return false;
+          if (!isEffectActive) return null;
 
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 
@@ -84,7 +84,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           setEditor({ adjustments: initialAdjusts });
           useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
           void loadSavedHistory(selectedImage.path);
-          return true;
+          return initialAdjusts;
         } catch (err) {
           // Never mark the photo ready while `adjustments` still holds the previous photo's recipe.
           if (isEffectActive) {
@@ -93,11 +93,11 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
             setEditor({ selectedImage: null });
             setLibrary({ isViewLoading: false });
           }
-          return false;
+          return null;
         }
       };
 
-      const loadFullImageData = async () => {
+      const loadFullImageData = async (loadedRecipe: Adjustments) => {
         try {
           const loadImageResult = await loadImage<LoadedImageData>(selectedImage.path);
           if (!isEffectActive) return;
@@ -123,6 +123,12 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
             }
             return state;
           });
+          // The ready transition takes the current recipe as the saved baseline, so save an edit
+          // made after the recipe loaded and before the decode finished.
+          const loaded = useEditorStore.getState();
+          if (loaded.selectedImage?.path === selectedImage.path && loaded.adjustments !== loadedRecipe) {
+            debouncedSave(selectedImage.path, loaded.adjustments);
+          }
           notifyEmbeddedPreview(loadImageResult);
         } catch (err) {
           if (isEffectActive) {
@@ -138,9 +144,9 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
       };
 
       const loadAll = async () => {
-        const metadataLoaded = await loadMetadataEarly();
-        if (metadataLoaded && isEffectActive) {
-          await loadFullImageData();
+        const loadedRecipe = await loadMetadataEarly();
+        if (loadedRecipe && isEffectActive) {
+          await loadFullImageData(loadedRecipe);
         }
       };
 
