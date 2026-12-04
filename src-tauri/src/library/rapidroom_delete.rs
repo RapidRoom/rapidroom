@@ -291,7 +291,7 @@ mod tests {
         fs::write(&a, "a").unwrap();
         let trash = trash_except(&[]);
 
-        let outcome = trash_files(&[a.clone()], &requests(&[&a]), &trash);
+        let outcome = trash_files(std::slice::from_ref(&a), &requests(&[&a]), &trash);
 
         assert!(!a.exists());
         assert_eq!(
@@ -329,7 +329,7 @@ mod tests {
         fs::write(&sidecar, "{}").unwrap();
 
         let outcome = trash_files(
-            &[sidecar.clone()],
+            std::slice::from_ref(&sidecar),
             &HashSet::from([request.clone()]),
             &refuse_everything,
         );

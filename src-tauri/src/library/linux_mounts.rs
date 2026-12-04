@@ -146,10 +146,9 @@ pub(crate) fn is_remote_mount_entry(entry: &MountEntry) -> bool {
     if let Some(subtype) = fs_type
         .strip_prefix("fuse.")
         .or_else(|| fs_type.strip_prefix("fuseblk."))
+        && REMOTE_FUSE_SUBTYPES.contains(&subtype)
     {
-        if REMOTE_FUSE_SUBTYPES.contains(&subtype) {
-            return true;
-        }
+        return true;
     }
     if fs_type == "fuse" || fs_type.starts_with("fuse.") {
         // Unknown FUSE filesystem: a URL-like source (davfs2: "https://...") means remote.
