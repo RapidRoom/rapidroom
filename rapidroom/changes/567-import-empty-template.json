@@ -1,0 +1,13 @@
+{
+  "id": "import-empty-template-fallback",
+  "title": "Validate import filename stems and block empty import templates",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Import now validates rendered filename stems with file_naming::validate_stem and rejects leading dots, falling back to the source file stem (or failing before copying if neither is valid) instead of writing hidden extension-less files like .ARW / .ARW-2 or escaping the destination folder. ImportSettingsModal also disables starting an import when the template is blank."
+}

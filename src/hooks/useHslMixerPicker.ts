@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import type Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { useEditorStore } from '../store/useEditorStore';
-import { Adjustments, HueSatLum, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
-import { HslMixerBand, HslMixerProperty, HslPresence, sampleHslPresence } from '../utils/hslMixer';
+import {
+  Adjustments,
+  getActiveTools,
+  INITIAL_ADJUSTMENTS,
+  INITIAL_MASK_ADJUSTMENTS,
+  isToolActive,
+} from '../utils/adjustments';
+import { HslMixerBand, HslMixerProperty, HslPresence, HslPresenceMode, sampleHslPresence } from '../utils/hslMixer';
 import { RenderSize } from './useImageRenderSize';
-import { Invokes } from '../components/ui/AppProperties';
-import { FINE_ADJUSTMENT_MULTIPLIER } from '../components/ui/Slider';
+import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../utils/fineAdjustment';
+import { samplePreviewArea } from '../utils/backendPayload';
 
-const SAMPLE_SCREEN_SIZE = 16;
+export const SAMPLE_SCREEN_SIZE = 16;
+
+export const sampleRadius = (zoomScale: number, width: number) => SAMPLE_SCREEN_SIZE / 2 / zoomScale / width;
+
 const DRAG_GAIN = 0.5;
 
 interface Coord {
@@ -17,162 +25,181 @@ interface Coord {
   y: number;
 }
 
-interface PickerDrag {
-  path: string | undefined;
+interface MixerTarget {
   property: HslMixerProperty;
-  lastY: number;
+  presenceMode: HslPresenceMode;
+  maskId: string | null;
+  editsMonochromeMix: boolean;
+}
+
+interface PickerDrag extends MixerTarget {
+  path: string | undefined;
+  last: Coord;
   offset: number;
-  appliedKey: string;
-  baseKey: string;
-  base: Record<string, HueSatLum>;
+  appliedKey: string | null;
+  base: Record<string, number>;
   presence: HslPresence | null;
   offsetRange: [number, number];
 }
 
 interface HslMixerPickerOptions {
+  activeMaskContainerId: string | null;
   getCanvasPointer(stage: Konva.Stage): Coord | null;
   imageRenderSize: RenderSize;
-  previewUrl: string | null;
-  useDisplayTexture: boolean;
+  isMasking: boolean;
   zoomScale: number;
   setAdjustments(fn: (prev: Adjustments) => Adjustments): void;
 }
 
 const clampOffset = ({ offsetRange: [min, max] }: PickerDrag, offset: number) => Math.max(min, Math.min(max, offset));
 
-const getClientY = (e: MouseEvent | TouchEvent) => ('touches' in e ? e.touches[0]?.clientY : e.clientY);
+const getClientPoint = (e: MouseEvent | TouchEvent): Coord | undefined => {
+  const point = 'touches' in e ? e.touches[0] : e;
+  return point && { x: point.clientX, y: point.clientY };
+};
 
-const getDragValues = ({ presence, base, property, offset }: PickerDrag): Array<[string, number]> =>
-  Object.entries(presence ?? {}).map(([band, weight]) => [
-    band,
-    offset === 0
-      ? base[band][property]
-      : Math.max(-100, Math.min(100, Math.round(base[band][property] + offset * weight))),
-  ]);
+const getTargetHsl = (adjustments: Adjustments, maskId: string | null): Adjustments['hsl'] =>
+  maskId
+    ? { ...INITIAL_MASK_ADJUSTMENTS.hsl, ...adjustments.masks.find((mask) => mask.id === maskId)?.adjustments.hsl }
+    : { ...INITIAL_ADJUSTMENTS.hsl, ...adjustments.hsl };
+
+const getMonochromeMix = (adjustments: Adjustments) => ({
+  ...INITIAL_ADJUSTMENTS.monochromeMix,
+  ...adjustments.monochromeMix,
+});
+
+const getTargetValues = (
+  adjustments: Adjustments,
+  { editsMonochromeMix, maskId, property }: MixerTarget,
+): Record<string, number> =>
+  editsMonochromeMix
+    ? getMonochromeMix(adjustments)
+    : Object.fromEntries(
+        Object.entries(getTargetHsl(adjustments, maskId)).map(([band, values]) => [band, values[property]]),
+      );
+
+const withBandValues = (
+  adjustments: Adjustments,
+  { editsMonochromeMix, maskId, property }: MixerTarget,
+  values: Array<[string, number]>,
+): Adjustments => {
+  if (editsMonochromeMix) {
+    return { ...adjustments, monochromeMix: { ...getMonochromeMix(adjustments), ...Object.fromEntries(values) } };
+  }
+  const hsl = getTargetHsl(adjustments, maskId);
+  values.forEach(([band, value]) => {
+    hsl[band] = { ...hsl[band], [property]: value };
+  });
+  return maskId
+    ? {
+        ...adjustments,
+        masks: adjustments.masks.map((mask) =>
+          mask.id === maskId ? { ...mask, adjustments: { ...mask.adjustments, hsl } } : mask,
+        ),
+      }
+    : { ...adjustments, hsl };
+};
 
 export function useHslMixerPicker({
+  activeMaskContainerId,
   getCanvasPointer,
   imageRenderSize,
-  previewUrl,
-  useDisplayTexture,
+  isMasking,
   zoomScale,
   setAdjustments,
 }: HslMixerPickerOptions) {
   const selectedProperty = useEditorStore((state) => state.mixerPickerProperty);
   const mixerVisible = useEditorStore(
-    (state) =>
-      (state.adjustments.sectionVisibility?.color ?? true) && (state.adjustments.sectionVisibility?.colorMixer ?? true),
+    (state) => isMasking || isToolActive(getActiveTools(state.adjustments), 'colorMixer'),
   );
   const property = mixerVisible ? selectedProperty : null;
   const setEditor = useEditorStore((state) => state.setEditor);
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<PickerDrag | null>(null);
-  const bitmapRef = useRef<{ url: string; bitmap: Promise<ImageBitmap> } | null>(null);
   const detachRef = useRef<(() => void) | null>(null);
-  const setAdjustmentsRef = useRef(setAdjustments);
 
-  useEffect(() => {
-    setAdjustmentsRef.current = setAdjustments;
-  }, [setAdjustments]);
-
-  const getBitmap = useCallback((url: string) => {
-    if (bitmapRef.current?.url !== url) {
-      bitmapRef.current?.bitmap.then((bitmap) => bitmap.close()).catch(() => {});
-      bitmapRef.current = {
-        url,
-        bitmap: fetch(url)
-          .then((res) => res.blob())
-          .then((blob) => createImageBitmap(blob)),
+  const getPick = useCallback(
+    (e: KonvaEventObject<MouseEvent | TouchEvent>) => {
+      const stage = e.target.getStage();
+      const pos = stage && getCanvasPointer(stage);
+      const maskId = isMasking ? activeMaskContainerId : null;
+      if (!property || !pos || (isMasking && !maskId)) return null;
+      if (pos.x < 0 || pos.y < 0 || pos.x > imageRenderSize.width || pos.y > imageRenderSize.height) return null;
+      const radius = sampleRadius(zoomScale, imageRenderSize.width);
+      const isMonochrome = !!useEditorStore.getState().adjustments.monochromeEnabled;
+      const target: MixerTarget = {
+        property: isMonochrome ? 'luminance' : property,
+        presenceMode: isMonochrome ? 'monochrome' : property,
+        maskId,
+        editsMonochromeMix: isMonochrome && !maskId,
       };
-    }
-    return bitmapRef.current.bitmap;
-  }, []);
-
-  const sampleArea = useCallback(
-    async (u: number, v: number, radius: number): Promise<Uint8ClampedArray> => {
-      if (useDisplayTexture) {
-        return Uint8ClampedArray.from(await invoke<number[]>(Invokes.SampleDisplayArea, { x: u, y: v, radius }));
-      }
-      if (!previewUrl) return new Uint8ClampedArray();
-      const bitmap = await getBitmap(previewUrl);
-      const half = Math.max(1, radius * bitmap.width);
-      const x0 = Math.max(0, Math.floor(u * bitmap.width - half));
-      const y0 = Math.max(0, Math.floor(v * bitmap.height - half));
-      const w = Math.max(1, Math.min(bitmap.width, Math.ceil(u * bitmap.width + half)) - x0);
-      const h = Math.max(1, Math.min(bitmap.height, Math.ceil(v * bitmap.height + half)) - y0);
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return new Uint8ClampedArray();
-      ctx.drawImage(bitmap, x0, y0, w, h, 0, 0, w, h);
-      return ctx.getImageData(0, 0, w, h).data;
+      return {
+        ...target,
+        sample: () =>
+          samplePreviewArea(
+            useEditorStore.getState().adjustments,
+            pos.x / imageRenderSize.width,
+            pos.y / imageRenderSize.height,
+            radius,
+            true,
+          ),
+      };
     },
-    [useDisplayTexture, previewUrl, getBitmap],
+    [property, isMasking, activeMaskContainerId, imageRenderSize, zoomScale, getCanvasPointer],
   );
 
   const end = useCallback(() => {
     detachRef.current?.();
     detachRef.current = null;
-    const drag = dragRef.current;
-    if (!drag) return;
+    if (!dragRef.current) return;
     dragRef.current = null;
     setIsDragging(false);
     setEditor({ isSliderDragging: false });
-    // Drag moves skip the undo history; record the whole gesture as one step.
-    if (drag.appliedKey !== drag.baseKey && useEditorStore.getState().selectedImage?.path === drag.path) {
-      setAdjustmentsRef.current((prev) => prev);
-    }
   }, [setEditor]);
 
   const applyDrag = useCallback(
     (drag: PickerDrag) => {
-      if (!drag.presence) return;
+      const { presence, base } = drag;
+      if (!presence) return;
       if (useEditorStore.getState().selectedImage?.path !== drag.path) {
         end();
         return;
       }
-      const values = getDragValues(drag);
+      // Sampling alone must not write edits; nothing is applied until the drag moves a value.
+      if (drag.offset === 0 && drag.appliedKey === null) return;
+      const values = Object.entries(presence).map(([band, weight]): [string, number] => [
+        band,
+        Math.max(-100, Math.min(100, Math.round(base[band] + drag.offset * (weight as number)))),
+      ]);
       const appliedKey = values.join();
       if (appliedKey === drag.appliedKey) return;
       drag.appliedKey = appliedKey;
-      const key = drag.property;
-      setEditor((state) => {
-        const hsl = { ...INITIAL_ADJUSTMENTS.hsl, ...state.adjustments.hsl };
-        values.forEach(([band, value]) => {
-          hsl[band] = { ...hsl[band], [key]: value };
-        });
-        return {
-          adjustments: { ...state.adjustments, hsl },
-          ...(state.showOriginal ? { showOriginal: false, previewOverride: null } : {}),
-        };
-      });
+      setAdjustments((prev) => withBandValues(prev, drag, values));
     },
-    [setEditor, end],
+    [setAdjustments, end],
   );
 
   const start = useCallback(
     (e: KonvaEventObject<MouseEvent | TouchEvent>) => {
-      const stage = e.target.getStage();
-      const pos = stage && getCanvasPointer(stage);
-      const clientY = getClientY(e.evt);
-      if (!property || !pos || clientY === undefined) return;
-      if (pos.x < 0 || pos.y < 0 || pos.x > imageRenderSize.width || pos.y > imageRenderSize.height) return;
+      const pick = getPick(e);
+      const clientPoint = getClientPoint(e.evt);
+      if (!pick || !clientPoint) return;
 
       end();
       // The canvas prevents default on press, so a slider still being typed into would keep focus
       // and later commit its stale value over the drag. Commit it now, before taking the base.
       const focused = document.activeElement;
       if (focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement) focused.blur();
-      const { adjustments, selectedImage } = useEditorStore.getState();
       const drag: PickerDrag = {
-        path: selectedImage?.path,
-        property,
-        lastY: clientY,
+        path: useEditorStore.getState().selectedImage?.path,
+        property: pick.property,
+        presenceMode: pick.presenceMode,
+        maskId: pick.maskId,
+        editsMonochromeMix: pick.editsMonochromeMix,
+        last: clientPoint,
         offset: 0,
-        appliedKey: '',
-        baseKey: '',
-        base: { ...INITIAL_ADJUSTMENTS.hsl, ...adjustments.hsl },
+        appliedKey: null,
+        base: getTargetValues(useEditorStore.getState().adjustments, pick),
         presence: null,
         offsetRange: [-Infinity, Infinity],
       };
@@ -181,39 +208,45 @@ export function useHslMixerPicker({
       setEditor({ isSliderDragging: true });
 
       const onMove = (ev: MouseEvent | TouchEvent) => {
-        const y = getClientY(ev);
-        if (y === undefined) return;
+        const point = getClientPoint(ev);
+        if (!point) return;
         if (ev.cancelable) ev.preventDefault();
-        const multiplier = ev.altKey ? FINE_ADJUSTMENT_MULTIPLIER : 1;
-        drag.offset = clampOffset(drag, drag.offset + (drag.lastY - y) * DRAG_GAIN * multiplier);
-        drag.lastY = y;
+        const multiplier = hasFineAdjustmentModifier(ev) ? FINE_ADJUSTMENT_MULTIPLIER : 1;
+        const delta = point.x - drag.last.x - (point.y - drag.last.y);
+        drag.offset = clampOffset(drag, drag.offset + delta * DRAG_GAIN * multiplier);
+        drag.last = point;
         applyDrag(drag);
       };
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('touchmove', onMove, { passive: false });
-      window.addEventListener('mouseup', end);
-      window.addEventListener('touchend', end);
-      window.addEventListener('touchcancel', end);
+      const isTouch = 'touches' in e.evt;
+      if (isTouch) {
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', end);
+        window.addEventListener('touchcancel', end);
+      } else {
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', end);
+      }
       window.addEventListener('blur', end);
       detachRef.current = () => {
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('touchmove', onMove);
-        window.removeEventListener('mouseup', end);
-        window.removeEventListener('touchend', end);
-        window.removeEventListener('touchcancel', end);
+        if (isTouch) {
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', end);
+          window.removeEventListener('touchcancel', end);
+        } else {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', end);
+        }
         window.removeEventListener('blur', end);
       };
 
-      const radius = SAMPLE_SCREEN_SIZE / 2 / zoomScale / imageRenderSize.width;
-      sampleArea(pos.x / imageRenderSize.width, pos.y / imageRenderSize.height, radius)
+      pick
+        .sample()
         .then((pixels) => {
           if (dragRef.current !== drag) return;
-          drag.presence = sampleHslPresence(pixels, drag.property);
-          drag.baseKey = getDragValues({ ...drag, offset: 0 }).join();
-          drag.appliedKey = drag.baseKey;
+          drag.presence = sampleHslPresence(pixels, drag.presenceMode);
           const dominant = Object.keys(drag.presence).find((band) => drag.presence?.[band as HslMixerBand] === 1);
           if (dominant) {
-            const value = drag.base[dominant][drag.property];
+            const value = drag.base[dominant];
             drag.offsetRange = [-100 - value, 100 - value];
             drag.offset = clampOffset(drag, drag.offset);
           }
@@ -221,7 +254,24 @@ export function useHslMixerPicker({
         })
         .catch((err) => console.error('Failed to sample preview for color mixer picker:', err));
     },
-    [property, imageRenderSize, zoomScale, getCanvasPointer, sampleArea, setEditor, applyDrag, end],
+    [getPick, setEditor, applyDrag, end],
+  );
+
+  const reset = useCallback(
+    (e: KonvaEventObject<MouseEvent>) => {
+      const pick = getPick(e);
+      if (!pick) return;
+      pick
+        .sample()
+        .then((pixels) => {
+          const values = Object.entries(sampleHslPresence(pixels, pick.presenceMode))
+            .filter(([, weight]) => (weight as number) > 0)
+            .map(([band]): [string, number] => [band, 0]);
+          setAdjustments((prev) => withBandValues(prev, pick, values));
+        })
+        .catch((err) => console.error('Failed to sample preview for color mixer picker:', err));
+    },
+    [getPick, setAdjustments],
   );
 
   useEffect(() => {
@@ -229,13 +279,7 @@ export function useHslMixerPicker({
     if (!mixerVisible && selectedProperty !== null) setEditor({ mixerPickerProperty: null });
   }, [property, mixerVisible, selectedProperty, setEditor, end]);
 
-  useEffect(
-    () => () => {
-      end();
-      bitmapRef.current?.bitmap.then((bitmap) => bitmap.close()).catch(() => {});
-    },
-    [end],
-  );
+  useEffect(() => end, [end]);
 
-  return { isActive: property !== null, isDragging, start };
+  return { isActive: property !== null, isDragging, start, reset };
 }

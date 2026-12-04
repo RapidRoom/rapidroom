@@ -1,0 +1,14 @@
+{
+  "id": "glue-metadata-sidecar",
+  "title": "Move RapidRoom's sidecar write backend out of upstream's metadata sidecar module",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original refactor)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves code only; no behaviour change. The cross-process sidecar write locks, owned-field preservation, lenient parsing that never overwrites an unreadable sidecar, the locked updaters, user rating/flag helpers and their tests now live in src-tauri/src/metadata/rapidroom_sidecar.rs. metadata::sidecar re-exports it and keeps upstream's update_primary_metadata and persist_exif_if_missing as thin delegators."
+}

@@ -1,11 +1,109 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useEditorStore } from '../store/useEditorStore';
-import { INITIAL_ADJUSTMENTS } from './adjustments';
-import { describeHistoryChange, sameAdjustmentValue } from './editHistory';
+import { INITIAL_ADJUSTMENTS, INITIAL_MASK_ADJUSTMENTS, normalizeLoadedAdjustments } from './adjustments';
+import { describeHistoryChange, sameAdjustmentValue, historyMenuPlacement } from './editHistory';
 
 beforeEach(() => useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS));
 
 describe('labelled editor history', () => {
+  it('records explicit action labels with the real changed keys', () => {
+    for (const label of ['Style: Teal & Orange 60', 'Paste adjustments', 'Reset adjustments', 'Auto adjustments']) {
+      useEditorStore.getState().pushHistory({ ...INITIAL_ADJUSTMENTS, exposure: 0.35 }, label);
+      expect(useEditorStore.getState().historyDetails.at(-1)).toMatchObject({
+        label,
+        changedKeys: ['exposure'],
+        actor: 'user',
+      });
+      useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS);
+    }
+  });
+
+  it('records values and names for sliders, crop, curves, HSL and local masks', () => {
+    const base = INITIAL_ADJUSTMENTS;
+    expect(describeHistoryChange({ ...base, exposure: 1 }, { ...base, exposure: 0.35 }, 'user').label).toBe(
+      'Exposure +1 → +0.35',
+    );
+    expect(describeHistoryChange(base, { ...base, contrast: -12 }, 'user').label).toBe('Contrast 0 → -12');
+    expect(describeHistoryChange(base, { ...base, highlights: 25 }, 'user').label).toBe('Highlights 0 → +25');
+    expect(
+      describeHistoryChange(
+        base,
+        { ...base, colorGrading: { ...base.colorGrading, shadows: { ...base.colorGrading.shadows, saturation: 18 } } },
+        'user',
+      ).label,
+    ).toBe('Color Grading: Shadows: Saturation 0 → +18');
+    expect(describeHistoryChange(base, { ...base, flipHorizontal: true }, 'user').label).toBe('Flip Horizontal on');
+    const many = describeHistoryChange(
+      base,
+      { ...base, exposure: 1, contrast: 2, saturation: 3, highlights: 4, shadows: 5, blacks: 6, whites: 7 },
+      'assistant',
+    );
+    expect(many.label).toMatch(/^AI: .* \(\+1 more\)$/);
+
+    expect(
+      describeHistoryChange(
+        base,
+        { ...base, aspectRatio: 0.75, crop: { x: 100, y: 0, width: 300, height: 400, unit: 'px' } },
+        'user',
+      ).label,
+    ).toBe('Crop 3:4');
+    expect(
+      describeHistoryChange(
+        base,
+        {
+          ...base,
+          pointCurves: {
+            ...base.curves,
+            luma: [
+              { x: 0, y: 2 },
+              { x: 255, y: 255 },
+            ],
+          },
+        },
+        'user',
+      ).label,
+    ).toBe('Tone curve (Luma)');
+    const hsl = { ...base.hsl, oranges: { ...base.hsl.oranges, saturation: 15 } };
+    expect(describeHistoryChange(base, { ...base, hsl }, 'user').label).toBe('HSL: Orange: Saturation 0 → +15');
+    const masks = [
+      {
+        id: 'face',
+        name: 'Face & neck',
+        visible: true,
+        invert: false,
+        opacity: 100,
+        adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0 },
+        subMasks: [],
+      },
+    ];
+    const previous = normalizeLoadedAdjustments({ ...base, masks });
+    const next = normalizeLoadedAdjustments({
+      ...base,
+      masks: [{ ...masks[0], adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.4 } }],
+    });
+    expect(describeHistoryChange(previous, next, 'assistant').label).toBe('AI: Face & neck: Exposure 0 → +0.4');
+  });
+
+  it('keeps a readable history menu inside narrow and bottom-edge viewports', () => {
+    for (const viewport of [
+      [1280, 800],
+      [320, 400],
+    ]) {
+      const [width, height] = viewport;
+      for (const left of [0, width - 50]) {
+        const placed = historyMenuPlacement(
+          { left, right: left + 50, top: height - 30, bottom: height },
+          width,
+          height,
+        );
+        expect(placed.left).toBeGreaterThanOrEqual(8);
+        expect(placed.left + placed.width).toBeLessThanOrEqual(width - 8);
+        expect(placed.top).toBeGreaterThanOrEqual(8);
+        expect(placed.top + placed.maxHeight).toBeLessThanOrEqual(height - 8);
+      }
+    }
+  });
+
   it('ignores Rust JSON key order while retaining nested and array changes', () => {
     const reordered = JSON.parse(
       JSON.stringify(INITIAL_ADJUSTMENTS, (key, value) =>
@@ -26,17 +124,23 @@ describe('labelled editor history', () => {
     const first = { ...INITIAL_ADJUSTMENTS, exposure: 0.4, highlights: -30 };
     const second = { ...first, contrast: 10 };
     const details = describeHistoryChange(INITIAL_ADJUSTMENTS, first, 'assistant');
-    expect(details.label).toBe('AI: Exposure +0.4, Highlights -30');
+    expect(details.label).toBe('AI: Exposure 0 → +0.4, Highlights 0 → -30');
     const store = useEditorStore.getState();
     store.pushHistory(first, details);
     store.pushHistory(second, describeHistoryChange(first, second, 'assistant'));
     store.undo();
     expect(useEditorStore.getState().adjustments).toEqual(first);
     store.redo();
-    expect(useEditorStore.getState().historyDetails[1]).toEqual(details);
+    expect(useEditorStore.getState().historyDetails[1]).toMatchObject(details);
     store.undo();
     store.pushHistory({ ...first, contrast: 20 });
-    expect(useEditorStore.getState().historyDetails).toEqual([null, details, null]);
+    expect(useEditorStore.getState().historyDetails[0]).toMatchObject({ actor: 'system', label: 'Initial state' });
+    expect(useEditorStore.getState().historyDetails[1]).toMatchObject(details);
+    expect(useEditorStore.getState().historyDetails[2]).toMatchObject({
+      actor: 'user',
+      label: 'Contrast 0 → +20',
+      changedKeys: ['contrast'],
+    });
     expect(useEditorStore.getState().history).toHaveLength(3);
   });
 
@@ -51,7 +155,8 @@ describe('labelled editor history', () => {
     expect(store.historyDetails).toHaveLength(50);
     expect(store.history[0].exposure).toBe(0.11);
     expect(store.historyDetails.every((details) => details?.changedKeys.includes('exposure'))).toBe(true);
+    expect(new Set(store.historyDetails.map((details) => details?.id)).size).toBe(50);
     store.resetHistory(INITIAL_ADJUSTMENTS);
-    expect(useEditorStore.getState().historyDetails).toEqual([null]);
+    expect(useEditorStore.getState().historyDetails).toMatchObject([{ actor: 'system', label: 'Initial state' }]);
   });
 });

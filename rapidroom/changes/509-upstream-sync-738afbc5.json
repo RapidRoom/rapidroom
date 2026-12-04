@@ -1,0 +1,21 @@
+{
+  "id": "509-upstream-sync-738afbc5",
+  "title": "Sync RapidRAW through 738afbc5",
+  "category": "feature",
+  "landed": "2026-11-30",
+  "authors": ["Binogulus", "CyberTimon", "Floral-Overcast", "Iroxle", "NickWick13", "RayJW", "freeknet", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/738afbc5"],
+  "upstream_issues": [],
+  "upstream_prs": [
+    "CyberTimon/RapidRAW#1921",
+    "CyberTimon/RapidRAW#2210",
+    "CyberTimon/RapidRAW#2217",
+    "CyberTimon/RapidRAW#2222",
+    "CyberTimon/RapidRAW#2228",
+    "CyberTimon/RapidRAW#2248"
+  ],
+  "rendering_change": true,
+  "highlight": "Native Rust panorama stitcher with live preview, export conflict handling (including overwrite-if-changed), AgX highlight and Rec.2020/sRGB fixes, and Swedish localization.",
+  "notes": "Catch-up step 3 of 4 (66 upstream commits from b0978936 through 738afbc5). Brings upstream's Rust panorama stitcher, export conflict handling with app-data fingerprints and --on-conflict CLI flag, AgX pure-white clip and highlights ceiling fixes, sRGB-referenced dehaze/contrast/CA/mask fixes, macOS HDR headroom tracking, NVIDIA X11 shared-memory transport fix, Swedish localization, and low-VRAM GPU decode recovery. RapidRoom's LUT domain shader support, inactive-HSL early-out, per-photo edit history, merge auto-stacking, export source/Card-mode guards, and Swedish overlay were preserved. Render changes require maintainer review."
+}

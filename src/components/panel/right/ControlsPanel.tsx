@@ -1,44 +1,61 @@
-import React, { useCallback } from 'react';
-import { RotateCcw, Copy, ClipboardPaste, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
+import React, { useCallback, useMemo } from 'react';
+import { RotateCcw, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 import LightroomDevelopSections from './LightroomDevelopSections';
-import BasicAdjustments from '../../adjustments/Basic';
-import CurveGraph from '../../adjustments/Curves';
-import ColorPanel from '../../adjustments/Color';
-import DetailsPanel from '../../adjustments/Details';
-import EffectsPanel from '../../adjustments/Effects';
 import CollapsibleSection from '../../ui/CollapsibleSection';
-import Waveform from '../editor/Waveform';
+import AdjustmentSection from '../../adjustments/AdjustmentSection';
+import ConnectedWaveform from '../editor/ConnectedWaveform';
 import Resizer from '../../ui/Resizer';
+import PanelHeader from '../../ui/PanelHeader';
 import AdjustmentSectionsSubMenu from './AdjustmentSectionsSubMenu';
 import {
+  ActiveTools,
   Adjustments,
-  SectionVisibility,
-  INITIAL_ADJUSTMENTS,
   ADJUSTMENT_SECTIONS,
+  getActiveTools,
   getVisibleAdjustmentSections,
-  showSectionAndTools,
+  isToolActive,
+  setToolActive,
+  toggleToolActive,
 } from '../../../utils/adjustments';
 import { useContextMenu } from '../../../context/ContextMenuContext';
-import { OPTION_SEPARATOR, Orientation } from '../../ui/AppProperties';
+import { OPTION_SEPARATOR, Orientation, type Option } from '../../../types/ui';
+import type { CollapsibleSectionsState } from '../../../types/ui';
+import { sectionMenuOptions } from '../../../utils/sectionMenu';
 import Text from '../../ui/Text';
 import { SliderDensityScope, getAdjustmentDensity } from '../../ui/Slider';
 import { TextVariants, TextColors, TextWeights } from '../../../types/typography';
 import { useShallow } from 'zustand/react/shallow';
-import { useEditorStore } from '../../../store/useEditorStore';
+import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
+import { getOpenImageDefaults } from '../../../utils/developDefaults';
 import { useUIStore } from '../../../store/useUIStore';
-import { useEditorActions } from '../../../hooks/useEditorActions';
+import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
+import { useShortcut } from '../../../hooks/useShortcuts';
+import type { ParseKeys } from 'i18next';
+
+type AdjustmentSectionName = 'basic' | 'curves' | 'color' | 'details' | 'effects';
+
+function AdjustmentSectionContent(props: {
+  sectionName: string;
+  activeTools: ActiveTools;
+  onToggleTool(id: string): void;
+  [key: string]: unknown;
+}) {
+  const adjustments = useEditorStore((state) => state.adjustments);
+  return <AdjustmentSection {...props} adjustments={adjustments} />;
+}
 
 export default function Controls() {
   const { t } = useTranslation();
+  const analyticsShortcut = useShortcut('toggle_analytics');
   const { showContextMenu } = useContextMenu();
   const { isResizingWaveform, onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } =
     useWaveformControls();
-  const { setAdjustments, handleAutoAdjustments, handleLutSelect, setLutPreviewOverride } = useEditorActions();
+  const { setAdjustments, handleAutoAdjustments, handleLutSelect } = useEditorActions();
 
   const { appSettings, theme } = useSettingsStore(
     useShallow((state) => ({
@@ -47,7 +64,7 @@ export default function Controls() {
     })),
   );
 
-  const visibleSections = getVisibleAdjustmentSections(appSettings?.adjustmentLayout);
+  const visibleSections = getVisibleAdjustmentSections(appSettings?.adjustmentLayout) as AdjustmentSectionName[];
 
   const { collapsibleSectionsState, setUI } = useUIStore(
     useShallow((state) => ({
@@ -57,38 +74,41 @@ export default function Controls() {
   );
 
   const {
-    adjustments,
+    activeToolsState,
+    sectionVisibility,
     copiedSectionAdjustments,
-    histogram,
     selectedImage,
     isWbPickerActive,
     isWaveformVisible,
-    waveform,
-    activeWaveformChannel,
     waveformHeight,
     setEditor,
   } = useEditorStore(
     useShallow((state) => ({
-      adjustments: state.adjustments,
+      activeToolsState: state.adjustments.activeTools,
+      sectionVisibility: state.adjustments.sectionVisibility,
       copiedSectionAdjustments: state.copiedSectionAdjustments,
-      histogram: state.histogram,
       selectedImage: state.selectedImage,
       isWbPickerActive: state.isWbPickerActive,
       isWaveformVisible: state.isWaveformVisible,
-      waveform: state.waveform,
-      activeWaveformChannel: state.activeWaveformChannel,
       waveformHeight: state.waveformHeight,
       setEditor: state.setEditor,
     })),
   );
+  type CollapsibleSections = CollapsibleSectionsState;
+  type CopiedSectionAdjustments = { section: string; values: Partial<Adjustments> };
+
+  const activeTools = useMemo(
+    () => getActiveTools({ activeTools: activeToolsState, sectionVisibility }),
+    [activeToolsState, sectionVisibility],
+  );
 
   const setCopiedSectionAdjustments = useCallback(
-    (val: any) => setEditor({ copiedSectionAdjustments: val }),
+    (val: CopiedSectionAdjustments) => setEditor({ copiedSectionAdjustments: val }),
     [setEditor],
   );
 
   const toggleWbPicker = useCallback(
-    () => setEditor((state) => ({ isWbPickerActive: !state.isWbPickerActive, mixerPickerProperty: null })),
+    () => setEditor((state) => canvasToolState({ isWbPickerActive: !state.isWbPickerActive })),
     [setEditor],
   );
 
@@ -98,45 +118,52 @@ export default function Controls() {
   );
 
   const setCollapsibleState = useCallback(
-    (updater: any) =>
+    (updater: React.SetStateAction<CollapsibleSections>) =>
       setUI((state) => ({
         collapsibleSectionsState: typeof updater === 'function' ? updater(state.collapsibleSectionsState) : updater,
       })),
     [setUI],
   );
 
-  const handleToggleVisibility = (sectionName: string) => {
-    setAdjustments((prev: Adjustments) => {
-      const currentVisibility: SectionVisibility = prev.sectionVisibility || INITIAL_ADJUSTMENTS.sectionVisibility;
-      return {
+  const handleToggleVisibility = useCallback(
+    (id: string) => {
+      setAdjustments((prev: Adjustments) => ({
         ...prev,
-        sectionVisibility: {
-          ...currentVisibility,
-          [sectionName]: !(currentVisibility[sectionName] ?? true),
-        },
-      };
-    });
+        activeTools: toggleToolActive(getActiveTools(prev), id),
+      }));
+    },
+    [setAdjustments],
+  );
+
+  const handleResetAdjustments = async () => {
+    const defaults = await getOpenImageDefaults();
+    setAdjustments(
+      (prev: Adjustments) => ({
+        ...prev,
+        ...Object.keys(ADJUSTMENT_SECTIONS)
+          .flatMap((s) => ADJUSTMENT_SECTIONS[s])
+          .reduce((acc: Partial<Adjustments>, key: string) => {
+            acc[key] = defaults[key as keyof Adjustments];
+            return acc;
+          }, {}),
+        activeTools: { ...defaults.activeTools },
+      }),
+      t('contextMenus.editor.resetAdjustments'),
+    );
   };
 
-  const handleResetAdjustments = () => {
-    setAdjustments((prev: Adjustments) => ({
-      ...prev,
-      ...Object.keys(ADJUSTMENT_SECTIONS)
-        .flatMap((s) => ADJUSTMENT_SECTIONS[s])
-        .reduce((acc: any, key: string) => {
-          acc[key] = INITIAL_ADJUSTMENTS[key as keyof Adjustments];
-          return acc;
-        }, {}),
-      sectionVisibility: { ...INITIAL_ADJUSTMENTS.sectionVisibility },
-    }));
+  const handleAutoAdjustContextMenu = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    showContextMenu(event.clientX, event.clientY, buildAutoAdjustModeOptions(t, handleAutoAdjustments));
   };
 
-  const handleToggleSection = (section: string) => {
-    setCollapsibleState((prev: any) => {
+  const handleToggleSection = (section: keyof CollapsibleSections) => {
+    setCollapsibleState((prev) => {
       const isOpening = !prev[section];
       if (appSettings?.enableFocusMode && isOpening) {
         const newState = { ...prev };
-        Object.keys(newState).forEach((key) => {
+        (Object.keys(newState) as Array<keyof CollapsibleSections>).forEach((key) => {
           newState[key] = false;
         });
         newState[section] = true;
@@ -146,7 +173,7 @@ export default function Controls() {
     });
   };
 
-  const handleSectionContextMenu = (event: any, sectionName: string) => {
+  const handleSectionContextMenu = (event: React.MouseEvent, sectionName: string) => {
     event.preventDefault();
     event.stopPropagation();
 
@@ -156,7 +183,8 @@ export default function Controls() {
     }
 
     const handleCopy = () => {
-      const adjustmentsToCopy: any = {};
+      const { adjustments } = useEditorStore.getState();
+      const adjustmentsToCopy: Partial<Adjustments> = {};
       for (const key of sectionKeys) {
         if (Object.prototype.hasOwnProperty.call(adjustments, key)) {
           adjustmentsToCopy[key] = JSON.parse(JSON.stringify(adjustments[key as keyof Adjustments]));
@@ -172,48 +200,31 @@ export default function Controls() {
       setAdjustments((prev: Adjustments) => ({
         ...prev,
         ...copiedSectionAdjustments.values,
-        sectionVisibility: showSectionAndTools(
-          prev.sectionVisibility || INITIAL_ADJUSTMENTS.sectionVisibility,
-          sectionName,
-        ),
+        activeTools: setToolActive(getActiveTools(prev), sectionName, true),
       }));
     };
 
-    const handleReset = () => {
-      const resetValues: any = {};
+    const handleReset = async () => {
+      const defaults = await getOpenImageDefaults();
+      const resetValues: Partial<Adjustments> = {};
       for (const key of sectionKeys) {
-        resetValues[key] = JSON.parse(JSON.stringify(INITIAL_ADJUSTMENTS[key as keyof Adjustments]));
+        resetValues[key] = defaults[key as keyof Adjustments];
       }
       setAdjustments((prev: Adjustments) => ({
         ...prev,
         ...resetValues,
-        sectionVisibility: showSectionAndTools(
-          prev.sectionVisibility || INITIAL_ADJUSTMENTS.sectionVisibility,
-          sectionName,
-        ),
+        activeTools: setToolActive(getActiveTools(prev), sectionName, true),
       }));
     };
 
-    const isPasteAllowed = copiedSectionAdjustments && copiedSectionAdjustments.section === sectionName;
-    const translatedSection = t(`editor.adjustments.sections.${sectionName}`);
-
-    const pasteLabel = copiedSectionAdjustments
-      ? t('editor.adjustments.actions.pasteLabel', { section: translatedSection })
-      : t('editor.adjustments.actions.pasteSettings');
-
-    const options: any = [
-      {
-        label: t('editor.adjustments.actions.copySectionSettings', { section: translatedSection }),
-        icon: Copy,
-        onClick: handleCopy,
-      },
-      { label: pasteLabel, icon: ClipboardPaste, onClick: handlePaste, disabled: !isPasteAllowed },
-      { type: OPTION_SEPARATOR },
-      {
-        label: t('editor.adjustments.actions.resetSectionSettings', { section: translatedSection }),
-        icon: RotateCcw,
-        onClick: handleReset,
-      },
+    const translatedSection = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
+    const options: Array<Option> = [
+      ...sectionMenuOptions(t, translatedSection, {
+        copy: handleCopy,
+        paste: handlePaste,
+        canPaste: () => copiedSectionAdjustments?.section === sectionName,
+        reset: handleReset,
+      }),
       { type: OPTION_SEPARATOR },
       {
         label: t('editor.adjustments.actions.customizePanels'),
@@ -227,40 +238,39 @@ export default function Controls() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="p-3 flex justify-between items-center shrink-0 border-b border-surface">
-        <Text variant={TextVariants.title}>{t('editor.adjustments.title')}</Text>
-        <div className="flex items-center gap-1">
-          <button
-            className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            disabled={!selectedImage}
-            onClick={handleAutoAdjustments}
-            data-tooltip={t('editor.adjustments.tooltips.autoAdjust')}
-          >
-            <PencilSparkles size={18} />
-          </button>
-          <button
-            className={clsx(
-              'p-2 rounded-full transition-colors',
-              isWaveformVisible ? 'bg-surface hover:bg-card-active' : 'hover:bg-surface',
-            )}
-            onClick={onToggleWaveform}
-            data-tooltip={t('editor.adjustments.tooltips.toggleAnalytics')}
-          >
-            <ChartArea size={18} />
-          </button>
-          <button
-            className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            disabled={!selectedImage}
-            onClick={handleResetAdjustments}
-            data-tooltip={t('editor.adjustments.tooltips.resetAdjustments')}
-          >
-            <RotateCcw size={18} />
-          </button>
-        </div>
-      </div>
+      <PanelHeader title={t('editor.adjustments.title')}>
+        <button
+          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          disabled={!selectedImage}
+          onClick={() => handleAutoAdjustments()}
+          onContextMenu={handleAutoAdjustContextMenu}
+          data-tooltip={t('editor.adjustments.tooltips.autoAdjust')}
+        >
+          <PencilSparkles size={18} />
+        </button>
+        <button
+          className={clsx(
+            'p-2 rounded-full transition-colors',
+            isWaveformVisible ? 'bg-surface hover:bg-card-active' : 'hover:bg-surface',
+          )}
+          onClick={onToggleWaveform}
+          data-tooltip={t('editor.adjustments.tooltips.toggleAnalytics')}
+          {...analyticsShortcut}
+        >
+          <ChartArea size={18} />
+        </button>
+        <button
+          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          disabled={!selectedImage}
+          onClick={handleResetAdjustments}
+          data-tooltip={t('editor.adjustments.tooltips.resetAdjustments')}
+        >
+          <RotateCcw size={18} />
+        </button>
+      </PanelHeader>
 
       <AnimatePresence initial={false}>
-        {isWaveformVisible && (
+        {isWaveformVisible && selectedImage && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: waveformHeight || 256, opacity: 1 }}
@@ -269,18 +279,9 @@ export default function Controls() {
             className="shrink-0 flex flex-col relative border-b border-surface overflow-hidden"
           >
             <div className="grow w-full h-full p-3 pb-2 min-h-0">
-              <Waveform
-                waveformData={waveform || null}
-                histogram={histogram}
-                displayMode={activeWaveformChannel || 'luma'}
+              <ConnectedWaveform
                 setDisplayMode={setActiveWaveformChannel}
-                showClipping={adjustments.showClipping || false}
-                onToggleClipping={() => {
-                  setAdjustments((prev: Adjustments) => ({
-                    ...prev,
-                    showClipping: !prev.showClipping,
-                  }));
-                }}
+                setAdjustments={setAdjustments}
                 theme={theme}
               />
             </div>
@@ -301,41 +302,31 @@ export default function Controls() {
           appSettings?.workspacePreset === 'lightroom' ? (
             <LightroomDevelopSections />
           ) : (
-            visibleSections.map((sectionName: string) => {
-              const SectionComponent: any = {
-                basic: BasicAdjustments,
-                curves: CurveGraph,
-                color: ColorPanel,
-                details: DetailsPanel,
-                effects: EffectsPanel,
-              }[sectionName];
-
-              const title = t(`editor.adjustments.sections.${sectionName}`);
-              const sectionVisibility = adjustments.sectionVisibility || INITIAL_ADJUSTMENTS.sectionVisibility;
+            visibleSections.map((sectionName) => {
+              const title = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
 
               return (
                 <div className="shrink-0 group" key={sectionName}>
                   <CollapsibleSection
-                    isContentVisible={sectionVisibility[sectionName as keyof SectionVisibility]}
-                    isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState]}
-                    onContextMenu={(e: any) => handleSectionContextMenu(e, sectionName)}
+                    isContentVisible={isToolActive(activeTools, sectionName)}
+                    isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState] ?? false}
+                    onContextMenu={(e: React.MouseEvent) => handleSectionContextMenu(e, sectionName)}
                     onToggle={() => handleToggleSection(sectionName)}
                     onToggleVisibility={() => handleToggleVisibility(sectionName)}
                     title={title}
                   >
-                    <SectionComponent
-                      adjustments={adjustments}
+                    <AdjustmentSectionContent
+                      sectionName={sectionName}
+                      activeTools={activeTools}
+                      onToggleTool={handleToggleVisibility}
                       setAdjustments={setAdjustments}
-                      histogram={histogram}
                       theme={theme}
                       handleLutSelect={handleLutSelect}
-                      onLutHover={setLutPreviewOverride}
                       appSettings={appSettings}
+                      asShotWhiteBalance={selectedImage.asShotWhiteBalance}
                       isWbPickerActive={isWbPickerActive}
                       toggleWbPicker={toggleWbPicker}
                       onDragStateChange={onDragStateChange}
-                      onToggleVisibility={handleToggleVisibility}
-                      sectionVisibility={sectionVisibility}
                     />
                   </CollapsibleSection>
                 </div>

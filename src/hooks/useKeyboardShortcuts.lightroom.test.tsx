@@ -8,7 +8,9 @@ import { executeAppAction, isAppActionAvailable } from '../utils/appActions';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { Theme, type AppSettings, type SelectedImage } from '../components/ui/AppProperties';
+import { mockCommand } from '../test/tauriMock';
+import { Theme, type AppSettings } from '../types/settings';
+import type { SelectedImage } from '../types/editor';
 const callbacks = {
   sortedImageList: [],
   handleBackToLibrary: vi.fn(),
@@ -30,8 +32,8 @@ const editor = useEditorStore.getState(),
   ui = useUIStore.getState(),
   settings = useSettingsStore.getState();
 beforeEach(async () => {
-  useUIStore.setState({ ...ui, activeView: 'editor', beforeAfterVisible: false, isSettingsOpen: false });
-  useEditorStore.setState({ ...editor, selectedImage: { path: '/image.raw', isReady: true } as SelectedImage });
+  useUIStore.setState({ ...ui, activeView: 'editor', isSettingsOpen: false });
+  useEditorStore.setState({ ...editor, compareView: 'off', showOriginal: false, selectedImage: { path: '/image.raw', isReady: true } as SelectedImage });
   useSettingsStore.setState({
     ...settings,
     osPlatform: 'linux',
@@ -62,7 +64,7 @@ it('uses the optional map immediately and toggles Before/After without editing h
   const history = useEditorStore.getState().history,
     adjustments = useEditorStore.getState().adjustments;
   await key('KeyY');
-  expect(useUIStore.getState().beforeAfterVisible).toBe(true);
+  expect(useEditorStore.getState().compareView).toBe('sideBySide');
   expect(useEditorStore.getState().history).toBe(history);
   expect(useEditorStore.getState().adjustments).toBe(adjustments);
   await key('KeyG');
@@ -73,7 +75,7 @@ it('uses the optional map immediately and toggles Before/After without editing h
     }),
   );
   await key('KeyY');
-  expect(useUIStore.getState().beforeAfterVisible).toBe(true);
+  expect(useEditorStore.getState().compareView).toBe('sideBySide');
 });
 it('honors custom disabling and refuses module/compare shortcuts in native dialogs or fields', async () => {
   await act(async () =>
@@ -87,7 +89,7 @@ it('honors custom disabling and refuses module/compare shortcuts in native dialo
     }),
   );
   await key('KeyY');
-  expect(useUIStore.getState().beforeAfterVisible).toBe(false);
+  expect(useEditorStore.getState().compareView).toBe('off');
   const modal = document.createElement('div');
   modal.setAttribute('role', 'dialog');
   document.body.append(modal);
@@ -108,7 +110,6 @@ it('switches from Before/After to existing Reference View without hiding its cho
       new KeyboardEvent('keydown', { code: 'KeyR', key: 'R', shiftKey: true, bubbles: true, cancelable: true }),
     ),
   );
-  expect(useUIStore.getState().beforeAfterVisible).toBe(false);
   expect(useEditorStore.getState().referenceView.mode).toBe('side-by-side');
   expect(useEditorStore.getState().referenceView.isChooserOpen).toBe(true);
 });
@@ -125,7 +126,7 @@ it('reviewer: custom Before/After wins over a conflicting optional default', asy
     }),
   );
   await key('KeyR');
-  expect(useUIStore.getState().beforeAfterVisible).toBe(true);
+  expect(useEditorStore.getState().compareView).toBe('sideBySide');
 });
 
 it('shares guarded module, comparison and clipping actions with the command palette', async () => {
@@ -133,7 +134,7 @@ it('shares guarded module, comparison and clipping actions with the command pale
   await act(async () => {
     expect(executeAppAction('toggle_before_after')).toBe(true);
   });
-  expect(useUIStore.getState().beforeAfterVisible).toBe(true);
+  expect(useEditorStore.getState().compareView).toBe('sideBySide');
   expect(useEditorStore.getState().history).toBe(history);
   await act(async () => {
     expect(executeAppAction('open_library')).toBe(true);
@@ -153,6 +154,8 @@ it('shares guarded module, comparison and clipping actions with the command pale
 });
 
 it('shares reset with the palette and preserves one Undo', async () => {
+  mockCommand('get_default_adjustments', () => ({ adjustments: {}, camera: null, source: 'factory' }));
+  mockCommand('get_default_raw_lens_adjustments', () => ({}));
   useEditorStore.getState().resetHistory({ ...useEditorStore.getState().adjustments, exposure: 1 });
   await act(async () => {
     expect(executeAppAction('reset_adjustments')).toBe(true);

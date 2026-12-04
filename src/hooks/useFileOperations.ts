@@ -1,3 +1,5 @@
+import { copyFilesWithSummary } from '../utils/fileTransfers';
+import { refreshAlbumTree } from '../utils/albums';
 import { createElement, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -7,19 +9,47 @@ import i18n from 'i18next';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
-import { useProcessStore } from '../store/useProcessStore';
+import {
+  canOpenInEditor,
+  followProjectCopy,
+  followProjectDelete,
+  followProjectMove,
+  followProjectRename,
+  photoEditorImage,
+} from '../store/videoIntegration';
+import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { ImageFlag, Invokes } from '../components/ui/AppProperties';
-import { Status } from '../components/ui/ExportImportProperties';
+import { ImageFlag, type ImageFile } from '../types/library';
+import { Invokes } from '../types/invokes';
+import { Status } from '../types/export';
 import UndoToast from '../components/ui/UndoToast';
 import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
+
+interface ImportSettings {
+  dateFolderFormat: string;
+  deleteAfterImport: boolean;
+  filenameTemplate: string;
+  organizeByDate: boolean;
+}
+
+export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: string[], destinationFolder: string) =>
+  useProcessStore.getState().runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
+    kind === JobKind.Copy
+      ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
+      : followProjectMove(sourcePaths, () =>
+          invoke<Record<string, string>>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
+        ).then(async (res) => {
+          await refreshAlbumTree();
+          return res;
+        }),
+  );
 
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
   refreshAllFolderTrees: () => Promise<void>,
-  handleImageSelect: (path: string) => void,
+  handleImageSelect: (path: string, openInEditor?: boolean) => void,
   handleBackToLibrary: () => void,
-  sortedImageList: any[],
+  sortedImageList: ImageFile[],
 ) {
   const { t } = useTranslation();
 
@@ -35,12 +65,15 @@ export function useFileOperations(
       if (!pathsToDelete || pathsToDelete.length === 0) return;
 
       const { libraryActivePath, setLibrary } = useLibraryStore.getState();
-      const { selectedImage } = useEditorStore.getState();
+      const selectedImage = photoEditorImage();
       const { activeView } = useUIStore.getState(); // <-- Check active view
 
       // Determine the active path based on the current view
       const activePath = selectedImage && activeView === 'editor' ? selectedImage.path : libraryActivePath;
       let nextImagePath: string | null = null;
+      // Deleting an image also deletes its virtual copies.
+      const isDeleted = (path: string) => pathsToDelete.includes(path) || pathsToDelete.includes(path.split('?vc=')[0]);
+      const isNextCandidate = (path: string) => !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
       if (activePath) {
         const physicalPath = activePath.split('?vc=')[0];
@@ -49,9 +82,7 @@ export function useFileOperations(
         if (isActiveImageDeleted) {
           const currentIndex = sortedImageList.findIndex((img) => img.path === activePath);
           if (currentIndex !== -1) {
-            const nextCandidate = sortedImageList
-              .slice(currentIndex + 1)
-              .find((img) => !pathsToDelete.includes(img.path));
+            const nextCandidate = sortedImageList.slice(currentIndex + 1).find((img) => isNextCandidate(img.path));
 
             if (nextCandidate) {
               nextImagePath = nextCandidate.path;
@@ -59,7 +90,7 @@ export function useFileOperations(
               const prevCandidate = sortedImageList
                 .slice(0, currentIndex)
                 .reverse()
-                .find((img) => !pathsToDelete.includes(img.path));
+                .find((img) => isNextCandidate(img.path));
 
               if (prevCandidate) {
                 nextImagePath = prevCandidate.path;
@@ -73,7 +104,8 @@ export function useFileOperations(
 
       try {
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
-        await invoke(command, { paths: pathsToDelete });
+        await followProjectDelete(pathsToDelete, () => invoke(command, { paths: pathsToDelete }));
+        await refreshAlbumTree();
         await refreshImageList();
 
         if (selectedImage && activeView === 'editor') {
@@ -109,49 +141,56 @@ export function useFileOperations(
     [refreshImageList, handleBackToLibrary, sortedImageList, handleImageSelect],
   );
 
-  const handleDeleteSelected = useCallback(() => {
-    const { multiSelectedPaths, imageList } = useLibraryStore.getState();
-    const { setUI } = useUIStore.getState();
+  const requestDeletePaths = useCallback(
+    (paths: string[], assistantRequest = false) => {
+      const { imageList } = useLibraryStore.getState();
+      const { setUI } = useUIStore.getState();
 
-    const pathsToDelete = multiSelectedPaths;
-    if (pathsToDelete.length === 0) {
-      return;
-    }
+      const pathsToDelete = [...paths];
+      if (pathsToDelete.length === 0) {
+        return;
+      }
 
-    const isSingle = pathsToDelete.length === 1;
+      const isSingle = pathsToDelete.length === 1;
 
-    const selectionHasVirtualCopies =
-      isSingle &&
-      !pathsToDelete[0].includes('?vc=') &&
-      imageList.some((image) => image.path.startsWith(`${pathsToDelete[0]}?vc=`));
+      const selectionHasVirtualCopies =
+        isSingle &&
+        !pathsToDelete[0].includes('?vc=') &&
+        (assistantRequest || imageList.some((image) => image.path.startsWith(`${pathsToDelete[0]}?vc=`)));
 
-    let modalTitle = 'Confirm Delete';
-    let modalMessage = '';
-    let confirmText = 'Delete';
+      const modalTitle =
+        assistantRequest && isSingle && pathsToDelete[0].includes('?vc=')
+          ? 'Delete Virtual Copy?'
+          : selectionHasVirtualCopies
+            ? 'Delete Image and All Virtual Copies?'
+            : 'Confirm Delete';
+      const modalMessage = selectionHasVirtualCopies
+        ? 'Are you sure you want to permanently delete this image and all of its virtual copies? This action cannot be undone.'
+        : isSingle
+          ? 'Are you sure you want to permanently delete this image? This action cannot be undone. Right-click for more options (e.g., deleting associated files).'
+          : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
+      const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
 
-    if (selectionHasVirtualCopies) {
-      modalTitle = 'Delete Image and All Virtual Copies?';
-      modalMessage = `Are you sure you want to permanently delete this image and all of its virtual copies? This action cannot be undone.`;
-      confirmText = 'Delete All';
-    } else if (isSingle) {
-      modalMessage = `Are you sure you want to permanently delete this image? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
-      confirmText = 'Delete Selected Only';
-    } else {
-      modalMessage = `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
-      confirmText = 'Delete Selected Only';
-    }
+      setUI({
+        confirmModalState: {
+          confirmText,
+          confirmVariant: 'destructive',
+          isOpen: true,
+          message: assistantRequest
+            ? `${modalMessage} Requested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
+            : modalMessage,
+          onConfirm: () => executeDelete(pathsToDelete, { includeAssociated: false }),
+          title: modalTitle,
+        },
+      });
+    },
+    [executeDelete],
+  );
 
-    setUI({
-      confirmModalState: {
-        confirmText,
-        confirmVariant: 'destructive',
-        isOpen: true,
-        message: modalMessage,
-        onConfirm: () => executeDelete(pathsToDelete, { includeAssociated: false }),
-        title: modalTitle,
-      },
-    });
-  }, [executeDelete]);
+  const handleDeleteSelected = useCallback(
+    () => requestDeletePaths(useLibraryStore.getState().multiSelectedPaths),
+    [requestDeletePaths],
+  );
 
   const handleDeleteRejected = useCallback(() => {
     const { imageList } = useLibraryStore.getState();
@@ -210,38 +249,53 @@ export function useFileOperations(
         try {
           const oldPath = folderActionTarget;
           const trimmedNewName = newName.trim();
-
-          await invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
-
           const parentDir = getParentDir(oldPath);
           const separator = oldPath.includes('/') ? '/' : '\\';
           const newPath = parentDir ? `${parentDir}${separator}${trimmedNewName}` : trimmedNewName;
 
-          const newAppSettings = { ...appSettings } as any;
+          await followProjectRename([oldPath], async () => {
+            await invoke(Invokes.RenameFolder, { path: oldPath, newName: trimmedNewName });
+            return [newPath];
+          });
+          await refreshAlbumTree();
+
+          const isInRenamedFolder = (p: string) =>
+            p === oldPath || p.startsWith(`${oldPath}/`) || p.startsWith(`${oldPath}\\`);
+          const renamePath = (p: string) => (isInRenamedFolder(p) ? newPath + p.slice(oldPath.length) : p);
+
+          const newAppSettings = appSettings ? { ...appSettings } : null;
           let settingsChanged = false;
 
-          if (rootPaths.includes(oldPath)) {
-            const newRoots = rootPaths.map((r) => (r === oldPath ? newPath : r));
+          if (rootPaths.some(isInRenamedFolder)) {
+            const newRoots = rootPaths.map(renamePath);
             setLibrary({ rootPaths: newRoots });
-            newAppSettings.rootFolders = newRoots;
-            settingsChanged = true;
+            if (newAppSettings) {
+              newAppSettings.rootFolders = newRoots;
+              settingsChanged = true;
+            }
           }
-          if (currentFolderPath?.startsWith(oldPath)) {
-            const newCurrentPath = currentFolderPath.replace(oldPath, newPath);
-            setLibrary({ currentFolderPath: newCurrentPath });
+          if (currentFolderPath && isInRenamedFolder(currentFolderPath)) {
+            setLibrary({ currentFolderPath: renamePath(currentFolderPath) });
+          } else if (
+            currentFolderPath &&
+            (currentFolderPath.startsWith('Album: ') ||
+              oldPath.startsWith(`${currentFolderPath}/`) ||
+              oldPath.startsWith(`${currentFolderPath}\\`))
+          ) {
+            await refreshImageList();
           }
 
           const currentPins = appSettings?.pinnedFolders || [];
-          if (currentPins.includes(oldPath)) {
-            const newPins = currentPins
-              .map((p: string) => (p === oldPath ? newPath : p))
-              .sort((a: string, b: string) => a.localeCompare(b));
-            newAppSettings.pinnedFolders = newPins;
-            settingsChanged = true;
+          if (currentPins.some(isInRenamedFolder)) {
+            const newPins = currentPins.map(renamePath).sort((a: string, b: string) => a.localeCompare(b));
+            if (newAppSettings) {
+              newAppSettings.pinnedFolders = newPins;
+              settingsChanged = true;
+            }
           }
 
           if (settingsChanged) {
-            handleSettingsChange(newAppSettings);
+            if (newAppSettings) handleSettingsChange(newAppSettings);
           }
 
           await refreshAllFolderTrees();
@@ -250,7 +304,7 @@ export function useFileOperations(
         }
       }
     },
-    [refreshAllFolderTrees],
+    [refreshAllFolderTrees, refreshImageList],
   );
 
   const applyRenameOutcome = useCallback(
@@ -271,6 +325,7 @@ export function useFileOperations(
         return { thumbnails, mediumThumbnails };
       });
 
+      await refreshAlbumTree();
       await refreshImageList();
 
       setLibrary({
@@ -278,7 +333,8 @@ export function useFileOperations(
         multiSelectedPaths: multiSelectedPaths.map(mapPath),
       });
       if (selectedImage && movedImages.has(selectedImage.path)) {
-        handleImageSelect(mapPath(selectedImage.path));
+        // Renaming from the library must not open the editor.
+        handleImageSelect(mapPath(selectedImage.path), useUIStore.getState().activeView === 'editor');
       }
     },
     [refreshImageList, handleImageSelect],
@@ -300,11 +356,19 @@ export function useFileOperations(
 
       if (renameTargetPaths.length > 0 && nameTemplate) {
         try {
-          const outcome: RenameOutcome = await invoke(Invokes.RenameFiles, {
-            nameTemplate,
-            options,
-            paths: renameTargetPaths,
+          let renamed: RenameOutcome | undefined;
+          await followProjectRename(renameTargetPaths, async () => {
+            const outcome = await invoke<RenameOutcome>(Invokes.RenameFiles, {
+              nameTemplate,
+              options,
+              paths: renameTargetPaths,
+            });
+            renamed = outcome;
+            const byFrom = new Map(outcome.files.map((file) => [file.from, file.to]));
+            return renameTargetPaths.map((path) => byFrom.get(path) ?? path);
           });
+          if (!renamed) throw new Error('Rename produced no outcome');
+          const outcome = renamed;
           await applyRenameOutcome(outcome);
           toast.success(({ closeToast }) =>
             createElement(UndoToast, {
@@ -329,21 +393,25 @@ export function useFileOperations(
     }
   }, []);
 
-  const startImportFiles = useCallback(async (sourcePaths: string[], destinationFolder: string, settings: any) => {
-    if (sourcePaths.length === 0 || !destinationFolder) return;
+  const startImportFiles = useCallback(
+    async (sourcePaths: string[], destinationFolder: string, settings: ImportSettings) => {
+      if (sourcePaths.length === 0 || !destinationFolder) return;
 
-    try {
-      await invoke(Invokes.ImportFiles, { destinationFolder, settings, sourcePaths });
-    } catch (err) {
-      console.error('Failed to start import:', err);
-      useProcessStore
-        .getState()
-        .setImportState({ status: Status.Error, errorMessage: `Failed to start import: ${err}` });
-    }
-  }, []);
+      useProcessStore.getState().setImportState({ destination: destinationFolder });
+      try {
+        await invoke(Invokes.ImportFiles, { destinationFolder, settings, sourcePaths });
+      } catch (err) {
+        console.error('Failed to start import:', err);
+        useProcessStore
+          .getState()
+          .setImportState({ status: Status.Error, errorMessage: `Failed to start import: ${err}` });
+      }
+    },
+    [],
+  );
 
   const handleStartImport = useCallback(
-    async (settings: any) => {
+    async (settings: ImportSettings) => {
       const { importTargetFolder, importSourcePaths } = useUIStore.getState();
       if (!importTargetFolder) return;
       await startImportFiles(importSourcePaths, importTargetFolder, settings);
@@ -360,6 +428,7 @@ export function useFileOperations(
       try {
         const nonRaw = supportedTypes?.nonRaw || [];
         const raw = supportedTypes?.raw || [];
+        const video = isAndroid ? [] : supportedTypes?.video || [];
 
         const expandExtensions = (exts: string[]) => {
           return Array.from(new Set(exts.flatMap((ext) => [ext.toLowerCase(), ext.toUpperCase()])));
@@ -367,14 +436,18 @@ export function useFileOperations(
 
         const processedNonRaw = expandExtensions(nonRaw);
         const processedRaw = expandExtensions(raw);
+        const processedVideo = expandExtensions(video);
         const allImageExtensions = [...processedNonRaw, ...processedRaw];
+        const allExtensions = [...allImageExtensions, ...processedVideo];
 
         const typeFilters = isAndroid
           ? []
           : [
+              { name: 'All Supported Files', extensions: allExtensions },
               { name: 'All Supported Images', extensions: allImageExtensions },
               { name: 'RAW Images', extensions: processedRaw },
               { name: 'Standard Images (JPEG, PNG, etc.)', extensions: processedNonRaw },
+              { name: 'Videos', extensions: processedVideo },
               { name: 'All Files', extensions: ['*'] },
             ];
 
@@ -386,7 +459,7 @@ export function useFileOperations(
 
         if (Array.isArray(selected) && selected.length > 0) {
           const invalidExtensions = new Set<string>();
-          const allowedExtensions = new Set(allImageExtensions.map((e) => e.toLowerCase()));
+          const allowedExtensions = new Set(allExtensions.map((e) => e.toLowerCase()));
 
           const resolvedFiles = await Promise.all(
             selected.map(async (path) => {
@@ -415,8 +488,11 @@ export function useFileOperations(
 
           if (invalidExtensions.size > 0) {
             const extList = Array.from(invalidExtensions).join(', ');
-            toast.error(`Unsupported file format(s) detected: ${extList}`);
-            return;
+            if (validFiles.length === 0) {
+              toast.error(`Unsupported file format(s) detected: ${extList}`);
+              return;
+            }
+            toast.warning(`Skipped unsupported file format(s): ${extList}`);
           }
 
           if (isAndroid) {
@@ -448,9 +524,9 @@ export function useFileOperations(
 
       try {
         if (mode === 'copy') {
-          await invoke(Invokes.CopyFiles, { sourcePaths: copiedFilePaths, destinationFolder: currentFolderPath });
+          await copyFilesWithSummary(copiedFilePaths, currentFolderPath);
         } else {
-          await invoke(Invokes.MoveFiles, { sourcePaths: copiedFilePaths, destinationFolder: currentFolderPath });
+          await transferFiles(JobKind.Move, copiedFilePaths, currentFolderPath);
           setProcess({ copiedFilePaths: [] });
           setLibrary({ multiSelectedPaths: [] });
           await refreshAllFolderTrees();
@@ -464,6 +540,7 @@ export function useFileOperations(
   );
 
   return {
+    requestDeletePaths,
     executeDelete,
     handleDeleteSelected,
     handleDeleteRejected,

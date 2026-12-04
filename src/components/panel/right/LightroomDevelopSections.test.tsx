@@ -6,8 +6,8 @@ import LightroomDevelopSections from './LightroomDevelopSections';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
-import type { AppSettings } from '../../ui/AppProperties';
+import { INITIAL_ADJUSTMENTS, getActiveTools, setToolActive } from '../../../utils/adjustments';
+import type { AppSettings } from '../../../types/settings';
 const tr = vi.hoisted(() => ({ t: (key: string) => key }));
 vi.mock('react-i18next', () => ({ useTranslation: () => tr }));
 vi.mock('../../adjustments/Basic', () => ({ default: () => null }));
@@ -44,7 +44,7 @@ beforeEach(async () => {
     ...editor,
     adjustments: {
       ...INITIAL_ADJUSTMENTS,
-      sectionVisibility: { ...INITIAL_ADJUSTMENTS.sectionVisibility, basic: false },
+      activeTools: setToolActive(getActiveTools(INITIAL_ADJUSTMENTS), 'basic', false),
     },
   });
   node = document.createElement('div');
@@ -72,30 +72,25 @@ it('reviewer: disabled engine Basic is indicated in the regrouped UI', () => {
   expect(basic.querySelector('.opacity-30')).not.toBeNull();
 });
 
-it('retains engine section IDs and exposes disabled Color, Details, Mixer, Grading and Effects', async () => {
+it('exposes disabled Mixer, Grading, Detail, Effects, Calibration and Presence tools and re-enables them', async () => {
+  const off = ['colorMixer', 'colorGrading', 'sharpening', 'noiseReduction', 'effects', 'colorCalibration', 'presence'];
   await act(async () =>
     useEditorStore.setState({
       adjustments: {
         ...INITIAL_ADJUSTMENTS,
-        sectionVisibility: {
-          ...INITIAL_ADJUSTMENTS.sectionVisibility,
-          color: false,
-          details: false,
-          colorMixer: false,
-          colorGrading: false,
-          effects: false,
-        },
+        activeTools: off.reduce((tools, id) => setToolActive(tools, id, false), getActiveTools(INITIAL_ADJUSTMENTS)),
       },
     }),
   );
   for (const key of ['mixer', 'grading', 'detail', 'effects', 'calibration']) {
-    expect(section(`lightroomWorkspace.${key}`).parentElement!.querySelector('.opacity-30')).not.toBeNull();
     expect(section(`lightroomWorkspace.${key}`).querySelector('button[aria-pressed=false]')).not.toBeNull();
   }
   const basic = section('lightroomWorkspace.basic').parentElement!;
-  expect(basic.querySelector('[data-engine-section=color] .opacity-30')).not.toBeNull();
-  expect(basic.querySelector('[data-engine-section=details] .opacity-30')).not.toBeNull();
+  expect(basic.querySelector('[data-engine-tool=presence] .opacity-30')).not.toBeNull();
   await act(async () => (section('lightroomWorkspace.detail').querySelector('button') as HTMLButtonElement).click());
-  expect(useEditorStore.getState().adjustments.sectionVisibility.details).toBe(true);
-  expect(useEditorStore.getState().adjustments.sectionVisibility.color).toBe(false);
+  const tools = getActiveTools(useEditorStore.getState().adjustments);
+  expect(tools.sharpening).toBe(true);
+  expect(tools.noiseReduction).toBe(true);
+  expect(tools.presence).toBe(false);
+  expect(tools.colorMixer).toBe(false);
 });

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { memo, useState, useRef, useCallback } from 'react';
 import { motion, LayoutGroup, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
@@ -13,11 +13,22 @@ import {
   FileInput,
   Camera,
   Terminal as TerminalIcon,
+  History as HistoryIcon,
   Folder as FolderIcon,
+  Film,
+  Blend,
+  Captions,
+  Clapperboard,
+  SquareMousePointer,
+  SlidersVertical,
   type LucideIcon,
 } from 'lucide-react';
-import { Panel, PanelRegion } from '../ui/AppProperties';
-import { SwitcherPlacement, useUIStore } from '../../store/useUIStore';
+import { Panel, PanelRegion } from '../../types/ui';
+import { getRegionActivePanel, isPanelAvailable, SwitcherPlacement, useUIStore } from '../../store/useUIStore';
+import type { ParseKeys, TFunction } from 'i18next';
+import { useShortcut } from '../../hooks/useShortcuts';
+import type { ShortcutAction } from '../../utils/keyboardUtils';
+import { actionOption } from '../ui/Overflow';
 
 export const PANEL_ICONS: Record<Panel, LucideIcon> = {
   [Panel.Metadata]: Info,
@@ -30,20 +41,127 @@ export const PANEL_ICONS: Record<Panel, LucideIcon> = {
   [Panel.FolderTree]: FolderIcon,
   [Panel.Tethering]: Camera,
   [Panel.Terminal]: TerminalIcon,
+  [Panel.History]: HistoryIcon,
+  [Panel.Filmstrip]: Film,
+  [Panel.MediaPool]: Clapperboard,
+  [Panel.Inspector]: SquareMousePointer,
+  [Panel.Effects]: Blend,
+  [Panel.Captions]: Captions,
+  [Panel.Mixer]: SlidersVertical,
 };
 
-const PANEL_TITLES: Record<Panel, string> = {
-  [Panel.Metadata]: 'editor.switcher.tooltips.info',
-  [Panel.Adjustments]: 'editor.switcher.tooltips.adjust',
-  [Panel.Crop]: 'editor.switcher.tooltips.crop',
-  [Panel.Masks]: 'editor.switcher.tooltips.masks',
-  [Panel.Ai]: 'editor.switcher.tooltips.inpaint',
-  [Panel.Presets]: 'editor.switcher.tooltips.presets',
-  [Panel.Export]: 'editor.switcher.tooltips.export',
+const PANEL_TITLES: Record<Panel, ParseKeys> = {
+  [Panel.Metadata]: 'editor.metadata.title',
+  [Panel.Adjustments]: 'editor.adjustments.title',
+  [Panel.Crop]: 'editor.crop.title',
+  [Panel.Masks]: 'editor.masks.maskingTitle',
+  [Panel.Ai]: 'editor.ai.inpaintingTitle',
+  [Panel.Presets]: 'editor.presets.title',
+  [Panel.Export]: 'export.title',
   [Panel.FolderTree]: 'library.folders.sourcesTitle',
-  [Panel.Tethering]: 'editor.switcher.tooltips.tethering',
+  [Panel.Tethering]: 'tethering.title',
   [Panel.Terminal]: 'terminal.title',
+  [Panel.History]: 'history.title',
+  [Panel.Filmstrip]: 'editor.switcher.tooltips.filmstrip',
+  [Panel.MediaPool]: 'editor.switcher.tooltips.mediaPool',
+  [Panel.Inspector]: 'video.inspector.title',
+  [Panel.Effects]: 'video.effectsPanel.title',
+  [Panel.Captions]: 'video.captions.title',
+  [Panel.Mixer]: 'video.mixer.title',
 };
+
+const PANEL_SHORTCUTS: Partial<Record<Panel, ShortcutAction>> = {
+  [Panel.Metadata]: 'toggle_metadata',
+  [Panel.Adjustments]: 'toggle_adjustments',
+  [Panel.Crop]: 'toggle_crop_panel',
+  [Panel.Masks]: 'toggle_masks',
+  [Panel.Ai]: 'toggle_ai',
+  [Panel.Presets]: 'toggle_presets',
+  [Panel.Export]: 'toggle_export',
+  [Panel.FolderTree]: 'toggle_folder_tree',
+  [Panel.MediaPool]: 'video_panel_project',
+  [Panel.Inspector]: 'video_panel_inspector',
+  [Panel.Effects]: 'video_panel_effects',
+  [Panel.Captions]: 'video_panel_captions',
+  [Panel.Mixer]: 'video_panel_mixer',
+};
+
+interface PanelTabButtonProps {
+  panel: Panel;
+  isActive: boolean;
+  indicatorId: string;
+  onClick: () => void;
+  isDraggable?: boolean;
+  isDisabled?: boolean;
+  isCompact?: boolean;
+  dragId?: string;
+  shortcut?: ShortcutAction;
+}
+
+export const panelOption = (
+  t: TFunction,
+  panel: Panel,
+  onClick: () => void,
+  isActive: boolean,
+  shortcut = PANEL_SHORTCUTS[panel],
+) => actionOption({ icon: PANEL_ICONS[panel], label: t(PANEL_TITLES[panel]), onClick, shortcut, isActive });
+
+export const PanelTabButton = memo(function PanelTabButton({
+  panel,
+  isActive,
+  indicatorId,
+  onClick,
+  isDraggable = true,
+  isDisabled = false,
+  isCompact = false,
+  dragId = `layout-tab-${panel}`,
+  shortcut: action = PANEL_SHORTCUTS[panel],
+}: PanelTabButtonProps) {
+  const { t } = useTranslation();
+  const isInstantTransition = useUIStore((s) => s.isInstantTransition);
+  const shortcut = useShortcut(isDisabled ? null : action);
+  const Icon = PANEL_ICONS[panel];
+
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: dragId,
+    data: { type: 'layout-tab', panel },
+    disabled: !isDraggable || isDisabled,
+  });
+
+  return (
+    <button
+      data-layout-tab
+      data-tab-id={dragId}
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      className={clsx(
+        'relative rounded-md transition-[color,background-color,opacity] duration-300 shrink-0',
+        isCompact ? 'p-1.5' : 'p-2',
+        isDisabled
+          ? 'text-text-secondary opacity-30 cursor-default'
+          : clsx(
+              isDraggable && 'cursor-grab active:cursor-grabbing',
+              isActive ? 'text-text-primary' : 'text-text-secondary hover:bg-surface hover:text-text-primary',
+            ),
+        isDragging && 'opacity-30',
+      )}
+      onClick={isDisabled ? undefined : onClick}
+      data-tooltip={t(PANEL_TITLES[panel])}
+      {...shortcut}
+      style={{ touchAction: 'none' }}
+    >
+      {isActive && (
+        <motion.div
+          layoutId={indicatorId}
+          className="absolute inset-0 bg-surface rounded-md"
+          transition={isInstantTransition ? { duration: 0 } : { type: 'spring', bounce: 0.2, duration: 0.4 }}
+        />
+      )}
+      <Icon size={isCompact ? 18 : 20} className="relative z-10 pointer-events-none" />
+    </button>
+  );
+});
 
 function PanelTab({
   panel,
@@ -56,23 +174,13 @@ function PanelTab({
   side: 'left' | 'right' | 'bottom';
   compact?: boolean;
 }) {
-  const { t } = useTranslation();
-  const activePanels = useUIStore((s) => s.activePanels);
+  const isActive = useUIStore((s) => getRegionActivePanel(s, region) === panel);
+  const isDisabled = useUIStore((s) => !isPanelAvailable(s, panel));
   const setActivePanel = useUIStore((s) => s.setActivePanel);
   const setUI = useUIStore((s) => s.setUI);
-  const leftPanelWidth = useUIStore((s) => s.leftPanelWidth);
-  const rightPanelWidth = useUIStore((s) => s.rightPanelWidth);
-  const isInstantTransition = useUIStore((s) => s.isInstantTransition);
-
-  const isActive = activePanels[region] === panel;
-  const Icon = PANEL_ICONS[panel];
-
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `layout-tab-${panel}`,
-    data: { type: 'layout-tab', panel },
-  });
 
   const handleClick = () => {
+    const { leftPanelWidth, rightPanelWidth } = useUIStore.getState();
     setActivePanel(region, panel);
     if (side === 'left' && leftPanelWidth < 200) {
       setUI({ leftPanelWidth: 350 });
@@ -83,35 +191,18 @@ function PanelTab({
   };
 
   return (
-    <button
-      data-layout-tab
-      data-tab-id={`layout-tab-${panel}`}
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      className={clsx(
-        'relative rounded-md transition-colors duration-200 shrink-0 cursor-grab active:cursor-grabbing',
-        compact ? 'p-1' : 'p-2',
-        isActive ? 'text-text-primary' : 'text-text-secondary hover:bg-surface hover:text-text-primary',
-        isDragging && 'opacity-30',
-      )}
+    <PanelTabButton
+      panel={panel}
+      isActive={isActive}
+      indicatorId={`active-indicator-${region}`}
       onClick={handleClick}
-      data-tooltip={t(PANEL_TITLES[panel])}
-      style={{ touchAction: 'none' }}
-    >
-      {isActive && (
-        <motion.div
-          layoutId={`active-indicator-${region}`}
-          className="absolute inset-0 bg-surface rounded-md"
-          transition={isInstantTransition ? { duration: 0 } : { type: 'spring', bounce: 0.2, duration: 0.4 }}
-        />
-      )}
-      <Icon size={compact ? 16 : 20} className="relative z-10 pointer-events-none" />
-    </button>
+      isDisabled={isDisabled}
+      isCompact={compact}
+    />
   );
 }
 
-export default function PanelSwitcher({
+function PanelSwitcher({
   region,
   side,
   placement,
@@ -122,8 +213,7 @@ export default function PanelSwitcher({
   placement: SwitcherPlacement;
   compact?: boolean;
 }) {
-  const panelLayout = useUIStore((s) => s.panelLayout);
-  const panels = panelLayout[region];
+  const panels = useUIStore((s) => s.panelLayout[region]);
   const movePanelToIndex = useUIStore((s) => s.movePanelToIndex);
 
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -182,7 +272,7 @@ export default function PanelSwitcher({
         }
       }
 
-      let style: any = {};
+      let style: any;
       if (tabs.length === 0) {
         style = isVertical ? { top: 4, left: 4, right: 4, height: 2 } : { left: 4, top: 4, bottom: 4, width: 2 };
       } else if (insertIndex < tabs.length) {
@@ -259,6 +349,8 @@ export default function PanelSwitcher({
   );
 }
 
+export default memo(PanelSwitcher);
+
 export function MobilePanelSwitcher({
   activePanel,
   onPanelSelect,
@@ -276,6 +368,7 @@ export function MobilePanelSwitcher({
     Panel.Ai,
     Panel.Presets,
     Panel.Export,
+    Panel.History,
   ];
 
   const isVertical = placement === 'right';

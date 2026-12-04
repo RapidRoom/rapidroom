@@ -1,11 +1,15 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { platform } from '@tauri-apps/plugin-os';
-import { AppSettings, SupportedTypes, Invokes } from '../components/ui/AppProperties';
+import { AppSettings } from '../types/settings';
+import { SupportedTypes } from '../types/library';
+import { Invokes } from '../types/invokes';
 import { DEFAULT_THEME_ID } from '../utils/themes';
+import { setLightroomKeymapEnabled } from '../utils/keyboardUtils';
 
 interface SettingsState {
   appSettings: AppSettings | null;
+  persistedAiProvider: string | null;
   theme: string;
   supportedTypes: SupportedTypes | null;
   osPlatform: string;
@@ -20,6 +24,7 @@ interface SettingsState {
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   appSettings: null,
+  persistedAiProvider: null,
   theme: DEFAULT_THEME_ID,
   supportedTypes: null,
   osPlatform: '',
@@ -32,7 +37,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
   },
 
-  setAppSettings: (settings) => set({ appSettings: settings }),
+  setAppSettings: (settings) => set({ appSettings: settings, persistedAiProvider: settings?.aiProvider ?? 'cpu' }),
 
   setTheme: (theme) => set({ theme }),
 
@@ -53,8 +58,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
     try {
       await invoke(Invokes.SaveSettings, { settings: settingsToSave });
+      set({ persistedAiProvider: newSettings.aiProvider ?? 'cpu' });
     } catch (err) {
       console.error('Failed to save settings:', err);
     }
   },
 }));
+
+useSettingsStore.subscribe((state) => setLightroomKeymapEnabled(!!state.appSettings?.lightroomKeymap));

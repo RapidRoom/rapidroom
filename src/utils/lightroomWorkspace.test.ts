@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createLightroomWorkspace, lightroomDefaultCombo } from './lightroomWorkspace';
-import { KEYBIND_DEFINITIONS, getDefaultCombo } from './keyboardUtils';
+import { KEYBIND_DEFINITIONS, getDefaultCombo, keybindContext } from './keyboardUtils';
 import { reconcileWorkspace } from '../store/useUIStore';
-import { Panel } from '../components/ui/AppProperties';
+import { Panel } from '../types/ui';
 
 describe('optional Lightroom workspace', () => {
   it('rearranges each supported panel once and leaves the original workspace available for restoration', () => {
@@ -38,16 +38,16 @@ describe('optional Lightroom keymap', () => {
       expect(lightroomDefaultCombo(def, normal, false)).toEqual(normal);
       const combo = lightroomDefaultCombo(def, normal, true);
       if (!combo.length) continue;
-      const key = combo.join('+');
+      const key = `${keybindContext(def)}:${combo.join('+')}`;
       expect(effective.get(key), `duplicate ${key}: ${def.action}`).toBeUndefined();
       effective.set(key, def.action);
     }
-    expect(effective.get('KeyG')).toBe('open_library');
-    expect(effective.get('KeyD')).toBe('open_develop');
-    expect(effective.get('KeyK')).toBe('toggle_masks');
-    expect(effective.get('KeyY')).toBe('toggle_before_after');
-    expect(effective.get('KeyJ')).toBe('toggle_clipping');
-    expect(effective.get('Backslash')).toBe('show_original');
-    expect(effective.get('Digit5')).toBe('rate_5');
+    expect(effective.get('photo:KeyG')).toBe('open_library');
+    expect(effective.get('photo:KeyD')).toBe('open_develop');
+    expect(effective.get('photo:KeyK')).toBe('toggle_masks');
+    expect(effective.get('photo:KeyY')).toBe('toggle_before_after');
+    expect(effective.get('photo:KeyJ')).toBe('toggle_clipping');
+    expect(effective.get('photo:Backslash')).toBe('show_original');
+    expect(effective.get('photo:Digit5')).toBe('rate_5');
   });
 });

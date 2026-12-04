@@ -1,0 +1,350 @@
+// RapidRoom's portable History (#306): the Editor's in-memory history (editHistory.ts and the
+// editor store) is saved to `<photo>.rrhistory` beside the sidecar, together with named snapshots.
+import { create } from 'zustand';
+import { invoke } from '@tauri-apps/api/core';
+import { toast } from 'react-toastify';
+import { v4 as uuid } from 'uuid';
+import { normalizeLoadedAdjustments, type Adjustments } from './adjustments';
+import { describeHistoryChange, initialHistoryDetails, sameAdjustmentValue, type HistoryDetails } from './editHistory';
+import { debouncedSetHistory, useEditorStore } from '../store/useEditorStore';
+import { Invokes } from '../types/invokes';
+
+export const MAX_SNAPSHOTS = 20;
+const MAX_SNAPSHOT_NAME = 120;
+
+export interface HistorySnapshot {
+  id: string;
+  name: string;
+  createdAt: number;
+  adjustments: Adjustments;
+}
+export interface SavedHistory {
+  version: number;
+  currentStepId: string;
+  compactedSteps: number;
+  steps: Array<HistoryDetails & { id: string; adjustments: Adjustments }>;
+  snapshots: HistorySnapshot[];
+}
+export interface HistoryRead {
+  history: SavedHistory | null;
+  warning: string | null;
+  writable: boolean;
+}
+interface HistorySaveReport {
+  history: SavedHistory | null;
+  adjustments: Adjustments;
+  historyWarning: string | null;
+}
+
+interface SavedHistoryState {
+  /** The photo whose saved History this is; null until it has been read. */
+  path: string | null;
+  snapshots: HistorySnapshot[];
+  compacted: number;
+  warning: string | null;
+  /** False while loading, and when the file is unreadable or from a newer RapidRoom. */
+  writable: boolean;
+  /** Step ids at the last save, to count steps dropped from the front by the 50-step cap. */
+  stepIds: string[];
+}
+
+const empty = (path: string | null): SavedHistoryState => ({
+  path,
+  snapshots: [],
+  compacted: 0,
+  warning: null,
+  writable: false,
+  stepIds: [],
+});
+
+export const useSavedHistoryStore = create<SavedHistoryState>(() => empty(null));
+
+let flushingForSave = false;
+/** True while a save flushes the pending History push; that step is already in the save. */
+export const isFlushingForSave = () => flushingForSave;
+
+let applyingLoadedHistory = false;
+/** True while `loadSavedHistory` publishes loaded disk state; opening a photo never writes it. */
+export const isApplyingLoadedHistory = () => applyingLoadedHistory;
+
+let deferredCacheMismatchPath: string | null = null;
+/** True when a cache-hit load kept History read-only because cached adjustments were not yet verified against disk. */
+export const hasDeferredCacheHistoryMismatch = (path: string) => deferredCacheMismatchPath === path;
+
+export interface LoadSavedHistoryOptions {
+  /** True while cached adjustments have not yet been verified against disk metadata. */
+  unverifiedCache?: boolean | (() => boolean);
+}
+
+let loadGeneration = 0;
+
+function matchesSavedSteps(historyDetails: Array<HistoryDetails | null>, steps: SavedHistory['steps']): boolean {
+  if (historyDetails.length <= 1 || steps.length === 0) return false;
+  const firstId = historyDetails[0]?.id;
+  if (!firstId) return false;
+  const offset = steps.findIndex((step) => step.id === firstId);
+  if (offset < 0) return false;
+  const remaining = steps.length - offset;
+  if (historyDetails.length < remaining) return false;
+  for (let i = 0; i < remaining; i += 1) {
+    if (historyDetails[i]?.id !== steps[offset + i].id) return false;
+  }
+  return true;
+}
+
+// Bound by UTF-8 bytes, without splitting a Unicode scalar value.
+function boundedLabel(label: string): string {
+  let result = '';
+  const encoder = new TextEncoder();
+  for (const character of label) {
+    if (encoder.encode(result + character).length > 240) break;
+    result += character;
+  }
+  return result;
+}
+
+const boundedName = (name: string) => [...name.trim()].slice(0, MAX_SNAPSHOT_NAME).join('');
+
+export function serializeHistory(
+  editor: { history: Adjustments[]; historyDetails: Array<HistoryDetails | null>; historyIndex: number },
+  saved: Pick<SavedHistoryState, 'snapshots' | 'compacted' | 'stepIds'>,
+  adjustments: Adjustments,
+): SavedHistory | null {
+  if (!sameAdjustmentValue(editor.history[editor.historyIndex], adjustments)) return null;
+  const steps = editor.history.map((value, index) => {
+    const details = editor.historyDetails[index] ?? initialHistoryDetails();
+    return {
+      id: details.id ?? uuid(),
+      label: boundedLabel(details.label),
+      actor: details.actor,
+      timestamp: details.timestamp,
+      changedKeys: details.changedKeys.slice(0, 64),
+      ...(details.display ? { display: details.display } : {}),
+      ...(details.source ? { source: details.source } : {}),
+      adjustments: value,
+    };
+  });
+  const dropped = saved.stepIds.indexOf(steps[0].id);
+  return {
+    version: 1,
+    currentStepId: steps[editor.historyIndex].id,
+    compactedSteps: saved.compacted + Math.max(0, dropped),
+    steps,
+    snapshots: saved.snapshots,
+  };
+}
+
+/** Read the photo's `.rrhistory` once its root adjustments are in the Editor. */
+export async function loadSavedHistory(path: string, options?: LoadSavedHistoryOptions): Promise<void> {
+  const generation = ++loadGeneration;
+  deferredCacheMismatchPath = null;
+  applyingLoadedHistory = true;
+  try {
+    useSavedHistoryStore.setState(empty(path));
+  } finally {
+    applyingLoadedHistory = false;
+  }
+  let read: HistoryRead;
+  try {
+    read = await invoke<HistoryRead>(Invokes.ReadEditHistory, { path });
+  } catch (error) {
+    if (generation === loadGeneration && useSavedHistoryStore.getState().path === path)
+      useSavedHistoryStore.setState({ warning: `History could not be loaded: ${error}` });
+    return;
+  }
+  const editor = useEditorStore.getState();
+  if (
+    generation !== loadGeneration ||
+    useSavedHistoryStore.getState().path !== path ||
+    editor.selectedImage?.path !== path
+  )
+    return;
+  const { history } = read;
+  const index = history ? history.steps.findIndex((step) => step.id === history.currentStepId) : -1;
+  const diskCurrent = history && index >= 0 ? normalizeLoadedAdjustments(history.steps[index].adjustments) : null;
+  const restorable = Boolean(
+    history &&
+    index >= 0 &&
+    editor.history.length <= 1 &&
+    diskCurrent &&
+    sameAdjustmentValue(diskCurrent, editor.adjustments),
+  );
+  const matched = Boolean(
+    !restorable && history && index >= 0 && matchesSavedSteps(editor.historyDetails, history.steps),
+  );
+  const mergeable = Boolean(
+    !restorable &&
+    !matched &&
+    history &&
+    index >= 0 &&
+    editor.history.length > 1 &&
+    diskCurrent &&
+    sameAdjustmentValue(diskCurrent, editor.history[0]),
+  );
+  const isUnverifiedCache =
+    typeof options?.unverifiedCache === 'function' ? options.unverifiedCache() : Boolean(options?.unverifiedCache);
+  const unreconciledDiskSteps = Boolean(
+    !restorable && !matched && !mergeable && history && index >= 0 && (editor.history.length > 1 || isUnverifiedCache),
+  );
+  if (unreconciledDiskSteps && isUnverifiedCache && editor.history.length <= 1 && read.writable) {
+    deferredCacheMismatchPath = path;
+  }
+  const toStepDetails = ({
+    id,
+    label,
+    actor,
+    timestamp,
+    changedKeys,
+    display,
+    source,
+  }: SavedHistory['steps'][number]) => ({
+    id,
+    label,
+    actor,
+    timestamp,
+    changedKeys,
+    ...(display ? { display } : {}),
+    ...(source ? { source } : {}),
+  });
+
+  applyingLoadedHistory = true;
+  try {
+    if (restorable && history) {
+      useEditorStore.setState({
+        history: history.steps.map((step) => normalizeLoadedAdjustments(step.adjustments)),
+        historyDetails: history.steps.map(toStepDetails),
+        historyIndex: index,
+      });
+    } else if (mergeable && history) {
+      const diskPrefix = history.steps.slice(0, index + 1);
+      const mergedHistory = [
+        ...diskPrefix.map((step) => normalizeLoadedAdjustments(step.adjustments)),
+        ...editor.history.slice(1),
+      ];
+      const mergedDetails = [...diskPrefix.map(toStepDetails), ...editor.historyDetails.slice(1)];
+      const overflow = Math.max(0, mergedHistory.length - 50);
+      useEditorStore.setState({
+        history: mergedHistory.slice(overflow),
+        historyDetails: mergedDetails.slice(overflow),
+        historyIndex: Math.max(0, index + editor.historyIndex - overflow),
+      });
+    }
+    const sameHistory = Boolean(restorable || matched || mergeable);
+    // A history edited outside RapidRoom keeps its named snapshots; only its steps are stale.
+    // An unreconciled multi-step local history stays read-only so a full write never drops saved steps.
+    useSavedHistoryStore.setState({
+      warning: unreconciledDiskSteps
+        ? (read.warning ?? 'History could not be reconciled with saved steps; saved History is read-only.')
+        : read.warning,
+      writable: unreconciledDiskSteps ? false : read.writable,
+      snapshots: history?.snapshots ?? [],
+      compacted: sameHistory && history ? history.compactedSteps : 0,
+      stepIds: sameHistory && history ? history.steps.map((step) => step.id) : [],
+    });
+  } finally {
+    applyingLoadedHistory = false;
+  }
+}
+
+/**
+ * The Editor autosave for one photo: the sidecar plus its History when the History is loaded,
+ * writable and its current step is the state being saved. Serialized when the save is queued.
+ */
+export function editorDraftWrite(path: string, adjustments: Adjustments): () => Promise<unknown> {
+  const saved = useSavedHistoryStore.getState();
+  let history: SavedHistory | null = null;
+  if (saved.path === path && saved.writable && useEditorStore.getState().selectedImage?.path === path) {
+    flushingForSave = true;
+    try {
+      debouncedSetHistory.flush();
+    } finally {
+      flushingForSave = false;
+    }
+    history = serializeHistory(useEditorStore.getState(), useSavedHistoryStore.getState(), adjustments);
+  }
+  if (!history) return () => invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments });
+  const stepIds = history.steps.map((step) => step.id);
+  const compacted = history.compactedSteps;
+  useSavedHistoryStore.setState({ stepIds, compacted });
+  const request = history;
+  return async () => {
+    const result = await invoke<HistorySaveReport>(Invokes.SaveMetadataAndEditHistory, {
+      path,
+      adjustments,
+      history: request,
+    });
+    if (useSavedHistoryStore.getState().path === path)
+      useSavedHistoryStore.setState({
+        warning: result.historyWarning,
+        ...(result.history ? { compacted: result.history.compactedSteps } : {}),
+      });
+    return result;
+  };
+}
+
+export function createHistorySnapshot(name: string) {
+  const bounded = boundedName(name);
+  const { snapshots } = useSavedHistoryStore.getState();
+  if (!bounded || snapshots.length >= MAX_SNAPSHOTS) return;
+  debouncedSetHistory.flush();
+  useSavedHistoryStore.setState({
+    snapshots: [
+      ...snapshots,
+      {
+        id: uuid(),
+        name: bounded,
+        createdAt: Date.now(),
+        adjustments: structuredClone(useEditorStore.getState().adjustments),
+      },
+    ],
+  });
+}
+
+export function renameHistorySnapshot(id: string, name: string) {
+  const bounded = boundedName(name);
+  if (!bounded) return;
+  useSavedHistoryStore.setState((state) => ({
+    snapshots: state.snapshots.map((snapshot) => (snapshot.id === id ? { ...snapshot, name: bounded } : snapshot)),
+  }));
+}
+
+export function deleteHistorySnapshot(id: string) {
+  useSavedHistoryStore.setState((state) => ({
+    snapshots: state.snapshots.filter((snapshot) => snapshot.id !== id),
+  }));
+}
+
+/** Restoring adds an editable step; the snapshot itself never changes. */
+export function restoreHistorySnapshot(id: string) {
+  const snapshot = useSavedHistoryStore.getState().snapshots.find((item) => item.id === id);
+  if (!snapshot) return;
+  debouncedSetHistory.flush();
+  const adjustments = normalizeLoadedAdjustments(structuredClone(snapshot.adjustments));
+  const editor = useEditorStore.getState();
+  editor.pushHistory(adjustments, `Snapshot: ${snapshot.name}`);
+  editor.setEditor({ adjustments });
+}
+
+/** Before a background AI result lands: record any pending user step first. */
+export function beginAiCompletion(): Adjustments {
+  debouncedSetHistory.flush();
+  return useEditorStore.getState().adjustments;
+}
+
+/** One atomic assistant step for a background AI result, not one per progress event. */
+export function recordAiCompletion(before: Adjustments) {
+  const editor = useEditorStore.getState();
+  if (sameAdjustmentValue(before, editor.adjustments)) return;
+  editor.pushHistory(editor.adjustments, {
+    ...describeHistoryChange(before, editor.adjustments, 'assistant'),
+    label: 'AI: Background completion',
+    display: undefined,
+  });
+}
+
+/** The edit was saved but its History step was not (unreadable, newer or oversized `.rrhistory`). */
+export function showHistoryWarning(path: string, warning: string) {
+  if (useSavedHistoryStore.getState().path === path) useSavedHistoryStore.setState({ warning });
+  // One sticky toast per distinct message, not one per photo of a library batch.
+  toast.warning(warning, { autoClose: false, toastId: warning });
+}

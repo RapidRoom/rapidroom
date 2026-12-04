@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { AppSettings } from '../../types/settings';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -25,7 +26,7 @@ it('renders the familiar Tone slider order and preserves default workspace Brigh
         adjustments={INITIAL_ADJUSTMENTS}
         setAdjustments={() => {}}
         includeBrightness={false}
-        appSettings={{ tonemapperOverrideEnabled: true }}
+        appSettings={{ tonemapperOverrideEnabled: true } as AppSettings}
       />,
     ),
   );
@@ -44,7 +45,7 @@ it('renders the familiar Tone slider order and preserves default workspace Brigh
       <Basic
         adjustments={INITIAL_ADJUSTMENTS}
         setAdjustments={() => {}}
-        appSettings={{ tonemapperOverrideEnabled: true }}
+        appSettings={{ tonemapperOverrideEnabled: true } as AppSettings}
       />,
     ),
   );

@@ -56,7 +56,7 @@ export default function LightroomLibrarySidebar() {
               </div>
               <Basic
                 adjustments={adjustments}
-                appSettings={appSettings}
+                appSettings={appSettings ?? undefined}
                 setAdjustments={setScopedAdjustments}
                 onDragStateChange={(dragging) => {
                   setEditor({ isSliderDragging: dragging });

@@ -1,8 +1,18 @@
-import { Panel, type WorkspaceState } from '../components/ui/AppProperties';
-import type { KeybindDefinition } from './keyboardUtils';
+import { Panel } from '../types/ui';
+import type { WorkspaceState } from '../types/settings';
 
 export function createLightroomWorkspace(current: WorkspaceState): WorkspaceState {
   const panels = new Set(Object.values(current.panelLayout).flat());
+  const placed = new Set([
+    Panel.FolderTree,
+    Panel.Presets,
+    Panel.Adjustments,
+    Panel.Crop,
+    Panel.Masks,
+    Panel.Ai,
+    Panel.Metadata,
+    Panel.Export,
+  ]);
   return {
     ...current,
     leftPanelWidth: 245,
@@ -13,7 +23,8 @@ export function createLightroomWorkspace(current: WorkspaceState): WorkspaceStat
     panelLayout: {
       leftTop: [Panel.FolderTree, Panel.Presets],
       leftBottom: [],
-      // Develop needs the whole sidebar height; secondary tools remain tabs.
+      // Develop needs the whole sidebar height; secondary tools remain tabs, and any panel
+      // that is not placed elsewhere here (such as History) stays reachable as one of them.
       rightTop: [
         Panel.Adjustments,
         Panel.Crop,
@@ -21,10 +32,10 @@ export function createLightroomWorkspace(current: WorkspaceState): WorkspaceStat
         Panel.Ai,
         Panel.Metadata,
         Panel.Export,
-        ...(panels.has(Panel.Tethering) ? [Panel.Tethering] : []),
+        ...[...panels].filter((panel) => !placed.has(panel) && panel !== Panel.Terminal && panel !== Panel.Filmstrip),
       ],
       rightBottom: [],
-      bottom: panels.has(Panel.Terminal) ? [Panel.Terminal] : [],
+      bottom: current.panelLayout.bottom ?? [],
     },
     activePanels: {
       leftTop: Panel.FolderTree,
@@ -43,24 +54,4 @@ export function createLightroomWorkspace(current: WorkspaceState): WorkspaceStat
   };
 }
 
-const lightroomCombos: Record<string, string[]> = {
-  toggle_before_after: ['KeyY'],
-  open_library: ['KeyG'],
-  open_develop: ['KeyD'],
-  open_image: ['KeyE'],
-  toggle_export: ['ctrl', 'shift', 'KeyE'],
-  toggle_adjustments: ['ctrl', 'shift', 'KeyD'],
-  toggle_masks: ['KeyK'],
-  toggle_ai: ['shift', 'KeyK'],
-  cycle_zoom: ['KeyZ'],
-  show_original: ['Backslash'],
-  toggle_clipping: ['KeyJ'],
-  toggle_reference_view: ['shift', 'KeyR'],
-  color_label_red: ['Digit6'],
-  color_label_yellow: ['Digit7'],
-  color_label_green: ['Digit8'],
-  color_label_blue: ['Digit9'],
-};
-export function lightroomDefaultCombo(def: KeybindDefinition, normal: string[], enabled: boolean): string[] {
-  return enabled && def.action in lightroomCombos ? lightroomCombos[def.action] : normal;
-}
+export { lightroomDefaultCombo } from './keyboardUtils';

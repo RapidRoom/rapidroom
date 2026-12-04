@@ -12,6 +12,7 @@ export const HSL_MIXER_BANDS = [
 export type HslMixerBand = (typeof HSL_MIXER_BANDS)[number];
 export type HslMixerProperty = 'hue' | 'saturation' | 'luminance';
 export type HslPresence = Partial<Record<HslMixerBand, number>>;
+export type HslPresenceMode = HslMixerProperty | 'monochrome';
 
 const HSL_RANGES: Array<[number, number]> = [
   [358, 35],
@@ -26,27 +27,9 @@ const HSL_RANGES: Array<[number, number]> = [
 
 const MIN_PRESENCE = 0.03;
 
-const SRGB_TO_LINEAR = Array.from({ length: 256 }, (_, i) => {
-  const c = i / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-});
-
 const smoothstep = (edge0: number, edge1: number, x: number) => {
   const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1);
   return t * t * (3 - 2 * t);
-};
-
-const rgbToHueSat = (r: number, g: number, b: number): [number, number] => {
-  const max = Math.max(r, g, b);
-  const delta = max - Math.min(r, g, b);
-  let hue = 0;
-  if (delta > 0) {
-    if (max === r) hue = 60 * (((g - b) / delta) % 6);
-    else if (max === g) hue = 60 * ((b - r) / delta + 2);
-    else hue = 60 * ((r - g) / delta + 4);
-  }
-  if (hue < 0) hue += 360;
-  return [hue, max > 0 ? delta / max : 0];
 };
 
 const bandInfluence = (hue: number, center: number, width: number) => {
@@ -55,29 +38,24 @@ const bandInfluence = (hue: number, center: number, width: number) => {
   return Math.exp(-1.5 * falloff * falloff);
 };
 
-export const hslBandWeights = (r: number, g: number, b: number, property: HslMixerProperty): number[] => {
-  if (Math.abs(r - g) < 0.001 && Math.abs(g - b) < 0.001) return HSL_RANGES.map(() => 0);
-  // Match apply_hsl_panel: neutral detection is in linear RGB, while hue
-  // and saturation are computed after linear_to_srgb_extended.
-  const encode = (channel: number) => {
-    const value = Math.max(channel, 0);
-    return value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
-  };
-  const [hue, saturation] = rgbToHueSat(encode(r), encode(g), encode(b));
-  const gate = property === 'luminance' ? smoothstep(0, 1, saturation) : smoothstep(0.05, 0.2, saturation);
+const presenceGate = (saturation: number, value: number, mode: HslPresenceMode) => {
+  if (mode === 'monochrome') return smoothstep(0.05, 0.4, saturation) * smoothstep(0, 0.1, saturation * value);
+  if (mode === 'luminance') return smoothstep(0, 1, saturation);
+  return smoothstep(0.05, 0.2, saturation);
+};
+
+const hslBandWeights = (hue: number, saturation: number, value: number, mode: HslPresenceMode): number[] => {
+  const gate = presenceGate(saturation, value, mode);
   const raw = HSL_RANGES.map(([center, width]) => bandInfluence(hue, center, width));
   const total = raw.reduce((sum, v) => sum + v, 0);
   return raw.map((v) => (v / total) * gate);
 };
 
-// Decode preview bytes for the shader's linear neutral gate; hslBandWeights
-// then uses the current shader's perceptual sRGB hue and saturation.
-export const sampleHslPresence = (rgba: Uint8ClampedArray, property: HslMixerProperty): HslPresence => {
+export const sampleHslPresence = (probe: Uint8Array, mode: HslPresenceMode): HslPresence => {
   const totals = HSL_RANGES.map(() => 0);
-  const count = rgba.length / 4;
-  for (let i = 0; i < rgba.length; i += 4) {
-    const [r, g, b] = [rgba[i], rgba[i + 1], rgba[i + 2]].map((v) => SRGB_TO_LINEAR[v]);
-    hslBandWeights(r, g, b, property).forEach((w, band) => {
+  const count = probe.length / 4;
+  for (let i = 0; i < probe.length; i += 4) {
+    hslBandWeights((probe[i] / 255) * 360, probe[i + 1] / 255, probe[i + 2] / 255, mode).forEach((w, band) => {
       totals[band] += w;
     });
   }

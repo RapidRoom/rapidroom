@@ -1,0 +1,13 @@
+{
+  "id": "xmp-keywords-export",
+  "title": "Exported JPEG, PNG and WebP files carry your tags as XMP keywords (dc:subject) when metadata is kept",
+  "category": "feature",
+  "landed": "2026-10-03",
+  "authors": ["chuckhenrich", "yojen7"],
+  "source": "chuckhenrich/RapidRAW (adapted in RapidRoom: colour labels left out, user: prefix stripped, JPEG/WebP placement fixed)",
+  "commits": ["https://github.com/chuckhenrich/RapidRAW/commit/8564c6c94240b15a35e96c7e5ae94ecc8c7b7e31"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Superseded by upstream 44f77264, which embeds dc:subject keywords (user: stripped, color tags excluded), xmp:Rating and xmp:Label into JPEG, PNG, WebP and JXL exports. RapidRoom's duplicate keyword export path and jpeg_xmp_insert_pos helper were dropped; RapidRoom retains only lossless WebP VP8L conversion, explicit rating/flag semantics, and bounded xmp_dom export merge (legacy-016)."
+}

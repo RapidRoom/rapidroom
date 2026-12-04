@@ -2,10 +2,12 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowRight, Undo2 } from 'lucide-react';
-import { RENAME_VARIABLES } from '../ui/ExportImportProperties';
-import { Invokes } from '../ui/AppProperties';
+import { RENAME_VARIABLES, isUniqueFilenameTemplate } from '../../types/export';
+import { Invokes } from '../../types/invokes';
 import Text from '../ui/Text';
 import { TextColors, TextVariants } from '../../types/typography';
+import { isPhotoFile } from '../../store/videoIntegration';
+import { useModalGate } from '../../store/useUIStore';
 import {
   DEFAULT_RENAME_OPTIONS,
   RenameOptions,
@@ -35,6 +37,7 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [undoInfo, setUndoInfo] = useState<UndoInfo | null>(null);
   const [isMounted, setIsMounted] = useState(false);
+  useModalGate(isOpen, onClose);
   const [show, setShow] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const requestId = useRef(0);
@@ -132,13 +135,9 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
         e.preventDefault();
         e.stopPropagation();
         handleSave();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
       }
     },
-    [handleSave, onClose],
+    [handleSave],
   );
 
   const handleVariableClick = (variable: string) => {
@@ -179,9 +178,11 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
         onKeyDown={handleKeyDown}
       >
         <Text variant={TextVariants.title} className="mb-4">
-          {isSingleFile
-            ? t('modals.renameFile.titleSingle')
-            : t('modals.renameFile.titleMultiple', { count: fileCount })}
+          {filesToRename.every(isPhotoFile)
+            ? isSingleFile
+              ? t('modals.renameFile.titleSingle')
+              : t('modals.renameFile.titleMultiple', { count: fileCount })
+            : t('modals.renameFile.titleFiles', { count: fileCount })}
         </Text>
 
         <div className="space-y-6 text-sm">
@@ -211,6 +212,11 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
                   </button>
                 ))}
               </div>
+            )}
+            {!isSingleFile && !isUniqueFilenameTemplate(nameTemplate) && (
+              <Text variant={TextVariants.small} className="mt-2">
+                {t('modals.renameFile.notUniqueWarning')}
+              </Text>
             )}
           </div>
 
@@ -245,6 +251,15 @@ export default function RenameFileModal({ filesToRename, isOpen, onClose, onSave
                   type="radio"
                 />
                 <Text as="span">{t('modals.renameFile.groupSelection')}</Text>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  checked={options.groupMode === 'stack'}
+                  name="rename-group-mode"
+                  onChange={() => setOptions({ ...options, groupMode: 'stack' })}
+                  type="radio"
+                />
+                <Text as="span">{t('stacks.renameGroups')}</Text>
               </label>
             </div>
           )}

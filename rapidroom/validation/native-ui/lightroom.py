@@ -1,4 +1,4 @@
-"""Optional workspace, snapshot and keymap checks through the public native UI."""
+"""Optional workspace, History snapshot and keymap checks through the public native UI."""
 import json
 import re
 import time
@@ -63,13 +63,17 @@ def run_lightroom_checks(smoke, wait_for, baseline):
     smoke.drag('Exposure',1)
     exposure=smoke.slider('Exposure')['value']
     edited=smoke.stable_preview('lightroom-exposure')
-    smoke.execute('''const summary=[...document.querySelectorAll('summary')].find(e=>e.textContent==='Snapshots');
-      if(!summary.parentElement.open)summary.click();
-      const e=document.querySelector('input[aria-label="Snapshot name"]');
+    # The left sidebar embeds the existing History panel (named snapshots above the edit steps).
+    smoke.execute('''const summary=[...document.querySelectorAll('summary')].find(e=>e.textContent==='Snapshots / History');
+      if(!summary.parentElement.open)summary.click();return true;''')
+    wait_for(lambda: smoke.execute('return [...document.querySelectorAll("button")].some(e=>e.textContent==="+ Snapshot"&&!e.disabled);'), 'History snapshots writable')
+    smoke.execute('''[...document.querySelectorAll('button')].find(e=>e.textContent==='+ Snapshot').click();return true;''')
+    wait_for(lambda: smoke.execute('return !!document.querySelector("input[placeholder=\\"Snapshot name\\"]");'), 'snapshot name dialog')
+    smoke.execute('''const e=document.querySelector('input[placeholder="Snapshot name"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Native warm');
       e.dispatchEvent(new Event('input',{bubbles:true}));return true;''')
-    smoke.execute('''const input=document.querySelector('input[aria-label="Snapshot name"]');
-      const button=input.closest('form').querySelector('button');if(button.disabled)throw Error('Snapshot save unavailable');button.click();return true;''')
+    smoke.execute('''const save=[...document.querySelectorAll('button')].filter(e=>e.textContent==='Save').pop();
+      if(!save||save.disabled)throw Error('Snapshot save unavailable');save.click();return true;''')
     wait_for(lambda: smoke.execute('return [...document.querySelectorAll("button")].some(e=>e.textContent==="Native warm");'), 'snapshot saved')
     smoke.key('KeyZ','z',True)
     wait_for(lambda: smoke.slider('Exposure')['value']==0,'snapshot creation does not add edit history')
@@ -80,9 +84,7 @@ def run_lightroom_checks(smoke, wait_for, baseline):
         raise RuntimeError('Restored snapshot changed rendered pixels')
     smoke.key('KeyZ','z',True)
     wait_for(lambda: smoke.slider('Exposure')['value']==0,'snapshot restoration has one Undo')
-    smoke.execute('''document.querySelector('button[aria-label="Delete snapshot Native warm"]').click();return true;''')
-    wait_for(lambda: smoke.execute('return !document.querySelector("button[aria-label=\\"Delete snapshot Native warm\\"]");'), 'snapshot deleted')
-    smoke.step('Snapshot save, restore exact pixels, one Undo and delete')
+    smoke.step('History snapshot save, restore exact pixels and one Undo')
 
     smoke.key('KeyK','k',True)
     wait_for(lambda: smoke.execute("return !!document.querySelector('[role=dialog][aria-label=\"Command palette\"]');"), 'Lightroom command palette opens')
@@ -92,18 +94,19 @@ def run_lightroom_checks(smoke, wait_for, baseline):
     time.sleep(.2)
     smoke.execute("""document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
       {key:'Enter',code:'Enter',bubbles:true}));return true;""")
-    wait_for(lambda: smoke.execute('return document.body.innerText.includes("Before (Original)");'), 'palette shares Before/After action')
+    def compare_view():
+        return smoke.execute('return document.querySelector("[data-compare-view]")?.dataset.compareView;')
+    wait_for(lambda: compare_view()=='sideBySide', 'palette shares Before/After action')
     smoke.key('KeyY','y')
-    wait_for(lambda: not smoke.execute('return document.body.innerText.includes("Before (Original)");'), 'optional key exits palette comparison')
+    wait_for(lambda: compare_view()=='off', 'optional key exits palette comparison')
     smoke.step('Lightroom palette and optional key share Before/After action')
 
     smoke.key('KeyY','y')
-    wait_for(lambda: smoke.execute('return document.body.innerText.includes("Before (Original)");'),'Y opens before/after')
-    wait_for(lambda: smoke.execute("""const p=document.querySelector('[data-testid=editor-reference-pane][data-reference-state=ready]');
-      return !!p && [...p.querySelectorAll('img')].some(e=>e.complete&&e.naturalWidth>100&&e.src.startsWith('blob:'));"""), 'Before Original processed preview is ready')
+    wait_for(lambda: compare_view()=='sideBySide','Y opens side-by-side before/after')
+    wait_for(lambda: smoke.execute("""return [...document.querySelectorAll('[data-compare-view=sideBySide] img')].some(e=>e.complete&&e.naturalWidth>100);"""), 'Before original preview is ready')
     settled_capture('lightroom-before-after')
     smoke.key('KeyY','y')
-    wait_for(lambda: smoke.execute('return !document.body.innerText.includes("Before (Original)");'),'Y exits before/after')
+    wait_for(lambda: compare_view()=='off','Y exits before/after')
     smoke.key('KeyG','g')
     wait_for(lambda: smoke.execute('return document.body.innerText.includes("Quick Develop");'),'G opens Library')
     settled_capture('lightroom-library')

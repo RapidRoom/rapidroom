@@ -1,0 +1,14 @@
+{
+  "id": "glue-ui-store",
+  "title": "Move RapidRoom's UI state out of upstream's UI store",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original refactor)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves code only; no behaviour change. RapidRoom's UI state and actions now come from createRapidRoomSlices() in src/store/rapidroomUISlices.ts, spread into useUIStore in one place. The bottom-dock workspace helpers (region completion, the v1 Presets move, the dock height clamp) move to src/store/rapidroomWorkspace.ts. useUIStore keeps exporting the same names."
+}

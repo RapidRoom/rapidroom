@@ -4,12 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { mockCommand } from '../../test/tauriMock';
-import { Invokes } from './AppProperties';
+import { Invokes } from '../../types/invokes';
 import CommandPalette from './CommandPalette';
+import { usePresetCatalog } from '../../store/usePresetCatalog';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useUIStore } from '../../store/useUIStore';
 import { INITIAL_ADJUSTMENTS } from '../../utils/adjustments';
-import type { SelectedImage } from './AppProperties';
+import type { SelectedImage } from '../../types/editor';
 import { registerAppActions } from '../../utils/appActions';
 import { debouncedSetHistory } from '../../hooks/useEditorActions';
 import { getOrientedDimensions, isCropWithinBounds } from '../../utils/cropUtils';
@@ -21,6 +22,7 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  usePresetCatalog.setState({ presets: [], loaded: false, isLoading: true });
   vi.useFakeTimers();
   mockCommand(Invokes.LoadPresets, () => []);
   const adjustments = structuredClone(INITIAL_ADJUSTMENTS);
@@ -265,7 +267,7 @@ describe('keyboard palette editing', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(container.querySelector('[role=dialog]')).not.toBeNull();
     enabled = true;
-    type('auto');
+    type('auto adjustments');
     key('Enter');
     expect(execute).toHaveBeenCalledOnce();
     expect(container.querySelector('[role=dialog]')).toBeNull();

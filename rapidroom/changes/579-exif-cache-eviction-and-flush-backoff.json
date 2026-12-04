@@ -1,0 +1,12 @@
+{
+  "id": "exif-cache-eviction-and-flush-backoff",
+  "title": "Bound in-memory EXIF folder caches, back off writes while scanning, flush on exit, and prune deleted files safely",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Clean EXIF folder maps are now bounded by a 5,000-entry LRU budget (avoiding thrash across many small folders in recursive views) plus a 5-minute idle eviction, while dirty folders and folders with in-flight disk writes stay pinned until flushed. Folder maps are stored in Arc for O(1) snapshots under the mutex, background flushes wait for a 3-second quiet period (with a 30-second ceiling), app exit flushes all dirty caches immediately, and deleted-file pruning skips failed, empty, or heavily truncated directory listings."
+}

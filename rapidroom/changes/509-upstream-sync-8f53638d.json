@@ -1,0 +1,19 @@
+{
+  "id": "509-upstream-sync-8f53638d",
+  "title": "Sync RapidRAW through 8f53638d",
+  "category": "feature",
+  "landed": "2026-11-30",
+  "authors": ["CyberTimon", "KonradJuenger", "SLemons13", "mandishshah", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": ["https://github.com/CyberTimon/RapidRAW/commit/8f53638d"],
+  "upstream_issues": [],
+  "upstream_prs": [
+    "CyberTimon/RapidRAW#2137",
+    "CyberTimon/RapidRAW#2276",
+    "CyberTimon/RapidRAW#2296",
+    "CyberTimon/RapidRAW#2299"
+  ],
+  "rendering_change": true,
+  "highlight": "Full video editor with timeline, keyframes, tracking, captions, and 120 fps export; RawTherapee-style capture sharpening; pen and rectangle masks; pixelate; and mainline DngLab rawler.",
+  "notes": "Catch-up step 4 of 4 (54 upstream commits from 738afbc5 through 8f53638d). Brings upstream's video editor, capture sharpening, pixelate effect, pen and rectangle masks, upsampled depth-mask smoothing, Sony HIF support, local-time import date folders, and mainline DngLab rawler (pinned to yojen7/RapidRAW-DngLab 7ee1227d). RapidRoom's Sony camera aspect-crop and focus-distance support, output sharpening, Lightroom import suite, Card-mode guards on video write commands, unified photo/video clipboard defaults, and MCP/schema/reference updates were integrated. Render changes require maintainer review. Where upstream rewrote the same UI, upstream's version was kept and these RapidRoom extras were dropped: the always-visible inline shooting info with lens name (#375; the hover-only EXIF list has no lens entry), the compact editor chrome sizes (#356) and narrow-editor container queries, the aspect-ratio picker's X hint and orientation-aware Instagram labels, and the old fork's fast preview paths in the rawler pin. The depth-mask smoothing now follows upstream's order (blur the depth values, then the bandpass), replacing RapidRoom's coverage-first order."
+}

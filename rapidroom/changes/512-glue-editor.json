@@ -1,0 +1,14 @@
+{
+  "id": "glue-editor",
+  "title": "Move RapidRoom's editor extras out of upstream's Editor component",
+  "category": "ci",
+  "landed": "2026-11-30",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original refactor)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves code only; no behaviour change. Lights out, canvas background, reference view, the toolbar's compare and history extras, zoom requests, zoom intent and zoom-animation cancelling now live in src/hooks/useRapidRoomEditor.ts. Wheel-notch zoom stepping and the viewport background class moved into RapidRoom's zoom and canvas-background utils. Editor.tsx calls them at the same points."
+}

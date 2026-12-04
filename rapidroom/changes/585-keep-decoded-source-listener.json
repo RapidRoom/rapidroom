@@ -1,0 +1,14 @@
+{
+  "id": "keep-decoded-source-listener",
+  "title": "Keep the decoded-source listener subscribed",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Subscribe once per mount and use React's Effect Event to read the current photo, adjustments and resolution. The switch/zoom/crop regression counted five registrations before and one after. It receives all three current-photo events, rejects both stale-photo events and verifies the current generation and preview override after returning to the first photo."
+}

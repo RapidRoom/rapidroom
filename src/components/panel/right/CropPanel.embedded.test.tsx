@@ -8,7 +8,8 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
 import { debouncedSetHistory } from '../../../hooks/useEditorActions';
 import { invoke } from '../../../test/tauriMock';
-import { Panel, type SelectedImage } from '../../ui/AppProperties';
+import { Panel } from '../../../types/ui';
+import type { SelectedImage } from '../../../types/editor';
 vi.mock('../../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
