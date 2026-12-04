@@ -144,19 +144,25 @@ pub fn get_geometry_params_from_json(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> GeometryParams {
-    GeometryParams {
+    let mut params = GeometryParams {
         lens: lens_profile(path, adjustments),
-        lens_tca_auto: adjustments["autoLateralCa"]
-            .as_bool()
-            .unwrap_or(false)
-            .then(|| crate::adjustments::auto_ca::measured(path))
-            .flatten(),
         sony_distortion: crate::adjustments::rapidroom_lens::distortion_for_source(
             path,
             adjustments,
         ),
         ..user_geometry_params(adjustments)
-    }
+    };
+    // A photo measured as free of aberration still replaces a lens table's correction
+    // (the measurement is the authority); with no table to replace it is a no-op.
+    params.lens_tca_auto = adjustments["autoLateralCa"]
+        .as_bool()
+        .unwrap_or(false)
+        .then(|| crate::adjustments::auto_ca::measured(path))
+        .flatten()
+        .filter(|fit| {
+            *fit != crate::adjustments::auto_ca::AutoCa::NONE || params.lens_tca().is_some()
+        });
+    params
 }
 
 pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {

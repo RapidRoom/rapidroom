@@ -29,6 +29,13 @@ pub struct AutoCa {
 }
 
 impl AutoCa {
+    /// A photo measured as showing no aberration worth correcting.
+    pub const NONE: AutoCa = AutoCa {
+        red: [0.0; 3],
+        blue: [0.0; 3],
+        reach: 1.0,
+    };
+
     /// The scale of channel `c` (0 red, 1 blue) at radius `r`.
     pub fn scale(&self, c: usize, r: f32) -> f32 {
         1.0 + poly(&[self.red, self.blue][c], r.min(self.reach))
@@ -57,6 +64,18 @@ struct Shift {
 /// no measurable lateral chromatic aberration. `pixels` are linear camera values;
 /// radii are measured from `centre`, in fractions of the image's width and height.
 pub fn estimate(pixels: &[[f32; 3]], width: u32, height: u32, centre: [f32; 2]) -> Option<AutoCa> {
+    let (fit, largest, half) = fit_shifts(pixels, width, height, centre)?;
+    (largest >= MIN_SHIFT * half / 3606.).then_some(fit)
+}
+
+/// The fit, the largest shift it makes in pixels and the half diagonal in pixels,
+/// before the threshold that skips corrections too small to matter.
+fn fit_shifts(
+    pixels: &[[f32; 3]],
+    width: u32,
+    height: u32,
+    centre: [f32; 2],
+) -> Option<(AutoCa, f32, f32)> {
     let (w, h) = (width as usize, height as usize);
     if w < 64 || h < 64 || pixels.len() != w * h {
         return None;
@@ -77,7 +96,7 @@ pub fn estimate(pixels: &[[f32; 3]], width: u32, height: u32, centre: [f32; 2]) 
         .map(|i| reach * i as f32 / 16.)
         .map(|r| shift(r, r))
         .fold(shift(reach, 1.), f32::max);
-    (largest >= MIN_SHIFT * half / 3606.).then_some(AutoCa { red, blue, reach })
+    Some((AutoCa { red, blue, reach }, largest, half))
 }
 
 /// Scale minus one at radius `r`: k0 + k1 r² + k2 r⁴.
@@ -424,7 +443,14 @@ pub fn prime(path: &str, image: &image::DynamicImage) {
         }
     };
     let pixels: &[[f32; 3]] = bytemuck::cast_slice(rgb.as_raw());
-    let fit = estimate(pixels, rgb.width(), rgb.height(), [0.5, 0.5]);
+    let (w, h) = (rgb.width(), rgb.height());
+    let fit = fit_shifts(pixels, w, h, [0.5, 0.5]).map(|(fit, largest, half)| {
+        if largest >= MIN_SHIFT * half / 3606. {
+            fit
+        } else {
+            AutoCa::NONE
+        }
+    });
     let mut cache = cache().lock().unwrap();
     if cache.len() >= CACHE_LIMIT {
         cache.clear();
@@ -439,7 +465,8 @@ pub fn prime_for_edit(path: &str, image: &image::DynamicImage, adjustments: &ser
     }
 }
 
-/// The measurement [`prime`] made for `path`, if the photo shows any aberration.
+/// The measurement [`prime`] made for `path`: [`AutoCa::NONE`] when the photo shows no
+/// aberration worth correcting, `None` when it could not be measured.
 pub fn measured(path: &str) -> Option<AutoCa> {
     cache().lock().unwrap().get(path)?.fit
 }
@@ -529,10 +556,111 @@ mod tests {
         }
     }
 
+    /// Prints what lateral CA is left in rendered images, as the displacement of red and
+    /// blue against green at radius 0.7, in pixels (positive: outward), and the largest
+    /// shift the fit would make. `AUTO_CA_IMAGES=a.tiff,b.tiff cargo test --lib
+    /// measure_rendered_images -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "measurement tool: reads the images named in AUTO_CA_IMAGES"]
+    fn measure_rendered_images() {
+        for path in std::env::var("AUTO_CA_IMAGES")
+            .unwrap_or_default()
+            .split(',')
+        {
+            if path.is_empty() {
+                continue;
+            }
+            let image = image::open(path).expect("readable image").to_rgb32f();
+            let (w, h) = image.dimensions();
+            let pixels: &[[f32; 3]] = bytemuck::cast_slice(image.as_raw());
+            match fit_shifts(pixels, w, h, CENTRE) {
+                Some((fit, largest, half)) => {
+                    let at = |c: usize| (fit.scale(c, 0.7) - 1.0) * 0.7 * half;
+                    println!(
+                        "MEASURE {path} {w}x{h} red {:+.3} px blue {:+.3} px largest {largest:.3} px",
+                        at(0),
+                        at(1)
+                    );
+                }
+                None => println!("MEASURE {path} {w}x{h} no fit"),
+            }
+        }
+    }
+
+    /// Writes a copy of an image with a known lateral CA, for validating a measurement
+    /// against what was injected: `AUTO_CA_INJECT=in.tiff,out.tiff,red,blue` scales red
+    /// and blue about the centre by `1 + red` and `1 + blue`, and prints what the
+    /// estimator reads back and what is left after the CPU warp applies that reading.
+    #[test]
+    #[ignore = "measurement tool: reads AUTO_CA_INJECT"]
+    fn inject_known_ca() {
+        use crate::render::geometry::{GeometryParams, warp_image_geometry};
+        let spec = std::env::var("AUTO_CA_INJECT").unwrap_or_default();
+        let [input, output, red, blue] = spec.split(',').collect::<Vec<_>>()[..] else {
+            return;
+        };
+        let (red, blue): (f32, f32) = (red.parse().unwrap(), blue.parse().unwrap());
+        let image = image::DynamicImage::ImageRgb32F(image::open(input).unwrap().to_rgb32f());
+        let injected = warp_image_geometry(
+            &image,
+            GeometryParams {
+                lens_tca_auto: Some(AutoCa {
+                    red: [red, 0.0, 0.0],
+                    blue: [blue, 0.0, 0.0],
+                    reach: 10.0,
+                }),
+                ..Default::default()
+            },
+        );
+        injected.to_rgb16().save(output).unwrap();
+        let (w, h) = (injected.width(), injected.height());
+        let half = ((w * w + h * h) as f32).sqrt() * 0.5;
+        let rgb = injected.to_rgb32f();
+        let pixels: &[[f32; 3]] = bytemuck::cast_slice(rgb.as_raw());
+        let read = estimate(pixels, w, h, CENTRE).expect("injected CA is found");
+        let px = |fit: &AutoCa, c: usize| (fit.scale(c, 0.7) - 1.0) * 0.7 * half;
+        println!(
+            "INJECT {input} injected red {:+.3} px blue {:+.3} px at r=0.7; read red {:+.3} blue {:+.3}",
+            red * 0.7 * half,
+            blue * 0.7 * half,
+            px(&read, 0),
+            px(&read, 1)
+        );
+        let corrected = warp_image_geometry(
+            &injected,
+            GeometryParams {
+                lens_tca_auto: Some(read),
+                ..Default::default()
+            },
+        )
+        .to_rgb32f();
+        let pixels: &[[f32; 3]] = bytemuck::cast_slice(corrected.as_raw());
+        match fit_shifts(pixels, w, h, CENTRE) {
+            Some((left, ..)) => println!(
+                "INJECT {input} after CPU correction: red {:+.3} px blue {:+.3} px",
+                px(&left, 0),
+                px(&left, 1)
+            ),
+            None => println!("INJECT {input} after CPU correction: no fit"),
+        }
+    }
+
     #[test]
     fn finds_nothing_in_a_corrected_scene() {
         let (w, h) = (1500, 1000);
         assert!(estimate(&scene(w, h, 1., 1.), w, h, CENTRE).is_none());
+    }
+
+    #[test]
+    fn a_clean_photo_is_cached_as_measured_free_of_aberration() {
+        let (w, h) = (1500, 1000);
+        let rgb: Vec<f32> = scene(w, h, 1., 1.).iter().flatten().copied().collect();
+        let image = image::DynamicImage::ImageRgb32F(
+            image::ImageBuffer::from_raw(w, h, rgb).expect("buffer"),
+        );
+        prime("clean-photo-for-test", &image);
+        assert_eq!(measured("clean-photo-for-test"), Some(AutoCa::NONE));
+        forget("clean-photo-for-test");
     }
 
     #[test]
