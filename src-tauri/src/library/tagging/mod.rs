@@ -459,22 +459,37 @@ fn xmp_sync_setting(app_handle: &AppHandle) -> Option<bool> {
 fn modify_tags_for_path(
     path_str: &str,
     xmp_sync: Option<bool>,
+    removed_tag: Option<&str>,
     modify_fn: impl Fn(&mut Vec<String>),
 ) -> Result<(), String> {
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
     crate::library::file_ops::ensure_card_writable(&source_path)?;
 
-    let metadata = crate::metadata::sidecar::update_sidecar_file(&sidecar_path, |current| {
-        let mut tags = current.tags.clone().unwrap_or_default();
-        modify_fn(&mut tags);
-        tags.sort_unstable();
-        tags.dedup();
-        current.tags = if tags.is_empty() { None } else { Some(tags) };
-    })?;
-
-    if let Some(create_if_missing) = xmp_sync {
-        xmp::sync_metadata_to_xmp(&source_path, &sidecar_path, &metadata, create_if_missing);
-    }
+    crate::metadata::sidecar::update_sidecar_file_with(
+        &sidecar_path,
+        |current| {
+            let mut tags = current.tags.clone().unwrap_or_default();
+            if xmp_sync.is_some() {
+                xmp::import_xmp_subjects(&source_path, &sidecar_path, &mut tags);
+            }
+            modify_fn(&mut tags);
+            tags.sort_unstable();
+            tags.dedup();
+            current.tags = if tags.is_empty() { None } else { Some(tags) };
+        },
+        |metadata| {
+            if let Some(create_if_missing) = xmp_sync {
+                xmp::sync_xmp_retaining_subjects(
+                    &source_path,
+                    &sidecar_path,
+                    metadata,
+                    create_if_missing,
+                    true,
+                    |tag| Some(tag) != removed_tag,
+                );
+            }
+        },
+    )?;
 
     Ok(())
 }
@@ -485,12 +500,13 @@ fn modify_tags_for_paths(
     paths: &[String],
     xmp_sync: Option<bool>,
     action: &str,
+    removed_tag: Option<&str>,
     modify_fn: impl Fn(&mut Vec<String>) + Sync,
 ) -> Vec<String> {
     paths
         .par_iter()
         .filter_map(|path| {
-            modify_tags_for_path(path, xmp_sync, &modify_fn)
+            modify_tags_for_path(path, xmp_sync, removed_tag, &modify_fn)
                 .err()
                 .map(|e| {
                     eprintln!("Failed to {} for {}: {}", action, path, e);
@@ -508,11 +524,17 @@ pub fn add_tag_for_paths(
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
     let xmp_sync = xmp_sync_setting(&app_handle);
-    Ok(modify_tags_for_paths(&paths, xmp_sync, "add tag", |tags| {
-        if !tags.contains(&tag) {
-            tags.push(tag.clone());
-        }
-    }))
+    Ok(modify_tags_for_paths(
+        &paths,
+        xmp_sync,
+        "add tag",
+        None,
+        |tags| {
+            if !tags.contains(&tag) {
+                tags.push(tag.clone());
+            }
+        },
+    ))
 }
 
 /// Returns the paths that could not be written.
@@ -527,6 +549,7 @@ pub fn remove_tag_for_paths(
         &paths,
         xmp_sync,
         "remove tag",
+        Some(&tag),
         |tags| tags.retain(|t| t != &tag),
     ))
 }
@@ -538,16 +561,13 @@ fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
     Some(rrdata.with_file_name(source_filename))
 }
 
-fn sync_xmp_for_rrdata(rrdata_path: &Path, metadata: &ImageMetadata, create_xmp_if_missing: bool) {
-    if let Some(source_path) = rrdata_source_path(rrdata_path) {
-        xmp::sync_metadata_to_xmp(&source_path, rrdata_path, metadata, create_xmp_if_missing);
-    }
-}
-
 #[tauri::command]
 pub fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
-    // Keep color tags and user tags, remove others (AI tags)
-    clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
+    clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
+}
+
+fn clear_ai_tags_in_tree(root_path: &str, xmp_sync: Option<bool>) -> Result<usize, String> {
+    clear_tags_in_tree(root_path, xmp_sync, |tag| {
         tag.starts_with(COLOR_TAG_PREFIX) || tag.starts_with(USER_TAG_PREFIX)
     })
 }
@@ -578,30 +598,43 @@ fn clear_tags_in_tree(
         if !path.is_file() || path.extension().and_then(|s| s.to_str()) != Some("rrdata") {
             continue;
         }
-        let Ok(guard) = crate::metadata::sidecar::lock_sidecar(path) else {
+        let Ok(_guard) = crate::metadata::sidecar::lock_sidecar(path) else {
             continue;
         };
         if let Ok(content) = fs::read_to_string(path)
             && let Ok(mut document) = serde_json::from_str::<serde_json::Value>(&content)
             && let Ok(mut metadata) = serde_json::from_value::<ImageMetadata>(document.clone())
-            && let Some(tags) = &mut metadata.tags
         {
-            let original_len = tags.len();
+            let xmp = xmp_sync.zip(rrdata_source_path(path));
+            let mut tags = metadata.tags.clone().unwrap_or_default();
+            let keep_subjects = keep(USER_TAG_PREFIX);
+            if keep_subjects && let Some((_, source)) = &xmp {
+                xmp::import_xmp_subjects(source, path, &mut tags);
+            }
             tags.retain(|tag| keep(tag));
-            if tags.len() < original_len {
-                if tags.is_empty() {
-                    metadata.tags = None;
-                }
+            let changed = tags != metadata.tags.as_deref().unwrap_or_default();
+            if changed {
+                metadata.tags = (!tags.is_empty()).then_some(tags);
                 document["tags"] = serde_json::json!(metadata.tags);
-                if let Ok(bytes) = serde_json::to_vec_pretty(&document)
-                    && crate::library::file_ops::write_file_atomic_unmerged(path, &bytes).is_ok()
-                {
-                    updated_count += 1;
-                    drop(guard);
-                    if let Some(create_if_missing) = xmp_sync {
-                        sync_xmp_for_rrdata(path, &metadata, create_if_missing);
-                    }
+                let Ok(bytes) = serde_json::to_vec_pretty(&document) else {
+                    continue;
+                };
+                if crate::library::file_ops::write_file_atomic_unmerged(path, &bytes).is_err() {
+                    continue;
                 }
+                updated_count += 1;
+            }
+            if let Some((create_if_missing, source)) = xmp
+                && (changed || !keep_subjects)
+            {
+                xmp::sync_xmp_retaining_subjects(
+                    &source,
+                    path,
+                    &metadata,
+                    changed && create_if_missing,
+                    false,
+                    &keep,
+                );
             }
         }
     }
@@ -619,6 +652,87 @@ mod card_mode_tests {
         crate::metadata::sidecar::load_sidecar(sidecar)
             .tags
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn clearing_ai_tags_preserves_keywords_from_an_unopened_xmp() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let sidecar = photo.with_extension("jpg.rrdata");
+        fs::write(
+            &sidecar,
+            serde_json::to_vec(&ImageMetadata {
+                tags: Some(vec!["Paris".into(), "ai-only".into(), "user:beach".into()]),
+                ..Default::default()
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        let xmp = photo.with_extension("xmp");
+        fs::write(
+            &xmp,
+            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><rdf:Description rdf:about="" xmp:Rating="4" xmp:Label="Blue"><dc:subject><rdf:Bag><rdf:li>Paris</rdf:li><rdf:li>client-x</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF>"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            clear_ai_tags_in_tree(&path_str(dir.path()), Some(false)).unwrap(),
+            1
+        );
+        assert_eq!(
+            tags_in(&sidecar),
+            ["user:Paris", "user:beach", "user:client-x"]
+        );
+        let written = fs::read_to_string(&xmp).unwrap();
+        assert_eq!(
+            xmp::extract_xmp_tags(&written),
+            ["Paris", "client-x", "beach"]
+        );
+        assert_eq!(xmp::extract_xmp_rating(&written), Some(4));
+        assert_eq!(xmp::extract_xmp_label(&written).as_deref(), Some("Blue"));
+        assert_eq!(
+            clear_ai_tags_in_tree(&path_str(dir.path()), Some(false)).unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn removing_a_keyword_keeps_other_xmp_keywords_after_a_stale_metadata_sync() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.jpg");
+        fs::write(&photo, b"photo").unwrap();
+        let sidecar = photo.with_extension("jpg.rrdata");
+        let xmp = photo.with_extension("xmp");
+        let stale = ImageMetadata {
+            tags: Some(vec!["user:beach".into()]),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&stale).unwrap()).unwrap();
+        fs::write(
+            &xmp,
+            crate::metadata::xmp_dom::update(
+                crate::metadata::xmp_dom::SKELETON,
+                0,
+                None,
+                &["user:beach".into(), "Paris".into()],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+
+        modify_tags_for_path(&path_str(&photo), Some(false), Some("user:beach"), |tags| {
+            tags.retain(|tag| tag != "user:beach");
+        })
+        .unwrap();
+        xmp::sync_metadata_to_xmp(&photo, &sidecar, &stale, false);
+        assert_eq!(tags_in(&sidecar), ["user:Paris"]);
+        assert_eq!(
+            xmp::extract_xmp_tags(&fs::read_to_string(&xmp).unwrap()),
+            ["Paris"]
+        );
     }
 
     #[test]
@@ -744,13 +858,13 @@ mod card_mode_tests {
             let before = snapshot(&f.card);
             let photo = path_str(&f.dcim.join("IMG_0001.jpg"));
             assert_eq!(
-                modify_tags_for_path(&photo, Some(true), add).unwrap_err(),
+                modify_tags_for_path(&photo, Some(true), None, add).unwrap_err(),
                 CARD_READ_ONLY_ERROR
             );
             assert_eq!(snapshot(&f.card), before);
         }
         let _mode = CardMode::off();
-        modify_tags_for_path(&path_str(&f.library.join("IMG_0001.jpg")), None, add).unwrap();
+        modify_tags_for_path(&path_str(&f.library.join("IMG_0001.jpg")), None, None, add).unwrap();
         assert!(tags_in(&f.library.join("IMG_0001.jpg.rrdata")).contains(&"user:new".to_string()));
     }
 }
@@ -773,7 +887,8 @@ mod tag_write_tests {
             .collect();
 
         let tag = "user:2026".to_string();
-        let failed = modify_tags_for_paths(&paths, None, "add tag", |tags| tags.push(tag.clone()));
+        let failed =
+            modify_tags_for_paths(&paths, None, "add tag", None, |tags| tags.push(tag.clone()));
         assert_eq!(failed, vec![bad.to_string_lossy().to_string()]);
         for photo in [&good_a, &good_b] {
             let (_, sidecar) = parse_virtual_path(&photo.to_string_lossy());
@@ -783,7 +898,7 @@ mod tag_write_tests {
             );
         }
 
-        let failed = modify_tags_for_paths(&paths, None, "remove tag", |tags| {
+        let failed = modify_tags_for_paths(&paths, None, "remove tag", Some(&tag), |tags| {
             tags.retain(|t| t != &tag)
         });
         assert_eq!(failed, vec![bad.to_string_lossy().to_string()]);

@@ -551,7 +551,7 @@ pub(crate) fn update(
     label: Option<&str>,
     tags: &[String],
 ) -> Result<String, Error> {
-    update_values(content, Some(rating), label, Some(tags))
+    update_values(content, Some(Some(rating)), Some(label), Some(tags))
 }
 
 /// Merge rendered-image metadata by namespace, retaining unspecified source
@@ -613,8 +613,8 @@ pub(crate) fn update_export(
     let old = metadata(&clean);
     update_values(
         &clean,
-        rating.or(old.rating.map(i16::from)),
-        label.or(old.label.as_deref()),
+        Some(rating.or(old.rating.map(i16::from))),
+        Some(label.or(old.label.as_deref())),
         Some(tags),
     )
 }
@@ -624,16 +624,21 @@ pub(crate) fn update_rating_label(
     rating: Option<i16>,
     label: Option<&str>,
 ) -> Result<String, Error> {
-    update_values(content, rating, label, None)
+    update_values(content, Some(rating), Some(label), None)
+}
+
+pub(crate) fn update_subjects(content: &str, tags: &[String]) -> Result<String, Error> {
+    update_values(content, None, None, Some(tags))
 }
 
 fn update_values(
     content: &str,
-    rating: Option<i16>,
-    label: Option<&str>,
+    rating: Option<Option<i16>>,
+    label: Option<Option<&str>>,
     tags: Option<&[String]>,
 ) -> Result<String, Error> {
     if label
+        .flatten()
         .into_iter()
         .chain(tags.unwrap_or_default().iter().map(String::as_str))
         .any(|s| s.chars().any(|c| !xml_char(c)))
@@ -653,15 +658,18 @@ fn update_values(
     for description in doc.image_descriptions() {
         for a in &doc.nodes[description].attributes {
             if a.name.contains(':')
-                && ["Rating", "Label"]
-                    .iter()
-                    .any(|local| doc.matches(description, &a.name, XMP, local))
+                && ((rating.is_some() && doc.matches(description, &a.name, XMP, "Rating"))
+                    || (label.is_some() && doc.matches(description, &a.name, XMP, "Label")))
             {
                 edits.push((a.range.clone(), String::new()));
             }
         }
-        for (uri, local) in [(XMP, "Rating"), (XMP, "Label"), (DC, "subject")] {
-            if uri == DC && tags.is_none() {
+        for (uri, local, replace) in [
+            (XMP, "Rating", rating.is_some()),
+            (XMP, "Label", label.is_some()),
+            (DC, "subject", tags.is_some()),
+        ] {
+            if !replace {
                 continue;
             }
             for i in doc.children(description, uri, local) {
@@ -670,6 +678,8 @@ fn update_values(
             }
         }
     }
+    let rating = rating.flatten();
+    let label = label.flatten();
     let mut attributes = if rating.is_some() || label.is_some() {
         xmp_ns
     } else {

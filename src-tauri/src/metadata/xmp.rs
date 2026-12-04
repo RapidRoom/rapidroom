@@ -1,6 +1,6 @@
 use crate::library::file_ops;
 use crate::library::sidecars::parse_virtual_path;
-use crate::library::tagging::COLOR_TAG_PREFIX;
+use crate::library::tagging::{COLOR_TAG_PREFIX, USER_TAG_PREFIX};
 use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating, get_primary_sidecar_path,
 };
@@ -78,6 +78,39 @@ pub fn resolve_xmp_path(image_path: &Path) -> Option<PathBuf> {
     }
 }
 
+fn subject_keyword(tag: &str) -> &str {
+    tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag)
+}
+
+fn merge_subject_keywords(tags: &mut Vec<String>, keywords: Vec<String>) {
+    for keyword in keywords {
+        let keyword = subject_keyword(&keyword);
+        let user_tag = format!("{USER_TAG_PREFIX}{keyword}");
+        // Older releases imported keywords as bare tags. Promote those matches
+        // so they remain visible and survive AI cleanup.
+        if !keyword.starts_with(COLOR_TAG_PREFIX)
+            && let Some(index) = tags.iter().position(|tag| tag == keyword)
+        {
+            if tags.contains(&user_tag) {
+                tags.remove(index);
+            } else {
+                tags[index] = user_tag;
+            }
+        } else if !tags.contains(&user_tag) {
+            tags.push(user_tag);
+        }
+    }
+}
+
+pub(crate) fn import_xmp_subjects(source_path: &Path, sidecar_path: &Path, tags: &mut Vec<String>) {
+    if !is_virtual_copy_sidecar(source_path, sidecar_path)
+        && let Some(path) = resolve_xmp_path(source_path)
+        && let Ok(content) = xmp_dom::read(&path)
+    {
+        merge_subject_keywords(tags, extract_xmp_tags(&content));
+    }
+}
+
 pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
     let xmp_rating = extract_xmp_rating(content);
     if xmp_rating == Some(XMP_REJECTED_RATING) {
@@ -94,11 +127,7 @@ pub fn merge_xmp_metadata_fields(content: &str, metadata: &mut ImageMetadata) {
     }
 
     let mut current_tags = metadata.tags.clone().unwrap_or_default();
-    for tag in xmp_tags {
-        if !current_tags.contains(&tag) {
-            current_tags.push(tag);
-        }
-    }
+    merge_subject_keywords(&mut current_tags, xmp_tags);
 
     if let Some(label) = xmp_label {
         let label_tag = format!("{}{}", COLOR_TAG_PREFIX, label.to_lowercase());
@@ -159,14 +188,7 @@ pub fn sync_metadata_from_xmp(
         let xmp_tags = extract_xmp_tags(&content);
 
         let mut current_tags = metadata.tags.clone().unwrap_or_default();
-        let original_len = current_tags.len();
-        let had_no_tags = metadata.tags.is_none();
-
-        for tag in xmp_tags {
-            if !current_tags.contains(&tag) {
-                current_tags.push(tag);
-            }
-        }
+        merge_subject_keywords(&mut current_tags, xmp_tags);
 
         if let Some(label) = xmp_label {
             let label_tag = format!("{}{}", COLOR_TAG_PREFIX, label.to_lowercase());
@@ -176,7 +198,7 @@ pub fn sync_metadata_from_xmp(
             }
         }
 
-        if current_tags.len() != original_len || (had_no_tags && !current_tags.is_empty()) {
+        if current_tags != metadata.tags.as_deref().unwrap_or_default() {
             metadata.tags = Some(current_tags);
             changed = true;
         }
@@ -232,6 +254,26 @@ pub fn sync_metadata_to_xmp(
     sidecar_path: &Path,
     metadata: &ImageMetadata,
     create_if_missing: bool,
+) {
+    sync_xmp_retaining_subjects(
+        source_path,
+        sidecar_path,
+        metadata,
+        create_if_missing,
+        true,
+        |_| true,
+    );
+}
+
+/// The predicate receives the internal user tag for each existing XMP keyword.
+/// Only an explicit keyword edit should remove a subject from the file.
+pub(crate) fn sync_xmp_retaining_subjects(
+    source_path: &Path,
+    sidecar_path: &Path,
+    metadata: &ImageMetadata,
+    create_if_missing: bool,
+    update_culling: bool,
+    retain_subject: impl Fn(&str) -> bool,
 ) {
     if sidecar_path != get_primary_sidecar_path(source_path)
         || file_ops::ensure_card_writable(source_path).is_err()
@@ -292,17 +334,42 @@ pub fn sync_metadata_to_xmp(
     };
     let mut label = None;
     let mut tags = Vec::new();
-    for tag in metadata.tags.as_deref().unwrap_or_default() {
+    for keyword in extract_xmp_tags(content) {
+        let keyword = subject_keyword(&keyword);
+        if retain_subject(&format!("{USER_TAG_PREFIX}{keyword}"))
+            && !tags.iter().any(|tag| tag == keyword)
+        {
+            tags.push(keyword.to_owned());
+        }
+    }
+    // Use the current persisted tags, since another edit may have committed
+    // since this caller took its metadata snapshot.
+    #[derive(serde::Deserialize)]
+    struct SavedTags {
+        tags: Option<Vec<String>>,
+    }
+    let saved = fs::read(sidecar_path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<SavedTags>(&bytes).ok());
+    let saved_tags = saved.as_ref().map_or(&metadata.tags, |saved| &saved.tags);
+    for tag in saved_tags.as_deref().unwrap_or_default() {
         if let Some(color) = tag.strip_prefix(COLOR_TAG_PREFIX) {
             let mut chars = color.chars();
             label = Some(chars.next().map_or_else(String::new, |c| {
                 c.to_uppercase().collect::<String>() + chars.as_str()
             }));
-        } else {
-            tags.push(tag.clone());
+        } else if let Some(keyword) = tag.strip_prefix(USER_TAG_PREFIX)
+            && !tags.iter().any(|tag| tag == keyword)
+        {
+            tags.push(keyword.to_owned());
         }
     }
-    match xmp_dom::update(content, rating, label.as_deref(), &tags) {
+    let update = if update_culling {
+        xmp_dom::update(content, rating, label.as_deref(), &tags)
+    } else {
+        xmp_dom::update_subjects(content, &tags)
+    };
+    match update {
         Ok(updated) => {
             if updated.as_bytes() != bytes
                 && let Err(error) = file_ops::write_file_atomic(&path, updated.as_bytes())
@@ -323,12 +390,55 @@ mod xmp_safety_tests {
         let metadata = ImageMetadata {
             rating: 3,
             tags: Some(vec![
-                "family & <friends>".into(),
+                "user:family & <friends>".into(),
                 format!("{COLOR_TAG_PREFIX}red"),
             ]),
             ..Default::default()
         };
         sync_metadata_to_xmp(path, &path.with_extension("arw.rrdata"), &metadata, true);
+    }
+
+    #[test]
+    fn subject_keywords_round_trip_legacy_and_external_sidecars() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("sample.arw");
+        let sidecar = get_primary_sidecar_path(&raw);
+        let xmp = raw.with_extension("xmp");
+        fs::write(
+            &xmp,
+            xmp_dom::update(
+                xmp_dom::SKELETON,
+                0,
+                None,
+                &["Paris".into(), "user:beach".into(), "beach".into()],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+
+        let mut metadata = ImageMetadata {
+            tags: Some(vec!["Paris".into(), "ai-only".into()]),
+            ..Default::default()
+        };
+        assert!(sync_metadata_from_xmp(&raw, &sidecar, &mut metadata));
+        assert_eq!(
+            metadata.tags.as_deref().unwrap(),
+            ["user:Paris", "ai-only", "user:beach"]
+        );
+        assert!(!sync_metadata_from_xmp(&raw, &sidecar, &mut metadata));
+        let mut imported = ImageMetadata::default();
+        merge_xmp_metadata_fields(&xmp_dom::read(&xmp).unwrap(), &mut imported);
+        assert_eq!(
+            imported.tags.as_deref().unwrap(),
+            ["user:Paris", "user:beach"]
+        );
+
+        sync_metadata_to_xmp(&raw, &sidecar, &metadata, true);
+        assert_eq!(
+            extract_xmp_tags(&xmp_dom::read(&xmp).unwrap()),
+            ["Paris", "beach"]
+        );
     }
 
     #[test]
