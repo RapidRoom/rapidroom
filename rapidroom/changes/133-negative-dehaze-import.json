@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,
-  "notes": "Provisional: RAW Lightroom sidecars now import negative Dehaze at 0.125 strength, calibrated on two effective night photos with Dehaze -15 and -23; values beyond -23 are extrapolated. Zeroing was nearly as good (mean-luma error 3.224 versus 3.474), and the original-night black fraction remains far off (3.560% versus Lightroom 11.655%). The third photo was a positive-Dehaze unchanged control, not a calibration point. Clarity, Texture, positive Dehaze, rendered sources, and default renders are unchanged. Reusable .xmp presets applied to RAW and mask-local LocalDehaze remain unscaled exceptions."
+  "notes": "Provisional: RAW Lightroom sidecars now import negative Dehaze at 0.25 strength (the maintainer chose 0.25 on 2026-12-03). It is a compromise: on neutral Lightroom exports of three Sony photos it fits a night scene closely (mean-luma error 0.71 at Dehaze -15, 1.11 at -50) but still under-lifts two daylight photos, where RapidRoom's response to negative Dehaze is weaker than Lightroom's even at full strength; a scene-adaptive response would fit better. Clarity, Texture, positive Dehaze, rendered sources, and default renders are unchanged. Reusable .xmp presets applied to RAW and mask-local LocalDehaze remain unscaled exceptions."
 }

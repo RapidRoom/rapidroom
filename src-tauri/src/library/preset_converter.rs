@@ -1337,7 +1337,7 @@ fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, St
     Ok(scalar_attributes(&properties))
 }
 
-const RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW: f64 = 0.125;
+const RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW: f64 = 0.25;
 
 pub(crate) const BASIC_MAPPINGS: &[(&str, &str)] = &[
     ("Exposure2012", "exposure"),
@@ -2951,7 +2951,7 @@ mod tests {
         let xmp = r#"<rdf:Description
             crs:Dehaze="-40" crs:Clarity2012="-20" crs:Texture="-20" />"#;
         let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
-        assert_eq!(raw.adjustments["dehaze"], json!(-5.0));
+        assert_eq!(raw.adjustments["dehaze"], json!(-10.0));
         assert_eq!(raw.adjustments["clarity"], json!(-20));
         assert_eq!(raw.adjustments["structure"], json!(-20));
 
@@ -2977,7 +2977,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(preset.adjustments["dehaze"], json!(-5.0));
+        assert_eq!(preset.adjustments["dehaze"], json!(-10.0));
     }
 
     #[test]
