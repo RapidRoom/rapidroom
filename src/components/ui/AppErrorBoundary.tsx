@@ -7,7 +7,10 @@ interface Props {
   scope: InterfaceScope;
   children: ReactNode;
   onRestore?: (scope: InterfaceScope) => void;
+  resetKey?: string | null;
 }
+
+const toError = (value: unknown): Error => (value instanceof Error ? value : new Error(String(value)));
 
 interface State {
   error: Error | null;
@@ -60,10 +63,17 @@ export default class AppErrorBoundary extends Component<Props, State> {
   state: State = { error: null, componentStack: '' };
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
-    return { error: error instanceof Error ? error : new Error(String(error)) };
+    return { error: toError(error) };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  componentDidUpdate(prev: Props) {
+    if (this.state.error && prev.resetKey !== this.props.resetKey) {
+      this.setState({ error: null, componentStack: '' });
+    }
+  }
+
+  componentDidCatch(thrown: unknown, info: ErrorInfo) {
+    const error = toError(thrown);
     const componentStack = info.componentStack ?? '';
     this.setState({ componentStack });
     console.error(`[ErrorBoundary:${this.props.scope}] ${error.message}\n${error.stack ?? ''}${componentStack}`);

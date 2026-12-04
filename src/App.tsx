@@ -1262,7 +1262,7 @@ function App() {
                   )}
                 >
                   {selectedImage && (
-                    <AppErrorBoundary scope="editor">
+                    <AppErrorBoundary scope="editor" resetKey={selectedImage.path}>
                       <EditorView
                         transformWrapperRef={transformWrapperRef}
                         wgpuBackgroundRef={wgpuBackgroundRef}

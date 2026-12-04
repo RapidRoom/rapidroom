@@ -80,3 +80,30 @@ it('shows a recovery card, isolates the failing view and restores without touchi
   expect(state.historyIndex).toBe(1);
   expect(mocks.invoke.mock.calls.length).toBe(sidecarWrites);
 });
+
+it('resets the editor boundary when the photo changes and survives non-Error throws', async () => {
+  const Thrower = ({ value }: { value: unknown }) => {
+    if (value !== 'ok') throw value;
+    return <span data-testid="healthy" />;
+  };
+  const render = (scope: 'editor' | 'app', path: string, value: unknown) =>
+    act(async () =>
+      root.render(
+        <AppErrorBoundary scope={scope} resetKey={path}>
+          <Thrower value={value} />
+        </AppErrorBoundary>,
+      ),
+    );
+
+  await render('editor', '/a.jpg', 'bad');
+  expect(host.querySelector('[data-error-boundary="editor"]')?.textContent).toContain('bad');
+  await render('editor', '/b.jpg', 'ok');
+  expect(host.querySelector('[data-testid=healthy]')).not.toBeNull();
+  expect(host.querySelector('[role=alert]')).toBeNull();
+
+  for (const value of [null, undefined, { code: 7 }]) {
+    await render('app', `/${String(value)}`, value);
+    expect(host.querySelector('[data-error-boundary="app"]')).not.toBeNull();
+  }
+  expect(console.error).toHaveBeenCalledWith(expect.stringContaining('[ErrorBoundary:app] null'));
+});
