@@ -302,7 +302,6 @@ struct MoveBundle {
 struct MoveFileStamp {
     len: u64,
     modified: std::time::SystemTime,
-    #[cfg(unix)]
     identity: (u64, u64),
     #[cfg(unix)]
     changed: (i64, i64),
@@ -314,15 +313,8 @@ struct MoveFileStamp {
 struct MoveReceipt {
     file_id: (u64, u64),
     len: u64,
-    modified: std::time::SystemTime,
+    modified: (i64, u32),
     digest: String,
-}
-
-#[cfg(unix)]
-fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
-    use std::os::unix::fs::MetadataExt;
-    let metadata = file.metadata()?;
-    Ok((metadata.dev(), metadata.ino()))
 }
 
 #[cfg(windows)]
@@ -343,21 +335,25 @@ fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
     ))
 }
 
-fn receipt_identity(path: &Path) -> std::io::Result<MoveReceipt> {
-    let before = move_file_stamp(path)?;
-    let file = fs::File::open(path)?;
-    let file_id = receipt_file_id(&file)?;
-    let mut digest = blake3::Hasher::new();
-    digest.update_reader(file)?;
-    if move_file_stamp(path)? != before {
-        return Err(std::io::Error::other(
-            "Move destination changed while recording its receipt",
-        ));
+fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<MoveReceipt> {
+    let changed = || std::io::Error::other("Move destination changed while recording its receipt");
+    if &move_file_stamp(path)? != expected {
+        return Err(changed());
     }
+    let file = fs::File::open(path)?;
+    if &open_move_file_stamp(&file)? != expected {
+        return Err(changed());
+    }
+    let mut digest = blake3::Hasher::new();
+    digest.update_reader(&file)?;
+    if &open_move_file_stamp(&file)? != expected || &move_file_stamp(path)? != expected {
+        return Err(changed());
+    }
+    let timestamp = filetime::FileTime::from_system_time(expected.modified);
     Ok(MoveReceipt {
-        file_id,
-        len: before.len,
-        modified: before.modified,
+        file_id: expected.identity,
+        len: expected.len,
+        modified: (timestamp.unix_seconds(), timestamp.nanoseconds()),
         digest: digest.finalize().to_string(),
     })
 }
@@ -372,10 +368,15 @@ fn receipt_path(dir: &Path, source: &Path, dest: &Path) -> PathBuf {
     dir.join(format!("{}.json", key.finalize()))
 }
 
-fn record_move_receipt(dir: &Path, source: &Path, dest: &Path) -> std::io::Result<()> {
+fn record_move_receipt(
+    dir: &Path,
+    source: &Path,
+    dest: &Path,
+    expected: &MoveFileStamp,
+) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     let path = receipt_path(dir, source, dest);
-    let bytes = serde_json::to_vec(&receipt_identity(dest)?)?;
+    let bytes = serde_json::to_vec(&receipt_identity(dest, expected)?)?;
     write_file_atomic_unmerged(&path, &bytes)?;
     #[cfg(unix)]
     {
@@ -391,7 +392,11 @@ fn matches_move_receipt(dir: &Path, source: &Path, dest: &Path) -> bool {
     fs::read(receipt_path(dir, source, dest))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<MoveReceipt>(&bytes).ok())
-        .is_some_and(|receipt| receipt_identity(dest).is_ok_and(|current| current == receipt))
+        .is_some_and(|receipt| {
+            move_file_stamp(dest)
+                .and_then(|stamp| receipt_identity(dest, &stamp))
+                .is_ok_and(|current| current == receipt)
+        })
 }
 
 // Serialize disk moves and their reference updates in the same order.
@@ -405,22 +410,48 @@ fn with_move_lock<T>(operation: impl FnOnce() -> T) -> Result<T, String> {
 }
 
 fn move_file_stamp(path: &Path) -> std::io::Result<MoveFileStamp> {
-    #[cfg(unix)]
-    use std::os::unix::fs::MetadataExt;
-
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() {
         return Err(std::io::Error::other("Expected a regular file"));
     }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        open_move_file_stamp(&fs::File::open(path)?)
+    }
+}
+
+fn open_move_file_stamp(file: &fs::File) -> std::io::Result<MoveFileStamp> {
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("Expected a regular file"));
+    }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        Ok(MoveFileStamp {
+            len: meta.len(),
+            modified: meta.modified()?,
+            identity: receipt_file_id(file)?,
+            created: meta.created().ok(),
+        })
+    }
+}
+
+#[cfg(unix)]
+fn stamp_from_metadata(meta: &fs::Metadata) -> std::io::Result<MoveFileStamp> {
+    use std::os::unix::fs::MetadataExt;
     Ok(MoveFileStamp {
         len: meta.len(),
         modified: meta.modified()?,
-        #[cfg(unix)]
         identity: (meta.dev(), meta.ino()),
-        #[cfg(unix)]
         changed: (meta.ctime(), meta.ctime_nsec()),
-        #[cfg(not(unix))]
-        created: meta.created().ok(),
     })
 }
 
@@ -496,7 +527,7 @@ fn finish_move_bundle(
                     member.source.display()
                 ));
             }
-            record_move_receipt(receipts, &member.source, &member.dest)
+            record_move_receipt(receipts, &member.source, &member.dest, dest_stamp)
                 .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
         }
     }
@@ -3284,6 +3315,63 @@ mod associated_xmp_sidecar_tests {
             assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"original");
             assert!(!other.join("IMG.ARW").exists());
         });
+    }
+
+    #[test]
+    fn move_receipt_refuses_replacement_after_destination_verification() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.ARW");
+        let dest = dir.path().join("dest.ARW");
+        let receipts = dir.path().join("receipts");
+        fs::write(&source, b"photo").unwrap();
+        fs::hard_link(&source, &dest).unwrap();
+        let member = PlannedMove {
+            source: source.clone(),
+            dest: dest.clone(),
+            retain_source: false,
+            is_image: true,
+            already_published: true,
+        };
+        let (_, verified) = verify_published_move(&member).unwrap();
+        fs::rename(&dest, dir.path().join("published.ARW")).unwrap();
+        fs::write(&dest, b"replacement").unwrap();
+
+        assert!(record_move_receipt(&receipts, &source, &dest, &verified).is_err());
+        assert!(!receipt_path(&receipts, &source, &dest).exists());
+        assert!(!matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(&source).unwrap(), b"photo");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn same_volume_move_journals_pre_epoch_timestamps() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let source = src.join("old.ARW");
+        let dest = dst.join("old.ARW");
+        let modified = filetime::FileTime::from_unix_time(-86_400, 123_456_789);
+        fs::write(&source, b"old photo").unwrap();
+        filetime::set_file_mtime(&source, modified).unwrap();
+        assert!(fs::metadata(&source).unwrap().modified().unwrap() < std::time::UNIX_EPOCH);
+
+        let (moved, result) = with_move_lock(|| {
+            move_files_locked(
+                &[p(&source)],
+                &p(&dst),
+                Some(&receipts),
+                |a, b| fs::hard_link(a, b),
+                |_, _| panic!("same-volume move should use a hard link"),
+            )
+        })
+        .unwrap();
+        result.unwrap();
+        assert_eq!(moved, HashMap::from([(p(&source), p(&dest))]));
+        assert!(matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(dest).unwrap(), b"old photo");
     }
 
     #[test]
