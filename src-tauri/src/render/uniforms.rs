@@ -181,6 +181,8 @@ pub struct GlobalAdjustments {
 
     pub monochrome: MonochromeSettings,
     pub frame_view: [[f32; 4]; 2],
+    /// Purple then green: amount 0-1 (Lightroom 0-20), hue range lo, hi (0-1 of Lightroom's 0-100).
+    pub defringe: [[f32; 4]; 2],
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
@@ -874,7 +876,17 @@ fn get_global_adjustments_from_json(
             MonochromeSettings::default()
         },
         frame_view: [[0.0; 4]; 2],
+        defringe: defringe_uniform(js_adjustments, is_monochrome),
     }
+}
+
+/// Lightroom's Defringe fields as the shader's two `[amount, hue lo, hue hi, 0]` rows.
+fn defringe_uniform(js_adjustments: &serde_json::Value, is_monochrome: bool) -> [[f32; 4]; 2] {
+    if is_monochrome || !is_tool_active(js_adjustments, "chromaticAberration") {
+        return [[0.0; 4]; 2];
+    }
+    crate::adjustments::defringe::fringes_from_json(js_adjustments)
+        .map(|fringe| [fringe.amount, fringe.range[0], fringe.range[1], 0.0])
 }
 
 fn get_mask_adjustments_from_json(

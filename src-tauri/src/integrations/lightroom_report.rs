@@ -82,7 +82,7 @@ fn bookkeeping(field: &str) -> bool {
             | "CircularGradientBasedCorrections"
             | "EnhanceDenoiseAlreadyApplied"
     ) || field.starts_with("Supports")
-        || field.starts_with("DefringePurpleHue") && field.ends_with("Default")
+        || field.starts_with("Defringe") && field.contains("Hue") && field.ends_with("Default")
 }
 
 fn unsupported_reason(field: &str) -> &'static str {
@@ -99,8 +99,6 @@ fn unsupported_reason(field: &str) -> &'static str {
         "calibration"
     } else if field.starts_with("Perspective") || field.starts_with("Upright") {
         "perspective"
-    } else if field.starts_with("Defringe") {
-        "defringe"
     } else if field.starts_with("Lens") || field.starts_with("Vignette") {
         "manualLens"
     } else if field.starts_with("PostCropVignette") {
@@ -283,6 +281,8 @@ fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome,
         (Outcome::Approximated, "curveInterpolation")
     } else if field.starts_with("LensProfile") || field == "AutoLateralCA" {
         (Outcome::Approximated, "lensfun")
+    } else if field.starts_with("Defringe") {
+        (Outcome::Approximated, "defringeFit")
     } else if pointer == "/crop" {
         (Outcome::Mapped, "cropGeometry")
     } else {
@@ -403,7 +403,6 @@ pub fn reason_text(reason: &str) -> &'static str {
         "noiseCompanion" => "Lightroom noise detail/contrast/smoothness has no matching operator",
         "calibration" => "Camera calibration primaries and shadow tint are not supported",
         "perspective" => "Lightroom perspective/Upright transforms are not imported",
-        "defringe" => "Lightroom defringe controls are not supported",
         "manualLens" => "Manual Adobe lens corrections are not imported",
         "vignetteCompanion" => "Lightroom vignette style/highlights has no matching operator",
         "retouch" => "Lightroom retouch/spot removal is not imported",
@@ -431,6 +430,9 @@ pub fn reason_text(reason: &str) -> &'static str {
         "curveInterpolation" => "Curve points are transferred; engine interpolation differs",
         "lensfun" => {
             "Lensfun substitutes for the Adobe lens profile when a matching lens is available"
+        }
+        "defringeFit" => {
+            "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced"
         }
         "nativeResponse" => {
             "Transferred to native controls; Lightroom rendering and units may differ"
@@ -465,7 +467,6 @@ mod tests {
             ("PerspectiveVertical", "perspective"),
             ("UprightVersion", "perspective"),
             ("LensManualDistortionAmount", "manualLens"),
-            ("DefringePurpleAmount", "defringe"),
             ("PostCropVignetteStyle", "vignetteCompanion"),
             ("PostCropVignetteHighlightContrast", "vignetteCompanion"),
             ("RetouchInfo", "retouch"),
@@ -478,6 +479,20 @@ mod tests {
             assert_eq!(r.settings[0].field, field);
             assert_eq!(r.settings[0].reason, reason);
         }
+    }
+    #[test]
+    fn defringe_fields_import_and_export_with_a_fit_note() {
+        let xmp = r#"<root crs:DefringePurpleAmount="12" crs:DefringePurpleHueLo="30" crs:DefringePurpleHueHi="70" crs:DefringeGreenAmount="0" crs:DefringeGreenHueLo="40" crs:DefringeGreenHueHi="60" crs:DefringePurpleHueLoDefault="30"/>"#;
+        let preset = convert_xmp_to_preset(xmp).unwrap();
+        assert_eq!(preset.adjustments["defringePurpleAmount"], 12.0);
+        assert_eq!(preset.adjustments["defringeGreenHueHi"], 60.0);
+        let r = settings_report(xmp, &preset);
+        assert_eq!((r.mapped, r.approximated, r.ignored), (0, 6, 0));
+        assert!(r.settings.iter().all(|s| s.reason == "defringeFit"));
+        let (body, unsupported) = crate::library::preset_xmp::serialize(&preset).unwrap();
+        assert!(unsupported.is_empty(), "{unsupported:?}");
+        assert!(body.contains(r#"crs:DefringePurpleAmount="12""#), "{body}");
+        assert!(body.contains(r#"crs:DefringeGreenHueLo="40""#), "{body}");
     }
     #[test]
     fn scope_blank_metadata_and_bookkeeping_do_not_warn() {
