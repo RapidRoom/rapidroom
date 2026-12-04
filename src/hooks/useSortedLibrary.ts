@@ -15,7 +15,6 @@ import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
 
-
 export const ADVANCED_QUERY_REGEX =
   /^(iso|aperture|f|shutter|s|focal|mm|rating|color|camera|make|model|lens)(?=\s*[:<>=])\s*(?::)?\s*(>=|<=|>|<|=)?\s*(.+)$/i;
 
@@ -397,10 +396,8 @@ export function useSortedLibrary() {
   const needsExif = useLibraryStore((state) => usesExif(state.sortCriteria, state.searchCriteria));
   const exifByPath = useLibraryStore((state) => (needsExif ? state.exifByPath : NO_EXIF));
 
-  const appSettings = useSettingsStore((state) => state.appSettings);
-
-  const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
-  const groupEditedFiles = appSettings?.groupEditedFiles ?? true;
+  const groupingMode = useSettingsStore((state) => state.appSettings?.grouping ?? 'off');
+  const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
 
   const grouped = useMemo(() => {
     return computeGroupedLibrary(
@@ -414,7 +411,7 @@ export function useSortedLibrary() {
         expandedStacks,
         exifByPath,
       },
-      { appSettings },
+      { appSettings: { grouping: groupingMode, groupEditedFiles } },
       { includeBadges: false },
     );
   }, [
@@ -424,7 +421,8 @@ export function useSortedLibrary() {
     imageRatings,
     filterCriteria,
     searchCriteria,
-    appSettings,
+    groupingMode,
+    groupEditedFiles,
     denoiseStatuses,
     exifByPath,
   ]);

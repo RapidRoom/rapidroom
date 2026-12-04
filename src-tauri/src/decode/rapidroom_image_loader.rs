@@ -525,7 +525,7 @@ pub(crate) fn spawn_exact_redecode(
         );
         let _ = app_handle.emit(
             "decoded-source-ready",
-            serde_json::json!({ "path": virtual_path }),
+            serde_json::json!({ "path": virtual_path, "loadGeneration": my_generation }),
         );
     });
 }

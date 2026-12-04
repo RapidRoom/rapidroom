@@ -17,7 +17,9 @@ use crate::render::cache_utils::{calculate_effects_hash, calculate_transform_has
 use crate::render::geometry::{get_geometry_params_from_json, is_geometry_identity};
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::display::DisplayLayer;
-use crate::render::gpu::output::process_and_get_dynamic_image;
+use crate::render::gpu::output::{
+    process_and_get_dynamic_image, process_and_get_dynamic_image_oneshot,
+};
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::image_processing::downscale_f32_image;
 use crate::render::options::{resolve_render_options, resolve_render_options_from_handle};
@@ -324,21 +326,32 @@ pub async fn apply_adjustments(
 
 #[tauri::command]
 pub async fn generate_uncropped_preview(
+    image_path: String,
+    load_generation: usize,
     js_adjustments: serde_json::Value,
     target_resolution: Option<u32>,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<Response, String> {
-    let context = get_or_init_gpu_context(&state, &app_handle)?;
-    let mut adjustments_clone = js_adjustments.clone();
-    hydrate_adjustments(&state, &mut adjustments_clone);
+    let loaded_image = {
+        let image = state
+            .original_image
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let source = PreviewSelection {
+            path: image_path,
+            generation: load_generation,
+        };
+        let generation = state.load_image_generation.load(Ordering::SeqCst);
+        match image.as_ref() {
+            Some(image) if source.matches(generation, Some(image)) => image.clone(),
+            _ => return Ok(Response::new(Vec::<u8>::new())),
+        }
+    };
 
-    let loaded_image = state
-        .original_image
-        .lock()
-        .unwrap()
-        .clone()
-        .ok_or("No original image loaded")?;
+    let context = get_or_init_gpu_context(&state, &app_handle)?;
+    let mut adjustments_clone = js_adjustments;
+    hydrate_adjustments(&state, &mut adjustments_clone);
 
     tokio::task::spawn_blocking(move || {
         let state = app_handle.state::<AppState>();
@@ -816,7 +829,7 @@ async fn render_preview_for_path(
         let lut = lut_path
             .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok());
         culling_preview::ensure_current(&cancel_token)?;
-        let final_image = process_and_get_dynamic_image(
+        let final_image = process_and_get_dynamic_image_oneshot(
             &context,
             &state,
             &source,

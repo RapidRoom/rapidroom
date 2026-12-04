@@ -24,7 +24,9 @@ const WORKGROUP: u32 = 8;
 const POOL_SHARE: u64 = 12;
 const MIN_POOL_KEEP_BYTES: u64 = 128 << 20;
 const POOL_KEEP_BYTES: u64 = 768 << 20;
+const POOL_LARGE_SLOT_BYTES: u64 = 96 << 20;
 const POOL_KEEP_ENCODES: u64 = 8;
+const POOL_LARGE_KEEP_ENCODES: u64 = 2;
 const MAP_CACHE_ENTRIES: usize = 6;
 const MAP_SHARE: u64 = 32;
 const MIN_MAP_CACHE_BYTES: u64 = 64 << 20;
@@ -575,6 +577,15 @@ pub fn encode<T>(
     encode_submitted(context, build).map(|(output, _)| output)
 }
 
+fn should_retain_pool_slot(bytes: u64, last_encode: u64, encode_index: u64) -> bool {
+    let keep_encodes = if bytes > POOL_LARGE_SLOT_BYTES {
+        POOL_LARGE_KEEP_ENCODES
+    } else {
+        POOL_KEEP_ENCODES
+    };
+    encode_index - last_encode.min(encode_index) < keep_encodes
+}
+
 pub fn encode_submitted<T>(
     context: &GpuContext,
     build: impl FnOnce(&mut ComputeEncoder) -> T,
@@ -618,7 +629,7 @@ pub fn encode_submitted<T>(
         .unwrap_or_default();
     let mut pool = pipelines.pool.lock().unwrap_or_else(|e| e.into_inner());
     pool.extend(free);
-    pool.retain(|slot| encode_index - slot.last_encode.min(encode_index) < POOL_KEEP_ENCODES);
+    pool.retain(|slot| should_retain_pool_slot(slot.bytes(), slot.last_encode, encode_index));
     let keep = memory_share(context, POOL_SHARE, MIN_POOL_KEEP_BYTES, POOL_KEEP_BYTES);
     let mut kept = 0u64;
     let mut index = pool.len();
@@ -1286,5 +1297,42 @@ impl<'a> ComputeEncoder<'a> {
             Bind::default(),
         );
         self.blur(coeffs, radius, 1, 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compute_pool_retains_large_slots_across_recent_encodes_and_drops_stale_ones() {
+        let preview_4k_f16 = 3840u64 * 2160 * 8; // ~63 MiB (under threshold)
+        let preview_4k_f32 = 3840u64 * 2160 * 16; // ~127 MiB (4K Rgba32Float scratch)
+        let export_33mp_f16 = 7008u64 * 4672 * 8; // ~250 MiB
+
+        // Normal slots stay pooled for POOL_KEEP_ENCODES (8) encodes.
+        assert!(should_retain_pool_slot(preview_4k_f16, 10, 10));
+        assert!(should_retain_pool_slot(preview_4k_f16, 10, 17));
+        assert!(!should_retain_pool_slot(preview_4k_f16, 10, 18));
+
+        // 4K Rgba32Float scratch slots stay pooled across active slider drags (last 1-2 encodes)
+        // and are dropped once unused for 2 encodes.
+        assert!(
+            should_retain_pool_slot(preview_4k_f32, 10, 10),
+            "4K Rgba32Float slot must stay pooled right after use for slider-drag reuse"
+        );
+        assert!(
+            should_retain_pool_slot(preview_4k_f32, 10, 11),
+            "4K Rgba32Float slot must survive one intervening encode"
+        );
+        assert!(
+            !should_retain_pool_slot(preview_4k_f32, 10, 12),
+            "stale 4K Rgba32Float slot must be dropped after 2 encodes without use"
+        );
+
+        // Full-resolution export slots follow the same short recency window instead of lingering for 8 encodes.
+        assert!(should_retain_pool_slot(export_33mp_f16, 10, 10));
+        assert!(should_retain_pool_slot(export_33mp_f16, 10, 11));
+        assert!(!should_retain_pool_slot(export_33mp_f16, 10, 12));
     }
 }
