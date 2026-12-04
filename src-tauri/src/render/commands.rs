@@ -18,7 +18,8 @@ use crate::render::geometry::{get_geometry_params_from_json, is_geometry_identit
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::display::DisplayLayer;
 use crate::render::gpu::output::{
-    process_and_get_dynamic_image, process_and_get_dynamic_image_with_precision,
+    process_and_get_dynamic_image, process_and_get_dynamic_image_oneshot,
+    process_and_get_dynamic_image_with_precision,
 };
 use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::image_processing::downscale_f32_image;
@@ -936,7 +937,7 @@ async fn render_preview_for_path(
         let lut = lut_path
             .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok());
         culling_preview::ensure_current(&cancel_token)?;
-        let final_image = process_and_get_dynamic_image(
+        let final_image = process_and_get_dynamic_image_oneshot(
             &context,
             &state,
             &source,
