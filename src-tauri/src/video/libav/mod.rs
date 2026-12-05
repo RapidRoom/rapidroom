@@ -636,9 +636,27 @@ impl Drop for Codec {
     }
 }
 
+/// One reference to an FFmpeg buffer, owned by this value and unreferenced on drop.
 pub struct BufferRef(pub *mut AVBufferRef);
 
+// FFmpeg counts buffer references atomically, and no other thread can reach this
+// `AVBufferRef`, so the reference may move to another thread. It is not `Sync`.
 unsafe impl Send for BufferRef {}
+
+impl BufferRef {
+    /// A new reference to the same buffer. `None` when FFmpeg is out of memory.
+    pub fn share(&self, libav: &Libav) -> Option<Self> {
+        let shared = unsafe { libav.util.av_buffer_ref(self.0) };
+        (!shared.is_null()).then_some(Self(shared))
+    }
+
+    /// Hands the reference to a field FFmpeg unreferences itself, such as `hw_device_ctx`.
+    pub fn into_raw(self) -> *mut AVBufferRef {
+        let raw = self.0;
+        std::mem::forget(self);
+        raw
+    }
+}
 
 impl Drop for BufferRef {
     fn drop(&mut self) {
@@ -703,7 +721,7 @@ impl Graph {
         libav: &Libav,
         filter: &str,
         name: &str,
-        device: *mut AVBufferRef,
+        device: BufferRef,
     ) -> Result<*mut AVFilterContext, String> {
         let (filter_c, name_c) = (cstring(filter)?, cstring(name)?);
         let definition = unsafe { libav.filter.avfilter_get_by_name(filter_c.as_ptr()) };
@@ -719,7 +737,7 @@ impl Graph {
             return Err(format!("Could not create the {} filter", filter));
         }
         let initialized = unsafe {
-            (*context).hw_device_ctx = libav.util.av_buffer_ref(device);
+            (*context).hw_device_ctx = device.into_raw();
             libav.filter.avfilter_init_str(context, ptr::null())
         };
         libav.check(
