@@ -442,6 +442,17 @@
       "previous": "Foto anterior",
       "seconds": "{{seconds}} s",
       "title": "Presentación"
+    },
+    "aiSearch": {
+      "button": "Buscar por descripción",
+      "buttonTooltip": "Buscar por descripción con IA en el dispositivo (Mayús+Intro)",
+      "findSimilar": "Buscar similares",
+      "textBanner": "Fotos que coinciden con «{{query}}»",
+      "similarBanner": "Fotos similares a {{name}}",
+      "indexed": "{{indexed}} de {{total}} fotos indexadas",
+      "clear": "Borrar",
+      "unavailable": "Activa primero el etiquetado con IA en Ajustes. Las fotos se indexan para la búsqueda mientras se etiquetan.",
+      "failed": "Error en la búsqueda con IA: {{error}}"
     }
   },
   "lightroomWorkspace": {

@@ -1,0 +1,333 @@
+//! CLIP image embeddings kept per folder, for text search and "Find similar".
+//! Idea from Lap (julyx10/lap@c306fc9c): store one CLIP image embedding per photo and rank
+//! by cosine similarity. RapidRoom keeps them in the app cache, one small file per folder.
+
+use half::f16;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+pub const EMBEDDING_DIM: usize = 512;
+const MAGIC: &[u8; 8] = b"RRCLIP01";
+const STORE_DIR: &str = "clip-embeddings";
+
+/// Identifies one version of a file without reading it: its size and modification time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fingerprint {
+    pub size: u64,
+    pub modified_ns: u64,
+}
+
+impl Fingerprint {
+    pub fn of(path: &Path) -> Option<Self> {
+        let meta = fs::metadata(path).ok()?;
+        let modified_ns = meta
+            .modified()
+            .ok()?
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_nanos() as u64;
+        Some(Self {
+            size: meta.len(),
+            modified_ns,
+        })
+    }
+}
+
+struct Entry {
+    fingerprint: Fingerprint,
+    embedding: Vec<f16>,
+}
+
+/// The embeddings of the photos in one folder, keyed by file name.
+#[derive(Default)]
+pub struct FolderEmbeddings {
+    entries: HashMap<String, Entry>,
+}
+
+pub fn normalize(vector: &mut [f32]) {
+    let norm = vector.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if norm > 0.0 && norm.is_finite() {
+        vector.iter_mut().for_each(|v| *v /= norm);
+    }
+}
+
+impl FolderEmbeddings {
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// True when `name` has an embedding made from this exact version of the file.
+    pub fn is_current(&self, name: &str, fingerprint: Fingerprint) -> bool {
+        self.entries
+            .get(name)
+            .is_some_and(|entry| entry.fingerprint == fingerprint)
+    }
+
+    /// The stored embedding, unit length. Searches skip the fingerprint check so a big folder
+    /// on a network share needs no per-file `stat`; indexing replaces stale entries.
+    pub fn get(&self, name: &str) -> Option<Vec<f32>> {
+        let entry = self.entries.get(name)?;
+        let mut vector: Vec<f32> = entry.embedding.iter().map(|v| v.to_f32()).collect();
+        normalize(&mut vector);
+        Some(vector)
+    }
+
+    pub fn insert(&mut self, name: String, fingerprint: Fingerprint, embedding: &[f32]) {
+        if embedding.len() != EMBEDDING_DIM || embedding.iter().any(|v| !v.is_finite()) {
+            return;
+        }
+        let mut vector = embedding.to_vec();
+        normalize(&mut vector);
+        self.entries.insert(
+            name,
+            Entry {
+                fingerprint,
+                embedding: vector.into_iter().map(f16::from_f32).collect(),
+            },
+        );
+    }
+
+    /// Drops entries for files that are no longer in the folder.
+    pub fn retain_names(&mut self, keep: impl Fn(&str) -> bool) {
+        self.entries.retain(|name, _| keep(name));
+    }
+
+    pub fn encode(&self, folder: &Path) -> Vec<u8> {
+        let folder = folder.to_string_lossy();
+        let mut out =
+            Vec::with_capacity(32 + folder.len() + self.entries.len() * (EMBEDDING_DIM * 2 + 64));
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&(folder.len() as u32).to_le_bytes());
+        out.extend_from_slice(folder.as_bytes());
+        out.extend_from_slice(&(self.entries.len() as u32).to_le_bytes());
+        let mut names: Vec<&String> = self.entries.keys().collect();
+        names.sort_unstable();
+        for name in names {
+            let entry = &self.entries[name];
+            out.extend_from_slice(&(name.len() as u32).to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(&entry.fingerprint.size.to_le_bytes());
+            out.extend_from_slice(&entry.fingerprint.modified_ns.to_le_bytes());
+            for value in &entry.embedding {
+                out.extend_from_slice(&value.to_bits().to_le_bytes());
+            }
+        }
+        out
+    }
+
+    /// `None` for a file from another folder (hash collision), another format or a torn write.
+    pub fn decode(bytes: &[u8], folder: &Path) -> Option<Self> {
+        let mut reader = Reader { bytes, pos: 0 };
+        if reader.take(MAGIC.len())? != MAGIC {
+            return None;
+        }
+        let folder_len = reader.u32()? as usize;
+        if reader.take(folder_len)? != folder.to_string_lossy().as_bytes() {
+            return None;
+        }
+        let count = reader.u32()? as usize;
+        let mut entries = HashMap::with_capacity(count.min(1 << 20));
+        for _ in 0..count {
+            let name_len = reader.u32()? as usize;
+            let name = String::from_utf8(reader.take(name_len)?.to_vec()).ok()?;
+            let fingerprint = Fingerprint {
+                size: reader.u64()?,
+                modified_ns: reader.u64()?,
+            };
+            let raw = reader.take(EMBEDDING_DIM * 2)?;
+            let embedding = raw
+                .chunks_exact(2)
+                .map(|pair| f16::from_bits(u16::from_le_bytes([pair[0], pair[1]])))
+                .collect();
+            entries.insert(
+                name,
+                Entry {
+                    fingerprint,
+                    embedding,
+                },
+            );
+        }
+        (reader.pos == bytes.len()).then_some(Self { entries })
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, len: usize) -> Option<&'a [u8]> {
+        let end = self.pos.checked_add(len)?;
+        let slice = self.bytes.get(self.pos..end)?;
+        self.pos = end;
+        Some(slice)
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.take(8)?.try_into().ok()?))
+    }
+}
+
+pub fn store_path(cache_dir: &Path, folder: &Path) -> PathBuf {
+    let digest = Sha256::digest(folder.to_string_lossy().as_bytes());
+    cache_dir
+        .join(STORE_DIR)
+        .join(format!("{}.bin", hex::encode(&digest[..12])))
+}
+
+/// An empty store when the folder has none yet or its file can't be read.
+pub fn load(cache_dir: &Path, folder: &Path) -> FolderEmbeddings {
+    fs::read(store_path(cache_dir, folder))
+        .ok()
+        .and_then(|bytes| FolderEmbeddings::decode(&bytes, folder))
+        .unwrap_or_default()
+}
+
+/// Writes through a temporary file, so a reader never sees half a store.
+pub fn save(cache_dir: &Path, folder: &Path, store: &FolderEmbeddings) -> io::Result<()> {
+    let path = store_path(cache_dir, folder);
+    let dir = path.parent().unwrap_or(cache_dir);
+    fs::create_dir_all(dir)?;
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    io::Write::write_all(&mut temp, &store.encode(folder))?;
+    temp.persist(&path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+/// Candidates by cosine similarity to `query` (all unit length), best first, at most `limit`.
+pub fn rank<K>(
+    query: &[f32],
+    candidates: impl IntoIterator<Item = (K, Vec<f32>)>,
+    limit: usize,
+) -> Vec<(K, f32)> {
+    let mut scored: Vec<(K, f32)> = candidates
+        .into_iter()
+        .filter(|(_, vector)| vector.len() == query.len())
+        .map(|(key, vector)| {
+            let score = vector.iter().zip(query).map(|(a, b)| a * b).sum::<f32>();
+            (key, score)
+        })
+        .collect();
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+    scored.truncate(limit);
+    scored
+}
+
+/// Keeps the results that score close to the best one. Text-to-image cosine scores from CLIP sit
+/// in a narrow band (about 0.15 to 0.35), so a fixed cut-off would be wrong for some queries.
+pub fn keep_close_to_best<K>(mut ranked: Vec<(K, f32)>, margin: f32) -> Vec<(K, f32)> {
+    if let Some(best) = ranked.first().map(|(_, score)| *score) {
+        ranked.retain(|(_, score)| *score >= best - margin);
+    }
+    ranked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unit(seed: u32) -> Vec<f32> {
+        let mut state = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
+        let mut v: Vec<f32> = (0..EMBEDDING_DIM)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                (state as f32 / u32::MAX as f32) - 0.5
+            })
+            .collect();
+        normalize(&mut v);
+        v
+    }
+
+    fn fp(size: u64) -> Fingerprint {
+        Fingerprint {
+            size,
+            modified_ns: 1_700_000_000_000_000_000,
+        }
+    }
+
+    #[test]
+    fn store_round_trips_through_its_file_format() {
+        let folder = Path::new("/photos/2026/trip");
+        let mut store = FolderEmbeddings::default();
+        store.insert("a.ARW".into(), fp(10), &unit(1));
+        store.insert("b.jpg".into(), fp(20), &unit(2));
+        let decoded = FolderEmbeddings::decode(&store.encode(folder), folder).unwrap();
+        assert_eq!(decoded.len(), 2);
+        assert!(decoded.is_current("a.ARW", fp(10)));
+        assert!(!decoded.is_current("a.ARW", fp(11)));
+        let restored = decoded.get("b.jpg").unwrap();
+        let cosine: f32 = restored.iter().zip(unit(2)).map(|(a, b)| a * b).sum();
+        assert!(cosine > 0.9999, "f16 storage kept cosine {cosine}");
+    }
+
+    #[test]
+    fn a_store_from_another_folder_or_a_torn_file_is_not_used() {
+        let mut store = FolderEmbeddings::default();
+        store.insert("a.jpg".into(), fp(1), &unit(1));
+        let bytes = store.encode(Path::new("/a"));
+        assert!(FolderEmbeddings::decode(&bytes, Path::new("/b")).is_none());
+        assert!(FolderEmbeddings::decode(&bytes[..bytes.len() - 1], Path::new("/a")).is_none());
+        assert!(FolderEmbeddings::decode(b"garbage", Path::new("/a")).is_none());
+    }
+
+    #[test]
+    fn save_and_load_use_the_cache_dir_and_wrong_sized_vectors_are_ignored() {
+        let cache = tempfile::tempdir().unwrap();
+        let folder = Path::new("/photos/x");
+        let mut store = FolderEmbeddings::default();
+        store.insert("a.jpg".into(), fp(1), &unit(1));
+        store.insert("short.jpg".into(), fp(1), &[1.0; 8]);
+        store.insert("nan.jpg".into(), fp(1), &[f32::NAN; EMBEDDING_DIM]);
+        save(cache.path(), folder, &store).unwrap();
+        let loaded = load(cache.path(), folder);
+        assert_eq!(loaded.len(), 1);
+        assert!(load(cache.path(), Path::new("/photos/y")).is_empty());
+    }
+
+    #[test]
+    fn ranking_puts_the_nearest_vector_first_and_honours_the_limit() {
+        let query = unit(7);
+        let mut near = query.clone();
+        near[0] += 0.3;
+        normalize(&mut near);
+        let candidates = vec![("far", unit(8)), ("near", near), ("same", query.clone())];
+        let ranked = rank(&query, candidates, 2);
+        assert_eq!(
+            ranked.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
+            ["same", "near"]
+        );
+        assert!((ranked[0].1 - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn close_to_best_drops_the_long_tail() {
+        let ranked = vec![("a", 0.31), ("b", 0.29), ("c", 0.22)];
+        let kept = keep_close_to_best(ranked, 0.05);
+        assert_eq!(kept.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["a", "b"]);
+    }
+
+    #[test]
+    fn removed_files_are_pruned() {
+        let mut store = FolderEmbeddings::default();
+        store.insert("keep.jpg".into(), fp(1), &unit(1));
+        store.insert("gone.jpg".into(), fp(1), &unit(2));
+        store.retain_names(|name| name == "keep.jpg");
+        assert_eq!(store.len(), 1);
+        assert!(store.get("gone.jpg").is_none());
+    }
+}

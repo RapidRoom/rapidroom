@@ -824,6 +824,8 @@ pub fn run() {
             library::albums::set_opened_album,
             library::albums::get_album_images,
             library::tagging::start_background_indexing,
+            library::tagging::search::search_images_by_text,
+            library::tagging::search::find_similar_images,
             library::tagging::clear_ai_tags,
             library::tagging::clear_all_tags,
             library::tagging::add_tag_for_paths,

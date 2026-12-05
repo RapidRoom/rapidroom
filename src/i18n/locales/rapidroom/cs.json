@@ -396,6 +396,17 @@
       "previous": "Předchozí fotografie",
       "seconds": "{{seconds}} s",
       "title": "Prezentace"
+    },
+    "aiSearch": {
+      "button": "Hledat podle popisu",
+      "buttonTooltip": "Hledat podle popisu pomocí AI v zařízení (Shift+Enter)",
+      "findSimilar": "Najít podobné",
+      "textBanner": "Fotky odpovídající „{{query}}“",
+      "similarBanner": "Fotky podobné {{name}}",
+      "indexed": "Indexováno {{indexed}} z {{total}} fotek",
+      "clear": "Vymazat",
+      "unavailable": "Nejprve zapněte AI štítkování v Nastavení. Fotky se při štítkování indexují pro vyhledávání.",
+      "failed": "Hledání pomocí AI selhalo: {{error}}"
     }
   },
   "lightroomWorkspace": {

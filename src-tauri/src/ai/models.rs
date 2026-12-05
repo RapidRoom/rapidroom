@@ -1345,6 +1345,14 @@ pub async fn get_or_init_upscale_model(
     Ok(upscale_model)
 }
 
+/// True when the CLIP model and tokenizer are already on disk, so search can load them without
+/// downloading anything.
+pub(crate) fn clip_models_downloaded(app_handle: &tauri::AppHandle) -> bool {
+    get_models_dir(app_handle).is_ok_and(|dir| {
+        dir.join(CLIP_MODEL_FILENAME).is_file() && dir.join(CLIP_TOKENIZER_FILENAME).is_file()
+    })
+}
+
 pub async fn get_or_init_clip_models(
     app_handle: &tauri::AppHandle,
     ai_state_mutex: &Mutex<Option<AiState>>,

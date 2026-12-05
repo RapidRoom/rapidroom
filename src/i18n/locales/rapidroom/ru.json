@@ -453,6 +453,17 @@
       "previous": "Предыдущее фото",
       "seconds": "{{seconds}} с",
       "title": "Презентация"
+    },
+    "aiSearch": {
+      "button": "Искать по описанию",
+      "buttonTooltip": "Искать по описанию с помощью ИИ на устройстве (Shift+Enter)",
+      "findSimilar": "Найти похожие",
+      "textBanner": "Фото по запросу «{{query}}»",
+      "similarBanner": "Фото, похожие на {{name}}",
+      "indexed": "Проиндексировано {{indexed}} из {{total}} фото",
+      "clear": "Сбросить",
+      "unavailable": "Сначала включите ИИ-теги в настройках. Фото индексируются для поиска во время расстановки тегов.",
+      "failed": "Ошибка ИИ-поиска: {{error}}"
     }
   },
   "lightroomWorkspace": {

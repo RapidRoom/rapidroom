@@ -99,6 +99,8 @@ enum UpstreamInvokes {
   SetFlagForPaths = 'set_flag_for_paths',
   ShowInFinder = 'show_in_finder',
   StartBackgroundIndexing = 'start_background_indexing',
+  SearchImagesByText = 'search_images_by_text',
+  FindSimilarImages = 'find_similar_images',
   StartMerge = 'start_merge',
   SubscribeAnalytics = 'subscribe_analytics',
   TestAIConnectorConnection = 'test_ai_connector_connection',

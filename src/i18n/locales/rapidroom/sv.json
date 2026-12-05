@@ -433,6 +433,17 @@
       "previous": "Föregående foto",
       "seconds": "{{seconds}} s",
       "title": "Presentation"
+    },
+    "aiSearch": {
+      "button": "Sök efter beskrivning",
+      "buttonTooltip": "Sök efter beskrivning med AI på enheten (Skift+Retur)",
+      "findSimilar": "Hitta liknande",
+      "textBanner": "Foton som matchar ”{{query}}”",
+      "similarBanner": "Foton som liknar {{name}}",
+      "indexed": "{{indexed}} av {{total}} foton indexerade",
+      "clear": "Rensa",
+      "unavailable": "Slå först på AI-taggning i Inställningar. Foton indexeras för sökning medan de taggas.",
+      "failed": "AI-sökningen misslyckades: {{error}}"
     }
   },
   "lightroomWorkspace": {
