@@ -350,12 +350,22 @@ impl Shot {
 
     fn read(source_path: &str) -> Self {
         let path = std::path::Path::new(source_path);
-        crate::metadata::exif_processing::read_exif_for_query(
+        let stored = crate::metadata::exif_processing::read_exif_for_query(
             &crate::metadata::sidecar::get_primary_sidecar_path(path),
             path,
-        )
-        .map(|exif| Self::from_exif(&exif))
-        .unwrap_or_default()
+        );
+        let exif = match stored {
+            Some(exif) if exif.contains_key("LensModel") => Some(exif),
+            // Stored EXIF can predate reading the lens name from the Panasonic MakerNote.
+            stored => crate::library::file_ops::read_file_mapped(path)
+                .ok()
+                .map(|bytes| {
+                    crate::metadata::exif_processing::read_exif_data_from_bytes(source_path, &bytes)
+                })
+                .filter(|fresh| fresh.contains_key("LensModel"))
+                .or(stored),
+        };
+        exif.map(|exif| Self::from_exif(&exif)).unwrap_or_default()
     }
 
     fn key(&self) -> ShotKey {
