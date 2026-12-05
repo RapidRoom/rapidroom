@@ -1,6 +1,6 @@
 import { captureSortTime } from '../utils/captureTime';
 import { useMemo } from 'react';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { SimilaritySearch, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
   RawStatus,
@@ -120,6 +120,7 @@ type LibrarySortState = Pick<
   ReturnType<typeof useLibraryStore.getState>,
   'imageList' | 'imageRatings' | 'filterCriteria' | 'sortCriteria'
 > & {
+  similaritySearch?: SimilaritySearch | null;
   searchCriteria: SearchCriteria;
   denoiseStatuses?: Record<string, { marked: boolean; denoised: boolean }>;
   expandedStacks?: Set<string>;
@@ -227,10 +228,12 @@ function computeGroupedLibrary(
     }
   };
 
-  const isSearchActive = parsedTags.length > 0 || lowerCaseSearchText !== '';
+  const similarityScores = libraryState.similaritySearch?.scores ?? null;
+  const isSearchActive = parsedTags.length > 0 || lowerCaseSearchText !== '' || similarityScores !== null;
 
   const matchesSearch = (image: ImageFile): boolean => {
     if (!isSearchActive) return true;
+    if (similarityScores && similarityScores[image.path] === undefined) return false;
 
     const lowerCaseImageTags = (image.tags || []).map((t) => t.toLowerCase().replace('user:', ''));
     const filename = image?.path?.split(/[\\/]/)?.pop()?.toLowerCase() || '';
@@ -326,6 +329,10 @@ function computeGroupedLibrary(
   };
 
   list.sort((a, b) => {
+    if (similarityScores) {
+      // Best match first, whatever the sort setting; ties keep name order.
+      return (similarityScores[b.path] ?? 0) - (similarityScores[a.path] ?? 0) || compareNames(a, b);
+    }
     let comparison: number;
 
     switch (key) {
@@ -393,6 +400,7 @@ export function useSortedLibrary() {
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const sortCriteria = useLibraryStore((state) => state.sortCriteria);
+  const similaritySearch = useLibraryStore((state) => state.similaritySearch);
   const needsExif = useLibraryStore((state) => usesExif(state.sortCriteria, state.searchCriteria));
   const exifByPath = useLibraryStore((state) => (needsExif ? state.exifByPath : NO_EXIF));
 
@@ -407,6 +415,7 @@ export function useSortedLibrary() {
         filterCriteria,
         searchCriteria,
         sortCriteria,
+        similaritySearch,
         denoiseStatuses,
         expandedStacks,
         exifByPath,
@@ -421,6 +430,7 @@ export function useSortedLibrary() {
     imageRatings,
     filterCriteria,
     searchCriteria,
+    similaritySearch,
     groupingMode,
     groupEditedFiles,
     denoiseStatuses,

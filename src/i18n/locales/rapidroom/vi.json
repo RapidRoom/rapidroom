@@ -431,6 +431,25 @@
       "previous": "Ảnh trước",
       "seconds": "{{seconds}} giây",
       "title": "Trình chiếu"
+    },
+    "aiSearch": {
+      "button": "Tìm theo mô tả",
+      "buttonTooltip": "Tìm theo mô tả bằng AI trên thiết bị (Shift+Enter)",
+      "findSimilar": "Tìm ảnh tương tự",
+      "textBanner": "Ảnh khớp với “{{query}}”",
+      "similarBanner": "Ảnh tương tự {{name}}",
+      "indexed": "Đã lập chỉ mục {{indexed}}/{{total}} ảnh",
+      "clear": "Xóa",
+      "unavailable": "Hãy bật gắn thẻ AI trong Cài đặt trước. Ảnh được lập chỉ mục để tìm kiếm khi gắn thẻ AI chạy.",
+      "failed": "Tìm kiếm AI thất bại: {{error}}",
+      "stopIndex": "Dừng tạo chỉ mục tìm kiếm",
+      "noCloseMatches": "Không có kết quả gần với “{{query}}”. Đang hiển thị các ảnh gần nhất.",
+      "englishHint": "Mô tả bằng tiếng Anh cho kết quả tốt nhất."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Chỉ mục tìm kiếm"
+      }
     }
   },
   "lightroomWorkspace": {

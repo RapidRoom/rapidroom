@@ -1345,6 +1345,14 @@ pub async fn get_or_init_upscale_model(
     Ok(upscale_model)
 }
 
+/// True when the CLIP model and tokenizer are already on disk, so search can load them without
+/// downloading anything.
+pub(crate) fn clip_models_downloaded(app_handle: &tauri::AppHandle) -> bool {
+    get_models_dir(app_handle).is_ok_and(|dir| {
+        dir.join(CLIP_MODEL_FILENAME).is_file() && dir.join(CLIP_TOKENIZER_FILENAME).is_file()
+    })
+}
+
 pub async fn get_or_init_clip_models(
     app_handle: &tauri::AppHandle,
     ai_state_mutex: &Mutex<Option<AiState>>,
@@ -1701,7 +1709,7 @@ mod runtime_compatibility_tests {
             let model = session(CLIP_MODEL_FILENAME, CLIP_MODEL_SHA256);
             let tokenizer =
                 tokenizers::Tokenizer::from_file(root.join(CLIP_TOKENIZER_FILENAME)).unwrap();
-            let tags = crate::library::tagging::generate_tags_with_clip(
+            let (tags, embedding) = crate::library::tagging::generate_tags_and_embedding_with_clip(
                 &image,
                 &model,
                 &tokenizer,
@@ -1715,6 +1723,7 @@ mod runtime_compatibility_tests {
             )
             .unwrap();
             assert!(!tags.is_empty());
+            assert_eq!(embedding.len(), 512);
             rows.push(serde_json::json!({"feature":"CLIP tags","seconds":started.elapsed().as_secs_f64(),"tags":tags}));
         }
         let report = serde_json::json!({"runtime":ort::info(),"fixtures":"deterministic RGB only; no camera-quality claim","rows":rows});

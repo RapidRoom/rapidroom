@@ -147,3 +147,46 @@ describe('capture-date ordering', () => {
     expect(result.map((image) => image.path)).toEqual(['/trip/japan.jpg', '/trip/hawaii.jpg']);
   });
 });
+
+describe('AI similarity search', () => {
+  const photos = ['/lib/beach.jpg', '/lib/dog.jpg', '/lib/street.jpg', '/lib/zebra.jpg'].map((path, i) =>
+    makeImage(path, i),
+  );
+  const run = (scores: Record<string, number> | null, rating = 0, text = '') =>
+    computeSortedLibrary(
+      {
+        imageList: photos,
+        imageRatings: { '/lib/dog.jpg': 3 },
+        filterCriteria: { colors: [], rating, rawStatus: RawStatus.All },
+        searchCriteria: { tags: [], text, mode: 'AND' },
+        sortCriteria: { key: 'name', order: 'desc' },
+        similaritySearch: scores && {
+          kind: 'text',
+          query: 'dog on a beach',
+          scores,
+          indexed: 4,
+          total: 4,
+          weak: false,
+        },
+      },
+      { appSettings: {} },
+    ).map((image) => image.path);
+
+  it('shows only ranked photos, best match first, whatever the sort setting', () => {
+    expect(run({ '/lib/street.jpg': 0.21, '/lib/dog.jpg': 0.29, '/lib/beach.jpg': 0.27 })).toEqual([
+      '/lib/dog.jpg',
+      '/lib/beach.jpg',
+      '/lib/street.jpg',
+    ]);
+  });
+
+  it('still applies the library filters and the text search', () => {
+    const scores = { '/lib/dog.jpg': 0.29, '/lib/beach.jpg': 0.27 };
+    expect(run(scores, 3)).toEqual(['/lib/dog.jpg']);
+    expect(run(scores, 0, 'beach')).toEqual(['/lib/beach.jpg']);
+  });
+
+  it('leaves the normal sort alone without a similarity search', () => {
+    expect(run(null)).toEqual(['/lib/zebra.jpg', '/lib/street.jpg', '/lib/dog.jpg', '/lib/beach.jpg']);
+  });
+});

@@ -1,5 +1,7 @@
 pub mod candidates;
+pub mod embeddings;
 pub mod hierarchy;
+pub mod search;
 
 use anyhow::Result;
 use futures::stream::{self, StreamExt};
@@ -30,7 +32,7 @@ use crate::metadata::xmp;
 pub const COLOR_TAG_PREFIX: &str = "color:";
 pub const USER_TAG_PREFIX: &str = "user:";
 
-fn preprocess_clip_image(image: &DynamicImage) -> Array<f32, ndarray::Dim<[usize; 4]>> {
+fn preprocess_clip_image(image: &DynamicImage) -> Array<f32, ndarray::Ix4> {
     let input_size = 224;
     let resized = image.resize_to_fill(input_size, input_size, FilterType::Triangle);
     let rgb_image = resized.to_rgb8();
@@ -149,29 +151,20 @@ pub fn extract_color_tags(image: &DynamicImage) -> Vec<String> {
     }
 }
 
-pub fn generate_tags_with_clip(
-    image: &DynamicImage,
-    clip_session_mutex: &Mutex<Session>,
+/// CLIP's context length; longer token sequences break the position embeddings.
+const CLIP_CONTEXT_LENGTH: usize = 77;
+
+fn encode_clip_texts(
     tokenizer: &Tokenizer,
-    custom_tags: Option<Vec<String>>,
-    max_tags: usize,
-) -> Result<Vec<String>> {
-    let image_input = preprocess_clip_image(image);
-
-    let is_custom = custom_tags.as_ref().map(|t| !t.is_empty()).unwrap_or(false);
-    let text_inputs: Vec<String> = if is_custom {
-        custom_tags.as_ref().unwrap().clone()
-    } else {
-        TAG_CANDIDATES.iter().map(|&s| s.to_string()).collect()
-    };
-
+    texts: &[String],
+) -> Result<(Array<i64, ndarray::Ix2>, Array<i64, ndarray::Ix2>)> {
     let encodings = tokenizer
-        .encode_batch(text_inputs.clone(), true)
+        .encode_batch(texts.to_vec(), true)
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
 
     let max_len = encodings
         .iter()
-        .map(|e| e.get_ids().len())
+        .map(|e| e.get_ids().len().min(CLIP_CONTEXT_LENGTH))
         .max()
         .unwrap_or(0);
 
@@ -188,35 +181,82 @@ pub fn generate_tags_with_clip(
             .iter()
             .map(|&m| m as i64)
             .collect::<Vec<_>>();
+        if ids.len() > CLIP_CONTEXT_LENGTH {
+            // Keep the end-of-text token: CLIP pools the text at its position.
+            let end = *ids.last().unwrap();
+            ids.truncate(CLIP_CONTEXT_LENGTH);
+            mask.truncate(CLIP_CONTEXT_LENGTH);
+            ids[CLIP_CONTEXT_LENGTH - 1] = end;
+        }
         ids.resize(max_len, 0);
         mask.resize(max_len, 0);
         ids_data.extend_from_slice(&ids);
         mask_data.extend_from_slice(&mask);
     }
 
-    let ids_array = Array::from_shape_vec((text_inputs.len(), max_len), ids_data)?;
-    let mask_array = Array::from_shape_vec((text_inputs.len(), max_len), mask_data)?;
+    Ok((
+        Array::from_shape_vec((texts.len(), max_len), ids_data)?,
+        Array::from_shape_vec((texts.len(), max_len), mask_data)?,
+    ))
+}
 
-    let image_input_dyn = image_input.into_dyn();
-    let ids_array_dyn = ids_array.into_dyn();
-    let mask_array_dyn = mask_array.into_dyn();
+struct ClipOutputs {
+    logits_per_image: Array<f32, ndarray::Ix2>,
+    text_embeds: Array<f32, ndarray::Ix2>,
+    image_embeds: Array<f32, ndarray::Ix2>,
+}
 
-    let image_layout = image_input_dyn.as_standard_layout();
-    let ids_layout = ids_array_dyn.as_standard_layout();
-    let mask_layout = mask_array_dyn.as_standard_layout();
+/// One pass of the CLIP graph. It needs at least one text and one image, even when only one
+/// side's embedding is wanted.
+fn run_clip(
+    clip_session_mutex: &Mutex<Session>,
+    tokenizer: &Tokenizer,
+    texts: &[String],
+    image_input: Array<f32, ndarray::Ix4>,
+) -> Result<ClipOutputs> {
+    let (ids_array, mask_array) = encode_clip_texts(tokenizer, texts)?;
 
-    let image_val = Tensor::from_array(image_layout.into_owned())?;
-    let ids_val = Tensor::from_array(ids_layout.into_owned())?;
-    let mask_val = Tensor::from_array(mask_layout.into_owned())?;
+    let image_val = Tensor::from_array(image_input.as_standard_layout().into_owned().into_dyn())?;
+    let ids_val = Tensor::from_array(ids_array.as_standard_layout().into_owned().into_dyn())?;
+    let mask_val = Tensor::from_array(mask_array.as_standard_layout().into_owned().into_dyn())?;
 
     let mut clip_session = clip_session_mutex.lock().unwrap();
     let outputs = crate::ai::models::gpu_inference(
         clip_session.run(ort::inputs![ids_val, image_val, mask_val]),
     )?;
 
-    let logits_dyn = outputs[0].try_extract_array::<f32>()?.to_owned();
-    let logits = logits_dyn.into_dimensionality::<ndarray::Dim<[usize; 2]>>()?;
-    let probs = softmax(&logits);
+    let extract = |name: &str| -> Result<Array<f32, ndarray::Ix2>> {
+        Ok(outputs[name]
+            .try_extract_array::<f32>()?
+            .to_owned()
+            .into_dimensionality::<ndarray::Ix2>()?)
+    };
+    Ok(ClipOutputs {
+        logits_per_image: extract("logits_per_image")?,
+        text_embeds: extract("text_embeds")?,
+        image_embeds: extract("image_embeds")?,
+    })
+}
+
+/// Tags for `image` and its CLIP image embedding, from the same model run.
+pub fn generate_tags_and_embedding_with_clip(
+    image: &DynamicImage,
+    clip_session_mutex: &Mutex<Session>,
+    tokenizer: &Tokenizer,
+    custom_tags: Option<Vec<String>>,
+    max_tags: usize,
+) -> Result<(Vec<String>, Vec<f32>)> {
+    let image_input = preprocess_clip_image(image);
+
+    let is_custom = custom_tags.as_ref().map(|t| !t.is_empty()).unwrap_or(false);
+    let text_inputs: Vec<String> = if is_custom {
+        custom_tags.as_ref().unwrap().clone()
+    } else {
+        TAG_CANDIDATES.iter().map(|&s| s.to_string()).collect()
+    };
+
+    let outputs = run_clip(clip_session_mutex, tokenizer, &text_inputs, image_input)?;
+    let probs = softmax(&outputs.logits_per_image);
 
     let confidence_threshold = 0.005;
     let mut scored_tags: Vec<(String, f32)> = Vec::new();
@@ -237,7 +277,41 @@ pub fn generate_tags_with_clip(
         extract_color_tags(image)
     };
 
-    Ok(limit_tags(&ranked_tags, !is_custom, color_tags, max_tags))
+    Ok((
+        limit_tags(&ranked_tags, !is_custom, color_tags, max_tags),
+        outputs.image_embeds.row(0).to_vec(),
+    ))
+}
+
+/// The CLIP image embedding alone, for photos that already have their tags.
+pub fn clip_image_embedding(
+    image: &DynamicImage,
+    clip_session_mutex: &Mutex<Session>,
+    tokenizer: &Tokenizer,
+) -> Result<Vec<f32>> {
+    let outputs = run_clip(
+        clip_session_mutex,
+        tokenizer,
+        &["a photo".to_string()],
+        preprocess_clip_image(image),
+    )?;
+    Ok(outputs.image_embeds.row(0).to_vec())
+}
+
+/// The CLIP text embedding of a search query. The graph also needs an image; a blank one is
+/// passed and its output ignored.
+pub fn clip_text_embedding(
+    text: &str,
+    clip_session_mutex: &Mutex<Session>,
+    tokenizer: &Tokenizer,
+) -> Result<Vec<f32>> {
+    let outputs = run_clip(
+        clip_session_mutex,
+        tokenizer,
+        &[text.to_string()],
+        Array::zeros((1, 3, 224, 224)),
+    )?;
+    Ok(outputs.text_embeds.row(0).to_vec())
 }
 
 fn limit_tags(
@@ -268,6 +342,41 @@ fn limit_tags(
     final_tags
 }
 
+/// Embeddings are written to disk after this many new photos, so a cancelled pass keeps most of
+/// its work.
+const EMBEDDING_SAVE_EVERY: usize = 32;
+
+struct IndexJob {
+    path: PathBuf,
+    needs_tags: bool,
+    fingerprint: Option<embeddings::Fingerprint>,
+}
+
+fn file_name(path: &Path) -> Option<String> {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+}
+
+/// What the tagging pass still has to do for `path`: tags, an embedding, or nothing.
+fn index_job(
+    path: PathBuf,
+    store: &embeddings::FolderEmbeddings,
+    can_store_embeddings: bool,
+) -> Option<IndexJob> {
+    let needs_tags = needs_ai_tags(&path);
+    let fingerprint = embeddings::Fingerprint::of(&path);
+    let needs_embedding = can_store_embeddings
+        && match (fingerprint, file_name(&path)) {
+            (Some(fingerprint), Some(name)) => !store.is_current(&name, fingerprint),
+            _ => false,
+        };
+    (needs_tags || needs_embedding).then_some(IndexJob {
+        path,
+        needs_tags,
+        fingerprint,
+    })
+}
+
 fn needs_ai_tags(path: &Path) -> bool {
     let (_, sidecar_path) = parse_virtual_path(&path.to_string_lossy());
     match crate::metadata::sidecar::load_sidecar(&sidecar_path).tags {
@@ -275,6 +384,190 @@ fn needs_ai_tags(path: &Path) -> bool {
         Some(tags) => !tags
             .iter()
             .any(|tag| !tag.starts_with(COLOR_TAG_PREFIX) && !tag.starts_with(USER_TAG_PREFIX)),
+    }
+}
+
+/// Everything one indexing run shares between its photos.
+struct IndexContext {
+    app_handle: AppHandle,
+    clip_models: Arc<crate::ai::models::ClipModels>,
+    gpu_context: Option<crate::render::gpu::context::GpuContext>,
+    custom_ai_tags: Option<Vec<String>>,
+    ai_tag_count: usize,
+    cache_dir: Option<PathBuf>,
+    folder: PathBuf,
+    /// The folder's embeddings and how many were added since the last save.
+    store: Mutex<(embeddings::FolderEmbeddings, usize)>,
+}
+
+impl IndexContext {
+    fn add_embedding(&self, path: &Path, fingerprint: embeddings::Fingerprint, embedding: &[f32]) {
+        let (Some(name), Some(dir)) = (file_name(path), self.cache_dir.as_deref()) else {
+            return;
+        };
+        let mut guard = self.store.lock().unwrap();
+        let (store, unsaved) = &mut *guard;
+        store.insert(name, fingerprint, embedding);
+        *unsaved += 1;
+        if *unsaved >= EMBEDDING_SAVE_EVERY {
+            *unsaved = 0;
+            if let Err(e) = embeddings::save(dir, &self.folder, store) {
+                log::warn!("Could not save CLIP embeddings: {e}");
+            }
+        }
+    }
+
+    fn flush(&self) {
+        let Some(dir) = self.cache_dir.as_deref() else {
+            return;
+        };
+        let mut guard = self.store.lock().unwrap();
+        let (store, unsaved) = &mut *guard;
+        if *unsaved > 0 {
+            *unsaved = 0;
+            if let Err(e) = embeddings::save(dir, &self.folder, store) {
+                log::warn!("Could not save CLIP embeddings: {e}");
+            }
+        }
+    }
+}
+
+/// Tags (when the photo needs them) and the CLIP embedding for one photo, from one model run.
+fn index_one(ctx: &IndexContext, job: IndexJob) {
+    let path_str = job.path.to_string_lossy().to_string();
+    let image = match thumbnails::get_cached_or_generate_thumbnail_image(
+        &path_str,
+        &ctx.app_handle,
+        ctx.gpu_context.as_ref(),
+    ) {
+        Ok(image) => image,
+        Err(e) => {
+            eprintln!("Could not get or generate image for tagging {path_str}: {e}");
+            return;
+        }
+    };
+    let models = &ctx.clip_models;
+    let (tags, embedding) = if job.needs_tags {
+        match generate_tags_and_embedding_with_clip(
+            &image,
+            &models.model,
+            &models.tokenizer,
+            ctx.custom_ai_tags.clone(),
+            ctx.ai_tag_count,
+        ) {
+            Ok((tags, embedding)) => (Some(tags), Some(embedding)),
+            Err(e) => {
+                log::warn!("CLIP failed for {path_str}: {e}");
+                (None, None)
+            }
+        }
+    } else {
+        let embedding = clip_image_embedding(&image, &models.model, &models.tokenizer)
+            .map_err(|e| log::warn!("CLIP embedding failed for {path_str}: {e}"))
+            .ok();
+        (None, embedding)
+    };
+
+    if let (Some(embedding), Some(fingerprint)) = (embedding, job.fingerprint) {
+        ctx.add_embedding(&job.path, fingerprint, &embedding);
+    }
+
+    if let Some(ai_tags) = tags {
+        println!("Found AI tags for {}: {:?}", path_str, ai_tags);
+        let (_, sidecar_path) = parse_virtual_path(&path_str);
+        if let Err(error) =
+            crate::metadata::sidecar::update_sidecar_file(&sidecar_path, |current| {
+                let mut tags: HashSet<String> = current
+                    .tags
+                    .clone()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect();
+                tags.extend(ai_tags.iter().cloned());
+                let mut final_tags: Vec<String> = tags.into_iter().collect();
+                final_tags.sort_unstable();
+                current.tags = Some(final_tags);
+            })
+        {
+            log::error!("Failed to save generated tags: {error}");
+        }
+    }
+}
+
+/// Phase 1: photos without AI tags, with the usual "indexing" progress. The search box is
+/// disabled while this runs, so it does only the tag jobs.
+async fn run_tag_jobs(ctx: &IndexContext, jobs: Vec<IndexJob>, concurrency: usize) {
+    let total_images = jobs.len();
+    let _ = ctx.app_handle.emit(
+        "indexing-started",
+        serde_json::json!({ "current": 0, "total": total_images }),
+    );
+    println!(
+        "Starting background indexing of {} images in: {}",
+        total_images,
+        ctx.folder.display()
+    );
+    let processed_count = Mutex::new(0usize);
+    stream::iter(jobs)
+        .for_each_concurrent(concurrency, |job| {
+            let processed_count = &processed_count;
+            async move {
+                index_one(ctx, job);
+                let mut count = processed_count.lock().unwrap();
+                *count += 1;
+                let _ = ctx.app_handle.emit(
+                    "indexing-progress",
+                    serde_json::json!({ "current": *count, "total": total_images }),
+                );
+            }
+        })
+        .await;
+    ctx.flush();
+    println!("Background indexing finished for: {}", ctx.folder.display());
+    let _ = ctx.app_handle.emit("indexing-finished", ());
+}
+
+/// Phase 2: the one-off search-index backfill for photos that already had tags. It runs as its
+/// own job, one photo at a time off the async runtime, can be cancelled, and waits while the
+/// editor is open.
+async fn run_search_index_backfill(ctx: Arc<IndexContext>, jobs: Vec<IndexJob>) {
+    let control = &search::SEARCH_INDEX;
+    let run = control.begin();
+    let total = jobs.len();
+    let folder = ctx.folder.to_string_lossy().into_owned();
+    let _ = ctx.app_handle.emit(
+        search::SEARCH_INDEX_STARTED,
+        serde_json::json!({ "current": 0, "total": total, "folder": folder }),
+    );
+    let mut done = 0;
+    for job in jobs {
+        while control.is_paused() && !control.should_stop(run) {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        }
+        if control.should_stop(run) {
+            break;
+        }
+        let ctx_inner = Arc::clone(&ctx);
+        if tokio::task::spawn_blocking(move || index_one(&ctx_inner, job))
+            .await
+            .is_err()
+        {
+            break;
+        }
+        done += 1;
+        let _ = ctx.app_handle.emit(
+            search::SEARCH_INDEX_PROGRESS,
+            serde_json::json!({ "current": done, "total": total, "folder": folder }),
+        );
+    }
+    ctx.flush();
+    if control.should_stop(run) {
+        let _ = ctx.app_handle.emit(
+            search::SEARCH_INDEX_CANCELLED,
+            serde_json::json!({ "user": true }),
+        );
+    } else {
+        let _ = ctx.app_handle.emit(search::SEARCH_INDEX_FINISHED, ());
     }
 }
 
@@ -289,6 +582,10 @@ pub async fn start_background_indexing(
         println!("Cancelling previous indexing task.");
         handle.abort();
         let _ = app_handle.emit("indexing-cancelled", ());
+        let _ = app_handle.emit(
+            search::SEARCH_INDEX_CANCELLED,
+            serde_json::json!({ "user": false }),
+        );
     }
 
     let settings = load_settings(app_handle.clone())?;
@@ -309,137 +606,77 @@ pub async fn start_background_indexing(
     .map_err(|e| e.to_string())?;
 
     let app_handle_clone = app_handle.clone();
+    let cache_dir = app_handle.path().app_cache_dir().ok();
 
     let task: JoinHandle<()> = tokio::spawn(async move {
-        let image_paths: Vec<PathBuf> = match fs::read_dir(&folder_path) {
-            Ok(entries) => entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| {
-                    path.is_file()
-                        && is_supported_image_file(path.to_string_lossy().as_ref())
-                        && needs_ai_tags(path)
-                })
-                .collect(),
-            Err(e) => {
-                eprintln!("Failed to read directory '{}': {}", folder_path, e);
-                let _ = app_handle_clone
-                    .emit("indexing-error", format!("Failed to read directory: {}", e));
-                *app_handle_clone
-                    .state::<AppState>()
-                    .indexing_task_handle
-                    .lock()
-                    .unwrap() = None;
-                return;
-            }
-        };
-
-        let total_images = image_paths.len();
-        if total_images == 0 {
-            *app_handle_clone
+        let clear_handle = |app_handle: &AppHandle| {
+            *app_handle
                 .state::<AppState>()
                 .indexing_task_handle
                 .lock()
                 .unwrap() = None;
+        };
+        let folder = PathBuf::from(&folder_path);
+        let mut embedding_store = cache_dir
+            .as_deref()
+            .map(|dir| embeddings::load(dir, &folder))
+            .unwrap_or_default();
+        let jobs: Vec<IndexJob> = match fs::read_dir(&folder_path) {
+            Ok(entries) => {
+                let files: Vec<PathBuf> = entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .filter(|path| {
+                        path.is_file() && is_supported_image_file(path.to_string_lossy().as_ref())
+                    })
+                    .collect();
+                let names: HashSet<String> = files.iter().filter_map(|p| file_name(p)).collect();
+                embedding_store.retain_names(|name| names.contains(name));
+                files
+                    .into_iter()
+                    .filter_map(|path| index_job(path, &embedding_store, cache_dir.is_some()))
+                    .collect()
+            }
+            Err(e) => {
+                eprintln!("Failed to read directory '{}': {}", folder_path, e);
+                let _ = app_handle_clone
+                    .emit("indexing-error", format!("Failed to read directory: {}", e));
+                clear_handle(&app_handle_clone);
+                return;
+            }
+        };
+
+        // New photos get their tags first; the search-index backfill for tagged photos follows
+        // as its own job.
+        let (tag_jobs, backfill_jobs): (Vec<IndexJob>, Vec<IndexJob>) =
+            jobs.into_iter().partition(|job| job.needs_tags);
+        if tag_jobs.is_empty() && backfill_jobs.is_empty() {
+            clear_handle(&app_handle_clone);
             return;
         }
-
-        let _ = app_handle_clone.emit(
-            "indexing-started",
-            serde_json::json!({ "current": 0, "total": total_images }),
-        );
-        println!(
-            "Starting background indexing of {} images in: {}",
-            total_images, folder_path
-        );
-        println!(
-            "Using {} concurrent threads for AI tagging.",
-            max_concurrent_tasks
-        );
 
         let state_clone = app_handle_clone.state::<AppState>();
         let gpu_context =
             crate::render::gpu::context::get_or_init_gpu_context(&state_clone, &app_handle).ok();
+        let ctx = Arc::new(IndexContext {
+            app_handle: app_handle_clone.clone(),
+            clip_models,
+            gpu_context,
+            custom_ai_tags,
+            ai_tag_count,
+            cache_dir,
+            folder,
+            store: Mutex::new((embedding_store, 0)),
+        });
 
-        let processed_count = Arc::new(Mutex::new(0));
-        let custom_ai_tags_shared = Arc::new(custom_ai_tags);
+        if !tag_jobs.is_empty() {
+            run_tag_jobs(&ctx, tag_jobs, max_concurrent_tasks).await;
+        }
+        if !backfill_jobs.is_empty() {
+            run_search_index_backfill(Arc::clone(&ctx), backfill_jobs).await;
+        }
 
-        stream::iter(image_paths)
-            .for_each_concurrent(max_concurrent_tasks, |path| {
-                let app_handle_inner = app_handle_clone.clone();
-                let clip_models_inner = clip_models.clone();
-                let gpu_context_inner = gpu_context.clone();
-                let processed_count_inner = Arc::clone(&processed_count);
-                let tags_inner = Arc::clone(&custom_ai_tags_shared);
-
-                async move {
-                    let path_str = path.to_string_lossy().to_string();
-                    let (_, sidecar_path) = parse_virtual_path(&path_str);
-
-                    match thumbnails::get_cached_or_generate_thumbnail_image(
-                        &path_str,
-                        &app_handle_inner,
-                        gpu_context_inner.as_ref(),
-                    ) {
-                        Ok(image) => {
-                            if let Ok(ai_tags) = generate_tags_with_clip(
-                                &image,
-                                &clip_models_inner.model,
-                                &clip_models_inner.tokenizer,
-                                (*tags_inner).clone(),
-                                ai_tag_count,
-                            ) {
-                                println!("Found AI tags for {}: {:?}", path_str, ai_tags);
-
-                                if let Err(error) = crate::metadata::sidecar::update_sidecar_file(
-                                    &sidecar_path,
-                                    |current| {
-                                        let mut tags: HashSet<String> = current
-                                            .tags
-                                            .clone()
-                                            .unwrap_or_default()
-                                            .into_iter()
-                                            .collect();
-                                        tags.extend(ai_tags.iter().cloned());
-                                        let mut final_tags: Vec<String> =
-                                            tags.into_iter().collect();
-                                        final_tags.sort_unstable();
-                                        current.tags = Some(final_tags);
-                                    },
-                                ) {
-                                    log::error!("Failed to save generated tags: {error}");
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!(
-                                "Could not get or generate image for tagging {}: {}",
-                                path_str, e
-                            );
-                        }
-                    }
-
-                    let mut count = processed_count_inner.lock().unwrap();
-                    *count += 1;
-                    let _ = app_handle_inner.emit(
-                        "indexing-progress",
-                        serde_json::json!({
-                            "current": *count,
-                            "total": total_images
-                        }),
-                    );
-                }
-            })
-            .await;
-
-        println!("Background indexing finished for: {}", folder_path);
-        let _ = app_handle_clone.emit("indexing-finished", ());
-
-        *app_handle_clone
-            .state::<AppState>()
-            .indexing_task_handle
-            .lock()
-            .unwrap() = None;
+        clear_handle(&app_handle_clone);
     });
 
     *state.indexing_task_handle.lock().unwrap() = Some(task);

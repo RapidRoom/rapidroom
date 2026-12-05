@@ -442,6 +442,25 @@
       "previous": "Foto precedente",
       "seconds": "{{seconds}} s",
       "title": "Presentazione"
+    },
+    "aiSearch": {
+      "button": "Cerca per descrizione",
+      "buttonTooltip": "Cerca per descrizione con l’IA sul dispositivo (Maiusc+Invio)",
+      "findSimilar": "Trova simili",
+      "textBanner": "Foto corrispondenti a «{{query}}»",
+      "similarBanner": "Foto simili a {{name}}",
+      "indexed": "{{indexed}} di {{total}} foto indicizzate",
+      "clear": "Cancella",
+      "unavailable": "Attiva prima il tagging IA nelle Impostazioni. Le foto vengono indicizzate per la ricerca durante il tagging.",
+      "failed": "Ricerca IA non riuscita: {{error}}",
+      "stopIndex": "Interrompi la creazione dell’indice di ricerca",
+      "noCloseMatches": "Nessuna corrispondenza vicina per «{{query}}». Vengono mostrate le foto più simili.",
+      "englishHint": "Le descrizioni funzionano meglio in inglese."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Indice di ricerca"
+      }
     }
   },
   "lightroomWorkspace": {

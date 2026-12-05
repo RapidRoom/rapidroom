@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Loader2, X, SlidersHorizontal, HelpCircle } from 'lucide-react';
+import { Search, Loader2, X, SlidersHorizontal, HelpCircle, Sparkles } from 'lucide-react';
+import { searchByDescription } from '../../../utils/aiSearch';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '../../../store/useLibraryStore';
@@ -99,6 +100,7 @@ export function SearchInput({ indexingProgress, isIndexing }: any) {
   const { tags, text, mode } = searchCriteria;
   const searchFocusRequest = useUIStore((state) => state.searchFocusRequest);
   const lastSearchFocusRequest = useRef(searchFocusRequest);
+  const aiSearchEnabled = useSettingsStore((state) => !!state.appSettings?.enableAiTagging);
 
   const [contentWidth, setContentWidth] = useState(0);
   const [pendingEdit, setPendingEdit] = useState<{ tag: string; index: number; draftText: string } | null>(null);
@@ -200,8 +202,17 @@ export function SearchInput({ indexingProgress, isIndexing }: any) {
     setSearchCriteria({ ...criteria, tags: nextTags, text: tag });
   };
 
+  const runAiSearch = async () => {
+    if (await searchByDescription(text)) {
+      setSearchCriteria((prev) => ({ ...prev, text: '' }));
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape' && pendingEdit) {
+    if (e.key === 'Enter' && e.shiftKey && aiSearchEnabled && text.trim() && !pendingEdit) {
+      e.preventDefault();
+      void runAiSearch();
+    } else if (e.key === 'Escape' && pendingEdit) {
       e.preventDefault();
       e.stopPropagation();
       const { tag, index, draftText } = pendingEdit;
@@ -388,6 +399,21 @@ export function SearchInput({ indexingProgress, isIndexing }: any) {
             <Text variant={TextVariants.small} color={TextColors.primary} weight={TextWeights.semibold}>
               {mode}
             </Text>
+          </button>
+        )}
+        {aiSearchEnabled && text.trim() && !isIndexing && (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void runAiSearch();
+            }}
+            aria-label={t('library.aiSearch.button')}
+            className="p-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-primary shrink-0 outline-hidden"
+            data-tooltip={t('library.aiSearch.buttonTooltip')}
+          >
+            <Sparkles size={16} />
           </button>
         )}
         <div
