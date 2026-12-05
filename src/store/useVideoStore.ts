@@ -62,6 +62,7 @@ import {
   addMedia,
   assignLook,
   insertMainClips,
+  groupLeaders,
   linkedIds,
   mediaRangeWithin,
   overlayTrackOf,
@@ -921,7 +922,11 @@ export const splitAtPlayhead = () => {
   const fallback = editorClipAt(project, playhead);
   const targets = selected.length > 0 ? selected : covers(fallback ?? undefined) ? [fallback!] : [];
   if (targets.length === 0) return;
-  editProject((current) => targets.reduce((next, item) => splitItem(next, item.id, playhead), current));
+  const leaders = groupLeaders(
+    project,
+    targets.map((item) => item.id),
+  );
+  editProject((current) => leaders.reduce((next, id) => splitItem(next, id, playhead), current));
 };
 
 export const deleteSelection = () => {

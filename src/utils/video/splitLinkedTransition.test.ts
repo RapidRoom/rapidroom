@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AudioItem, ClipItem, MediaInfo, TimelineItem, VideoProject } from '../../types/video';
-import { addMedia, insertFreeze, insertMainClips, placeItem, splitItem } from './edit';
+import { addMedia, insertFreeze, insertMainClips, placeItem, splitAll, splitItem } from './edit';
 import { createAudioItem, createClipItem, createProject, locateItem, settingsFor } from './model';
 import { fromFrame, secondsToTicks } from './time';
 
@@ -59,5 +59,15 @@ describe('splitting a clip with a transition in, whose audio is detached', () =>
     const groups = new Map<string, number>();
     allItems(frozen).forEach((item) => item.link && groups.set(item.link, (groups.get(item.link) ?? 0) + 1));
     expect([...groups.values()].every((count) => count >= 2)).toBe(true);
+  });
+
+  it('splits a linked pair once when both halves are in the cut list', () => {
+    const { project, b, audio } = withTransition();
+    // 20 frames in: the head is long enough to slide right of where the cut was asked for.
+    const split = splitAll(project, b.start + frames(20));
+    expect(split.audioTracks[0].items).toHaveLength(2);
+    expect(split.videoTracks[0].items).toHaveLength(3);
+    const video = locateItem(split, b.id)!.item;
+    expect(locateItem(split, audio.id)!.item.duration).toBe(video.duration);
   });
 });

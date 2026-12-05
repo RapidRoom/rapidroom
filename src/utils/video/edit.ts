@@ -1156,9 +1156,12 @@ export const nudgeItems = (project: VideoProject, ids: Array<string>, delta: Tic
 };
 
 export const splitAll = (project: VideoProject, time: Ticks) =>
-  allItems(project)
-    .filter((item) => time > item.start && time < itemEnd(item))
-    .reduce((current, item) => splitItem(current, item.id, time), project);
+  groupLeaders(
+    project,
+    allItems(project)
+      .filter((item) => time > item.start && time < itemEnd(item))
+      .map((item) => item.id),
+  ).reduce((current, id) => splitItem(current, id, time), project);
 
 export const markerAt = (project: VideoProject, time: Ticks) =>
   project.markers.find((marker) => marker.time === time) ?? null;
