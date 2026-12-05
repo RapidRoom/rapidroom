@@ -872,7 +872,53 @@ pub fn parse_sidecar_metadata(content: &str) -> Option<ImageMetadata> {
     let object = value.as_object_mut()?;
     object.entry("version").or_insert(serde_json::json!(1));
     object.entry("rating").or_insert(serde_json::json!(0));
-    serde_json::from_value(value).ok()
+    let mut metadata: ImageMetadata = serde_json::from_value(value).ok()?;
+    adopt_rapidready_color_label(&mut metadata);
+    Some(metadata)
+}
+
+/// RapidReady writes `.rrdata` directly. It keeps its colour label in a top-level `color` field,
+/// and prefixes every other tag with `user:`, so our `color:<name>` tag comes back as
+/// `user:color:<name>`. Read both as the label, with the top-level field (the newer write) first,
+/// then `color:<name>`, then `user:color:<name>`, and leave one `color:<name>` tag and no
+/// top-level field. The file changes on the next save, not on read.
+pub(crate) fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
+    const NATIVE: &str = "color:";
+    const PREFIXED: &str = "user:color:";
+    let label_in = |tag: &str, prefix: &str| {
+        let name = tag.trim().strip_prefix(prefix)?.trim();
+        (!name.is_empty()).then(|| name.to_string())
+    };
+
+    let top_level = match metadata.extra.get("color") {
+        Some(Value::String(name)) => Some(name.trim().to_string()),
+        _ => None,
+    };
+    let tags = metadata.tags.as_deref().unwrap_or_default();
+    let has_prefixed = tags.iter().any(|tag| label_in(tag, PREFIXED).is_some());
+    if top_level.is_none() && !has_prefixed {
+        return;
+    }
+
+    let label = top_level
+        .filter(|name| !name.is_empty())
+        .or_else(|| tags.iter().find_map(|tag| label_in(tag, NATIVE)))
+        .or_else(|| tags.iter().find_map(|tag| label_in(tag, PREFIXED)));
+    let is_label_tag =
+        |tag: &String| label_in(tag, NATIVE).is_some() || label_in(tag, PREFIXED).is_some();
+    let first = tags.iter().position(is_label_tag).unwrap_or(0);
+    let mut rebuilt: Vec<String> = tags.iter().filter(|t| !is_label_tag(t)).cloned().collect();
+    if let Some(label) = label {
+        rebuilt.insert(first.min(rebuilt.len()), format!("{NATIVE}{label}"));
+    }
+    if matches!(metadata.extra.get("color"), Some(Value::String(_))) {
+        metadata.extra.remove("color");
+    }
+    metadata.tags = if rebuilt.is_empty() && metadata.tags.is_none() {
+        None
+    } else {
+        Some(rebuilt)
+    };
 }
 
 fn read_sidecar(sidecar_path: &Path) -> (ImageMetadata, bool) {
@@ -1308,5 +1354,164 @@ mod poisoned_write_lock {
 
         let saved = update_sidecar_file(&sidecar, |metadata| metadata.rating = 3).unwrap();
         assert_eq!(saved.rating, 3);
+    }
+}
+
+/// Sidecars as RapidReady (`on370/rapidready` @ 013c5bfc, `write_sidecar_rrdata` in
+/// `rapidready-core/src/culling.rs`) leaves them. It patches the existing file in place, so
+/// RapidRoom's own fields stay. It rewrites `rating`, `flag`, `tags` and `color`, prefixes every
+/// tag that lacks `user:`/`ai:` with `user:`, and never writes `rating_is_explicit`.
+#[cfg(test)]
+mod rapidready_color_label_tests {
+    use super::*;
+
+    // RapidRoom wrote `color:green` and `user:trip`. RapidReady read them back as the plain tags
+    // `color:green` and `trip` (it strips `user:`), then saved with the label turned into a tag.
+    const SAVED_OUR_LABEL: &str = r#"{
+  "version": 1,
+  "rating": 4,
+  "rating_is_explicit": true,
+  "adjustments": {"exposure": 0.7},
+  "flag": null,
+  "tags": ["user:color:green", "user:trip"]
+}"#;
+
+    // The user set the label inside RapidReady: its own `color` field, with the pick flag.
+    const LABELLED_IN_RAPIDREADY: &str = r#"{
+  "version": 1,
+  "rating": 0,
+  "adjustments": null,
+  "flag": "pick",
+  "tags": ["user:trip"],
+  "color": "blue"
+}"#;
+
+    // RapidRoom's `color:red` tag survived as `user:color:red`, then the user chose green in RapidReady.
+    const RELABELLED_IN_RAPIDREADY: &str = r#"{
+  "version": 1,
+  "rating": 2,
+  "adjustments": null,
+  "flag": null,
+  "tags": ["user:color:red", "user:trip", "ai:dog"],
+  "color": "green"
+}"#;
+
+    fn saved_after_rating(sidecar: &Path) -> Value {
+        update_sidecar_file(sidecar, |m| m.rating = 5).unwrap();
+        serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap()
+    }
+
+    fn tags(metadata: &ImageMetadata) -> Vec<&str> {
+        metadata.tags.iter().flatten().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn prefixed_label_tag_is_read_as_the_label_and_fixed_on_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00001.ARW.rrdata");
+        fs::write(&sidecar, SAVED_OUR_LABEL).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:green", "user:trip"]);
+        assert_eq!(
+            fs::read_to_string(&sidecar).unwrap(),
+            SAVED_OUR_LABEL,
+            "reading never writes"
+        );
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:green", "user:trip"])
+        );
+        assert_eq!(saved["adjustments"]["exposure"], 0.7);
+        assert_eq!(saved["rating_is_explicit"], true);
+    }
+
+    #[test]
+    fn top_level_color_field_is_read_as_the_label_and_moved_into_the_tags_on_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00002.ARW.rrdata");
+        fs::write(&sidecar, LABELLED_IN_RAPIDREADY).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:blue", "user:trip"]);
+        assert_eq!(loaded.flag, Some(ImageFlag::Pick));
+        assert!(!loaded.extra.contains_key("color"));
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:blue", "user:trip"])
+        );
+        assert!(saved.get("color").is_none(), "{saved}");
+        assert_eq!(saved["flag"], "pick");
+    }
+
+    #[test]
+    fn rapidreadys_own_label_wins_over_an_older_label_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00003.ARW.rrdata");
+        fs::write(&sidecar, RELABELLED_IN_RAPIDREADY).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:green", "user:trip", "ai:dog"]);
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:green", "user:trip", "ai:dog"])
+        );
+        assert!(saved.get("color").is_none());
+    }
+
+    #[test]
+    fn changing_the_label_in_rapidroom_is_not_undone_by_a_leftover_color_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00004.ARW.rrdata");
+        fs::write(&sidecar, LABELLED_IN_RAPIDREADY).unwrap();
+
+        update_sidecar_file(&sidecar, |m| {
+            let others = m
+                .tags
+                .iter()
+                .flatten()
+                .filter(|t| !t.starts_with("color:"))
+                .cloned();
+            m.tags = Some(
+                std::iter::once("color:red".to_string())
+                    .chain(others)
+                    .collect(),
+            );
+        })
+        .unwrap();
+
+        assert_eq!(tags(&load_sidecar(&sidecar)), ["color:red", "user:trip"]);
+    }
+
+    #[test]
+    fn native_label_tags_and_unrelated_color_fields_are_left_alone() {
+        let plain = parse_sidecar_metadata(
+            r#"{"version":1,"rating":1,"adjustments":null,"tags":["user:trip","color:red"]}"#,
+        )
+        .unwrap();
+        assert_eq!(tags(&plain), ["user:trip", "color:red"]);
+
+        let odd = parse_sidecar_metadata(
+            r#"{"version":1,"rating":1,"adjustments":null,"color":{"space":"p3"},"tags":null}"#,
+        )
+        .unwrap();
+        assert_eq!(odd.extra["color"], serde_json::json!({"space": "p3"}));
+        assert!(odd.tags.is_none());
+    }
+
+    #[test]
+    fn an_empty_or_cleared_color_field_does_not_invent_a_label() {
+        let empty = parse_sidecar_metadata(
+            r#"{"version":1,"rating":0,"adjustments":null,"color":"","tags":["user:trip"]}"#,
+        )
+        .unwrap();
+        assert_eq!(tags(&empty), ["user:trip"]);
+        assert!(!empty.extra.contains_key("color"));
     }
 }
