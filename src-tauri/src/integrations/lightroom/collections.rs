@@ -332,7 +332,9 @@ fn read_import(
 
 fn item_id(item: &AlbumItem) -> &str {
     match item {
-        AlbumItem::Album { id, .. } | AlbumItem::Group { id, .. } => id,
+        AlbumItem::Album { id, .. } | AlbumItem::Smart { id, .. } | AlbumItem::Group { id, .. } => {
+            id
+        }
     }
 }
 
@@ -567,7 +569,7 @@ mod tests {
                 usize::from(item_id(item) == target)
                     + match item {
                         AlbumItem::Group { children, .. } => count(children, target),
-                        AlbumItem::Album { .. } => 0,
+                        AlbumItem::Album { .. } | AlbumItem::Smart { .. } => 0,
                     }
             })
             .sum()
@@ -790,7 +792,9 @@ mod tests {
         let names: Vec<&str> = tree
             .iter()
             .map(|item| match item {
-                AlbumItem::Album { name, .. } | AlbumItem::Group { name, .. } => name.as_str(),
+                AlbumItem::Album { name, .. }
+                | AlbumItem::Smart { name, .. }
+                | AlbumItem::Group { name, .. } => name.as_str(),
             })
             .collect();
         assert_eq!(names, ["Trips", "Alpha", "zulu"]);
@@ -819,7 +823,7 @@ mod tests {
             serde_json::to_value(&trips[1]).unwrap(),
             serde_json::to_value(match &user_items[0] {
                 AlbumItem::Group { children, .. } => &children[0],
-                AlbumItem::Album { .. } => unreachable!(),
+                AlbumItem::Album { .. } | AlbumItem::Smart { .. } => unreachable!(),
             })
             .unwrap()
         );

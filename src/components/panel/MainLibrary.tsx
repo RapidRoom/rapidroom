@@ -39,7 +39,7 @@ import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import { ImportState, Status } from '../../types/export';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
-import { useLibraryStore } from '../../store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from '../../store/useLibraryStore';
 import { Job, useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useShortcut } from '../../hooks/useShortcuts';
@@ -49,6 +49,7 @@ import LibraryGrid from './library/LibraryGrid';
 import EmptyFolderPhotos from '../ui/EmptyFolderPhotos';
 import { JobsMenu } from './library/JobsMenu';
 import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
+import SmartAlbumControls from './library/SmartAlbumControls';
 import AiSearchBanner from './library/AiSearchBanner';
 import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
 import { executeAppAction } from '../../utils/appActions';
@@ -218,6 +219,10 @@ export default function MainLibrary(props: MainLibraryProps) {
     (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
     sharpnessFilterActive(filterCriteria);
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
+  const activeAlbum = useLibraryStore((state) =>
+    state.activeAlbumId ? findAlbumItem(state.albumTree, state.activeAlbumId) : null,
+  );
+  const smartAlbumError = useLibraryStore((state) => state.smartAlbumError);
   const matchingPhotos = props.matchingPhotoCount ?? props.imageList.length;
   const hasUnfilteredImages = useLibraryStore((state) => state.imageList.length > 0);
   const isAlbumOpen = useLibraryStore((state) => state.activeAlbumId !== null);
@@ -684,6 +689,7 @@ export default function MainLibrary(props: MainLibraryProps) {
 
           <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
             <SearchInput indexingProgress={props.aiTaggingJob?.progress} isIndexing={!!props.aiTaggingJob} />
+            <SmartAlbumControls />
             <ViewOptionsDropdown
               libraryViewMode={props.libraryViewMode}
               onSelectSize={props.onThumbnailSizeChange}
@@ -732,7 +738,23 @@ export default function MainLibrary(props: MainLibraryProps) {
 
       <AiSearchBanner />
 
-      {props.imageList.length > 0 ? (
+      {activeAlbum?.type === 'smart' && smartAlbumError ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+          <AlertTriangle className="h-12 w-12 text-text-secondary mb-4" />
+          <Text variant={TextVariants.heading} color={TextColors.secondary}>
+            {t(
+              smartAlbumError === 'folderUnavailable'
+                ? 'library.smartAlbums.folderUnavailable'
+                : 'library.smartAlbums.unsupportedVersion',
+            )}
+          </Text>
+          <Text className="mt-2 max-w-sm" color={TextColors.secondary}>
+            {smartAlbumError === 'folderUnavailable'
+              ? t('library.smartAlbums.folderUnavailableDescription', { path: activeAlbum.rules.scope.path })
+              : t('library.smartAlbums.unsupportedVersionDescription')}
+          </Text>
+        </div>
+      ) : props.imageList.length > 0 ? (
         libraryDisplayMode === LibraryDisplayMode.Cull ? (
           <CullingView {...props} />
         ) : (

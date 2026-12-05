@@ -4,6 +4,7 @@ import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photo
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { copyFilesWithSummary } from '../utils/fileTransfers';
 import { editAlbumTree, loadAlbumTree, refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
+import { editSmartAlbumRules, updateSmartAlbumFromCurrentView } from '../utils/smartAlbums';
 import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -78,7 +79,7 @@ import { useTranslation } from 'react-i18next';
 import { describeLightroomSettings, type LightroomSettingReport } from '../utils/lightroomImportReport';
 import { useContextMenu } from '../context/ContextMenuContext';
 import { useEditorStore } from '../store/useEditorStore';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbum, findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
 import { JobKind, useProcessStore } from '../store/useProcessStore';
 import { openMergeModal, useUIStore } from '../store/useUIStore';
 import {
@@ -279,6 +280,7 @@ export interface UseAppContextMenusProps {
   handleRenameFiles: (paths: string[]) => void;
   handleImportClick: (path: string) => void;
   handleLibraryRefresh: () => Promise<void>;
+  handleSelectAlbum: (albumId: string, albumName: string, imagePaths: string[]) => Promise<boolean | undefined>;
   refreshAllFolderTrees: () => Promise<void>;
   refreshImageList: () => Promise<void>;
   executeDelete: (paths: string[], options: DeleteOptions) => Promise<void>;
@@ -296,6 +298,8 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       handleRenameFiles: (paths) => propsRef.current.handleRenameFiles(paths),
       handleImportClick: (path) => propsRef.current.handleImportClick(path),
       handleLibraryRefresh: () => propsRef.current.handleLibraryRefresh(),
+      handleSelectAlbum: (albumId, albumName, imagePaths) =>
+        propsRef.current.handleSelectAlbum(albumId, albumName, imagePaths),
       refreshAllFolderTrees: () => propsRef.current.refreshAllFolderTrees(),
       refreshImageList: () => propsRef.current.refreshImageList(),
       executeDelete: (paths, options) => propsRef.current.executeDelete(paths, options),
@@ -416,6 +420,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               (item as AlbumGroup).children.length > 0
                 ? buildAddToAlbumMenu((item as AlbumGroup).children, pathsToAdd)
                 : [{ label: t('contextMenus.album.emptyGroup'), disabled: true }],
+          };
+        } else if (item.type === 'smart') {
+          return {
+            label: item.name,
+            icon: ResolvedIcon,
+            disabled: true,
+            tooltip: t('library.smartAlbums.manualMembershipDisabled'),
           };
         } else {
           return {
@@ -1123,6 +1134,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const { appSettings } = useSettingsStore.getState();
       const { activeView, setUI, setPanel } = useUIStore.getState();
       const { setProcess } = useProcessStore.getState();
+      const isSmartAlbumActive = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId)?.type === 'smart' : false;
 
       const isTargetInSelection = multiSelectedPaths.includes(path);
       let finalSelection: string[];
@@ -1744,7 +1756,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                     : [{ label: t('contextMenus.thumbnail.noAlbums'), disabled: true }],
               },
             ]),
-        ...(activeAlbumId && (!isImmichAlbumId(activeAlbumId) || immichAlbumOf(activeAlbumId))
+        ...(activeAlbumId && !isSmartAlbumActive && (!isImmichAlbumId(activeAlbumId) || immichAlbumOf(activeAlbumId))
           ? [
               {
                 label: fileLabel(t, 'removeFromAlbum', finalSelection),
@@ -2095,7 +2107,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       event.stopPropagation();
 
       const { setUI } = useUIStore.getState();
-      const { albumTree } = useLibraryStore.getState();
+      const { albumTree, activeAlbumId } = useLibraryStore.getState();
 
       const importLightroomCollections = async () => {
         const catalog = await openDialog({
@@ -2244,6 +2256,39 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 icon: FileEdit,
                 onClick: () => setUI({ albumActionTarget: item.id, isRenameAlbumModalOpen: true }),
               },
+              ...(item.type === 'smart'
+                ? [
+                    {
+                      label: t('library.smartAlbums.editRules'),
+                      icon: Edit,
+                      onClick: async () => {
+                        if (activeAlbumId !== item.id) {
+                          await props.handleSelectAlbum(item.id, item.name, []);
+                        }
+                        if (!editSmartAlbumRules(item)) {
+                          toast.error(t('library.smartAlbums.unsupportedVersion'));
+                        }
+                      },
+                    },
+                    {
+                      label: t('library.smartAlbums.updateFromCurrent'),
+                      icon: RefreshCw,
+                      disabled: activeAlbumId !== item.id,
+                      tooltip:
+                        activeAlbumId === item.id
+                          ? t('library.smartAlbums.updateTooltip')
+                          : t('library.smartAlbums.openToUpdate'),
+                      onClick: async () => {
+                        try {
+                          await updateSmartAlbumFromCurrentView(item.id);
+                          toast.success(t('library.smartAlbums.updated'));
+                        } catch (error) {
+                          toast.error(t('library.smartAlbums.updateFailed', { error: String(error) }));
+                        }
+                      },
+                    },
+                  ]
+                : []),
               {
                 label: t('contextMenus.folders.changeIcon'),
                 icon: Palette,
@@ -2287,18 +2332,24 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               { type: OPTION_SEPARATOR },
               {
                 label:
-                  item.type === 'group' ? t('contextMenus.albums.deleteGroup') : t('contextMenus.albums.deleteAlbum'),
+                  item.type === 'group'
+                    ? t('contextMenus.albums.deleteGroup')
+                    : item.type === 'smart'
+                      ? t('library.smartAlbums.delete')
+                      : t('contextMenus.albums.deleteAlbum'),
                 icon: Trash2,
                 isDestructive: true,
                 submenu: [
                   { label: t('contextMenus.editor.cancel'), icon: X, onClick: () => {} },
                   {
                     label:
-                      item.type === 'album'
-                        ? t('contextMenus.albums.confirmDeleteAlbum')
-                        : (item as AlbumGroup).children.length > 0
-                          ? t('contextMenus.albums.confirmDeleteGroupNested')
-                          : t('contextMenus.albums.confirmDeleteGroupEmpty'),
+                      item.type === 'smart'
+                        ? t('library.smartAlbums.confirmDelete')
+                        : item.type === 'album'
+                          ? t('contextMenus.albums.confirmDeleteAlbum')
+                          : (item as AlbumGroup).children.length > 0
+                            ? t('contextMenus.albums.confirmDeleteGroupNested')
+                            : t('contextMenus.albums.confirmDeleteGroupEmpty'),
                     icon: Check,
                     isDestructive: true,
                     onClick: async () => {
@@ -2332,7 +2383,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       event.stopPropagation();
 
       const { copiedFilePaths, setProcess } = useProcessStore.getState();
-      const { currentFolderPath, activeAlbumId, imageList, setLibrary } = useLibraryStore.getState();
+      const { currentFolderPath, activeAlbumId, albumTree, imageList, setLibrary } = useLibraryStore.getState();
 
       const numCopied = copiedFilePaths.length;
       const copyPastedLabel = fileLabel(t, 'copyHere', copiedFilePaths);
@@ -2340,12 +2391,14 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       const addCopiedToAlbumLabel = fileLabel(t, 'addCopiedToAlbum', copiedFilePaths);
 
       const isAlbumView = !!activeAlbumId;
+      const isSmartAlbumView = activeAlbumId ? findAlbumItem(albumTree, activeAlbumId)?.type === 'smart' : false;
 
       const pasteOption = isAlbumView
         ? {
             label: addCopiedToAlbumLabel,
             icon: ClipboardPaste,
-            disabled: copiedFilePaths.length === 0,
+            disabled: copiedFilePaths.length === 0 || isSmartAlbumView,
+            tooltip: isSmartAlbumView ? t('library.smartAlbums.manualMembershipDisabled') : undefined,
             onClick: async () => {
               try {
                 await invoke(Invokes.AddToAlbum, { albumId: activeAlbumId, paths: copiedFilePaths });

@@ -8,6 +8,10 @@ The interface error boundary and its Restore interface card are adapted from `sr
 
 XMP interop with Lightroom and darktable (issue #647) follows RapidReady's `src-tauri/crates/rapidready-core/src/culling_xmp.rs` at [`013c5bfc`](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src-tauri/crates/rapidready-core/src/culling_xmp.rs) by Ole N (on370) and sebastian-xyz (MIT, same README line): the `darktable:colorlabels` numbers 0-4 for red, yellow, green, blue and purple, reading both `IMG.xmp` and darktable's `IMG.ARW.xmp` with the newer file winning, the naming option, and newest-wins sync between the RapidRoom sidecar and the XMP. Yojen wrote RapidRoom's version on its XMP DOM writer, with Claude Code: hierarchical keywords, the darktable label list and the three-way merge are new.
 
+## Smart albums
+
+Smart albums (issue #746) are an original RapidRoom implementation based on the smart-album idea in Lap (GPL-3.0-or-later). No Lap code was ported.
+
 ## Optional Lightroom workspace
 
 Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.

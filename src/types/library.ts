@@ -1,4 +1,5 @@
 import type { Preset } from './editor';
+import type { GroupingMode } from './settings';
 
 export enum RawStatus {
   All = 'all',
@@ -106,6 +107,22 @@ export interface SortCriteria {
   key: string;
   label?: string;
   order: string;
+}
+
+export interface SearchCriteria {
+  tags: string[];
+  text: string;
+  mode: 'AND' | 'OR';
+}
+
+export interface SmartAlbumRules {
+  version: number;
+  scope: { type: 'folder'; path: string; [key: string]: unknown };
+  filter: FilterCriteria & { [key: string]: unknown };
+  search: SearchCriteria & { [key: string]: unknown };
+  sort: SortCriteria & { [key: string]: unknown };
+  grouping: GroupingMode;
+  [key: string]: unknown;
 }
 
 export interface SupportedTypes {
@@ -229,7 +246,7 @@ export interface CullingSuggestions {
   failedPaths: string[];
 }
 
-export type AlbumItem = Album | AlbumGroup;
+export type AlbumItem = Album | SmartAlbum | AlbumGroup;
 
 export interface Album {
   type: 'album';
@@ -237,6 +254,14 @@ export interface Album {
   name: string;
   icon?: string;
   images: string[];
+}
+
+export interface SmartAlbum {
+  type: 'smart';
+  id: string;
+  name: string;
+  icon?: string;
+  rules: SmartAlbumRules;
 }
 
 export interface AlbumGroup {

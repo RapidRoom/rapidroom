@@ -40,9 +40,13 @@ import {
 import SharpnessFilterSection from './SharpnessFilterSection';
 import { sharpnessFilterActive } from '../../../utils/focusScores';
 
-function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56' }: any) {
+function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56', openRequest = 0 }: any) {
   const [isOpen, setOpen] = useState(false);
   const dropdownRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (openRequest > 0) setOpen(true);
+  }, [openRequest]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -512,6 +516,7 @@ export function ViewOptionsDropdown({
 
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
   const requireMatchingExif = appSettings?.requireMatchingExif ?? false;
+  const smartAlbumEditRequest = useUIStore((state) => state.smartAlbumEditRequest);
 
   const isFilterActive =
     filterCriteria.rating !== 0 ||
@@ -543,6 +548,7 @@ export function ViewOptionsDropdown({
       }
       buttonTitle={t('library.header.viewOptions.title')}
       contentClassName="library-view-options-menu w-[840px]"
+      openRequest={smartAlbumEditRequest}
     >
       <div className="library-view-options-content flex">
         <div className="library-view-options-section w-1/2 py-4 px-2 border-r border-border-color space-y-5">
