@@ -15,6 +15,11 @@ const SAM_INPUT_SIZE: u32 = 1024;
 
 const BIREFNET_INPUT_SIZE: u32 = 1024;
 const BIREFNET_ZOOM_MIN_IOU: f32 = 0.75;
+const BIREFNET_REFINE_SIZE: u32 = 2048;
+const BIREFNET_REFINE_RADIUS: usize = 8;
+const BIREFNET_REFINE_EPS: f32 = 0.001;
+const BIREFNET_HARDEN_LOW: f32 = 0.2;
+const BIREFNET_HARDEN_HIGH: f32 = 0.8;
 
 const ZOOM_MARGIN: f32 = 0.15;
 const ZOOM_MAX_FRACTION: f32 = 0.6;
@@ -605,14 +610,18 @@ pub fn run_birefnet_model(
     image: &DynamicImage,
     birefnet_session: &Mutex<Session>,
 ) -> Result<GrayImage> {
-    let (width, height) = image.dimensions();
     let mut session = birefnet_session.lock().unwrap();
-    let coarse = run_birefnet_pass(image, &mut session)?;
+    let mask = run_birefnet_matte(image, &mut session)?;
+    Ok(refine_foreground_mask(image, &mask))
+}
+
+fn run_birefnet_matte(image: &DynamicImage, session: &mut Session) -> Result<GrayImage> {
+    let (width, height) = image.dimensions();
+    let coarse = run_birefnet_pass(image, session)?;
     let mut mask = imageops::resize(&coarse, width, height, FilterType::Triangle);
 
     if let Some((x, y, crop_width, crop_height)) = zoom_region(&coarse, width, height) {
-        let detail =
-            run_birefnet_pass(&image.crop_imm(x, y, crop_width, crop_height), &mut session)?;
+        let detail = run_birefnet_pass(&image.crop_imm(x, y, crop_width, crop_height), session)?;
         let detail = imageops::resize(&detail, crop_width, crop_height, FilterType::Triangle);
         if mask_iou(&mask, &detail, x, y) >= BIREFNET_ZOOM_MIN_IOU {
             blend_feathered(&mut mask, &detail, x, y);
@@ -620,6 +629,37 @@ pub fn run_birefnet_model(
     }
 
     Ok(mask)
+}
+
+/// Snaps the model-resolution edge of a full-size matte to the photo's own edges.
+/// The matte is filtered with the same colour guided filter as the sky and face
+/// masks at up to `BIREFNET_REFINE_SIZE`, applied to the full-resolution photo,
+/// and then hardened so the model's uncertainty band becomes an anti-aliased edge.
+/// Areas without a photo edge keep their value.
+fn refine_foreground_mask(image: &DynamicImage, mask: &GrayImage) -> GrayImage {
+    let (width, height) = mask.dimensions();
+    let scale = (BIREFNET_REFINE_SIZE as f32 / width.max(height) as f32).min(1.0);
+    let refine_width = ((width as f32 * scale).round() as u32).max(1);
+    let refine_height = ((height as f32 * scale).round() as u32).max(1);
+    let coarse = imageops::resize(mask, refine_width, refine_height, FilterType::Triangle);
+    let mut refined = fast_color_guided_filter(
+        &image.to_rgb8(),
+        &coarse,
+        BIREFNET_REFINE_RADIUS,
+        BIREFNET_REFINE_EPS,
+    );
+    let harden: Vec<u8> = (0..=255u32)
+        .map(|v| {
+            let t = ((v as f32 / 255.0 - BIREFNET_HARDEN_LOW)
+                / (BIREFNET_HARDEN_HIGH - BIREFNET_HARDEN_LOW))
+                .clamp(0.0, 1.0);
+            ((t * t * (3.0 - 2.0 * t)) * 255.0).round() as u8
+        })
+        .collect();
+    for pixel in refined.pixels_mut() {
+        pixel[0] = harden[pixel[0] as usize];
+    }
+    refined
 }
 
 fn mask_iou(mask: &GrayImage, detail: &GrayImage, x0: u32, y0: u32) -> f32 {
@@ -1102,6 +1142,10 @@ pub struct AiDepthMaskParameters {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai_source: Option<String>,
 }
+
+#[cfg(test)]
+#[path = "foreground_refine_tests.rs"]
+mod foreground_refine_tests;
 
 #[cfg(test)]
 #[path = "depth_geometry_tests.rs"]
