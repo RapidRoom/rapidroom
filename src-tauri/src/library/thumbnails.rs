@@ -94,11 +94,14 @@ pub fn emit_thumbnail_cache_setup_error(app_handle: &AppHandle, path: &str, reas
 /// Settings that change a thumbnail's size or the decode it comes from. Only values that differ from the
 /// defaults are named, so the key (and every thumbnail already cached) stays as it is until one is changed.
 fn thumbnail_setting_overrides(settings: &AppSettings) -> String {
-    let defaults = AppSettings::default();
+    static DEFAULTS: std::sync::LazyLock<AppSettings> =
+        std::sync::LazyLock::new(AppSettings::default);
+    let defaults = &*DEFAULTS;
     let mut overrides = String::new();
     macro_rules! differs {
         ($field:ident) => {
-            if settings.$field != defaults.$field {
+            // A setting that was never written (`None`) behaves as the default, so it must not change the key.
+            if settings.$field.or(defaults.$field) != defaults.$field {
                 overrides.push_str(&format!("{}:{:?};", stringify!($field), settings.$field));
             }
         };
@@ -747,13 +750,19 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
 
                 let current_settings = load_settings(app_clone.clone()).unwrap_or_default();
                 let hash_now = || {
+                    // Reading a cloud placeholder's sidecar would download it: leave those alone.
+                    if is_cloud_placeholder(&parse_virtual_path(&path_to_process).1) {
+                        return None;
+                    }
                     compute_thumbnail_cache_hash(
                         &path_to_process,
                         &rapidroom_thumbnails::thumbnail_adjustment_bytes(&path_to_process),
                         &current_settings,
                     )
                 };
-                let hash_before = hash_now();
+                // Taken only when a thumbnail is really generated: a cache hit has no window in which to go
+                // stale, and the two extra sidecar reads would cost every cached thumbnail on a slow share.
+                let hash_before: std::cell::RefCell<Option<Option<String>>> = Default::default();
                 let mut requeue = false;
 
                 let cache_dir = match resolve_thumbnail_cache_dir(&app_clone) {
@@ -776,6 +785,7 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                         &app_clone,
                         &current_settings,
                         |is_edited| {
+                            *hash_before.borrow_mut() = Some(hash_now());
                             if manager_clone.rotational_disk.load(Ordering::Relaxed) {
                                 let _io_permit = manager_clone.io_gate.lock().unwrap();
                                 rapidroom_thumbnails::prefetch_source_file(
@@ -794,11 +804,15 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                             .lock()
                             .unwrap()
                             .remove(&path_to_process);
-                        match thumbnail_result_verdict(
-                            hash_before.as_deref(),
-                            hash_now().as_deref(),
-                            already_retried,
-                        ) {
+                        let verdict = match hash_before.take() {
+                            Some(before) => thumbnail_result_verdict(
+                                before.as_deref(),
+                                hash_now().as_deref(),
+                                already_retried,
+                            ),
+                            None => ThumbnailVerdict::Emit,
+                        };
+                        match verdict {
                             ThumbnailVerdict::Emit => emit_thumbnail_generated(
                                 &app_clone,
                                 &path_to_process,
@@ -899,6 +913,8 @@ pub fn update_thumbnail_queue(
 
     if paths.is_empty() {
         queue.clear();
+        // Asked-for-again paths are part of what was cleared.
+        state.thumbnail_manager.rerun.lock().unwrap().clear();
         let mut tracker = state.thumbnail_progress.lock().unwrap();
         tracker.total = 0;
         tracker.completed = 0;
@@ -1162,6 +1178,19 @@ mod render_key_tests {
         // The default key keeps its old shape, so existing thumbnails stay valid.
         assert!(key(&defaults).ends_with(&format!("{:?}", defaults.always_decode_raw_thumbnails)));
         assert_eq!(key(&defaults), key(&AppSettings::default()));
+        // A settings file written before these options existed holds `null` for them.
+        let unset = AppSettings {
+            small_thumbnail_resolution: None,
+            medium_thumbnail_resolution: None,
+            raw_highlight_compression: None,
+            raw_preprocessing_color_nr: None,
+            capture_sharpening: None,
+            apply_preprocessing_to_non_raws: None,
+            use_apple_raw9: None,
+            remove_hot_pixels: None,
+            ..AppSettings::default()
+        };
+        assert_eq!(key(&defaults), key(&unset));
         let changes: [fn(&mut AppSettings); 8] = [
             |s| s.medium_thumbnail_resolution = Some(1920),
             |s| s.small_thumbnail_resolution = Some(320),
