@@ -609,11 +609,16 @@ fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
     }
 
     let scale = output_scale.unwrap_or_else(|| {
+        if data.iter().any(|value| value.fract() != 0.0) {
+            return 1.0;
+        }
         let peak = data.iter().copied().fold(0.0_f32, f32::max);
-        [1.0, 1023.0, 4095.0, 65535.0]
-            .into_iter()
-            .find(|&scale| peak <= scale)
-            .unwrap_or(65535.0)
+        match peak {
+            p if p <= 511.0 => 255.0,
+            p if p <= 2047.0 => 1023.0,
+            p if p <= 8191.0 => 4095.0,
+            _ => 65535.0,
+        }
     });
 
     // .3dl stores blue fastest. The LUT texture stores red fastest.
@@ -1210,6 +1215,29 @@ mod domain_tests {
                 assert!((actual - expected).abs() <= 0.5 / 4095.0 + f32::EPSILON);
             }
         }
+    }
+
+    #[test]
+    fn headerless_3dl_scale_follows_ocio_rules() {
+        let rows = |hi: &str| {
+            let mut out = String::new();
+            for r in 0..2 {
+                for g in 0..2 {
+                    for b in 0..2 {
+                        let v = |c: i32| if c == 1 { hi } else { "0" };
+                        out.push_str(&format!("{} {} {}\n", v(r), v(g), v(b)));
+                    }
+                }
+            }
+            out
+        };
+        let eight_bit = parse_3dl(Cursor::new(rows("255"))).unwrap();
+        assert!(eight_bit.data.iter().all(|v| *v == 0.0 || *v == 1.0));
+        assert_eq!(eight_bit.data.iter().cloned().fold(0.0, f32::max), 1.0);
+        let float = parse_3dl(Cursor::new(rows("1.2"))).unwrap();
+        assert_eq!(float.data.iter().cloned().fold(0.0, f32::max), 1.2);
+        let ten_bit = parse_3dl(Cursor::new(rows("1023"))).unwrap();
+        assert_eq!(ten_bit.data.iter().cloned().fold(0.0, f32::max), 1.0);
     }
 
     #[test]
