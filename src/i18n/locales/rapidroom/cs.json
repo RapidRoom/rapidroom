@@ -71,7 +71,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Najít duplikáty"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -128,6 +129,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Najít duplikáty v zobrazení"
     }
   },
   "denoiseQueue": {
@@ -605,6 +609,49 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Najít duplicitní soubory",
+      "scope": "Fotky ke kontrole: {{total}}. Za duplikáty se považují jen soubory s přesně stejnými bajty.",
+      "keepRules": "Kterou kopii ponechat",
+      "rule": {
+        "worked": "Kopie, kterou jste upravili, ohodnotili, vybrali, označili barvou nebo štítky, vždy vyhrává",
+        "preferredFolder": "Upřednostňované složky",
+        "format": "Formát souboru",
+        "modified": "Datum souboru",
+        "shortestPath": "Nejkratší cesta"
+      },
+      "preferOlder": "Starší",
+      "preferNewer": "Novější",
+      "moveUp": "Posunout nahoru",
+      "moveDown": "Posunout dolů",
+      "removeRule": "Odebrat pravidlo",
+      "removeFolder": "Odebrat složku",
+      "addFolder": "Přidat složku",
+      "addRule": "Přidat pravidlo",
+      "noPreferredFolders": "Zatím žádné složky. Vyhrává kopie ve složce výše v seznamu.",
+      "tieBreak": "Pravidla platí shora dolů, dokud nezbude jedna kopie. Při shodě vyhrává abecedně první cesta.",
+      "marksOnly": "Nic se nemaže ani nepřesouvá. Nadbytečné kopie dostanou jen příznak Zamítnuto, který lze vrátit.",
+      "start": "Najít duplikáty",
+      "stage": {
+        "size": "Porovnávání velikostí souborů…",
+        "head": "Porovnávání začátku každého souboru…",
+        "full": "Porovnávání celých souborů…"
+      },
+      "slowNote": "Složky na síťovém úložišti mohou chvíli trvat.",
+      "groupHeader": "Identické kopie: {{copies}} · každá {{size}}",
+      "keep": "Ponechat",
+      "extra": "Navíc",
+      "worked": "Upraveno nebo hodnoceno",
+      "failed": "Hledání duplikátů selhalo",
+      "noneFound": "Žádné duplikáty nenalezeny",
+      "noneFoundDesc": "Zkontrolované soubory: {{total}}. Žádný nemá identickou kopii.",
+      "resultsTitle": "Skupiny identických souborů: {{groups}}",
+      "reclaimable": "Místo zabrané nadbytečnými kopiemi včetně doprovodných souborů: {{size}}",
+      "markRejected": "Označit nadbytečné jako zamítnuté ({{extras}})",
+      "markedToast": "Označeno jako zamítnuté: {{extras}}. Soubory jsou stále na disku. Chcete-li je odstranit, filtrujte podle {{rejected}} a použijte {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

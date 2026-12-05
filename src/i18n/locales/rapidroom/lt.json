@@ -71,7 +71,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Rasti dublikatus"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -128,6 +129,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Rasti dublikatus rodinyje"
     }
   },
   "denoiseQueue": {
@@ -522,6 +526,49 @@
       "undoLast_many": "Undo last rename ({{count}} photos)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Rasti pasikartojančius failus",
+      "scope": "Tikrinamos nuotraukos: {{total}}. Dublikatais laikomi tik failai su visiškai vienodais baitais.",
+      "keepRules": "Kurią kopiją palikti",
+      "rule": {
+        "worked": "Kopija, kurią redagavote, įvertinote, pažymėjote, nuspalvinote ar priskyrėte žymų, visada laimi",
+        "preferredFolder": "Pageidaujami aplankai",
+        "format": "Failo formatas",
+        "modified": "Failo data",
+        "shortestPath": "Trumpiausias kelias"
+      },
+      "preferOlder": "Senesnė",
+      "preferNewer": "Naujesnė",
+      "moveUp": "Aukštyn",
+      "moveDown": "Žemyn",
+      "removeRule": "Pašalinti taisyklę",
+      "removeFolder": "Pašalinti aplanką",
+      "addFolder": "Pridėti aplanką",
+      "addRule": "Pridėti taisyklę",
+      "noPreferredFolders": "Aplankų dar nėra. Laimi kopija aplanke, esančiame aukščiau sąraše.",
+      "tieBreak": "Taisyklės taikomos iš viršaus į apačią, kol lieka viena kopija. Lygiosiomis laimi pirmas kelias pagal abėcėlę.",
+      "marksOnly": "Niekas netrinama ir neperkeliama. Papildomoms kopijoms tik uždedama žyma Atmesta, kurią galima atšaukti.",
+      "start": "Rasti dublikatus",
+      "stage": {
+        "size": "Lyginami failų dydžiai…",
+        "head": "Lyginama kiekvieno failo pradžia…",
+        "full": "Lyginami visi failai…"
+      },
+      "slowNote": "Tinklo aplankai gali užtrukti.",
+      "groupHeader": "Vienodos kopijos: {{copies}} · kiekviena {{size}}",
+      "keep": "Palikti",
+      "extra": "Papildoma",
+      "worked": "Redaguota arba įvertinta",
+      "failed": "Dublikatų paieška nepavyko",
+      "noneFound": "Dublikatų nerasta",
+      "noneFoundDesc": "Patikrinta failų: {{total}}. Nė vienas neturi vienodos kopijos.",
+      "resultsTitle": "Vienodų failų grupės: {{groups}}",
+      "reclaimable": "Papildomų kopijų užimama vieta su šalutiniais failais: {{size}}",
+      "markRejected": "Pažymėti papildomas kaip atmestas ({{extras}})",
+      "markedToast": "Pažymėta kaip atmesta: {{extras}}. Failai vis dar diske. Norėdami juos pašalinti, filtruokite pagal {{rejected}} ir naudokite {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

@@ -76,7 +76,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Hitta dubbletter"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -169,6 +170,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Hitta dubbletter i vyn"
     }
   },
   "denoiseQueue": {
@@ -660,6 +664,49 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Hitta dubblettfiler",
+      "scope": "Foton att kontrollera: {{total}}. Bara filer med exakt samma byte räknas som dubbletter.",
+      "keepRules": "Vilken kopia som ska behållas",
+      "rule": {
+        "worked": "En kopia som du har redigerat, betygsatt, valt, färgmärkt eller taggat vinner alltid",
+        "preferredFolder": "Föredragna mappar",
+        "format": "Filformat",
+        "modified": "Fildatum",
+        "shortestPath": "Kortaste sökväg"
+      },
+      "preferOlder": "Äldre",
+      "preferNewer": "Nyare",
+      "moveUp": "Flytta upp",
+      "moveDown": "Flytta ned",
+      "removeRule": "Ta bort regel",
+      "removeFolder": "Ta bort mapp",
+      "addFolder": "Lägg till mapp",
+      "addRule": "Lägg till en regel",
+      "noPreferredFolders": "Inga mappar än. En kopia i en tidigare mapp vinner.",
+      "tieBreak": "Reglerna gäller uppifrån och ned tills en kopia återstår. Vid lika vinner den sökväg som kommer först i bokstavsordning.",
+      "marksOnly": "Inget tas bort eller flyttas. De extra kopiorna får bara flaggan Avvisad, som du kan ångra.",
+      "start": "Hitta dubbletter",
+      "stage": {
+        "size": "Jämför filstorlekar…",
+        "head": "Jämför början av varje fil…",
+        "full": "Jämför hela filer…"
+      },
+      "slowNote": "Mappar på en nätverksresurs kan ta en stund.",
+      "groupHeader": "{{copies}} identiska kopior · {{size}} vardera",
+      "keep": "Behåll",
+      "extra": "Extra",
+      "worked": "Redigerad eller betygsatt",
+      "failed": "Dubblettsökningen misslyckades",
+      "noneFound": "Inga dubbletter hittades",
+      "noneFoundDesc": "Kontrollerade {{total}} filer. Ingen har en identisk kopia.",
+      "resultsTitle": "Grupper av identiska filer: {{groups}}",
+      "reclaimable": "Utrymme som de extra kopiorna tar, med sidofiler: {{size}}",
+      "markRejected": "Markera extra kopior som avvisade ({{extras}})",
+      "markedToast": "Markerade som avvisade: {{extras}}. De finns kvar på disken. Filtrera på {{rejected}} och använd {{deleteRejected}} för att ta bort dem.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

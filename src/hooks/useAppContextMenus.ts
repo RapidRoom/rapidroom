@@ -1524,6 +1524,15 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                 }),
               disabled: selectionCount < 2,
             },
+            {
+              label: t('contextMenus.thumbnail.findDuplicates'),
+              icon: Copy,
+              onClick: () =>
+                setUI({
+                  duplicatesModalState: { isOpen: true, paths: finalSelection },
+                }),
+              disabled: selectionCount < 2,
+            },
             { type: OPTION_SEPARATOR },
             {
               photoOnly: true,
@@ -2423,6 +2432,18 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           disabled: !canCreateFrom(useLibraryStore.getState().multiSelectedPaths),
           shortcut: 'new_video_project',
           onClick: newVideoProject,
+        },
+        {
+          icon: Copy,
+          label: t('contextMenus.library.findDuplicates'),
+          disabled: imageList.filter((image) => !image.is_virtual_copy).length < 2,
+          onClick: () =>
+            useUIStore.getState().setUI({
+              duplicatesModalState: {
+                isOpen: true,
+                paths: imageList.filter((image) => !image.is_virtual_copy).map((image) => image.path),
+              },
+            }),
         },
         { type: OPTION_SEPARATOR },
         {

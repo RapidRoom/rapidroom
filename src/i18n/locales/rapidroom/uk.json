@@ -71,7 +71,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Знайти дублікати"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -128,6 +129,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Знайти дублікати в перегляді"
     }
   },
   "denoiseQueue": {
@@ -524,6 +528,49 @@
       "undoLast_many": "Undo last rename ({{count}} photos)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Пошук дублікатів файлів",
+      "scope": "Фото для перевірки: {{total}}. Дублікатами вважаються лише файли з повністю однаковими байтами.",
+      "keepRules": "Яку копію залишити",
+      "rule": {
+        "worked": "Копія, яку ви редагували, оцінили, відібрали, позначили кольором або тегами, завжди перемагає",
+        "preferredFolder": "Бажані теки",
+        "format": "Формат файлу",
+        "modified": "Дата файлу",
+        "shortestPath": "Найкоротший шлях"
+      },
+      "preferOlder": "Старіша",
+      "preferNewer": "Новіша",
+      "moveUp": "Вгору",
+      "moveDown": "Вниз",
+      "removeRule": "Прибрати правило",
+      "removeFolder": "Прибрати теку",
+      "addFolder": "Додати теку",
+      "addRule": "Додати правило",
+      "noPreferredFolders": "Тек поки немає. Перемагає копія в теці вище за списком.",
+      "tieBreak": "Правила застосовуються згори донизу, доки не залишиться одна копія. За рівності перемагає перший за абеткою шлях.",
+      "marksOnly": "Нічого не видаляється й не переміщується. Зайві копії лише отримують позначку «Відхилено», яку можна скасувати.",
+      "start": "Знайти дублікати",
+      "stage": {
+        "size": "Порівняння розмірів файлів…",
+        "head": "Порівняння початку кожного файлу…",
+        "full": "Порівняння файлів повністю…"
+      },
+      "slowNote": "Теки в мережевому сховищі можуть оброблятися довго.",
+      "groupHeader": "Однакових копій: {{copies}} · по {{size}}",
+      "keep": "Залишити",
+      "extra": "Зайва",
+      "worked": "Відредаговано або оцінено",
+      "failed": "Пошук дублікатів не вдався",
+      "noneFound": "Дублікатів не знайдено",
+      "noneFoundDesc": "Перевірено файлів: {{total}}. Жоден не має однакової копії.",
+      "resultsTitle": "Груп однакових файлів: {{groups}}",
+      "reclaimable": "Місце, яке займають зайві копії разом із супровідними файлами: {{size}}",
+      "markRejected": "Позначити зайві як відхилені ({{extras}})",
+      "markedToast": "Позначено як відхилені: {{extras}}. Файли досі на диску. Щоб видалити їх, відфільтруйте за «{{rejected}}» і скористайтеся «{{deleteRejected}}».",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

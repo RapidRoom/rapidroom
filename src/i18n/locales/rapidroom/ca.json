@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Importar ajustaments XMP"
+      "importXmpAdjustments": "Importar ajustaments XMP",
+      "findDuplicates": "Cerca duplicats"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -170,6 +171,9 @@
       "title": "Informe d'importació XMP",
       "unchanged": "No importats — sense canvis compatibles ({{total}})",
       "unchangedForImage": "S’han mantingut les edicions existents; no s’ha importat cap ajust compatible."
+    },
+    "library": {
+      "findDuplicates": "Cerca duplicats a la vista"
     }
   },
   "denoiseQueue": {
@@ -648,6 +652,49 @@
       "undoLast_one": "Desfés l’últim canvi de nom ({{count}} foto)",
       "undoLast_other": "Desfés l’últim canvi de nom ({{count}} fotos)",
       "undone": "S’ha desfet el canvi de nom"
+    },
+    "duplicates": {
+      "title": "Cerca fitxers duplicats",
+      "scope": "Fotos a revisar: {{total}}. Només compten com a duplicats els fitxers amb exactament els mateixos bytes.",
+      "keepRules": "Quina còpia conservar",
+      "rule": {
+        "worked": "Una còpia que has editat, valorat, triat, etiquetat amb color o amb etiquetes sempre guanya",
+        "preferredFolder": "Carpetes preferides",
+        "format": "Format del fitxer",
+        "modified": "Data del fitxer",
+        "shortestPath": "Camí més curt"
+      },
+      "preferOlder": "Més antiga",
+      "preferNewer": "Més recent",
+      "moveUp": "Puja",
+      "moveDown": "Baixa",
+      "removeRule": "Treu la regla",
+      "removeFolder": "Treu la carpeta",
+      "addFolder": "Afegeix una carpeta",
+      "addRule": "Afegeix una regla",
+      "noPreferredFolders": "Encara no hi ha carpetes. Guanya la còpia d’una carpeta anterior de la llista.",
+      "tieBreak": "Les regles s’apliquen de dalt a baix fins que en queda una còpia. En cas d’empat guanya el primer camí per ordre alfabètic.",
+      "marksOnly": "No s’esborra ni es mou res. Les còpies sobreres només reben la marca Rebutjada, que es pot desfer.",
+      "start": "Cerca duplicats",
+      "stage": {
+        "size": "S’estan comparant les mides dels fitxers…",
+        "head": "S’està comparant l’inici de cada fitxer…",
+        "full": "S’estan comparant els fitxers sencers…"
+      },
+      "slowNote": "Les carpetes en una unitat de xarxa poden trigar una estona.",
+      "groupHeader": "{{copies}} còpies idèntiques · {{size}} cadascuna",
+      "keep": "Conserva",
+      "extra": "Sobrera",
+      "worked": "Editada o valorada",
+      "failed": "La cerca de duplicats ha fallat",
+      "noneFound": "No s’ha trobat cap duplicat",
+      "noneFoundDesc": "S’han revisat {{total}} fitxers. Cap no té una còpia idèntica.",
+      "resultsTitle": "Grups de fitxers idèntics: {{groups}}",
+      "reclaimable": "Espai que ocupen les còpies sobreres, amb els fitxers auxiliars: {{size}}",
+      "markRejected": "Marca les sobreres com a rebutjades ({{extras}})",
+      "markedToast": "Còpies marcades com a rebutjades: {{extras}}. Encara són al disc. Per treure-les, filtra per {{rejected}} i fes servir {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

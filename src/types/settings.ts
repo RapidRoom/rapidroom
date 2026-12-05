@@ -1,3 +1,4 @@
+import type { KeepRuleSettings } from '../utils/duplicateKeepRules';
 import type { CopyPasteSettings } from '../utils/adjustments';
 import type { WhiteBalanceMode } from '../utils/whiteBalance';
 import type { ExportPreset } from './export';
@@ -224,6 +225,7 @@ export interface AppSettings {
   videoExportPresets?: Array<CustomVideoExportPreset>;
   videoMediaPool?: Partial<MediaPoolView>;
   immich?: ImmichSettings;
+  duplicateKeepRules?: KeepRuleSettings;
 }
 
 export interface TerminalTab {
