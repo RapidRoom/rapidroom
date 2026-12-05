@@ -1,0 +1,13 @@
+{
+  "id": "589-editor-async-fixes",
+  "title": "Preserve editor state across video actions and async reloads",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Mask payloads avoid deep-cloning bitmap strings, canvas reset remains undoable, video actions flush the real photo autosave, cached metadata and folder listings cannot overwrite newer state, and per-photo batch results no longer trigger a redundant Auto Sync delta. The payload, reset, and listing guards also apply upstream; the shared autosave and saved-History protections are RapidRoom-specific."
+}

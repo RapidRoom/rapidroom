@@ -333,6 +333,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   );
 
   const {
+    setAdjustments,
     handleAutoAdjustments,
     handleAutoLensCorrection,
     handleAutoStraighten,
@@ -829,7 +830,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       event.preventDefault();
       event.stopPropagation();
 
-      const { selectedImage, adjustments, resetHistory, copiedAdjustments, setEditor } = useEditorStore.getState();
+      const { selectedImage, adjustments, copiedAdjustments } = useEditorStore.getState();
       const { appSettings, osPlatform } = useSettingsStore.getState();
       const { setPanel, setUI, isViewerOpen, toggleViewerWindow } = useUIStore.getState();
 
@@ -1069,8 +1070,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   if (current.selectedImage?.path !== selectedImage.path || current.adjustments !== before.adjustments)
                     return;
                   void rememberAppliedStyleStack(selectedImage.path, null, resetData);
-                  resetHistory(resetData);
-                  setEditor({ adjustments: resetData });
+                  setAdjustments(() => resetData, 'Reset adjustments');
                 } catch (error) {
                   toast.error(`Failed to reset adjustments: ${error}`);
                 }
@@ -1085,8 +1085,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                     onClick: () => {
                       const resetData = { ...structuredClone(INITIAL_ADJUSTMENTS), aiPatches: [] };
                       void rememberAppliedStyleStack(selectedImage.path, null, resetData);
-                      resetHistory(resetData);
-                      setEditor({ adjustments: resetData });
+                      setAdjustments(() => resetData, 'Reset adjustments');
                     },
                   },
                 ]
@@ -1098,6 +1097,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     },
     [
       getCommonTags,
+      setAdjustments,
       handleCopyAdjustments,
       handlePasteAdjustments,
       importXmpAdjustmentsForImage,
