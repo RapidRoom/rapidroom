@@ -1,9 +1,9 @@
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, PendingMetadata};
 use crate::decode::formats::{is_supported_media_file, is_video_file, is_video_project_file};
+use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
-    ensure_card_writable_for_paths, is_cloud_placeholder, read_file_mapped,
-    write_file_atomic_unmerged,
+    ensure_card_writable_for_paths, is_cloud_placeholder, write_file_atomic_unmerged,
 };
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{
@@ -322,6 +322,40 @@ fn exif_read_pool() -> Option<&'static rayon::ThreadPool> {
     .as_ref()
 }
 
+/// One photo's EXIF for the library: the sidecar snapshot if there is one,
+/// otherwise read from the file (in chunks on a network share).
+pub(crate) fn exif_for_path(
+    virtual_path: &str,
+    read_only: bool,
+) -> Option<HashMap<String, String>> {
+    let (source_path, _) = parse_virtual_path(virtual_path);
+    let source_path_str = source_path.to_string_lossy().to_string();
+    let sidecar_exif = if read_only {
+        crate::metadata::exif_processing::read_rrexif_sidecar_read_only(&source_path)
+    } else {
+        crate::metadata::exif_processing::read_rrexif_sidecar(&source_path)
+    };
+    let read = |bytes: &[u8]| {
+        if read_only {
+            crate::metadata::sidecar::read_exif_data_read_only(&source_path_str, bytes)
+        } else {
+            crate::metadata::sidecar::read_exif_data(&source_path_str, bytes)
+        }
+    };
+    let map = if let Some(sidecar_exif) = sidecar_exif {
+        sidecar_exif
+    } else if is_cloud_placeholder(&source_path) {
+        HashMap::new()
+    } else if is_video_file(&source_path_str) {
+        read(&[])
+    } else if let Ok(file) = RawFile::open(&source_path) {
+        crate::metadata::sidecar::read_exif_data_from_file(&source_path_str, &file, read_only)
+    } else {
+        HashMap::new()
+    };
+    (!map.is_empty()).then_some(map)
+}
+
 #[tauri::command]
 pub async fn read_exif_for_paths(
     paths: Vec<String>,
@@ -336,40 +370,7 @@ pub async fn read_exif_for_paths(
     tauri::async_runtime::spawn_blocking(move || {
         let read_only = read_only.unwrap_or(false);
         let process_path = |virtual_path: &String| {
-            let (source_path, _) = parse_virtual_path(virtual_path);
-            let source_path_str = source_path.to_string_lossy().to_string();
-            let read = |bytes: &[u8]| {
-                if read_only {
-                    crate::metadata::sidecar::read_exif_data_read_only(&source_path_str, bytes)
-                } else {
-                    crate::metadata::sidecar::read_exif_data(&source_path_str, bytes)
-                }
-            };
-
-            let sidecar_exif = if read_only {
-                crate::metadata::exif_processing::read_rrexif_sidecar_read_only(&source_path)
-            } else {
-                crate::metadata::exif_processing::read_rrexif_sidecar(&source_path)
-            };
-            let map = if let Some(sidecar_exif) = sidecar_exif {
-                sidecar_exif
-            } else if is_cloud_placeholder(&source_path) {
-                HashMap::new()
-            } else if is_video_file(&source_path_str) {
-                read(&[])
-            } else if let Ok(mmap) = read_file_mapped(&source_path) {
-                read(&mmap)
-            } else if let Ok(bytes) = fs::read(&source_path) {
-                read(&bytes)
-            } else {
-                HashMap::new()
-            };
-
-            if map.is_empty() {
-                None
-            } else {
-                Some((virtual_path.clone(), map))
-            }
+            exif_for_path(virtual_path, read_only).map(|map| (virtual_path.clone(), map))
         };
 
         let exif_data: HashMap<String, HashMap<String, String>> = if is_hdd {
@@ -404,10 +405,8 @@ pub async fn update_exif_fields(
                     crate::metadata::exif_processing::read_rrexif_sidecar(original_path)
                 {
                     existing
-                } else if let Ok(mmap) = read_file_mapped(original_path) {
-                    crate::metadata::exif_processing::read_exif_data_from_bytes(path, &mmap)
-                } else if let Ok(bytes) = fs::read(original_path) {
-                    crate::metadata::exif_processing::read_exif_data_from_bytes(path, &bytes)
+                } else if let Ok(file) = RawFile::open(original_path) {
+                    crate::metadata::exif_processing::read_exif_data_in(path, &file)
                 } else {
                     HashMap::new()
                 }

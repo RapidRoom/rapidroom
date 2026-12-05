@@ -58,15 +58,16 @@ pub fn swallow_prefix_log(metadata: &log::Metadata) -> bool {
     true
 }
 
-pub fn read_from_prefix<T>(
-    file_bytes: &[u8],
-    read: impl Fn(&[u8], bool) -> Option<T>,
-) -> Option<T> {
+pub fn read_from_prefix<B, T>(file_bytes: &B, read: impl Fn(&[u8], bool) -> Option<T>) -> Option<T>
+where
+    B: crate::decode::rapidroom_image_loader::RawBytes + ?Sized,
+{
     let mut len = 256 * 1024;
     while len < file_bytes.len() && len <= 16 * 1024 * 1024 {
+        let prefix = file_bytes.range(0, len)?;
         READING_PREFIX.with(|reading| reading.set(true));
         PREFIX_WARNED.with(|warned| warned.set(false));
-        let found = catch_unwind(AssertUnwindSafe(|| read(&file_bytes[..len], false)));
+        let found = catch_unwind(AssertUnwindSafe(|| read(&prefix, false)));
         READING_PREFIX.with(|reading| reading.set(false));
         if let Ok(Some(found)) = found
             && !PREFIX_WARNED.with(Cell::get)
@@ -75,7 +76,7 @@ pub fn read_from_prefix<T>(
         }
         len *= 4;
     }
-    read(file_bytes, true)
+    read(&file_bytes.range(0, file_bytes.len())?, true)
 }
 
 #[inline]

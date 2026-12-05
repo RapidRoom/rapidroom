@@ -181,6 +181,39 @@ impl RawBytes for FileRanges {
     }
 }
 
+/// A raw file for header readers: mapped on a local disk, read in chunks on a
+/// network share. Readers see the same bytes either way.
+pub(crate) enum RawFile {
+    Whole(crate::library::file_ops::SourceBytes),
+    Ranges(FileRanges),
+}
+
+impl RawFile {
+    pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
+        if crate::library::file_ops::on_network_share(path) {
+            FileRanges::open(path).map(Self::Ranges)
+        } else {
+            crate::library::file_ops::read_source_bytes(path).map(Self::Whole)
+        }
+    }
+}
+
+impl RawBytes for RawFile {
+    fn len(&self) -> u64 {
+        match self {
+            Self::Whole(bytes) => RawBytes::len(&**bytes),
+            Self::Ranges(file) => file.len(),
+        }
+    }
+
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
+        match self {
+            Self::Whole(bytes) => bytes.range(offset, len),
+            Self::Ranges(file) => file.range(offset, len),
+        }
+    }
+}
+
 type TiffJpegPreviews = (Vec<(u64, u64)>, Option<u16>);
 
 fn tiff_jpeg_previews<B: RawBytes + ?Sized>(buf: &B) -> Option<TiffJpegPreviews> {

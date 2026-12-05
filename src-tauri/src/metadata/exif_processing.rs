@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::decode::formats::is_raw_file;
+use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
 use crate::library::file_ops;
 use crate::metadata::exif_cache::{
     get_exif_from_rrcache, get_file_stamp, query_cached_exif, read_cached_exif_read_only,
@@ -208,39 +209,43 @@ pub fn is_tiff(file_bytes: &[u8]) -> bool {
 }
 
 pub fn read_exif(file_bytes: &[u8]) -> Option<Exif> {
+    read_exif_in(file_bytes)
+}
+
+/// `read_exif` over any byte source: a TIFF is tried on growing prefixes
+/// before the whole file is read.
+pub(crate) fn read_exif_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<Exif> {
     let exifreader = exif::Reader::new();
-    if is_tiff(file_bytes) {
+    if is_tiff(&file_bytes.range(0, file_bytes.len().min(4))?) {
         let mut len = 64 * 1024;
         while len < file_bytes.len() && len <= 16 * 1024 * 1024 {
-            if let Ok(exif) = exifreader.read_raw(file_bytes[..len].to_vec()) {
+            if let Ok(exif) = exifreader.read_raw(file_bytes.range(0, len)?.into_owned()) {
                 return Some(exif);
             }
             len *= 4;
         }
     }
     exifreader
-        .read_from_container(&mut Cursor::new(file_bytes))
+        .read_from_container(&mut Cursor::new(&*file_bytes.range(0, file_bytes.len())?))
         .ok()
 }
 
 pub fn read_exif_from_path(path: &Path) -> Option<Exif> {
-    match file_ops::read_file_mapped(path) {
-        Ok(mmap) => read_exif(&mmap),
-        Err(_) => read_exif(&fs::read(path).ok()?),
-    }
+    read_exif_in(&RawFile::open(path).ok()?)
 }
 
 pub fn read_raw_metadata(file_bytes: &[u8]) -> Option<RawMetadata> {
+    read_raw_metadata_in(file_bytes)
+}
+
+pub(crate) fn read_raw_metadata_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<RawMetadata> {
     crate::decode::raw_processing::read_from_prefix(file_bytes, |bytes, _| {
         raw_metadata_from_source(&rawler::rawsource::RawSource::new_from_slice(bytes))
     })
 }
 
 pub fn read_raw_metadata_from_path(path_str: &str) -> Option<RawMetadata> {
-    match file_ops::read_file_mapped(Path::new(path_str)) {
-        Ok(mmap) => read_raw_metadata(&mmap),
-        Err(_) => read_raw_metadata(&fs::read(path_str).ok()?),
-    }
+    read_raw_metadata_in(&RawFile::open(Path::new(path_str)).ok()?)
 }
 
 fn raw_metadata_from_source(raw_source: &rawler::rawsource::RawSource) -> Option<RawMetadata> {
@@ -617,9 +622,13 @@ pub fn read_focal_length_35mm(file_bytes: &[u8]) -> Option<f32> {
 }
 
 pub fn extract_metadata(file_bytes: &[u8]) -> Option<HashMap<String, String>> {
+    extract_metadata_in(file_bytes)
+}
+
+fn extract_metadata_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<HashMap<String, String>> {
     let mut map = HashMap::new();
 
-    if let Some(exif_obj) = read_exif(file_bytes) {
+    if let Some(exif_obj) = read_exif_in(file_bytes) {
         for field in exif_obj.fields() {
             match field.tag {
                 exif::Tag::ExposureTime => {
@@ -713,7 +722,7 @@ pub fn extract_metadata(file_bytes: &[u8]) -> Option<HashMap<String, String>> {
                             rational_to_f32_checked(&v[3]),
                         ) {
                             (Some(amin), Some(amax)) => Some((amin, amax)),
-                            _ => read_raw_metadata(file_bytes).and_then(|meta| {
+                            _ => read_raw_metadata_in(file_bytes).and_then(|meta| {
                                 let lens_desc = meta.lens?;
                                 let amin =
                                     rawler_rational_to_f32_checked(&lens_desc.aperture_range[0])?;
@@ -750,7 +759,7 @@ pub fn extract_metadata(file_bytes: &[u8]) -> Option<HashMap<String, String>> {
 
     if !map.is_empty() {
         if !map.contains_key("LensModel")
-            && let Some(lens) = read_raw_metadata(file_bytes).and_then(|meta| meta.lens)
+            && let Some(lens) = read_raw_metadata_in(file_bytes).and_then(|meta| meta.lens)
         {
             insert_missing_lens_fields(&mut map, &lens);
         }
@@ -761,7 +770,7 @@ pub fn extract_metadata(file_bytes: &[u8]) -> Option<HashMap<String, String>> {
         return Some(map);
     }
 
-    let metadata = read_raw_metadata(file_bytes)?;
+    let metadata = read_raw_metadata_in(file_bytes)?;
 
     let exif = metadata.exif;
 
@@ -1162,11 +1171,7 @@ pub fn read_exif_for_query(
         return Some(exif);
     }
     let path = source_path.to_string_lossy();
-    let exif = if let Ok(bytes) = file_ops::read_file_mapped(source_path) {
-        read_exif_data_from_bytes(&path, &bytes)
-    } else {
-        read_exif_data_from_bytes(&path, &fs::read(source_path).ok()?)
-    };
+    let exif = read_exif_data_in(&path, &RawFile::open(source_path).ok()?);
     (!exif.is_empty()).then_some(exif)
 }
 
@@ -1258,10 +1263,10 @@ fn refresh_exif_snapshot(
     let fresh = match remembered {
         Some(fresh) => fresh,
         None => {
-            let Ok(mmap) = file_ops::read_file_mapped(image_path) else {
+            let Ok(file) = RawFile::open(image_path) else {
                 return snapshot;
             };
-            read_exif_data_from_bytes(&image_path.to_string_lossy(), &mmap)
+            read_exif_data_in(&image_path.to_string_lossy(), &file)
         }
     };
     let merge = |current: &HashMap<String, String>| {
@@ -1309,22 +1314,28 @@ fn refresh_exif_snapshot(
 /// units and interpolation are not documented by Sony, so rendering must not
 /// infer a correction from this raw table.
 pub fn sony_correction_metadata(file_bytes: &[u8]) -> HashMap<&'static str, Vec<i16>> {
+    sony_correction_metadata_in(file_bytes)
+}
+
+pub(crate) fn sony_correction_metadata_in<B: RawBytes + ?Sized>(
+    file_bytes: &B,
+) -> HashMap<&'static str, Vec<i16>> {
     const MAX_IFDS: usize = 32;
     const SUB_IFDS: u16 = 0x014a;
     const VIGNETTING: u16 = 0x7032;
     const CA: u16 = 0x7035;
     const DISTORTION: u16 = 0x7037;
 
-    let Some(endian) = file_bytes.get(..2) else {
+    let Some(endian) = file_bytes.range(0, 2) else {
         return HashMap::new();
     };
-    let little = match endian {
+    let little = match &*endian {
         b"II" => true,
         b"MM" => false,
         _ => return HashMap::new(),
     };
     let u16_at = |at: usize| -> Option<u16> {
-        let bytes: [u8; 2] = file_bytes.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        let bytes: [u8; 2] = (*file_bytes.range(at as u64, 2)?).try_into().ok()?;
         Some(if little {
             u16::from_le_bytes(bytes)
         } else {
@@ -1332,7 +1343,7 @@ pub fn sony_correction_metadata(file_bytes: &[u8]) -> HashMap<&'static str, Vec<
         })
     };
     let u32_at = |at: usize| -> Option<u32> {
-        let bytes: [u8; 4] = file_bytes.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        let bytes: [u8; 4] = (*file_bytes.range(at as u64, 4)?).try_into().ok()?;
         Some(if little {
             u32::from_le_bytes(bytes)
         } else {
@@ -1366,7 +1377,7 @@ pub fn sony_correction_metadata(file_bytes: &[u8]) -> HashMap<&'static str, Vec<
         else {
             continue;
         };
-        if entries_end > file_bytes.len() {
+        if entries_end as u64 > file_bytes.len() {
             continue;
         }
         for entry in 0..count {
@@ -1394,7 +1405,7 @@ pub fn sony_correction_metadata(file_bytes: &[u8]) -> HashMap<&'static str, Vec<
                 let Some(end) = start.checked_add(expected as usize * 2) else {
                     continue;
                 };
-                if end > file_bytes.len() {
+                if end as u64 > file_bytes.len() {
                     continue;
                 }
                 let values: Option<Vec<i16>> = (0..expected as usize)
@@ -1432,8 +1443,11 @@ pub fn sony_correction_metadata(file_bytes: &[u8]) -> HashMap<&'static str, Vec<
     result
 }
 
-fn insert_sony_correction_metadata(map: &mut HashMap<String, String>, file_bytes: &[u8]) {
-    for (key, values) in sony_correction_metadata(file_bytes) {
+fn insert_sony_correction_metadata<B: RawBytes + ?Sized>(
+    map: &mut HashMap<String, String>,
+    file_bytes: &B,
+) {
+    for (key, values) in sony_correction_metadata_in(file_bytes) {
         map.insert(
             key.to_string(),
             values
@@ -1446,14 +1460,23 @@ fn insert_sony_correction_metadata(map: &mut HashMap<String, String>, file_bytes
 }
 
 pub fn read_exif_data_from_bytes(path: &str, file_bytes: &[u8]) -> HashMap<String, String> {
+    read_exif_data_in(path, file_bytes)
+}
+
+/// `read_exif_data_from_bytes` over any byte source, such as a `RawFile`
+/// that reads only the parts of a file on a network share it looks at.
+pub(crate) fn read_exif_data_in<B: RawBytes + ?Sized>(
+    path: &str,
+    file_bytes: &B,
+) -> HashMap<String, String> {
     if is_raw_file(path)
-        && let Some(map) = extract_metadata(file_bytes)
+        && let Some(map) = extract_metadata_in(file_bytes)
     {
         return map;
     }
 
     let mut exif_data = HashMap::new();
-    if let Some(exif) = read_exif(file_bytes) {
+    if let Some(exif) = read_exif_in(file_bytes) {
         for field in exif.fields() {
             let raw_val = match &field.value {
                 exif::Value::Ascii(_) => match clean_ascii_value(&field.value) {

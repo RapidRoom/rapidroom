@@ -1,0 +1,14 @@
+{
+  "id": "network-share-headers",
+  "title": "EXIF on network shares reads only the file's headers, and no raw file there is memory-mapped",
+  "category": "performance",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "EXIF, raw metadata, Sony correction tables and focus distance read network-share files in 256 KB chunks, through the same parsers as mapped bytes. Every other whole-file read on a share (decodes, export, fonts, DCP profiles, edit-in) reads into memory instead of mapping, so a dropped share can no longer raise SIGBUS. Local disks keep the mapping. 300 Sony A7C II raws on a NAS over Wi-Fi: EXIF from 8.4 MB and 145 ms to 0.26 MB and 11 ms per photo; the EXIF of all 300 is identical."
+}
