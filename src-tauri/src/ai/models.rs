@@ -901,6 +901,8 @@ pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
     }
     PARKED_SESSIONS.lock().unwrap().clear();
     GPU_STATUS.store(GPU_IDLE, Ordering::Release);
+    crate::ai::device_fallback::OPENVINO_GPU.reset();
+    crate::ai::tree_denoise::clear_cpu_fallbacks();
 }
 
 pub struct ClipModels {
@@ -1508,6 +1510,7 @@ pub struct AiState {
 
 impl AiState {
     pub fn release_sessions(&mut self) {
+        self.tree_models.clear();
         self.models = None;
         self.denoise_model = None;
         self.upscale_model = None;

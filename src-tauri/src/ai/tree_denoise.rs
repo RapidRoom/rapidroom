@@ -20,6 +20,14 @@ use std::{
 use tauri::Emitter;
 use tauri::Manager;
 
+/// Best, Fast and DeepSharpen stay on the CPU. Measured on the Arc 140V iGPU (Lunar Lake), whole
+/// denoise of a 24 MP raw: Best 70-82 s on the GPU and 53-96 s on the CPU, so no gain; Fast
+/// 50-62 s on the GPU and 17-28 s on the CPU, so 2-3x slower. The GPU path, its precision and the
+/// CPU retry work for these graphs, so flip this to try another GPU. Okeinla, which is far
+/// heavier, is 2x faster on the GPU and uses it.
+const TREE_MODELS_ON_GPU: bool = false;
+/// OpenVINO GPU precision for the float16 TreeNet graphs, when `TREE_MODELS_ON_GPU` is set.
+const TREE_GPU_PRECISION: &str = "FP16";
 const TILE: usize = 256;
 const OVERLAP: usize = 64;
 pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v3";
@@ -49,6 +57,9 @@ pub const SHARPEN: Model = Model {
 pub struct ModelSession {
     pub session: Arc<Mutex<Session>>,
     pub profile: String,
+    /// Set when the session runs on the GPU: the model file, to build a CPU session from if the
+    /// GPU fails. `None` for CPU sessions.
+    pub gpu_path: Option<PathBuf>,
 }
 pub type Models = Vec<ModelSession>;
 
@@ -111,6 +122,7 @@ pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
                 return Ok(ModelSession {
                     session: Arc::new(Mutex::new(session)),
                     profile: session_profile("OpenVINO CPU"),
+                    gpu_path: None,
                 });
             }
             Err(error) => {
@@ -121,7 +133,101 @@ pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
     Ok(ModelSession {
         session: Arc::new(Mutex::new(cpu_session(path)?)),
         profile: session_profile("CPU"),
+        gpu_path: None,
     })
+}
+
+/// The Intel GPU through the OpenVINO plugin, when the staged runtime ships it and the GPU
+/// Acceleration setting is on and the GPU has not failed this session; otherwise (or if the
+/// model does not compile there) the CPU choice of `model_session`. A GPU that cannot compile
+/// the model is remembered like a mid-run failure, so later models skip the attempt.
+pub(super) fn model_session_on(
+    path: &Path,
+    allow_gpu: bool,
+    precision: &str,
+) -> Result<ModelSession> {
+    #[cfg(all(
+        feature = "native-openvino",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ))]
+    if allow_gpu
+        && !crate::ai::device_fallback::OPENVINO_GPU.gpu_failed()
+        && crate::ai::openvino_runtime::gpu_plugin()
+    {
+        match openvino_gpu_session(path, precision) {
+            Ok(session) => {
+                return Ok(ModelSession {
+                    session: Arc::new(Mutex::new(session)),
+                    profile: session_profile(&format!("OpenVINO GPU {precision}")),
+                    gpu_path: Some(path.to_path_buf()),
+                });
+            }
+            Err(error) => {
+                let cpu = model_session(path)?;
+                // No Intel GPU, no OpenCL runtime or an unsupported graph: expected on many machines.
+                if crate::ai::device_fallback::OPENVINO_GPU.record_gpu_failure() {
+                    log::info!("OpenVINO GPU unavailable, using the CPU for AI denoise: {error:#}");
+                }
+                return Ok(cpu);
+            }
+        }
+    }
+    let _ = (allow_gpu, precision);
+    model_session(path)
+}
+
+#[cfg(all(
+    feature = "native-openvino",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+pub(super) fn openvino_gpu_session(path: &Path, precision: &str) -> Result<Session> {
+    crate::ai::models::session_builder()
+        .map_err(ort_anyhow)?
+        .with_execution_providers([ort::ep::OpenVINO::default()
+            .with_device_type("GPU")
+            .with_precision(precision)
+            .with_num_streams(1)
+            .build()
+            .error_on_failure()])
+        .map_err(ort_anyhow)?
+        .commit_from_file(path)
+        .map_err(ort_anyhow)
+}
+
+/// CPU sessions built after a GPU failure, one per model file, shared by every later job.
+static CPU_FALLBACKS: Mutex<std::collections::BTreeMap<PathBuf, ModelSession>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+pub(crate) fn clear_cpu_fallbacks() {
+    CPU_FALLBACKS.lock().unwrap().clear();
+}
+
+/// The same model on the CPU, for a session that ran (or would run) on the GPU. CPU sessions
+/// are returned unchanged.
+pub(super) fn cpu_equivalent(session: &ModelSession) -> Result<ModelSession> {
+    let Some(path) = &session.gpu_path else {
+        return Ok(session.clone());
+    };
+    if let Some(cpu) = CPU_FALLBACKS.lock().unwrap().get(path) {
+        return Ok(cpu.clone());
+    }
+    let cpu = model_session(path)?;
+    CPU_FALLBACKS
+        .lock()
+        .unwrap()
+        .insert(path.clone(), cpu.clone());
+    Ok(cpu)
+}
+
+/// A session fit to use now: a GPU session is replaced by its CPU equivalent once the GPU failed.
+pub(super) fn usable(session: ModelSession) -> Result<ModelSession> {
+    if session.gpu_path.is_some() && crate::ai::device_fallback::OPENVINO_GPU.gpu_failed() {
+        cpu_equivalent(&session)
+    } else {
+        Ok(session)
+    }
 }
 
 pub(super) fn cpu_threads() -> usize {
@@ -189,13 +295,21 @@ async fn models_with_download(
     let mut result = Vec::new();
     for model in wanted {
         job.check().map_err(anyhow::Error::msg)?;
-        if let Some(session) = state
+        let cached = state
             .ai_state
             .lock()
             .unwrap()
             .as_ref()
-            .and_then(|s| s.tree_models.get(model.file).cloned())
-        {
+            .and_then(|s| s.tree_models.get(model.file).cloned());
+        if let Some(session) = cached {
+            let session = tokio::task::spawn_blocking(move || usable(session)).await??;
+            state
+                .ai_state
+                .lock()
+                .unwrap()
+                .get_or_insert_with(crate::ai::models::AiState::default)
+                .tree_models
+                .insert(model.file, session.clone());
             result.push(session);
             continue;
         }
@@ -236,7 +350,11 @@ async fn models_with_download(
         }
         job.check().map_err(anyhow::Error::msg)?;
         let path = dir.join(model.file);
-        let session = tokio::task::spawn_blocking(move || model_session(&path)).await??;
+        let allow_gpu = TREE_MODELS_ON_GPU && crate::ai::models::gpu_acceleration_enabled(app);
+        let session = tokio::task::spawn_blocking(move || {
+            model_session_on(&path, allow_gpu, TREE_GPU_PRECISION)
+        })
+        .await??;
         job.check().map_err(anyhow::Error::msg)?;
         let mut ai = state.ai_state.lock().unwrap();
         ai.get_or_insert_with(crate::ai::models::AiState::default)
@@ -725,7 +843,23 @@ pub fn cached_sensor(
     job: &DenoiseJob,
 ) -> Result<PathBuf> {
     let root = app.path().app_cache_dir()?.join("raw-denoise");
-    cached_sensor_at(bytes, &root, fast, sharpen, models, job)
+    let on_gpu = models.iter().any(|m| m.gpu_path.is_some());
+    crate::ai::device_fallback::run_with_cpu_retry(
+        &crate::ai::device_fallback::OPENVINO_GPU,
+        on_gpu,
+        || job.check().is_err(),
+        "AI raw denoise",
+        |gpu| {
+            if gpu {
+                return cached_sensor_at(bytes, &root, fast, sharpen, models, job);
+            }
+            let cpu = models
+                .iter()
+                .map(cpu_equivalent)
+                .collect::<Result<Models>>()?;
+            cached_sensor_at(bytes, &root, fast, sharpen, &cpu, job)
+        },
+    )
 }
 fn cached_sensor_at(
     bytes: &[u8],
@@ -780,7 +914,8 @@ fn cached_sensor_at(
             &model.session,
             if i == 0 { "Denoising" } else { "Sharpening" },
             job,
-        )?;
+        )
+        .map_err(|e| crate::ai::device_fallback::gpu_error(model.gpu_path.is_some(), e))?;
     }
     restore_sensor(&mut raw, a, &matrix, rgb, job)?;
     job.check().map_err(anyhow::Error::msg)?;

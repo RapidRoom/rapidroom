@@ -6,6 +6,7 @@ pub mod denoise;
 pub mod denoise_quality;
 pub mod denoise_selective;
 pub mod denoising;
+pub mod device_fallback;
 pub mod guided_filter;
 pub mod jobs;
 pub mod lama;
