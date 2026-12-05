@@ -764,40 +764,48 @@ fn modify_tags_for_paths(
 
 /// Returns the paths that could not be written.
 #[tauri::command]
-pub fn add_tag_for_paths(
+pub async fn add_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
-    let xmp_sync = xmp_sync_setting(&app_handle);
-    Ok(modify_tags_for_paths(
-        &paths,
-        xmp_sync,
-        "add tag",
-        None,
-        |tags| {
-            if !tags.contains(&tag) {
-                tags.push(tag.clone());
-            }
-        },
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let xmp_sync = xmp_sync_setting(&app_handle);
+        Ok(modify_tags_for_paths(
+            &paths,
+            xmp_sync,
+            "add tag",
+            None,
+            |tags| {
+                if !tags.contains(&tag) {
+                    tags.push(tag.clone());
+                }
+            },
+        ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Returns the paths that could not be written.
 #[tauri::command]
-pub fn remove_tag_for_paths(
+pub async fn remove_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
-    let xmp_sync = xmp_sync_setting(&app_handle);
-    Ok(modify_tags_for_paths(
-        &paths,
-        xmp_sync,
-        "remove tag",
-        Some(&tag),
-        |tags| tags.retain(|t| t != &tag),
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let xmp_sync = xmp_sync_setting(&app_handle);
+        Ok(modify_tags_for_paths(
+            &paths,
+            xmp_sync,
+            "remove tag",
+            Some(&tag),
+            |tags| tags.retain(|t| t != &tag),
+        ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
@@ -808,8 +816,12 @@ fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
-    clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
+pub async fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn clear_ai_tags_in_tree(root_path: &str, xmp_sync: Option<bool>) -> Result<usize, String> {
@@ -819,11 +831,15 @@ fn clear_ai_tags_in_tree(root_path: &str, xmp_sync: Option<bool>) -> Result<usiz
 }
 
 #[tauri::command]
-pub fn clear_all_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
-    // Keep only color tags, remove AI and user tags
-    clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
-        tag.starts_with(COLOR_TAG_PREFIX)
+pub async fn clear_all_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Keep only color tags, remove AI and user tags
+        clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
+            tag.starts_with(COLOR_TAG_PREFIX)
+        })
     })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn clear_tags_in_tree(
