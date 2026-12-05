@@ -195,6 +195,7 @@ fn process_and_get_dynamic_image_inner(
             && e.source_identity == identity
             && e.needs.covers(needs)
     };
+    let oneshot = image_cache.is_none();
     let local_cache;
     let image_cache = match image_cache {
         Some(cache) => cache,
@@ -262,7 +263,17 @@ fn process_and_get_dynamic_image_inner(
             },
         };
         let input = source.render(context, &uploaded.slot)?;
-        cache.sources.push(uploaded);
+        // A one-shot render (no shared cache) never reuses its upload: free it
+        // as soon as the source chain has replaced it.
+        if !oneshot {
+            cache.sources.push(uploaded);
+        } else if input.texture != uploaded.slot.texture {
+            drop(uploaded);
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(60)),
+            });
+        }
         let pixels = |s: &UploadedSource| s.slot.size.0 as u64 * s.slot.size.1 as u64;
         while cache.sources.len() > GPU_SOURCE_CACHE_ENTRIES
             || (cache.sources.len() > 1
