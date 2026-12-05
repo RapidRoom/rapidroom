@@ -66,3 +66,34 @@ fn pixels_the_model_is_sure_about_are_never_moved() {
         assert_eq!(refine_foreground_mask(&image, &step), step);
     }
 }
+
+#[test]
+fn wide_photo_snaps_through_the_downscaled_filter() {
+    // 4096 px wide, so the filter runs at 2048 and the coefficients are enlarged back.
+    let (width, edge) = (4096u32, 2000u32);
+    let image = DynamicImage::ImageRgb8(RgbImage::from_fn(width, 64, |x, _| {
+        if x < edge {
+            Rgb([200, 190, 180])
+        } else {
+            Rgb([30, 40, 50])
+        }
+    }));
+    let mask = GrayImage::from_fn(width, 64, |x, _| {
+        Luma([match x {
+            0..=1991 => 255,
+            1992..=2005 => (255.0 * (1.0 - (x - 1991) as f32 / 15.0)).round() as u8,
+            _ => 0,
+        }])
+    });
+    let row = |m: &GrayImage| {
+        (0..width)
+            .map(|x| m.get_pixel(x, 32)[0])
+            .collect::<Vec<u8>>()
+    };
+    let (before, after) = (row(&mask), row(&refine_foreground_mask(&image, &mask)));
+
+    assert!(soft_pixels(&before) >= 12);
+    assert!(soft_pixels(&after) <= 5, "{:?}", &after[1980..2020]);
+    assert!(after[..=1996].iter().all(|&v| v >= 250));
+    assert!(after[2003..].iter().all(|&v| v <= 8));
+}

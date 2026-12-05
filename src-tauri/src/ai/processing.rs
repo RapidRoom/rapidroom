@@ -17,7 +17,7 @@ const BIREFNET_INPUT_SIZE: u32 = 1024;
 const BIREFNET_ZOOM_MIN_IOU: f32 = 0.75;
 const BIREFNET_REFINE_SIZE: u32 = 2048;
 const BIREFNET_REFINE_RADIUS: usize = 8;
-const BIREFNET_REFINE_EPS: f32 = 0.001;
+const BIREFNET_REFINE_EPS: f32 = 0.004;
 const BIREFNET_HARDEN_LOW: f32 = 0.2;
 const BIREFNET_HARDEN_HIGH: f32 = 0.8;
 const BIREFNET_CONFIDENT: u8 = 4;
@@ -611,8 +611,10 @@ pub fn run_birefnet_model(
     image: &DynamicImage,
     birefnet_session: &Mutex<Session>,
 ) -> Result<GrayImage> {
-    let mut session = birefnet_session.lock().unwrap();
-    let mask = run_birefnet_matte(image, &mut session)?;
+    let mask = {
+        let mut session = birefnet_session.lock().unwrap();
+        run_birefnet_matte(image, &mut session)?
+    };
     Ok(refine_foreground_mask(image, &mask))
 }
 

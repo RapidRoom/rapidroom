@@ -12,5 +12,5 @@
   "upstream_prs": [],
   "rendering_change": true,
   "highlight": "AI Foreground masks follow hair, foliage and object edges more closely instead of the model's soft 1024-pixel edge.",
-  "notes": "The matte from the BiRefNet pass is refined with the colour guided filter (radius 8, epsilon 0.001, at up to 2048 px, applied to the full-resolution photo) and hardened with a smoothstep from 0.20 to 0.80 when a Foreground mask is generated. Masks saved before this change are stored bitmaps and render exactly as before; only newly generated or regenerated Foreground masks (editor, MCP, batch jobs, video tracking) differ."
+  "notes": "The matte from the BiRefNet pass is refined with the colour guided filter (radius 8, epsilon 0.004, at up to 2048 px, applied to the full-resolution photo) and hardened with a smoothstep from 0.20 to 0.80 when a Foreground mask is generated. Masks saved before this change are stored bitmaps and render exactly as before; only newly generated or regenerated Foreground masks (editor, MCP, batch jobs, video tracking) differ. Video mask sequences are cached per request, so Regenerate with unchanged parameters returns the old sequence."
 }
