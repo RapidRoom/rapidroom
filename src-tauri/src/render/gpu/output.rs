@@ -263,10 +263,16 @@ fn process_and_get_dynamic_image_inner(
             },
         };
         let input = source.render(context, &uploaded.slot)?;
-        // A one-shot render (export) never reuses its upload, so free it now
-        // instead of holding a second full-size frame through the render.
+        // A one-shot render (export) never reuses its upload: free it as soon
+        // as the source chain has replaced it.
         if !oneshot {
             cache.sources.push(uploaded);
+        } else if input.texture != uploaded.slot.texture {
+            drop(uploaded);
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(60)),
+            });
         }
         let pixels = |s: &UploadedSource| s.slot.size.0 as u64 * s.slot.size.1 as u64;
         while cache.sources.len() > GPU_SOURCE_CACHE_ENTRIES
