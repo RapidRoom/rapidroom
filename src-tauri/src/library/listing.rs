@@ -350,7 +350,7 @@ pub(crate) fn exif_for_path(
         HashMap::new()
     } else if is_video_file(&source_path_str) {
         read(&[])
-    } else if let Ok(file) = RawFile::open(&source_path) {
+    } else if let Ok(file) = RawFile::open_or_read(&source_path) {
         crate::metadata::sidecar::read_exif_data_from_file(&source_path_str, &file, read_only)
     } else {
         HashMap::new()
@@ -407,7 +407,7 @@ pub async fn update_exif_fields(
                     crate::metadata::exif_processing::read_rrexif_sidecar(original_path)
                 {
                     existing
-                } else if let Ok(file) = RawFile::open(original_path) {
+                } else if let Ok(file) = RawFile::open_or_read(original_path) {
                     crate::metadata::exif_processing::read_exif_data_in(path, &file)
                 } else {
                     HashMap::new()

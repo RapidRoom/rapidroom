@@ -956,7 +956,7 @@ pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageM
         } else {
             let source_path_str = source_path.to_string_lossy();
             let extracted_exif = if let Ok(file) =
-                crate::decode::rapidroom_image_loader::RawFile::open(source_path)
+                crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path)
             {
                 crate::metadata::sidecar::read_exif_data_from_file(&source_path_str, &file, false)
             } else {

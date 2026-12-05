@@ -226,14 +226,20 @@ pub(crate) fn read_exif_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<Exif>
         }
     }
     exifreader
-        .read_from_container(&mut Cursor::new(&*file_bytes.range(0, file_bytes.len())?))
+        // Through a reader, so a JPEG, HEIF or non-TIFF raw on a network share is
+        // read only as far as the container parser goes.
+        .read_from_container(&mut std::io::BufReader::with_capacity(
+            64 << 10,
+            crate::decode::rapidroom_image_loader::RawReader::new(file_bytes),
+        ))
         .ok()
 }
 
 pub fn read_exif_from_path(path: &Path) -> Option<Exif> {
-    read_exif_in(&RawFile::open(path).ok()?)
+    read_exif_in(&RawFile::open_or_read(path).ok()?)
 }
 
+#[cfg(target_os = "android")]
 pub fn read_raw_metadata(file_bytes: &[u8]) -> Option<RawMetadata> {
     read_raw_metadata_in(file_bytes)
 }
@@ -245,7 +251,7 @@ pub(crate) fn read_raw_metadata_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Opti
 }
 
 pub fn read_raw_metadata_from_path(path_str: &str) -> Option<RawMetadata> {
-    read_raw_metadata_in(&RawFile::open(Path::new(path_str)).ok()?)
+    read_raw_metadata_in(&RawFile::open_or_read(Path::new(path_str)).ok()?)
 }
 
 fn raw_metadata_from_source(raw_source: &rawler::rawsource::RawSource) -> Option<RawMetadata> {
@@ -596,17 +602,24 @@ impl ExposureSettings {
 }
 
 pub fn read_exposure_settings(path: &str, file_bytes: &[u8]) -> ExposureSettings {
+    read_exposure_settings_in(path, file_bytes)
+}
+
+pub(crate) fn read_exposure_settings_in<B: RawBytes + ?Sized>(
+    path: &str,
+    file_bytes: &B,
+) -> ExposureSettings {
     let file = is_raw_file(path)
-        .then(|| read_raw_metadata(file_bytes))
+        .then(|| read_raw_metadata_in(file_bytes))
         .flatten()
         .map_or_else(ExposureSettings::default, |meta| {
             ExposureSettings::from_raw(&meta.exif)
         })
-        .or_else(|| read_exif(file_bytes).map(|exif| ExposureSettings::from_exif(&exif)));
+        .or_else(|| read_exif_in(file_bytes).map(|exif| ExposureSettings::from_exif(&exif)));
     let Some(sidecar) = read_rrexif_sidecar(Path::new(path)) else {
         return file;
     };
-    let formatted = read_exif_data_from_bytes(path, file_bytes);
+    let formatted = read_exif_data_in(path, file_bytes);
     let edits: HashMap<String, String> = sidecar
         .into_iter()
         .filter(|(key, value)| formatted.get(key) != Some(value))
@@ -621,6 +634,7 @@ pub fn read_focal_length_35mm(file_bytes: &[u8]) -> Option<f32> {
     (value > 0.0).then_some(value)
 }
 
+#[cfg(test)]
 pub fn extract_metadata(file_bytes: &[u8]) -> Option<HashMap<String, String>> {
     extract_metadata_in(file_bytes)
 }
@@ -1171,7 +1185,7 @@ pub fn read_exif_for_query(
         return Some(exif);
     }
     let path = source_path.to_string_lossy();
-    let exif = read_exif_data_in(&path, &RawFile::open(source_path).ok()?);
+    let exif = read_exif_data_in(&path, &RawFile::open_or_read(source_path).ok()?);
     (!exif.is_empty()).then_some(exif)
 }
 
@@ -1313,6 +1327,7 @@ fn refresh_exif_snapshot(
 /// The values are intentionally preserved as metadata only. Their physical
 /// units and interpolation are not documented by Sony, so rendering must not
 /// infer a correction from this raw table.
+#[cfg(test)]
 pub fn sony_correction_metadata(file_bytes: &[u8]) -> HashMap<&'static str, Vec<i16>> {
     sony_correction_metadata_in(file_bytes)
 }
@@ -1469,10 +1484,19 @@ pub(crate) fn read_exif_data_in<B: RawBytes + ?Sized>(
     path: &str,
     file_bytes: &B,
 ) -> HashMap<String, String> {
+    // A partial read (the share dropped mid-way) would be cached as the
+    // photo's EXIF; report nothing instead and read again next time.
+    let complete = |map: HashMap<String, String>| {
+        if file_bytes.read_failed() {
+            HashMap::new()
+        } else {
+            map
+        }
+    };
     if is_raw_file(path)
         && let Some(map) = extract_metadata_in(file_bytes)
     {
-        return map;
+        return complete(map);
     }
 
     let mut exif_data = HashMap::new();
@@ -1494,7 +1518,7 @@ pub(crate) fn read_exif_data_in<B: RawBytes + ?Sized>(
             exif_data.insert(field.tag.to_string(), truncate_large_exif(&raw_val));
         }
     }
-    exif_data
+    complete(exif_data)
 }
 
 pub fn write_rrexif_sidecar(source_path_str: &str, target_image_path: &Path) -> Result<(), String> {
@@ -2457,5 +2481,63 @@ mod readonly_query_tests {
             "Physical primary"
         );
         assert_eq!(snapshot(&paths), before);
+    }
+}
+
+#[cfg(test)]
+mod ranged_container_tests {
+    use super::*;
+    use crate::decode::rapidroom_image_loader::{FileRanges, RawFile};
+
+    /// A JPEG whose APP1 holds a one-tag EXIF block (Make = SONY), followed
+    /// by 2 MB that the EXIF reader has no reason to touch.
+    fn jpeg_with_make() -> Vec<u8> {
+        let tiff = b"II*\0\x08\0\0\0\x01\0\x0f\x01\x02\0\x05\0\0\0\x1a\0\0\0\0\0\0\0SONY\0";
+        let mut image = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(16, 16)
+            .write_to(&mut image, image::ImageFormat::Jpeg)
+            .unwrap();
+        let image = image.into_inner();
+        let mut out = image[..2].to_vec();
+        out.extend_from_slice(&[0xFF, 0xE1]);
+        out.extend_from_slice(&((2 + 6 + tiff.len()) as u16).to_be_bytes());
+        out.extend_from_slice(b"Exif\0\0");
+        out.extend_from_slice(tiff);
+        out.extend_from_slice(&image[2..]);
+        out.resize(out.len() + (2 << 20), 0);
+        out
+    }
+
+    fn make(exif: &Option<exif::Exif>) -> Option<String> {
+        let field = exif
+            .as_ref()?
+            .get_field(exif::Tag::Make, exif::In::PRIMARY)?;
+        Some(field.display_value().to_string())
+    }
+
+    /// Non-TIFF files (JPEG, HEIF, ORF, RW2, RAF, CR3) go to the container
+    /// reader. On a share it reads through a buffered reader over the chunks,
+    /// so only the first chunk is fetched, and a file cut short gives nothing.
+    #[test]
+    fn container_exif_reads_only_the_chunks_it_reaches() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.jpg");
+        let bytes = jpeg_with_make();
+        std::fs::write(&path, &bytes).unwrap();
+
+        let mapped = read_exif_in(&bytes[..]);
+        assert_eq!(make(&mapped).as_deref(), Some("\"SONY\""));
+        let ranges = FileRanges::open(&path).unwrap();
+        assert_eq!(make(&read_exif_in(&ranges)), make(&mapped));
+        assert_eq!(ranges.chunks_read(), 1);
+
+        let file = RawFile::Ranges(FileRanges::open(&path).unwrap());
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(10)
+            .unwrap();
+        assert!(read_exif_in(&file).is_none());
     }
 }

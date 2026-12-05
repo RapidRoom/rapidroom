@@ -1,14 +1,16 @@
 {
   "id": "network-share-headers",
-  "title": "EXIF on network shares reads only the file's headers, and no raw file there is memory-mapped",
+  "title": "EXIF and raw header lookups on network shares read only the file's headers, and no file there is memory-mapped",
   "category": "performance",
   "landed": "2026-12-04",
-  "authors": ["yojen7"],
+  "authors": [
+    "yojen7"
+  ],
   "source": "rapidroom (original implementation)",
   "commits": [],
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "EXIF, raw metadata, Sony correction tables and focus distance read network-share files in 256 KB chunks, through the same parsers as mapped bytes. Every other whole-file read on a share (decodes, export, fonts, DCP profiles, edit-in) reads into memory instead of mapping, so a dropped share can no longer raise SIGBUS. Local disks keep the mapping. 300 Sony A7C II raws on a NAS over Wi-Fi: EXIF from 8.4 MB and 145 ms to 0.26 MB and 11 ms per photo; the EXIF of all 300 is identical."
+  "notes": "On network shares, EXIF (TIFF raws by prefix, JPEG/HEIF/ORF/RW2/RAF/CR3 through a buffered reader), raw metadata, Sony correction tables and focus distance read 256 KB chunks with the same parsers as mapped bytes. Rawler header lookups (pixel counts, as-shot white balance, camera crop defaults, developed and edit-in sizes) parse a file-sized buffer of the first 256 KB (then 1, 4, 16 MB) and filler; the answer is kept only when it is the same with zero and 0xFF filler, otherwise the whole file is read. Every other whole-file read on a share reads into memory instead of mapping, so a dropped share can no longer raise SIGBUS. A read that fails part-way gives no EXIF rather than a partial map. Local disks keep the mapping. NAS over Wi-Fi: camera crop default for 50 unedited A7C II raws 39.8 MB to 0.26 MB and 869 to 9 ms per photo; RW2 EXIF 11.6 MB to 0.26 MB; results identical on 300 A7C II and 60 DNG, RW2 and ARW files."
 }

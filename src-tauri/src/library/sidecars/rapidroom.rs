@@ -1080,12 +1080,13 @@ pub(super) fn apply_compare_defaults(
     }
     if metadata.exif.is_none() {
         let source = source_path.to_string_lossy();
-        let exif =
-            if let Ok(file) = crate::decode::rapidroom_image_loader::RawFile::open(source_path) {
-                crate::metadata::exif_processing::read_exif_data_in(&source, &file)
-            } else {
-                Default::default()
-            };
+        let exif = if let Ok(file) =
+            crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path)
+        {
+            crate::metadata::exif_processing::read_exif_data_in(&source, &file)
+        } else {
+            Default::default()
+        };
         if !exif.is_empty() {
             metadata.exif = Some(exif);
             metadata.exif_stamp = crate::metadata::exif_cache::get_file_stamp(source_path);

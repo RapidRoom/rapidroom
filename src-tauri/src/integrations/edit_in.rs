@@ -89,8 +89,11 @@ fn snapshot_images(dir: &Path) -> ImageSnapshot {
 }
 
 fn raw_size(path: &Path) -> Option<(usize, usize)> {
-    let bytes = crate::library::file_ops::read_file_mapped(path).ok()?;
-    let source = RawSource::new_from_slice(&bytes);
+    crate::decode::raw_processing::read_raw_header(path, |bytes| raw_size_from(path, bytes))
+}
+
+fn raw_size_from(path: &Path, bytes: &[u8]) -> Option<(usize, usize)> {
+    let source = RawSource::new_from_slice(bytes);
     let decoder = rawler::get_decoder(&source).ok()?;
     if is_dng(path) {
         let ifd = decoder

@@ -58,6 +58,62 @@ pub fn swallow_prefix_log(metadata: &log::Metadata) -> bool {
     true
 }
 
+/// A rawler header lookup (dimensions, as-shot, camera crop) by path. A local
+/// file is mapped whole, as before. On a network share only a prefix is read:
+/// see `read_raw_header_from`.
+pub fn read_raw_header<T: std::fmt::Debug>(
+    path: &std::path::Path,
+    read: impl Fn(&[u8]) -> Option<T>,
+) -> Option<T> {
+    read_raw_header_from(
+        &crate::decode::rapidroom_image_loader::RawFile::open(path).ok()?,
+        read,
+    )
+}
+
+/// On a network share, rawler parses a file-sized buffer holding the first
+/// 256 KB (then 1, 4, 16 MB) followed by filler, so header lookups do not
+/// pull the raw data over the network. Rawler checks that the raw data lies
+/// inside the file even when it does not decode it, which a bare prefix
+/// fails. The answer counts only when the parse succeeds without a rawler
+/// warning and gives the same result with zero and with 0xFF filler, so it
+/// cannot depend on bytes that were not read. Otherwise the whole file is read.
+pub(crate) fn read_raw_header_from<T: std::fmt::Debug>(
+    file: &crate::decode::rapidroom_image_loader::RawFile,
+    read: impl Fn(&[u8]) -> Option<T>,
+) -> Option<T> {
+    use crate::decode::rapidroom_image_loader::{RawBytes, RawFile};
+    if let RawFile::Whole(bytes) = file {
+        return read(bytes);
+    }
+    let total = usize::try_from(file.len()).ok()?;
+    let attempt = |bytes: &[u8]| {
+        READING_PREFIX.with(|reading| reading.set(true));
+        PREFIX_WARNED.with(|warned| warned.set(false));
+        let found = catch_unwind(AssertUnwindSafe(|| read(bytes)));
+        READING_PREFIX.with(|reading| reading.set(false));
+        found
+            .ok()
+            .flatten()
+            .filter(|_| !PREFIX_WARNED.with(Cell::get))
+    };
+    let mut len = 256 * 1024;
+    while len < total && len <= 16 * 1024 * 1024 {
+        let prefix = file.range(0, len as u64)?;
+        let mut padded = vec![0u8; total];
+        padded[..len].copy_from_slice(&prefix);
+        if let Some(found) = attempt(&padded) {
+            padded[len..].fill(0xFF);
+            if attempt(&padded).is_some_and(|other| format!("{other:?}") == format!("{found:?}")) {
+                return Some(found);
+            }
+        }
+        len *= 4;
+    }
+    let found = read(&file.range(0, file.len())?);
+    found.filter(|_| !file.read_failed())
+}
+
 pub fn read_from_prefix<B, T>(file_bytes: &B, read: impl Fn(&[u8], bool) -> Option<T>) -> Option<T>
 where
     B: crate::decode::rapidroom_image_loader::RawBytes + ?Sized,
@@ -761,18 +817,28 @@ fn oriented_camera_crop(
 /// The pin's `default_crop_area` is the full recommended frame; `crop_area` is the
 /// in-camera aspect rect.
 pub fn camera_crop_from_bytes(file_bytes: &[u8]) -> Option<Crop> {
+    camera_crop_parsed(file_bytes).flatten()
+}
+
+/// `Some(None)` when the raw parses but has no in-camera crop, so a header
+/// lookup on a prefix can tell that answer from a parse that needs more bytes.
+fn camera_crop_parsed(file_bytes: &[u8]) -> Option<Option<Crop>> {
     let source = borrowed_raw_source(file_bytes);
     let decoder = rawler::get_decoder(&source).ok()?;
     let raw_image = decoder
         .raw_image(&source, &RawDecodeParams::default(), true)
         .ok()?;
-    let mut base = raw_image.default_crop_area?;
+    let Some(mut base) = raw_image.default_crop_area else {
+        return Some(None);
+    };
     if let Some(active) = raw_image.active_area {
         base = intersect_rect(base, active);
     }
-    let crop = raw_image.crop_area?;
+    let Some(crop) = raw_image.crop_area else {
+        return Some(None);
+    };
     let orientation = metadata_orientation(decoder.as_ref(), &source).ok()?;
-    Some(oriented_camera_crop(crop, base, orientation))
+    Some(Some(oriented_camera_crop(crop, base, orientation)))
 }
 
 pub fn apply_camera_crop_default(adjustments: &mut serde_json::Value, crop: Option<Crop>) {
@@ -805,14 +871,13 @@ pub fn apply_camera_crop_default_from_path(
     {
         return;
     }
-    if let Ok(bytes) = crate::library::file_ops::read_file_mapped(source_path) {
-        let crop = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            camera_crop_from_bytes(&bytes)
-        }))
-        .ok()
-        .flatten();
-        apply_camera_crop_default(adjustments, crop);
-    }
+    let crop = read_raw_header(source_path, |bytes| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| camera_crop_parsed(bytes)))
+            .ok()
+            .flatten()
+    })
+    .flatten();
+    apply_camera_crop_default(adjustments, crop);
 }
 
 #[cfg(test)]

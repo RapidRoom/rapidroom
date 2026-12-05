@@ -82,6 +82,11 @@ pub(crate) trait RawBytes {
     fn len(&self) -> u64;
     /// `offset..offset + len`, or `None` past the end or on a read error.
     fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>>;
+    /// True once a read inside the file failed (a dropped share, a file cut
+    /// short after opening). Results read so far may be incomplete.
+    fn read_failed(&self) -> bool {
+        false
+    }
 }
 
 impl RawBytes for [u8] {
@@ -103,6 +108,7 @@ pub(crate) struct FileRanges {
     file: std::fs::File,
     len: u64,
     chunks: std::cell::RefCell<HashMap<u64, std::rc::Rc<[u8]>>>,
+    failed: std::cell::Cell<bool>,
 }
 
 const FILE_RANGE_CHUNK: u64 = 256 << 10;
@@ -116,10 +122,19 @@ impl FileRanges {
             file,
             len,
             chunks: Default::default(),
+            failed: Default::default(),
         })
     }
 
     fn read_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        let read = self.read_exact_at(offset, len);
+        if read.is_none() {
+            self.failed.set(true);
+        }
+        read
+    }
+
+    fn read_exact_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
         let mut buf = vec![0; usize::try_from(len).ok()?];
         #[cfg(unix)]
         std::os::unix::fs::FileExt::read_exact_at(&self.file, &mut buf, offset).ok()?;
@@ -142,6 +157,11 @@ impl FileRanges {
         Some(buf)
     }
 
+    #[cfg(test)]
+    pub(crate) fn chunks_read(&self) -> usize {
+        self.chunks.borrow().len()
+    }
+
     fn chunk(&self, index: u64) -> Option<std::rc::Rc<[u8]>> {
         if let Some(chunk) = self.chunks.borrow().get(&index) {
             return Some(chunk.clone());
@@ -158,6 +178,10 @@ impl FileRanges {
 impl RawBytes for FileRanges {
     fn len(&self) -> u64 {
         self.len
+    }
+
+    fn read_failed(&self) -> bool {
+        self.failed.get()
     }
 
     fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
@@ -189,12 +213,68 @@ pub(crate) enum RawFile {
 }
 
 impl RawFile {
+    /// Like `read_file_mapped`: a local file that cannot be mapped (locked, empty)
+    /// is an error.
     pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
+        if crate::library::file_ops::on_network_share(path) {
+            FileRanges::open(path).map(Self::Ranges)
+        } else {
+            crate::library::file_ops::read_file_mapped(path)
+                .map(Self::Whole)
+                .map_err(|e| std::io::Error::other(e.to_string()))
+        }
+    }
+
+    /// Like `open`, but a local file that cannot be mapped is read instead.
+    pub(crate) fn open_or_read(path: &Path) -> std::io::Result<Self> {
         if crate::library::file_ops::on_network_share(path) {
             FileRanges::open(path).map(Self::Ranges)
         } else {
             crate::library::file_ops::read_source_bytes(path).map(Self::Whole)
         }
+    }
+}
+
+/// `Read + Seek` over any byte source, for parsers that take a reader. Wrap it
+/// in a `BufReader`; reads then fetch only the chunks the parser reaches.
+pub(crate) struct RawReader<'a, B: ?Sized> {
+    bytes: &'a B,
+    pos: u64,
+}
+
+impl<'a, B: RawBytes + ?Sized> RawReader<'a, B> {
+    pub(crate) fn new(bytes: &'a B) -> Self {
+        Self { bytes, pos: 0 }
+    }
+}
+
+impl<B: RawBytes + ?Sized> std::io::Read for RawReader<'_, B> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = (buf.len() as u64).min(self.bytes.len().saturating_sub(self.pos));
+        if n == 0 {
+            return Ok(0);
+        }
+        let bytes = self
+            .bytes
+            .range(self.pos, n)
+            .ok_or_else(|| std::io::Error::other("file read failed"))?;
+        buf[..bytes.len()].copy_from_slice(&bytes);
+        self.pos += n;
+        Ok(bytes.len())
+    }
+}
+
+impl<B: RawBytes + ?Sized> std::io::Seek for RawReader<'_, B> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let (base, delta) = match to {
+            std::io::SeekFrom::Start(at) => (at, 0),
+            std::io::SeekFrom::End(delta) => (self.bytes.len(), delta),
+            std::io::SeekFrom::Current(delta) => (self.pos, delta),
+        };
+        self.pos = base.checked_add_signed(delta).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek before start")
+        })?;
+        Ok(self.pos)
     }
 }
 
@@ -211,6 +291,10 @@ impl RawBytes for RawFile {
             Self::Whole(bytes) => bytes.range(offset, len),
             Self::Ranges(file) => file.range(offset, len),
         }
+    }
+
+    fn read_failed(&self) -> bool {
+        matches!(self, Self::Ranges(file) if file.read_failed())
     }
 }
 

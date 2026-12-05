@@ -511,17 +511,71 @@ mod tests {
         );
 
         let file = RawFile::Ranges(FileRanges::open(&path).unwrap());
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .unwrap()
-            .set_len(16)
-            .unwrap();
+        truncate(&path, 16);
         assert_eq!(focus_distance(&file), None);
         assert!(sony_correction_metadata_in(&file).is_empty());
         assert!(read_exif_in(&file).is_none());
         assert!(read_raw_metadata_in(&file).is_none());
         assert!(read_exif_data_in(source, &file).is_empty());
+    }
+
+    fn truncate(path: &std::path::Path, len: u64) {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(len)
+            .unwrap();
+    }
+
+    /// The share dropped after the first chunk: the first chunk alone holds
+    /// enough EXIF for a map, but caching that would keep it short for good.
+    #[test]
+    fn a_read_that_fails_part_way_gives_no_exif_rather_than_a_partial_map() {
+        use crate::decode::rapidroom_image_loader::{FileRanges, RawBytes, RawFile};
+        use crate::metadata::exif_processing::read_exif_data_in;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        let mut bytes = sample("ILCE-7CM2", 24, 0x09);
+        bytes.resize(600 << 10, 0);
+        std::fs::write(&path, &bytes).unwrap();
+        let source = path.to_str().unwrap();
+        assert!(!read_exif_data_in(source, &bytes[..]).is_empty());
+
+        // The first chunk is read, then the share drops: a later read fails.
+        let file = RawFile::Ranges(FileRanges::open(&path).unwrap());
+        assert!(file.range(0, 4).is_some());
+        truncate(&path, 100 << 10);
+        assert!(file.range(300 << 10, 4).is_none());
+        assert!(file.read_failed());
+        assert!(read_exif_data_in(source, &file).is_empty());
+    }
+
+    /// Rawler header lookups on a share parse a padded prefix. An answer that
+    /// depends on bytes past the prefix needs the whole file; a file cut short
+    /// then gives nothing, not a crash or a half-read answer.
+    #[test]
+    fn header_lookups_read_a_prefix_and_survive_truncation() {
+        use crate::decode::rapidroom_image_loader::{FileRanges, RawFile};
+        use crate::decode::raw_processing::read_raw_header_from;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        let mut bytes = sample("ILCE-7CM2", 24, 0x09);
+        bytes.resize(600 << 10, 7);
+        std::fs::write(&path, &bytes).unwrap();
+        let open = || RawFile::Ranges(FileRanges::open(&path).unwrap());
+        let early = |b: &[u8]| b.get(..4).map(<[u8]>::to_vec);
+        let late = |b: &[u8]| b.get(500 << 10).copied();
+
+        assert_eq!(
+            read_raw_header_from(&open(), early),
+            Some(bytes[..4].to_vec())
+        );
+        assert_eq!(read_raw_header_from(&open(), late), Some(7));
+
+        let file = open();
+        truncate(&path, 300 << 10);
+        assert_eq!(read_raw_header_from(&file, late), None);
     }
 
     #[test]

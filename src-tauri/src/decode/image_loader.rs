@@ -618,15 +618,17 @@ pub fn still_dimensions(source_path: &Path, settings: &AppSettings) -> Option<(u
     if crate::library::file_ops::is_cloud_placeholder(source_path) {
         return None;
     }
-    let bytes = read_file_mapped(source_path).ok()?;
     if is_raw_file(source_path) {
         if settings.use_apple_raw9.unwrap_or(false) {
             return None;
         }
-        return panic::catch_unwind(|| crate::decode::raw_processing::developed_dimensions(&bytes))
-            .ok()
-            .flatten();
+        return crate::decode::raw_processing::read_raw_header(source_path, |bytes| {
+            panic::catch_unwind(|| crate::decode::raw_processing::developed_dimensions(bytes))
+                .ok()
+                .flatten()
+        });
     }
+    let bytes = read_file_mapped(source_path).ok()?;
     if crate::decode::avif::is_avif(&bytes) || crate::decode::heic::is_heif(&bytes) {
         return None;
     }
