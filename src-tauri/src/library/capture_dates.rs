@@ -916,7 +916,14 @@ mod tests {
 
     /// (folder, window, capture date, destination). The library badge reads these same windows
     /// through `folder_date_windows`, so it can't disagree with the move.
-    const FOLDER_CASES: &[(&str, Option<(&str, &str)>, &str, Option<&str>)] = &[
+    type FolderCase = (
+        &'static str,
+        Option<(&'static str, &'static str)>,
+        &'static str,
+        Option<&'static str>,
+    );
+
+    const FOLDER_CASES: &[FolderCase] = &[
         (
             "/lib/2024/2024-12-31",
             Some(("2024-12-31T00:00:00", "2025-01-01T04:00:00")),
