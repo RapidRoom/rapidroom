@@ -55,6 +55,7 @@ import { type Option, Panel } from '../types/ui';
 import { type SelectedImage } from '../types/editor';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { isPathInCardRoot } from '../utils/cardMode';
+import { followGeometryChange } from '../utils/maskGeometry';
 import i18n from 'i18next';
 import {
   queuePhotoWrite,
@@ -607,8 +608,9 @@ export function useEditorActions() {
       setEditor((state) => {
         if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
-        const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
-        if (newAdjustments === prev) return state;
+        const changed = typeof value === 'function' ? value(prev) : { ...prev, ...value };
+        if (changed === prev) return state;
+        const newAdjustments = followGeometryChange(prev, changed, state.selectedImage);
         if (importSavePause && state.selectedImage) {
           importSavePause.set(state.selectedImage.path, {
             path: state.selectedImage.path,
