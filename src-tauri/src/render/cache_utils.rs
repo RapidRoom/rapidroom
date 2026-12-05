@@ -307,6 +307,10 @@ pub(crate) fn calculate_thumbnail_source_hash(
     fingerprint.hash(&mut hasher);
     calculate_patch_hash(adjustments).hash(&mut hasher);
     (!is_geometry_identity(&get_geometry_params_from_json(path, adjustments))).hash(&mut hasher);
+    // #672: the decoded base carries the recipe's lateral-CA alignment.
+    crate::adjustments::rapidroom_lateral_ca::for_recipe(path, adjustments)
+        .map(|ca| ca.key())
+        .hash(&mut hasher);
     adjustments["video"]["thumbnail"]
         .as_f64()
         .map(f64::to_bits)
@@ -517,7 +521,11 @@ fn decode_settings(settings: &AppSettings) -> DecodeSettings {
 }
 
 pub fn stable_decode_settings(settings: &AppSettings) -> String {
-    serde_json::to_string(&decode_settings(settings)).unwrap_or_default()
+    let base = serde_json::to_string(&decode_settings(settings)).unwrap_or_default();
+    match settings.decode_lateral_ca {
+        Some(ca) => format!("{base}{:?}", ca.key()),
+        None => base,
+    }
 }
 
 impl DecodeFingerprint {
@@ -525,6 +533,10 @@ impl DecodeFingerprint {
         let metadata = std::fs::metadata(path).ok()?;
         let mut hasher = DefaultHasher::new();
         decode_settings(settings).hash(&mut hasher);
+        // #672: a photo's lens TCA changes its decode. Unaligned decodes keep their old hash.
+        if let Some(ca) = settings.decode_lateral_ca {
+            ca.key().hash(&mut hasher);
+        }
         Some(Self {
             len: metadata.len(),
             modified: metadata.modified().ok(),

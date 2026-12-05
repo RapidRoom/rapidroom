@@ -881,7 +881,13 @@ fn denoise_image_with_settings(
     let file_bytes = fs::read(path).map_err(|e| e.to_string())?;
     job.check()?;
 
-    let mut original_settings = settings.clone();
+    // #672: decode with the lateral-CA alignment the photo's recipe renders with.
+    let recipe = selected_exposure_policy(image_path, &options.exposure_policies);
+    let mut original_settings = crate::adjustments::rapidroom_lateral_ca::settings_for(
+        &settings,
+        image_path,
+        &crate::adjustments::rapidroom_lateral_ca::with_editor_defaults(&recipe),
+    );
     if method == "raw9" || matches!(ai_session, DenoiseModels::Tree { .. }) {
         original_settings.use_apple_raw9 = Some(false);
     }

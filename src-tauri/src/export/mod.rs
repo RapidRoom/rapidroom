@@ -703,6 +703,14 @@ pub(crate) async fn export_images_impl(
                                 parse_virtual_path(&loaded.path).0
                                     == parse_virtual_path(&source_path_str).0
                             })
+                            // #672: the editor's pixels carry its recipe's lateral-CA alignment.
+                            .filter(|loaded| {
+                                loaded.lateral_ca
+                                    == crate::adjustments::rapidroom_lateral_ca::decoded(
+                                        &image_path_str,
+                                        &js_adjustments,
+                                    )
+                            })
                     } else {
                         None
                     };
@@ -735,7 +743,14 @@ pub(crate) async fn export_images_impl(
                             (Arc::clone(&loaded_image.image), loaded_image.path.as_str())
                         }
                         None => (
-                            Arc::new(load_export_source_image(&source_path_str, &settings)?),
+                            Arc::new(load_export_source_image(
+                                &source_path_str,
+                                &crate::adjustments::rapidroom_lateral_ca::settings_for(
+                                    &settings,
+                                    &image_path_str,
+                                    &js_adjustments,
+                                ),
+                            )?),
                             source_path_str.as_str(),
                         ),
                     };

@@ -733,8 +733,16 @@ async fn update_sidecars_from_images(
                     }
                     // A fast analysis base cannot stand in for native repair coordinates,
                     // which require a fresh full-resolution base for the thumbnail.
+                    // #672: this base has no lateral-CA alignment, so a recipe with TCA decodes its own.
                     Ok(fingerprint
                         .filter(|_| !fast_decode || !has_ai_patches(&existing_metadata.adjustments))
+                        .filter(|_| {
+                            crate::adjustments::rapidroom_lateral_ca::for_recipe(
+                                path,
+                                &existing_metadata.adjustments,
+                            )
+                            .is_none()
+                        })
                         .map(|fingerprint| (image, fingerprint)))
                 })()
                 .map_err(|e| eprintln!("Failed to apply {} to {}: {}", operation, path, e))

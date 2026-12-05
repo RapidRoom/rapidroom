@@ -171,7 +171,7 @@ pub fn get_geometry_params_from_json(
             path,
             adjustments,
         ),
-        decoded_lateral_ca: crate::adjustments::rapidroom_lateral_ca::decoded(path),
+        decoded_lateral_ca: crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
         ..user_geometry_params(adjustments)
     }
 }

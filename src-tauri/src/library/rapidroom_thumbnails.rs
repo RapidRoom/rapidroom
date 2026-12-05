@@ -323,7 +323,11 @@ pub(crate) fn composite_repair_patches(
         file_slice,
         source_path_str,
         !has_ai_patches(adjustments),
-        settings,
+        &crate::adjustments::rapidroom_lateral_ca::settings_for(
+            settings,
+            source_path_str,
+            adjustments,
+        ),
         None,
     )?;
     let prepared = image_loader::prepare_base_image(&base, source_path_str, adjustments)?;

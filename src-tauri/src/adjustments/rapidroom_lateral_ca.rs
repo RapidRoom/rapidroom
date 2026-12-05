@@ -4,30 +4,29 @@
 //! frame whose red and blue planes are still misregistered, that hides the
 //! lens's colour fringe but leaves the misregistration in the luma, and a TCA
 //! warp applied afterwards then shifts red and blue the full table amount the
-//! wrong way. So the develop pass aligns red and blue first, using the lens's
-//! own automatically detected profile, before highlight rebuild and colour
-//! noise reduction. The decode stays a function of the file alone, so it can
-//! still be cached and shared by the editor, thumbnails and virtual copies.
+//! wrong way. So when a photo's lens TCA is active, its raw decode aligns red
+//! and blue first, before highlight rebuild and colour noise reduction.
 //!
-//! The edit-stage warp then applies only the difference between the TCA the
-//! adjustments ask for and the alignment the develop pass already made
-//! ([`GeometryParams::decoded_lateral_ca`]): nothing in the default case, the
-//! inverse when TCA is off, and the difference for another lens or amount.
+//! The alignment depends only on the lens the TCA comes from and whether TCA
+//! is on ([`for_recipe`]), always at full strength. Decode callers carry it in
+//! `AppSettings::decode_lateral_ca` ([`settings_for`]), which also puts it in
+//! the decoded-image cache key. The edit-stage warp applies the requested TCA
+//! less this alignment ([`decoded`]), which is nothing at 100 % and the
+//! difference at another strength. Photos with TCA off, no lens correction or
+//! no profile decode exactly as before.
 //!
-//! Hook for image-measured CA: a measurement taken on the demosaiced frame,
-//! before colour noise reduction, can supply its own [`LateralCa`] to
-//! `Finish::lateral_ca` and [`record`] it for the path. The warp then corrects
-//! relative to it with no further change.
-//!
-//! [`GeometryParams::decoded_lateral_ca`]: crate::render::geometry::GeometryParams
+//! Hook for image-measured CA: a measurement taken on the demosaiced frame
+//! before colour noise reduction can produce its own [`LateralCa`], pass it in
+//! `AppSettings::decode_lateral_ca` / `Finish::lateral_ca`, and have
+//! [`decoded`] return it; the warp then corrects relative to it.
 
-use std::collections::VecDeque;
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
-const MAX_RECORDS: usize = 512;
+use crate::app::settings::AppSettings;
 
 /// Per-channel radial scale `k0 + r (k1 + r k2)` for red and blue, where `r`
 /// is the distance from the frame centre divided by the half diagonal. A
@@ -81,6 +80,13 @@ impl LateralCa {
         let row = |[k0, k1, k2]: [f64; 3]| [k0 as f32, k1 as f32, k2 as f32, 0.0];
         [row(self.red), row(self.blue)]
     }
+
+    /// Bit pattern for cache keys.
+    pub fn key(&self) -> [u64; 6] {
+        let [r0, r1, r2] = self.red.map(f64::to_bits);
+        let [b0, b1, b2] = self.blue.map(f64::to_bits);
+        [r0, r1, r2, b0, b1, b2]
+    }
 }
 
 fn source_key(path: &str) -> String {
@@ -90,58 +96,86 @@ fn source_key(path: &str) -> String {
         .into_owned()
 }
 
-/// The alignment the raw develop pass applies to `path`: the lens's own
-/// automatically detected profile at full strength, if it has TCA.
-pub fn for_decode(path: &str) -> Option<LateralCa> {
+fn tca_active(adjustments: &Value) -> bool {
+    adjustments["lensTcaEnabled"].as_bool().unwrap_or(true)
+        && adjustments["lensTcaAmount"].as_f64().unwrap_or(100.0) != 0.0
+}
+
+/// The alignment a raw decode of `path` applies under `adjustments`: the TCA
+/// of the lens they select (automatic or manual), at full strength, when TCA
+/// is on. `None` for everything else, which then decodes as before.
+pub fn for_recipe(path: &str, adjustments: &Value) -> Option<LateralCa> {
+    if path.is_empty() || !tca_active(adjustments) {
+        return None;
+    }
     let source = source_key(path);
     if !crate::decode::formats::is_raw_file(&source) {
         return None;
     }
-    let profile = crate::adjustments::lens_correction::lens_profile(
-        &source,
-        &json!({ "lensCorrectionMode": "auto" }),
-    )?;
+    let profile = crate::adjustments::lens_correction::lens_profile(path, adjustments)?;
     let ca = LateralCa::from_lensfun(profile.tca.as_ref()?, profile.distortion_scale, 1.0);
     (!ca.is_identity()).then_some(ca)
 }
 
-fn records() -> &'static Mutex<VecDeque<(String, Option<LateralCa>)>> {
-    static RECORDS: Mutex<VecDeque<(String, Option<LateralCa>)>> = Mutex::new(VecDeque::new());
-    &RECORDS
+/// `settings` for decoding `path` under `adjustments`.
+pub fn settings_for(settings: &AppSettings, path: &str, adjustments: &Value) -> AppSettings {
+    AppSettings {
+        decode_lateral_ca: for_recipe(path, adjustments),
+        ..settings.clone()
+    }
 }
 
-/// Notes what the decode of `path` actually applied, including `None` when it
-/// fell back to an embedded preview or another decoder.
-pub fn record(path: &str, applied: Option<LateralCa>) {
-    let key = source_key(path);
-    let mut records = records().lock().unwrap_or_else(|e| e.into_inner());
-    records.retain(|(p, _)| *p != key);
-    if records.len() == MAX_RECORDS {
-        records.pop_front();
+/// A sidecar's adjustments as the editor opens them: a photo without a recipe
+/// starts with automatic lens correction.
+pub fn with_editor_defaults(adjustments: &Value) -> std::borrow::Cow<'_, Value> {
+    if adjustments.is_object() {
+        std::borrow::Cow::Borrowed(adjustments)
+    } else {
+        std::borrow::Cow::Owned(json!({ "lensCorrectionMode": "auto" }))
     }
-    records.push_back((key, applied));
 }
 
-/// The alignment already present in the decoded pixels of `path`.
-pub fn decoded(path: &str) -> Option<LateralCa> {
-    if path.is_empty() {
-        return None;
+/// `settings` for decoding `path` the way the editor opens it, from its sidecar.
+pub fn editor_settings(settings: &AppSettings, path: &str) -> AppSettings {
+    if !crate::decode::formats::is_raw_file(source_key(path)) {
+        return settings.clone();
     }
+    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
+    let metadata = crate::metadata::sidecar::load_sidecar_with_camera_crop(&sidecar, &source);
+    settings_for(settings, path, &with_editor_defaults(&metadata.adjustments))
+}
+
+fn unaligned() -> &'static Mutex<HashSet<String>> {
+    static UNALIGNED: std::sync::OnceLock<Mutex<HashSet<String>>> = std::sync::OnceLock::new();
+    UNALIGNED.get_or_init(Default::default)
+}
+
+/// Notes whether the last raw decode of `path` could align at all. It cannot
+/// when it fell back to the embedded preview or another decoder.
+pub fn record_route(path: &str, aligns: bool) {
     let key = source_key(path);
-    let recorded = records()
+    let mut set = unaligned().lock().unwrap_or_else(|e| e.into_inner());
+    if aligns {
+        set.remove(&key);
+    } else {
+        set.insert(key);
+    }
+}
+
+/// What a decode of `path` that asked for `requested` actually applied.
+pub fn applied(path: &str, requested: Option<LateralCa>) -> Option<LateralCa> {
+    let ca = requested?;
+    let skipped = unaligned()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .find(|(p, _)| *p == key)
-        .map(|(_, applied)| *applied);
-    // A forgotten record falls back to what the decode would do now.
-    recorded.unwrap_or_else(|| {
-        if crate::decode::image_loader::is_embedded_preview(&key) {
-            None
-        } else {
-            for_decode(&key)
-        }
-    })
+        .contains(&source_key(path));
+    (!skipped).then_some(ca)
+}
+
+/// The alignment already present in the decoded pixels of `path` rendered
+/// under `adjustments`: decodes for a render ask for [`for_recipe`].
+pub fn decoded(path: &str, adjustments: &Value) -> Option<LateralCa> {
+    applied(path, for_recipe(path, adjustments))
 }
 
 #[cfg(test)]
@@ -320,6 +354,39 @@ mod tests {
             (off - SHIFT_PX).abs() < 0.5,
             "TCA off should show the lens's CA, got {off:+.3} px"
         );
+    }
+
+    /// Photos whose TCA is not active decode, cache and warp exactly as before.
+    #[test]
+    fn inactive_tca_leaves_the_decode_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("photo.ARW");
+        std::fs::write(&raw, b"not decoded").unwrap();
+        let path = raw.to_string_lossy().into_owned();
+        let plain = AppSettings::default();
+        let fingerprint = crate::render::cache_utils::DecodeFingerprint::for_file(&raw, &plain);
+        for recipe in [
+            json!(null),
+            json!({}),
+            json!({ "lensCorrectionMode": "manual" }),
+            json!({ "lensCorrectionMode": "auto", "lensTcaEnabled": false }),
+            json!({ "lensCorrectionMode": "auto", "lensTcaAmount": 0 }),
+        ] {
+            let settings = settings_for(&plain, &path, &recipe);
+            assert_eq!(settings.decode_lateral_ca, None, "{recipe}");
+            assert_eq!(decoded(&path, &recipe), None, "{recipe}");
+            assert_eq!(
+                crate::render::cache_utils::DecodeFingerprint::for_file(&raw, &settings),
+                fingerprint,
+                "{recipe}"
+            );
+        }
+
+        // Without an alignment the develop pass takes main's path, bit for bit.
+        let (frame, _) = lens_frame();
+        let plain = develop(&frame, None).to_rgb32f();
+        let identity = develop(&frame, Some(LateralCa::IDENTITY)).to_rgb32f();
+        assert!(plain.as_raw() == identity.as_raw());
     }
 
     #[test]

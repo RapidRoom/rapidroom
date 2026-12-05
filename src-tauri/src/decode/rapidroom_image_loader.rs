@@ -559,6 +559,71 @@ pub(crate) fn spawn_exact_redecode(
     });
 }
 
+/// #672: the open photo's lens TCA is part of its raw decode. When the
+/// editor's recipe asks for a different alignment than the loaded pixels
+/// carry (TCA or lens switched), decode again before rendering.
+pub(crate) fn match_lateral_ca(
+    app_handle: &tauri::AppHandle,
+    state: &AppState,
+    loaded: crate::app::state::LoadedImage,
+    adjustments: &Value,
+) -> Result<crate::app::state::LoadedImage, String> {
+    use crate::adjustments::rapidroom_lateral_ca as lateral_ca;
+    if !loaded.is_raw || loaded.source_time.is_some() || loaded.lens_source.is_some() {
+        return Ok(loaded);
+    }
+    let settings = lateral_ca::settings_for(
+        &crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default(),
+        &loaded.path,
+        adjustments,
+    );
+    let source = crate::library::sidecars::parse_virtual_path(&loaded.path).0;
+    let source_str = source.to_string_lossy().into_owned();
+    if lateral_ca::applied(&source_str, settings.decode_lateral_ca) == loaded.lateral_ca {
+        return Ok(loaded);
+    }
+    let started = Instant::now();
+    let (image, _, _) = get_or_decode_pristine(
+        state,
+        &source,
+        &settings,
+        Some((state.load_image_generation.clone(), loaded.generation)),
+        PristineCachePolicy::Store,
+    )?;
+    let current = {
+        let mut guard = state
+            .original_image
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(current) = guard
+            .as_mut()
+            .filter(|c| c.generation == loaded.generation && c.path == loaded.path)
+        else {
+            return Err("Load cancelled".to_string());
+        };
+        current.image = image;
+        current.lateral_ca = lateral_ca::applied(&source_str, settings.decode_lateral_ca);
+        current.source_epoch = state.decoded_source_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        current.clone()
+    };
+    *state
+        .full_warped_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
+    crate::render::cache_utils::clear_preview_stage_caches(state);
+    state
+        .mask_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    log::info!(
+        "Lateral CA re-decode for '{}' took {:?}",
+        loaded.path,
+        started.elapsed()
+    );
+    Ok(current)
+}
+
 #[cfg(test)]
 mod embedded_preview_tests {
     use super::*;

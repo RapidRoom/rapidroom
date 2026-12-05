@@ -147,7 +147,24 @@ fn fit(size: (u32, u32), target: Option<(u32, u32)>) -> (u32, u32) {
 
 impl SourceTransform {
     pub fn from_adjustments(path: &str, adjustments: &Value) -> Self {
-        let geometry = get_geometry_params_from_json(path, adjustments);
+        Self::from_geometry(
+            get_geometry_params_from_json(path, adjustments),
+            adjustments,
+        )
+    }
+
+    /// For pixels decoded without the #672 lateral-CA alignment (video
+    /// frames, and fast decodes, which run no colour noise reduction): the
+    /// warp applies the full lens TCA, as before.
+    pub fn from_unaligned(path: &str, adjustments: &Value) -> Self {
+        let geometry = GeometryParams {
+            decoded_lateral_ca: None,
+            ..get_geometry_params_from_json(path, adjustments)
+        };
+        Self::from_geometry(geometry, adjustments)
+    }
+
+    fn from_geometry(geometry: GeometryParams, adjustments: &Value) -> Self {
         Self {
             warp: (!is_geometry_identity(&geometry)).then_some(geometry),
             effects: true,
@@ -241,7 +258,35 @@ impl<'a> RenderSource<'a> {
     }
 
     pub fn edited(image: &'a DynamicImage, id: u64, path: &str, adjustments: &'a Value) -> Self {
-        let mut transform = SourceTransform::from_adjustments(path, adjustments);
+        Self::edited_with(
+            image,
+            id,
+            SourceTransform::from_adjustments(path, adjustments),
+            adjustments,
+        )
+    }
+
+    /// [`Self::edited`] for pixels decoded without the #672 alignment.
+    pub fn edited_unaligned(
+        image: &'a DynamicImage,
+        id: u64,
+        path: &str,
+        adjustments: &'a Value,
+    ) -> Self {
+        Self::edited_with(
+            image,
+            id,
+            SourceTransform::from_unaligned(path, adjustments),
+            adjustments,
+        )
+    }
+
+    fn edited_with(
+        image: &'a DynamicImage,
+        id: u64,
+        mut transform: SourceTransform,
+        adjustments: &'a Value,
+    ) -> Self {
         if adjustments["crop"]["unit"].as_str() == Some("%") {
             let (width, height) = transform.frame.oriented_size(image.dimensions());
             transform.frame.crop = crate::render::geometry::crop_in_pixels(

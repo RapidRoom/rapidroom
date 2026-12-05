@@ -122,7 +122,7 @@ pub(crate) fn load_and_composite_inner(
             bytes,
             path,
             use_fast_raw_dev,
-            settings,
+            &lateral_ca::settings_for(settings, path, adjustments),
             cancel_token,
             persist_exif,
         )?
@@ -272,7 +272,7 @@ fn decode_base_image(
         ) {
             Ok(image) => {
                 record_embedded_preview(false);
-                lateral_ca::record(path_for_ext_check, None);
+                lateral_ca::record_route(path_for_ext_check, false);
                 return Ok((image, None));
             }
             Err(e) => log::warn!(
@@ -285,7 +285,7 @@ fn decode_base_image(
 
     if decode_as_raw {
         // #672: align red and blue before the develop pass's colour noise reduction.
-        let aligned = lateral_ca::for_decode(path_for_ext_check);
+        let aligned = settings.decode_lateral_ca;
         match panic::catch_unwind(move || {
             crate::decode::raw_processing::develop_raw_image(
                 bytes,
@@ -299,7 +299,7 @@ fn decode_base_image(
         }) {
             Ok(Ok((image, capture))) => {
                 record_embedded_preview(false);
-                lateral_ca::record(path_for_ext_check, aligned);
+                lateral_ca::record_route(path_for_ext_check, true);
                 Ok((image, Some(capture)))
             }
             Ok(Err(e)) => {
@@ -317,7 +317,7 @@ fn decode_base_image(
                 embedded_preview_instead(bytes, path_for_ext_check)
                     .inspect(|_| {
                         record_embedded_preview(true);
-                        lateral_ca::record(path_for_ext_check, None);
+                        lateral_ca::record_route(path_for_ext_check, false);
                     })
                     .map(|image| (image, None))
                     .ok_or(classified)
@@ -327,7 +327,7 @@ fn decode_base_image(
                 embedded_preview_instead(bytes, path_for_ext_check)
                     .inspect(|_| {
                         record_embedded_preview(true);
-                        lateral_ca::record(path_for_ext_check, None);
+                        lateral_ca::record_route(path_for_ext_check, false);
                     })
                     .map(|image| (image, None))
                     .ok_or_else(|| anyhow!("Failed to process RAW file: {}", path_for_ext_check))
@@ -335,7 +335,7 @@ fn decode_base_image(
         }
     } else {
         if is_raw_file(path_for_ext_check) {
-            lateral_ca::record(path_for_ext_check, None);
+            lateral_ca::record_route(path_for_ext_check, false);
         }
         let (image, linear_peak) = load_image_with_orientation(bytes, cancel_token)?;
         if let Some(peak) = linear_peak {
@@ -1764,7 +1764,8 @@ pub fn is_image_cached(
     app_handle: tauri::AppHandle,
 ) -> bool {
     let (source_path, _) = parse_virtual_path(&path);
-    let settings = load_settings(app_handle).unwrap_or_default();
+    let settings =
+        lateral_ca::editor_settings(&load_settings(app_handle).unwrap_or_default(), &path);
     let Some(fingerprint) = DecodeFingerprint::for_file(&source_path, &settings) else {
         return false;
     };
@@ -1825,7 +1826,12 @@ pub async fn load_image(
     let metadata: ImageMetadata =
         crate::metadata::sidecar::load_sidecar_with_camera_crop(&sidecar_path, &source_path);
 
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    // #672: decode with the alignment this photo's recipe asks for.
+    let settings = lateral_ca::settings_for(
+        &load_settings(app_handle.clone()).unwrap_or_default(),
+        &path,
+        &lateral_ca::with_editor_defaults(&metadata.adjustments),
+    );
     let baseline_options = BaselineOptions::from_settings(&settings);
 
     state
@@ -1885,6 +1891,7 @@ pub async fn load_image(
         source_time: None,
         footage: false,
         lens_source: None,
+        lateral_ca: lateral_ca::applied(&source_path_str, settings.decode_lateral_ca),
     });
     state
         .decoded_image_cache
