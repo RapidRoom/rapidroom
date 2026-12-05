@@ -5,7 +5,7 @@
 use crate::library::file_ops;
 use crate::metadata::exif_cache::save_exif_to_rrcache;
 use crate::metadata::exif_processing::{read_rrexif_sidecar, truncate_large_exif};
-use crate::metadata::sidecar::{ImageFlag, ImageMetadata, read_exif_data, remove_legacy_rating};
+use crate::metadata::sidecar::{ImageFlag, ImageMetadata, remove_legacy_rating};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -1001,10 +1001,10 @@ pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageM
             meta.exif = Some(cached_exif);
         } else {
             let source_path_str = source_path.to_string_lossy();
-            let extracted_exif = if let Ok(mmap) = file_ops::read_file_mapped(source_path) {
-                read_exif_data(&source_path_str, &mmap)
-            } else if let Ok(bytes) = std::fs::read(source_path) {
-                read_exif_data(&source_path_str, &bytes)
+            let extracted_exif = if let Ok(file) =
+                crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path)
+            {
+                crate::metadata::sidecar::read_exif_data_from_file(&source_path_str, &file, false)
             } else {
                 std::collections::HashMap::new()
             };

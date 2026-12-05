@@ -426,11 +426,11 @@ pub async fn preview_photo_stacks(
                 continue;
             }
             let exif = meta.exif.unwrap_or_else(|| {
-                crate::library::file_ops::read_file_mapped(&path)
-                    .map(|bytes| {
-                        crate::metadata::exif_processing::read_exif_data_from_bytes(
+                crate::decode::rapidroom_image_loader::RawFile::open(&path)
+                    .map(|file| {
+                        crate::metadata::exif_processing::read_exif_data_in(
                             &path.to_string_lossy(),
-                            &bytes,
+                            &file,
                         )
                     })
                     .unwrap_or_default()
