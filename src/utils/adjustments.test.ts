@@ -3,8 +3,11 @@ import {
   INITIAL_ADJUSTMENTS,
   INITIAL_MASK_ADJUSTMENTS,
   INITIAL_MASK_CONTAINER,
+  COPYABLE_ADJUSTMENT_KEYS,
+  PasteMode,
   createEditorAdjustmentsSelector,
   normalizeLoadedAdjustments,
+  pastePatch,
   type Adjustments,
 } from './adjustments';
 
@@ -147,5 +150,35 @@ describe('createEditorAdjustmentsSelector', () => {
     const afterRotation = select(withRotation);
     expect(afterRotation).not.toBe(afterOpacity);
     expect(afterRotation.rotation).toBe(4);
+  });
+});
+
+describe('pastePatch with curves', () => {
+  it('pastes all four curve keys together when only one differs from the defaults', () => {
+    const copied = {
+      ...INITIAL_ADJUSTMENTS,
+      curves: {
+        ...INITIAL_ADJUSTMENTS.curves,
+        luma: [
+          { x: 0, y: 0 },
+          { x: 128, y: 160 },
+          { x: 255, y: 255 },
+        ],
+      },
+    };
+    const patch = pastePatch(copied, INITIAL_ADJUSTMENTS, {
+      mode: PasteMode.Merge,
+      includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
+    });
+    expect(Object.keys(patch)).toEqual(
+      expect.arrayContaining(['curves', 'pointCurves', 'parametricCurve', 'curveMode']),
+    );
+    expect(patch.curveMode).toBe(copied.curveMode);
+  });
+
+  it('leaves the curves alone when none of them changed', () => {
+    const patch = pastePatch(INITIAL_ADJUSTMENTS, INITIAL_ADJUSTMENTS);
+    expect(Object.keys(patch)).not.toContain('curves');
+    expect(Object.keys(patch)).not.toContain('curveMode');
   });
 });
