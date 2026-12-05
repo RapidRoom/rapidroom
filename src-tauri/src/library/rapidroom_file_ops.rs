@@ -1150,7 +1150,9 @@ pub fn import_source(
                 .replace("MM", "%m")
                 .replace("DD", "%d");
             let subfolder = file_date.format(&date_format_str).to_string();
-            final_dest_folder.push(subfolder);
+            final_dest_folder.push(crate::library::file_naming::portable_relative_dir(
+                &subfolder,
+            ));
         }
 
         fs::create_dir_all(&final_dest_folder)
@@ -1204,7 +1206,9 @@ pub fn import_source(
             .with_timezone(&Local)
             .format(&date_format_str)
             .to_string();
-        final_dest_folder.push(subfolder);
+        final_dest_folder.push(crate::library::file_naming::portable_relative_dir(
+            &subfolder,
+        ));
     }
 
     fs::create_dir_all(&final_dest_folder)
