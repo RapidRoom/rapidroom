@@ -624,6 +624,7 @@ impl<'a> Mosaic<'a> {
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         );
         let mut uploaded = 0;
+        let mut last = None;
 
         let base = self.params();
         for y0 in (0..crop_h).step_by(inner_h as usize) {
@@ -709,12 +710,12 @@ impl<'a> Mosaic<'a> {
                 drop(pass);
                 x0 += cols;
             }
-            queue.submit(Some(encoder.finish()));
+            last = Some(queue.submit(Some(encoder.finish())));
         }
         drop((scratch, raw));
         device
             .poll(wgpu::PollType::Wait {
-                submission_index: None,
+                submission_index: last,
                 timeout: Some(Duration::from_secs(60)),
             })
             .map_err(|e| anyhow!("Demosaic poll failed: {}", e))?;
