@@ -1,5 +1,6 @@
 import { copyFilesWithSummary } from '../utils/fileTransfers';
-import { refreshAlbumTree } from '../utils/albums';
+import { refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
+import { isImmichAlbumId } from '../utils/immichApi';
 import { createElement, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -228,9 +229,13 @@ export function useFileOperations(
           : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
       const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
       const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
+      const { activeAlbumId } = useLibraryStore.getState();
+      const albumId = !assistantRequest && activeAlbumId && !isImmichAlbumId(activeAlbumId) ? activeAlbumId : null;
+      const albumNote = albumId ? `\n\n${t('library.delete.albumNote')}` : '';
 
-      // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748).
-      const choices = assistantRequest ? null : await planDeleteChoices(pathsToDelete);
+      // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748). In a
+      // local album the dialog with "Remove from album" (#637) shows instead.
+      const choices = assistantRequest || albumId ? null : await planDeleteChoices(pathsToDelete);
       if (choices) {
         setUI({
           deleteChoicesModalState: {
@@ -248,12 +253,22 @@ export function useFileOperations(
         confirmModalState: {
           confirmText,
           confirmVariant: 'destructive',
+          defaultToSecondary: Boolean(albumId),
           isOpen: true,
           message:
             (assistantRequest
               ? `${modalMessage} Requested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
-              : modalMessage) + networkNote,
+              : modalMessage) +
+            networkNote +
+            albumNote,
           onConfirm: () => executeDelete(pathsToDelete, { includeAssociated: false }),
+          onSecondary: albumId
+            ? () =>
+                void removePathsFromAlbum(albumId, pathsToDelete).catch((err) =>
+                  toast.error(t('contextMenus.toasts.failedRemoveImages', { err })),
+                )
+            : undefined,
+          secondaryText: albumId ? t('library.delete.removeFromAlbum') : undefined,
           title: modalTitle,
         },
       });

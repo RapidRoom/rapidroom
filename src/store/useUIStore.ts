@@ -42,6 +42,7 @@ export interface CropSectionsState {
 interface ConfirmModalState {
   confirmText?: string;
   confirmVariant?: string;
+  defaultToSecondary?: boolean;
   isOpen: boolean;
   message?: string;
   messageClassName?: string;

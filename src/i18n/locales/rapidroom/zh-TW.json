@@ -448,6 +448,10 @@
     },
     "sort": {
       "folderDate": "Folder & Date Taken"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -735,6 +739,7 @@
       "actions": {
         "cycle_lights_out": "循環切換熄燈模式",
         "cycle_lights_out_reverse": "反向循環切換熄燈模式",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "標記為留用",
         "flag_reject": "標記為拒絕",
         "preview_next_folder": "Next folder (editor)",

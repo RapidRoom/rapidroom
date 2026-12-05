@@ -448,6 +448,10 @@
     },
     "sort": {
       "folderDate": "Folder & Date Taken"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -732,6 +736,7 @@
       "actions": {
         "cycle_lights_out": "Lights Out 순환",
         "cycle_lights_out_reverse": "Lights Out 역순 순환",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
         "preview_next_folder": "Next folder (editor)",
