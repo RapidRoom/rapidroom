@@ -33,7 +33,7 @@ use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::prepare_base_image;
-use crate::export::encode::{save_image_with_metadata_and_shifts, set_timestamps_from_exif};
+use crate::export::encode::{save_image_with_metadata, set_timestamps_from_exif};
 use crate::export::geometry::apply_export_geometry_and_watermark;
 use crate::export::masks::export_masks_for_image;
 use crate::export::original::{
@@ -461,7 +461,6 @@ pub(crate) async fn export_images_impl(
                     global_index + 1,
                     total_paths,
                     copy_number,
-                    settings.folder_capture_time_shift_minutes.as_ref(),
                 );
 
                 let new_filename = format!("{}.{}", new_stem, output_format);
@@ -808,14 +807,13 @@ pub(crate) async fn export_images_impl(
                         base_image = None;
                     }
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
-                    save_image_with_metadata_and_shifts(
+                    save_image_with_metadata(
                         &final_image.image,
                         final_image.hdr.as_ref(),
                         &output_path,
                         &source_path_str,
                         &export_xmp,
                         &export_settings,
-                        settings.folder_capture_time_shift_minutes.as_ref(),
                     )?;
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
 
@@ -843,14 +841,13 @@ pub(crate) async fn export_images_impl(
                         drop(original_base);
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
                         let original_path = original_output_path(&output_path);
-                        save_image_with_metadata_and_shifts(
+                        save_image_with_metadata(
                             &original_image.image,
                             original_image.hdr.as_ref(),
                             &original_path,
                             &source_path_str,
                             &export_xmp,
                             &export_settings,
-                            settings.folder_capture_time_shift_minutes.as_ref(),
                         )?;
                         if export_settings.preserve_timestamps {
                             set_timestamps_from_exif(Path::new(&source_path_str), &original_path);
@@ -1020,10 +1017,8 @@ fn export_file_stem(
     sequence: usize,
     total: usize,
     copy_number: Option<usize>,
-    capture_shifts: Option<&HashMap<String, i32>>,
 ) -> String {
-    let file_date =
-        crate::library::capture_dates::effective_or_legacy_date(source_path, capture_shifts);
+    let file_date = crate::library::capture_dates::name_date_or_legacy(source_path);
     let stem = generate_filename_from_template(
         filename_template.unwrap_or("{original_filename}_edited"),
         source_path,
@@ -1065,7 +1060,6 @@ pub async fn resolve_export_file_stem(path: String, filename_template: Option<St
         1,
         1,
         path.contains("?vc=").then_some(1),
-        None,
     )
 }
 
@@ -1281,7 +1275,6 @@ mod export_file_stem_tests {
             1,
             1,
             None,
-            None,
         )
     }
 
@@ -1309,7 +1302,7 @@ mod export_file_stem_tests {
         assert_eq!(stem("{original_filename}_edited"), "IMG_0001_edited");
         assert_eq!(stem("trip IMG-1 (final)"), "trip IMG-1 (final)");
         assert_eq!(
-            export_file_stem(Some("a<b>"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2), None),
+            export_file_stem(Some("a<b>"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
             "a_b__VC02"
         );
     }
@@ -1322,7 +1315,7 @@ mod export_file_stem_tests {
         assert_eq!(stem("LPT9. "), "_LPT9");
         assert_eq!(stem("{original_filename}."), "IMG_0001");
         assert_eq!(
-            export_file_stem(Some("AUX"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2), None),
+            export_file_stem(Some("AUX"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
             "_AUX_VC02"
         );
     }

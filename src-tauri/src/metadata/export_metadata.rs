@@ -65,6 +65,7 @@ fn encode_user_comment(comment: &str) -> Vec<u8> {
     }
 }
 
+/// `{year}` in the Copyright text becomes the photo's capture year in the exported file only.
 fn expand_copyright_year(value: String, capture_year: Option<i32>) -> String {
     match capture_year {
         Some(year) => value.replace("{year}", &year.to_string()),
@@ -300,7 +301,6 @@ fn apply_gps_from_rawler(metadata: &mut Metadata, gps: ExifGPS) {
     }
 }
 
-#[cfg(test)]
 pub fn write_image_with_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
@@ -309,31 +309,6 @@ pub fn write_image_with_metadata(
     xmp: &ExportXmp,
     dpi: Option<u16>,
     is_srgb: bool,
-) -> Result<(), String> {
-    let capture_year =
-        crate::library::capture_dates::effective_capture_year(Path::new(original_path_str), None);
-    write_image_with_metadata_and_year(
-        image_bytes,
-        original_path_str,
-        output_format,
-        strip_gps,
-        xmp,
-        dpi,
-        is_srgb,
-        capture_year,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn write_image_with_metadata_and_year(
-    image_bytes: &mut Vec<u8>,
-    original_path_str: &str,
-    output_format: &str,
-    strip_gps: bool,
-    xmp: &ExportXmp,
-    dpi: Option<u16>,
-    is_srgb: bool,
-    capture_year: Option<i32>,
 ) -> Result<(), String> {
     let file_type = match output_format.to_lowercase().as_str() {
         "jpg" | "jpeg" => FileExtension::JPEG,
@@ -355,7 +330,6 @@ pub fn write_image_with_metadata_and_year(
         strip_gps,
         dpi,
         is_srgb,
-        capture_year,
     )?;
     embed_xmp(image_bytes, original_path_str, file_type, strip_gps, xmp);
 
@@ -369,7 +343,6 @@ fn write_exif_metadata(
     strip_gps: bool,
     dpi: Option<u16>,
     is_srgb: bool,
-    capture_year: Option<i32>,
 ) -> Result<(), String> {
     let dimensions = if matches!(file_type, FileExtension::JXL) {
         jxl_oxide::JxlImage::builder()
@@ -383,13 +356,9 @@ fn write_exif_metadata(
             .and_then(|reader| reader.into_dimensions().ok())
     };
 
-    let Some(mut metadata) = collect_metadata_from_source_with_year(
-        original_path_str,
-        strip_gps,
-        dimensions,
-        is_srgb,
-        capture_year,
-    ) else {
+    let Some(mut metadata) =
+        collect_metadata_from_source(original_path_str, strip_gps, dimensions, is_srgb)
+    else {
         return Ok(());
     };
 
@@ -422,25 +391,8 @@ pub fn collect_metadata_from_source(
     dimensions: Option<(u32, u32)>,
     is_srgb: bool,
 ) -> Option<Metadata> {
-    let capture_year =
-        crate::library::capture_dates::effective_capture_year(Path::new(original_path_str), None);
-    collect_metadata_from_source_with_year(
-        original_path_str,
-        strip_gps,
-        dimensions,
-        is_srgb,
-        capture_year,
-    )
-}
-
-pub fn collect_metadata_from_source_with_year(
-    original_path_str: &str,
-    strip_gps: bool,
-    dimensions: Option<(u32, u32)>,
-    is_srgb: bool,
-    capture_year: Option<i32>,
-) -> Option<Metadata> {
     let original_path = Path::new(original_path_str);
+    let capture_year = crate::library::capture_dates::name_capture_year(original_path);
     if !original_path.exists() {
         return None;
     }

@@ -35,28 +35,37 @@
   },
   "dateMoves": {
     "action": "Move to the folder for its date…",
+    "close": "Close",
     "confirm": "Move Photos",
     "failed": "Could not move photos to their date folders: {{error}}",
     "foldersToCreate": "Folders that will be created:",
-    "moved_one": "Moved {{count}} photo(s) to their date folders.",
-    "moved_other": "Moved {{count}} photo(s) to their date folders.",
-    "moved": "Moved {{count}} photo(s) to their date folders.",
+    "moved_one": "Moved {{count}} photo to its date folder.",
+    "moved_other": "Moved {{count}} photos to their date folders.",
+    "moved": "Moved {{count}} photos to their date folders.",
     "noMismatches": "No selected photos have a capture date that differs from their folder.",
-    "summary_one": "Review every move. Existing files are never overwritten. Moves: {{count}}",
-    "summary_other": "Review every move. Existing files are never overwritten. Moves: {{count}}",
-    "summary": "Review every move. Existing files are never overwritten. Moves: {{count}}",
+    "notMoved": "Not moved (the date differs, but moving isn't safe):",
+    "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
+    "skip": {
+      "folderNotMappable": "the folder's date can't be replaced safely",
+      "nameTaken": "a different file already has this name: {{destination}}",
+      "noCaptureDate": "no capture date",
+      "pairDatesDiffer": "the photos of this RAW+JPEG pair have different dates"
+    },
+    "summary_one": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photo will move.",
+    "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
     "title": "Move photos to their date folders?"
   },
   "captureTime": {
     "clearOverride": "Remove photo override",
-    "overrideDescription": "Set this photo's replacement camera time. The folder shift is applied afterward. Only the RapidRoom sidecar changes; the original file and its EXIF stay untouched.",
+    "overrideDescription": "Set this photo's capture date and time. It is final: the folder display shift isn't added to it. A RAW+JPEG pair and its virtual copies share it. Only RapidRoom sidecars change; the original files and their EXIF stay untouched.",
     "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
-    "overrideValue": "Replacement camera date and time",
+    "overrideValue": "Capture date and time",
     "overridden": "photo date override",
     "photoOverride": "Edit this photo's capture date…",
     "cameraZone": "Camera zone: {{zone}}",
     "cancel": "Cancel",
-    "description": "Shift displayed and sorted capture times for photos directly in this folder. Original files and auto-stack stay unchanged. Enter 0 to reset.",
+    "description": "Shift displayed capture times for photos directly in this folder. Original files, capture-time sorting and auto-stack stay unchanged. Enter 0 to reset.",
     "example": "Hawaii camera clock in Japan: +19 hours. Half and quarter hours are supported.",
     "folderShift": "Folder display time shift…",
     "hours": "Hours to add",
@@ -383,9 +392,9 @@
   "library": {
     "items": {
       "dateMismatch": "Capture date differs from folder",
-      "dateMismatchCount_one": "{{count}} date mismatch(es)",
-      "dateMismatchCount_other": "{{count}} date mismatch(es)",
-      "dateMismatchCount": "{{count}} date mismatch(es)"
+      "dateMismatchCount_one": "{{count}} date mismatch",
+      "dateMismatchCount_other": "{{count}} date mismatches",
+      "dateMismatchCount": "{{count}} date mismatches"
     },
     "cardMode": {
       "badge": "Card mode · read-only",

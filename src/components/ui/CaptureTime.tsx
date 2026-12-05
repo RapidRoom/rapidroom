@@ -11,6 +11,7 @@ import {
   folderCaptureShift,
   formatClockOffset,
   normalizeCaptureOverride,
+  SHIFT_ADDS_TO_PHOTO_DATE,
   type CaptureExif,
 } from '../../utils/captureTime';
 import Text from './Text';
@@ -47,9 +48,10 @@ export default function CaptureTime({ path, exif, editable = false, override }: 
     Math.abs(minutes) <= 2880 &&
     Math.abs(minutes - Math.round(minutes)) < 1e-7;
   const normalizedDraft = normalizeCaptureOverride(photoDraft);
+  const shownShift = localOverride && !SHIFT_ADDS_TO_PHOTO_DATE ? 0 : shift;
   const dateText = clock
-    ? `${clock.date} ${clock.time}${!shift && clock.zone ? ` ${clock.zone}` : ''}${
-        shift ? ` · ${t('captureTime.shifted', { shift: formatClockOffset(shift) })}` : ''
+    ? `${clock.date} ${clock.time}${!shownShift && clock.zone ? ` ${clock.zone}` : ''}${
+        shownShift ? ` · ${t('captureTime.shifted', { shift: formatClockOffset(shownShift) })}` : ''
       }`
     : exif?.DateTimeOriginal || '-';
 
@@ -107,15 +109,20 @@ export default function CaptureTime({ path, exif, editable = false, override }: 
     setPhotoSaving(true);
     setPhotoError('');
     try {
-      const saved = await invoke<string | null>(Invokes.SetCaptureTimeOverride, {
+      // The date belongs to the physical photo: its virtual copies and the other half of a
+      // RAW+JPEG pair get it too.
+      const saved = await invoke<{ value: string | null; paths: string[] }>(Invokes.SetCaptureTimeOverride, {
         path,
         captureTimeOverride: normalized,
       });
       if (photoGeneration.current !== generation) return;
-      setLocalOverride(saved);
+      setLocalOverride(saved.value);
+      const changed = new Set(saved.paths);
       const { imageList, setLibrary } = useLibraryStore.getState();
       setLibrary({
-        imageList: imageList.map((image) => (image.path === path ? { ...image, capture_time_override: saved } : image)),
+        imageList: imageList.map((image) =>
+          changed.has(image.path.split('?vc=')[0]) ? { ...image, capture_time_override: saved.value } : image,
+        ),
       });
       closePhotoDialog();
     } catch (error) {
@@ -133,7 +140,7 @@ export default function CaptureTime({ path, exif, editable = false, override }: 
         {dateText}
         {!!localOverride && ` · ${t('captureTime.overridden')}`}
       </Text>
-      {!!shift && clock?.zone && (
+      {!!shownShift && clock?.zone && (
         <Text variant={TextVariants.small} color={TextColors.secondary}>
           {t('captureTime.cameraZone', { zone: clock.zone })}
         </Text>
@@ -156,7 +163,7 @@ export default function CaptureTime({ path, exif, editable = false, override }: 
             className="text-xs text-accent hover:underline text-left"
             onClick={() => {
               photoGeneration.current++;
-              const original = displayCaptureClock(exif);
+              const original = displayCaptureClock(exif, shift);
               setPhotoDraft(localOverride ?? (original ? `${original.date}T${original.time}` : ''));
               setPhotoError('');
               setPhotoSaving(false);

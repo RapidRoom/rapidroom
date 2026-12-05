@@ -50,10 +50,10 @@ export function normalizeCaptureOverride(value: string): string | null {
   return clock ? new Date(clock.wall).toISOString().slice(0, 19) : null;
 }
 
-export function captureSortTime(exif: CaptureExif, shiftMinutes = 0, override?: string | null): number | null {
+export function captureSortTime(exif: CaptureExif, override?: string | null): number | null {
   const clock = captureClock(exif, override);
   // With no recorded zone, preserve camera-clock ordering rather than inventing one.
-  return clock ? clock.wall + shiftMinutes * 60_000 - (clock.offset ?? 0) * 60_000 : null;
+  return clock ? clock.wall - (clock.offset ?? 0) * 60_000 : null;
 }
 
 export function captureFolder(path: string): string {
@@ -62,7 +62,11 @@ export function captureFolder(path: string): string {
 }
 
 export function folderCaptureShift(path: string, shifts: Record<string, number> | undefined): number {
-  const minutes = shifts?.[captureFolder(path)] ?? 0;
+  return shiftForFolder(captureFolder(path), shifts);
+}
+
+export function shiftForFolder(folder: string, shifts: Record<string, number> | undefined): number {
+  const minutes = shifts?.[folder] ?? 0;
   return Number.isInteger(minutes) && Math.abs(minutes) <= 2880 ? minutes : 0;
 }
 
@@ -71,10 +75,17 @@ export function formatClockOffset(minutes: number): string {
   return `${minutes < 0 ? '-' : '+'}${String(Math.floor(absolute / 60)).padStart(2, '0')}:${String(absolute % 60).padStart(2, '0')}`;
 }
 
+/**
+ * A per-photo date is final: the folder display shift is not added on top (#745 default).
+ * Keep in step with `SHIFT_ADDS_TO_PHOTO_DATE` in `src-tauri/src/library/capture_dates.rs`.
+ */
+export const SHIFT_ADDS_TO_PHOTO_DATE = false;
+
 export function displayCaptureClock(exif: CaptureExif, shiftMinutes = 0, override?: string | null) {
   const clock = captureClock(exif, override);
   if (!clock) return null;
-  const date = new Date(clock.wall + shiftMinutes * 60_000);
+  const shift = override && !SHIFT_ADDS_TO_PHOTO_DATE ? 0 : shiftMinutes;
+  const date = new Date(clock.wall + shift * 60_000);
   return {
     date: date.toISOString().slice(0, 10),
     time: date.toISOString().slice(11, 19),
@@ -82,70 +93,37 @@ export function displayCaptureClock(exif: CaptureExif, shiftMinutes = 0, overrid
   };
 }
 
-export interface FolderDate {
-  precision: 'year' | 'month' | 'day';
-  value: string;
+/**
+ * The capture times a folder accepts, from the backend's folder-date parser (`folder_date_windows`),
+ * which the date-folder move uses too. `end` is exclusive and includes the late-night grace.
+ */
+export interface FolderDateWindow {
+  start: string;
+  end: string;
 }
 
-const validDate = (year: number, month: number, day: number) => {
-  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
-  const days = [
-    31,
-    year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28,
-    31,
-    30,
-    31,
-    30,
-    31,
-    31,
-    30,
-    31,
-    30,
-    31,
-  ];
-  return day <= days[month - 1];
-};
+const windowBounds = new WeakMap<FolderDateWindow, [number, number]>();
 
-const dated = (year: string, month?: string, day?: string): FolderDate | null => {
-  if (!validDate(Number(year), Number(month ?? 1), Number(day ?? 1))) return null;
-  return day
-    ? { precision: 'day', value: `${year}-${month}-${day}` }
-    : month
-      ? { precision: 'month', value: `${year}-${month}` }
-      : { precision: 'year', value: year };
-};
-
-const componentDate = (component: string): FolderDate | null => {
-  const day = /(?:^|[^\d])(\d{4})-(\d{2})-(\d{2})(?:$|[^\d])/.exec(component);
-  if (day) return dated(day[1], day[2], day[3]);
-  const month = /(?:^|[^\d])(\d{4})-(\d{2})(?:$|[^\d-])/.exec(component);
-  if (month) return dated(month[1], month[2]);
-  const year = /(?:^|[^\d])(\d{4})(?:$|[^\d-])/.exec(component);
-  return year ? dated(year[1]) : null;
-};
-
-export function folderDateForPath(path: string): FolderDate | null {
-  const parts = captureFolder(path).split('/');
-  for (let i = parts.length - 1; i >= 0; i--) {
-    if (i >= 2 && /^\d{4}$/.test(parts[i - 2]) && /^\d{2}$/.test(parts[i - 1]) && /^\d{2}$/.test(parts[i])) {
-      const tree = dated(parts[i - 2], parts[i - 1], parts[i]);
-      if (tree) return tree;
-    }
-    const date = componentDate(parts[i]);
-    if (date) return date;
+const boundsOf = (window: FolderDateWindow): [number, number] => {
+  let bounds = windowBounds.get(window);
+  if (!bounds) {
+    bounds = [Date.parse(`${window.start}Z`), Date.parse(`${window.end}Z`)];
+    windowBounds.set(window, bounds);
   }
-  return null;
-}
+  return bounds;
+};
 
 export function dateDiffersFromFolder(
-  path: string,
+  window: FolderDateWindow | null | undefined,
   exif: CaptureExif,
-  shifts: Record<string, number> | undefined,
+  shiftMinutes: number,
   override?: string | null,
 ): boolean {
-  const folderDate = folderDateForPath(path);
-  const clock = displayCaptureClock(exif, folderCaptureShift(path, shifts), override);
-  if (!folderDate || !clock) return false;
-  const length = folderDate.precision === 'year' ? 4 : folderDate.precision === 'month' ? 7 : 10;
-  return clock.date.slice(0, length) !== folderDate.value;
+  if (!window) return false;
+  const clock = captureClock(exif, override);
+  if (!clock) return false;
+  const shift = override && !SHIFT_ADDS_TO_PHOTO_DATE ? 0 : shiftMinutes;
+  const wall = clock.wall + shift * 60_000;
+  const [start, end] = boundsOf(window);
+  return wall < start || wall >= end;
 }

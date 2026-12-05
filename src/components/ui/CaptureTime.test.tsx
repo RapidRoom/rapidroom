@@ -113,7 +113,7 @@ it.each(['different folder', 'cancel and reopen same folder'])(
 
 it('saves and clears a sidecar-only photo date when EXIF is missing', async () => {
   useSettingsStore.setState({ appSettings: {} as AppSettings });
-  invoke.mockResolvedValueOnce('2025-01-02T03:04:05');
+  invoke.mockResolvedValueOnce({ value: '2025-01-02T03:04:05', paths: ['/scans/a.tif'] });
   await act(async () => root.render(<CaptureTime path="/scans/a.tif" exif={null} editable />));
   const edit = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
     button.textContent?.includes('captureTime.photoOverride'),
@@ -136,7 +136,7 @@ it('saves and clears a sidecar-only photo date when EXIF is missing', async () =
   const clear = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
     button.textContent?.includes('captureTime.clearOverride'),
   )!;
-  invoke.mockResolvedValueOnce(null);
+  invoke.mockResolvedValueOnce({ value: null, paths: ['/scans/a.tif'] });
   await act(async () => clear.click());
   expect(invoke).toHaveBeenLastCalledWith(Invokes.SetCaptureTimeOverride, {
     path: '/scans/a.tif',

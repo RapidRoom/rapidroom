@@ -38,15 +38,8 @@ pub fn preview_rename_files(
     paths: Vec<String>,
     name_template: String,
     options: Option<RenameOptions>,
-    app_handle: AppHandle,
 ) -> Result<RenamePreview, String> {
-    let settings = crate::app::settings::load_settings(app_handle).unwrap_or_default();
-    rapidroom_file_ops::preview_rename_files(
-        paths,
-        name_template,
-        options,
-        settings.folder_capture_time_shift_minutes,
-    )
+    rapidroom_file_ops::preview_rename_files(paths, name_template, options)
 }
 
 #[tauri::command]

@@ -13,7 +13,7 @@ import { TextColors, TextVariants, TextWeights, TEXT_COLOR_KEYS } from '../../..
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useThumbnailRequestQueue } from '../../../hooks/useThumbnailRequestQueue';
-import { dateDiffersFromFolder } from '../../../utils/captureTime';
+import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDates';
 
 const ListRow = (props: React.ComponentProps<typeof Row>): React.ReactElement => <Row {...props} />;
 
@@ -400,15 +400,7 @@ export default function LibraryGrid(props: any) {
         if (group.images.length === 0) return;
 
         const isExpanded = !collapsedRecursiveFolders.has(group.path);
-        const dateMismatchCount = group.images.filter((image: ImageFile) =>
-          dateDiffersFromFolder(
-            image.path,
-            exifByPath[image.path] ?? image.exif,
-            captureShifts,
-            image.capture_time_override,
-          ),
-        ).length;
-        rows.push({ type: 'header', path: group.path, count: group.images.length, dateMismatchCount, isExpanded });
+        rows.push({ type: 'header', path: group.path, count: group.images.length, isExpanded });
 
         if (isExpanded) {
           if (isJustified) {
@@ -465,9 +457,16 @@ export default function LibraryGrid(props: any) {
     thumbnailSizeOptions,
     thumbnailAspectRatio,
     ratioMapVersion,
-    exifByPath,
-    captureShifts,
   ]);
+
+  // Kept out of `gridData` so an EXIF batch updates the header counts without rebuilding the layout.
+  const folderDateWindows = useFolderDateStore((s) => s.windows);
+  const isRecursiveView = libraryViewMode === LibraryViewMode.Recursive;
+  const dateMismatchCounts = useMemo(
+    () =>
+      isRecursiveView ? countDateMismatches(imageList, folderDateWindows, exifByPath, captureShifts).byFolder : {},
+    [isRecursiveView, imageList, folderDateWindows, exifByPath, captureShifts],
+  );
 
   const visibleImagePaths = useMemo(() => (gridData ? getVisibleImagePaths(gridData.rows) : []), [gridData]);
 
@@ -627,8 +626,10 @@ export default function LibraryGrid(props: any) {
       groupBadgeInfo,
       onAspectRatioLoaded: handleAspectRatioLoaded,
       selectionModeActive: props.selectionModeActive,
+      dateMismatchCounts,
     };
   }, [
+    dateMismatchCounts,
     gridData,
     activePath,
     multiSelectedPaths,

@@ -13,7 +13,6 @@ use jxl_encoder::{
     api::{calibrated_jxl_quality, quality_to_distance},
 };
 use rayon::prelude::*;
-use std::collections::HashMap;
 #[cfg(not(target_os = "android"))]
 use std::fs;
 use std::io::Cursor;
@@ -55,26 +54,6 @@ pub fn save_image_with_metadata(
     export_xmp: &export_metadata::ExportXmp,
     export_settings: &ExportSettings,
 ) -> Result<(), String> {
-    save_image_with_metadata_and_shifts(
-        image,
-        hdr,
-        output_path,
-        source_path_str,
-        export_xmp,
-        export_settings,
-        None,
-    )
-}
-
-pub fn save_image_with_metadata_and_shifts(
-    image: &DynamicImage,
-    hdr: Option<&DynamicImage>,
-    output_path: &std::path::Path,
-    source_path_str: &str,
-    export_xmp: &export_metadata::ExportXmp,
-    export_settings: &ExportSettings,
-    capture_shifts: Option<&HashMap<String, i32>>,
-) -> Result<(), String> {
     let extension = output_path
         .extension()
         .and_then(|s| s.to_str())
@@ -82,18 +61,13 @@ pub fn save_image_with_metadata_and_shifts(
         .to_lowercase();
 
     let is_srgb = export_settings.color_space_for(&extension) == OutputColorSpace::Srgb;
-    let capture_year = crate::library::capture_dates::effective_capture_year(
-        Path::new(source_path_str),
-        capture_shifts,
-    );
     let tiff_metadata =
         if export_settings.keep_metadata && matches!(extension.as_str(), "tif" | "tiff") {
-            export_metadata::collect_metadata_from_source_with_year(
+            export_metadata::collect_metadata_from_source(
                 source_path_str,
                 export_settings.strip_gps,
                 Some(image.dimensions()),
                 is_srgb,
-                capture_year,
             )
         } else {
             None
@@ -103,7 +77,7 @@ pub fn save_image_with_metadata_and_shifts(
         encode_image_to_bytes(image, &extension, export_settings, tiff_metadata.as_ref())?;
 
     if export_settings.keep_metadata {
-        export_metadata::write_image_with_metadata_and_year(
+        export_metadata::write_image_with_metadata(
             &mut image_bytes,
             source_path_str,
             &extension,
@@ -111,7 +85,6 @@ pub fn save_image_with_metadata_and_shifts(
             export_xmp,
             export_settings.dpi,
             is_srgb,
-            capture_year,
         )?;
     }
 

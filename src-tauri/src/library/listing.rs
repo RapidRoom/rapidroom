@@ -90,7 +90,14 @@ pub(crate) fn resolve_image_metadata(
         stack: metadata.stack.clone(),
         is_raw,
         needs_ai,
-        capture_time_override: metadata.capture_time_override,
+        // A virtual copy shows its original's photo date (#745).
+        capture_time_override: if sidecar_path
+            == crate::metadata::sidecar::get_primary_sidecar_path(image_path)
+        {
+            metadata.capture_time_override
+        } else {
+            crate::library::capture_dates::photo_capture_override(image_path)
+        },
     }
 }
 

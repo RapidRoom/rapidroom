@@ -54,7 +54,7 @@ import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
-import { dateDiffersFromFolder } from '../../utils/captureTime';
+import { countDateMismatches, useFolderDateStore, useLoadFolderDateWindows } from '../../utils/folderDates';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -203,16 +203,15 @@ export default function MainLibrary(props: MainLibraryProps) {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
   const totalPhotos = useLibraryStore((state) => state.imageList.length);
-  const dateMismatchCount = useLibraryStore(
-    (state) =>
-      state.imageList.filter((image) =>
-        dateDiffersFromFolder(
-          image.path,
-          state.exifByPath[image.path] ?? image.exif,
-          props.appSettings?.folderCaptureTimeShiftMinutes,
-          image.capture_time_override,
-        ),
-      ).length,
+  const allImages = useLibraryStore((state) => state.imageList);
+  const libraryRoots = useLibraryStore((state) => state.rootPaths);
+  const allExif = useLibraryStore((state) => state.exifByPath);
+  const folderDateWindows = useFolderDateStore((state) => state.windows);
+  const captureShifts = props.appSettings?.folderCaptureTimeShiftMinutes;
+  useLoadFolderDateWindows(allImages, libraryRoots);
+  const dateMismatchCount = useMemo(
+    () => countDateMismatches(allImages, folderDateWindows, allExif, captureShifts).total,
+    [allImages, folderDateWindows, allExif, captureShifts],
   );
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const hasFilters =

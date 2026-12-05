@@ -1,4 +1,5 @@
-import { captureSortTime, dateDiffersFromFolder, displayCaptureClock, folderCaptureShift } from '../utils/captureTime';
+import { captureSortTime, type FolderDateWindow } from '../utils/captureTime';
+import { isDateMismatch, useFolderDateStore } from '../utils/folderDates';
 import { useMemo } from 'react';
 import { SimilaritySearch, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -80,6 +81,7 @@ const EXIF_QUERY_FIELDS = new Set([
   'lens',
 ]);
 const NO_EXIF: Record<string, Record<string, string>> = {};
+const NO_WINDOWS: Record<string, FolderDateWindow | null> = {};
 
 function usesExif(sortCriteria: { key: string }, searchCriteria: { tags: string[] }): boolean {
   if (EXIF_SORT_KEYS.has(sortCriteria.key)) return true;
@@ -139,6 +141,7 @@ type LibrarySortState = Pick<
   denoiseStatuses?: Record<string, { marked: boolean; denoised: boolean }>;
   expandedStacks?: Set<string>;
   exifByPath?: Record<string, Record<string, string>>;
+  folderDateWindows?: Record<string, FolderDateWindow | null>;
 };
 
 type SettingsSortState = {
@@ -161,15 +164,10 @@ function computeGroupedLibrary(
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
   const isGroupingActive = groupingMode !== 'off';
   const captureShifts = appSettings?.folderCaptureTimeShiftMinutes;
-  const imageExif = (image: ImageFile) => exifByPath[image.path] ?? image.exif;
-  const effectiveClock = (image: ImageFile) =>
-    displayCaptureClock(imageExif(image), folderCaptureShift(image.path, captureShifts), image.capture_time_override);
+  const folderDateWindows = libraryState.folderDateWindows ?? {};
 
   const matchesFilter = (image: ImageFile): boolean => {
-    if (
-      filterCriteria.dateMismatch &&
-      !dateDiffersFromFolder(image.path, imageExif(image), captureShifts, image.capture_time_override)
-    )
+    if (filterCriteria.dateMismatch && !isDateMismatch(image, folderDateWindows, exifByPath, captureShifts))
       return false;
     if (filterCriteria.denoiseStatus === 'marked' && !libraryState.denoiseStatuses?.[image.path]?.marked) return false;
     if (filterCriteria.denoiseStatus === 'done' && !libraryState.denoiseStatuses?.[image.path]?.denoised) return false;
@@ -348,7 +346,10 @@ function computeGroupedLibrary(
     names.set(image, image.path.split(/[\\/]/).pop() || image.path);
     values.set(image, getNumericSortValue(image));
     if (key === 'date_taken' || key === 'folder_date')
-      dates.set(image, effectiveClock(image)?.date ?? normalizeExifDate(imageExif(image)?.DateTimeOriginal));
+      dates.set(
+        image,
+        image.capture_time_override?.slice(0, 10) ?? normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal),
+      );
   }
   const compareNames = (a: ImageFile, b: ImageFile) => {
     const nameA = names.get(a)!;
@@ -361,8 +362,8 @@ function computeGroupedLibrary(
     const exifB = exifByPath[b.path] ?? b.exif;
     const dateA = dates.get(a)!;
     const dateB = dates.get(b)!;
-    const timeA = captureSortTime(exifA, folderCaptureShift(a.path, captureShifts), a.capture_time_override);
-    const timeB = captureSortTime(exifB, folderCaptureShift(b.path, captureShifts), b.capture_time_override);
+    const timeA = captureSortTime(exifA, a.capture_time_override);
+    const timeB = captureSortTime(exifB, b.capture_time_override);
     if (timeA !== null && timeB !== null) return timeA - timeB || a.modified - b.modified;
     if (timeA === null && timeB !== null) return dateA ? 1 : -1;
     if (timeB === null && timeA !== null) return dateB ? -1 : 1;
@@ -442,7 +443,12 @@ export function useSortedLibrary() {
 
   const groupingMode = useSettingsStore((state) => state.appSettings?.grouping ?? 'off');
   const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
-  const folderCaptureTimeShiftMinutes = useSettingsStore((state) => state.appSettings?.folderCaptureTimeShiftMinutes);
+  const dateMismatchFilter = !!filterCriteria.dateMismatch;
+  // Shifts only change the date-mismatch filter; sorting keeps the camera clock.
+  const folderCaptureTimeShiftMinutes = useSettingsStore((state) =>
+    dateMismatchFilter ? state.appSettings?.folderCaptureTimeShiftMinutes : undefined,
+  );
+  const folderDateWindows = useFolderDateStore((state) => (dateMismatchFilter ? state.windows : NO_WINDOWS));
 
   const grouped = useMemo(() => {
     return computeGroupedLibrary(
@@ -456,6 +462,7 @@ export function useSortedLibrary() {
         denoiseStatuses,
         expandedStacks,
         exifByPath,
+        folderDateWindows,
       },
       { appSettings: { grouping: groupingMode, groupEditedFiles, folderCaptureTimeShiftMinutes } },
       { includeBadges: false },
@@ -473,6 +480,7 @@ export function useSortedLibrary() {
     folderCaptureTimeShiftMinutes,
     denoiseStatuses,
     exifByPath,
+    folderDateWindows,
   ]);
 
   const badges = useMemo(
