@@ -333,6 +333,10 @@ pub struct ThumbnailManager {
     pub queue: Mutex<VecDeque<String>>,
     pub cvar: Condvar,
     pub processing_now: Mutex<HashSet<String>>,
+    /// Paths asked for again while a worker was already on them: run once more when it finishes.
+    pub rerun: Mutex<HashSet<String>>,
+    /// Paths whose result was thrown away as stale once already: the next result is kept.
+    pub retried: Mutex<HashSet<String>>,
     pub rotational_disk: AtomicBool,
     pub io_gate: Mutex<()>,
 }
@@ -343,6 +347,8 @@ impl ThumbnailManager {
             queue: Mutex::new(VecDeque::new()),
             cvar: Condvar::new(),
             processing_now: Mutex::new(HashSet::new()),
+            rerun: Mutex::new(HashSet::new()),
+            retried: Mutex::new(HashSet::new()),
             rotational_disk: AtomicBool::new(false),
             io_gate: Mutex::new(()),
         })
