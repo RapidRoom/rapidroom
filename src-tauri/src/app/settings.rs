@@ -1469,6 +1469,8 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
         .unwrap()
         .set_capacity(cache_size);
     crate::app::storage::apply_cache_limits(&settings);
+    crate::library::tagging::search::SEARCH_INDEX
+        .set_tagging_enabled(settings.enable_ai_tagging.unwrap_or(false));
 
     if previous_gpu_acceleration != Some(settings.ai_gpu_acceleration) {
         crate::ai::models::reset_ai_sessions(&state.ai_state);

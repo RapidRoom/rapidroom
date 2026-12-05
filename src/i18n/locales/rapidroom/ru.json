@@ -706,6 +706,7 @@
       "logsButton": "Открыть",
       "logsDesc": "Просмотрите лог-файл приложения для диагностики неисправностей. Лог расположен по пути:",
       "modals": {
+        "searchIndexMessage": "Очистить поисковый индекс?\n\nИндекс каждой папки будет заново создан в фоновом режиме при следующем её открытии.",
         "confirmCacheTitle": "Подтверждение удаления кеша",
         "confirmClearCache": "Очистить кеш"
       },
@@ -721,6 +722,8 @@
         "resettingLayout": "Сброс рабочей области..."
       },
       "storage": {
+        "searchIndex": "Поисковый индекс",
+        "searchIndexDesc": "Используется для поиска с ИИ. Перестраивается в фоновом режиме при повторном открытии папки.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

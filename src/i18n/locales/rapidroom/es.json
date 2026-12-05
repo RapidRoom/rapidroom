@@ -690,6 +690,7 @@
       "logsButton": "Abrir",
       "logsDesc": "Consulta el archivo de registro de la aplicación para solucionar problemas. El registro se encuentra en:",
       "modals": {
+        "searchIndexMessage": "¿Seguro que quieres borrar el índice de búsqueda?\n\nEl índice de cada carpeta se reconstruirá en segundo plano la próxima vez que la abras.",
         "confirmCacheTitle": "Confirmar borrado de caché",
         "confirmClearCache": "Borrar caché"
       },
@@ -705,6 +706,8 @@
         "resettingLayout": "Restableciendo el espacio de trabajo..."
       },
       "storage": {
+        "searchIndex": "Índice de búsqueda",
+        "searchIndexDesc": "Lo usa la búsqueda con IA. Se reconstruye en segundo plano al volver a abrir una carpeta.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

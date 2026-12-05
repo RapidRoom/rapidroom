@@ -690,6 +690,7 @@
       "logsButton": "Abrir",
       "logsDesc": "Visualize o arquivo de log do aplicativo para solução de problemas. O log está localizado em:",
       "modals": {
+        "searchIndexMessage": "Tem certeza de que deseja limpar o índice de pesquisa?\n\nO índice de cada pasta será reconstruído em segundo plano na próxima vez que você abri-la.",
         "confirmCacheTitle": "Confirmar Exclusão de Cache",
         "confirmClearCache": "Limpar Cache"
       },
@@ -705,6 +706,8 @@
         "resettingLayout": "Redefinando espaço de trabalho..."
       },
       "storage": {
+        "searchIndex": "Índice de pesquisa",
+        "searchIndexDesc": "Usado pela pesquisa de IA. É reconstruído em segundo plano ao reabrir uma pasta.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

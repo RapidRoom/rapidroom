@@ -3,8 +3,8 @@
 //! Adapted from RapidReady's `linux_mounts.rs` by sebastian-xyz
 //! (from on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT).
 //! RapidRoom changes: the mount table is read after the path is resolved (so a systemd
-//! automount is triggered first), only the yes/no answer is exposed as `is_network_path`,
-//! and other platforms always answer `false`.
+//! automount is triggered first), `is_network_path` gives a yes/no answer for file operations,
+//! and other platforms always answer `false`. Storage pruning also reads a mount-table snapshot.
 //!
 //! `statfs` magic numbers alone are not enough on Linux:
 //! - SMB2/3 mounts (today's default for NAS shares) report `SMB2_SUPER_MAGIC`,
@@ -158,6 +158,12 @@ pub(crate) fn is_remote_mount_entry(entry: &MountEntry) -> bool {
     false
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub(crate) fn current_mounts() -> Option<Vec<MountEntry>> {
+    let content = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    Some(parse_mountinfo(&content))
+}
+
 /// Linux: determines whether `path` lives on a remote mount using `/proc/self/mountinfo`.
 /// Returns `None` if the mount table cannot be read or no mount matches,
 /// so the caller can fall back to `statfs`.
@@ -168,10 +174,7 @@ pub(crate) fn is_remote_mount(path: &Path) -> Option<bool> {
     let existing = path.ancestors().find(|a| a.exists()).unwrap_or(path);
     let resolved = std::fs::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf());
 
-    let content = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
-    let mounts = parse_mountinfo(&content);
-
-    find_mount_for(&mounts, &resolved).map(is_remote_mount_entry)
+    find_mount_for(&current_mounts()?, &resolved).map(is_remote_mount_entry)
 }
 
 /// True when `path` lives on a network share (SMB, NFS, sshfs, gvfs, ...). A mount that can't be

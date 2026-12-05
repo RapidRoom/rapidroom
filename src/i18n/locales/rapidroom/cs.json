@@ -649,6 +649,7 @@
       "logsButton": "Otevřít",
       "logsDesc": "Zobrazit soubor protokolu aplikace pro řešení potíží. Protokol se nachází v:",
       "modals": {
+        "searchIndexMessage": "Opravdu chcete vymazat vyhledávací index?\n\nIndex každé složky se při dalším otevření znovu vytvoří na pozadí.",
         "confirmCacheTitle": "Potvrďte smazání mezipaměti",
         "confirmClearCache": "Vymazat mezipaměť"
       },
@@ -664,6 +665,8 @@
         "resettingLayout": "Obnovování pracovní plochy..."
       },
       "storage": {
+        "searchIndex": "Vyhledávací index",
+        "searchIndexDesc": "Používá se pro vyhledávání s AI. Při dalším otevření složky se znovu vytvoří na pozadí.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

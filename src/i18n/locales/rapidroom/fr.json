@@ -690,6 +690,7 @@
       "logsButton": "Ouvrir",
       "logsDesc": "Affichez le fichier journal de l'application pour le dépannage. Le journal est situé sous :",
       "modals": {
+        "searchIndexMessage": "Voulez-vous vraiment effacer l'index de recherche ?\n\nL'index de chaque dossier sera reconstruit en arrière-plan à sa prochaine ouverture.",
         "confirmCacheTitle": "Confirmer la suppression du cache",
         "confirmClearCache": "Effacer le cache"
       },
@@ -705,6 +706,8 @@
         "resettingLayout": "Réinitialisation de l'espace de travail..."
       },
       "storage": {
+        "searchIndex": "Index de recherche",
+        "searchIndexDesc": "Utilisé par la recherche IA. Il est reconstruit en arrière-plan lorsque vous rouvrez un dossier.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

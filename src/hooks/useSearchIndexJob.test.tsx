@@ -62,12 +62,15 @@ it('keeps a cancelled job when the user stopped it and drops it when the folder 
   act(() => root.unmount());
 });
 
-it('pauses the backfill while the editor is open', () => {
+it('pauses the backfill while the editor is open and shows the paused state', () => {
   const root = mount();
+  emit('search-index-started', { current: 0, total: 5, folder: '/a' });
   expect(invoke).toHaveBeenLastCalledWith('set_search_index_paused', { paused: false });
   act(() => useEditorStore.setState({ selectedImage: { path: '/a.ARW' } as never }));
   expect(invoke).toHaveBeenLastCalledWith('set_search_index_paused', { paused: true });
+  expect(searchJobs()[0]).toMatchObject({ status: JobStatus.Paused, finishedAt: null });
   act(() => useEditorStore.setState({ selectedImage: null }));
   expect(invoke).toHaveBeenLastCalledWith('set_search_index_paused', { paused: false });
+  expect(searchJobs()[0]).toMatchObject({ status: JobStatus.Running, finishedAt: null });
   act(() => root.unmount());
 });
