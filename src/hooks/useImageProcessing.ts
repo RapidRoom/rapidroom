@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useEffectEvent, useRef, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { consumeBatchAdjustment } from '../utils/autoSyncBatch';
 import { listen } from '@tauri-apps/api/event';
 import debounce from 'lodash.debounce';
 import throttle from 'lodash.throttle';
@@ -708,9 +709,10 @@ export function useImageProcessing(
 
         if (hasAdjustmentsChanged) {
           debouncedSave(selectedImage.path, adjustments);
+          const isBatchResult = consumeBatchAdjustment(selectedImage.path, adjustments);
 
           const otherPaths = multiSelectedPaths.filter((p) => p !== selectedImage.path);
-          if (appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {
+          if (!isBatchResult && appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {
             const delta: Partial<Adjustments> = {};
             const includedKeys = appSettings?.copyPasteSettings?.includedAdjustments || COPYABLE_ADJUSTMENT_KEYS;
             for (const key of Object.keys(adjustments) as Array<keyof Adjustments>) {

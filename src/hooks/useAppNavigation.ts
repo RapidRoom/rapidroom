@@ -23,7 +23,13 @@ import { sameAdjustmentValue } from '../utils/editHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
 import { hasDeferredCacheHistoryMismatch, loadSavedHistory } from '../utils/savedHistory';
-import { debouncedSetHistory, flushEditorDraft, markEditorDraftLoaded } from './useEditorActions';
+import {
+  debouncedSetHistory,
+  flushEditorDraft,
+  markEditorDraftLoaded,
+  waitForPendingEditorSaves,
+} from './useEditorActions';
+import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
 import { computeSortedLibrary } from './useSortedLibrary';
@@ -395,13 +401,19 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
             currentResRef.current = 0;
           });
 
-        invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path })
+        void waitForPendingEditorSaves()
+          .then(() => waitForPhotoWrites())
+          .then(() => (isCurrentSelection() ? invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path }) : undefined))
           .then((metadata) => {
-            if (!isCurrentSelection()) return;
+            if (!metadata || !isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
             const cacheMatchesDisk = sameAdjustmentValue(cached.adjustments, freshAdjustments);
             cacheUnverified = !cacheMatchesDisk;
-            if (!useEditorStore.getState().isSliderDragging && !cacheMatchesDisk) {
+            if (
+              !useEditorStore.getState().isSliderDragging &&
+              useEditorStore.getState().adjustments === cached.adjustments &&
+              !cacheMatchesDisk
+            ) {
               markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
@@ -485,7 +497,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       skipHistory = false,
     ) => {
       if (!preserveEditor && !(await confirmProjectLeave())) return;
-      rapidRoom.invalidateLibraryAndExternal();
+      const libraryGeneration = rapidRoom.invalidateLibraryAndExternal();
+      const isCurrentRequest = () => rapidRoom.isCurrentLibraryContext(libraryGeneration);
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
       const { pinnedFolders } = appSettings || { pinnedFolders: [] };
       const { setLibrary, sortCriteria } = useLibraryStore.getState();
@@ -567,7 +580,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           files = preloadedImages;
         } else {
           files = await invoke(command, { path });
-          if (useLibraryStore.getState().currentFolderPath !== path) return;
+          if (!isCurrentRequest() || useLibraryStore.getState().currentFolderPath !== path) return;
         }
 
         const initialRatings: Record<string, number> = {};
@@ -578,18 +591,19 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         });
         setLibrary({ imageRatings: initialRatings });
 
-        await loadExifForImages(files, path, sortCriteria.key, setLibrary);
+        await loadExifForImages(files, path, sortCriteria.key, setLibrary, isCurrentRequest);
 
-        if (!preserveEditor && rapidRoom.mayIndexFolder()) {
+        if (!preserveEditor && isCurrentRequest() && rapidRoom.mayIndexFolder()) {
           invoke(Invokes.StartBackgroundIndexing, { folderPath: path }).catch((err) => {
             console.error('Failed to start background indexing:', err);
           });
         }
       } catch (err) {
+        if (!isCurrentRequest()) return;
         console.error('Failed to load folder contents:', err);
         toast.error('Failed to load images from the selected folder.');
       } finally {
-        if (useLibraryStore.getState().currentFolderPath === path) {
+        if (isCurrentRequest() && useLibraryStore.getState().currentFolderPath === path) {
           useLibraryStore.getState().setLibrary({ isViewLoading: false });
         }
       }

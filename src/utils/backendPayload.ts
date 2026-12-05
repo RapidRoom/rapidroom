@@ -51,13 +51,32 @@ export interface AdjustmentsPayload {
   markSent(): void;
 }
 
+const copySubMasks = (subMasks: any) => {
+  if (!Array.isArray(subMasks)) return subMasks;
+  return subMasks.map(({ parameters, ...subMask }: any) => ({
+    ...structuredClone(subMask),
+    parameters: parameters && typeof parameters === 'object' ? { ...parameters } : parameters,
+  }));
+};
+
 export const prepareAdjustmentsPayload = (adjustments: Adjustments): AdjustmentsPayload => {
   const epoch = sentEpoch;
-  const { lensBlurDepthMap, fogDepthMap, motionBlurDepthMap, relightNormalMap, aiPatches, ...rest } = adjustments;
+  const { lensBlurDepthMap, fogDepthMap, motionBlurDepthMap, relightNormalMap, aiPatches, masks, ...rest } =
+    adjustments;
   const payload: any = structuredClone(rest);
   payload.aiPatches = Array.isArray(aiPatches)
-    ? aiPatches.map(({ patchData, ...patch }: any) => ({ ...structuredClone(patch), patchData }))
+    ? aiPatches.map(({ patchData, subMasks, ...patch }: any) => ({
+        ...structuredClone(patch),
+        patchData,
+        subMasks: copySubMasks(subMasks),
+      }))
     : aiPatches;
+  payload.masks = Array.isArray(masks)
+    ? masks.map(({ subMasks, ...container }: any) => ({
+        ...structuredClone(container),
+        subMasks: copySubMasks(subMasks),
+      }))
+    : masks;
 
   const { patchesSentToBackend } = useEditorStore.getState();
   const newlySent = new Set<string>();
