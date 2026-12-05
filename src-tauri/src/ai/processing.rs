@@ -20,6 +20,7 @@ const BIREFNET_REFINE_RADIUS: usize = 8;
 const BIREFNET_REFINE_EPS: f32 = 0.001;
 const BIREFNET_HARDEN_LOW: f32 = 0.2;
 const BIREFNET_HARDEN_HIGH: f32 = 0.8;
+const BIREFNET_CONFIDENT: u8 = 4;
 
 const ZOOM_MARGIN: f32 = 0.15;
 const ZOOM_MAX_FRACTION: f32 = 0.6;
@@ -635,7 +636,9 @@ fn run_birefnet_matte(image: &DynamicImage, session: &mut Session) -> Result<Gra
 /// The matte is filtered with the same colour guided filter as the sky and face
 /// masks at up to `BIREFNET_REFINE_SIZE`, applied to the full-resolution photo,
 /// and then hardened so the model's uncertainty band becomes an anti-aliased edge.
-/// Areas without a photo edge keep their value.
+/// Pixels the model is sure about (within `BIREFNET_CONFIDENT` of 0 or 255) are
+/// never moved, so the photo's texture cannot add subject where the model saw
+/// none, and areas without a photo edge keep their value.
 fn refine_foreground_mask(image: &DynamicImage, mask: &GrayImage) -> GrayImage {
     let (width, height) = mask.dimensions();
     let scale = (BIREFNET_REFINE_SIZE as f32 / width.max(height) as f32).min(1.0);
@@ -656,8 +659,14 @@ fn refine_foreground_mask(image: &DynamicImage, mask: &GrayImage) -> GrayImage {
             ((t * t * (3.0 - 2.0 * t)) * 255.0).round() as u8
         })
         .collect();
-    for pixel in refined.pixels_mut() {
-        pixel[0] = harden[pixel[0] as usize];
+    for (out, &model) in refined.iter_mut().zip(mask.as_raw()) {
+        *out = if model <= BIREFNET_CONFIDENT {
+            0
+        } else if model >= 255 - BIREFNET_CONFIDENT {
+            255
+        } else {
+            harden[*out as usize]
+        };
     }
     refined
 }

@@ -3,7 +3,9 @@
   "title": "AI Foreground masks now follow the photo's edges",
   "category": "feature",
   "landed": "2026-12-04",
-  "authors": ["yojen7"],
+  "authors": [
+    "yojen7"
+  ],
   "source": "rapidroom (original implementation on the guided filter already used by the sky and face masks; the refine-then-harden idea and the 0.20 to 0.80 smoothstep follow CalibRaw by Duecki, see CREDITS.md)",
   "commits": [],
   "upstream_issues": [],

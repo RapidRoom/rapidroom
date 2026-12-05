@@ -56,14 +56,13 @@ fn soft_matte_edge_snaps_to_the_strong_photo_edge() {
 }
 
 #[test]
-fn flat_areas_keep_the_matte_unchanged() {
-    let flat = DynamicImage::ImageRgb8(RgbImage::from_pixel(SIZE, SIZE, Rgb([120, 130, 140])));
+fn pixels_the_model_is_sure_about_are_never_moved() {
     let step = GrayImage::from_fn(SIZE, SIZE, |x, _| Luma([if x < 64 { 255 } else { 0 }]));
-    let refined = refine_foreground_mask(&flat, &step);
+    let flat = DynamicImage::ImageRgb8(RgbImage::from_pixel(SIZE, SIZE, Rgb([120, 130, 140])));
 
-    for y in [16, SIZE / 2, SIZE - 16] {
-        let values = row(&refined, y);
-        assert!(values[..40].iter().all(|&v| v == 255), "{values:?}");
-        assert!(values[88..].iter().all(|&v| v == 0), "{values:?}");
+    // A flat photo has no edge to snap to, and a photo edge four pixels from the
+    // matte's edge must not drag it either.
+    for image in [flat, photo(EDGE_X)] {
+        assert_eq!(refine_foreground_mask(&image, &step), step);
     }
 }
