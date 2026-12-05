@@ -646,6 +646,7 @@ pub fn run() {
             analytics_worker_tx: Mutex::new(None),
             analytics_channel: Mutex::new(None),
             mask_cache: Mutex::new(HashMap::new()),
+            ai_bitmap_cache: Default::default(),
             patch_cache: Mutex::new(HashMap::new()),
             uncropped_source_cache: Mutex::new(HashMap::new()),
             thumbnail_source_cache: Mutex::new(HashMap::new()),

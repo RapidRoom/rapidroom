@@ -85,6 +85,7 @@ export default function CommandPalette() {
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
+      if (useUIStore.getState().libraryPresentation) return;
       if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') {
         event.preventDefault();
         event.stopImmediatePropagation();

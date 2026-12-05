@@ -255,6 +255,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Your edits are kept. Restore the interface to carry on without restarting.",
+    "restore": "Restore interface",
+    "title": {
+      "app": "The interface hit an error",
+      "editor": "The editor hit an error",
+      "library": "The library hit an error",
+      "timeline": "The timeline hit an error"
     }
   },
   "export": {
@@ -372,6 +383,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Close presentation",
+      "interval": "Slide interval",
+      "loop": "Loop slideshow",
+      "next": "Next photo",
+      "pause": "Pause slideshow",
+      "play": "Play slideshow",
+      "previewUnavailable": "Preview unavailable",
+      "previous": "Previous photo",
+      "seconds": "{{seconds}} s",
+      "title": "Presentation"
     }
   },
   "modals": {
@@ -642,6 +665,7 @@
         "toggle_dock_height": "Expand or restore AI panel",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Toggle reference view",
+        "toggle_window_fullscreen": "Toggle window fullscreen",
         "toggle_before_after": "Before / After",
         "open_develop": "Develop module",
         "toggle_clipping": "Toggle clipping warnings",

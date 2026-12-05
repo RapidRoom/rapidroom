@@ -52,6 +52,33 @@ describe('optional Lightroom keymap', () => {
     expect(effective.get('photo:Digit5')).toBe('rate_5');
   });
 });
+describe('optional Lightroom keymap and the slideshow keys', () => {
+  it('leaves F, F11, P, X and U alone and gives no other action those keys', () => {
+    const keep: Record<string, string[]> = {
+      toggle_fullscreen: ['KeyF'],
+      toggle_window_fullscreen: ['F11'],
+      flag_pick: ['KeyP'],
+      flag_reject: ['KeyX'],
+      unflag: ['KeyU'],
+    };
+    const owners = new Map<string, string>();
+    for (const def of KEYBIND_DEFINITIONS) {
+      const normal = getDefaultCombo(def, 'linux');
+      const combo = lightroomDefaultCombo(def, normal, true);
+      if (def.action in keep) expect(combo, def.action).toEqual(keep[def.action]);
+      const key = `${keybindContext(def)}:${combo.join('+')}`;
+      if (['photo:KeyF', 'photo:F11', 'photo:KeyP', 'photo:KeyX', 'photo:KeyU'].includes(key))
+        owners.set(key, def.action);
+    }
+    expect(Object.fromEntries(owners)).toEqual({
+      'photo:KeyF': 'toggle_fullscreen',
+      'photo:F11': 'toggle_window_fullscreen',
+      'photo:KeyP': 'flag_pick',
+      'photo:KeyX': 'flag_reject',
+      'photo:KeyU': 'unflag',
+    });
+  });
+});
 describe('switching workspace presets', () => {
   it('keeps a supported Tethering tab in both directions', () => {
     const original = reconcileWorkspace(undefined, true, true);

@@ -386,10 +386,38 @@ pub struct McpEditorState {
 }
 
 #[cfg(feature = "mcp")]
+#[derive(Default)]
+pub struct McpMirror {
+    pub port: u16,
+    pub generation: u64,
+    pub editor: Option<McpEditorState>,
+}
+
+#[cfg(feature = "mcp")]
+impl McpMirror {
+    pub fn stop(&mut self) {
+        self.port = 0;
+        self.generation += 1;
+        self.editor = None;
+    }
+
+    pub fn publish(
+        &mut self,
+        generation: u64,
+        editor: Option<McpEditorState>,
+    ) -> Result<(), String> {
+        if self.port == 0 || generation != self.generation {
+            return Err("AI control session changed".into());
+        }
+        self.editor = editor;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "mcp")]
 pub struct McpRuntime {
     pub server: TokioMutex<Option<tokio::task::JoinHandle<()>>>,
-    pub port: Mutex<u16>,
-    pub editor_state: Mutex<Option<McpEditorState>>,
+    pub mirror: Mutex<McpMirror>,
     pub ui_waiters: Mutex<HashMap<String, oneshot::Sender<Result<serde_json::Value, String>>>>,
     pub(crate) name_echoes: Mutex<crate::app::assistant_text::NameEchoes>,
 }
@@ -399,8 +427,7 @@ impl McpRuntime {
     pub fn new() -> Self {
         Self {
             server: TokioMutex::new(None),
-            port: Mutex::new(0),
-            editor_state: Mutex::new(None),
+            mirror: Mutex::default(),
             ui_waiters: Mutex::new(HashMap::new()),
             name_echoes: Mutex::new(crate::app::assistant_text::NameEchoes::default()),
         }
@@ -443,6 +470,7 @@ pub struct AppState {
     pub analytics_worker_tx: Mutex<Option<Sender<AnalyticsJob>>>,
     pub analytics_channel: Mutex<Option<tauri::ipc::Channel>>,
     pub mask_cache: Mutex<HashMap<u64, GrayImage>>,
+    pub ai_bitmap_cache: Mutex<crate::masks::ai::AiBitmapCache>,
     pub patch_cache: Mutex<HashMap<String, serde_json::Value>>,
     pub uncropped_source_cache: Mutex<HashMap<u64, Arc<DynamicImage>>>,
     pub thumbnail_source_cache: Mutex<HashMap<String, Arc<ThumbnailSource>>>,

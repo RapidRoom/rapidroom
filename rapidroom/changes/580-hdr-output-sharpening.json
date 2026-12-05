@@ -1,0 +1,12 @@
+{
+  "id": "hdr-output-sharpening",
+  "title": "Preserve HDR highlight headroom during output sharpening",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true
+}

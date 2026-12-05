@@ -250,6 +250,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom ビューアー"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "編集内容は保持されています。インターフェースを復元すると、再起動せずに続けられます。",
+    "restore": "インターフェースを復元",
+    "title": {
+      "app": "インターフェースでエラーが発生しました",
+      "editor": "エディターでエラーが発生しました",
+      "library": "ライブラリでエラーが発生しました",
+      "timeline": "タイムラインでエラーが発生しました"
     }
   },
   "export": {
@@ -387,6 +398,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "プレゼンテーションを閉じる",
+      "interval": "スライドの表示間隔",
+      "loop": "スライドショーを繰り返す",
+      "next": "次の写真",
+      "pause": "スライドショーを一時停止",
+      "play": "スライドショーを再生",
+      "previewUnavailable": "プレビューを表示できません",
+      "previous": "前の写真",
+      "seconds": "{{seconds}} 秒",
+      "title": "プレゼンテーション"
     }
   },
   "lightroomWorkspace": {
@@ -666,7 +689,8 @@
         "flag_reject": "除外フラグを付ける",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "参照ビューの切り替え"
+        "toggle_reference_view": "参照ビューの切り替え",
+        "toggle_window_fullscreen": "全画面表示を切り替える"
       }
     },
     "processing": {

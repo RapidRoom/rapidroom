@@ -256,6 +256,17 @@
     },
     "viewer": {
       "windowTitle": "Visionneuse RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Vos modifications sont conservées. Restaurez l'interface pour continuer sans redémarrer.",
+    "restore": "Restaurer l'interface",
+    "title": {
+      "app": "L'interface a rencontré une erreur",
+      "editor": "L'éditeur a rencontré une erreur",
+      "library": "La bibliothèque a rencontré une erreur",
+      "timeline": "La chronologie a rencontré une erreur"
     }
   },
   "export": {
@@ -403,6 +414,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Fermer la présentation",
+      "interval": "Durée par photo",
+      "loop": "Lire le diaporama en boucle",
+      "next": "Photo suivante",
+      "pause": "Mettre le diaporama en pause",
+      "play": "Lancer le diaporama",
+      "previewUnavailable": "Aperçu indisponible",
+      "previous": "Photo précédente",
+      "seconds": "{{seconds}} s",
+      "title": "Présentation"
     }
   },
   "lightroomWorkspace": {
@@ -689,7 +712,8 @@
         "flag_reject": "Marquer comme rejetée",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Afficher/masquer la vue de référence"
+        "toggle_reference_view": "Afficher/masquer la vue de référence",
+        "toggle_window_fullscreen": "Basculer en plein écran"
       }
     },
     "processing": {

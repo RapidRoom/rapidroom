@@ -211,6 +211,17 @@
     },
     "viewer": {
       "windowTitle": "Prohlížeč RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Vaše úpravy jsou zachovány. Obnovte rozhraní a pokračujte bez restartu.",
+    "restore": "Obnovit rozhraní",
+    "title": {
+      "app": "Rozhraní narazilo na chybu",
+      "editor": "Editor narazil na chybu",
+      "library": "Knihovna narazila na chybu",
+      "timeline": "Časová osa narazila na chybu"
     }
   },
   "export": {
@@ -357,6 +368,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Zavřít prezentaci",
+      "interval": "Interval snímků",
+      "loop": "Opakovat prezentaci",
+      "next": "Další fotografie",
+      "pause": "Pozastavit prezentaci",
+      "play": "Spustit prezentaci",
+      "previewUnavailable": "Náhled není k dispozici",
+      "previous": "Předchozí fotografie",
+      "seconds": "{{seconds}} s",
+      "title": "Prezentace"
     }
   },
   "lightroomWorkspace": {
@@ -643,7 +666,8 @@
     "keybinds": {
       "actions": {
         "toggle_denoise_mark": "Toggle denoise mark",
-        "toggle_focus_peaking": "Toggle Focus Peaking"
+        "toggle_focus_peaking": "Toggle Focus Peaking",
+        "toggle_window_fullscreen": "Přepnout režim celé obrazovky"
       }
     },
     "processing": {

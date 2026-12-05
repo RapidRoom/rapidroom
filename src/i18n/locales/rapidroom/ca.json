@@ -256,6 +256,17 @@
     },
     "viewer": {
       "windowTitle": "Visor del RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Les teves edicions es conserven. Restaura la interfície per continuar sense reiniciar.",
+    "restore": "Restaura la interfície",
+    "title": {
+      "app": "La interfície ha trobat un error",
+      "editor": "L'editor ha trobat un error",
+      "library": "La biblioteca ha trobat un error",
+      "timeline": "La línia de temps ha trobat un error"
     }
   },
   "export": {
@@ -403,6 +414,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Tanca la presentació",
+      "interval": "Interval de diapositives",
+      "loop": "Repeteix la presentació",
+      "next": "Foto següent",
+      "pause": "Pausa la presentació",
+      "play": "Reprodueix la presentació",
+      "previewUnavailable": "Previsualització no disponible",
+      "previous": "Foto anterior",
+      "seconds": "{{seconds}} s",
+      "title": "Presentació"
     }
   },
   "lightroomWorkspace": {
@@ -689,7 +712,8 @@
         "flag_reject": "Marca com a rebutjada",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Commuta la vista de referència"
+        "toggle_reference_view": "Commuta la vista de referència",
+        "toggle_window_fullscreen": "Commuta la pantalla completa"
       }
     },
     "processing": {

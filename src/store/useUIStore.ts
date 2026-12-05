@@ -26,6 +26,7 @@ import {
 } from './rapidroomWorkspace';
 import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
+import type { LibraryPresentation } from '../utils/libraryPresentation';
 
 export * from './rapidroomUISlices';
 export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
@@ -519,6 +520,7 @@ const placePanel = (
 
 export interface UIState extends RapidRoomUIState {
   activeView: string;
+  libraryPresentation: LibraryPresentation | null;
   isFullScreen: boolean;
   isWindowFullScreen: boolean;
   isViewerOpen: boolean;
@@ -609,6 +611,7 @@ export interface UIState extends RapidRoomUIState {
 export const useUIStore = create<UIState>((set, get) => ({
   ...createRapidRoomSlices(set, get),
   activeView: 'library',
+  libraryPresentation: null,
   isFullScreen: false,
   isWindowFullScreen: false,
   isViewerOpen: false,
@@ -687,7 +690,13 @@ export const useUIStore = create<UIState>((set, get) => ({
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
 
-  setUI: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
+  setUI: (updater) =>
+    set((state) => {
+      const changes = typeof updater === 'function' ? updater(state) : updater;
+      return changes.activeView && changes.activeView !== 'library' && state.libraryPresentation
+        ? { ...changes, libraryPresentation: null }
+        : changes;
+    }),
 
   setLayoutDragItem: (panel) => set({ activeLayoutDragItem: panel }),
 
