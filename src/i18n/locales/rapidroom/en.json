@@ -705,7 +705,9 @@
         "toggle_before_after": "Before / After",
         "open_develop": "Develop module",
         "toggle_clipping": "Toggle clipping warnings",
-        "open_library": "Library module"
+        "open_library": "Library module",
+        "preview_prev_folder": "Previous folder (editor)",
+        "preview_next_folder": "Next folder (editor)"
       }
     },
     "processing": {
@@ -865,5 +867,14 @@
     "quickDevelop": "Quick Develop",
     "selectPhoto": "Select a photo to use Quick Develop.",
     "snapshotsHistory": "Snapshots / History"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mask",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: selected mask only",
+        "scopeWholeImage": "Scopes: whole image"
+      }
+    }
   }
 }

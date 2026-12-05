@@ -1,0 +1,12 @@
+{
+  "id": "rapidready-color-labels",
+  "title": "Colour labels set in RapidReady show up in RapidRoom",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "RapidReady writes .rrdata directly: it keeps its label in a top-level color field and turns our color:<name> tag into user:color:<name>. RapidRoom now reads both as the colour label and rewrites them as one color:<name> tag, with no top-level field, on the next save. Reading never changes the file. Ratings are unchanged: RapidReady writes rating 0 on every save without ever reading the in-camera rating, so a 0 from it cannot be told from an untouched photo."
+}

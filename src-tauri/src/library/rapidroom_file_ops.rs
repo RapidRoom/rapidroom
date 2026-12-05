@@ -795,7 +795,7 @@ fn move_files_locked(
         }
 
         let all_files_to_move =
-            match crate::library::file_ops::find_all_associated_files(source_image_path) {
+            match crate::library::file_ops::find_files_owned_by_photo(source_image_path) {
                 Ok(files) => files,
                 Err(e) => return (completed, Err(e)),
             };
@@ -994,7 +994,7 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
         if path_str.contains("?vc=") {
             insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
         } else if source_path.exists() {
-            match crate::library::file_ops::find_all_associated_files(&source_path) {
+            match crate::library::file_ops::find_files_owned_by_photo(&source_path) {
                 Ok(associated_files) => {
                     for file in associated_files {
                         if crate::metadata::xmp::is_xmp_sidecar_path(&file)
@@ -2256,7 +2256,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn plan_file_deletions_handles_xmp_and_preserves_shared_xmp_for_remaining_sibling() {
+    fn plan_file_deletions_handles_xmp_and_keeps_the_raws_xmp_for_a_remaining_raw() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         for name in [
@@ -2323,7 +2323,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn move_files_moves_xmp_and_retains_shared_xmp_for_remaining_sibling() {
+    fn move_files_moves_xmp_and_the_raw_takes_the_stem_xmp_from_its_jpeg() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
         let dst = dir.path().join("dst");
@@ -2379,17 +2379,14 @@ mod associated_xmp_sidecar_tests {
             "xmp-hi"
         );
 
-        // Moving only the RAW from a RAW+JPEG pair moves its image-specific XMP
-        // and copies the shared stem XMP so the remaining JPEG keeps its XMP.
+        // Moving only the RAW from a RAW+JPEG pair moves both of its XMP files:
+        // the stem XMP belongs to the raw, so the remaining JPEG doesn't keep it.
         assert!(!src.join("split.arw").exists());
         assert!(!src.join("split.arw.xmp").exists());
         assert!(dst.join("split.arw").exists());
         assert!(dst.join("split.arw.xmp").exists());
         assert!(src.join("split.jpg").exists());
-        assert_eq!(
-            fs::read_to_string(src.join("split.xmp")).unwrap(),
-            "xmp-split"
-        );
+        assert!(!src.join("split.xmp").exists());
         assert_eq!(
             fs::read_to_string(dst.join("split.xmp")).unwrap(),
             "xmp-split"
@@ -2545,7 +2542,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn split_move_allows_rejoining_sibling_and_undo_while_rejecting_differing_xmp() {
+    fn split_move_allows_rejoining_sibling_and_moving_back_while_rejecting_differing_xmp() {
         // Probes P5, P5b, and P7.
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
@@ -2557,11 +2554,12 @@ mod associated_xmp_sidecar_tests {
             fs::write(src.join(name), body).unwrap();
         }
 
-        // Split move: move s.arw first (copies s.xmp to dst, keeps s.xmp in src).
+        // Split move: the raw takes the pair's stem XMP, the JPEG stays without it.
         move_files_on_disk(&[p(&src.join("s.arw"))], &p(&dst)).unwrap();
-        assert!(src.join("s.xmp").exists() && dst.join("s.xmp").exists());
+        assert!(!src.join("s.xmp").exists() && dst.join("s.xmp").exists());
+        assert!(src.join("s.jpg").exists());
 
-        // P5b: moving s.arw back to src skips identical s.xmp and cleans up dst/s.xmp.
+        // P5b: moving s.arw back to src brings its XMP back and leaves dst empty.
         move_files_on_disk(&[p(&dst.join("s.arw"))], &p(&src)).unwrap();
         assert!(src.join("s.arw").exists() && src.join("s.jpg").exists());
         assert_eq!(fs::read_to_string(src.join("s.xmp")).unwrap(), "xmp-same");
@@ -3590,5 +3588,247 @@ mod associated_xmp_sidecar_tests {
         assert_eq!(*album_path.lock().unwrap(), p(&original));
         assert!(original.is_file());
         assert!(!published.exists());
+    }
+}
+
+/// In a RAW+JPEG pair the raw owns `IMG.xmp` and the JPEG uses `IMG.JPG.xmp`.
+/// Deleting or moving the raw takes `IMG.xmp` with it; the JPEG never does.
+#[cfg(test)]
+mod pair_xmp_follows_raw_tests {
+    use super::*;
+
+    fn p(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    fn folder(names: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for name in names {
+            fs::write(dir.path().join(name), format!("body-{name}")).unwrap();
+        }
+        dir
+    }
+
+    fn deleted(root: &Path, selected: &[&str]) -> Vec<String> {
+        let paths = selected.iter().map(|name| p(&root.join(name))).collect();
+        let (files, _) = plan_file_deletions(paths).unwrap();
+        let mut names: Vec<String> = files
+            .iter()
+            .map(|file| file.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    const PAIR: [&str; 5] = [
+        "IMG.ARW",
+        "IMG.JPG",
+        "IMG.xmp",
+        "IMG.JPG.xmp",
+        "IMG.ARW.xmp",
+    ];
+
+    #[test]
+    fn deleting_the_raw_trashes_img_xmp_and_keeps_the_jpegs_files() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW"]),
+            vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]
+        );
+    }
+
+    #[test]
+    fn deleting_the_jpeg_keeps_img_xmp_for_the_raw() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.JPG"]),
+            vec!["IMG.JPG", "IMG.JPG.xmp"]
+        );
+    }
+
+    #[test]
+    fn deleting_both_takes_every_file_once() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW", "IMG.JPG"]),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.xmp",
+                "IMG.JPG",
+                "IMG.JPG.xmp",
+                "IMG.xmp"
+            ]
+        );
+    }
+
+    #[test]
+    fn upper_case_xmp_extension_follows_the_raw_too() {
+        let dir = folder(&["IMG.NEF", "IMG.png", "IMG.XMP", "IMG.png.XMP"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.NEF"]),
+            vec!["IMG.NEF", "IMG.XMP"]
+        );
+        assert_eq!(
+            deleted(dir.path(), &["IMG.png"]),
+            vec!["IMG.png", "IMG.png.XMP"]
+        );
+    }
+
+    #[test]
+    fn a_second_raw_of_the_same_stem_keeps_img_xmp() {
+        let dir = folder(&["IMG.ARW", "IMG.DNG", "IMG.JPG", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW", "IMG.DNG"]),
+            vec!["IMG.ARW", "IMG.DNG", "IMG.xmp"]
+        );
+    }
+
+    #[test]
+    fn a_photo_whose_name_differs_only_in_case_keeps_the_xmp() {
+        // On a case-insensitive mount `img.jpg` may still share `IMG.xmp`.
+        let dir = folder(&["IMG.ARW", "img.jpg", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+    }
+
+    #[test]
+    fn a_file_in_a_format_this_build_does_not_know_keeps_the_xmp() {
+        let dir = folder(&["IMG.ARW", "IMG.zzz", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+    }
+
+    #[test]
+    fn lone_files_and_darktable_names_behave_as_before() {
+        let dir = folder(&[
+            "A.JPG",
+            "A.xmp",
+            "B.ARW",
+            "B.xmp",
+            "C.ARW",
+            "C.ARW.xmp",
+            "C.JPG",
+            "D.JPG",
+            "D.JPG.xmp",
+            "D.ARW",
+        ]);
+        assert_eq!(deleted(dir.path(), &["A.JPG"]), vec!["A.JPG", "A.xmp"]);
+        assert_eq!(deleted(dir.path(), &["B.ARW"]), vec!["B.ARW", "B.xmp"]);
+        assert_eq!(deleted(dir.path(), &["C.ARW"]), vec!["C.ARW", "C.ARW.xmp"]);
+        assert_eq!(deleted(dir.path(), &["D.JPG"]), vec!["D.JPG", "D.JPG.xmp"]);
+    }
+
+    #[test]
+    fn an_unrelated_photos_xmp_is_never_planned() {
+        let dir = folder(&["IMG.ARW", "IMG.JPG", "IMG.xmp", "IMG2.ARW", "IMG2.xmp"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW"]),
+            vec!["IMG.ARW", "IMG.xmp"]
+        );
+    }
+
+    fn moved(names: &[&str], selected: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = folder(names);
+        let src = dir.path().to_path_buf();
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&dst).unwrap();
+        let paths: Vec<String> = selected.iter().map(|name| p(&src.join(name))).collect();
+        move_files_on_disk(&paths, &p(&dst)).unwrap();
+        (dir, src, dst)
+    }
+
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().is_file())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn moving_the_raw_takes_img_xmp_and_the_jpeg_keeps_its_own() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.ARW"]);
+        assert_eq!(names(&dst), vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]);
+        assert_eq!(names(&src), vec!["IMG.JPG", "IMG.JPG.xmp"]);
+        assert_eq!(
+            fs::read_to_string(dst.join("IMG.xmp")).unwrap(),
+            "body-IMG.xmp"
+        );
+    }
+
+    #[test]
+    fn moving_only_the_jpeg_never_takes_img_xmp() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.JPG"]);
+        assert_eq!(names(&dst), vec!["IMG.JPG", "IMG.JPG.xmp"]);
+        assert_eq!(names(&src), vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]);
+        assert_eq!(
+            fs::read_to_string(src.join("IMG.xmp")).unwrap(),
+            "body-IMG.xmp"
+        );
+    }
+
+    #[test]
+    fn moving_both_moves_every_file_once() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.ARW", "IMG.JPG"]);
+        assert!(names(&src).is_empty());
+        assert_eq!(
+            names(&dst),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.xmp",
+                "IMG.JPG",
+                "IMG.JPG.xmp",
+                "IMG.xmp"
+            ]
+        );
+    }
+
+    #[test]
+    fn moving_the_jpeg_then_the_raw_to_one_folder_does_not_collide() {
+        let dir = folder(&PAIR);
+        let src = dir.path();
+        let dst = src.join("dst");
+        fs::create_dir_all(&dst).unwrap();
+        move_files_on_disk(&[p(&src.join("IMG.JPG"))], &p(&dst)).unwrap();
+        move_files_on_disk(&[p(&src.join("IMG.ARW"))], &p(&dst)).unwrap();
+        assert!(names(src).is_empty());
+        assert_eq!(names(&dst).len(), 5);
+    }
+
+    #[test]
+    fn moving_one_of_two_raws_leaves_img_xmp_with_the_other() {
+        let (_dir, src, dst) = moved(&["IMG.ARW", "IMG.DNG", "IMG.JPG", "IMG.xmp"], &["IMG.ARW"]);
+        assert_eq!(names(&src), vec!["IMG.DNG", "IMG.JPG", "IMG.xmp"]);
+        assert_eq!(names(&dst), vec!["IMG.ARW", "IMG.xmp"]);
+    }
+
+    #[test]
+    fn lone_files_move_their_xmp_as_before() {
+        let (_dir, src, dst) = moved(
+            &[
+                "A.JPG",
+                "A.xmp",
+                "B.ARW",
+                "B.xmp",
+                "C.ARW",
+                "C.ARW.xmp",
+                "C.JPG",
+            ],
+            &["A.JPG", "B.ARW", "C.ARW"],
+        );
+        assert_eq!(names(&src), vec!["C.JPG"]);
+        assert_eq!(
+            names(&dst),
+            vec!["A.JPG", "A.xmp", "B.ARW", "B.xmp", "C.ARW", "C.ARW.xmp"]
+        );
+    }
+
+    #[test]
+    fn a_jpeg_beside_an_unrelated_raw_is_still_lone() {
+        let (_dir, src, dst) = moved(&["IMG.JPG", "IMG.xmp", "IMG2.ARW"], &["IMG.JPG"]);
+        assert_eq!(names(&src), vec!["IMG2.ARW"]);
+        assert_eq!(names(&dst), vec!["IMG.JPG", "IMG.xmp"]);
     }
 }

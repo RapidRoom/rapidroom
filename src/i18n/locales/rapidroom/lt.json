@@ -599,6 +599,8 @@
     },
     "keybinds": {
       "actions": {
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_window_fullscreen": "Perjungti viso ekrano režimą"
@@ -739,5 +741,14 @@
     "tools": "Develop tools",
     "transform": "Transform",
     "treatment": "Treatment"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Kaukė",
+      "tooltips": {
+        "scopeSelectedMask": "Skopai: tik pasirinkta kaukė",
+        "scopeWholeImage": "Skopai: visas vaizdas"
+      }
+    }
   }
 }

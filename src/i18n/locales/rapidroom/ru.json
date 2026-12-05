@@ -754,6 +754,8 @@
         "cycle_lights_out_reverse": "Переключить Lights Out назад",
         "flag_pick": "Отметить как «выбрано»",
         "flag_reject": "Отметить как «отклонено»",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -862,6 +864,15 @@
       "transition_many": "Изменить переход",
       "transition_one": "Изменить переход",
       "transition_other": "Изменить переход"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Маска",
+      "tooltips": {
+        "scopeSelectedMask": "Скопы: только выбранная маска",
+        "scopeWholeImage": "Скопы: всё изображение"
+      }
     }
   }
 }

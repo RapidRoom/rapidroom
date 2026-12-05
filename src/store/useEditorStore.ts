@@ -88,6 +88,8 @@ interface EditorState {
   displayRevision: number;
   activeWaveformChannel: string;
   waveformHeight: number;
+  /** Session only: weigh the scopes by the selected mask while one is selected. */
+  scopesFollowMask: boolean;
 
   // Interaction State
   isSliderDragging: boolean;
@@ -267,6 +269,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   displayRevision: 0,
   activeWaveformChannel: 'luma',
   waveformHeight: 220,
+  scopesFollowMask: false,
 
   isSliderDragging: false,
   influence: null,

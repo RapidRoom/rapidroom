@@ -738,6 +738,8 @@
         "cycle_lights_out_reverse": "Cambia Lights Out all'indietro",
         "flag_pick": "Contrassegna come Scelta",
         "flag_reject": "Contrassegna come Rifiutata",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -842,6 +844,15 @@
       "transition_many": "Modifica transizione",
       "transition_one": "Modifica transizione",
       "transition_other": "Modifica transizione"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Maschera",
+      "tooltips": {
+        "scopeSelectedMask": "Scope: solo la maschera selezionata",
+        "scopeWholeImage": "Scope: immagine intera"
+      }
     }
   }
 }

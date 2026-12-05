@@ -715,6 +715,8 @@
         "cycle_lights_out_reverse": "反向循环切换熄灯模式",
         "flag_pick": "标记为留用",
         "flag_reject": "标记为拒绝",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -811,6 +813,15 @@
     "history": {
       "speed_other": "更改速度",
       "transition_other": "编辑转场"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "蒙版",
+      "tooltips": {
+        "scopeSelectedMask": "示波器：仅所选蒙版",
+        "scopeWholeImage": "示波器：整张图像"
+      }
     }
   }
 }

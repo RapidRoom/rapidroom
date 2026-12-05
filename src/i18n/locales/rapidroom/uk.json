@@ -603,6 +603,8 @@
     },
     "keybinds": {
       "actions": {
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_window_fullscreen": "Перемкнути повноекранний режим"
@@ -743,5 +745,14 @@
     "tools": "Develop tools",
     "transform": "Transform",
     "treatment": "Treatment"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Маска",
+      "tooltips": {
+        "scopeSelectedMask": "Скопи: лише вибрана маска",
+        "scopeWholeImage": "Скопи: усе зображення"
+      }
+    }
   }
 }

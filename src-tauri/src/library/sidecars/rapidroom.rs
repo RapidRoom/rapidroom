@@ -1080,10 +1080,10 @@ pub(super) fn apply_compare_defaults(
     }
     if metadata.exif.is_none() {
         let source = source_path.to_string_lossy();
-        let exif = if let Ok(bytes) = read_file_mapped(source_path) {
-            crate::metadata::exif_processing::read_exif_data_from_bytes(&source, &bytes)
-        } else if let Ok(bytes) = fs::read(source_path) {
-            crate::metadata::exif_processing::read_exif_data_from_bytes(&source, &bytes)
+        let exif = if let Ok(file) =
+            crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path)
+        {
+            crate::metadata::exif_processing::read_exif_data_in(&source, &file)
         } else {
             Default::default()
         };

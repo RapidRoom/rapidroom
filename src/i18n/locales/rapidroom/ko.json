@@ -715,6 +715,8 @@
         "cycle_lights_out_reverse": "Lights Out 역순 순환",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -811,6 +813,15 @@
     "history": {
       "speed_other": "속도 변경",
       "transition_other": "전환 효과 편집"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "마스크",
+      "tooltips": {
+        "scopeSelectedMask": "스코프: 선택한 마스크만",
+        "scopeWholeImage": "스코프: 전체 이미지"
+      }
     }
   }
 }
