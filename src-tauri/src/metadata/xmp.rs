@@ -255,15 +255,18 @@ pub(crate) fn load_sidecar_syncing_xmp(source: &Path, sidecar: &Path) -> ImageMe
         load_sidecar_unlocked, lock_sidecar, metadata_bytes_preserving_owned,
     };
 
-    let guard = file_ops::ensure_card_writable(sidecar)
-        .ok()
-        .and_then(|()| lock_sidecar(sidecar).ok());
     let mut metadata = load_sidecar_unlocked(sidecar);
+    // Only an XMP with something new to import needs the write lock, and so a lock file.
     if sync_metadata_from_xmp(source, sidecar, &mut metadata)
-        && guard.is_some()
-        && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar, &metadata)
+        && file_ops::ensure_card_writable(sidecar).is_ok()
+        && let Ok(_guard) = lock_sidecar(sidecar)
     {
-        let _ = file_ops::write_file_atomic_unmerged(sidecar, &bytes);
+        metadata = load_sidecar_unlocked(sidecar);
+        if sync_metadata_from_xmp(source, sidecar, &mut metadata)
+            && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar, &metadata)
+        {
+            let _ = file_ops::write_file_atomic_unmerged(sidecar, &bytes);
+        }
     }
     metadata
 }
