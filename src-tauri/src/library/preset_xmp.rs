@@ -52,6 +52,11 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
     let mut unsupported = Vec::new();
     for (crs, key) in crate::library::preset_converter::BASIC_MAPPINGS {
         if let Some(value) = obj.get(*key).and_then(Value::as_f64) {
+            let value = if *key == "vignetteRoundness" {
+                crate::library::preset_converter::rapidroom_roundness_to_lightroom(value)
+            } else {
+                value
+            };
             body.push_str(&format!(" crs:{crs}=\"{value}\""));
             mapped.insert(*key);
         }
@@ -192,6 +197,34 @@ mod tests {
         assert!(xml.contains("A &amp; &lt;B&gt; &quot;quoted&quot;"));
         assert_eq!(missing, vec!["masks"]);
         assert_eq!(group_name(&xml).as_deref(), Some("RapidRoom"));
+    }
+
+    #[test]
+    fn vignette_roundness_exports_in_lightroom_units_and_round_trips() {
+        for roundness in -100..=100 {
+            let mut preset = crate::library::preset_converter::convert_xmp_to_preset(
+                r#"<rdf:Description crs:Exposure2012="1"/>"#,
+            )
+            .unwrap();
+            preset.adjustments =
+                serde_json::json!({"vignetteAmount": -30, "vignetteRoundness": roundness});
+            let (xml, _) = serialize(&preset).unwrap();
+            let lightroom = if roundness >= 0 {
+                100 - roundness
+            } else {
+                roundness
+            };
+            assert!(
+                xml.contains(&format!("crs:PostCropVignetteRoundness=\"{lightroom}\"")),
+                "{roundness}: {xml}"
+            );
+            let start = xml.find("<rr:Adjustments>").unwrap();
+            let end = xml.find("</rr:Adjustments>").unwrap() + "</rr:Adjustments>".len();
+            let crs_only = format!("{}{}", &xml[..start], &xml[end..]);
+            let imported =
+                crate::library::preset_converter::convert_xmp_to_preset(&crs_only).unwrap();
+            assert_eq!(imported.adjustments["vignetteRoundness"], roundness);
+        }
     }
 }
 

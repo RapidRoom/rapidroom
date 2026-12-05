@@ -1366,6 +1366,34 @@ pub(crate) const BASIC_MAPPINGS: &[(&str, &str)] = &[
     ("ColorGradeBlending", "blending"),
 ];
 
+/// Lightroom's Post-Crop Vignette Roundness 0 follows the frame and +100 is a circle. RapidRoom's 0
+/// is the circle and +100 follows the frame, so values from 0 up run the other way. Negative values
+/// square the shape in both programs (Lightroom squares the frame oval, RapidRoom the circle) and
+/// pass through, so the mapping stays a bijection on -100..100 and a round trip is exact.
+pub(crate) fn lightroom_roundness_to_rapidroom(roundness: f64) -> f64 {
+    let roundness = roundness.clamp(-100.0, 100.0);
+    round_to_micro(if roundness >= 0.0 {
+        100.0 - roundness
+    } else {
+        roundness
+    })
+}
+
+pub(crate) fn rapidroom_roundness_to_lightroom(roundness: f64) -> f64 {
+    let roundness = roundness.clamp(-100.0, 100.0);
+    round_to_micro(if roundness >= 0.0 {
+        100.0 - roundness
+    } else {
+        roundness
+    })
+}
+
+fn round_to_micro(value: f64) -> f64 {
+    // Keeps decimal values such as 12.3 from picking up 1e-14 of float noise on the way through.
+    let rounded = (value * 1e6).round() / 1e6;
+    if rounded == 0.0 { 0.0 } else { rounded }
+}
+
 pub(crate) fn is_mapped_xmp_scalar(key: &str) -> bool {
     if BASIC_MAPPINGS.iter().any(|(name, _)| *name == key) {
         return true;
@@ -1471,6 +1499,20 @@ fn convert_xmp_to_preset_with_crop(
         {
             if rr_key == "blending" {
                 color_grading_map.insert(rr_key.to_string(), json_val);
+            } else if rr_key == "vignetteRoundness" {
+                let lightroom = match num {
+                    Num::I(i) => i as f64,
+                    Num::F(f) => f,
+                };
+                let mapped = lightroom_roundness_to_rapidroom(lightroom);
+                let mapped = if mapped.fract() == 0.0 {
+                    Num::I(mapped as i64)
+                } else {
+                    Num::F(mapped)
+                };
+                if let Some(mapped) = num_to_json(mapped) {
+                    adjustments.insert(rr_key.to_string(), mapped);
+                }
             } else {
                 adjustments.insert(rr_key.to_string(), json_val);
             }
@@ -1944,6 +1986,14 @@ fn apply_missing_photo_defaults(
             };
             adjustments.insert(rapidroom_key.to_string(), json!(value));
         }
+    }
+
+    // Lightroom's roundness default is 0, the frame-shaped oval, which is +100 here.
+    if attrs.contains_key("PostCropVignetteAmount")
+        && !attrs.contains_key("PostCropVignetteRoundness")
+        && !adjustments.contains_key("vignetteRoundness")
+    {
+        adjustments.insert("vignetteRoundness".to_string(), json!(100));
     }
 
     if !attrs.contains_key("ColorGradeBlending")
@@ -3798,5 +3848,53 @@ mod tests {
         let reusable =
             convert_xmp_to_preset(r#"<rdf:Description crs:LensProfileEnable="1" />"#).unwrap();
         assert!(reusable.adjustments.get("lensCorrectionMode").is_none());
+    }
+
+    #[test]
+    fn vignette_roundness_follows_lightroom_direction() {
+        let imported = |roundness: &str| {
+            convert_xmp_to_preset(&format!(
+                r#"<rdf:Description crs:PostCropVignetteAmount="-30" crs:PostCropVignetteRoundness="{roundness}"/>"#
+            ))
+            .unwrap()
+            .adjustments["vignetteRoundness"]
+                .clone()
+        };
+        // Lightroom 0 follows the frame (RapidRoom +100); Lightroom +100 is a circle (RapidRoom 0).
+        assert_eq!(imported("0"), json!(100));
+        assert_eq!(imported("+100"), json!(0));
+        assert_eq!(imported("+30"), json!(70));
+        assert_eq!(imported("12.5"), json!(87.5));
+        // Negative values square the shape in both programs and pass through.
+        assert_eq!(imported("-40"), json!(-40));
+        assert_eq!(imported("-100"), json!(-100));
+        // Out-of-range input is clamped instead of running off the scale.
+        assert_eq!(imported("150"), json!(0));
+        // A photo sidecar that omits roundness is at Lightroom's default 0, the frame oval. A sparse
+        // preset patch without the key leaves the control alone.
+        let sidecar = convert_xmp_sidecar_to_preset_for_image(
+            r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="11.0" crs:PostCropVignetteAmount="-30"/>"#,
+            Path::new("photo.DNG"),
+        )
+        .unwrap();
+        assert_eq!(sidecar.adjustments["vignetteRoundness"], json!(100));
+        let patch = convert_xmp_to_preset(r#"<rdf:Description crs:PostCropVignetteAmount="-30"/>"#)
+            .unwrap();
+        assert!(patch.adjustments.get("vignetteRoundness").is_none());
+    }
+
+    #[test]
+    fn roundness_mapping_is_its_own_inverse_on_the_whole_scale() {
+        for step in -1000..=1000 {
+            let value = step as f64 / 10.0;
+            let there = rapidroom_roundness_to_lightroom(value);
+            assert_eq!(lightroom_roundness_to_rapidroom(there), value, "{value}");
+            let back = lightroom_roundness_to_rapidroom(value);
+            assert_eq!(rapidroom_roundness_to_lightroom(back), value, "{value}");
+        }
+        assert_eq!(
+            lightroom_roundness_to_rapidroom(-0.0).to_bits(),
+            100f64.to_bits()
+        );
     }
 }
