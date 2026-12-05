@@ -230,6 +230,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Fokusentfernung"
+      },
+      "sharpness": {
+        "label": "Schärfe",
+        "measuring": "Wird gemessen…",
+        "none": "Kein Wert"
       }
     },
     "presets": {
@@ -380,6 +385,13 @@
         "oneOnly": "Nur 1",
         "threeOnly": "Nur 3",
         "twoOnly": "Nur 2"
+      },
+      "sharpness": {
+        "title": "Nach Schärfe filtern",
+        "all": "Alle",
+        "blurry": "Unscharf",
+        "sharp": "Scharf",
+        "hint": "Die Schärfe vergleicht Fotos, die unter ähnlichen Bedingungen aufgenommen wurden: Eine Nachtaufnahme mit hoher ISO erhält einen niedrigeren Wert als eine bei Tageslicht."
       }
     },
     "header": {
@@ -452,7 +464,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Schärfe"
     }
   },
   "lightroomWorkspace": {

@@ -233,6 +233,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Distância de foco"
+      },
+      "sharpness": {
+        "label": "Nitidez",
+        "measuring": "A medir…",
+        "none": "Sem pontuação"
       }
     },
     "presets": {
@@ -387,6 +392,13 @@
         "oneOnly": "Apenas 1",
         "threeOnly": "Apenas 3",
         "twoOnly": "Apenas 2"
+      },
+      "sharpness": {
+        "title": "Filtrar por nitidez",
+        "all": "Todas",
+        "blurry": "Desfocadas",
+        "sharp": "Nítidas",
+        "hint": "A nitidez compara fotos tiradas em condições semelhantes: uma foto noturna com ISO alto tem uma pontuação menor do que uma diurna."
       }
     },
     "header": {
@@ -463,7 +475,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Nitidez"
     }
   },
   "lightroomWorkspace": {

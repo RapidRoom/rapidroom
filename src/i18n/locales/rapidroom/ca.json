@@ -233,6 +233,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Distància d'enfocament"
+      },
+      "sharpness": {
+        "label": "Nitidesa",
+        "measuring": "Mesurant…",
+        "none": "Sense puntuació"
       }
     },
     "presets": {
@@ -387,6 +392,13 @@
         "oneOnly": "Només 1",
         "threeOnly": "Només 3",
         "twoOnly": "Només 2"
+      },
+      "sharpness": {
+        "title": "Filtra per nitidesa",
+        "all": "Totes",
+        "blurry": "Borroses",
+        "sharp": "Nítides",
+        "hint": "La nitidesa compara fotos fetes en condicions semblants: una foto nocturna amb ISO alta puntua menys que una de dia."
       }
     },
     "header": {
@@ -463,7 +475,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Nitidesa"
     }
   },
   "lightroomWorkspace": {

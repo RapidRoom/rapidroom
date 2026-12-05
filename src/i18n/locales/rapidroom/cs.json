@@ -191,6 +191,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Vzdálenost zaostření"
+      },
+      "sharpness": {
+        "label": "Ostrost",
+        "measuring": "Měření…",
+        "none": "Bez skóre"
       }
     },
     "presets": {
@@ -338,6 +343,13 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "sharpness": {
+        "title": "Filtrovat podle ostrosti",
+        "all": "Vše",
+        "blurry": "Rozmazané",
+        "sharp": "Ostré",
+        "hint": "Ostrost porovnává fotky pořízené za podobných podmínek: noční snímek s vysokým ISO dostane nižší skóre než denní."
       }
     },
     "header": {
@@ -417,7 +429,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Ostrost"
     }
   },
   "lightroomWorkspace": {

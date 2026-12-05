@@ -184,6 +184,11 @@
       "camera": {
         "focusDistance": "Focus Distance",
         "model": "Model"
+      },
+      "sharpness": {
+        "label": "Ryškumas",
+        "measuring": "Matuojama…",
+        "none": "Nėra balo"
       }
     },
     "presets": {
@@ -300,6 +305,13 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "sharpness": {
+        "title": "Filtruoti pagal ryškumą",
+        "all": "Visos",
+        "blurry": "Neryškios",
+        "sharp": "Ryškios",
+        "hint": "Ryškumas lygina panašiomis sąlygomis darytas nuotraukas: naktinė nuotrauka su dideliu ISO gauna mažesnį balą nei dieninė."
       }
     },
     "header": {
@@ -379,7 +391,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Ryškumas"
     }
   },
   "modals": {

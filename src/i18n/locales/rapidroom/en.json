@@ -239,6 +239,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Focus Distance"
+      },
+      "sharpness": {
+        "label": "Sharpness",
+        "measuring": "Measuring…",
+        "none": "No score"
       }
     },
     "presets": {
@@ -367,6 +372,13 @@
         "oneOnly": "1 only",
         "threeOnly": "3 only",
         "twoOnly": "2 only"
+      },
+      "sharpness": {
+        "title": "Filter by Sharpness",
+        "all": "All",
+        "blurry": "Blurry",
+        "sharp": "Sharp",
+        "hint": "Sharpness compares photos taken in similar conditions: a night shot at high ISO scores lower than a daylight one."
       }
     },
     "header": {
@@ -439,7 +451,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Sharpness"
     }
   },
   "modals": {

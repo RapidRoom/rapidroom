@@ -232,6 +232,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Focus Distance"
+      },
+      "sharpness": {
+        "label": "Skärpa",
+        "measuring": "Mäter…",
+        "none": "Inget värde"
       }
     },
     "presets": {
@@ -382,6 +387,13 @@
         "oneOnly": "1 only",
         "threeOnly": "3 only",
         "twoOnly": "2 only"
+      },
+      "sharpness": {
+        "title": "Filtrera efter skärpa",
+        "all": "Alla",
+        "blurry": "Oskarpa",
+        "sharp": "Skarpa",
+        "hint": "Skärpan jämför foton tagna under liknande förhållanden: en nattbild med högt ISO får lägre poäng än en dagsljusbild."
       }
     },
     "header": {
@@ -454,7 +466,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Skärpa"
     }
   },
   "lightroomWorkspace": {

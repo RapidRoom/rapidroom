@@ -3,6 +3,7 @@ export enum RapidRoomInvokes {
   CancelDenoise = 'cancel_denoise',
   ComputeFocusMap = 'compute_focus_map',
   GetAfAreas = 'get_af_areas',
+  RequestFocusScores = 'request_focus_scores',
   CreateDenoiseJob = 'create_denoise_job',
   ApplyDenoising = 'apply_denoising',
   OkeinlaModelInstalled = 'okeinla_model_installed',

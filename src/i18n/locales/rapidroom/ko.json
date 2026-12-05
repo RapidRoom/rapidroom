@@ -227,6 +227,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "초점 거리"
+      },
+      "sharpness": {
+        "label": "선명도",
+        "measuring": "측정 중…",
+        "none": "점수 없음"
       }
     },
     "presets": {
@@ -375,6 +380,13 @@
         "oneOnly": "1점만",
         "threeOnly": "3점만",
         "twoOnly": "2점만"
+      },
+      "sharpness": {
+        "title": "선명도로 필터",
+        "all": "전체",
+        "blurry": "흐림",
+        "sharp": "선명",
+        "hint": "선명도는 비슷한 조건에서 찍은 사진끼리 비교합니다. 고감도 ISO 야간 사진은 주간 사진보다 점수가 낮습니다."
       }
     },
     "header": {
@@ -447,7 +459,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "선명도"
     }
   },
   "lightroomWorkspace": {

@@ -1,0 +1,15 @@
+{
+  "id": "744-focus-score",
+  "title": "Sort and filter the library by sharpness",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "Greycard design note 559 by jessolmstead (jessolmstead/greycard@ac07dea7, GPL-3.0-or-later), reimplemented for RapidRoom with Claude Code",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Sort a burst by sharpness, or filter the library to blurry or sharp photos, to cull faster.",
+  "notes": "Every photo gets a sharpness score from 0 to 100, taken from a raw's embedded preview (never a full raw decode) or from the decoded JPEG, HEIC or TIFF. The library has a Sharpness sort (sharpest first, unscored photos last) and a Blurry / Sharp filter that uses the culling modal's Low, Medium and High blur thresholds, so the two agree; the metadata panel shows the score. Scores are measured in the background only while that sort or filter is on (or for the photo shown in the metadata panel), after thumbnails, exports and video work, and are cached per folder in the app cache, keyed by file size and modification time; nothing is written next to the photos. The score compares photos taken in similar conditions, such as a burst: a high-ISO night shot scores lower than a daylight one. Videos and raws without a usable preview have no score."
+}

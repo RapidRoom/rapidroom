@@ -54,6 +54,8 @@ import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
+import { sharpnessFilterActive } from '../../utils/focusScores';
+import { useLibraryFocusScores } from '../../hooks/useFocusScores';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -177,6 +179,7 @@ export default function MainLibrary(props: MainLibraryProps) {
   const settingsShortcut = useShortcut('open_settings');
   const presentationShortcut = useShortcut('toggle_fullscreen');
   const setUI = useUIStore((state) => state.setUI);
+  useLibraryFocusScores();
   const [appVersion, setAppVersion] = useState('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState('');
@@ -212,7 +215,8 @@ export default function MainLibrary(props: MainLibraryProps) {
     (!!filterCriteria.rawStatus && filterCriteria.rawStatus !== RawStatus.All) ||
     (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
-    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all');
+    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    sharpnessFilterActive(filterCriteria);
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
   const matchingPhotos = props.matchingPhotoCount ?? props.imageList.length;
   const hasUnfilteredImages = useLibraryStore((state) => state.imageList.length > 0);
@@ -281,6 +285,7 @@ export default function MainLibrary(props: MainLibraryProps) {
       { key: 'shutter_speed', label: t('library.sort.shutterSpeed') },
       { key: 'aperture', label: t('library.sort.aperture') },
       { key: 'edited', label: t('library.sort.editedStatus') },
+      { key: 'sharpness', label: t('library.sort.sharpness') },
     ],
     [t],
   );

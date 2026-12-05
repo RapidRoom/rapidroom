@@ -233,6 +233,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Distance de mise au point"
+      },
+      "sharpness": {
+        "label": "Netteté",
+        "measuring": "Mesure en cours…",
+        "none": "Aucun score"
       }
     },
     "presets": {
@@ -387,6 +392,13 @@
         "oneOnly": "1 uniquement",
         "threeOnly": "3 uniquement",
         "twoOnly": "2 uniquement"
+      },
+      "sharpness": {
+        "title": "Filtrer par netteté",
+        "all": "Toutes",
+        "blurry": "Floues",
+        "sharp": "Nettes",
+        "hint": "La netteté compare des photos prises dans des conditions semblables : une photo de nuit à ISO élevé obtient un score plus bas qu’une photo de jour."
       }
     },
     "header": {
@@ -463,7 +475,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Netteté"
     }
   },
   "lightroomWorkspace": {

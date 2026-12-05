@@ -236,6 +236,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Дистанция фокусировки"
+      },
+      "sharpness": {
+        "label": "Резкость",
+        "measuring": "Измерение…",
+        "none": "Нет оценки"
       }
     },
     "presets": {
@@ -394,6 +399,13 @@
         "oneOnly": "Только 1",
         "threeOnly": "Только 3",
         "twoOnly": "Только 2"
+      },
+      "sharpness": {
+        "title": "Фильтр по резкости",
+        "all": "Все",
+        "blurry": "Нерезкие",
+        "sharp": "Резкие",
+        "hint": "Резкость сравнивает снимки, сделанные в похожих условиях: ночной кадр с высоким ISO получает меньшую оценку, чем дневной."
       }
     },
     "header": {
@@ -474,7 +486,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Резкость"
     }
   },
   "lightroomWorkspace": {

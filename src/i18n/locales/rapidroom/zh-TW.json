@@ -227,6 +227,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "對焦距離"
+      },
+      "sharpness": {
+        "label": "清晰度",
+        "measuring": "正在測量…",
+        "none": "無評分"
       }
     },
     "presets": {
@@ -375,6 +380,13 @@
         "oneOnly": "僅 1 星",
         "threeOnly": "僅 3 星",
         "twoOnly": "僅 2 星"
+      },
+      "sharpness": {
+        "title": "依清晰度篩選",
+        "all": "全部",
+        "blurry": "模糊",
+        "sharp": "清晰",
+        "hint": "清晰度用於比較在相近條件下拍攝的照片：高 ISO 夜景的分數會低於白天的照片。"
       }
     },
     "header": {
@@ -447,7 +459,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "清晰度"
     }
   },
   "lightroomWorkspace": {
