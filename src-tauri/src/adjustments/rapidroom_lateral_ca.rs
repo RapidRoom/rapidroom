@@ -61,7 +61,7 @@ impl LateralCa {
     pub fn after(&self, applied: &Self) -> Self {
         let less = |want: [f64; 3], done: [f64; 3]| {
             [
-                1.0 + want[0] - done[0],
+                1.0 + (want[0] - done[0]),
                 want[1] - done[1],
                 want[2] - done[2],
             ]
@@ -74,12 +74,6 @@ impl LateralCa {
 
     pub fn is_identity(&self) -> bool {
         *self == Self::IDENTITY
-    }
-
-    /// Red and blue scales at normalized radius `r`.
-    pub fn scales(&self, r: f64) -> (f64, f64) {
-        let scale = |[k0, k1, k2]: [f64; 3]| k0 + r * (k1 + r * k2);
-        (scale(self.red), scale(self.blue))
     }
 
     /// Layout of the develop shader's `ca` uniform: red then blue, `k0 k1 k2 0`.
@@ -252,10 +246,18 @@ mod tests {
     }
 
     fn develop(frame: &[[f32; 3]], lateral_ca: Option<LateralCa>) -> DynamicImage {
+        develop_with(frame, lateral_ca, 0.5)
+    }
+
+    fn develop_with(
+        frame: &[[f32; 3]],
+        lateral_ca: Option<LateralCa>,
+        denoise: f32,
+    ) -> DynamicImage {
         let finish = Finish {
             camera: None,
             orientation: Orientation::Normal,
-            denoise: 0.5,
+            denoise,
             lateral_ca,
         };
         DynamicImage::ImageRgb32F(finish_rgb(frame, W as u32, H as u32, &finish))
@@ -279,6 +281,9 @@ mod tests {
     #[test]
     fn lens_tca_before_colour_noise_reduction_aligns_red() {
         let (frame, ca) = lens_frame();
+        // Without colour NR the lens's CA shows, and the develop-time alignment removes it.
+        let lens = red_shift(&develop_with(&frame, None, 0.0).to_rgb32f());
+        let aligned = red_shift(&develop_with(&frame, Some(ca), 0.0).to_rgb32f());
         let raw = red_shift(&develop(&frame, None).to_rgb32f());
 
         // Main: develop with colour NR, then the warp applies the full table.
@@ -298,8 +303,14 @@ mod tests {
         let off = red_shift(&warp_image_geometry(&develop(&frame, Some(ca)), off).to_rgb32f());
 
         eprintln!(
-            "red shift px: NR only {raw:+.3}, main {main:+.3}, fixed {fixed:+.3}, TCA off {off:+.3}"
+            "red shift px: no NR {lens:+.3}, no NR aligned {aligned:+.3}, NR only {raw:+.3}, \
+             main {main:+.3}, fixed {fixed:+.3}, TCA off {off:+.3}"
         );
+        assert!(
+            (lens - SHIFT_PX).abs() < 0.25,
+            "injected CA reads {lens:+.3} px"
+        );
+        assert!(aligned.abs() < 0.25, "alignment leaves {aligned:+.3} px");
         assert!(fixed.abs() < 0.25, "fixed order leaves {fixed:+.3} px");
         assert!(
             main < -SHIFT_PX * 0.6,
