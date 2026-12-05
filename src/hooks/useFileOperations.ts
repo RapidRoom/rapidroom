@@ -37,12 +37,13 @@ export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: st
   useProcessStore.getState().runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
     kind === JobKind.Copy
       ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
-      : followProjectMove(sourcePaths, () =>
-          invoke<Record<string, string>>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
-        ).then(async (res) => {
-          await refreshAlbumTree();
-          return res;
-        }),
+      : followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })).then(
+          async (res) => {
+            await refreshAlbumTree();
+            if (res.error) throw res.error;
+            return res.moved;
+          },
+        ),
   );
 
 // A hung mount can block the check; the dialog only loses its network note then.

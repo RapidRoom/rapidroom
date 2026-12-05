@@ -1,4 +1,14 @@
 {
+  "pointColor": {
+    "title": "Point Color",
+    "hsl": "HSL",
+    "pick": "Pick a Point Color on the photo",
+    "select": "Select Point Color {{index}}",
+    "delete": "Delete selected Point Color",
+    "empty": "Pick a color on the photo to adjust nearby colors.",
+    "bounded": "Shifts adapt to the selected range to keep colors in order.",
+    "sampleFailed": "Could not sample this color. Try again on the photo."
+  },
   "adjustments": {
     "curves": {
       "presets": {
@@ -143,6 +153,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -372,11 +384,14 @@
       "methodLabel": "Method",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
       "moreMethods": "More methods",
+      "okeinlaConsent": "Download the Okeinla 1.1 model now: about 117 MB from Hugging Face (huggingface.co), once. Only the model file is fetched; nothing about your photos is sent.",
+      "okeinlaHint": "Denoises and demosaics the Bayer RAW in one pass and saves an editable linear DNG. Trained on one camera, the Sony A7C II. Model licence GPL-3.0.",
       "openInEditor": "Open in Editor",
       "original": "Original",
       "panZoomEnabled": "Pan & Zoom enabled",
       "presetBest": "Best",
       "presetFast": "Fast",
+      "presetOkeinla": "Okeinla 1.1 (Sony A7C II)",
       "processingFailed": "Processing Failed",
       "qualityTileSizeLabel": "Quality / Tile Size",
       "rawHint": "Denoise the original Bayer RAW. Save creates an editable DNG. Models download on first use.",
@@ -536,7 +551,11 @@
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
-      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars."
+      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
+      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
+      "workspacePreset": "Workspace preset",
+      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom."
     },
     "processing": {
       "ai": {
@@ -575,6 +594,7 @@
     },
     "keybinds": {
       "actions": {
+        "toggle_af_points": "Toggle AF points",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_window_fullscreen": "Перемкнути повноекранний режим"
       }
@@ -675,5 +695,44 @@
     "compacted_one": "+{{count}} earlier step compacted",
     "branch_other": "New edits replace {{count}} later steps",
     "compacted_other": "+{{count}} earlier steps compacted"
+  },
+  "lightroomWorkspace": {
+    "agxProfile": "RapidRoom AgX",
+    "basic": "Basic",
+    "basicProfile": "RapidRoom Basic",
+    "beforeAfter": "Before / After",
+    "bw": "B&W",
+    "calibration": "Calibration",
+    "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
+    "clarity": "Clarity",
+    "collections": "Folders / Collections",
+    "color": "Color",
+    "crop": "Crop",
+    "curve": "Tone Curve",
+    "dehaze": "Dehaze",
+    "detail": "Detail",
+    "develop": "Develop",
+    "effects": "Effects",
+    "extra": "Extra RapidRoom controls",
+    "fit": "Fit",
+    "grading": "Color Grading",
+    "healing": "Healing",
+    "lens": "Lens Corrections",
+    "library": "Library",
+    "masks": "Masks",
+    "mixer": "Color Mixer",
+    "modules": "Modules",
+    "navigator": "Navigator",
+    "presence": "Presence",
+    "presets": "Presets",
+    "profile": "Profile",
+    "profileLabel": "Rendering profile",
+    "quickDevelop": "Quick Develop",
+    "selectPhoto": "Select a photo to use Quick Develop.",
+    "snapshotsHistory": "Snapshots / History",
+    "texture": "Texture",
+    "tools": "Develop tools",
+    "transform": "Transform",
+    "treatment": "Treatment"
   }
 }

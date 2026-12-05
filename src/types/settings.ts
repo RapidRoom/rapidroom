@@ -36,6 +36,7 @@ export enum ThumbnailAspectRatio {
 }
 
 export interface WorkspaceState {
+  bottomPanelHeight?: number;
   leftPanelWidth: number;
   rightPanelWidth: number;
   leftTopHeight: number;
@@ -99,6 +100,9 @@ export interface DevelopDefaultsSettings {
 }
 
 export interface AppSettings {
+  workspacePreset?: 'rapidroom' | 'lightroom';
+  rapidroomWorkspaceBackup?: WorkspaceState;
+  lightroomKeymap?: boolean;
   terminalSettings?: TerminalSettings;
   mcpEnabled?: boolean;
   aiCacheLimitGb?: number;

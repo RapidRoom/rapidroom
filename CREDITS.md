@@ -6,6 +6,10 @@ Filter-exit Undo is adapted from [CyberTimon’s RapidRAW commit 4eb6b2da](https
 
 The interface error boundary and its Restore interface card are adapted from `src/components/ui/AppErrorBoundary.tsx` in [RapidReady](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src/components/ui/AppErrorBoundary.tsx) at `013c5bfcb19d210d413a531bd241aac64afdafbf` (MIT; the README says "MIT License. Created by Ole N"). Yojen adapted it to RapidRoom's views and edit autosave.
 
+## Optional Lightroom workspace
+
+Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
@@ -40,6 +44,8 @@ The typed mask/crop schemas, single-id edit tools and nested local-default norma
 ## AI raw denoise
 
 The native preprocessing and model contract are adapted from [RawForge](https://github.com/rymuelle/RawForge/commit/79f17700c29765b28a4cf5bd1b6d90bc7e3eb7f2) and RawHandler by rymuelle (MIT), overlap masks from blended-tiling-numpy by ProGamerGov (MIT), and Malvar kernels from colour-demosaicing by Colour Developers (BSD-3-Clause). Adapted for RapidRoom by yojen7 with Codex. [Licence check and retained notices](rapidroom/DENOISE.md). No model weights are bundled.
+
+The optional Okeinla 1.1 method (#627) runs the [Okeinla 1.1 weights by Ayéda Okambawa](https://huggingface.co/AyedaOk/okeinla/tree/699e832c7af22515b7d746b23ad2fce9c678608d), GPL-3.0-only, a NAFNet (Liangyu Chen, Xiaojie Chu, Xiangyu Zhang and Jian Sun; MIT) fine-tuned from RawNIND (Benoit Brummer and Christophe De Vleeschouwer). Its training data, RawNIND and the Okeinla dataset v1, is CC BY-SA 4.0 and is not redistributed. The packed-Bayer tiling contract follows [Okeinla `benchmark/benchmark.py`](https://github.com/AyedaOk/okeinla/tree/8ce1e395) (GPL-3.0); the per-tile gain-and-offset fit and the LinearRaw DNG output are RapidRoom work by yojen7 with Claude. The DNG tag set was checked against agriggio's greycard-denoise-raw (GPL-3.0); no code was imported from it. The weights are downloaded from the pinned revision only after the user agrees, never bundled. Notices: `src-tauri/resources/raw-denoise-licenses/Okeinla-GPL-3.0.txt` and `NAFNet-MIT.txt`.
 
 ## Harvested changes
 
@@ -212,6 +218,10 @@ Terminal dock containment, compact header and stepped native layout checks: orig
 
 24 Lightroom XMP starter presets adapted from [pch/rawmakase](https://github.com/pch/rawmakase/commit/a0bda901ada403fc48d926960f3dce8016670bcb), copyright 2026 RAWmakase contributors, MIT. The original licence, per-file hashes and exclusions are retained in `src-tauri/resources/starter-presets/`. Piotr Chmolowski authored the source. Both Creative presets naming Adobe Standard are excluded. The React browser and Rust XMP export are original RapidRoom implementations.
 
+### RAWmakase freedesktop thumbnailer
+
+The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thumbnail --size %s %i %o` subcommand comes from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e2) (MIT, copyright 2026 RAWmakase contributors; Piotr Chmolowski authored the source). No RAWmakase code is copied: the command, MIME list and packaging are original RapidRoom work reusing RapidRoom's own embedded-preview reader.
+
 ### AutoShade assistant text boundaries
 
 The data-only envelope, bounded UTF-8 text, shared free-text budget and assistant-output projection pattern were studied in [AutoShade by skymanbp](https://github.com/skymanbp/autoshade/tree/cbca12b5a903ff8d71faf25a3966ed3712e839ba/src/advisor), under the [MIT licence](rapidroom/LICENSES/autoshade-MIT.txt). RapidRoom’s MCP, terminal context, secret-pattern redaction and edit-name preservation integration are original adaptations. These deterministic boundaries reduce injection exposure; they do not establish immunity of a remote model to hostile instructions.
@@ -278,3 +288,7 @@ Counter-based noise, clipping/quantization controls, star/LED fixtures and the
 RapidRoom integration design are original work by Yojen with Codex. No donor
 estimator, fitted tables, candidate shader, photographs or model weights are
 included.
+
+## Autofocus points overlay
+
+The Canon and Nikon reading rules (AF image frame, Y direction, selected and in-focus points, the Expeed 7 `AFInfo2` layout, area validation and the EXIF orientation table) are adapted from [julyx10/lap@c306fc9c](https://github.com/julyx10/lap/commit/c306fc9c9aa3b00f6773497ad39b81b076253fca), `src-tauri/src/t_af_area.rs` by fmontagut, GPL-3.0-or-later. Lap reads the tags through an ExifTool port; RapidRoom decodes the same maker-note bytes itself, following ExifTool's `Canon.pm` and `Nikon.pm` tables. Sony support (`FocusLocation`, `FocusFrameSize`, the RX100 focal-plane points) and the overlay are original work by Yojen, checked against ExifTool on ILCE-7CM2 and DSC-RX100M7 raws and on CC0 samples from raw.pixls.us.

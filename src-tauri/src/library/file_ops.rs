@@ -7,7 +7,7 @@ use crate::platform::android::*;
 use anyhow::Result;
 use memmap2::{Mmap, MmapOptions};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
@@ -477,7 +477,7 @@ pub async fn move_files(
     source_paths: Vec<String>,
     destination_folder: String,
     app_handle: AppHandle,
-) -> Result<HashMap<String, String>, String> {
+) -> Result<rapidroom_file_ops::MoveOutcome, String> {
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths
         .iter()
@@ -486,12 +486,23 @@ pub async fn move_files(
     for source in &sources {
         crate::integrations::immich::ensure_local(&app_handle, source).await?;
     }
+    let receipts = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("move-receipts");
     tauri::async_runtime::spawn_blocking(move || {
         rapidroom_file_ops::move_files_and_update_references(
             &source_paths,
             &destination_folder,
+            &receipts,
             |renames| {
-                sync_album_path_changes(&app_handle, Some(renames), None, None);
+                crate::library::albums::sync_album_path_changes_checked(
+                    &app_handle,
+                    Some(renames),
+                    None,
+                    None,
+                )
             },
         )
     })

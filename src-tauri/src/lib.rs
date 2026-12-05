@@ -714,6 +714,7 @@ pub fn run() {
             platform::viewer_window::get_viewer_frame,
             platform::viewer_window::release_viewer_video,
             render::commands::sample_preview_area,
+            render::commands::sample_point_color_input,
             platform::android::resolve_android_content_uri_name,
             render::cache_utils::clear_session_caches,
             render::cache_utils::clear_image_caches,

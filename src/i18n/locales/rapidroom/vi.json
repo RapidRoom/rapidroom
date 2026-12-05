@@ -1,11 +1,17 @@
 {
+  "pointColor": {
+    "title": "Point Color",
+    "hsl": "HSL",
+    "pick": "Pick a Point Color on the photo",
+    "select": "Select Point Color {{index}}",
+    "delete": "Delete selected Point Color",
+    "empty": "Pick a color on the photo to adjust nearby colors.",
+    "bounded": "Shifts adapt to the selected range to keep colors in order.",
+    "sampleFailed": "Could not sample this color. Try again on the photo."
+  },
   "adjustments": {
     "color": {
       "toggleMixerExpanded": "Expanded Color Mixer"
-    },
-    "details": {
-      "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
     },
     "curves": {
       "presets": {
@@ -21,6 +27,10 @@
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
+    },
+    "details": {
+      "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
+      "quickNoiseReduction": "Quick noise reduction (basic)"
     }
   },
   "captureTime": {
@@ -179,6 +189,7 @@
       "bm3d": "Basic · TIFF / PNG",
       "fast": "Fast · sensor DNG",
       "nind": "NIND · TIFF / PNG",
+      "okeinla": "Okeinla 1.1 · linear DNG",
       "raw9": "Apple RAW 9 · TIFF"
     },
     "recursive": "Include subfolders",
@@ -191,6 +202,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -420,6 +433,45 @@
       "title": "Trình chiếu"
     }
   },
+  "lightroomWorkspace": {
+    "agxProfile": "RapidRoom AgX",
+    "basic": "Basic",
+    "basicProfile": "RapidRoom Basic",
+    "beforeAfter": "Before / After",
+    "bw": "B&W",
+    "calibration": "Calibration",
+    "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
+    "clarity": "Clarity",
+    "collections": "Folders / Collections",
+    "color": "Color",
+    "crop": "Crop",
+    "curve": "Tone Curve",
+    "dehaze": "Dehaze",
+    "detail": "Detail",
+    "develop": "Develop",
+    "effects": "Effects",
+    "extra": "Extra RapidRoom controls",
+    "fit": "Fit",
+    "grading": "Color Grading",
+    "healing": "Healing",
+    "lens": "Lens Corrections",
+    "library": "Library",
+    "masks": "Masks",
+    "mixer": "Color Mixer",
+    "modules": "Modules",
+    "navigator": "Navigator",
+    "presence": "Presence",
+    "presets": "Presets",
+    "profile": "Profile",
+    "profileLabel": "Rendering profile",
+    "quickDevelop": "Quick Develop",
+    "selectPhoto": "Select a photo to use Quick Develop.",
+    "snapshotsHistory": "Snapshots / History",
+    "texture": "Texture",
+    "tools": "Develop tools",
+    "transform": "Transform",
+    "treatment": "Treatment"
+  },
   "modals": {
     "copyPaste": {
       "groups": {
@@ -448,11 +500,14 @@
       "methodLabel": "Method",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
       "moreMethods": "More methods",
+      "okeinlaConsent": "Download the Okeinla 1.1 model now: about 117 MB from Hugging Face (huggingface.co), once. Only the model file is fetched; nothing about your photos is sent.",
+      "okeinlaHint": "Denoises and demosaics the Bayer RAW in one pass and saves an editable linear DNG. Trained on one camera, the Sony A7C II. Model licence GPL-3.0.",
       "openInEditor": "Open in Editor",
       "original": "Original",
       "panZoomEnabled": "Pan & Zoom enabled",
       "presetBest": "Best",
       "presetFast": "Fast",
+      "presetOkeinla": "Okeinla 1.1 (Sony A7C II)",
       "processingFailed": "Processing Failed",
       "qualityTileSizeLabel": "Quality / Tile Size",
       "rawHint": "Denoise the original Bayer RAW. Save creates an editable DNG. Models download on first use.",
@@ -668,8 +723,12 @@
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
       "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
+      "workspacePreset": "Workspace preset",
+      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars."
     },
@@ -681,6 +740,7 @@
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
         "save_preset_xmp": "Save new XMP preset",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_dock_height": "Expand or restore AI panel",
         "toggle_focus_peaking": "Toggle Focus Peaking",

@@ -5,6 +5,7 @@ import { AppSettings } from '../types/settings';
 import { SupportedTypes } from '../types/library';
 import { Invokes } from '../types/invokes';
 import { DEFAULT_THEME_ID } from '../utils/themes';
+import { setLightroomKeymapEnabled } from '../utils/keyboardUtils';
 
 interface SettingsState {
   appSettings: AppSettings | null;
@@ -63,3 +64,5 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
   },
 }));
+
+useSettingsStore.subscribe((state) => setLightroomKeymapEnabled(!!state.appSettings?.lightroomKeymap));

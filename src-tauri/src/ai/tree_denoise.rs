@@ -68,7 +68,7 @@ fn force_cpu_probe() -> bool {
     }
 }
 
-fn session_profile(provider: &str) -> String {
+pub(super) fn session_profile(provider: &str) -> String {
     #[cfg(all(
         feature = "native-openvino",
         target_os = "linux",
@@ -84,7 +84,7 @@ fn session_profile(provider: &str) -> String {
     format!("{provider}:{bundle}:{}", ort::info())
 }
 
-fn model_session(path: &Path) -> Result<ModelSession> {
+pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
     #[cfg(all(
         feature = "native-openvino",
         target_os = "linux",
@@ -124,16 +124,16 @@ fn model_session(path: &Path) -> Result<ModelSession> {
     })
 }
 
-fn cpu_threads() -> usize {
+pub(super) fn cpu_threads() -> usize {
     std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(4)
 }
-fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
+pub(super) fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
     anyhow!("{error}")
 }
 
-fn cpu_session(path: &Path) -> Result<Session> {
+pub(super) fn cpu_session(path: &Path) -> Result<Session> {
     crate::ai::models::session_builder()
         .map_err(ort_anyhow)?
         .with_execution_providers([ort::ep::CPU::default().build()])
@@ -249,13 +249,13 @@ async fn models_with_download(
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Area {
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
+pub(super) struct Area {
+    pub(super) x: usize,
+    pub(super) y: usize,
+    pub(super) w: usize,
+    pub(super) h: usize,
 }
-fn area(raw: &RawImage) -> Result<Area> {
+pub(super) fn area(raw: &RawImage) -> Result<Area> {
     ensure!(
         raw.cpp == 1,
         "AI raw denoise requires a Bayer RAW, not a linear DNG or RGB image. Choose More methods for this file."
@@ -316,16 +316,16 @@ fn area(raw: &RawImage) -> Result<Area> {
     ensure!(pixels == raw.width * raw.height, "Invalid RAW buffer");
     Ok(Area { x, y, w, h })
 }
-fn black(raw: &RawImage, y: usize, x: usize) -> f32 {
+pub(super) fn black(raw: &RawImage, y: usize, x: usize) -> f32 {
     raw.blacklevel.levels
         [(y % raw.blacklevel.height) * raw.blacklevel.width + x % raw.blacklevel.width]
         .as_f32()
 }
-fn black_levels(black: &rawler::decoders::BlackLevel) -> Vec<f32> {
+pub(super) fn black_levels(black: &rawler::decoders::BlackLevel) -> Vec<f32> {
     black.levels.iter().map(|level| level.as_f32()).collect()
 }
 
-fn orientation_tag(orientation: Option<rawler::decoders::Orientation>) -> u16 {
+pub(super) fn orientation_tag(orientation: Option<rawler::decoders::Orientation>) -> u16 {
     orientation
         .unwrap_or(rawler::decoders::Orientation::Normal)
         .to_u16()
@@ -614,11 +614,11 @@ fn restore(
 }
 
 #[derive(Serialize, Deserialize)]
-struct CacheRecord {
-    key: String,
-    hash: String,
+pub(super) struct CacheRecord {
+    pub(super) key: String,
+    pub(super) hash: String,
 }
-fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
+pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     let record: CacheRecord =
         serde_json::from_slice(&fs::read(dir.join("cache.json")).ok()?).ok()?;
     if record.key != key {
@@ -628,11 +628,17 @@ fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     let bytes = fs::read(&path).ok()?;
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
-fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
+/// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical.
+pub(super) fn write_dng(
+    path: &Path,
+    raw: &RawImage,
+    metadata: &rawler::decoders::RawMetadata,
+    compression: rawler::dng::DngCompression,
+) -> Result<()> {
     use rawler::{
         dng::{
-            CompressionParams, CropMode, DNG_VERSION_V1_4, DngCompression,
-            DngPhotometricConversion, writer::DngWriter,
+            CompressionParams, CropMode, DNG_VERSION_V1_4, DngPhotometricConversion,
+            writer::DngWriter,
         },
         tags::{ExifTag, TiffCommonTag},
     };
@@ -644,7 +650,7 @@ fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetada
     frame.raw_image(
         raw,
         CropMode::Best,
-        DngCompression::Uncompressed,
+        compression,
         DngPhotometricConversion::Original,
         &CompressionParams::default(),
     )?;
@@ -681,7 +687,7 @@ fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetada
     file.sync_all()?;
     Ok(())
 }
-fn evict(root: &Path, keep: &Path) {
+pub(super) fn evict(root: &Path, keep: &Path) {
     let mut entries = Vec::new();
     let mut size = 0;
     if let Ok(dirs) = fs::read_dir(root) {
@@ -780,7 +786,12 @@ fn cached_sensor_at(
     job.check().map_err(anyhow::Error::msg)?;
     let staging = tempfile::Builder::new().prefix(".tree-").tempdir_in(root)?;
     let path = staging.path().join("sensor.dng");
-    write_dng(&path, &raw, &metadata)?;
+    write_dng(
+        &path,
+        &raw,
+        &metadata,
+        rawler::dng::DngCompression::Uncompressed,
+    )?;
     job.check().map_err(anyhow::Error::msg)?;
     let record = CacheRecord {
         key: key.clone(),
@@ -1030,7 +1041,13 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sensor.dng");
-        write_dng(&path, &raw, &metadata).unwrap();
+        write_dng(
+            &path,
+            &raw,
+            &metadata,
+            rawler::dng::DngCompression::Uncompressed,
+        )
+        .unwrap();
         let bytes = fs::read(path).unwrap();
         let source = RawSource::new_from_slice(&bytes);
         let decoder = rawler::get_decoder(&source).unwrap();

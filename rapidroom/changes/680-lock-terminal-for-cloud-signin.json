@@ -1,0 +1,13 @@
+{
+  "id": "lock-terminal-for-cloud-signin",
+  "title": "The terminal is closed before Cloud sign-in loads Clerk's remote script",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Clerk's sign-in script runs inside the main window, which can also start shells. Turning on Cloud AI now closes every terminal shell first and refuses new ones until RapidRoom restarts, so that script can never reach the terminal. If the terminal cannot be locked, Cloud sign-in does not start. Restart with Cloud AI off to use the terminal again. Upstream has no terminal, so it does not have this exposure."
+}

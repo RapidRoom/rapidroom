@@ -159,6 +159,7 @@ pub struct GlobalAdjustments {
     pub color_calibration: ColorCalibrationSettings,
 
     pub hsl: [HslColor; 8],
+    pub point_color: [crate::render::point_color::GpuPointColor; 8],
     pub luma_curve: [Point; 16],
     pub red_curve: [Point; 16],
     pub green_curve: [Point; 16],
@@ -168,8 +169,8 @@ pub struct GlobalAdjustments {
     pub green_curve_count: u32,
     pub blue_curve_count: u32,
     pub pixelate: f32,
-    _pad_end2: f32,
-    _pad_end3: f32,
+    pub point_color_input: u32,
+    pub point_color_active: u32,
     _pad_end4: f32,
 
     pub glow_amount: f32,
@@ -223,6 +224,7 @@ pub struct MaskAdjustments {
     _pad6: f32,
 
     pub hsl: [HslColor; 8],
+    pub point_color: [crate::render::point_color::GpuPointColor; 8],
     pub luma_curve: [Point; 16],
     pub red_curve: [Point; 16],
     pub green_curve: [Point; 16],
@@ -821,6 +823,11 @@ fn get_global_adjustments_from_json(
         } else {
             [HslColor::default(); 8]
         },
+        point_color: if color_mixer_visible {
+            crate::render::point_color::parse(&js_adjustments["pointColor"])
+        } else {
+            [crate::render::point_color::GpuPointColor::default(); 8]
+        },
         luma_curve,
         red_curve,
         green_curve,
@@ -830,8 +837,8 @@ fn get_global_adjustments_from_json(
         green_curve_count,
         blue_curve_count,
         pixelate: get_val("pixelate", "pixelateAmount", 1.0, None),
-        _pad_end2: 0.0,
-        _pad_end3: 0.0,
+        point_color_input: 0,
+        point_color_active: 0,
         _pad_end4: 0.0,
 
         glow_amount: get_val("creative", "glowAmount", SCALES.glow, None),
@@ -987,6 +994,11 @@ fn get_mask_adjustments_from_json(
         } else {
             [HslColor::default(); 8]
         },
+        point_color: if color_mixer_visible {
+            crate::render::point_color::parse(&adj["pointColor"])
+        } else {
+            [crate::render::point_color::GpuPointColor::default(); 8]
+        },
         luma_curve,
         red_curve,
         green_curve,
@@ -1031,7 +1043,7 @@ pub fn get_all_adjustments_from_json(
     } else {
         as_shot.white_balance
     };
-    let global = get_global_adjustments_from_json(
+    let mut global = get_global_adjustments_from_json(
         js_adjustments,
         is_raw,
         white_balance::adaptation_log_gains(as_shot.white_balance, target_white_balance),
@@ -1055,6 +1067,17 @@ pub fn get_all_adjustments_from_json(
             get_mask_adjustments_from_json(&mask_def.adjustments, target_white_balance);
         mask_count += 1;
     }
+    global.point_color_active = u32::from(
+        global
+            .point_color
+            .iter()
+            .chain(
+                mask_adjustments
+                    .iter()
+                    .flat_map(|mask| mask.point_color.iter()),
+            )
+            .any(|point| point.shift[3] != 0.0),
+    );
 
     AllAdjustments {
         global,

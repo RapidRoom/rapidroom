@@ -116,6 +116,20 @@ jobs:
         working-directory: src-tauri
         run: xvfb-run -a cargo test --test headless_exit_code
 
+      - name: Fetch a CC0 raw for the thumbnail command
+        run: |
+          export RAPIDROOM_CORPUS="$RUNNER_TEMP/corpus"
+          python3 rapidroom/fetch-corpus-raw.py sony-a7c2-15mp-compressed "$RAPIDROOM_CORPUS"
+          echo "RAPIDROOM_THUMBNAIL_RAW=$RAPIDROOM_CORPUS/sony-a7c2-15mp-compressed.ARW" >> "$GITHUB_ENV"
+
+      - name: Run the thumbnail command on the raw, without a display
+        working-directory: src-tauri
+        run: cargo test --test thumbnail_cli
+
       - name: Run library tests
         working-directory: src-tauri
         run: cargo test --lib
+
+      - name: Run terminal tests
+        working-directory: src-tauri
+        run: cargo test --lib --features terminal -- platform::terminal

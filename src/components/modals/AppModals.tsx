@@ -28,8 +28,19 @@ export interface AppModalsProps {
   handleMergeSettingsChange: (settings: MergeSettings) => void;
   handleSaveMerge: () => Promise<string | null>;
   handleStartMerge: () => void;
-  handleApplyDenoise: (intensity: number, method: DenoiseMethod) => Promise<void>;
-  handleBatchDenoise: (intensity: number, method: DenoiseMethod, paths: string[]) => Promise<string[]>;
+  handleApplyDenoise: (
+    intensity: number,
+    method: DenoiseMethod,
+    sharpen?: boolean,
+    allowModelDownload?: boolean,
+  ) => Promise<void>;
+  handleBatchDenoise: (
+    intensity: number,
+    method: DenoiseMethod,
+    paths: string[],
+    sharpen?: boolean,
+    allowModelDownload?: boolean,
+  ) => Promise<string[]>;
   handleSaveDenoisedImage: () => Promise<string>;
   handleCreateFolder: (folderName: string) => Promise<void>;
   handleRenameFolder: (newName: string) => Promise<void>;

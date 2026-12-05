@@ -4,10 +4,16 @@ import { toast } from 'react-toastify';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ImageFile, ImageFlag } from '../types/library';
 import { Panel } from '../types/ui';
-import { ExifOverlay, LibraryViewMode } from '../types/settings';
+import { ExifOverlay, LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ToolType } from '../types/masks';
 import { comboCandidates, comboMapFor, normalizeCombo, refreshKeyboardLayout } from '../utils/keyboardUtils';
-import { cancelCanvasTool, getZoomContentSize, getZoomPercent, useEditorStore } from '../store/useEditorStore';
+import {
+  canvasToolState,
+  cancelCanvasTool,
+  getZoomContentSize,
+  getZoomPercent,
+  useEditorStore,
+} from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
@@ -24,6 +30,7 @@ import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack } from '../utils/photoStacks';
 import { useLibraryActions } from './useLibraryActions';
+import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
 import { registerAppActions, executeAppAction } from '../utils/appActions';
 import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, stepZoomOut } from '../utils/zoom';
 import {
@@ -39,6 +46,7 @@ import {
 } from '../store/videoIntegration';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
+import { toggleAfPoints } from './useAfPoints';
 import {
   isPresentationImage,
   presentationAction,
@@ -99,6 +107,7 @@ export const useKeyboardShortcuts = ({
     handleCopyAdjustments,
     handlePasteAdjustments,
     toggleCompare,
+    toggleBeforeAfter,
     handleAutoAdjustments,
     setAdjustments,
     handleCropOrientationToggle,
@@ -152,6 +161,7 @@ export const useKeyboardShortcuts = ({
 
   const keybindSettings = useSettingsStore((state) => state.appSettings?.keybinds);
   const shortcutPlatform = useSettingsStore((state) => state.osPlatform);
+  const lightroomKeymap = useSettingsStore((state) => !!state.appSettings?.lightroomKeymap);
   useEffect(() => {
     const getStoreState = () => {
       const ui = useUIStore.getState();
@@ -231,6 +241,16 @@ export const useKeyboardShortcuts = ({
       }
     };
 
+    const pointTarget = (s: StoreState) => {
+      const scope = pointColorScope(
+        s.editor.adjustments,
+        s.ui.activePanel === Panel.Masks,
+        s.editor.activeMaskContainerId,
+      );
+      return scope === undefined
+        ? null
+        : selectedPointColorTarget(s.editor.adjustments, scope, s.editor.selectedPointColorId);
+    };
     const getPreviewIndex = (s: StoreState) => {
       const findIndex = (path: string | null | undefined) => {
         if (!path) return -1;
@@ -244,6 +264,44 @@ export const useKeyboardShortcuts = ({
     };
 
     const actions: Record<string, ShortcutAction> = {
+      point_color_picker: {
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' &&
+          !!s.editor.selectedImage?.isReady &&
+          pointColorScope(s.editor.adjustments, s.ui.activePanel === Panel.Masks, s.editor.activeMaskContainerId) !==
+            undefined,
+        execute: (_event: unknown, s: StoreState) => {
+          const scope = pointColorScope(
+            s.editor.adjustments,
+            s.ui.activePanel === Panel.Masks,
+            s.editor.activeMaskContainerId,
+          );
+          if (scope === undefined) return;
+          if (scope === null) {
+            s.ui.setPanel(Panel.Adjustments);
+            s.ui.setUI({
+              collapsibleSectionsState: { ...s.ui.collapsibleSectionsState, color: true },
+              isColorMixerExpanded: true,
+            });
+          }
+          s.editor.setEditor({
+            ...canvasToolState({ isPointColorPickerActive: true }),
+            pointColorPickerMaskId: scope,
+          });
+        },
+      },
+      remove_point_color: {
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady && !!pointTarget(s),
+        execute: (_event: unknown, s: StoreState) => {
+          const target = pointTarget(s);
+          if (!target) return;
+          debouncedSetHistory.flush();
+          setAdjustments(removePointColor(useEditorStore.getState().adjustments, target));
+          debouncedSetHistory.flush();
+          s.editor.setEditor({ selectedPointColorId: null, isPointColorPickerActive: false });
+        },
+      },
       reset_adjustments: {
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
         execute: async (_event: unknown, s: StoreState) => {
@@ -279,6 +337,39 @@ export const useKeyboardShortcuts = ({
         execute: (_event: unknown, s: StoreState) => {
           s.ui.setPanel(Panel.Adjustments);
           s.editor.setEditor({ mixerPickerProperty: 'hue', isWbPickerActive: false });
+        },
+      },
+      open_library: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor',
+        execute: (event: KeyboardEvent) => {
+          event.preventDefault();
+          handleBackToLibrary();
+        },
+      },
+      open_develop: {
+        shouldFire: (s: StoreState) => !!(s.editor.selectedImage?.path || s.library.libraryActivePath),
+        execute: (event: KeyboardEvent, s: StoreState) => {
+          event.preventDefault();
+          const path =
+            s.ui.activeView === 'library'
+              ? (s.library.libraryActivePath ?? s.editor.selectedImage?.path)
+              : s.editor.selectedImage?.path;
+          if (s.ui.activeView !== 'editor' && path) handleImageSelect(path, true);
+          s.ui.setPanel(Panel.Adjustments);
+        },
+      },
+      toggle_before_after: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          toggleBeforeAfter();
+        },
+      },
+      toggle_clipping: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
+        execute: (event: KeyboardEvent) => {
+          event.preventDefault();
+          setAdjustments((prev) => ({ ...prev, showClipping: !prev.showClipping }));
         },
       },
       open_image: {
@@ -576,6 +667,15 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           toggleFocusPeaking();
+        },
+      },
+      toggle_af_points: {
+        shouldFire: (s: StoreState) =>
+          (s.ui.activeView === 'editor' && !!s.editor.selectedImage && !programCanvas()) ||
+          (s.ui.activeView === 'library' && s.settings.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          toggleAfPoints();
         },
       },
       show_original: {
@@ -1140,7 +1240,13 @@ export const useKeyboardShortcuts = ({
         state.ui.collageModalState.isOpen ||
         state.ui.denoiseModalState.isOpen;
 
-      if (state.ui.openModals > 0 || isModalOpen || state.library.stackPreviewOpen) return;
+      if (
+        state.ui.openModals > 0 ||
+        isModalOpen ||
+        state.library.stackPreviewOpen ||
+        document.querySelector('[role="dialog"]')
+      )
+        return;
 
       if (state.ui.isSettingsOpen) {
         if (event.code === 'Escape') {
@@ -1152,6 +1258,7 @@ export const useKeyboardShortcuts = ({
 
       const target = event.target instanceof HTMLElement ? event.target : document.activeElement;
       const isInputTarget =
+        (target instanceof HTMLElement && !!target.closest('select')) ||
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(target.type)) ||
         (target instanceof HTMLElement && target.isContentEditable);
@@ -1219,6 +1326,7 @@ export const useKeyboardShortcuts = ({
   }, [
     keybindSettings,
     shortcutPlatform,
+    lightroomKeymap,
     handleAutoAdjustments,
     setAdjustments,
     handleBackToLibrary,
@@ -1242,5 +1350,6 @@ export const useKeyboardShortcuts = ({
     setAdjustments,
     handleClearSelection,
     toggleCompare,
+    toggleBeforeAfter,
   ]);
 };

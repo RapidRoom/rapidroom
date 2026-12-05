@@ -104,6 +104,7 @@
       "glowAmount": 0,
       "halationAmount": 0,
       "highlights": 0,
+      "pointColor": [],
       "hsl": {
         "aquas": { "hue": 0, "saturation": 0, "luminance": 0 },
         "blues": { "hue": 0, "saturation": 0, "luminance": 0 },
@@ -276,6 +277,7 @@
       "glowAmount": 0,
       "halationAmount": 0,
       "highlights": 0,
+      "pointColor": [],
       "hsl": {
         "aquas": { "hue": 0, "saturation": 0, "luminance": 0 },
         "blues": { "hue": 0, "saturation": 0, "luminance": 0 },

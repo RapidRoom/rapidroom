@@ -25,15 +25,25 @@ impl Default for Options {
         }
     }
 }
+/// Methods that write an editable DNG from the Bayer RAW and keep the source's RAW edits.
+fn sensor_dng(method: Option<&str>) -> bool {
+    matches!(method, Some("best" | "fast" | "okeinla"))
+}
+
 impl Options {
     fn internal(&self) -> Result<DenoiseOptions, String> {
         let method = match self.method.as_str() {
             "best" => "tree_best",
             "fast" => "tree_fast",
+            "okeinla" => "okeinla",
             "nind" => "ai",
             "bm3d" => "bm3d",
             "raw9" if cfg!(target_os = "macos") => "raw9",
-            _ => return Err("Method must be best, fast, nind, bm3d or raw9 (macOS only)".into()),
+            _ => {
+                return Err(
+                    "Method must be best, fast, okeinla, nind, bm3d or raw9 (macOS only)".into(),
+                );
+            }
         };
         if !self.strength.is_finite() || !(0. ..=100.).contains(&self.strength) {
             return Err("Strength must be between 0 and 100".into());
@@ -43,13 +53,15 @@ impl Options {
         }
         Ok(DenoiseOptions {
             method: method.into(),
-            intensity: if matches!(self.method.as_str(), "best" | "fast") {
+            intensity: if sensor_dng(Some(self.method.as_str())) {
                 1.0
             } else {
                 self.strength / 100.0
             },
             sharpen: self.sharpen,
             exposure_policies: HashMap::new(),
+            // Unattended runs never download; the Denoise dialog asks first.
+            allow_model_download: false,
         })
     }
 }
@@ -92,7 +104,7 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
         }
     }
     if result.folder.is_empty() {
-        return Err("Usage: rapidroom denoise --marked <folder> [--recursive] [--method best|fast|nind|bm3d|raw9] [--strength 0..100] [--sharpen] [--dry-run]".into());
+        return Err("Usage: rapidroom denoise --marked <folder> [--recursive] [--method best|fast|okeinla|nind|bm3d|raw9] [--strength 0..100] [--sharpen] [--dry-run]".into());
     }
     result.options.internal()?;
     Ok(result)
@@ -337,7 +349,7 @@ fn source_baseline_eligible(adjustments: &Value) -> bool {
 }
 
 fn rendered_raw(source: &Path, ident: &Value) -> bool {
-    is_raw_file(source) && !matches!(ident["method"].as_str(), Some("best" | "fast"))
+    is_raw_file(source) && !sensor_dng(ident["method"].as_str())
 }
 
 struct RecipeSnapshot {
@@ -636,7 +648,7 @@ fn save_result_edits_with_context(
     {
         source_edits["exif"] = json!(exif);
     }
-    if is_raw_file(source_image) && !matches!(ident["method"].as_str(), Some("best" | "fast")) {
+    if is_raw_file(source_image) && !sensor_dng(ident["method"].as_str()) {
         // Source development, WB, geometry, masks and repairs are already baked.
         // The encoded TIFF starts neutral and can receive its own raster edits.
         source_edits["adjustments"] = json!({"toneMapper":"basic","baselineExposure":false});
@@ -743,27 +755,29 @@ fn identity(models: &DenoiseModels, options: &Options, settings: &Value) -> Valu
             .iter()
             .map(|s| s.profile.clone())
             .collect::<Vec<_>>(),
+        DenoiseModels::Okeinla(session) => vec![session.profile.clone()],
         DenoiseModels::LegacyAi(_) => vec![format!("CPU:{}", ort::info())],
         DenoiseModels::Basic => vec!["CPU".into()],
     };
     let model = match options.method.as_str() {
         "best" => crate::ai::tree_denoise::BEST.sha256,
         "fast" => crate::ai::tree_denoise::FAST.sha256,
+        "okeinla" => crate::ai::okeinla_denoise::MODEL.sha256,
         "nind" => crate::ai::models::DENOISE_SHA256,
         _ => "builtin",
     };
     // Only Best/Fast depend on the tree pipeline. Other methods keep the value their receipts were
     // written with, so a tree pipeline bump does not re-queue photos denoised by NIND or BM3D.
-    let tree_pipeline = if matches!(options.method.as_str(), "best" | "fast") {
-        crate::ai::tree_denoise::PIPELINE
-    } else {
-        LEGACY_TREE_PIPELINE
+    let tree_pipeline = match options.method.as_str() {
+        "best" | "fast" => crate::ai::tree_denoise::PIPELINE,
+        "okeinla" => crate::ai::okeinla_denoise::PIPELINE,
+        _ => LEGACY_TREE_PIPELINE,
     };
-    json!({ "pipeline":PIPELINE, "treePipeline":tree_pipeline, "method":options.method, "strength":if matches!(options.method.as_str(),"best"|"fast") {0.} else {options.strength}, "sharpen":options.sharpen, "model":model, "sharpenModel":options.sharpen.then_some(crate::ai::tree_denoise::SHARPEN.sha256), "runtime":profiles, "settings":settings })
+    json!({ "pipeline":PIPELINE, "treePipeline":tree_pipeline, "method":options.method, "strength":if sensor_dng(Some(options.method.as_str())) {0.} else {options.strength}, "sharpen":options.sharpen, "model":model, "sharpenModel":options.sharpen.then_some(crate::ai::tree_denoise::SHARPEN.sha256), "runtime":profiles, "settings":settings })
 }
 
 fn processing_identity(settings: &crate::app::settings::AppSettings, options: &Options) -> Value {
-    if matches!(options.method.as_str(), "best" | "fast") {
+    if sensor_dng(Some(options.method.as_str())) {
         return json!({});
     }
     // Whitelist processing controls; never persist library paths, terminal settings or credentials.
@@ -789,6 +803,10 @@ fn require_models(app: &AppHandle, options: &Options) -> Result<(), String> {
         "fast" => wanted.push((
             crate::ai::tree_denoise::FAST.file,
             crate::ai::tree_denoise::FAST.sha256,
+        )),
+        "okeinla" => wanted.push((
+            crate::ai::okeinla_denoise::MODEL.file,
+            crate::ai::okeinla_denoise::MODEL.sha256,
         )),
         "nind" => wanted.push((
             crate::ai::models::DENOISE_FILENAME,
@@ -849,7 +867,10 @@ pub async fn run(
         }
         let frozen_settings = load_settings(app.clone())?;
         if frozen_settings.ai_provider.as_deref() == Some("ai-free")
-            && matches!(options.method.as_str(), "best" | "fast" | "nind")
+            && matches!(
+                options.method.as_str(),
+                "best" | "fast" | "okeinla" | "nind"
+            )
         {
             return Err("AI-Free mode allows only Basic or Apple RAW 9 denoise".into());
         }
@@ -868,6 +889,11 @@ pub async fn run(
                 fast: options.method == "fast",
                 sharpen: options.sharpen,
             },
+            "okeinla" => DenoiseModels::Okeinla(
+                crate::ai::okeinla_denoise::model(&app, &state, &job, false)
+                    .await
+                    .map_err(|e| e.to_string())?,
+            ),
             "nind" => DenoiseModels::LegacyAi(
                 crate::ai::models::cached_denoise_model(&app, &state.ai_state, &state.ai_init_lock)
                     .await
@@ -911,7 +937,7 @@ pub async fn run(
                                 item_identity,
                                 recipe_context.as_ref(),
                             )?;
-                            denoise_image_with_settings(
+                            denoise_for_save(
                                 path,
                                 &internal,
                                 &app,
@@ -920,12 +946,6 @@ pub async fn run(
                                 frozen_settings.clone(),
                                 recipe.as_ref(),
                             )
-                            .map(|(image, _, raw)| {
-                                raw.map_or_else(
-                                    || DenoisedOutput::Image(image),
-                                    DenoisedOutput::Raw,
-                                )
-                            })
                         },
                     )
                 })();
@@ -1066,13 +1086,13 @@ fn run_item_with_context(
         return Ok((output.to_string_lossy().into_owned(), true));
     }
     let raw = is_raw_file(&source);
-    if matches!(ident["method"].as_str(), Some("best" | "fast")) && !raw {
+    if sensor_dng(ident["method"].as_str()) && !raw {
         return Err(
-            "Best and Fast require a Bayer RAW source; choose another method for rendered photos"
+            "Best, Fast and Okeinla require a Bayer RAW source; choose another method for rendered photos"
                 .into(),
         );
     }
-    let ext = if matches!(ident["method"].as_str(), Some("best" | "fast")) {
+    let ext = if sensor_dng(ident["method"].as_str()) {
         "dng"
     } else if raw {
         "tiff"

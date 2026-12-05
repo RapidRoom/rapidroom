@@ -712,6 +712,15 @@ export function useEditorActions() {
     );
   }, [setEditor]);
 
+  // Lightroom's Y: side-by-side Before/After without changing the saved compare mode.
+  const toggleBeforeAfter = useCallback(() => {
+    setEditor((state) =>
+      state.compareView === 'sideBySide'
+        ? { showOriginal: false, previewOverride: null, compareView: 'off' }
+        : getCompareState('sideBySide', state.adjustments),
+    );
+  }, [setEditor]);
+
   const selectCompareMode = useCallback(
     (mode: CompareMode) => {
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
@@ -1220,6 +1229,7 @@ export function useEditorActions() {
     handleZoomChange,
     handleCropOrientationToggle,
     toggleCompare,
+    toggleBeforeAfter,
     selectCompareMode,
   };
 }
