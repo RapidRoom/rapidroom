@@ -296,7 +296,6 @@ mod tests {
                 "IMG_0001.JPG",
                 "IMG_0001.JPG.rrdata",
                 "IMG_0001.JPG.xmp",
-                "IMG_0001.txt",
                 "IMG_0002.ARW",
                 "Export/IMG_0001_old.jpg",
                 "Other/IMG_0001.ARW",
@@ -329,13 +328,12 @@ mod tests {
         }
     }
 
-    const UNTOUCHED: [&str; 6] = [
+    const UNTOUCHED: [&str; 5] = [
         "IMG_0002.ARW",
         "Export/IMG_0001.jpg",
         "Export/IMG_0001_old.jpg",
         "Other/IMG_0001.ARW",
         "Other/IMG_0001.JPG",
-        "IMG_0001.txt",
     ];
 
     fn assert_untouched(f: &Fixture, plan: &ChoicePlan) {
@@ -370,9 +368,9 @@ mod tests {
             [
                 "Export/IMG_0001-web.jpg",
                 "IMG_0001.ARW",
+                "IMG_0001.ARW.a1b2c3.rrdata",
                 "IMG_0001.ARW.rrdata",
                 "IMG_0001.ARW.rrexif",
-                "IMG_0001.ARW.a1b2c3.rrdata",
                 "IMG_0001.JPG",
                 "IMG_0001.JPG.rrdata",
                 "IMG_0001.JPG.xmp",
@@ -403,9 +401,9 @@ mod tests {
                 f.names(&plan.files),
                 [
                     "IMG_0001.ARW",
+                    "IMG_0001.ARW.a1b2c3.rrdata",
                     "IMG_0001.ARW.rrdata",
                     "IMG_0001.ARW.rrexif",
-                    "IMG_0001.ARW.a1b2c3.rrdata",
                     "IMG_0001.xmp",
                 ],
                 "selected {selected}"
@@ -427,6 +425,24 @@ mod tests {
         assert_eq!(f.names(&plan.kept), ["IMG.JPG"]);
         // Through "selected only", deleting one of the raws leaves IMG.xmp to the other.
         let plan = f.plan(&["IMG.ARW"], DeleteChoice::Selected);
+        assert_eq!(f.names(&plan.files), ["IMG.ARW"]);
+    }
+
+    #[test]
+    fn a_stem_shared_with_another_extension_is_never_taken_and_keeps_the_xmp() {
+        let f = Fixture::new();
+        for name in ["IMG.ARW", "IMG.JPG", "IMG.xmp", "IMG.txt"] {
+            f.file(name);
+        }
+        for choice in ALL_CHOICES {
+            let plan = f.plan(&["IMG.ARW"], choice);
+            assert!(
+                !f.names(&plan.files).contains(&"IMG.txt".to_string()),
+                "{choice:?}"
+            );
+        }
+        // A file this build can't read might own IMG.xmp, so RAW only leaves the XMP.
+        let plan = f.plan(&["IMG.ARW"], DeleteChoice::RawOnly);
         assert_eq!(f.names(&plan.files), ["IMG.ARW"]);
     }
 

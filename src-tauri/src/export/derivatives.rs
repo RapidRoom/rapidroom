@@ -139,20 +139,24 @@ impl DerivativeIndex {
     }
 
     /// Every existing file recorded as written from one of `sources`, and from those in turn
-    /// (an export of a denoised copy). The sources themselves are never included.
+    /// (an export of a denoised copy). A source is included only when it was itself recorded as
+    /// written from another source (an export saved next to its raw).
     pub fn derivatives_of<'a>(&self, sources: impl IntoIterator<Item = &'a Path>) -> Vec<PathBuf> {
         let sources: Vec<PathBuf> = sources
             .into_iter()
             .map(|path| PathBuf::from(record_key(path)))
             .collect();
-        let mut seen: HashSet<PathBuf> = sources.iter().cloned().collect();
+        let mut visited: HashSet<PathBuf> = sources.iter().cloned().collect();
         let mut queue: VecDeque<PathBuf> = sources.into();
         let mut found = Vec::new();
+        let mut seen = HashSet::new();
         while let Some(source) = queue.pop_front() {
             for output in self.by_source.get(&source).into_iter().flatten() {
                 if output.is_file() && seen.insert(output.clone()) {
                     found.push(output.clone());
-                    queue.push_back(output.clone());
+                    if visited.insert(output.clone()) {
+                        queue.push_back(output.clone());
+                    }
                 }
             }
         }
