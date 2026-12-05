@@ -163,6 +163,10 @@ fn map_file_name(kind: EffectMapKind, source_id: &str) -> String {
 }
 
 fn map_file_path(file_name: &str) -> Option<PathBuf> {
+    // A sidecar can carry any text after the prefix: only a bare file name stays inside the cache folder.
+    if Path::new(file_name).file_name() != Some(std::ffi::OsStr::new(file_name)) {
+        return None;
+    }
     MAP_CACHE_DIR
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -536,4 +540,33 @@ fn cached_map<T>(
     cache_lock.push((key, Arc::clone(&map)));
 
     Some(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn map_references_cannot_leave_the_cache_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        initialize_cache_dir(dir.path().to_path_buf());
+        let outside = dir.path().join("secret.png");
+        RgbaImage::new(2, 2).save(&outside).unwrap();
+
+        for name in [
+            "../secret.png",
+            "a/b.png",
+            "/etc/passwd",
+            outside.to_str().unwrap(),
+            "..",
+            "",
+        ] {
+            assert!(map_file_path(name).is_none(), "{name:?} must be refused");
+            assert!(decode_data_url(&format!("{MAP_REFERENCE_PREFIX}{name}")).is_none());
+        }
+
+        let name = map_file_name(EffectMapKind::Depth, "abc");
+        let path = map_file_path(&name).unwrap();
+        assert_eq!(path.parent().unwrap(), dir.path().join("ai_maps"));
+    }
 }
