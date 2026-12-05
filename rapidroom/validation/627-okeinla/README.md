@@ -19,6 +19,16 @@ Each panel shows Original (no denoise) | Best | Okeinla 1.1, at the same place a
 - Each file (the CR3 and both DNGs) was exported with the branch build: `rapidroom export <file> --format tiff --tiff-bit-depth 16`, with fresh empty XDG data/config/cache dirs. The crops are the top 8 bits of those TIFFs. The renders are pixel-aligned (best correlation at shift 0,0).
 - The Okeinla DNG also opens in LibRaw 0.22.2 (rawpy 0.28: LinearRaw, 3 colours, black 0, same camera white balance) and in darktable 5.6.1 (`darktable-cli`, default settings: correct colours and orientation).
 
+## Half-float DNG (review of #696)
+
+The crops above come from the first version, which wrote Float32 DNGs (290 MB for this file). The branch now writes 16-bit floats with Deflate (`cf5079ae`, 87.5 MB). Same file, same branch build:
+- the linear data differs from the Float32 DNG by at most 0.049% (relative);
+- RapidRoom's 16-bit export differs by at most 0.145% of full scale (mean 0.008%), so the crops are unchanged at 8 bits for practical purposes;
+- LibRaw's linear development differs by +0.02%;
+- darktable 5.6.1 opens it.
+
+Best and Fast DNGs from the same build are byte-identical to the base build `3a85702a`: SHA-256 `76fafc38…` (Best) and `d09c402b…` (Fast).
+
 ## Why Okeinla's shadows render darker than the others
 
 Linear camera RGB means of 500 × 750 blocks were compared against the source raw (black/white normalised). Okeinla's output keeps the source means; Best's DNG from the main build lifts the darkest blocks. The original's render is also lifted in the shadows, because RapidRoom clamps negative noise after the camera matrix. So the darker, warmer Okeinla shadows in the crops are the faithful ones, not a loss.
