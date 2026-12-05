@@ -815,7 +815,8 @@ fn oriented_camera_crop(
 
 /// Camera aspect crop in the full developed image's oriented pixel coordinates.
 /// The pin's `default_crop_area` is the full recommended frame; `crop_area` is the
-/// in-camera aspect rect.
+/// in-camera aspect rect. Only tests need the whole-file form now.
+#[cfg(test)]
 pub fn camera_crop_from_bytes(file_bytes: &[u8]) -> Option<Crop> {
     camera_crop_parsed(file_bytes).flatten()
 }
