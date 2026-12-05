@@ -1332,6 +1332,33 @@ export default function SettingsPanel({
                                     }
                                   />
                                 </SettingItem>
+                                <SettingItem
+                                  label={t('settings.general.xmpNaming')}
+                                  description={t('settings.general.xmpNamingDesc')}
+                                >
+                                  <Dropdown
+                                    onChange={(value) =>
+                                      onSettingsChange({ ...appSettings, xmpNaming: value as 'adobe' | 'darktable' })
+                                    }
+                                    options={[
+                                      { value: 'adobe', label: t('settings.general.xmpNamingAdobe') },
+                                      { value: 'darktable', label: t('settings.general.xmpNamingDarktable') },
+                                    ]}
+                                    value={appSettings?.xmpNaming ?? 'adobe'}
+                                    triggerClassName="bg-bg-primary"
+                                  />
+                                </SettingItem>
+                                <SettingItem
+                                  inline
+                                  label={t('settings.general.xmpNewestWins')}
+                                  description={t('settings.general.xmpNewestWinsDesc')}
+                                >
+                                  <Switch
+                                    checked={appSettings?.xmpNewestWins ?? false}
+                                    id="xmp-newest-wins-toggle"
+                                    onChange={(checked) => onSettingsChange({ ...appSettings, xmpNewestWins: checked })}
+                                  />
+                                </SettingItem>
                               </div>
                             </motion.div>
                           )}
