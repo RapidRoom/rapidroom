@@ -1123,6 +1123,45 @@ pub(crate) fn ensure_import_writable(
     Ok(())
 }
 
+/// Renders the import "date folder format" (`YYYY`, `MM`, `DD`, plus chrono
+/// specifiers) into a relative path below the destination. A format chrono
+/// rejects (a stray `%`) or one that would leave the destination (`..`, an
+/// absolute path) is an error for that file instead of a panic or an escape.
+fn date_subfolder<Tz: chrono::TimeZone>(
+    format: &str,
+    date: &DateTime<Tz>,
+) -> Result<PathBuf, String>
+where
+    Tz::Offset: std::fmt::Display,
+{
+    use chrono::format::{Item, StrftimeItems};
+    use std::fmt::Write;
+    use std::path::Component;
+
+    let pattern = format
+        .replace("YYYY", "%Y")
+        .replace("MM", "%m")
+        .replace("DD", "%d");
+    let items: Vec<Item> = StrftimeItems::new(&pattern).collect();
+    if items.iter().any(|item| matches!(item, Item::Error)) {
+        return Err(format!("Invalid date folder format: {format:?}"));
+    }
+    let mut text = String::new();
+    write!(text, "{}", date.format_with_items(items.into_iter()))
+        .map_err(|_| format!("Invalid date folder format: {format:?}"))?;
+    let subfolder = PathBuf::from(&text);
+    if subfolder
+        .components()
+        .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err(format!(
+            "Date folder format must stay inside the destination: {format:?}"
+        ));
+    }
+    // Same component cleanup as export folders, so names stay valid on Windows and SMB shares.
+    Ok(crate::library::file_naming::portable_relative_dir(&text))
+}
+
 /// Imports one source into the destination folder: resolves the date-based
 /// subfolder, applies the filename template, transfers the bytes and trashes
 /// the source when asked. Per-source failures are returned, never thrown, so
@@ -1144,15 +1183,7 @@ pub fn import_source(
 
         let mut final_dest_folder = PathBuf::from(destination_folder);
         if settings.organize_by_date {
-            let date_format_str = settings
-                .date_folder_format
-                .replace("YYYY", "%Y")
-                .replace("MM", "%m")
-                .replace("DD", "%d");
-            let subfolder = file_date.format(&date_format_str).to_string();
-            final_dest_folder.push(crate::library::file_naming::portable_relative_dir(
-                &subfolder,
-            ));
+            final_dest_folder.push(date_subfolder(&settings.date_folder_format, &file_date)?);
         }
 
         fs::create_dir_all(&final_dest_folder)
@@ -1197,18 +1228,10 @@ pub fn import_source(
 
     let mut final_dest_folder = PathBuf::from(destination_folder);
     if settings.organize_by_date {
-        let date_format_str = settings
-            .date_folder_format
-            .replace("YYYY", "%Y")
-            .replace("MM", "%m")
-            .replace("DD", "%d");
-        let subfolder = file_date
-            .with_timezone(&Local)
-            .format(&date_format_str)
-            .to_string();
-        final_dest_folder.push(crate::library::file_naming::portable_relative_dir(
-            &subfolder,
-        ));
+        final_dest_folder.push(date_subfolder(
+            &settings.date_folder_format,
+            &file_date.with_timezone(&Local),
+        )?);
     }
 
     fs::create_dir_all(&final_dest_folder)
@@ -2875,6 +2898,56 @@ mod associated_xmp_sidecar_tests {
             date_folder_format: "YYYY/MM-DD".to_string(),
             delete_after_import: false,
         }
+    }
+
+    #[test]
+    fn import_date_folder_format_errors_instead_of_panicking_or_escaping() {
+        for format in ["YYYY%", "100%", "YYYY-%Q", "../x", "YYYY/../../x", "/abs"] {
+            let dir = tempfile::tempdir().unwrap();
+            let src = dir.path().join("src");
+            let dst = dir.path().join("dst");
+            fs::create_dir_all(&src).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+            let photo = src.join("IMG_0001.ARW");
+            fs::write(&photo, b"raw-bytes").unwrap();
+
+            let mut settings = import_settings("");
+            settings.organize_by_date = true;
+            settings.date_folder_format = format.to_string();
+            let result = import_source(&p(&photo), 0, 1, &p(&dst), &settings);
+
+            assert!(result.is_err(), "format {format:?} should be refused");
+            assert!(
+                dir_entries(&dst).is_empty() && !dir.path().join("x").exists(),
+                "format {format:?} must not create anything"
+            );
+        }
+    }
+
+    #[test]
+    fn import_date_folder_format_still_builds_nested_date_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        let photo = src.join("IMG_0001.ARW");
+        fs::write(&photo, b"raw-bytes").unwrap();
+
+        let mut settings = import_settings("");
+        settings.organize_by_date = true;
+        import_source(&p(&photo), 0, 1, &p(&dst), &settings).unwrap();
+
+        let year = dir_entries(&dst);
+        assert_eq!(year.len(), 1);
+        assert_eq!(year[0].len(), 4);
+        let day = dir_entries(&dst.join(&year[0]));
+        assert_eq!(day.len(), 1);
+        assert_eq!(day[0].len(), 5);
+        assert_eq!(
+            dir_entries(&dst.join(&year[0]).join(&day[0])),
+            vec!["IMG_0001.ARW"]
+        );
     }
 
     #[test]
