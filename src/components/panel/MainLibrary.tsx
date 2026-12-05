@@ -750,7 +750,10 @@ export default function MainLibrary(props: MainLibraryProps) {
             <div className="font-semibold">
               {t('library.offline.banner', { date: new Date(offlineFolder.snapshotAt * 1000).toLocaleString() })}
             </div>
-            <div className="text-xs text-text-secondary">{t('library.offline.actionUnavailable')}</div>
+            <div className="text-xs text-text-secondary">
+              {t('library.offline.actionUnavailable')}
+              {offlineFolder.truncated && <> {t('library.offline.partial')}</>}
+            </div>
           </div>
           <Button
             variant="ghost"

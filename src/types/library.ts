@@ -87,7 +87,6 @@ export interface ImageFile {
   is_edited: boolean;
   modified: number;
   size?: number;
-  thumbnail_key?: string | null;
   path: string;
   rating: number;
   flag: ImageFlag | null;
@@ -251,11 +250,15 @@ export interface FolderListing {
   images: ImageFile[];
   offline: boolean;
   snapshotAt: number | null;
+  truncated: boolean;
 }
 
 export interface OfflineFolder {
   path: string;
+  /** When a live listing last matched the snapshot (seconds). */
   snapshotAt: number;
+  /** The folder had more photos than the snapshot keeps. */
+  truncated?: boolean;
 }
 
 export interface FolderNode {

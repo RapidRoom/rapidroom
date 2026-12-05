@@ -387,9 +387,10 @@
     },
     "offline": {
       "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
-      "banner": "Offline: showing the last known list from {{date}}",
+      "banner": "Neprisijungus: rodomas sąrašas, paskutinį kartą matytas {{date}}",
       "folderTooltip": "Offline folder · cached browsing only",
-      "retry": "Retry"
+      "retry": "Retry",
+      "partial": "Naršymui neprisijungus išsaugota tik dalis šio aplanko."
     }
   },
   "modals": {
@@ -628,7 +629,7 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Keep bounded folder lists and metadata in the app data directory for read-only browsing when a drive or share is unavailable.",
+      "offlineBrowsingDesc": "Programos podėlyje laikyti ribotus aplankų sąrašus, metaduomenis (be GPS) ir miniatiūrų raktus, kad būtų galima naršyti tik skaitymo režimu, kai diskas ar bendrinamas aplankas nepasiekiamas.",
       "modals": {
         "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       }

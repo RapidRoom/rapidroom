@@ -471,9 +471,10 @@
     },
     "offline": {
       "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
-      "banner": "Offline: showing the last known list from {{date}}",
+      "banner": "Fora de línia: es mostra la llista vista per última vegada el {{date}}",
       "folderTooltip": "Offline folder · cached browsing only",
-      "retry": "Retry"
+      "retry": "Retry",
+      "partial": "Només s'ha desat una part d'aquesta carpeta per navegar fora de línia."
     }
   },
   "lightroomWorkspace": {
@@ -732,7 +733,7 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Keep bounded folder lists and metadata in the app data directory for read-only browsing when a drive or share is unavailable."
+      "offlineBrowsingDesc": "Desa llistes de carpetes limitades, metadades (sense GPS) i claus de miniatures a la memòria cau de l'aplicació per navegar en mode només lectura quan una unitat o carpeta compartida no està disponible."
     },
     "general": {
       "autoAdvance": "Avançar després de valorar",

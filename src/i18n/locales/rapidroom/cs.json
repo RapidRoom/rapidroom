@@ -425,9 +425,10 @@
     },
     "offline": {
       "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
-      "banner": "Offline: showing the last known list from {{date}}",
+      "banner": "Offline: zobrazuje se seznam naposledy viděný {{date}}",
       "folderTooltip": "Offline folder · cached browsing only",
-      "retry": "Retry"
+      "retry": "Retry",
+      "partial": "Pro offline procházení byla uložena jen část této složky."
     }
   },
   "lightroomWorkspace": {
@@ -691,7 +692,7 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Keep bounded folder lists and metadata in the app data directory for read-only browsing when a drive or share is unavailable."
+      "offlineBrowsingDesc": "Ukládat omezené seznamy složek, metadata (bez GPS) a klíče náhledů do mezipaměti aplikace pro procházení jen ke čtení, když disk nebo sdílená složka nejsou dostupné."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",

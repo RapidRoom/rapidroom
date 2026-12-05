@@ -3,6 +3,10 @@ import { toast } from 'react-toastify';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { Invokes } from '../types/invokes';
 
+// Commands the UI refuses with a message while the current folder is shown from its offline
+// snapshot. Handlers call guardOfflineCommand before invoking them. The backend refuses the
+// file-writing ones on its own (src-tauri/src/library/offline.rs, BLOCKED_COMMANDS), so a
+// call site missed here fails with the same reason instead of writing.
 export const OFFLINE_BLOCKED_COMMANDS = [
   Invokes.LoadImage,
   Invokes.LoadMetadata,

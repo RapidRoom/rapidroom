@@ -521,6 +521,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       }
 
       const projectPath = preserveEditor ? null : enterLibrary();
+      // A refresh (Retry) of a folder shown offline keeps its guards and banner until a live
+      // listing has actually arrived; the snapshot rows stay on screen meanwhile.
+      const previousOffline = useLibraryStore.getState().offlineFolder;
+      const keptOffline = preserveEditor && previousOffline?.path === path ? previousOffline : null;
 
       if (!preserveEditor) {
         await invoke('cancel_thumbnail_generation');
@@ -530,7 +534,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         globalImageCache.clear();
         setUI({ activeView: 'library' });
       } else {
-        setLibrary({ isViewLoading: true, activeAlbumId: null, offlineFolder: null });
+        setLibrary({ isViewLoading: true, activeAlbumId: null, offlineFolder: keptOffline });
       }
 
       try {
@@ -569,7 +573,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
         setLibrary({
           currentFolderPath: path,
-          offlineFolder: null,
+          offlineFolder: keptOffline,
           expandedFolders: newExpandedFolders,
           ...(preserveEditor ? {} : { imageList: [], multiSelectedPaths: [], libraryActivePath: null }),
         });
@@ -593,9 +597,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           if (useLibraryStore.getState().currentFolderPath !== path) return;
         }
         const files = listing.images;
+        if (keptOffline && !listing.offline) {
+          // Back online: thumbnails marked as handled from the cache must be requested again,
+          // and files replaced while offline need fresh ones.
+          clearThumbnailQueue();
+          setProcess({ thumbnails: {}, mediumThumbnails: {} });
+          globalImageCache.clear();
+        }
         setLibrary({
           offlineFolder:
-            listing.offline && listing.snapshotAt !== null && path ? { path, snapshotAt: listing.snapshotAt } : null,
+            listing.offline && listing.snapshotAt !== null && path
+              ? { path, snapshotAt: listing.snapshotAt, truncated: listing.truncated }
+              : null,
           ...(listing.offline ? { similaritySearch: null } : {}),
         });
 

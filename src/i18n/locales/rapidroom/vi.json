@@ -460,9 +460,10 @@
     },
     "offline": {
       "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
-      "banner": "Offline: showing the last known list from {{date}}",
+      "banner": "Ngoại tuyến: đang hiển thị danh sách được thấy lần cuối vào {{date}}",
       "folderTooltip": "Offline folder · cached browsing only",
-      "retry": "Retry"
+      "retry": "Retry",
+      "partial": "Chỉ một phần của thư mục này được lưu để duyệt ngoại tuyến."
     }
   },
   "lightroomWorkspace": {
@@ -741,7 +742,7 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Keep bounded folder lists and metadata in the app data directory for read-only browsing when a drive or share is unavailable."
+      "offlineBrowsingDesc": "Lưu danh sách thư mục có giới hạn, siêu dữ liệu (không có GPS) và khóa ảnh thu nhỏ trong bộ nhớ đệm của ứng dụng để duyệt chỉ đọc khi ổ đĩa hoặc thư mục chia sẻ không khả dụng."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",

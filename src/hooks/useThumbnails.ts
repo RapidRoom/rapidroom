@@ -3,9 +3,7 @@ import { invoke, convertFileSrc } from '@tauri-apps/api/core';
 import debounce from 'lodash.debounce';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
-import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../types/invokes';
-import { LibraryViewMode } from '../types/settings';
 
 interface CachedThumbnail {
   path: string;
@@ -48,11 +46,7 @@ export function useThumbnails() {
         const paths = visiblePaths.filter((path) => !generatedRef.current.has(path));
         paths.forEach((path) => generatedRef.current.add(path));
         if (paths.length === 0) return;
-        void invoke<CachedThumbnail[]>(Invokes.GetCachedThumbnails, {
-          paths,
-          folderPath: offlineFolder.path,
-          recursive: useSettingsStore.getState().appSettings?.libraryViewMode === LibraryViewMode.Recursive,
-        })
+        void invoke<CachedThumbnail[]>(Invokes.GetCachedThumbnails, { paths })
           .then((cached) => {
             if (useLibraryStore.getState().offlineFolder?.path !== offlineFolder.path) return;
             useProcessStore.getState().setProcess((state) => {

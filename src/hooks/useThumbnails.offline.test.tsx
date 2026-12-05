@@ -58,8 +58,6 @@ describe('offline thumbnails', () => {
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith(Invokes.GetCachedThumbnails, {
       paths: ['/offline/a.jpg', '/offline/missing.jpg'],
-      folderPath: '/offline',
-      recursive: false,
     });
     expect(invoke).not.toHaveBeenCalledWith('update_thumbnail_queue', expect.anything());
     expect(useProcessStore.getState().thumbnails['/offline/a.jpg']).toContain(encodeURIComponent('/cache/a-small.jpg'));
