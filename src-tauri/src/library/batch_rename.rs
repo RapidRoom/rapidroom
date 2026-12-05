@@ -176,14 +176,6 @@ impl RenamePlan {
 }
 
 /// Builds the full rename plan without touching any file.
-pub fn plan_rename(
-    paths: &[String],
-    template: &str,
-    options: &RenameOptions,
-) -> Result<RenamePlan, String> {
-    plan_rename_with_shifts(paths, template, options, None)
-}
-
 pub fn plan_rename_with_shifts(
     paths: &[String],
     template: &str,

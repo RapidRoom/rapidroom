@@ -300,6 +300,7 @@ fn apply_gps_from_rawler(metadata: &mut Metadata, gps: ExifGPS) {
     }
 }
 
+#[cfg(test)]
 pub fn write_image_with_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
@@ -323,6 +324,7 @@ pub fn write_image_with_metadata(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn write_image_with_metadata_and_year(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
