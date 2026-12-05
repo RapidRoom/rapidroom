@@ -466,6 +466,10 @@
     "sort": {
       "folderDate": "Folder & Date Taken",
       "sharpness": "Schärfe"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -752,6 +756,7 @@
       "actions": {
         "cycle_lights_out": "Lights Out durchschalten",
         "cycle_lights_out_reverse": "Lights Out rückwärts durchschalten",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Als ausgewählt markieren",
         "flag_reject": "Als abgelehnt markieren",
         "preview_next_folder": "Next folder (editor)",
