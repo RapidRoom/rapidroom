@@ -84,8 +84,8 @@ pub async fn model(
         .and_then(|s| s.tree_models.get(MODEL.file).cloned())
     {
         // A session that ran on a GPU which has failed since is replaced by its CPU twin.
-        let session = tokio::task::spawn_blocking(move || crate::ai::tree_denoise::usable(session))
-            .await??;
+        let session =
+            tokio::task::spawn_blocking(move || crate::ai::tree_denoise::usable(session)).await??;
         state
             .ai_state
             .lock()
@@ -442,7 +442,12 @@ pub fn cached_linear(
             if gpu {
                 return cached_linear_at(bytes, &root, model, job);
             }
-            cached_linear_at(bytes, &root, &crate::ai::tree_denoise::cpu_equivalent(model)?, job)
+            cached_linear_at(
+                bytes,
+                &root,
+                &crate::ai::tree_denoise::cpu_equivalent(model)?,
+                job,
+            )
         },
     )
 }

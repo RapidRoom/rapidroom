@@ -135,7 +135,11 @@ pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
 /// Acceleration setting is on and the GPU has not failed this session; otherwise (or if the
 /// model does not compile there) the CPU choice of `model_session`. A GPU that cannot compile
 /// the model is remembered like a mid-run failure, so later models skip the attempt.
-pub(super) fn model_session_on(path: &Path, allow_gpu: bool, precision: &str) -> Result<ModelSession> {
+pub(super) fn model_session_on(
+    path: &Path,
+    allow_gpu: bool,
+    precision: &str,
+) -> Result<ModelSession> {
     #[cfg(all(
         feature = "native-openvino",
         target_os = "linux",
@@ -843,7 +847,10 @@ pub fn cached_sensor(
             if gpu {
                 return cached_sensor_at(bytes, &root, fast, sharpen, models, job);
             }
-            let cpu = models.iter().map(cpu_equivalent).collect::<Result<Models>>()?;
+            let cpu = models
+                .iter()
+                .map(cpu_equivalent)
+                .collect::<Result<Models>>()?;
             cached_sensor_at(bytes, &root, fast, sharpen, &cpu, job)
         },
     )

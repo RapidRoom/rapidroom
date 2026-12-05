@@ -82,7 +82,9 @@ pub(crate) fn run_with_cpu_retry<T>(
     match run(false) {
         Ok(value) => {
             if health.record_gpu_failure() {
-                log::warn!("OpenVINO GPU failed ({error:#}); using the CPU for AI denoise from now on");
+                log::warn!(
+                    "OpenVINO GPU failed ({error:#}); using the CPU for AI denoise from now on"
+                );
             }
             Ok(value)
         }
@@ -104,26 +106,48 @@ mod tests {
     fn a_failing_gpu_run_is_repeated_once_on_the_cpu_and_remembered() {
         let health = DeviceHealth::new();
         let runs = RefCell::new(Vec::new());
-        let result = run_with_cpu_retry(&health, true, || false, "Okeinla", |gpu| {
-            runs.borrow_mut().push(gpu);
-            if gpu { Err(device_lost()) } else { Ok("cpu result") }
-        });
+        let result = run_with_cpu_retry(
+            &health,
+            true,
+            || false,
+            "Okeinla",
+            |gpu| {
+                runs.borrow_mut().push(gpu);
+                if gpu {
+                    Err(device_lost())
+                } else {
+                    Ok("cpu result")
+                }
+            },
+        );
         assert_eq!(result.unwrap(), "cpu result");
         assert_eq!(*runs.borrow(), [true, false]);
         assert!(health.gpu_failed());
         // The next job does not touch the GPU again.
         runs.borrow_mut().clear();
-        run_with_cpu_retry(&health, true, || false, "Okeinla", |gpu| {
-            runs.borrow_mut().push(gpu);
-            Ok(())
-        })
+        run_with_cpu_retry(
+            &health,
+            true,
+            || false,
+            "Okeinla",
+            |gpu| {
+                runs.borrow_mut().push(gpu);
+                Ok(())
+            },
+        )
         .unwrap();
         assert_eq!(*runs.borrow(), [false]);
         health.reset();
-        run_with_cpu_retry(&health, true, || false, "Okeinla", |gpu| {
-            runs.borrow_mut().push(gpu);
-            Ok(())
-        })
+        run_with_cpu_retry(
+            &health,
+            true,
+            || false,
+            "Okeinla",
+            |gpu| {
+                runs.borrow_mut().push(gpu);
+                Ok(())
+            },
+        )
         .unwrap();
         assert_eq!(*runs.borrow(), [false, true]);
     }
@@ -133,25 +157,43 @@ mod tests {
         let health = DeviceHealth::new();
         let count = RefCell::new(0);
         // Cancelled while the GPU run failed: no CPU run, no blame.
-        let result: Result<()> = run_with_cpu_retry(&health, true, || true, "x", |_| {
-            *count.borrow_mut() += 1;
-            Err(device_lost())
-        });
+        let result: Result<()> = run_with_cpu_retry(
+            &health,
+            true,
+            || true,
+            "x",
+            |_| {
+                *count.borrow_mut() += 1;
+                Err(device_lost())
+            },
+        );
         assert!(result.is_err());
         assert_eq!(*count.borrow(), 1);
         // An error that is not the device's (unsupported camera, bad metadata) is returned as it is.
-        let result: Result<()> = run_with_cpu_retry(&health, true, || false, "x", |_| {
-            *count.borrow_mut() += 1;
-            Err(anyhow!("RAW has no ISO metadata"))
-        });
+        let result: Result<()> = run_with_cpu_retry(
+            &health,
+            true,
+            || false,
+            "x",
+            |_| {
+                *count.borrow_mut() += 1;
+                Err(anyhow!("RAW has no ISO metadata"))
+            },
+        );
         assert!(result.unwrap_err().to_string().contains("ISO"));
         assert_eq!(*count.borrow(), 2);
         // A CPU session never retries: a failure there is the final answer.
-        let result: Result<()> = run_with_cpu_retry(&health, false, || false, "x", |gpu| {
-            assert!(!gpu);
-            *count.borrow_mut() += 1;
-            Err(gpu_error(false, anyhow!("out of memory")))
-        });
+        let result: Result<()> = run_with_cpu_retry(
+            &health,
+            false,
+            || false,
+            "x",
+            |gpu| {
+                assert!(!gpu);
+                *count.borrow_mut() += 1;
+                Err(gpu_error(false, anyhow!("out of memory")))
+            },
+        );
         assert!(result.is_err());
         assert_eq!(*count.borrow(), 3);
         assert!(!health.gpu_failed());
@@ -160,9 +202,19 @@ mod tests {
     #[test]
     fn when_the_cpu_fails_too_the_gpu_is_not_blamed() {
         let health = DeviceHealth::new();
-        let result: Result<()> = run_with_cpu_retry(&health, true, || false, "x", |gpu| {
-            Err(if gpu { device_lost() } else { anyhow!("Unexpected output shape") })
-        });
+        let result: Result<()> = run_with_cpu_retry(
+            &health,
+            true,
+            || false,
+            "x",
+            |gpu| {
+                Err(if gpu {
+                    device_lost()
+                } else {
+                    anyhow!("Unexpected output shape")
+                })
+            },
+        );
         let message = format!("{:#}", result.unwrap_err());
         assert!(message.contains("Unexpected output shape"), "{message}");
         assert!(message.contains("CL_DEVICE_NOT_AVAILABLE"), "{message}");
