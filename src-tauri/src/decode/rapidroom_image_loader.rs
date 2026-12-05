@@ -180,6 +180,59 @@ fn preview_rank(max_dim: u32, min_dim: Option<u32>) -> (bool, i64) {
     }
 }
 
+/// Where a JPEG's headers end, just after its start-of-scan segment.
+/// `None` when the marker walk is not clean; the caller then reads the whole stream.
+enum JpegHeaders {
+    End(usize),
+    /// Not a stream the image decoder accepts: no JPEG start marker, or no
+    /// baseline or progressive frame before the scan (a lossless raw strip).
+    Undecodable,
+}
+
+fn jpeg_headers(bytes: &[u8]) -> Option<JpegHeaders> {
+    if !bytes.starts_with(&[0xFF, 0xD8]) {
+        return Some(JpegHeaders::Undecodable);
+    }
+    let mut pos = 2;
+    let mut frame = false;
+    loop {
+        let (0xFF, marker) = (*bytes.get(pos)?, *bytes.get(pos + 1)?) else {
+            return None;
+        };
+        if marker == 0xFF || marker == 0x01 || (0xD0..=0xD9).contains(&marker) {
+            return None;
+        }
+        let len = u16::from_be_bytes([*bytes.get(pos + 2)?, *bytes.get(pos + 3)?]) as usize;
+        if len < 2 {
+            return None;
+        }
+        let end = pos + 2 + len;
+        match marker {
+            0xC0..=0xC2 => frame = true,
+            0xDA if frame => return Some(JpegHeaders::End(end.min(bytes.len()))),
+            0xDA => return Some(JpegHeaders::Undecodable),
+            _ => {}
+        }
+        pos = end;
+    }
+}
+
+/// `into_dimensions` copies the whole stream before it parses the headers.
+/// For a raw file's full-size JPEG and raw strip that is most of the file,
+/// which a network share sends in full, so hand it the headers only.
+fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let dimensions = |bytes: &[u8]| {
+        ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Jpeg)
+            .into_dimensions()
+            .ok()
+    };
+    match jpeg_headers(bytes) {
+        Some(JpegHeaders::Undecodable) => None,
+        Some(JpegHeaders::End(end)) => dimensions(&bytes[..end]).or_else(|| dimensions(bytes)),
+        None => dimensions(bytes),
+    }
+}
+
 fn tiff_jpeg_preview(
     buf: &[u8],
     candidates: &[(u64, u64)],
@@ -189,9 +242,7 @@ fn tiff_jpeg_preview(
         .iter()
         .filter_map(|&(off, len)| {
             let bytes = buf.get(off as usize..(off + len) as usize)?;
-            let (w, h) = ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Jpeg)
-                .into_dimensions()
-                .ok()?;
+            let (w, h) = jpeg_dimensions(bytes)?;
             Some((w.max(h), bytes))
         })
         .collect();
@@ -721,6 +772,76 @@ mod embedded_preview_tests {
                 dims(embedded_preview(&f, None)),
                 Some((320, 160)),
                 "le={le}"
+            );
+        }
+    }
+
+    /// File bytes whose tail is unreadable: touching it ends the test process.
+    #[cfg(unix)]
+    struct GuardedFile {
+        ptr: *mut libc::c_void,
+        len: usize,
+        file_len: usize,
+    }
+
+    #[cfg(unix)]
+    impl GuardedFile {
+        fn new(file: &[u8], readable: usize) -> Self {
+            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
+            let readable = readable.next_multiple_of(page);
+            let len = file.len().next_multiple_of(page);
+            assert!(readable < len, "nothing to guard");
+            unsafe {
+                let ptr = libc::mmap(
+                    std::ptr::null_mut(),
+                    len,
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                    -1,
+                    0,
+                );
+                assert_ne!(ptr, libc::MAP_FAILED);
+                std::ptr::copy_nonoverlapping(file.as_ptr(), ptr.cast(), file.len());
+                let guard = ptr.cast::<u8>().add(readable).cast();
+                assert_eq!(libc::mprotect(guard, len - readable, libc::PROT_NONE), 0);
+                Self {
+                    ptr,
+                    len,
+                    file_len: file.len(),
+                }
+            }
+        }
+
+        fn bytes(&self) -> &[u8] {
+            unsafe { std::slice::from_raw_parts(self.ptr.cast(), self.file_len) }
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for GuardedFile {
+        fn drop(&mut self) {
+            unsafe { libc::munmap(self.ptr, self.len) };
+        }
+    }
+
+    /// Raw files store a full-size JPEG and a lossless raw strip after the
+    /// preview (A7C II: 2.6 MB and 37 MB). Picking the preview must read only
+    /// their headers; copying them pulled the whole raw over a network share.
+    #[test]
+    #[cfg(unix)]
+    fn picking_a_preview_reads_only_the_headers_of_other_candidates() {
+        const LOSSLESS_STRIP_HEADER: [u8; 25] = [
+            0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x0B, 0x08, 0x00, 0x10, 0x00, 0x10, 0x01, 0x01, 0x11,
+            0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        ];
+        let tail = vec![0x5A; 256 * 1024];
+        for head in [jpeg(640, 320), LOSSLESS_STRIP_HEADER.to_vec()] {
+            let candidate = [head.as_slice(), &tail].concat();
+            let file = tiff(true, 1, &jpeg(320, 160), &candidate);
+            let guarded = GuardedFile::new(&file, file.len() - tail.len());
+            assert_eq!(
+                dims(embedded_preview(guarded.bytes(), Some(100))),
+                Some((320, 160))
             );
         }
     }
