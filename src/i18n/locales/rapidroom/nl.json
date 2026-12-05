@@ -247,6 +247,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom-viewer"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Je bewerkingen blijven behouden. Herstel de interface om verder te gaan zonder opnieuw op te starten.",
+    "restore": "Interface herstellen",
+    "title": {
+      "app": "De interface kreeg een fout",
+      "editor": "De editor kreeg een fout",
+      "library": "De bibliotheek kreeg een fout",
+      "timeline": "De tijdlijn kreeg een fout"
     }
   },
   "export": {
@@ -356,6 +367,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Presentatie sluiten",
+      "interval": "Weergaveduur per foto",
+      "loop": "Diavoorstelling herhalen",
+      "next": "Volgende foto",
+      "pause": "Diavoorstelling pauzeren",
+      "play": "Diavoorstelling afspelen",
+      "previewUnavailable": "Voorvertoning niet beschikbaar",
+      "previous": "Vorige foto",
+      "seconds": "{{seconds}} s",
+      "title": "Presentatie"
     }
   },
   "modals": {
@@ -592,7 +615,8 @@
         "cycle_lights_out_reverse": "Lights Out achteruit doorlopen",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Referentieweergave aan/uit"
+        "toggle_reference_view": "Referentieweergave aan/uit",
+        "toggle_window_fullscreen": "Volledig scherm in- of uitschakelen"
       }
     },
     "processing": {

@@ -259,6 +259,17 @@
     },
     "viewer": {
       "windowTitle": "Просмотр RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Ваши правки сохранены. Восстановите интерфейс, чтобы продолжить без перезапуска.",
+    "restore": "Восстановить интерфейс",
+    "title": {
+      "app": "В интерфейсе произошла ошибка",
+      "editor": "В редакторе произошла ошибка",
+      "library": "В библиотеке произошла ошибка",
+      "timeline": "На временной шкале произошла ошибка"
     }
   },
   "export": {
@@ -388,6 +399,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Закрыть презентацию",
+      "interval": "Интервал между слайдами",
+      "loop": "Повторять слайд-шоу",
+      "next": "Следующее фото",
+      "pause": "Приостановить слайд-шоу",
+      "play": "Запустить слайд-шоу",
+      "previewUnavailable": "Предпросмотр недоступен",
+      "previous": "Предыдущее фото",
+      "seconds": "{{seconds}} с",
+      "title": "Презентация"
     }
   },
   "modals": {
@@ -636,7 +659,8 @@
         "flag_reject": "Отметить как «отклонено»",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Переключить эталонный вид"
+        "toggle_reference_view": "Переключить эталонный вид",
+        "toggle_window_fullscreen": "Переключить полноэкранный режим"
       }
     },
     "processing": {

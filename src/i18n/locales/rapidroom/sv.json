@@ -255,6 +255,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Dina ändringar är kvar. Återställ gränssnittet för att fortsätta utan att starta om.",
+    "restore": "Återställ gränssnittet",
+    "title": {
+      "app": "Gränssnittet stötte på ett fel",
+      "editor": "Redigeraren stötte på ett fel",
+      "library": "Biblioteket stötte på ett fel",
+      "timeline": "Tidslinjen stötte på ett fel"
     }
   },
   "export": {
@@ -372,6 +383,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Stäng presentationen",
+      "interval": "Bildintervall",
+      "loop": "Upprepa bildspelet",
+      "next": "Nästa foto",
+      "pause": "Pausa bildspelet",
+      "play": "Spela upp bildspelet",
+      "previewUnavailable": "Förhandsvisning saknas",
+      "previous": "Föregående foto",
+      "seconds": "{{seconds}} s",
+      "title": "Presentation"
     }
   },
   "modals": {
@@ -637,7 +660,8 @@
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_dock_height": "Expand or restore AI panel",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Toggle reference view"
+        "toggle_reference_view": "Toggle reference view",
+        "toggle_window_fullscreen": "Växla helskärmsläge"
       }
     },
     "processing": {

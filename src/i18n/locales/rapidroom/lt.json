@@ -200,6 +200,17 @@
       "tooltips": {
         "referenceView": "Reference View (Shift+R)"
       }
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Jūsų redagavimai išsaugoti. Atkurkite sąsają ir tęskite be perkrovimo.",
+    "restore": "Atkurti sąsają",
+    "title": {
+      "app": "Sąsajoje įvyko klaida",
+      "editor": "Redaktoriuje įvyko klaida",
+      "library": "Bibliotekoje įvyko klaida",
+      "timeline": "Laiko juostoje įvyko klaida"
     }
   },
   "export": {
@@ -320,6 +331,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Uždaryti pateiktį",
+      "interval": "Skaidrių intervalas",
+      "loop": "Kartoti demonstraciją",
+      "next": "Kita nuotrauka",
+      "pause": "Pristabdyti demonstraciją",
+      "play": "Leisti demonstraciją",
+      "previewUnavailable": "Peržiūra negalima",
+      "previous": "Ankstesnė nuotrauka",
+      "seconds": "{{seconds}} s",
+      "title": "Pateiktis"
     }
   },
   "modals": {
@@ -545,7 +568,8 @@
     },
     "keybinds": {
       "actions": {
-        "toggle_focus_peaking": "Toggle Focus Peaking"
+        "toggle_focus_peaking": "Toggle Focus Peaking",
+        "toggle_window_fullscreen": "Perjungti viso ekrano režimą"
       }
     }
   },

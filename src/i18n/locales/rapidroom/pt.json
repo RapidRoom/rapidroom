@@ -256,6 +256,17 @@
     },
     "viewer": {
       "windowTitle": "Visualizador do RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "As suas edições foram mantidas. Restaure a interface para continuar sem reiniciar.",
+    "restore": "Restaurar interface",
+    "title": {
+      "app": "A interface encontrou um erro",
+      "editor": "O editor encontrou um erro",
+      "library": "A biblioteca encontrou um erro",
+      "timeline": "A linha do tempo encontrou um erro"
     }
   },
   "export": {
@@ -379,6 +390,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Fechar apresentação",
+      "interval": "Intervalo entre fotos",
+      "loop": "Repetir apresentação",
+      "next": "Foto seguinte",
+      "pause": "Pausar apresentação",
+      "play": "Iniciar apresentação",
+      "previewUnavailable": "Pré-visualização indisponível",
+      "previous": "Foto anterior",
+      "seconds": "{{seconds}} s",
+      "title": "Apresentação"
     }
   },
   "modals": {
@@ -622,7 +645,8 @@
         "flag_reject": "Marcar como Rejeitada",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Alternar vista de referência"
+        "toggle_reference_view": "Alternar vista de referência",
+        "toggle_window_fullscreen": "Alternar tela cheia"
       }
     },
     "processing": {

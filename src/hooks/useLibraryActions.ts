@@ -104,7 +104,7 @@ export const advanceWhenSaved = (
 ): { visibleOrder: readonly ImageFile[]; onSaved?: () => void } => {
   const before =
     getPendingLibraryVisibleOrder() ?? computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState());
-  const { activeView, cullingModalState } = useUIStore.getState();
+  const { activeView, cullingModalState, libraryPresentation } = useUIStore.getState();
   const selection = [...useLibraryStore.getState().multiSelectedPaths];
   const scope = filterExitScope();
   const activePath =
@@ -112,7 +112,7 @@ export const advanceWhenSaved = (
       ? (useEditorStore.getState().selectedImage?.path ?? null)
       : useLibraryStore.getState().libraryActivePath;
 
-  if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen) {
+  if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen || libraryPresentation) {
     return { visibleOrder: before };
   }
 
@@ -128,6 +128,7 @@ export const advanceWhenSaved = (
         filterExitScope() !== scope ||
         ui.activeView !== activeView ||
         ui.cullingModalState.isOpen ||
+        ui.libraryPresentation ||
         currentPath !== activePath
       )
         return;

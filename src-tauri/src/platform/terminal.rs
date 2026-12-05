@@ -213,12 +213,13 @@ pub fn terminal_agent_command(agent: Agent, app_handle: AppHandle) -> Result<Str
     #[cfg(all(feature = "mcp", target_os = "linux"))]
     {
         use tauri::Manager;
-        if *app_handle
+        if app_handle
             .state::<crate::app::state::AppState>()
             .mcp
-            .port
+            .mirror
             .lock()
             .unwrap()
+            .port
             != 0
         {
             let executable = std::env::current_exe().map_err(|e| e.to_string())?;
