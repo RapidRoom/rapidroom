@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use image::Rgb32FImage;
@@ -711,13 +711,19 @@ impl<'a> Mosaic<'a> {
             }
             queue.submit(Some(encoder.finish()));
         }
-        drop(scratch);
+        drop((scratch, raw));
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(Duration::from_secs(60)),
+            })
+            .map_err(|e| anyhow!("Demosaic poll failed: {}", e))?;
         let encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Develop Encoder"),
         });
         let developed =
             crate::decode::develop::finish(context, encoder, &cam, crop_w, crop_h, finish);
-        release((cam, raw));
+        release(cam);
         developed
     }
 }
