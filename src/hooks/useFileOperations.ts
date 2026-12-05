@@ -219,6 +219,7 @@ export function useFileOperations(
         confirmModalState: {
           confirmText,
           confirmVariant: 'destructive',
+          defaultToSecondary: Boolean(albumId),
           isOpen: true,
           message:
             (assistantRequest
