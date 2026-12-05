@@ -912,8 +912,9 @@ export const selectItems = (ids: Array<string>, seek = true, linked = true) => {
 };
 
 export const splitAtPlayhead = () => {
-  const { project, playhead, selection } = getVideo();
+  const { project, playhead: rawPlayhead, selection } = getVideo();
   if (!project) return;
+  const playhead = snapTicks(rawPlayhead, project.settings.fps);
   const covers = (item: TimelineItem | undefined): item is TimelineItem =>
     !!item && playhead > item.start && playhead < itemEnd(item);
   const selected = selection.map((id) => locateItem(project, id)?.item).filter(covers);
@@ -1155,6 +1156,9 @@ export const importMediaDialog = async (bin: string | null = null) => {
 let releaseEpoch = 0;
 
 const resetSessionState = (session: VideoSession | null, project: VideoProject | null) => {
+  // Write the session being replaced first: an edit within the debounce window would otherwise be saved into the
+  // new project's file instead.
+  saveProject.flush();
   cancelTranscription();
   const epoch = ++releaseEpoch;
   if (!session && getVideo().session) {
