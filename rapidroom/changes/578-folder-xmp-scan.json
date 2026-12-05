@@ -1,0 +1,14 @@
+{
+  "id": "folder-xmp-scan-cache",
+  "title": "Folders with XMP sync on list much faster when photos have no .xmp, especially on network shares",
+  "category": "performance",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Finding a mixed-case sidecar (IMG.Xmp) listed the whole folder for every photo without an .xmp, twice per photo during a folder load. The scan is now kept per folder until the folder's modification time changes; scans of a folder changed in the last 3 s are not kept. The .xmp and .XMP checks stay live."
+}
