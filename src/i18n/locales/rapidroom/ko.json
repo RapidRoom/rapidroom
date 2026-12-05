@@ -436,7 +436,15 @@
       "indexed": "{{total}}장 중 {{indexed}}장 색인됨",
       "clear": "지우기",
       "unavailable": "먼저 설정에서 AI 태그 지정을 켜세요. AI 태그 지정이 실행되는 동안 사진이 검색용으로 색인됩니다.",
-      "failed": "AI 검색 실패: {{error}}"
+      "failed": "AI 검색 실패: {{error}}",
+      "stopIndex": "검색 색인 생성 중지",
+      "noCloseMatches": "“{{query}}”와 비슷한 사진이 없습니다. 가장 가까운 사진을 표시합니다.",
+      "englishHint": "설명은 영어로 입력할 때 가장 잘 작동합니다."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "검색 색인"
+      }
     }
   },
   "lightroomWorkspace": {

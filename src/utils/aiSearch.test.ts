@@ -22,7 +22,14 @@ describe('AI search helpers', () => {
         indexed: 2,
         total: 3,
       }),
-    ).toEqual({ kind: 'image', query: '/a.jpg', scores: { '/a.jpg': 1, '/b.jpg': 0.8 }, indexed: 2, total: 3 });
+    ).toEqual({
+      kind: 'image',
+      query: '/a.jpg',
+      scores: { '/a.jpg': 1, '/b.jpg': 0.8 },
+      indexed: 2,
+      total: 3,
+      weak: false,
+    });
   });
 
   it('searches the photos in view and keeps the result for that folder only', async () => {

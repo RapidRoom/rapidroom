@@ -3,11 +3,13 @@
   "title": "Library: search photos by description and Find similar, on this computer",
   "category": "feature",
   "landed": "2026-12-05",
-  "authors": ["yojen7"],
+  "authors": [
+    "yojen7"
+  ],
   "source": "julyx10/lap (idea, GPL-3.0-or-later)",
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
   "highlight": "Search the library by description (\"dog on a beach\") or right-click a photo for **Find similar**. It uses the AI tagging model already on your computer; nothing is uploaded.",
-  "notes": "The AI tagging pass now also keeps each photo's CLIP image embedding (512 values as 16-bit floats, about 1 KB per photo) in the app cache, one file per folder, keyed by file name, size and modification time. Photos tagged before this change get their embedding on the next tagging pass. Text search ranks the photos in view by cosine similarity to the CLIP text embedding of the query; Find similar ranks them against the chosen photo. Both need AI tagging turned on and use the CLIP model RapidRoom already downloads for it, with no new download or network call. The idea comes from Lap by julyx10; the code is RapidRoom's own."
+  "notes": "The AI tagging pass now also keeps each photo's CLIP image embedding (512 values as 16-bit floats, about 1 KB per photo) in the app cache, one file per folder, keyed by file name, size and modification time. Photos tagged before this change get their embedding from a separate \"Search index\" job in the Jobs menu. It runs after new photos are tagged, one photo at a time, pauses while the editor is open, can be stopped, and doesn't disable the search box. Text search ranks the photos in view by cosine similarity to the CLIP text embedding of the query. When even the best match is weak, the banner says so. Find similar ranks them against the chosen photo. CLIP's text side is English-only, so other languages show a short hint. Both features need AI tagging turned on and use the CLIP model RapidRoom already downloads for it, with no new download or network call. The idea comes from Lap by julyx10; the code is RapidRoom's own."
 }

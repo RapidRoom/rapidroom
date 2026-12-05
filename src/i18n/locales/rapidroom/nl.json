@@ -427,7 +427,15 @@
       "indexed": "{{indexed}} van {{total}} foto’s geïndexeerd",
       "clear": "Wissen",
       "unavailable": "Zet eerst AI-tagging aan in Instellingen. Foto’s worden tijdens het taggen geïndexeerd om te zoeken.",
-      "failed": "AI-zoekopdracht mislukt: {{error}}"
+      "failed": "AI-zoekopdracht mislukt: {{error}}",
+      "stopIndex": "Stoppen met het opbouwen van de zoekindex",
+      "noCloseMatches": "Geen goede overeenkomsten voor ‘{{query}}’. De meest gelijkende foto’s worden getoond.",
+      "englishHint": "Beschrijvingen werken het best in het Engels."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Zoekindex"
+      }
     }
   },
   "lightroomWorkspace": {

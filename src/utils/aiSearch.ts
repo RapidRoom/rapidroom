@@ -9,6 +9,7 @@ interface SimilarityResults {
   matches: Array<{ path: string; score: number }>;
   indexed: number;
   total: number;
+  weak?: boolean;
 }
 
 const AI_SEARCH_UNAVAILABLE = 'ai-search-unavailable';
@@ -24,6 +25,7 @@ export function toSimilaritySearch(
     scores: Object.fromEntries(results.matches.map((match) => [match.path, match.score])),
     indexed: results.indexed,
     total: results.total,
+    weak: results.weak ?? false,
   };
 }
 

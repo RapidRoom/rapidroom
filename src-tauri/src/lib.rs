@@ -826,6 +826,8 @@ pub fn run() {
             library::tagging::start_background_indexing,
             library::tagging::search::search_images_by_text,
             library::tagging::search::find_similar_images,
+            library::tagging::search::cancel_search_index,
+            library::tagging::search::set_search_index_paused,
             library::tagging::clear_ai_tags,
             library::tagging::clear_all_tags,
             library::tagging::add_tag_for_paths,

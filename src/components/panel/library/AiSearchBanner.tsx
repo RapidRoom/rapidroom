@@ -9,7 +9,7 @@ const fileName = (path: string) => path.split('?vc=')[0].split(/[\\/]/).pop() ||
 
 /** Says which AI search the grid shows and clears it. */
 export default function AiSearchBanner() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const search = useLibraryStore((state) => state.similaritySearch);
   if (!search) return null;
 
@@ -17,10 +17,17 @@ export default function AiSearchBanner() {
     <div className="mx-4 mb-2 flex items-center gap-3 rounded-md bg-surface px-3 py-2" role="status">
       <Sparkles size={16} className="shrink-0 text-accent" />
       <Text className="min-w-0 truncate" color={TextColors.primary}>
-        {search.kind === 'text'
-          ? t('library.aiSearch.textBanner', { query: search.query })
-          : t('library.aiSearch.similarBanner', { name: fileName(search.query) })}
+        {search.kind === 'image'
+          ? t('library.aiSearch.similarBanner', { name: fileName(search.query) })
+          : search.weak
+            ? t('library.aiSearch.noCloseMatches', { query: search.query })
+            : t('library.aiSearch.textBanner', { query: search.query })}
       </Text>
+      {search.kind === 'text' && !i18n.language.startsWith('en') && (
+        <Text className="shrink-0" variant={TextVariants.small} color={TextColors.secondary}>
+          {t('library.aiSearch.englishHint')}
+        </Text>
+      )}
       {search.indexed < search.total && (
         <Text className="shrink-0" variant={TextVariants.small} color={TextColors.secondary}>
           {t('library.aiSearch.indexed', { indexed: search.indexed, total: search.total })}

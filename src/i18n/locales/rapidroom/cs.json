@@ -406,7 +406,15 @@
       "indexed": "Indexováno {{indexed}} z {{total}} fotek",
       "clear": "Vymazat",
       "unavailable": "Nejprve zapněte AI štítkování v Nastavení. Fotky se při štítkování indexují pro vyhledávání.",
-      "failed": "Hledání pomocí AI selhalo: {{error}}"
+      "failed": "Hledání pomocí AI selhalo: {{error}}",
+      "stopIndex": "Zastavit vytváření vyhledávacího indexu",
+      "noCloseMatches": "Žádné blízké shody pro „{{query}}“. Zobrazují se nejpodobnější fotky.",
+      "englishHint": "Popisy fungují nejlépe v angličtině."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Vyhledávací index"
+      }
     }
   },
   "lightroomWorkspace": {

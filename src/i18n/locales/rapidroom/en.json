@@ -428,7 +428,15 @@
       "indexed": "{{indexed}} of {{total}} photos indexed",
       "clear": "Clear",
       "unavailable": "Turn on AI tagging in Settings first. Photos are indexed for search while AI tagging runs.",
-      "failed": "AI search failed: {{error}}"
+      "failed": "AI search failed: {{error}}",
+      "stopIndex": "Stop building the search index",
+      "noCloseMatches": "No close matches for “{{query}}”. Showing the nearest photos.",
+      "englishHint": "Descriptions work best in English."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Search index"
+      }
     }
   },
   "modals": {

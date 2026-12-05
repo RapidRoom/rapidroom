@@ -452,7 +452,15 @@
       "indexed": "{{indexed}} de {{total}} fotos indexadas",
       "clear": "Borrar",
       "unavailable": "Activa primero el etiquetado con IA en Ajustes. Las fotos se indexan para la búsqueda mientras se etiquetan.",
-      "failed": "Error en la búsqueda con IA: {{error}}"
+      "failed": "Error en la búsqueda con IA: {{error}}",
+      "stopIndex": "Detener la creación del índice de búsqueda",
+      "noCloseMatches": "No hay coincidencias cercanas para «{{query}}». Se muestran las fotos más parecidas.",
+      "englishHint": "Las descripciones funcionan mejor en inglés."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Índice de búsqueda"
+      }
     }
   },
   "lightroomWorkspace": {

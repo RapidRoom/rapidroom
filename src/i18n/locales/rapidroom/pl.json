@@ -463,7 +463,15 @@
       "indexed": "Zindeksowano {{indexed}} z {{total}} zdjęć",
       "clear": "Wyczyść",
       "unavailable": "Najpierw włącz tagowanie AI w Ustawieniach. Zdjęcia są indeksowane do wyszukiwania podczas tagowania.",
-      "failed": "Wyszukiwanie AI nie powiodło się: {{error}}"
+      "failed": "Wyszukiwanie AI nie powiodło się: {{error}}",
+      "stopIndex": "Zatrzymaj budowanie indeksu wyszukiwania",
+      "noCloseMatches": "Brak bliskich dopasowań do „{{query}}”. Pokazano najbardziej podobne zdjęcia.",
+      "englishHint": "Opisy działają najlepiej po angielsku."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Indeks wyszukiwania"
+      }
     }
   },
   "lightroomWorkspace": {

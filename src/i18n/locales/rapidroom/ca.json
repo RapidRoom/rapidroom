@@ -452,7 +452,15 @@
       "indexed": "{{indexed}} de {{total}} fotos indexades",
       "clear": "Esborra",
       "unavailable": "Activa primer l’etiquetatge amb IA a la configuració. Les fotos s’indexen per a la cerca mentre s’etiqueten.",
-      "failed": "Ha fallat la cerca amb IA: {{error}}"
+      "failed": "Ha fallat la cerca amb IA: {{error}}",
+      "stopIndex": "Atura la creació de l’índex de cerca",
+      "noCloseMatches": "No hi ha coincidències properes per a «{{query}}». Es mostren les fotos més semblants.",
+      "englishHint": "Les descripcions funcionen millor en anglès."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Índex de cerca"
+      }
     }
   },
   "lightroomWorkspace": {

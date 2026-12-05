@@ -368,7 +368,15 @@
       "indexed": "Suindeksuota {{indexed}} iš {{total}} nuotraukų",
       "clear": "Išvalyti",
       "unavailable": "Pirmiausia nustatymuose įjunkite DI žymėjimą. Žymint nuotraukos indeksuojamos paieškai.",
-      "failed": "DI paieška nepavyko: {{error}}"
+      "failed": "DI paieška nepavyko: {{error}}",
+      "stopIndex": "Nebekurti paieškos indekso",
+      "noCloseMatches": "Nėra artimų atitikmenų užklausai „{{query}}“. Rodomos panašiausios nuotraukos.",
+      "englishHint": "Aprašymai geriausiai veikia anglų kalba."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Paieškos indeksas"
+      }
     }
   },
   "modals": {

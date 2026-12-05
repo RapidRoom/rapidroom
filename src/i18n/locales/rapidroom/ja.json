@@ -436,7 +436,15 @@
       "indexed": "{{total}} 枚中 {{indexed}} 枚をインデックス済み",
       "clear": "クリア",
       "unavailable": "まず設定でAIタグ付けを有効にしてください。AIタグ付けの実行中に写真が検索用にインデックスされます。",
-      "failed": "AI検索に失敗しました: {{error}}"
+      "failed": "AI検索に失敗しました: {{error}}",
+      "stopIndex": "検索インデックスの作成を停止",
+      "noCloseMatches": "「{{query}}」に近い写真はありません。最も近い写真を表示しています。",
+      "englishHint": "説明は英語で入力すると最もよく機能します。"
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "検索インデックス"
+      }
     }
   },
   "lightroomWorkspace": {

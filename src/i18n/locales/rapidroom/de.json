@@ -441,7 +441,15 @@
       "indexed": "{{indexed}} von {{total}} Fotos indexiert",
       "clear": "Zurücksetzen",
       "unavailable": "Aktiviere zuerst die KI-Verschlagwortung in den Einstellungen. Fotos werden dabei für die Suche indexiert.",
-      "failed": "KI-Suche fehlgeschlagen: {{error}}"
+      "failed": "KI-Suche fehlgeschlagen: {{error}}",
+      "stopIndex": "Aufbau des Suchindex stoppen",
+      "noCloseMatches": "Keine guten Treffer für „{{query}}“. Die ähnlichsten Fotos werden angezeigt.",
+      "englishHint": "Beschreibungen funktionieren auf Englisch am besten."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Suchindex"
+      }
     }
   },
   "lightroomWorkspace": {

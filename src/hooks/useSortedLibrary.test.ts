@@ -160,7 +160,14 @@ describe('AI similarity search', () => {
         filterCriteria: { colors: [], rating, rawStatus: RawStatus.All },
         searchCriteria: { tags: [], text, mode: 'AND' },
         sortCriteria: { key: 'name', order: 'desc' },
-        similaritySearch: scores && { kind: 'text', query: 'dog on a beach', scores, indexed: 4, total: 4 },
+        similaritySearch: scores && {
+          kind: 'text',
+          query: 'dog on a beach',
+          scores,
+          indexed: 4,
+          total: 4,
+          weak: false,
+        },
       },
       { appSettings: {} },
     ).map((image) => image.path);

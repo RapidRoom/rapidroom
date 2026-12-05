@@ -101,6 +101,8 @@ enum UpstreamInvokes {
   StartBackgroundIndexing = 'start_background_indexing',
   SearchImagesByText = 'search_images_by_text',
   FindSimilarImages = 'find_similar_images',
+  CancelSearchIndex = 'cancel_search_index',
+  SetSearchIndexPaused = 'set_search_index_paused',
   StartMerge = 'start_merge',
   SubscribeAnalytics = 'subscribe_analytics',
   TestAIConnectorConnection = 'test_ai_connector_connection',

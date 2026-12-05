@@ -4,6 +4,7 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{AppHandle, Manager, State};
 
 use super::embeddings::{self, FolderEmbeddings};
@@ -20,7 +21,72 @@ const TEXT_MARGIN: f32 = 0.03;
 /// score about 0.78 (median over 43 real photos), so the bar sits above that.
 const SIMILAR_MIN_SCORE: f32 = 0.85;
 
+/// Below this best text score nothing really matches; the nearest photos are still shown, marked
+/// as weak. On ~290 real photos, 20 queries had best scores of 0.21-0.30: clear subjects reached
+/// 0.24-0.30, queries with likely no match ("giraffe", "birthday cake") 0.21-0.23. Wrapping the
+/// query as "a photo of ..." did not separate matches better there (mean top-match z-score
+/// 3.21 vs 3.20), so the query is used as typed.
+const TEXT_MIN_SCORE: f32 = 0.22;
+
 pub const AI_SEARCH_UNAVAILABLE: &str = "ai-search-unavailable";
+
+pub const SEARCH_INDEX_STARTED: &str = "search-index-started";
+pub const SEARCH_INDEX_PROGRESS: &str = "search-index-progress";
+pub const SEARCH_INDEX_FINISHED: &str = "search-index-finished";
+pub const SEARCH_INDEX_CANCELLED: &str = "search-index-cancelled";
+
+/// Cancel and pause for the search-index backfill. Each run takes a new generation, so a cancel
+/// only stops the run it was meant for.
+pub struct SearchIndexControl {
+    generation: AtomicU64,
+    cancelled: AtomicBool,
+    paused: AtomicBool,
+}
+
+impl SearchIndexControl {
+    const fn new() -> Self {
+        Self {
+            generation: AtomicU64::new(0),
+            cancelled: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
+        }
+    }
+
+    pub fn begin(&self) -> u64 {
+        self.cancelled.store(false, Ordering::SeqCst);
+        self.generation.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn should_stop(&self, run: u64) -> bool {
+        self.cancelled.load(Ordering::SeqCst) || self.generation.load(Ordering::SeqCst) != run
+    }
+
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
+    }
+}
+
+pub static SEARCH_INDEX: SearchIndexControl = SearchIndexControl::new();
+
+#[tauri::command]
+pub fn cancel_search_index() {
+    SEARCH_INDEX.cancel();
+}
+
+/// The library calls this when the editor opens or closes, so the backfill leaves the CPU and
+/// GPU to editing.
+#[tauri::command]
+pub fn set_search_index_paused(paused: bool) {
+    SEARCH_INDEX.set_paused(paused);
+}
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +102,8 @@ pub struct SimilarityResults {
     /// How many of the searched photos have an embedding yet.
     pub indexed: usize,
     pub total: usize,
+    /// Text search only: even the best photo scored below `TEXT_MIN_SCORE`.
+    pub weak: bool,
 }
 
 /// Loads each folder's store once and looks up the photos in `paths`. Virtual copies share
@@ -85,6 +153,7 @@ fn rank_paths(
         matches,
         indexed,
         total: paths.len(),
+        weak: false,
     }
 }
 
@@ -93,9 +162,14 @@ pub fn rank_by_text_embedding(
     query: &[f32],
     paths: &[String],
 ) -> SimilarityResults {
-    rank_paths(cache_dir, query, paths, |ranked| {
+    let mut results = rank_paths(cache_dir, query, paths, |ranked| {
         embeddings::keep_close_to_best(ranked, TEXT_MARGIN)
-    })
+    });
+    results.weak = results
+        .matches
+        .first()
+        .is_some_and(|best| best.score < TEXT_MIN_SCORE);
+    results
 }
 
 pub fn rank_by_image_embedding(
@@ -270,6 +344,35 @@ mod tests {
         );
         assert_eq!(results.indexed, 5);
         assert_eq!(results.total, 6);
+    }
+
+    #[test]
+    fn a_weak_best_match_is_flagged() {
+        let cache = tempfile::tempdir().unwrap();
+        let paths = library(cache.path());
+        assert!(!rank_by_text_embedding(cache.path(), &axis(0, 1, 0.0), &paths).weak);
+        // Mostly off every stored vector: the best score is about 0.1.
+        let unrelated = axis(5, 0, 0.1);
+        let results = rank_by_text_embedding(cache.path(), &unrelated, &paths);
+        assert!(results.weak);
+        assert!(
+            !results.matches.is_empty(),
+            "the nearest photos are still shown"
+        );
+    }
+
+    #[test]
+    fn cancelling_stops_only_the_current_backfill_and_a_new_run_starts_clean() {
+        let control = SearchIndexControl::new();
+        let first = control.begin();
+        assert!(!control.should_stop(first));
+        control.cancel();
+        assert!(control.should_stop(first));
+        let second = control.begin();
+        assert!(!control.should_stop(second));
+        assert!(control.should_stop(first), "an older run never resumes");
+        control.set_paused(true);
+        assert!(control.is_paused() && !control.should_stop(second));
     }
 
     #[test]

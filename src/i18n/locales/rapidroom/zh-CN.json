@@ -436,7 +436,15 @@
       "indexed": "已索引 {{indexed}}/{{total}} 张照片",
       "clear": "清除",
       "unavailable": "请先在设置中开启 AI 标签。AI 标签运行时会为搜索建立照片索引。",
-      "failed": "AI 搜索失败：{{error}}"
+      "failed": "AI 搜索失败：{{error}}",
+      "stopIndex": "停止建立搜索索引",
+      "noCloseMatches": "没有与“{{query}}”接近的照片，正在显示最接近的照片。",
+      "englishHint": "使用英文描述效果最好。"
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "搜索索引"
+      }
     }
   },
   "lightroomWorkspace": {

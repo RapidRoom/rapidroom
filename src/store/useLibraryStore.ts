@@ -33,6 +33,8 @@ export interface SimilaritySearch {
   scores: Record<string, number>;
   indexed: number;
   total: number;
+  /** Text search: even the best photo is a poor match, so the results are only the nearest. */
+  weak: boolean;
 }
 
 interface LibraryState {
