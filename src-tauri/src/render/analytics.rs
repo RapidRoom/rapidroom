@@ -86,18 +86,12 @@ pub fn calculate_histogram(
 ) -> Result<HistogramData, String> {
     let weights = weights_for(frame, weights);
     let width = frame.width as usize;
-    let empty = || [[0u64; 256]; 4];
-    let add = |acc: &mut [[u64; 256]; 4], px: &[u8; 4], weight: u64| {
-        let r = px[0] as usize;
-        let g = px[1] as usize;
-        let b = px[2] as usize;
-
-        acc[0][r] += weight;
-        acc[1][g] += weight;
-        acc[2][b] += weight;
-
-        let luma = (r * 218 + g * 732 + b * 74) >> 10;
-        acc[3][luma.min(255)] += weight;
+    // Saturating: a weighted bin can pass `u32` only on a preview over ~33 MP with one flat
+    // masked colour, and the top bins are clipped to the 99th percentile when drawn anyway.
+    let empty = || [[0u32; 256]; 4];
+    let bins = |px: &[u8; 4]| {
+        let [r, g, b] = [px[0], px[1], px[2]].map(usize::from);
+        [r, g, b, ((r * 218 + g * 732 + b * 74) >> 10).min(255)]
     };
 
     let counts = (0..frame.height as usize)
@@ -108,14 +102,20 @@ pub fn calculate_histogram(
             match weights {
                 None => {
                     for px in frame.row(y).iter().skip(first).step_by(2) {
-                        add(&mut acc, px, 1);
+                        for (channel, bin) in acc.iter_mut().zip(bins(px)) {
+                            channel[bin] += 1;
+                        }
                     }
                 }
                 Some(weights) => {
                     let mask = &weights.as_raw()[y * width..(y + 1) * width];
-                    for (px, &weight) in frame.row(y).iter().zip(mask).skip(first).step_by(2) {
+                    let row = frame.row(y);
+                    for x in (first..width).step_by(2) {
+                        let weight = mask[x] as u32;
                         if weight != 0 {
-                            add(&mut acc, px, weight as u64);
+                            for (channel, bin) in acc.iter_mut().zip(bins(&row[x])) {
+                                channel[bin] = channel[bin].saturating_add(weight);
+                            }
                         }
                     }
                 }
@@ -125,7 +125,7 @@ pub fn calculate_histogram(
         .reduce(empty, |mut a, b| {
             for (a_channel, b_channel) in a.iter_mut().zip(b.iter()) {
                 for (a_bin, b_bin) in a_channel.iter_mut().zip(b_channel.iter()) {
-                    *a_bin += b_bin;
+                    *a_bin = a_bin.saturating_add(*b_bin);
                 }
             }
             a
