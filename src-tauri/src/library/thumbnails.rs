@@ -1162,15 +1162,15 @@ mod render_key_tests {
         // The default key keeps its old shape, so existing thumbnails stay valid.
         assert!(key(&defaults).ends_with(&format!("{:?}", defaults.always_decode_raw_thumbnails)));
         assert_eq!(key(&defaults), key(&AppSettings::default()));
-        let changes: [Box<dyn Fn(&mut AppSettings)>; 8] = [
-            Box::new(|s| s.medium_thumbnail_resolution = Some(1920)),
-            Box::new(|s| s.small_thumbnail_resolution = Some(320)),
-            Box::new(|s| s.raw_highlight_compression = Some(1.0)),
-            Box::new(|s| s.raw_preprocessing_color_nr = Some(0.9)),
-            Box::new(|s| s.capture_sharpening = Some(50.0)),
-            Box::new(|s| s.apply_preprocessing_to_non_raws = Some(true)),
-            Box::new(|s| s.use_apple_raw9 = Some(true)),
-            Box::new(|s| s.remove_hot_pixels = Some(false)),
+        let changes: [fn(&mut AppSettings); 8] = [
+            |s| s.medium_thumbnail_resolution = Some(1920),
+            |s| s.small_thumbnail_resolution = Some(320),
+            |s| s.raw_highlight_compression = Some(1.0),
+            |s| s.raw_preprocessing_color_nr = Some(0.9),
+            |s| s.capture_sharpening = Some(50.0),
+            |s| s.apply_preprocessing_to_non_raws = Some(true),
+            |s| s.use_apple_raw9 = Some(true),
+            |s| s.remove_hot_pixels = Some(false),
         ];
         let mut seen = vec![key(&defaults)];
         for change in changes {
