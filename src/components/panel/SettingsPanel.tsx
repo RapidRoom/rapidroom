@@ -1365,6 +1365,20 @@ export default function SettingsPanel({
                         </AnimatePresence>
                       </div>
 
+                      {osPlatform === 'linux' && (
+                        <SettingItem
+                          inline
+                          label={t('settings.general.cardDetection')}
+                          description={t('settings.general.cardDetectionDesc')}
+                        >
+                          <Switch
+                            checked={appSettings?.cardDetection !== false}
+                            id="card-detection-toggle"
+                            onChange={(checked) => onSettingsChange({ ...appSettings, cardDetection: checked })}
+                          />
+                        </SettingItem>
+                      )}
+
                       <SettingItem
                         inline
                         label={t('settings.general.folderImageCounts')}
