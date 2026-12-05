@@ -509,7 +509,10 @@ pub async fn generate_uncropped_preview(
             1.0
         };
 
-        let geometry = get_geometry_params_from_json(loaded_image.lens_path(), &adjustments_clone);
+        let geometry = crate::render::geometry::GeometryParams {
+            decoded_lateral_ca: loaded_image.lateral_ca,
+            ..get_geometry_params_from_json(loaded_image.lens_path(), &adjustments_clone)
+        };
         let has_geometry = !is_geometry_identity(&geometry);
         let source = RenderSource::new(
             &source_image,
@@ -655,7 +658,10 @@ pub async fn warm_culling_decode(
             return Ok(());
         }
 
-        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let settings = crate::adjustments::rapidroom_lateral_ca::editor_settings(
+            &load_settings(app_handle.clone()).unwrap_or_default(),
+            &path,
+        );
         decode_reusable_pristine(
             &state.decoded_image_cache,
             &state.decode_flights,
@@ -842,7 +848,11 @@ async fn render_preview_for_path(
                     &state.decoded_image_cache,
                     &state.decode_flights,
                     &source_path,
-                    &settings,
+                    &crate::adjustments::rapidroom_lateral_ca::settings_for(
+                        &settings,
+                        &path,
+                        &js_adjustments,
+                    ),
                     cancel_token.clone(),
                 )?)
             } else {
