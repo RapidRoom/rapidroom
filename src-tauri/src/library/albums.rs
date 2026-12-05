@@ -436,7 +436,7 @@ pub fn sync_album_path_changes(
     }
 }
 
-fn sync_album_path_changes_checked(
+pub(crate) fn sync_album_path_changes_checked(
     app_handle: &AppHandle,
     renames: Option<&HashMap<String, String>>,
     deletions: Option<&HashSet<String>>,

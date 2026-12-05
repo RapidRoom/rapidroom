@@ -389,9 +389,16 @@ fn sanitized_name(name: &str) -> String {
 pub fn video_save_project(
     path: String,
     revision: u64,
+    existing_only: Option<bool>,
     app_handle: AppHandle,
     video: State<'_, VideoState>,
 ) -> Result<(), String> {
+    // An autosave for an already-moved session must never recreate the source.
+    if existing_only.unwrap_or(false)
+        && !Path::new(&path).try_exists().map_err(|e| e.to_string())?
+    {
+        return Err(format!("Project file no longer exists: {path}"));
+    }
     let revision = video.revisions.get(revision)?;
     crate::video::proxy::pin_project(
         &app_handle,

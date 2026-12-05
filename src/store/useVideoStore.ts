@@ -325,11 +325,15 @@ const probeMedia = (path: string) => {
 };
 
 let saveSubmit: Promise<unknown> = Promise.resolve();
+let movingProjectSources: Array<string> = [];
+let pendingProjectOpen: { path: string } | undefined;
 
-const writeProject = async (path: string, project: VideoProject) => {
+const writeProject = async (path: string, project: VideoProject, existingOnly = false) => {
   const submit = saveSubmit
     .catch(() => undefined)
-    .then(() => withRevision(project, (revision) => invoke(Invokes.VideoSaveProject, { path, revision })));
+    .then(() =>
+      withRevision(project, (revision) => invoke(Invokes.VideoSaveProject, { path, revision, existingOnly })),
+    );
   saveSubmit = submit;
   await submit;
   await invoke(Invokes.VideoProjectSaved, { path });
@@ -338,8 +342,13 @@ const writeProject = async (path: string, project: VideoProject) => {
 const saveProject = debounce(() => {
   const { project, session } = getVideo();
   if (!project || session?.kind !== 'project' || session.draft) return;
-  return writeProject(session.path, project).catch((err) =>
-    showError('video.toasts.saveFailed', err, { retry: () => saveProject() }),
+  if (movingProjectSources.some((path) => isWithin(session.path, path))) return;
+  return writeProject(session.path, project, true).then(
+    () => true,
+    (err) => {
+      showError('video.toasts.saveFailed', err, { retry: () => saveProject() });
+      return false;
+    },
   );
 }, SAVE_DELAY_MS);
 
@@ -1215,7 +1224,12 @@ const reconnectMedia = (paths: Array<string>, current: () => boolean) => {
   }
 };
 
-const startProject = async (session: ProjectSession, opened: VideoProject, current: () => boolean) => {
+const startProject = async (
+  session: ProjectSession,
+  opened: VideoProject,
+  current: () => boolean,
+  currentPath = () => session.path,
+) => {
   const originals = await linkImmich(opened.media, true);
   const project = withOriginals(opened, originals);
   const downloading = new Set([...originals.values()].filter((original) => original.missing).map(({ path }) => path));
@@ -1225,7 +1239,8 @@ const startProject = async (session: ProjectSession, opened: VideoProject, curre
   const paths = project.media.map((media) => media.path).filter((path) => !downloading.has(path));
   await ensureMedia(paths.filter((path) => placed.has(path)));
   if (!current()) return;
-  resetSessionState(session, tidy({ ...project, name: fileStem(session.path) }));
+  const path = currentPath();
+  resetSessionState({ ...session, path }, tidy({ ...project, name: fileStem(path) }));
   handOffEditor();
   const first = mainTrack(project).items[0];
   if (first) setVideo({ selection: [first.id] });
@@ -1309,11 +1324,12 @@ const writeDraft = async (session: ProjectSession, project: VideoProject) => {
 
 export const saveOpenProject = async () => {
   debouncedSave.flush();
+  if (isOpenWithin(movingProjectSources)) await projectMoveQueue.catch(() => undefined);
   const { session, project } = getVideo();
   if (session?.kind !== 'project' || !project) return false;
   if (!session.draft) {
-    await saveProject.flush();
-    return true;
+    saveProject();
+    return (await saveProject.flush()) ?? false;
   }
   draftSave ??= writeDraft(session, project).finally(() => {
     draftSave = null;
@@ -1378,8 +1394,41 @@ const followProjectPath = async <T>(
 export const followProjectRename = (paths: Array<string>, rename: () => Promise<Array<string>>) =>
   followProjectPath(paths, rename, (renamed, index) => renamed[index]);
 
-export const followProjectMove = (paths: Array<string>, move: () => Promise<Record<string, string>>) =>
-  followProjectPath(paths, move, (moved, index) => moved[paths[index]]);
+interface MoveOutcome {
+  moved: Record<string, string>;
+  error: string | null;
+}
+
+let projectMoveQueue: Promise<unknown> = Promise.resolve();
+
+export const followProjectMove = (paths: Array<string>, move: () => Promise<MoveOutcome>) => {
+  const result = projectMoveQueue
+    .catch(() => undefined)
+    .then(async () => {
+      const { session, project } = getVideo();
+      const saving = isOpenWithin(paths) ? saveProject.flush() : undefined;
+      movingProjectSources = paths;
+      try {
+        await saving;
+        const outcome = await move();
+        const retarget = (path: string) => {
+          const source = Object.keys(outcome.moved).find((source) => isWithin(path, source));
+          return source ? outcome.moved[source] + path.slice(source.length) : path;
+        };
+        if (pendingProjectOpen) pendingProjectOpen.path = retarget(pendingProjectOpen.path);
+        const current = getVideo().session;
+        if (current?.kind === 'project') moveProject(current, retarget(current.path));
+        void refreshRecentProjects();
+        markOffline(Object.keys(outcome.moved));
+        return outcome;
+      } finally {
+        movingProjectSources = [];
+        if (isOpenWithin(paths) && (getVideo().session !== session || getVideo().project !== project)) saveProject();
+      }
+    });
+  projectMoveQueue = result;
+  return result;
+};
 
 const isOpenWithin = (paths: Array<string>) => {
   const { session } = getVideo();
@@ -1490,13 +1539,23 @@ export const openProjectFile = async (path: string) => {
   if (!(await confirmLeave()) || !current()) return;
   leaveSessions();
   enterProjectView();
+  const pending = { path };
+  pendingProjectOpen = pending;
   try {
-    const project = await loadProjectFile(path);
-    if (current()) await startProject({ kind: 'project', path, draft: false }, project, current);
+    const project = await loadProjectFile(path).catch(async (error: unknown) => {
+      await projectMoveQueue.catch(() => undefined);
+      if (!current() || pending.path === path) throw error;
+      return loadProjectFile(pending.path);
+    });
+    if (current()) {
+      await startProject({ kind: 'project', path, draft: false }, project, current, () => pending.path);
+    }
   } catch (err) {
     if (!current()) return;
     leaveEmptyProjectView();
-    showError('video.toasts.openFailed', err, { retry: () => void openProjectFile(path) });
+    showError('video.toasts.openFailed', err, { retry: () => void openProjectFile(pending.path) });
+  } finally {
+    if (pendingProjectOpen === pending) pendingProjectOpen = undefined;
   }
 };
 

@@ -8,12 +8,20 @@ import { Invokes } from '../types/invokes';
 import type { Album, AlbumItem } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
+import { currentProjectPath, openProjectFile, setVideo } from '../store/useVideoStore';
+import { createProject, settingsFor } from '../utils/video/model';
 import { JobKind } from '../store/useProcessStore';
 import { transferFiles, useFileOperations } from './useFileOperations';
 import { resetAlbumSyncState } from '../utils/albums';
 import { DEFAULT_RENAME_OPTIONS } from '../utils/batchRename';
 import { useLibraryActions } from './useLibraryActions';
 import { useRapidRoomListeners } from './useRapidRoomListeners';
+
+const { prepareProject } = vi.hoisted(() => ({ prepareProject: vi.fn() }));
+vi.mock('../store/videoTimelapse', async (load) => ({
+  ...(await load<typeof import('../store/videoTimelapse')>()),
+  prepareTimelapses: prepareProject,
+}));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -220,12 +228,73 @@ describe('album tree synchronization after file operations (#565)', () => {
     expect(useLibraryStore.getState().albumTree).toEqual(tree);
   });
 
+  it('follows an open video project and refreshes albums before reporting a partial move', async () => {
+    const from = '/p/trip.rrproj';
+    const to = '/dst/trip.rrproj';
+    const failure = 'Could not move the next photo';
+    const albums = [makeAlbum(['/dst/IMG_1.ARW'])];
+    setVideo({
+      project: createProject('trip', settingsFor(undefined)),
+      session: { kind: 'project', path: from, draft: false },
+    });
+    mockCommand(Invokes.MoveFiles, () => {
+      // The same project can be reopened while the backend move is running.
+      setVideo({ session: { kind: 'project', path: from, draft: false } });
+      return {
+        moved: { [from]: to, '/p/IMG_1.ARW': '/dst/IMG_1.ARW' },
+        error: failure,
+      };
+    });
+    mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: albums, revision: 1 }));
+    try {
+      const result = await transferFiles(JobKind.Move, [from, '/p/IMG_1.ARW', '/p/IMG_2.ARW'], '/dst').catch(
+        (error: unknown) => String(error),
+      );
+      expect(currentProjectPath()).toBe(to);
+      expect(useLibraryStore.getState().albumTree).toEqual(albums);
+      expect(result).toContain(failure);
+    } finally {
+      setVideo({ session: null, project: null });
+    }
+  });
+
+  it('retargets a real project open paused after loading the source file', async () => {
+    const from = '/p/pending.rrproj';
+    const to = '/dst/pending.rrproj';
+    const project = createProject('pending', settingsFor(undefined));
+    let loaded!: () => void;
+    let resume!: (value: typeof project) => void;
+    const reading = new Promise<void>((resolve) => (loaded = resolve));
+    const preparing = new Promise<typeof project>((resolve) => (resume = resolve));
+    prepareProject.mockImplementationOnce(() => {
+      loaded();
+      return preparing;
+    });
+    setVideo({ session: null, project: null });
+    mockCommand(Invokes.VideoLoadProject, () => project);
+    mockCommand(Invokes.MoveFiles, () => ({ moved: { [from]: to }, error: null }));
+    mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: [], revision: 1 }));
+    const opening = openProjectFile(from);
+    try {
+      await reading;
+      await transferFiles(JobKind.Move, [from], '/dst');
+      expect(currentProjectPath()).toBeNull();
+      resume(project);
+      await opening;
+      expect(currentProjectPath()).toBe(to);
+    } finally {
+      resume(project);
+      await opening;
+      setVideo({ session: null, project: null });
+    }
+  });
+
   it('reloads albumTree on albums-changed events and after move/delete', async () => {
     let backendAlbums: AlbumItem[] = [makeAlbum(['/p/IMG_1.ARW'])];
 
     mockCommand(Invokes.MoveFiles, () => {
       backendAlbums = [makeAlbum(['/dst/IMG_1.ARW'])];
-      return { '/p/IMG_1.ARW': '/dst/IMG_1.ARW' };
+      return { moved: { '/p/IMG_1.ARW': '/dst/IMG_1.ARW' }, error: null };
     });
     mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: structuredClone(backendAlbums), revision: 0 }));
 
