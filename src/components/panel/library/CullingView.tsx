@@ -48,7 +48,6 @@ import { VideoBadge, VideoSkim } from './VideoOverlays';
 import { AfPointBoxes } from '../../rapidroom/AfPointsOverlay';
 import { useAfAreas } from '../../../hooks/useAfPoints';
 import { mapAfAreas } from '../../../utils/afPoints';
-import { useUIStore } from '../../../store/useUIStore';
 
 const NOOP = () => {};
 
