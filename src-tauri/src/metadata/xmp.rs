@@ -300,6 +300,15 @@ fn merge_subject_keywords(
             continue;
         }
         let user_tag = user_tag(keyword);
+        // Older releases imported a path's names from `dc:subject` as flat
+        // keywords. On first sight of the path they become part of it again.
+        if is_own_path(keyword) && !tags.contains(&user_tag) {
+            let names: Vec<String> = names_in(keyword)
+                .filter(|name| packet.covered(name))
+                .map(self::user_tag)
+                .collect();
+            tags.retain(|tag| !names.contains(tag));
+        }
         // Older releases imported keywords as bare tags. Promote those matches
         // so they remain visible and survive AI cleanup.
         if !keyword.starts_with(COLOR_TAG_PREFIX)
@@ -322,6 +331,10 @@ fn merge_subject_keywords(
 /// been agreed (for example a new `.rrdata`), so nothing on it counts as removed.
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
 pub(crate) struct SyncBase {
+    /// The XMP file name this was agreed with. Another file (a new darktable
+    /// sidecar, a recreated XMP, a duplicate's) has no base.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keywords: Option<Vec<String>>,
     /// `xmp:Rating` as written: -1 is a reject.
@@ -341,6 +354,29 @@ impl SyncBase {
             .get(SYNC_BASE_KEY)
             .and_then(|value| serde_json::from_value(value.clone()).ok())
             .unwrap_or_default()
+    }
+
+    fn file_name(xmp: &Path) -> Option<String> {
+        xmp.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    }
+
+    /// The base agreed with `xmp`, or none.
+    fn matching(self, xmp: &Path) -> Self {
+        if self.file.is_some() && self.file == Self::file_name(xmp) {
+            self
+        } else {
+            Self::default()
+        }
+    }
+
+    fn for_xmp(metadata: &ImageMetadata, xmp: &Path) -> Self {
+        Self::read(metadata).matching(xmp)
+    }
+
+    fn agreed_with(mut self, xmp: &Path) -> Self {
+        self.file = Self::file_name(xmp);
+        self
     }
 
     fn store(&self, metadata: &mut ImageMetadata) {
@@ -403,7 +439,7 @@ pub(crate) fn import_xmp_subjects(
     {
         let packet = PacketKeywords::new(&xmp_dom::metadata(&content));
         if policy.newest_wins {
-            let mut base = SyncBase::read(metadata);
+            let mut base = SyncBase::for_xmp(metadata, &path).agreed_with(&path);
             base.keywords = Some(merge_keywords_since(
                 tags,
                 &packet,
@@ -536,7 +572,7 @@ fn newest_wins_from_xmp(
     let before = serde_json::to_value(&*metadata).ok();
     let xmp_newer = is_newer(xmp_file, sidecar_path);
     let old_base = SyncBase::read(metadata);
-    let mut base = old_base.clone();
+    let mut base = SyncBase::for_xmp(metadata, xmp_file).agreed_with(xmp_file);
 
     let theirs = parsed.rating.map_or(0, i16::from);
     match base.rating {
@@ -844,26 +880,42 @@ fn keeps_xmp_value<T: PartialEq>(theirs: &T, ours: &T, base: Option<&T>, xmp_new
     base.is_some_and(|base| theirs != base && (ours == base || xmp_newer))
 }
 
-/// darktable keeps several labels; leave its list alone unless RapidRoom's label changed.
+/// darktable keeps several labels; leave its list alone unless RapidRoom's label
+/// changed. A change replaces the old label and keeps the ones after the new one,
+/// so RapidRoom still reads its own label first. Clearing the label clears all.
 fn darktable_labels(parsed: &xmp_dom::Metadata, label: Option<&str>) -> Option<Vec<u8>> {
     if !is_darktable_packet(parsed) {
         return None;
     }
-    let current = parsed.color_labels.as_deref().and_then(darktable_label);
+    let old = parsed.color_labels.as_deref().unwrap_or_default();
+    let current = darktable_label(old);
     if current.as_deref().map(str::to_lowercase) == label.map(str::to_lowercase) {
         return None;
     }
-    Some(
-        label
-            .and_then(|label| {
-                DARKTABLE_LABELS
-                    .iter()
-                    .position(|name| name.eq_ignore_ascii_case(label))
-            })
-            .and_then(|index| u8::try_from(index).ok())
-            .into_iter()
-            .collect(),
-    )
+    let Some(new) = label
+        .and_then(|label| {
+            DARKTABLE_LABELS
+                .iter()
+                .position(|name| name.eq_ignore_ascii_case(label))
+        })
+        .and_then(|index| u8::try_from(index).ok())
+    else {
+        return Some(Vec::new());
+    };
+    let replaced = old
+        .iter()
+        .copied()
+        .filter(|&l| usize::from(l) < DARKTABLE_LABELS.len())
+        .min();
+    let mut labels: Vec<u8> = old
+        .iter()
+        .copied()
+        .filter(|&l| l > new && Some(l) != replaced)
+        .chain([new])
+        .collect();
+    labels.sort_unstable();
+    labels.dedup();
+    Some(labels)
 }
 
 /// The predicate receives the internal user tag for each existing XMP keyword.
@@ -996,11 +1048,15 @@ fn write_xmp(
         .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
     let saved_tags = saved.as_ref().map_or(&metadata.tags, |saved| &saved.tags);
     let saved_tags = saved_tags.as_deref().unwrap_or_default();
-    let base = if policy.newest_wins {
-        saved.as_ref().map_or_else(
-            || SyncBase::read(metadata),
-            |saved| saved.base.clone().unwrap_or_default(),
-        )
+    // A packet created here from the skeleton has no base.
+    let base = if policy.newest_wins && existing.is_some() {
+        saved
+            .as_ref()
+            .map_or_else(
+                || SyncBase::read(metadata),
+                |saved| saved.base.clone().unwrap_or_default(),
+            )
+            .matching(&path)
     } else {
         SyncBase::default()
     };
@@ -1024,10 +1080,7 @@ fn write_xmp(
             && !saved_tags.contains(&user_tag(keyword))
     };
     let retain = |tag: &str| {
-        retain_subject(tag)
-            && !tag
-                .strip_prefix(USER_TAG_PREFIX)
-                .is_some_and(|keyword| removed_here(keyword))
+        retain_subject(tag) && !tag.strip_prefix(USER_TAG_PREFIX).is_some_and(removed_here)
     };
     let plan = plan_keywords(&packet, saved_tags, &retain, &removed_in_xmp);
     let label = xmp_label(saved_tags);
@@ -1076,12 +1129,10 @@ fn write_xmp(
         log::error!("Failed to write XMP: {}", error);
         return None;
     }
-    Some(agreement_after_write(
-        &xmp_dom::metadata(&updated),
-        saved_tags,
-        metadata,
-        &base,
-    ))
+    Some(
+        agreement_after_write(&xmp_dom::metadata(&updated), saved_tags, metadata, &base)
+            .agreed_with(&path),
+    )
 }
 
 /// The base after a write: values both sides now hold, plus keywords whose
@@ -1111,6 +1162,7 @@ fn agreement_after_write(
     let rating = rapidroom_rating(metadata).unwrap_or(0);
     let label = xmp_label_of(saved_tags);
     SyncBase {
+        file: None,
         keywords: Some(keywords),
         rating: (written.rating.map_or(0, i16::from) == rating)
             .then_some(rating)
@@ -1642,6 +1694,10 @@ mod interop_tests {
             p.write(&metadata);
             xmp_dom::metadata(&fs::read_to_string(p.darktable()).unwrap())
         };
+        // Green (shown) and blue: red replaces green and blue stays.
+        let red = set_label(Some("Red"));
+        assert_eq!(red.color_labels, Some(vec![0, 3]));
+        assert_eq!(packet_label(&red).as_deref(), Some("Red"));
         let blue = set_label(Some("Blue"));
         assert_eq!(blue.color_labels, Some(vec![3]));
         assert_eq!(packet_label(&blue).as_deref(), Some("Blue"));
@@ -1961,6 +2017,140 @@ mod interop_tests {
                 .keywords
                 .is_some_and(|k| k.contains(&"Animals|dog".to_string()))
         );
+    }
+
+    #[test]
+    fn flat_names_from_older_releases_rejoin_their_path() {
+        let _card = CardMode::off();
+        let _policy = Policy::set(false, false);
+        let p = photo();
+        fs::write(p.adobe(), LIGHTROOM).unwrap();
+        // What main and 2.4.x saved after listing this folder.
+        p.save(&ImageMetadata {
+            tags: Some(
+                [
+                    "user:Paris",
+                    "user:Europe",
+                    "user:Places",
+                    "user:beach",
+                    "user:dog",
+                    "user:Animals",
+                    "user:canine",
+                    "color:red",
+                ]
+                .map(String::from)
+                .to_vec(),
+            ),
+            ..Default::default()
+        });
+        let metadata = p.load();
+        assert_eq!(
+            tags(&metadata),
+            [
+                "color:red",
+                "user:Animals|dog",
+                "user:Places|Europe|Paris",
+                "user:beach",
+                "user:canine",
+            ]
+        );
+        p.write(&metadata);
+        let written = xmp_dom::metadata(&fs::read_to_string(p.adobe()).unwrap());
+        assert_eq!(written.hierarchy, xmp_dom::metadata(LIGHTROOM).hierarchy);
+        assert_eq!(tags(&p.load()), tags(&metadata));
+    }
+
+    const AGREED_TAGS: [&str; 5] = [
+        "color:red",
+        "user:Animals|dog",
+        "user:Places|Europe|Paris",
+        "user:beach",
+        "user:canine",
+    ];
+
+    /// Lightroom sidecar loaded, written and loaded again with newest-wins on.
+    fn agreed_lightroom_photo() -> Photo {
+        let p = photo();
+        fs::write(p.adobe(), LIGHTROOM).unwrap();
+        p.write(&p.load());
+        let metadata = p.load();
+        assert_eq!(tags(&metadata), AGREED_TAGS);
+        assert_eq!(metadata.rating, 3);
+        assert!(SyncBase::read(&metadata).file.is_some());
+        p
+    }
+
+    fn assert_kept(metadata: &ImageMetadata) {
+        assert_eq!(tags(metadata), AGREED_TAGS);
+        assert_eq!(metadata.rating, 3);
+    }
+
+    #[test]
+    fn newest_wins_a_new_darktable_sidecar_is_not_a_removal() {
+        let _card = CardMode::off();
+        let _policy = Policy::set(false, true);
+        let p = agreed_lightroom_photo();
+        // darktable imports the folder: one star, only its internal tag, no labels.
+        let fresh = DARKTABLE
+            .replace(r#"xmp:Rating="2""#, r#"xmp:Rating="1""#)
+            .replace(
+                "   <darktable:colorlabels>\n    <rdf:Seq>\n     <rdf:li>2</rdf:li>\n     <rdf:li>3</rdf:li>\n    </rdf:Seq>\n   </darktable:colorlabels>\n",
+                "",
+            )
+            .replace(
+                "     <rdf:li>Paris</rdf:li>\n     <rdf:li>Places</rdf:li>\n     <rdf:li>sunset</rdf:li>\n",
+                "",
+            )
+            .replace(
+                "     <rdf:li>Places|Paris</rdf:li>\n     <rdf:li>sunset</rdf:li>\n",
+                "",
+            );
+        assert!(!fresh.contains("colorlabels") && !fresh.contains("sunset"));
+        fs::write(p.darktable(), fresh).unwrap();
+        at(&p.adobe(), 0);
+        at(&p.sidecar, 50);
+        at(&p.darktable(), 100);
+        assert_eq!(resolve_xmp_path(&p.raw), Some(p.darktable()));
+        assert_kept(&p.load());
+        assert_kept(&p.load());
+    }
+
+    #[test]
+    fn newest_wins_a_recreated_xmp_gets_everything_back() {
+        let _card = CardMode::off();
+        let _policy = Policy::set(false, true);
+        let p = agreed_lightroom_photo();
+        fs::remove_file(p.adobe()).unwrap();
+        p.write(&p.load());
+        let packet = xmp_dom::metadata(&fs::read_to_string(p.adobe()).unwrap());
+        assert_eq!(packet.rating, Some(3));
+        assert_eq!(packet.label.as_deref(), Some("Red"));
+        assert!(
+            packet
+                .hierarchy
+                .contains(&"Places|Europe|Paris".to_string())
+        );
+        assert_kept(&p.load());
+    }
+
+    #[test]
+    fn newest_wins_a_duplicate_keeps_its_copied_metadata() {
+        let _card = CardMode::off();
+        let _policy = Policy::set(false, true);
+        let p = agreed_lightroom_photo();
+        // As duplicating does: raw and `.rrdata` copied, the XMP not.
+        let raw = p.raw.with_file_name("IMG_0001_1.ARW");
+        fs::copy(&p.raw, &raw).unwrap();
+        let sidecar = get_primary_sidecar_path(&raw);
+        fs::copy(&p.sidecar, &sidecar).unwrap();
+        let dup = Photo {
+            _dir: tempfile::tempdir().unwrap(),
+            raw,
+            sidecar,
+        };
+        dup.write(&dup.load());
+        assert_kept(&dup.load());
+        assert_kept(&p.load());
     }
 
     #[test]

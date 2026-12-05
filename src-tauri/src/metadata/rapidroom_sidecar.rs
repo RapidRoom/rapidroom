@@ -94,6 +94,8 @@ fn lock_target(path: &Path) -> std::io::Result<PathBuf> {
 /// Runs `f` holding `path`'s write lock: the caller's, when this thread already
 /// holds it, or a new one. `None` when this thread holds only other sidecars'
 /// locks (taking another here would deadlock) or the lock cannot be taken.
+/// No XMP writer holds another photo's lock today; a new one that does would
+/// skip recording the XMP sync base (main's behaviour, never a lost edit).
 pub fn with_sidecar_lock<R>(path: &Path, f: impl FnOnce() -> R) -> Option<R> {
     let target = lock_target(path).ok()?;
     let (holds_this, holds_any) =
