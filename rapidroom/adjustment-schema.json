@@ -3223,7 +3223,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 528,
+      "line": 532,
       "valueExpression": "adjustments.glowAmount",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(CreativeAdjustment.GlowAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.glow')",
@@ -3234,7 +3234,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 539,
+      "line": 543,
       "valueExpression": "adjustments.halationAmount",
       "changeExpression": "(e: SliderChangeEvent) =>\n              handleAdjustmentChange(CreativeAdjustment.HalationAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.halation')",
@@ -3245,7 +3245,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 553,
+      "line": 557,
       "valueExpression": "adjustments.flareAmount",
       "changeExpression": "(e: SliderChangeEvent) =>\n                handleAdjustmentChange(CreativeAdjustment.FlareAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.lightFlares')",
@@ -3256,7 +3256,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 577,
+      "line": 581,
       "valueExpression": "blurUntouched ? 0 : (adjustments.motionBlurShutter ?? 0)",
       "changeExpression": "(e: SliderChangeEvent) => {\n                  if (blurUntouched)\n                    setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, [Effect.MotionBlurType]: 'shutter' }));\n                  handleAdjustmentChange(Effect.MotionBlurShutter, e.target.value);\n                }",
       "labelExpression": "t('adjustments.effects.motionBlurShutter')",
@@ -3267,7 +3267,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 594,
+      "line": 598,
       "valueExpression": "adjustments.motionBlurAmount ?? 0",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.MotionBlurAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3278,7 +3278,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 607,
+      "line": 611,
       "valueExpression": "adjustments.motionBlurAngle ?? 0",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.MotionBlurAngle, e.target.value)",
       "labelExpression": "t('adjustments.effects.motionBlurAngle')",
@@ -3289,7 +3289,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 632,
+      "line": 636,
       "valueExpression": "adjustments.motionBlurHighlights ?? 30",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.MotionBlurHighlights, e.target.value)",
       "labelExpression": "t('adjustments.effects.motionBlurHighlights')",
@@ -3300,7 +3300,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 716,
+      "line": 720,
       "valueExpression": "adjustments.motionBlurDepth ?? 50",
       "changeExpression": "(e: SliderChangeEvent) =>\n                        handleAdjustmentChange(Effect.MotionBlurDepth, e.target.value)",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3311,7 +3311,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 744,
+      "line": 748,
       "valueExpression": "adjustments.pixelateAmount",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.PixelateAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3322,7 +3322,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 775,
+      "line": 779,
       "valueExpression": "adjustments.lensBlurAmount ?? 50",
       "changeExpression": "(e: SliderChangeEvent) =>\n                          handleAdjustmentChange(Effect.LensBlurAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3333,7 +3333,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 790,
+      "line": 794,
       "valueExpression": "adjustments.lensBlurDiffusion ?? 0",
       "changeExpression": "(e: SliderChangeEvent) =>\n                          handleAdjustmentChange(Effect.lensBlurDiffusion, e.target.value)",
       "labelExpression": "t('adjustments.effects.lensDiffusion')",
@@ -3344,7 +3344,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 867,
+      "line": 871,
       "valueExpression": "adjustments.relightAmbient ?? -50",
       "changeExpression": "(e: SliderChangeEvent) =>\n                            handleAdjustmentChange(Effect.RelightAmbient, e.target.value)",
       "labelExpression": "t('adjustments.effects.relightAmbient')",
@@ -3355,7 +3355,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 881,
+      "line": 885,
       "valueExpression": "adjustments.relightSoftness ?? 25",
       "changeExpression": "(e: SliderChangeEvent) =>\n                            handleAdjustmentChange(Effect.RelightSoftness, e.target.value)",
       "labelExpression": "t('adjustments.effects.relightSoftness')",
@@ -3366,7 +3366,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 896,
+      "line": 900,
       "valueExpression": "adjustments.relightShine ?? 0",
       "changeExpression": "(e: SliderChangeEvent) =>\n                            handleAdjustmentChange(Effect.RelightShine, e.target.value)",
       "labelExpression": "t('adjustments.effects.relightShine')",
@@ -3377,7 +3377,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 916,
+      "line": 920,
       "valueExpression": "adjustments.relightShadowSoftness ?? 15",
       "changeExpression": "(e: SliderChangeEvent) =>\n                              handleAdjustmentChange(Effect.RelightShadowSoftness, e.target.value)",
       "labelExpression": "t('adjustments.effects.relightShadowSoftness')",
@@ -3388,7 +3388,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1007,
+      "line": 1016,
       "valueExpression": "activeLight.intensity",
       "changeExpression": "",
       "labelExpression": "t('adjustments.effects.relightIntensity')",
@@ -3400,7 +3400,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1034,
+      "line": 1043,
       "valueExpression": "activeLight.depth",
       "changeExpression": "",
       "labelExpression": "t('adjustments.effects.relightDepth')",
@@ -3412,7 +3412,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1046,
+      "line": 1055,
       "valueExpression": "activeLight.radius",
       "changeExpression": "",
       "labelExpression": "t('adjustments.effects.relightFalloff')",
@@ -3424,7 +3424,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1062,
+      "line": 1071,
       "valueExpression": "activeLight.angle",
       "changeExpression": "",
       "labelExpression": "t('adjustments.effects.relightAngle')",
@@ -3436,7 +3436,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1075,
+      "line": 1084,
       "valueExpression": "activeLight.elevation",
       "changeExpression": "",
       "labelExpression": "t('adjustments.effects.relightElevation')",
@@ -3448,7 +3448,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1091,
+      "line": 1100,
       "valueExpression": "activeLight.cone",
       "changeExpression": "",
       "labelExpression": "t('adjustments.effects.relightCone')",
@@ -3460,7 +3460,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1103,
+      "line": 1112,
       "valueExpression": "activeLight.feather",
       "changeExpression": "",
       "labelExpression": "t('adjustments.effects.feather')",
@@ -3472,7 +3472,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1117,
+      "line": 1126,
       "valueExpression": "activeLight.temperature",
       "changeExpression": "",
       "labelExpression": "t('adjustments.color.temperature')",
@@ -3484,7 +3484,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1128,
+      "line": 1137,
       "valueExpression": "activeLight.tint",
       "changeExpression": "",
       "labelExpression": "t('adjustments.color.tint')",
@@ -3496,7 +3496,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1153,
+      "line": 1162,
       "valueExpression": "adjustments.fogAmount ?? 50",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3507,7 +3507,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1183,
+      "line": 1192,
       "valueExpression": "adjustments.fogStart ?? 0",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogStart, e.target.value)",
       "labelExpression": "t('adjustments.effects.fogStart')",
@@ -3518,7 +3518,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1196,
+      "line": 1205,
       "valueExpression": "adjustments.fogDensity ?? 50",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogDensity, e.target.value)",
       "labelExpression": "t('adjustments.effects.fogDensity')",
@@ -3529,7 +3529,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1209,
+      "line": 1218,
       "valueExpression": "adjustments.fogHeight ?? 0",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogHeight, e.target.value)",
       "labelExpression": "t('adjustments.effects.fogHeight')",
@@ -3540,7 +3540,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1222,
+      "line": 1231,
       "valueExpression": "adjustments.fogVariation ?? 25",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogVariation, e.target.value)",
       "labelExpression": "t('adjustments.effects.fogVariation')",
@@ -3551,7 +3551,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1235,
+      "line": 1244,
       "valueExpression": "adjustments.fogGlow ?? 25",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogGlow, e.target.value)",
       "labelExpression": "t('adjustments.effects.glow')",
@@ -3562,7 +3562,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1248,
+      "line": 1257,
       "valueExpression": "adjustments.fogTemperature ?? 0",
       "changeExpression": "(e: SliderChangeEvent) =>\n                          handleAdjustmentChange(Effect.FogTemperature, e.target.value)",
       "labelExpression": "t('adjustments.color.temperature')",
@@ -3573,7 +3573,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1262,
+      "line": 1271,
       "valueExpression": "adjustments.fogTint ?? 0",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.FogTint, e.target.value)",
       "labelExpression": "t('adjustments.color.tint')",
@@ -3584,7 +3584,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1304,
+      "line": 1313,
       "valueExpression": "adjustments.vignetteAmount",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.VignetteAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3595,7 +3595,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1315,
+      "line": 1324,
       "valueExpression": "adjustments.vignetteMidpoint",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.VignetteMidpoint, e.target.value)",
       "labelExpression": "t('adjustments.effects.midpoint')",
@@ -3606,7 +3606,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1327,
+      "line": 1336,
       "valueExpression": "adjustments.vignetteRoundness",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.VignetteRoundness, e.target.value)",
       "labelExpression": "t('adjustments.effects.roundness')",
@@ -3617,7 +3617,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1337,
+      "line": 1346,
       "valueExpression": "adjustments.vignetteFeather",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.VignetteFeather, e.target.value)",
       "labelExpression": "t('adjustments.effects.feather')",
@@ -3628,7 +3628,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1355,
+      "line": 1364,
       "valueExpression": "adjustments.grainAmount",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.GrainAmount, e.target.value)",
       "labelExpression": "t('adjustments.effects.amount')",
@@ -3639,7 +3639,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1365,
+      "line": 1374,
       "valueExpression": "adjustments.grainSize",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.GrainSize, e.target.value)",
       "labelExpression": "t('adjustments.effects.size')",
@@ -3650,7 +3650,7 @@
     },
     {
       "source": "src/components/adjustments/Effects.tsx",
-      "line": 1377,
+      "line": 1386,
       "valueExpression": "adjustments.grainRoughness",
       "changeExpression": "(e: SliderChangeEvent) => handleAdjustmentChange(Effect.GrainRoughness, e.target.value)",
       "labelExpression": "t('adjustments.effects.roughness')",
