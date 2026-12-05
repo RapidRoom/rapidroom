@@ -1,0 +1,402 @@
+//! "Already imported" detection for card imports.
+//!
+//! Adapted from RapidReady's `import_index.rs`, `hasher.rs` and `scanner.rs` by Ole N
+//! (from on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT).
+//! RapidRoom changes: a size + 64 KiB head match is only a candidate. A photo counts as imported
+//! only when its full blake3 equals the one recorded when the copy was verified, and that archived
+//! copy is still there with the same size; or, for photos imported before the index existed, when
+//! a same-size file in the archive folder holds exactly the same bytes.
+//!
+//! The index lives in `import_index.db` in the app data folder. It is filled after every verified
+//! import and lazily from the archive folder during a check: only files whose byte size matches a
+//! card photo are read.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, params};
+use serde::Serialize;
+
+use crate::library::file_transfer::{hash_file, identical};
+
+const HEAD_BYTES: u64 = 64 * 1024;
+
+/// blake3 of the first 64 KiB.
+pub(crate) fn head_hash(path: &Path) -> io::Result<blake3::Hash> {
+    let mut head = Vec::with_capacity(HEAD_BYTES as usize);
+    fs::File::open(path)?
+        .take(HEAD_BYTES)
+        .read_to_end(&mut head)?;
+    Ok(blake3::hash(&head))
+}
+
+pub(crate) struct ImportIndex {
+    conn: Connection,
+}
+
+impl ImportIndex {
+    pub(crate) fn open(db_path: &Path) -> Result<Self, String> {
+        if let Some(dir) = db_path.parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let conn = Connection::open(db_path).map_err(|e| e.to_string())?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        let version: u32 = conn
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        if version == 0 {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS imported_files (
+                    size INTEGER NOT NULL,
+                    head_hash TEXT NOT NULL,
+                    full_hash TEXT NOT NULL,
+                    original_name TEXT NOT NULL,
+                    target_path TEXT NOT NULL,
+                    imported_at INTEGER NOT NULL DEFAULT (unixepoch()),
+                    UNIQUE (full_hash, target_path)
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_size_head ON imported_files (size, head_hash);
+                 PRAGMA user_version = 1;",
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(Self { conn })
+    }
+
+    pub(crate) fn for_app(app_handle: &tauri::AppHandle) -> Result<Self, String> {
+        use tauri::Manager;
+        let dir = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?;
+        Self::open(&dir.join("import_index.db"))
+    }
+
+    pub(crate) fn record(
+        &self,
+        size: u64,
+        head: &blake3::Hash,
+        full: &blake3::Hash,
+        original_name: &str,
+        target: &Path,
+    ) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO imported_files
+                    (size, head_hash, full_hash, original_name, target_path)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    size as i64,
+                    head.to_hex().as_str(),
+                    full.to_hex().as_str(),
+                    original_name,
+                    target.to_string_lossy()
+                ],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    fn sizes(&self) -> Result<HashSet<u64>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT DISTINCT size FROM imported_files")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, i64>(0))
+            .map_err(|e| e.to_string())?;
+        Ok(rows.flatten().map(|s| s as u64).collect())
+    }
+
+    /// (full hash, archived path) of every import with this size and head.
+    fn candidates(&self, size: u64, head: &blake3::Hash) -> Result<Vec<(String, PathBuf)>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT full_hash, target_path FROM imported_files
+                 WHERE size = ?1 AND head_hash = ?2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params![size as i64, head.to_hex().as_str()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    PathBuf::from(row.get::<_, String>(1)?),
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(rows.flatten().collect())
+    }
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportCheck {
+    pub path: String,
+    /// Where the same bytes already are, when the photo was imported before.
+    pub archived_as: Option<String>,
+}
+
+fn file_size(path: &Path) -> Option<u64> {
+    fs::metadata(path)
+        .ok()
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+}
+
+/// Same-size archive files, by size, for the sizes on the card only.
+fn archive_files_by_size(archive: &Path, wanted: &HashSet<u64>) -> HashMap<u64, Vec<PathBuf>> {
+    let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
+    for entry in walkdir::WalkDir::new(archive)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_file())
+    {
+        if let Ok(meta) = entry.metadata()
+            && wanted.contains(&meta.len())
+        {
+            by_size
+                .entry(meta.len())
+                .or_default()
+                .push(entry.into_path());
+        }
+    }
+    by_size
+}
+
+/// Finds which `sources` were imported before. `archive` is searched for photos imported before
+/// the index existed (or by another tool); matches found there are added to the index.
+pub(crate) fn check_already_imported_in(
+    index: &ImportIndex,
+    sources: &[PathBuf],
+    archive: Option<&Path>,
+) -> Vec<ImportCheck> {
+    let indexed_sizes = index.sizes().unwrap_or_default();
+    let card_sizes: HashSet<u64> = sources.iter().filter_map(|p| file_size(p)).collect();
+    let archive_by_size = archive
+        .filter(|a| a.is_dir())
+        .map(|a| archive_files_by_size(a, &card_sizes))
+        .unwrap_or_default();
+    let mut archive_heads: HashMap<PathBuf, Option<blake3::Hash>> = HashMap::new();
+
+    sources
+        .iter()
+        .map(|source| {
+            let archived_as = find_import(
+                index,
+                source,
+                &indexed_sizes,
+                &archive_by_size,
+                &mut archive_heads,
+            );
+            ImportCheck {
+                path: source.to_string_lossy().into_owned(),
+                archived_as: archived_as.map(|p| p.to_string_lossy().into_owned()),
+            }
+        })
+        .collect()
+}
+
+fn find_import(
+    index: &ImportIndex,
+    source: &Path,
+    indexed_sizes: &HashSet<u64>,
+    archive_by_size: &HashMap<u64, Vec<PathBuf>>,
+    archive_heads: &mut HashMap<PathBuf, Option<blake3::Hash>>,
+) -> Option<PathBuf> {
+    let size = file_size(source).filter(|&s| s > 0)?;
+    let in_archive = archive_by_size.get(&size);
+    if !indexed_sizes.contains(&size) && in_archive.is_none() {
+        return None;
+    }
+    let head = head_hash(source).ok()?;
+    let mut full: Option<blake3::Hash> = None;
+
+    for (full_hex, target) in index.candidates(size, &head).unwrap_or_default() {
+        if file_size(&target) != Some(size) {
+            continue;
+        }
+        if full.is_none() {
+            full = Some(hash_file(source).ok()?);
+        }
+        if full.is_some_and(|h| h.to_hex().as_str() == full_hex) {
+            return Some(target);
+        }
+    }
+
+    for candidate in in_archive.into_iter().flatten() {
+        if candidate == source {
+            continue;
+        }
+        let candidate_head = *archive_heads
+            .entry(candidate.clone())
+            .or_insert_with(|| head_hash(candidate).ok());
+        if candidate_head != Some(head) || !identical(source, candidate).unwrap_or(false) {
+            continue;
+        }
+        if let Ok(hash) = hash_file(source) {
+            let name = source.file_name().unwrap_or_default().to_string_lossy();
+            if let Err(error) = index.record(size, &head, &hash, &name, candidate) {
+                log::warn!(
+                    "Could not add {} to the import index: {error}",
+                    candidate.display()
+                );
+            }
+        }
+        return Some(candidate.clone());
+    }
+    None
+}
+
+/// Marks which of `paths` were imported before, for the card import list.
+#[tauri::command]
+pub async fn check_already_imported(
+    paths: Vec<String>,
+    archive_folder: Option<String>,
+    app_handle: tauri::AppHandle,
+) -> Result<Vec<ImportCheck>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let index = ImportIndex::for_app(&app_handle)?;
+        let sources: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        Ok(check_already_imported_in(
+            &index,
+            &sources,
+            archive_folder.as_deref().map(Path::new),
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Setup {
+        _root: tempfile::TempDir,
+        card: PathBuf,
+        archive: PathBuf,
+        index: ImportIndex,
+    }
+
+    fn setup() -> Setup {
+        let root = tempfile::tempdir().unwrap();
+        let card = root.path().join("card/DCIM/100MSDCF");
+        let archive = root.path().join("archive");
+        fs::create_dir_all(&card).unwrap();
+        fs::create_dir_all(&archive).unwrap();
+        let index = ImportIndex::open(&root.path().join("app/import_index.db")).unwrap();
+        Setup {
+            card,
+            archive,
+            index,
+            _root: root,
+        }
+    }
+
+    fn put(path: &Path, bytes: &[u8]) -> PathBuf {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+        path.to_path_buf()
+    }
+
+    fn record_import(s: &Setup, source: &Path, target: &Path) {
+        fs::copy(source, target).unwrap();
+        let size = fs::metadata(source).unwrap().len();
+        s.index
+            .record(
+                size,
+                &head_hash(source).unwrap(),
+                &hash_file(source).unwrap(),
+                "x",
+                target,
+            )
+            .unwrap();
+    }
+
+    fn archived(checks: &[ImportCheck]) -> Vec<Option<&str>> {
+        checks.iter().map(|c| c.archived_as.as_deref()).collect()
+    }
+
+    /// Same size and same first 64 KiB, different tail: the shape of two frames whose
+    /// headers and embedded preview start alike.
+    fn same_head_different_tail() -> (Vec<u8>, Vec<u8>) {
+        let mut a = vec![7u8; 200 * 1024];
+        let mut b = a.clone();
+        a[150 * 1024] = 1;
+        b[150 * 1024] = 2;
+        (a, b)
+    }
+
+    #[test]
+    fn imported_photo_is_found_by_the_index_even_after_a_rename() {
+        let s = setup();
+        let photo = put(&s.card.join("DSC00001.ARW"), &[1; 70_000]);
+        let target = s.archive.join("2026-05-01_0001.ARW");
+        record_import(&s, &photo, &target);
+
+        let checks = check_already_imported_in(&s.index, std::slice::from_ref(&photo), None);
+        assert_eq!(archived(&checks), [Some(target.to_str().unwrap())]);
+    }
+
+    #[test]
+    fn head_match_alone_is_not_enough_to_skip() {
+        // RapidReady would mark this as imported (size + 64 KiB head); RapidRoom must not.
+        let s = setup();
+        let (first, second) = same_head_different_tail();
+        let imported = put(&s.card.join("DSC00001.ARW"), &first);
+        record_import(&s, &imported, &s.archive.join("DSC00001.ARW"));
+        let new_photo = put(&s.card.join("DSC00002.ARW"), &second);
+
+        let checks = check_already_imported_in(&s.index, &[new_photo], Some(&s.archive));
+        assert_eq!(archived(&checks), [None]);
+    }
+
+    #[test]
+    fn a_missing_archived_copy_means_not_imported() {
+        // If the archived copy is gone, importing again is the safe default.
+        let s = setup();
+        let photo = put(&s.card.join("DSC00001.ARW"), &[3; 1000]);
+        let target = s.archive.join("DSC00001.ARW");
+        record_import(&s, &photo, &target);
+        fs::remove_file(&target).unwrap();
+
+        let checks = check_already_imported_in(&s.index, &[photo], None);
+        assert_eq!(archived(&checks), [None]);
+    }
+
+    #[test]
+    fn archive_backfill_finds_earlier_imports_and_records_them() {
+        let s = setup();
+        let (first, second) = same_head_different_tail();
+        let imported = put(&s.card.join("DSC00001.ARW"), &first);
+        let lookalike = put(&s.card.join("DSC00002.ARW"), &second);
+        let new_size = put(&s.card.join("DSC00003.ARW"), &[9; 10]);
+        let old_copy = put(&s.archive.join("2025/older-name.ARW"), &first);
+
+        let checks = check_already_imported_in(
+            &s.index,
+            &[imported.clone(), lookalike, new_size],
+            Some(&s.archive),
+        );
+        assert_eq!(
+            archived(&checks),
+            [Some(old_copy.to_str().unwrap()), None, None]
+        );
+        // Recorded, so the next check needs no archive walk.
+        let checks = check_already_imported_in(&s.index, &[imported], None);
+        assert_eq!(archived(&checks), [Some(old_copy.to_str().unwrap())]);
+    }
+
+    #[test]
+    fn empty_files_are_never_already_imported() {
+        let s = setup();
+        let empty = put(&s.card.join("EMPTY.JPG"), b"");
+        put(&s.archive.join("OTHER.JPG"), b"");
+        let checks = check_already_imported_in(&s.index, &[empty], Some(&s.archive));
+        assert_eq!(archived(&checks), [None]);
+    }
+}
