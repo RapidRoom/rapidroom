@@ -28,6 +28,15 @@ export const matchesSharpnessFilter = (
   return filter === 'blurry' ? blurry : !blurry;
 };
 
+/**
+ * The filter criteria to save in settings. The Blurry / Sharp choice is left out: restored
+ * after a restart it would hide every photo until the folder has been scored again.
+ */
+export const withoutSharpnessFilter = <T extends Partial<FilterCriteria>>(criteria: T): Omit<T, 'sharpness'> => {
+  const { sharpness: _sharpness, ...rest } = criteria;
+  return rest;
+};
+
 export const sharpnessFilterActive = (criteria: FilterCriteria): boolean =>
   !!criteria.sharpness && criteria.sharpness !== 'all';
 

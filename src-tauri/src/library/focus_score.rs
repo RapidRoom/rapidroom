@@ -15,7 +15,6 @@ use crate::render::image_processing::downscale_f32_image_if_needed;
 use image::{DynamicImage, GrayImage};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -33,6 +32,8 @@ const LEVEL_SPAN: f64 = 11.0;
 const EMIT_EVERY: usize = 16;
 const EMIT_INTERVAL: Duration = Duration::from_secs(1);
 const BUSY_POLL: Duration = Duration::from_millis(250);
+/// Scores are saved this often while a long queue runs, so quitting loses little.
+const FLUSH_INTERVAL: Duration = Duration::from_secs(20);
 pub const FOCUS_SCORES_EVENT: &str = "focus-scores";
 
 /// What the cache keeps for one file.
@@ -138,7 +139,9 @@ pub fn measure_image(image: &DynamicImage) -> Measured {
 
 /// The image the score is taken from: a raw's embedded preview (the one culling uses),
 /// or the decoded file for other formats. `Ok(None)`: nothing to score (a video, or a
-/// raw without a usable preview); never a full raw decode.
+/// raw without a usable preview). This reads what thumbnails read: only the preview's
+/// ranges for TIFF-style raws on a share; other raws (CR3, RAF, RW2) are read whole, and
+/// rawler may decode the full image when the preview is smaller than 720 px.
 fn score_source(source_path: &Path) -> Result<Option<DynamicImage>, String> {
     if is_video_file(source_path) {
         return Ok(None);
@@ -189,9 +192,9 @@ struct FolderCache {
 
 impl FolderCache {
     fn file_for(cache_dir: &Path, folder: &Path) -> PathBuf {
-        let mut hasher = DefaultHasher::new();
-        folder.hash(&mut hasher);
-        cache_dir.join(format!("{:016x}.json", hasher.finish()))
+        // A fixed hash, so a toolchain update doesn't orphan every cache file.
+        let hash = blake3::hash(folder.as_os_str().as_encoded_bytes());
+        cache_dir.join(format!("{}.json", &hash.to_hex()[..32]))
     }
 
     fn load(cache_dir: &Path, folder: &Path) -> Self {
@@ -298,27 +301,52 @@ fn flush(scorer: &mut Scorer, cache_dir: &Path) {
     }
 }
 
+/// Lets the next request start a new scorer thread if this one ever dies.
+struct RunningGuard;
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        SCORER
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .running = false;
+    }
+}
+
 fn run_scorer(app_handle: AppHandle, cache_dir: PathBuf) {
+    let _running = RunningGuard;
     let (lock, signal) = &*SCORER;
     let mut pending: HashMap<String, Option<FocusScore>> = HashMap::new();
     let mut last_emit = Instant::now();
+    let mut last_flush = Instant::now();
     loop {
-        let next = {
+        let has_work = {
             let mut scorer = lock.lock().unwrap_or_else(PoisonError::into_inner);
             loop {
-                if let Some(path) = scorer.queue.pop_front() {
-                    break Some(path);
+                if !scorer.queue.is_empty() {
+                    break true;
                 }
                 flush(&mut scorer, &cache_dir);
                 if !pending.is_empty() {
-                    break None;
+                    break false;
                 }
                 scorer = signal.wait(scorer).unwrap_or_else(PoisonError::into_inner);
             }
         };
+        // Wait before taking a path, so a request that replaces the queue while
+        // thumbnails are busy is not followed by one stale measurement.
+        let next = if has_work {
+            wait_for_idle(&app_handle);
+            lock.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .queue
+                .pop_front()
+        } else {
+            None
+        };
         let drained = next.is_none();
         if let Some(path) = next {
-            wait_for_idle(&app_handle);
             let (source, _) = parse_virtual_path(&path);
             if let Some(result) = measure_path(&source) {
                 let mut scorer = lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -330,6 +358,10 @@ fn run_scorer(app_handle: AppHandle, cache_dir: PathBuf) {
                         .entry(folder.clone())
                         .or_insert_with(|| FolderCache::load(&cache_dir, &folder))
                         .store(name, fingerprint, result.1);
+                }
+                if last_flush.elapsed() >= FLUSH_INTERVAL {
+                    flush(&mut scorer, &cache_dir);
+                    last_flush = Instant::now();
                 }
                 pending.insert(path, result.1.map(FocusScore::from));
             }
@@ -350,9 +382,11 @@ fn measure_path(source: &Path) -> Option<(Option<Fingerprint>, Option<Measured>)
         return None;
     }
     let before = Fingerprint::read(source)?;
-    let outcome = std::panic::catch_unwind(|| score_source(source));
+    let outcome = std::panic::catch_unwind(|| {
+        score_source(source).map(|image| image.as_ref().map(measure_image))
+    });
     let score = match outcome {
-        Ok(Ok(image)) => image.as_ref().map(measure_image),
+        Ok(Ok(score)) => score,
         Ok(Err(error)) => {
             log::warn!(
                 "Focus score: could not read {}: {}",
@@ -418,7 +452,10 @@ pub async fn request_focus_scores(
                 std::thread::Builder::new()
                     .name("focus-scores".into())
                     .spawn(move || run_scorer(handle, dir))
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| {
+                        scorer.running = false;
+                        e.to_string()
+                    })?;
             }
         }
         signal.notify_all();
@@ -564,6 +601,18 @@ mod tests {
         let mut scorer = Scorer::default();
         assert_eq!(cached_score(&mut scorer, &cache_dir, &photo), None);
 
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn unreadable_cache_file_starts_empty() {
+        let dir = std::env::temp_dir().join(format!("rr-focus-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let folder = Path::new("/photos/trip");
+        std::fs::write(FolderCache::file_for(&dir, folder), b"{not json").unwrap();
+        let cache = FolderCache::load(&dir, folder);
+        assert!(cache.entries.is_empty());
+        assert_eq!(cache.version, SCORE_VERSION);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

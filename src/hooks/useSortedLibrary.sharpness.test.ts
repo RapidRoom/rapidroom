@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeSortedLibrary } from './useSortedLibrary';
 import { RawStatus, SortDirection, type FilterCriteria, type ImageFile } from '../types/library';
-import type { FocusScores } from '../utils/focusScores';
+import { type FocusScores, sharpnessFilterActive, withoutSharpnessFilter } from '../utils/focusScores';
 
 const makeImage = (path: string): ImageFile => ({
   exif: null,
@@ -75,5 +75,21 @@ describe('sharpness filter', () => {
       '/b.arw',
       '/c.arw',
     ]);
+  });
+});
+
+describe('saved filter', () => {
+  it('leaves the Blurry / Sharp choice out of settings but keeps the level', () => {
+    const criteria: FilterCriteria = {
+      colors: ['red'],
+      rating: 3,
+      rawStatus: RawStatus.All,
+      sharpness: 'sharp',
+      sharpnessLevel: 'high',
+    };
+    const saved = withoutSharpnessFilter(criteria);
+    expect(saved).toEqual({ colors: ['red'], rating: 3, rawStatus: RawStatus.All, sharpnessLevel: 'high' });
+    expect(sharpnessFilterActive(saved)).toBe(false);
+    expect(criteria.sharpness).toBe('sharp');
   });
 });

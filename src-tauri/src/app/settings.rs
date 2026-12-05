@@ -38,8 +38,6 @@ pub struct FilterCriteria {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating_operator: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sharpness: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness_level: Option<String>,
 }
 
@@ -54,7 +52,6 @@ impl Default for FilterCriteria {
             colors: Vec::new(),
             rating_exact: false,
             rating_operator: None,
-            sharpness: None,
             sharpness_level: None,
         }
     }
