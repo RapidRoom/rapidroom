@@ -316,6 +316,7 @@ fn run_scorer(app_handle: AppHandle, cache_dir: PathBuf) {
                 scorer = signal.wait(scorer).unwrap_or_else(PoisonError::into_inner);
             }
         };
+        let drained = next.is_none();
         if let Some(path) = next {
             wait_for_idle(&app_handle);
             let (source, _) = parse_virtual_path(&path);
@@ -334,9 +335,7 @@ fn run_scorer(app_handle: AppHandle, cache_dir: PathBuf) {
             }
         }
         if !pending.is_empty()
-            && (next.is_none()
-                || pending.len() >= EMIT_EVERY
-                || last_emit.elapsed() >= EMIT_INTERVAL)
+            && (drained || pending.len() >= EMIT_EVERY || last_emit.elapsed() >= EMIT_INTERVAL)
         {
             let _ = app_handle.emit(FOCUS_SCORES_EVENT, std::mem::take(&mut pending));
             last_emit = Instant::now();
