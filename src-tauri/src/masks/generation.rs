@@ -5,12 +5,12 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::ipc::Response;
 
 use crate::app::state::AppState;
 use crate::masks::ai::{
-    generate_ai_depth_bitmap, generate_ai_foreground_bitmap, generate_ai_sky_bitmap,
+    AiBitmapCache, generate_ai_depth_bitmap, generate_ai_foreground_bitmap, generate_ai_sky_bitmap,
     generate_ai_subject_bitmap,
 };
 use crate::masks::match_brush::generate_match_brush_bitmap;
@@ -28,7 +28,9 @@ use crate::render::preview::{get_cached_full_warped_image, get_cached_full_warpe
 
 const MASK_CACHE_LIMIT_BYTES: usize = 128 * 1024 * 1024;
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(
+    serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default, Hash,
+)]
 #[serde(crate = "serde")]
 #[serde(rename_all = "camelCase")]
 pub enum SubMaskMode {
@@ -158,6 +160,26 @@ pub fn generate_sub_mask_bitmap(
     crop_offset: (f32, f32),
     warped_image: Option<&DynamicImage>,
 ) -> Option<GrayImage> {
+    generate_sub_mask_with_cache(
+        sub_mask,
+        width,
+        height,
+        scale,
+        crop_offset,
+        warped_image,
+        None,
+    )
+}
+
+fn generate_sub_mask_with_cache(
+    sub_mask: &SubMask,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    warped_image: Option<&DynamicImage>,
+    ai_cache: Option<&Mutex<AiBitmapCache>>,
+) -> Option<GrayImage> {
     if !sub_mask.visible {
         return None;
     }
@@ -229,21 +251,46 @@ pub fn generate_sub_mask_bitmap(
             crop_offset,
             warped_image,
         ),
-        "ai-subject" => {
-            generate_ai_subject_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
-        }
-        "ai-foreground" => {
-            generate_ai_foreground_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
-        }
-        "ai-sky" | "ai-text" | "ai-face" => {
-            generate_ai_sky_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
-        }
-        "ai-depth" => {
-            generate_ai_depth_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
-        }
-        "quick-eraser" => {
-            generate_ai_subject_bitmap(&sub_mask.parameters, width, height, scale, crop_offset)
-        }
+        "ai-subject" => generate_ai_subject_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            ai_cache,
+        ),
+        "ai-foreground" => generate_ai_foreground_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            ai_cache,
+        ),
+        "ai-sky" | "ai-text" | "ai-face" => generate_ai_sky_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            ai_cache,
+        ),
+        "ai-depth" => generate_ai_depth_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            ai_cache,
+        ),
+        "quick-eraser" => generate_ai_subject_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+            ai_cache,
+        ),
         "all" => Some(generate_all_bitmap(width, height)),
         _ => None,
     }
@@ -257,6 +304,26 @@ pub fn generate_mask_bitmap(
     crop_offset: (f32, f32),
     warped_image: Option<&DynamicImage>,
 ) -> Option<GrayImage> {
+    generate_mask_with_cache(
+        mask_def,
+        width,
+        height,
+        scale,
+        crop_offset,
+        warped_image,
+        None,
+    )
+}
+
+fn generate_mask_with_cache(
+    mask_def: &MaskDefinition,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    warped_image: Option<&DynamicImage>,
+    ai_cache: Option<&Mutex<AiBitmapCache>>,
+) -> Option<GrayImage> {
     if !mask_def.visible || mask_def.sub_masks.is_empty() {
         return None;
     }
@@ -264,9 +331,15 @@ pub fn generate_mask_bitmap(
     let mut final_mask = GrayImage::new(width, height);
 
     for (index, sub_mask) in mask_def.sub_masks.iter().enumerate() {
-        if let Some(mut sub_bitmap) =
-            generate_sub_mask_bitmap(sub_mask, width, height, scale, crop_offset, warped_image)
-        {
+        if let Some(mut sub_bitmap) = generate_sub_mask_with_cache(
+            sub_mask,
+            width,
+            height,
+            scale,
+            crop_offset,
+            warped_image,
+            ai_cache,
+        ) {
             let invert = sub_mask.invert;
             let opacity_multiplier = (sub_mask.opacity / 100.0).clamp(0.0, 1.0);
             // The first component is the base: subtracting from, or intersecting with, an
@@ -594,6 +667,54 @@ pub(crate) fn get_cached_or_generate_masks_for_loaded(
     )
 }
 
+fn hash_mask_definition(def: &MaskDefinition, hasher: &mut impl Hasher) {
+    (
+        &def.id,
+        &def.name,
+        def.visible,
+        def.invert,
+        def.opacity.to_bits(),
+    )
+        .hash(hasher);
+    def.sub_masks.len().hash(hasher);
+    for sub in &def.sub_masks {
+        (
+            &sub.id,
+            &sub.mask_type,
+            sub.visible,
+            sub.invert,
+            sub.opacity.to_bits(),
+            sub.mode,
+        )
+            .hash(hasher);
+        if let Some(params) = sub.parameters.as_object() {
+            true.hash(hasher);
+            params.len().hash(hasher);
+            for (key, value) in params {
+                key.hash(hasher);
+                let bitmap = if key == "maskDataBase64" {
+                    value.as_str()
+                } else {
+                    None
+                };
+                bitmap.is_some().hash(hasher);
+                if let Some(data) = bitmap {
+                    blake3::hash(data.as_bytes()).hash(hasher);
+                } else {
+                    serde_json::to_string(value)
+                        .unwrap_or_default()
+                        .hash(hasher);
+                }
+            }
+        } else {
+            false.hash(hasher);
+            serde_json::to_string(&sub.parameters)
+                .unwrap_or_default()
+                .hash(hasher);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn cached_or_generate_masks(
     state: &tauri::State<AppState>,
@@ -612,16 +733,7 @@ fn cached_or_generate_masks(
 
     for (index, def) in definitions.iter().enumerate() {
         let mut hasher = DefaultHasher::new();
-        let def_json = serde_json::to_string(&(
-            &def.id,
-            &def.name,
-            def.visible,
-            def.invert,
-            def.opacity,
-            &def.sub_masks,
-        ))
-        .unwrap_or_default();
-        def_json.hash(&mut hasher);
+        hash_mask_definition(def, &mut hasher);
         path.hash(&mut hasher);
         image.map(|image| image.generation).hash(&mut hasher);
         if def.requires_warped_image() {
@@ -657,13 +769,14 @@ fn cached_or_generate_masks(
                     }
                 })
                 .flatten();
-            let generated = generate_mask_bitmap(
+            let generated = generate_mask_with_cache(
                 def,
                 width,
                 height,
                 scale,
                 crop_offset,
                 warped_image.as_deref(),
+                Some(&state.ai_bitmap_cache),
             )?;
 
             let mut cache = state.mask_cache.lock().unwrap_or_else(|e| e.into_inner());
@@ -716,6 +829,103 @@ mod tests {
             "adjustments": {},
             "subMasks": sub_masks,
         })
+    }
+
+    fn depth_mask(image: GrayImage) -> MaskDefinition {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        image
+            .write_to(&mut encoded, image::ImageFormat::Png)
+            .unwrap();
+        serde_json::from_value(container(
+            "depth",
+            vec![json!({
+                "id": "map", "type": "ai-depth", "visible": true,
+                "parameters": {
+                    "maskDataBase64": STANDARD.encode(encoded.into_inner()),
+                    "minDepth": 20.0, "maxDepth": 90.0,
+                    "minFade": 5.0, "maxFade": 5.0
+                }
+            })],
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn depth_slider_reuses_the_decoded_mask_and_keeps_pixels_identical() {
+        let image = GrayImage::from_fn(32, 16, |x, y| Luma([((x * 7 + y * 13) % 256) as u8]));
+        let mut def = depth_mask(image);
+        let cache = Mutex::new(AiBitmapCache::default());
+        for min in [20.0, 44.0, 70.0] {
+            def.sub_masks[0].parameters["minDepth"] = json!(min);
+            let expected = generate_mask_bitmap(&def, 32, 16, 1.0, (0.0, 0.0), None);
+            assert_eq!(
+                generate_mask_with_cache(&def, 32, 16, 1.0, (0.0, 0.0), None, Some(&cache)),
+                expected
+            );
+        }
+        assert_eq!(cache.lock().unwrap().decode_count(), 1);
+
+        let mut replacement = depth_mask(GrayImage::from_pixel(32, 16, Luma([140])));
+        replacement.sub_masks[0].parameters["minDepth"] = json!(70.0);
+        let mut first = DefaultHasher::new();
+        let mut second = DefaultHasher::new();
+        hash_mask_definition(&def, &mut first);
+        hash_mask_definition(&replacement, &mut second);
+        assert_ne!(first.finish(), second.finish());
+        generate_mask_with_cache(&replacement, 32, 16, 1.0, (0.0, 0.0), None, Some(&cache))
+            .unwrap();
+        assert_eq!(cache.lock().unwrap().decode_count(), 2);
+    }
+
+    #[test]
+    #[ignore = "24 MP mask timing probe"]
+    fn measure_24mp_depth_slider() {
+        let image = GrayImage::from_fn(6000, 4000, |x, y| {
+            let value = (x + y * 6000).wrapping_mul(2_246_822_519);
+            Luma([(value ^ (value >> 13)).rotate_left(9) as u8])
+        });
+        let mut def = depth_mask(image);
+        let cache = Mutex::new(AiBitmapCache::default());
+        for before in [true, false] {
+            let start = std::time::Instant::now();
+            for min in [20.0, 30.0, 40.0, 50.0, 60.0] {
+                def.sub_masks[0].parameters["minDepth"] = json!(min);
+                let mut hasher = DefaultHasher::new();
+                if before {
+                    serde_json::to_string(&(
+                        &def.id,
+                        &def.name,
+                        def.visible,
+                        def.invert,
+                        def.opacity,
+                        &def.sub_masks,
+                    ))
+                    .unwrap()
+                    .hash(&mut hasher);
+                } else {
+                    hash_mask_definition(&def, &mut hasher);
+                }
+                std::hint::black_box(hasher.finish());
+                std::hint::black_box(
+                    generate_mask_with_cache(
+                        &def,
+                        600,
+                        400,
+                        0.1,
+                        (0.0, 0.0),
+                        None,
+                        (!before).then_some(&cache),
+                    )
+                    .unwrap(),
+                );
+            }
+            println!(
+                "24 MP depth, five updates, before={before}: {:.1} ms",
+                start.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+        assert_eq!(cache.lock().unwrap().decode_count(), 1);
     }
 
     #[test]

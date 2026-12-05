@@ -13,6 +13,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
+import { Panel } from '../types/ui';
 import { ImageFile, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
@@ -28,7 +29,7 @@ import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions
 import { computeSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
-import { mergeExifChunkIntoLibrary, mergeExifIntoImageList, useRapidRoomNavigation } from './useRapidRoomNavigation';
+import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -131,7 +132,7 @@ const loadExifForImages = async (
     }
 
     if (!isCurrent()) return;
-    setLibrary({ imageList: mergeExifIntoImageList(files, knownExif), exifByPath: knownExif });
+    setLibrary({ imageList: files, exifByPath: knownExif });
   } else {
     setLibrary({ imageList: files, exifByPath: knownExif });
 
@@ -236,6 +237,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       clearLibrarySelection();
     }
     setUI({ activeView: 'library', slideDirection: 1 });
+    if (useSettingsStore.getState().appSettings?.workspacePreset === 'lightroom') {
+      useUIStore.getState().setPanel(Panel.Adjustments);
+    }
   }, [refs]);
 
   const handleBackToLibrary = useCallback(() => {
@@ -255,6 +259,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (openInEditor) {
         setUI({ activeView: 'editor' });
+        if (useSettingsStore.getState().appSettings?.workspacePreset === 'lightroom') {
+          useUIStore.getState().setPanel(Panel.Adjustments);
+        }
       }
 
       const generation = rapidRoom.beginImageSelection(path);

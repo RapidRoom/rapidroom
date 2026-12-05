@@ -220,6 +220,22 @@ async fn commit(
     let response=ui::request_ui(app,"apply-adjustments",json!({"path":before["imagePath"],"adjustments":next,"baseAdjustments":before["adjustments"],"label":title})).await?;
     Ok(tools::mutation_response(before, response, verbose))
 }
+/// The GUI commands answer "nothing found" with an empty placeholder mask plus a `noResult`
+/// message (the editor shows it as a toast). The sub-mask schema has no such field, so keep it
+/// out of the edit and report the message the way the editor does.
+fn reject_no_result(mut parameters: Value) -> Result<Value, String> {
+    match parameters
+        .as_object_mut()
+        .and_then(|o| o.remove("noResult"))
+    {
+        Some(message) => Err(format!(
+            "{}; no edit was applied",
+            message.as_str().unwrap_or("No result")
+        )),
+        None => Ok(parameters),
+    }
+}
+
 async fn generate(
     app: &AppHandle,
     args: &Value,
@@ -398,6 +414,7 @@ async fn generate(
         )
         .map_err(|e| e.to_string())?,
     };
+    let parameters = reject_no_result(parameters)?;
     if started.elapsed() > std::time::Duration::from_secs(540) {
         return Err("Model timed out; no edit was applied".into());
     }
@@ -456,6 +473,24 @@ async fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_no_result_answer_is_reported_instead_of_stored_in_the_sub_mask() {
+        let placeholder =
+            json!({"maskDataBase64":"AA==","noResult":"No sky found","orientationSteps":0});
+        assert_eq!(
+            reject_no_result(placeholder.clone()).unwrap_err(),
+            "No sky found; no edit was applied"
+        );
+        // Stored as-is, the field would fail the schema with "unsupported field".
+        let sub = json!({"id":"s","type":"ai-sky","parameters":placeholder});
+        let error =
+            masks::change_masks(&json!([]), Some(&json!({"id":"m","subMasks":[sub]})), None)
+                .unwrap_err();
+        assert!(error.contains("noResult"), "{error}");
+        let found = json!({"maskDataBase64":"AA==","orientationSteps":0});
+        assert_eq!(reject_no_result(found.clone()).unwrap(), found);
+    }
     #[test]
     fn virtual_copy_canvas_requires_the_exact_loaded_session() {
         let image = crate::app::state::LoadedImage {

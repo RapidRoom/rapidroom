@@ -9,6 +9,8 @@ import { LibraryDisplayMode, type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
+import { Panel } from '../types/ui';
+import { createLightroomWorkspace } from '../utils/lightroomWorkspace';
 import { mockCommand, invoke } from '../test/tauriMock';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
@@ -508,7 +510,7 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       await act(async () => navigation.handleOpenImage(photo.path));
       expect(useEditorStore.getState().selectedImage?.path).toBe(photo.path);
       await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
-      expect(useLibraryStore.getState().imageList[0].exif).toEqual({ ISO: '800' });
+      expect(useLibraryStore.getState().exifByPath[photo.path]).toEqual({ ISO: '800' });
       expect(useLibraryStore.getState().currentFolderPath).toBe('/A');
     } finally {
       await unmount();
@@ -983,6 +985,73 @@ describe('useAppNavigation cache-hit saved History reload', () => {
         });
       } finally {
         useEditorStore.getState().setEditor({ isSliderDragging: false });
+        await unmount();
+      }
+    },
+  );
+});
+
+function setWorkspaceView(activeView: 'library' | 'editor') {
+  const layout = createLightroomWorkspace(initialUiState);
+  useUIStore.setState({
+    ...layout,
+    activeView,
+    panelLayout: { ...layout.panelLayout, bottom: layout.panelLayout.bottom ?? [] },
+    activePanels: { ...layout.activePanels, bottom: layout.activePanels.bottom ?? null },
+    panelSwitcherPlacement: {
+      ...layout.panelSwitcherPlacement,
+      bottom: layout.panelSwitcherPlacement.bottom ?? 'top',
+    },
+  });
+}
+
+describe('workspace module panel routing', () => {
+  it.each(['rapidroom', 'lightroom'] as const)(
+    'selects the Library module panel only in %s mode',
+    async (workspace) => {
+      const image = selectedImage('/photos/current.NEF');
+      const before = { ...INITIAL_ADJUSTMENTS, exposure: 0.4 };
+      useEditorStore.setState({ selectedImage: image, adjustments: before });
+      useLibraryStore.setState({ imageList: [{ path: image.path } as ImageFile] });
+      useSettingsStore.setState({
+        appSettings: { ...initialSettingsState.appSettings, workspacePreset: workspace } as AppSettings,
+      });
+      setWorkspaceView('editor');
+      useUIStore.getState().setPanel(Panel.Metadata);
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleBackToLibrary());
+        expect(useUIStore.getState().activeView).toBe('library');
+        expect(useUIStore.getState().activePanels.rightTop).toBe(
+          workspace === 'lightroom' ? Panel.Adjustments : Panel.Metadata,
+        );
+        expect(useEditorStore.getState().adjustments).toEqual(before);
+        expect(useLibraryStore.getState().libraryActivePath).toBe(image.path);
+      } finally {
+        await unmount();
+      }
+    },
+  );
+  it.each(['rapidroom', 'lightroom'] as const)(
+    'selects the Develop module panel only in %s mode, including the same photo',
+    async (workspace) => {
+      const image = selectedImage('/photos/current.NEF');
+      const before = { ...INITIAL_ADJUSTMENTS, exposure: 0.4 };
+      useEditorStore.setState({ selectedImage: image, adjustments: before });
+      useSettingsStore.setState({
+        appSettings: { ...initialSettingsState.appSettings, workspacePreset: workspace } as AppSettings,
+      });
+      setWorkspaceView('library');
+      useUIStore.getState().setPanel(Panel.Metadata);
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleImageSelect(image.path, true));
+        expect(useUIStore.getState().activeView).toBe('editor');
+        expect(useUIStore.getState().activePanels.rightTop).toBe(
+          workspace === 'lightroom' ? Panel.Adjustments : Panel.Metadata,
+        );
+        expect(useEditorStore.getState().adjustments).toEqual(before);
+      } finally {
         await unmount();
       }
     },

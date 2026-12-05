@@ -21,6 +21,7 @@ function harness() {
   const services = {
     beginBatch: vi.fn(async () => 1),
     cached: vi.fn(({ path }: { path: string }) => saved.has(path)),
+    warm: vi.fn(async (_path: string, _generation: number) => {}),
     loadAdjustments: vi.fn(async (_path: string): Promise<unknown> => ({ exposure: 1 })),
     render: vi.fn(
       async (_path: string, _adjustments: unknown, _generation: number): Promise<Uint8Array> => new Uint8Array([1]),
@@ -103,7 +104,7 @@ describe('culling preview navigation work', () => {
     const paths = Array.from({ length: 30 }, (_, i) => String(i));
     const selected = ['0', '1', '2', '3', '4', '10'];
     const plan = cullingPreviewWindow(paths, selected, '10');
-    expect(plan).toEqual([...selected, '11', '12', '9']);
+    expect(plan).toEqual(['10', '0', '1', '2', '3', '4', '11', '12', '9']);
     services.render.mockImplementationOnce(() => pending.promise);
     queue.update(plan.map(request));
     await settle();
@@ -112,5 +113,38 @@ describe('culling preview navigation work', () => {
     await settle();
     expect(saved.size).toBe(0);
     expect(services.render).toHaveBeenCalledTimes(1);
+  });
+
+  it('warms only the selected cached preview, including when returning to an earlier photo', async () => {
+    const { services, saved, queue } = harness();
+    const plan = [request('A'), request('B')];
+    queue.update(plan, 'A');
+    await settle();
+    expect([...saved.keys()]).toEqual(['A', 'B']);
+    expect(services.warm).not.toHaveBeenCalled();
+
+    queue.update(plan, 'B');
+    await settle();
+    queue.update([request('B')], 'B');
+    await settle();
+    queue.update(plan, 'A');
+    await settle();
+
+    expect(services.render).toHaveBeenCalledTimes(2);
+    expect(services.warm.mock.calls.map(([path]) => path)).toEqual(['B', 'A']);
+  });
+
+  it('checks retention after adopting a neighbour whose render is already in flight', async () => {
+    const { services, queue } = harness();
+    const pending = deferred<Uint8Array>();
+    services.render.mockImplementationOnce(() => pending.promise);
+    queue.update([request('B')]);
+    await settle();
+    queue.update([request('B')], 'B');
+    pending.resolve(new Uint8Array([1]));
+    await settle();
+
+    expect(services.render).toHaveBeenCalledTimes(1);
+    expect(services.warm).toHaveBeenCalledExactlyOnceWith('B', 1);
   });
 });

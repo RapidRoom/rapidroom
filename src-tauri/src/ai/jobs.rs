@@ -212,9 +212,25 @@ fn ai_sub_masks_mut(adjustments: &mut Value) -> impl Iterator<Item = (MaskKind, 
         .filter_map(|container| container.get_mut("subMasks").and_then(Value::as_array_mut))
         .flatten()
         .filter_map(|sub_mask| {
-            let kind = MaskKind::from_type(sub_mask.get("type")?.as_str()?)?;
+            let kind = ai_mask_kind(sub_mask)?;
             Some((kind, sub_mask))
         })
+}
+
+// A sidecar edited by hand or written by another tool can carry `parameters`
+// that is not an object. Skip that mask instead of panicking in serde_json's
+// indexing while the sidecar write lock is held.
+fn ai_mask_kind(sub_mask: &Value) -> Option<MaskKind> {
+    let kind = MaskKind::from_type(sub_mask.get("type")?.as_str()?)?;
+    let parameters = sub_mask.get("parameters").unwrap_or(&Value::Null);
+    if !parameters.is_object() && !parameters.is_null() {
+        log::warn!(
+            "Skipping AI mask {:?}: its parameters are not a JSON object",
+            sub_mask_id(sub_mask).unwrap_or("?")
+        );
+        return None;
+    }
+    Some(kind)
 }
 
 fn ai_sub_masks(adjustments: &Value) -> impl Iterator<Item = (MaskKind, &Value)> {
@@ -223,7 +239,7 @@ fn ai_sub_masks(adjustments: &Value) -> impl Iterator<Item = (MaskKind, &Value)>
         .into_iter()
         .flatten()
         .flat_map(|container| container["subMasks"].as_array().into_iter().flatten())
-        .filter_map(|sub_mask| Some((MaskKind::from_type(sub_mask["type"].as_str()?)?, sub_mask)))
+        .filter_map(|sub_mask| Some((ai_mask_kind(sub_mask)?, sub_mask)))
 }
 
 pub fn has_ai_results(adjustments: &Value) -> bool {
@@ -273,10 +289,7 @@ fn plan(adjustments: &Value, path: &str, source_id: &str) -> Vec<Job> {
     for container in containers {
         let name = container["name"].as_str().unwrap_or_default();
         for sub_mask in container["subMasks"].as_array().into_iter().flatten() {
-            let (Some(kind), Some(id)) = (
-                sub_mask["type"].as_str().and_then(MaskKind::from_type),
-                sub_mask_id(sub_mask),
-            ) else {
+            let (Some(kind), Some(id)) = (ai_mask_kind(sub_mask), sub_mask_id(sub_mask)) else {
                 continue;
             };
             if needs_mask_generation(kind, &sub_mask["parameters"], source_id) {
@@ -657,7 +670,18 @@ pub fn start_worker(app_handle: AppHandle) {
             let generation = JOBS.interrupt_generation.load(Ordering::SeqCst);
             let result = {
                 let _lane = JOBS.lane.lock().unwrap_or_else(|e| e.into_inner());
-                process_path(&app_handle, &path, Some(generation))
+                // One bad photo must not end the worker: a panic counts as a failed attempt.
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    process_path(&app_handle, &path, Some(generation))
+                }))
+                .unwrap_or_else(|panic| {
+                    let reason = panic
+                        .downcast_ref::<&str>()
+                        .map(|s| s.to_string())
+                        .or_else(|| panic.downcast_ref::<String>().cloned())
+                        .unwrap_or_default();
+                    Err(format!("AI job panicked: {reason}"))
+                })
             };
             finish_path(&app_handle, &path, result);
         }
@@ -1282,4 +1306,68 @@ pub async fn retry_failed_ai_jobs(app_handle: AppHandle) {
         .map(|job| job.path)
         .collect();
     enqueue(&app_handle, &failed, false);
+}
+
+#[cfg(test)]
+mod bad_parameters_tests {
+    use super::*;
+
+    fn results_for(id: &str) -> JobResults {
+        let mut sub_masks = HashMap::new();
+        sub_masks.insert(
+            id.to_string(),
+            (
+                json!("x"),
+                json!({"maskDataBase64": "AAAA", AI_SOURCE_KEY: "src"}),
+            ),
+        );
+        JobResults {
+            sub_masks,
+            no_results: HashMap::new(),
+            maps: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn plan_schedules_no_job_for_non_object_parameters() {
+        let adjustments = json!({"masks": [{"subMasks": [
+            {"type": "ai-foreground", "id": "m1", "parameters": "x"},
+            {"type": "ai-sky", "id": "m2", "parameters": {}},
+        ]}]});
+        let jobs = plan(&adjustments, "/photos/IMG_0001.jpg", "src");
+        let ids: Vec<&str> = jobs
+            .iter()
+            .filter_map(|job| match job {
+                Job::Mask { sub_mask_id, .. } => Some(sub_mask_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids, ["m2"]);
+    }
+
+    #[test]
+    fn non_object_parameters_skip_the_mask_instead_of_panicking() {
+        for bad in [json!("x"), json!(7), json!(true), json!([1, 2])] {
+            let mut adjustments = json!({"masks": [{"subMasks": [
+                {"type": "ai-foreground", "id": "m1", "parameters": bad},
+                {"type": "ai-sky", "id": "m2", "parameters": {}},
+            ]}]});
+            let mut results = results_for("m1");
+            results.sub_masks.insert(
+                "m2".into(),
+                (
+                    json!({}),
+                    json!({"maskDataBase64": "BBBB", AI_SOURCE_KEY: "src"}),
+                ),
+            );
+            let (committed, _) = apply_results(&mut adjustments, "src", &results);
+            assert_eq!(adjustments["masks"][0]["subMasks"][0]["parameters"], bad);
+            assert!(!committed.contains_key("m1"));
+            assert!(committed.contains_key("m2"));
+
+            let mut incoming = adjustments.clone();
+            reconcile_ai_results(&mut incoming, &adjustments, "src", true);
+            assert!(ai_sub_masks(&adjustments).all(|(_, m)| m["id"] != "m1"));
+        }
+    }
 }

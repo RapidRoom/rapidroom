@@ -24,6 +24,7 @@ import { Invokes } from '../types/invokes';
 import { Status } from '../types/export';
 import UndoToast from '../components/ui/UndoToast';
 import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
+import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -36,13 +37,27 @@ export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: st
   useProcessStore.getState().runJob(kind, { progress: { total: sourcePaths.length }, detail: destinationFolder }, () =>
     kind === JobKind.Copy
       ? followProjectCopy(sourcePaths, () => invoke(Invokes.CopyFiles, { sourcePaths, destinationFolder }))
-      : followProjectMove(sourcePaths, () =>
-          invoke<Record<string, string>>(Invokes.MoveFiles, { sourcePaths, destinationFolder }),
-        ).then(async (res) => {
-          await refreshAlbumTree();
-          return res;
-        }),
+      : followProjectMove(sourcePaths, () => invoke(Invokes.MoveFiles, { sourcePaths, destinationFolder })).then(
+          async (res) => {
+            await refreshAlbumTree();
+            if (res.error) throw res.error;
+            return res.moved;
+          },
+        ),
   );
+
+// A hung mount can block the check; the dialog only loses its network note then.
+const NETWORK_CHECK_TIMEOUT_MS = 1500;
+
+const isOnNetworkShare = (paths: string[]) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), NETWORK_CHECK_TIMEOUT_MS);
+  });
+  return Promise.race([invoke<boolean>('paths_on_network_share', { paths }).catch(() => false), timeout]).finally(() =>
+    clearTimeout(timer),
+  );
+};
 
 export function useFileOperations(
   refreshImageList: () => Promise<void>,
@@ -104,9 +119,33 @@ export function useFileOperations(
 
       try {
         const command = options.includeAssociated ? 'delete_files_with_associated' : 'delete_files_from_disk';
-        await followProjectDelete(pathsToDelete, () => invoke(command, { paths: pathsToDelete }));
+        let kept: Array<string> = [];
+        let keptCount = 0;
+        await followProjectDelete(
+          pathsToDelete,
+          async () => {
+            const result = await trashOrAskPermanent(
+              'files',
+              () => invoke<DeleteOutcome>(command, { paths: pathsToDelete }),
+              (outcome) =>
+                invoke('delete_files_permanently', {
+                  files: outcome.notTrashed,
+                  requests: outcome.unfinishedRequests,
+                }),
+            );
+            kept = result.unfinishedRequests;
+            keptCount = result.keptCount;
+          },
+          () => pathsToDelete.filter((path) => !kept.includes(path)),
+        );
         await refreshAlbumTree();
         await refreshImageList();
+        if (keptCount > 0) toast.info(t('permanentDelete.kept', { count: keptCount }));
+        if (kept.length > 0) {
+          // The user kept some photos the trash refused; leave the selection on them.
+          setLibrary({ multiSelectedPaths: kept, libraryActivePath: kept[0] });
+          return;
+        }
 
         if (selectedImage && activeView === 'editor') {
           const physicalPath = selectedImage.path.split('?vc=')[0];
@@ -138,11 +177,11 @@ export function useFileOperations(
         toast.error(`Failed to delete files: ${err}`);
       }
     },
-    [refreshImageList, handleBackToLibrary, sortedImageList, handleImageSelect],
+    [refreshImageList, handleBackToLibrary, sortedImageList, handleImageSelect, t],
   );
 
   const requestDeletePaths = useCallback(
-    (paths: string[], assistantRequest = false) => {
+    async (paths: string[], assistantRequest = false) => {
       const { imageList } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
 
@@ -170,21 +209,23 @@ export function useFileOperations(
           ? 'Are you sure you want to permanently delete this image? This action cannot be undone. Right-click for more options (e.g., deleting associated files).'
           : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
       const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
+      const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
 
       setUI({
         confirmModalState: {
           confirmText,
           confirmVariant: 'destructive',
           isOpen: true,
-          message: assistantRequest
-            ? `${modalMessage} Requested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
-            : modalMessage,
+          message:
+            (assistantRequest
+              ? `${modalMessage} Requested item: ${pathsToDelete.map((path) => path.split(/[\\/]/).at(-1)).join(', ')}`
+              : modalMessage) + networkNote,
           onConfirm: () => executeDelete(pathsToDelete, { includeAssociated: false }),
           title: modalTitle,
         },
       });
     },
-    [executeDelete],
+    [executeDelete, t],
   );
 
   const handleDeleteSelected = useCallback(
@@ -192,7 +233,7 @@ export function useFileOperations(
     [requestDeletePaths],
   );
 
-  const handleDeleteRejected = useCallback(() => {
+  const handleDeleteRejected = useCallback(async () => {
     const { imageList } = useLibraryStore.getState();
     const rejectedPaths = imageList.filter((image) => image.flag === ImageFlag.Reject).map((image) => image.path);
 
@@ -206,7 +247,9 @@ export function useFileOperations(
       (image) =>
         image.path.includes('?vc=') && !rejectedSet.has(image.path) && rejectedSet.has(image.path.split('?vc=')[0]),
     ).length;
-    const deleteMessage = t('library.reject.deleteMessage', { count: rejectedPaths.length });
+    const deleteMessage =
+      t('library.reject.deleteMessage', { count: rejectedPaths.length }) +
+      ((await isOnNetworkShare(rejectedPaths)) ? `\n\n${t('permanentDelete.networkNote')}` : '');
 
     useUIStore.getState().setUI({
       confirmModalState: {

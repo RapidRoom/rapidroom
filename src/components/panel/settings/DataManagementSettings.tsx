@@ -477,7 +477,9 @@ export default function DataManagementSettings({
           const { resetWorkspaceLayout, workspaceMode, videoLayout } = useUIStore.getState();
           const workspace = resetWorkspaceLayout(false);
           const key = workspaceSettingsKey(layoutSlot(workspaceMode, videoLayout));
-          await onSettingsChange({ ...appSettings, [key]: workspace } as AppSettings);
+          const resetPreset =
+            workspaceMode === 'video' ? {} : { workspacePreset: 'rapidroom', rapidroomWorkspaceBackup: undefined };
+          await onSettingsChange({ ...appSettings, ...resetPreset, [key]: workspace } as AppSettings);
           return t('settings.data.statuses.layoutResetSuccess');
         }),
     });

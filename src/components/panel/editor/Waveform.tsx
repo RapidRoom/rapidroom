@@ -8,6 +8,7 @@ import { useEditorStore } from '../../../store/useEditorStore';
 interface WaveformProps {
   hasWaveform: boolean;
   hasHistogram: boolean;
+  histogramOnly?: boolean;
   displayMode: string;
   setDisplayMode: (mode: string) => void;
   showClipping?: boolean;
@@ -462,6 +463,7 @@ const FakeWaveformLoader = ({ mode }: { mode: string }) => {
 function Waveform({
   hasWaveform,
   hasHistogram,
+  histogramOnly = false,
   displayMode,
   setDisplayMode,
   showClipping,
@@ -615,25 +617,27 @@ function Waveform({
                 </>
               )}
 
-              <LayoutGroup>
-                {modeButtons.map(({ mode, label, tooltip, bgClass, textActiveClass }) => (
-                  <button
-                    key={mode}
-                    onClick={() => setDisplayMode(mode)}
-                    data-tooltip={t(tooltip)}
-                    className={`${baseButtonClass} ${displayMode === mode ? textActiveClass : inactiveButtonClass}`}
-                  >
-                    {displayMode === mode && (
-                      <motion.div
-                        layoutId="waveform-mode-indicator"
-                        className={`absolute inset-0 ${bgClass} rounded-lg`}
-                        transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
-                      />
-                    )}
-                    <span className="relative z-10">{label}</span>
-                  </button>
-                ))}
-              </LayoutGroup>
+              {!histogramOnly && (
+                <LayoutGroup>
+                  {modeButtons.map(({ mode, label, tooltip, bgClass, textActiveClass }) => (
+                    <button
+                      key={mode}
+                      onClick={() => setDisplayMode(mode)}
+                      data-tooltip={t(tooltip)}
+                      className={`${baseButtonClass} ${displayMode === mode ? textActiveClass : inactiveButtonClass}`}
+                    >
+                      {displayMode === mode && (
+                        <motion.div
+                          layoutId="waveform-mode-indicator"
+                          className={`absolute inset-0 ${bgClass} rounded-lg`}
+                          transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
+                        />
+                      )}
+                      <span className="relative z-10">{label}</span>
+                    </button>
+                  ))}
+                </LayoutGroup>
+              )}
             </motion.div>
           </motion.div>
         )}

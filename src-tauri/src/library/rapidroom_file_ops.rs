@@ -302,12 +302,101 @@ struct MoveBundle {
 struct MoveFileStamp {
     len: u64,
     modified: std::time::SystemTime,
-    #[cfg(unix)]
     identity: (u64, u64),
     #[cfg(unix)]
     changed: (i64, i64),
     #[cfg(not(unix))]
     created: Option<std::time::SystemTime>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+struct MoveReceipt {
+    file_id: (u64, u64),
+    len: u64,
+    modified: (i64, u32),
+    digest: String,
+}
+
+#[cfg(windows)]
+fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle},
+    };
+
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // The borrowed Windows handle remains open throughout the call.
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
+        .map_err(std::io::Error::other)?;
+    Ok((
+        info.dwVolumeSerialNumber.into(),
+        (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+    ))
+}
+
+fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<MoveReceipt> {
+    let changed = || std::io::Error::other("Move destination changed while recording its receipt");
+    if &move_file_stamp(path)? != expected {
+        return Err(changed());
+    }
+    let file = fs::File::open(path)?;
+    if &open_move_file_stamp(&file)? != expected {
+        return Err(changed());
+    }
+    let mut digest = blake3::Hasher::new();
+    digest.update_reader(&file)?;
+    if &open_move_file_stamp(&file)? != expected || &move_file_stamp(path)? != expected {
+        return Err(changed());
+    }
+    let timestamp = filetime::FileTime::from_system_time(expected.modified);
+    Ok(MoveReceipt {
+        file_id: expected.identity,
+        len: expected.len,
+        modified: (timestamp.unix_seconds(), timestamp.nanoseconds()),
+        digest: digest.finalize().to_string(),
+    })
+}
+
+fn receipt_path(dir: &Path, source: &Path, dest: &Path) -> PathBuf {
+    let mut key = blake3::Hasher::new();
+    for path in [source, dest] {
+        let bytes = path.as_os_str().as_encoded_bytes();
+        key.update(&(bytes.len() as u64).to_le_bytes());
+        key.update(bytes);
+    }
+    dir.join(format!("{}.json", key.finalize()))
+}
+
+fn record_move_receipt(
+    dir: &Path,
+    source: &Path,
+    dest: &Path,
+    expected: &MoveFileStamp,
+) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = receipt_path(dir, source, dest);
+    let bytes = serde_json::to_vec(&receipt_identity(dest, expected)?)?;
+    write_file_atomic_unmerged(&path, &bytes)?;
+    #[cfg(unix)]
+    {
+        fs::File::open(dir)?.sync_all()?;
+        if let Some(parent) = dir.parent() {
+            fs::File::open(parent)?.sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+fn matches_move_receipt(dir: &Path, source: &Path, dest: &Path) -> bool {
+    fs::read(receipt_path(dir, source, dest))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<MoveReceipt>(&bytes).ok())
+        .is_some_and(|receipt| {
+            move_file_stamp(dest)
+                .and_then(|stamp| receipt_identity(dest, &stamp))
+                .is_ok_and(|current| current == receipt)
+        })
 }
 
 // Serialize disk moves and their reference updates in the same order.
@@ -321,22 +410,48 @@ fn with_move_lock<T>(operation: impl FnOnce() -> T) -> Result<T, String> {
 }
 
 fn move_file_stamp(path: &Path) -> std::io::Result<MoveFileStamp> {
-    #[cfg(unix)]
-    use std::os::unix::fs::MetadataExt;
-
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() {
         return Err(std::io::Error::other("Expected a regular file"));
     }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        open_move_file_stamp(&fs::File::open(path)?)
+    }
+}
+
+fn open_move_file_stamp(file: &fs::File) -> std::io::Result<MoveFileStamp> {
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("Expected a regular file"));
+    }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        Ok(MoveFileStamp {
+            len: meta.len(),
+            modified: meta.modified()?,
+            identity: receipt_file_id(file)?,
+            created: meta.created().ok(),
+        })
+    }
+}
+
+#[cfg(unix)]
+fn stamp_from_metadata(meta: &fs::Metadata) -> std::io::Result<MoveFileStamp> {
+    use std::os::unix::fs::MetadataExt;
     Ok(MoveFileStamp {
         len: meta.len(),
         modified: meta.modified()?,
-        #[cfg(unix)]
         identity: (meta.dev(), meta.ino()),
-        #[cfg(unix)]
         changed: (meta.ctime(), meta.ctime_nsec()),
-        #[cfg(not(unix))]
-        created: meta.created().ok(),
     })
 }
 
@@ -379,6 +494,7 @@ fn verify_published_move(member: &PlannedMove) -> std::io::Result<(MoveFileStamp
 fn finish_move_bundle(
     bundle: MoveBundle,
     dest_dir: &Path,
+    receipts: Option<&Path>,
     moved: &mut HashSet<PathBuf>,
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
@@ -394,6 +510,27 @@ fn finish_move_bundle(
         .collect::<Result<_, _>>()?;
 
     sync_move_publication(&bundle, dest_dir)?;
+    let unchanged =
+        |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
+    // Journal the verified images before unlinking any companion in this bundle.
+    if let Some(receipts) = receipts {
+        for (member, (source_stamp, dest_stamp)) in bundle.members.iter().zip(&verified) {
+            if !member.is_image
+                || member.retain_source
+                || crate::integrations::immich::is_remote(&member.source)
+            {
+                continue;
+            }
+            if !unchanged(&member.dest, dest_stamp) || !unchanged(&member.source, source_stamp) {
+                return Err(format!(
+                    "Source or destination changed; {} retained",
+                    member.source.display()
+                ));
+            }
+            record_move_receipt(receipts, &member.source, &member.dest, dest_stamp)
+                .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
+        }
+    }
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
@@ -411,9 +548,6 @@ fn finish_move_bundle(
                 ));
             }
         }
-        let unchanged = |path: &Path, stamp: &MoveFileStamp| {
-            move_file_stamp(path).is_ok_and(|now| &now == stamp)
-        };
         if !unchanged(&member.dest, &dest_stamp) || !unchanged(&member.source, &source_stamp) {
             return Err(format!(
                 "Source or destination changed before removing {}; source retained",
@@ -518,23 +652,49 @@ pub(crate) fn move_files_on_disk_with_partial(
     )
 }
 
+#[derive(serde::Serialize)]
+pub struct MoveOutcome {
+    pub(crate) moved: HashMap<String, String>,
+    pub(crate) error: Option<String>,
+}
+
 pub(crate) fn move_files_and_update_references(
     source_paths: &[String],
     destination_folder: &str,
-    update: impl FnOnce(&HashMap<String, String>),
-) -> Result<HashMap<String, String>, String> {
+    receipts: &Path,
+    update: impl FnOnce(&HashMap<String, String>) -> Result<(), String>,
+) -> Result<MoveOutcome, String> {
     with_move_lock(|| {
-        let (renames, result) = move_files_locked(
+        let (renames, mut result) = move_files_locked(
             source_paths,
             destination_folder,
+            Some(receipts),
             |from, to| fs::hard_link(from, to),
             |from, to| fs::copy(from, to).map(|_| ()),
         );
         if !renames.is_empty() {
-            update(&renames);
+            match update(&renames) {
+                Ok(()) => {
+                    for (source, dest) in &renames {
+                        let _ = fs::remove_file(receipt_path(
+                            receipts,
+                            Path::new(source),
+                            Path::new(dest),
+                        ));
+                    }
+                }
+                Err(error) => {
+                    result = result.and(Err(format!(
+                        "Files moved, but references could not be saved: {error}"
+                    )));
+                }
+            }
         }
-        result.map(|()| renames)
-    })?
+        MoveOutcome {
+            moved: renames,
+            error: result.err(),
+        }
+    })
 }
 
 #[cfg(test)]
@@ -544,13 +704,14 @@ fn move_files_on_disk_with_ops(
     link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
     copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> (HashMap<String, String>, Result<(), String>) {
-    with_move_lock(|| move_files_locked(source_paths, destination_folder, link_fn, copy_fn))
+    with_move_lock(|| move_files_locked(source_paths, destination_folder, None, link_fn, copy_fn))
         .unwrap_or_else(|e| (HashMap::new(), Err(e)))
 }
 
 fn move_files_locked(
     source_paths: &[String],
     destination_folder: &str,
+    receipts: Option<&Path>,
     mut link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
     mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> (HashMap<String, String>, Result<(), String>) {
@@ -587,16 +748,24 @@ fn move_files_locked(
         HashMap::new();
     let mut renames = HashMap::new();
 
+    let mut completed = HashMap::new();
+    let mut destination_counts = HashMap::new();
+    for name in ordered_source_images
+        .iter()
+        .filter_map(|path| path.file_name())
+    {
+        *destination_counts.entry(destination_key(name)).or_insert(0) += 1;
+    }
     for source_image_path in &ordered_source_images {
         let Some(source_parent) = source_image_path.parent() else {
-            return (HashMap::new(), Err("Could not get parent directory".into()));
+            return (completed, Err("Could not get parent directory".into()));
         };
 
         if source_parent == dest_path
             || same_move_directory(source_parent, dest_path).unwrap_or(false)
         {
             return (
-                HashMap::new(),
+                completed,
                 Err("Cannot move files into the same folder they are already in.".to_string()),
             );
         }
@@ -612,13 +781,23 @@ fn move_files_locked(
                 "Skipping move of {} because the source is gone and a destination file is present",
                 source_image_path.display()
             );
+            if destination_counts[&destination_key(name)] == 1
+                && !crate::integrations::immich::is_remote(source_image_path)
+                && let Some(receipts) = receipts
+                && matches_move_receipt(receipts, source_image_path, &dest_path.join(name))
+            {
+                completed.insert(
+                    source_image_path.to_string_lossy().into_owned(),
+                    dest_path.join(name).to_string_lossy().into_owned(),
+                );
+            }
             continue;
         }
 
         let all_files_to_move =
             match crate::library::file_ops::find_all_associated_files(source_image_path) {
                 Ok(files) => files,
-                Err(e) => return (HashMap::new(), Err(e)),
+                Err(e) => return (completed, Err(e)),
             };
         let is_remote = crate::integrations::immich::is_remote(source_image_path);
 
@@ -653,7 +832,7 @@ fn move_files_locked(
                         String::new()
                     };
                     return (
-                        HashMap::new(),
+                        completed,
                         Err(format!(
                             "Move aborted: File already exists at destination: {}{}",
                             dest_file_path.display(),
@@ -686,7 +865,7 @@ fn move_files_locked(
                             ""
                         };
                         return (
-                            HashMap::new(),
+                            completed,
                             Err(format!(
                                 "Move aborted: File already exists at destination: {}{}",
                                 dest_file_path.display(),
@@ -697,7 +876,7 @@ fn move_files_locked(
                 };
                 if let Err(e) = move_file_stamp(file_to_move) {
                     return (
-                        HashMap::new(),
+                        completed,
                         Err(format!("Cannot move {}: {e}", file_to_move.display())),
                     );
                 }
@@ -773,7 +952,7 @@ fn move_files_locked(
                     )
                 })?;
             }
-            finish_move_bundle(bundle, dest_path, &mut moved)
+            finish_move_bundle(bundle, dest_path, receipts, &mut moved)
         })();
         if result.is_err() {
             break;
@@ -781,10 +960,22 @@ fn move_files_locked(
     }
 
     renames.retain(|source, _| moved.contains(Path::new(source)));
-    (renames, result)
+    completed.extend(renames);
+    (completed, result)
 }
 
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
+
+/// A virtual copy owns only its own sidecar and history file.
+fn insert_virtual_copy_files(files_to_trash: &mut HashSet<PathBuf>, sidecar_path: PathBuf) {
+    let history = history_path(&sidecar_path);
+    if history.exists() {
+        files_to_trash.insert(history);
+    }
+    if sidecar_path.exists() {
+        files_to_trash.insert(sidecar_path);
+    }
+}
 
 pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, String> {
     ensure_card_writable_for_paths(&paths)?;
@@ -801,13 +992,7 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
         deletions.insert(path_str.clone());
 
         if path_str.contains("?vc=") {
-            let history = history_path(&sidecar_path);
-            if history.exists() {
-                files_to_trash.insert(history);
-            }
-            if sidecar_path.exists() {
-                files_to_trash.insert(sidecar_path);
-            }
+            insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
         } else if source_path.exists() {
             match crate::library::file_ops::find_all_associated_files(&source_path) {
                 Ok(associated_files) => {
@@ -869,7 +1054,13 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
 
     for path_str in paths {
         deletions.insert(path_str.clone());
-        let (source_path, _) = parse_virtual_path(path_str);
+        let (source_path, sidecar_path) = parse_virtual_path(path_str);
+        if path_str.contains("?vc=") {
+            // A selected virtual copy never reaches the physical photo or its
+            // other versions; only a selected original deletes the family.
+            insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
+            continue;
+        }
         if is_video_project_file(&source_path) {
             if source_path.is_file() {
                 files_to_trash.insert(source_path);
@@ -1042,12 +1233,10 @@ pub fn import_source(
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
     {
         transfer::remove_import_sources(files, |source| {
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-            trash::delete(source)
-                .map_err(|e| format!("Copied, but could not trash {}: {e}", source.display()))?;
-            #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-            fs::remove_file(source).map_err(|e| e.to_string())?;
-            Ok(())
+            crate::library::rapidroom_delete::trash_import_source(
+                source,
+                &crate::library::rapidroom_delete::system_trash,
+            )
         })?;
     }
 
@@ -1986,6 +2175,14 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
+    fn lightroom_uuid_sidecars_match_delete_associated_source_stem() {
+        assert_eq!(
+            deletion_stem_for("trip.v2.ARW.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
+            Some("trip.v2")
+        );
+    }
+
+    #[test]
     fn delete_associated_includes_lower_and_upper_xmp_sidecars() {
         assert_eq!(deletion_stem_for("IMG_1.xmp"), Some("IMG_1"));
         assert_eq!(deletion_stem_for("IMG_1.XMP"), Some("IMG_1"));
@@ -2379,36 +2576,63 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn virtual_copy_delete_and_delete_associated_respect_xmp() {
-        // Probes P6 and P6b.
+    fn virtual_copy_delete_and_delete_associated_stay_inside_the_copy() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
+        let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
         for (name, body) in [
             ("v.arw", "raw"),
             ("v.xmp", "xmp"),
             ("v.arw.rrdata", "{}"),
             ("v.arw.abc123.rrdata", "{}"),
+            (&format!("v.arw.{uuid}.rrdata"), "{}"),
         ] {
             fs::write(root.join(name), body).unwrap();
         }
         let vc = format!("{}?vc=abc123", root.join("v.arw").display());
+        let uuid_vc = format!("{}?vc={uuid}", root.join("v.arw").display());
+        let original = p(&root.join("v.arw"));
 
-        // P6: plain Delete of VC trashes only the VC sidecar, never v.xmp.
+        // Plain Delete of a copy trashes only that copy's sidecar.
         let (vc_plain, _) = plan_file_deletions(vec![vc.clone()]).unwrap();
         assert_eq!(vc_plain, vec![root.join("v.arw.abc123.rrdata")]);
 
-        // P6b: Delete + Associated of VC trashes the original bundle including v.xmp.
-        let (mut vc_assoc, _) = plan_associated_deletions(&[vc]).unwrap();
-        vc_assoc.sort();
+        // Delete + Associated on virtual-only selections must do the same:
+        // never the raw, its XMP, or a sibling copy.
+        for selection in [
+            vec![vc.clone()],
+            vec![uuid_vc.clone()],
+            vec![vc.clone(), uuid_vc.clone()],
+        ] {
+            let (mut files, deletions) = plan_associated_deletions(&selection).unwrap();
+            files.sort();
+            let mut expected: Vec<PathBuf> = selection
+                .iter()
+                .map(|path| parse_virtual_path(path).1)
+                .collect();
+            expected.sort();
+            assert_eq!(files, expected, "selection {selection:?}");
+            assert_eq!(deletions, selection.iter().cloned().collect());
+        }
+
+        // A deliberately selected original keeps whole-family handling.
+        let (mut family, _) = plan_associated_deletions(std::slice::from_ref(&original)).unwrap();
+        family.sort();
         assert_eq!(
-            vc_assoc,
+            family,
             vec![
                 root.join("v.arw"),
+                root.join("v.arw.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
                 root.join("v.arw.abc123.rrdata"),
                 root.join("v.arw.rrdata"),
                 root.join("v.xmp"),
             ]
         );
+
+        // Original plus a copy: still the whole family.
+        let (mut mixed, _) = plan_associated_deletions(&[original, vc]).unwrap();
+        mixed.sort();
+        assert_eq!(mixed, family);
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -2788,7 +3012,10 @@ mod associated_xmp_sidecar_tests {
             |from, to| fs::copy(from, to).map(|_| ()),
         );
         retry_result.unwrap();
-        assert_eq!(retry_renames.len(), 1);
+        assert_eq!(
+            retry_renames,
+            HashMap::from([(p(&src.join("IMG_2.ARW")), p(&dst.join("IMG_2.ARW")))])
+        );
         assert_eq!(
             fs::read(dst.join("IMG_1.ARW")).unwrap(),
             b"edited after publication"
@@ -3091,27 +3318,140 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn move_retry_skips_a_completed_photo_without_a_session_receipt() {
+    fn move_receipt_refuses_replacement_after_destination_verification() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.ARW");
+        let dest = dir.path().join("dest.ARW");
+        let receipts = dir.path().join("receipts");
+        fs::write(&source, b"photo").unwrap();
+        fs::hard_link(&source, &dest).unwrap();
+        let member = PlannedMove {
+            source: source.clone(),
+            dest: dest.clone(),
+            retain_source: false,
+            is_image: true,
+            already_published: true,
+        };
+        let (_, verified) = verify_published_move(&member).unwrap();
+        fs::rename(&dest, dir.path().join("published.ARW")).unwrap();
+        fs::write(&dest, b"replacement").unwrap();
+
+        assert!(record_move_receipt(&receipts, &source, &dest, &verified).is_err());
+        assert!(!receipt_path(&receipts, &source, &dest).exists());
+        assert!(!matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(&source).unwrap(), b"photo");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn same_volume_move_journals_pre_epoch_timestamps() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
         let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let source = src.join("old.ARW");
+        let dest = dst.join("old.ARW");
+        let modified = filetime::FileTime::from_unix_time(-86_400, 123_456_789);
+        fs::write(&source, b"old photo").unwrap();
+        filetime::set_file_mtime(&source, modified).unwrap();
+        assert!(fs::metadata(&source).unwrap().modified().unwrap() < std::time::UNIX_EPOCH);
+
+        let (moved, result) = with_move_lock(|| {
+            move_files_locked(
+                &[p(&source)],
+                &p(&dst),
+                Some(&receipts),
+                |a, b| fs::hard_link(a, b),
+                |_, _| panic!("same-volume move should use a hard link"),
+            )
+        })
+        .unwrap();
+        result.unwrap();
+        assert_eq!(moved, HashMap::from([(p(&source), p(&dest))]));
+        assert!(matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(dest).unwrap(), b"old photo");
+    }
+
+    #[test]
+    fn move_retries_require_a_receipt_for_the_same_destination_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
         fs::create_dir(&src).unwrap();
         fs::create_dir(&dst).unwrap();
         let completed = src.join("already.ARW");
-        let pending = src.join("pending.ARW");
-        fs::write(dst.join("already.ARW"), b"published in a previous session").unwrap();
-        fs::write(&pending, b"pending").unwrap();
+        let stale = src.join("unrelated.rrproj");
+        let replaced = src.join("replaced.ARW");
 
-        let moved = move_files_on_disk(&[p(&completed), p(&pending)], &p(&dst)).unwrap();
+        for path in [&completed, &replaced] {
+            fs::write(path, b"original photo").unwrap();
+            let (_, result) = with_move_lock(|| {
+                move_files_locked(
+                    &[p(path)],
+                    &p(&dst),
+                    Some(&receipts),
+                    |from, to| fs::hard_link(from, to),
+                    |from, to| fs::copy(from, to).map(|_| ()),
+                )
+            })
+            .unwrap();
+            result.unwrap();
+        }
+        let replaced_dest = dst.join("replaced.ARW");
+        fs::rename(&replaced_dest, dst.join("saved-original.ARW")).unwrap();
+        fs::write(&replaced_dest, b"original photo").unwrap();
+        fs::write(dst.join("unrelated.rrproj"), b"unrelated project").unwrap();
+
+        let mut album = p(&completed);
+        let outcome = move_files_and_update_references(
+            &[p(&completed), p(&stale), p(&replaced)],
+            &p(&dst),
+            &receipts,
+            |moved| {
+                if let Some(new_path) = moved.get(&album) {
+                    album = new_path.clone();
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(outcome.error.is_none());
         assert_eq!(
-            moved,
-            HashMap::from([(p(&pending), p(&dst.join("pending.ARW")))])
+            outcome.moved,
+            HashMap::from([(p(&completed), p(&dst.join("already.ARW")))])
         );
+        assert_eq!(album, p(&dst.join("already.ARW")));
         assert_eq!(
-            fs::read(dst.join("already.ARW")).unwrap(),
-            b"published in a previous session"
+            fs::read(dst.join("unrelated.rrproj")).unwrap(),
+            b"unrelated project"
         );
-        assert!(!pending.exists());
+    }
+
+    #[test]
+    fn move_retains_source_bundle_when_a_receipt_cannot_be_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        fs::write(&receipts, b"not a directory").unwrap();
+        let source = src.join("photo.ARW");
+        let sidecar = src.join("photo.ARW.rrdata");
+        fs::write(&source, b"photo").unwrap();
+        fs::write(&sidecar, b"edits").unwrap();
+
+        let outcome = move_files_and_update_references(&[p(&source)], &p(&dst), &receipts, |_| {
+            panic!("no completed move to reconcile")
+        })
+        .unwrap();
+        assert!(outcome.error.unwrap().contains("Cannot record move"));
+        assert!(outcome.moved.is_empty());
+        assert_eq!(fs::read(source).unwrap(), b"photo");
+        assert_eq!(fs::read(sidecar).unwrap(), b"edits");
     }
 
     #[test]
@@ -3127,11 +3467,14 @@ mod associated_xmp_sidecar_tests {
         fs::write(&original, b"photo").unwrap();
 
         let album_path = Mutex::new(p(&original));
+        let receipts = dir.path().join("receipts");
+        let receipts = &receipts;
         let update = |renames: &HashMap<String, String>| {
             let mut path = album_path.lock().unwrap();
             if let Some(moved_to) = renames.get(&*path) {
                 *path = moved_to.clone();
             }
+            Ok(())
         };
         let (entered, first_update) = mpsc::channel();
         let (resume, release) = mpsc::channel();
@@ -3140,25 +3483,31 @@ mod associated_xmp_sidecar_tests {
 
         thread::scope(|scope| {
             let first = scope.spawn(|| {
-                move_files_and_update_references(&[p(&original)], &p(dst), move |renames| {
-                    entered.send(()).unwrap();
-                    release.recv().unwrap();
-                    update(renames);
-                })
+                move_files_and_update_references(
+                    &[p(&original)],
+                    &p(dst),
+                    receipts,
+                    move |renames| {
+                        entered.send(()).unwrap();
+                        release.recv().unwrap();
+                        update(renames)
+                    },
+                )
             });
             first_update.recv().unwrap();
             let published = &published;
             scope.spawn(move || {
                 attempted.send(()).unwrap();
-                let result = move_files_and_update_references(&[p(published)], &p(src), update);
+                let result =
+                    move_files_and_update_references(&[p(published)], &p(src), receipts, update);
                 done.send(result).unwrap();
             });
             second_move.recv().unwrap();
             let early = second_update.recv_timeout(Duration::from_millis(150));
             resume.send(()).unwrap();
-            first.join().unwrap().unwrap();
+            assert!(first.join().unwrap().unwrap().error.is_none());
             assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
-            second_update.recv().unwrap().unwrap();
+            assert!(second_update.recv().unwrap().unwrap().error.is_none());
         });
 
         assert_eq!(*album_path.lock().unwrap(), p(&original));

@@ -38,7 +38,7 @@ it.each([false, true])('shows the curve preset control only outside masks (isFor
   expect(container.querySelector('[data-testid="curve-preset-control"]') !== null).toBe(!isForMask);
 });
 
-it('keeps refused point insertion idle and releases the next accepted drag', async () => {
+it.each([3, 16])('respects point insertion limits with %i points', async (pointCount) => {
   // jsdom does not expose the browser's SVGCircleElement constructor.
   vi.stubGlobal('SVGCircleElement', class {});
   const dragChanged = vi.fn();
@@ -49,11 +49,10 @@ it('keeps refused point insertion idle and releases the next accepted drag', asy
       curveMode: 'point',
       curves: {
         ...INITIAL_ADJUSTMENTS.curves,
-        luma: [
-          { x: 0, y: 0 },
-          { x: 128, y: 128 },
-          { x: 255, y: 255 },
-        ],
+        luma: Array.from({ length: pointCount }, (_, i) => {
+          const x = Math.round((i * 255) / (pointCount - 1));
+          return { x, y: x };
+        }),
       },
     });
     return createElement(CurveGraph, {
@@ -85,16 +84,22 @@ it('keeps refused point insertion idle and releases the next accepted drag', asy
   dragChanged.mockClear();
   await act(async () => {
     // Same x as an existing point, but beyond the 12px point hit radius.
-    svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 128, clientY: 30 }));
+    svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 0, clientY: 30 }));
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   });
   expect(changed).not.toHaveBeenCalled();
   expect(dragChanged).not.toHaveBeenCalledWith(true);
-  expect(svg.querySelectorAll('circle')).toHaveLength(3);
+  expect(svg.querySelectorAll('circle')).toHaveLength(pointCount);
 
   await act(async () => {
     svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 64, clientY: 150 }));
   });
+  if (pointCount === 16) {
+    expect(changed).not.toHaveBeenCalled();
+    expect(dragChanged).not.toHaveBeenCalledWith(true);
+    expect(svg.querySelectorAll('circle')).toHaveLength(pointCount);
+    return;
+  }
   expect(changed).toHaveBeenCalledOnce();
   expect(dragChanged).toHaveBeenCalledWith(true);
   expect(svg.querySelectorAll('circle')).toHaveLength(4);

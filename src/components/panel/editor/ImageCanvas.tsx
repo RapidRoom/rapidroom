@@ -1,3 +1,4 @@
+import { usePointColorPicker } from '../../../hooks/usePointColorPicker';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
@@ -2137,6 +2138,12 @@ const ImageCanvas = memo(
       zoomScale: effectiveZoomScale,
       setAdjustments,
     });
+    const { isActive: isPointColorPickerActive, start: startPointColorPick } = usePointColorPicker({
+      getCanvasPointer,
+      imageRenderSize,
+      zoomScale: effectiveZoomScale,
+      setAdjustments,
+    });
     const brushStageSize = (brushSettings?.size ?? 0) / effectiveZoomScale;
     const brushImageSpaceSize = brushStageSize / (imageRenderSize.scale || 1);
 
@@ -2969,6 +2976,10 @@ const ImageCanvas = memo(
           return;
         }
 
+        if (isPointColorPickerActive) {
+          void startPointColorPick(e);
+          return;
+        }
         if (isMixerPickerActive) {
           startMixerPick(e);
           return;
@@ -3180,6 +3191,8 @@ const ImageCanvas = memo(
         isWbPickerActive,
         isInsideImage,
         isMixerPickerActive,
+        isPointColorPickerActive,
+        startPointColorPick,
         startMixerPick,
         isInitialDrawing,
         maskTrackWarp,
@@ -3228,6 +3241,7 @@ const ImageCanvas = memo(
           return;
         }
 
+        if (isPointColorPickerActive) return;
         if (isMixerPickerActive) {
           return;
         }
@@ -3477,6 +3491,8 @@ const ImageCanvas = memo(
         isToolActive,
         isWbPickerActive,
         isMixerPickerActive,
+        isPointColorPickerActive,
+        startPointColorPick,
         keyPickerMaskId,
         isInitialDrawing,
         activeMaskId,
@@ -3808,30 +3824,53 @@ const ImageCanvas = memo(
       }
     }, [resetWbSample]);
 
+    const drawingHandlers = useRef({ move: handleMove, end: handleUp });
+    useLayoutEffect(() => {
+      drawingHandlers.current = { move: handleMove, end: handleUp };
+    }, [handleMove, handleUp]);
+    const removeTouchListeners = useRef<(() => void) | null>(null);
+    const watchDrawing = isToolActive || isWbPickerActive;
+
     useEffect(() => {
-      if (!isToolActive && !isWbPickerActive) return;
-
-      function onGlobalMove(e: MouseEvent | TouchEvent) {
-        if (!isDrawing.current) return;
-        handleMove(e);
-      }
-
-      function onGlobalUp() {
-        if (!isDrawing.current) return;
-        handleUp();
-      }
-
-      window.addEventListener('mousemove', onGlobalMove, { passive: false });
-      window.addEventListener('mouseup', onGlobalUp);
-      window.addEventListener('touchmove', onGlobalMove, { passive: false });
-      window.addEventListener('touchcancel', onGlobalUp);
-      return () => {
-        window.removeEventListener('mousemove', onGlobalMove);
-        window.removeEventListener('mouseup', onGlobalUp);
-        window.removeEventListener('touchmove', onGlobalMove);
-        window.removeEventListener('touchcancel', onGlobalUp);
+      if (!watchDrawing) return;
+      const move = (event: MouseEvent) => {
+        if (isDrawing.current) drawingHandlers.current.move(event);
       };
-    }, [isToolActive, isWbPickerActive, handleMove, handleUp]);
+      const end = () => {
+        if (isDrawing.current) drawingHandlers.current.end();
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', end);
+      return () => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', end);
+        removeTouchListeners.current?.();
+      };
+    }, [watchDrawing]);
+
+    const handleDrawingTouchStart = (event: KonvaPointerEvent) => {
+      handleStart(event);
+      if (!watchDrawing || !isDrawing.current) return;
+      removeTouchListeners.current?.();
+      const move = (event: TouchEvent) => {
+        if (isDrawing.current) drawingHandlers.current.move(event);
+      };
+      const end = () => {
+        removeTouchListeners.current?.();
+        if (isDrawing.current) drawingHandlers.current.end();
+      };
+      // The canvas already sets touch-action: none. This window listener only
+      // keeps the current stroke tracking outside the canvas.
+      window.addEventListener('touchmove', move, { passive: true });
+      window.addEventListener('touchend', end);
+      window.addEventListener('touchcancel', end);
+      removeTouchListeners.current = () => {
+        window.removeEventListener('touchmove', move);
+        window.removeEventListener('touchend', end);
+        window.removeEventListener('touchcancel', end);
+        removeTouchListeners.current = null;
+      };
+    };
 
     const handleStraightenMouseDown = (e: KonvaPointerEvent) => {
       if ('button' in e.evt && e.evt.button !== 0 && !('touches' in e.evt)) {
@@ -3955,6 +3994,7 @@ const ImageCanvas = memo(
         return 'crosshair';
       }
       if (isMixerPickerDragging) return 'move';
+      if (isPointColorPickerActive) return 'crosshair';
       if (isMixerPickerActive || keyPickerMaskId) return pickerHover.visible ? 'none' : 'crosshair';
       if (isParametricActive) return 'crosshair';
       if (isInitialDrawing) return 'crosshair';
@@ -3972,6 +4012,7 @@ const ImageCanvas = memo(
       isWbPickerActive,
       isMixerPickerDragging,
       isMixerPickerActive,
+      isPointColorPickerActive,
       wbBox,
       pickerHover.visible,
       isInitialDrawing,
@@ -4199,6 +4240,7 @@ const ImageCanvas = memo(
                   isAiEditing ||
                   isWbPickerActive ||
                   isMixerPickerActive ||
+                  isPointColorPickerActive ||
                   showRelightLights ||
                   showCenterMarker) &&
                   viewportWidth > 0 &&
@@ -4225,7 +4267,7 @@ const ImageCanvas = memo(
                         height={viewportHeight}
                         onMouseDown={handleStart}
                         onDblClick={isMixerPickerActive ? resetMixerPick : undefined}
-                        onTouchStart={handleStart}
+                        onTouchStart={handleDrawingTouchStart}
                         onMouseEnter={handleMouseEnter}
                         onMouseLeave={handleMouseLeave}
                         onMouseMove={handleMove}

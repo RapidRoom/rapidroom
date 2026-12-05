@@ -199,13 +199,69 @@ mod xmp_and_compare_tests {
             })
         );
         assert_eq!(imported.metadata.rating, 4);
-        assert_eq!(imported.metadata.tags, Some(vec!["crop-test".to_string()]));
+        assert_eq!(
+            imported.metadata.tags,
+            Some(vec!["user:crop-test".to_string()])
+        );
         assert!(imported.sidecar_path.exists());
 
         let saved = crate::metadata::sidecar::load_sidecar(&imported.sidecar_path);
         assert_eq!(saved.adjustments, imported.metadata.adjustments);
 
         fs::remove_dir_all(test_directory).unwrap();
+    }
+
+    #[test]
+    fn explicit_import_keeps_the_existing_tag_in_an_unmarked_240_pair() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        let xmp = source.with_extension("xmp");
+        let sidecar = source.with_extension("jpg.rrdata");
+        let tags = vec!["user:beach".to_owned()];
+        let existing = crate::metadata::sidecar::ImageMetadata {
+            tags: Some(tags.clone()),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&existing).unwrap()).unwrap();
+        fs::write(
+            &xmp,
+            crate::metadata::xmp_dom::update(crate::metadata::xmp_dom::SKELETON, 0, None, &tags)
+                .unwrap(),
+        )
+        .unwrap();
+
+        let imported =
+            import_xmp_adjustments_to_sidecar(source.to_str().unwrap(), &xmp, None).unwrap();
+        assert_eq!(imported.metadata.tags, Some(tags.clone()));
+        crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &imported.metadata, false);
+        assert_eq!(
+            crate::metadata::xmp::extract_xmp_tags(&fs::read_to_string(xmp).unwrap()),
+            tags
+        );
+    }
+
+    #[test]
+    fn explicit_import_keeps_one_keyword_for_a_240_pair_in_a_lightroom_packet() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        let xmp = source.with_extension("xmp");
+        let sidecar = source.with_extension("jpg.rrdata");
+        let tags = vec!["user:beach".to_owned()];
+        let existing = crate::metadata::sidecar::ImageMetadata {
+            tags: Some(tags.clone()),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&existing).unwrap()).unwrap();
+        fs::write(&xmp, crate::metadata::xmp_dom::ADOBE_USER_BEACH_PACKET).unwrap();
+
+        let imported =
+            import_xmp_adjustments_to_sidecar(source.to_str().unwrap(), &xmp, None).unwrap();
+        assert_eq!(imported.metadata.tags, Some(tags.clone()));
+        crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &imported.metadata, false);
+        assert_eq!(
+            crate::metadata::xmp::extract_xmp_tags(&fs::read_to_string(xmp).unwrap()),
+            tags
+        );
     }
 
     #[test]
@@ -234,7 +290,7 @@ mod xmp_and_compare_tests {
         assert_eq!(imported.metadata.rating, 3);
         assert_eq!(
             imported.metadata.tags,
-            Some(vec!["portfolio".to_string(), "color:red".to_string()])
+            Some(vec!["user:portfolio".to_string(), "color:red".to_string()])
         );
         assert_eq!(imported.metadata.adjustments, Value::Null);
 
@@ -2625,4 +2681,24 @@ mod unreadable_sidecar_tests {
         );
         assert!(update_sidecar(&sidecar, |m| m.rating = 2).is_ok());
     }
+}
+
+#[test]
+fn lightroom_uuid_sidecars_list_under_their_source_photo() {
+    use crate::library::sidecars::parse_sidecar_name;
+    let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    let imported = format!("trip.v2.ARW.{uuid}.rrdata");
+
+    assert_eq!(
+        parse_sidecar_name(&imported),
+        Some(("trip.v2.ARW", Some(uuid)))
+    );
+    assert_eq!(
+        parse_sidecar_name("trip.v2.ARW.abc123.rrdata"),
+        Some(("trip.v2.ARW", Some("abc123")))
+    );
+    assert_eq!(
+        parse_sidecar_name("trip.v2.ARW.jpg.rrdata"),
+        Some(("trip.v2.ARW.jpg", None))
+    );
 }

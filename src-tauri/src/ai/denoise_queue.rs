@@ -7,6 +7,8 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 const PIPELINE: &str = "rapidroom-denoise-queue-v3";
+/// Tree pipeline version recorded in receipts of methods that do not use it (frozen at v2).
+const LEGACY_TREE_PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v2";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Options {
@@ -750,7 +752,14 @@ fn identity(models: &DenoiseModels, options: &Options, settings: &Value) -> Valu
         "nind" => crate::ai::models::DENOISE_SHA256,
         _ => "builtin",
     };
-    json!({ "pipeline":PIPELINE, "treePipeline":crate::ai::tree_denoise::PIPELINE, "method":options.method, "strength":if matches!(options.method.as_str(),"best"|"fast") {0.} else {options.strength}, "sharpen":options.sharpen, "model":model, "sharpenModel":options.sharpen.then_some(crate::ai::tree_denoise::SHARPEN.sha256), "runtime":profiles, "settings":settings })
+    // Only Best/Fast depend on the tree pipeline. Other methods keep the value their receipts were
+    // written with, so a tree pipeline bump does not re-queue photos denoised by NIND or BM3D.
+    let tree_pipeline = if matches!(options.method.as_str(), "best" | "fast") {
+        crate::ai::tree_denoise::PIPELINE
+    } else {
+        LEGACY_TREE_PIPELINE
+    };
+    json!({ "pipeline":PIPELINE, "treePipeline":tree_pipeline, "method":options.method, "strength":if matches!(options.method.as_str(),"best"|"fast") {0.} else {options.strength}, "sharpen":options.sharpen, "model":model, "sharpenModel":options.sharpen.then_some(crate::ai::tree_denoise::SHARPEN.sha256), "runtime":profiles, "settings":settings })
 }
 
 fn processing_identity(settings: &crate::app::settings::AppSettings, options: &Options) -> Value {
@@ -902,7 +911,7 @@ pub async fn run(
                                 item_identity,
                                 recipe_context.as_ref(),
                             )?;
-                            denoise_image_with_settings(
+                            denoise_for_save(
                                 path,
                                 &internal,
                                 &app,
@@ -911,12 +920,6 @@ pub async fn run(
                                 frozen_settings.clone(),
                                 recipe.as_ref(),
                             )
-                            .map(|(image, _, raw)| {
-                                raw.map_or_else(
-                                    || DenoisedOutput::Image(image),
-                                    DenoisedOutput::Raw,
-                                )
-                            })
                         },
                     )
                 })();
@@ -2376,6 +2379,36 @@ mod tests {
             b"real recipe, external lock, rating and neutral output assertions passed",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn tree_pipeline_bump_keeps_receipts_of_other_methods_current() {
+        // Identity as written by main before the tree pipeline moved to v3.
+        let options = Options {
+            method: "bm3d".into(),
+            ..Default::default()
+        };
+        let from_main = json!({"pipeline":PIPELINE,"treePipeline":"rawforge-bayer-malvar-f16-cpu-colour-cosine-v2","method":"bm3d","strength":options.strength,"sharpen":options.sharpen,"model":"builtin","sharpenModel":null,"runtime":["CPU"],"settings":{}});
+        assert_eq!(
+            identity(&DenoiseModels::Basic, &options, &json!({})),
+            from_main
+        );
+        let nind = Options {
+            method: "nind".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            identity(&DenoiseModels::Basic, &nind, &json!({}))["treePipeline"],
+            "rawforge-bayer-malvar-f16-cpu-colour-cosine-v2"
+        );
+        let best = Options {
+            method: "best".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            identity(&DenoiseModels::Basic, &best, &json!({}))["treePipeline"],
+            crate::ai::tree_denoise::PIPELINE
+        );
     }
 
     #[test]

@@ -1,0 +1,14 @@
+{
+  "id": "af-points-overlay",
+  "title": "Show the camera's autofocus points over the photo",
+  "category": "feature",
+  "landed": "2026-12-03",
+  "authors": ["yojen7", "fmontagut"],
+  "source": "julyx10/lap@c306fc9c (Canon and Nikon interpretation, GPL-3.0-or-later); Sony and the overlay are original to rapidroom",
+  "commits": ["https://github.com/julyx10/lap/commit/c306fc9c9aa3b00f6773497ad39b81b076253fca"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Press H in the editor or culling view to show where the camera focused (Sony, Canon and Nikon); selected and in-focus areas are drawn differently.",
+  "notes": "Reads maker notes only (Sony FocusLocation, FocusFrameSize and the RX100 focal-plane points; Canon AFInfo and AFInfo2; Nikon AFInfo2 0300 to 0402). Off by default, never drawn into the render or exports, follows zoom, pan, rotation and crop. Perspective and lens-distortion warps are not followed. On the ILCE-7CM2 the focal-plane point list does not line up with the focus frame, so only the frame is drawn."
+}

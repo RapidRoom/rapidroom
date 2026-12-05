@@ -545,6 +545,19 @@ pub fn patches_at(json: &Value, time: f64, size: (u32, u32)) -> Option<Value> {
     Some(Value::Array(patches))
 }
 
+// Hand-edited or imported sidecars can carry `parameters` that is not an object;
+// indexing such a value for writing would panic, so leave that sub-mask alone.
+fn set_mask_data(sub_mask: &mut Value, data: String, scale: Option<f64>) {
+    let parameters = &mut sub_mask["parameters"];
+    if !parameters.is_object() && !parameters.is_null() {
+        return;
+    }
+    parameters["maskDataBase64"] = Value::String(data);
+    if let Some(scale) = scale {
+        parameters["maskScale"] = scale.into();
+    }
+}
+
 fn masks_following(
     app: &AppHandle,
     path: &str,
@@ -587,14 +600,13 @@ fn masks_following(
                 .as_str()
                 .and_then(|id| crate::video::ai_masks::mask_at(app, id, time));
             if let Some(data) = sequenced {
-                sub_mask["parameters"]["maskDataBase64"] = Value::String(data);
+                set_mask_data(sub_mask, data, None);
             }
             if let Some((data, scale)) = depth
                 .as_ref()
                 .filter(|_| sub_mask["type"] == crate::video::ai_maps::DEPTH_MASK)
             {
-                sub_mask["parameters"]["maskDataBase64"] = Value::String(data.clone());
-                sub_mask["parameters"]["maskScale"] = (*scale).into();
+                set_mask_data(sub_mask, data.clone(), Some(*scale));
             }
         }
     }
@@ -756,4 +768,32 @@ pub fn render_look(
         ranges.as_ref().map(|pass| pass as &MaskPass),
         &Mutex::new(None),
     )
+}
+
+#[cfg(test)]
+mod mask_data_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn non_object_parameters_are_left_alone() {
+        for bad in [json!("x"), json!(7), json!(true), json!([1])] {
+            let mut sub_mask = json!({"type": "ai-depth", "parameters": bad});
+            set_mask_data(&mut sub_mask, "data".into(), Some(2.0));
+            assert_eq!(sub_mask["parameters"], bad);
+        }
+    }
+
+    #[test]
+    fn object_or_missing_parameters_get_the_data() {
+        let mut sub_mask = json!({"type": "ai-depth", "parameters": {"a": 1}});
+        set_mask_data(&mut sub_mask, "data".into(), Some(2.0));
+        assert_eq!(
+            sub_mask["parameters"],
+            json!({"a": 1, "maskDataBase64": "data", "maskScale": 2.0})
+        );
+        let mut sub_mask = json!({"type": "ai-depth"});
+        set_mask_data(&mut sub_mask, "data".into(), None);
+        assert_eq!(sub_mask["parameters"]["maskDataBase64"], "data");
+    }
 }

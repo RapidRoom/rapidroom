@@ -24,7 +24,9 @@ use crate::decode::baseline_exposure::BaselineOptions;
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::render::adjustment_utils::copy_exposure_policy;
 use crate::render::gpu::context::GpuContext;
-use crate::render::gpu::output::process_and_get_dynamic_image;
+use crate::render::gpu::output::{
+    process_and_get_dynamic_image, process_and_get_dynamic_image_oneshot,
+};
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::options::{RenderOptions, resolve_render_options_from_handle};
 use crate::render::preview::prepare_preview_source;
@@ -565,6 +567,7 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
 
 fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
     let mut data: Vec<f32> = Vec::new();
+    let mut output_scale = None;
 
     for line in reader.lines() {
         let line = line?;
@@ -573,7 +576,13 @@ fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
             continue;
         }
         let parts: Vec<&str> = trimmed.split_whitespace().collect();
-        if parts.len() == 3 {
+        if let ["Mesh", _, bits] = parts.as_slice() {
+            let bits: u32 = bits.parse()?;
+            if !(1..=16).contains(&bits) {
+                return Err(anyhow!("Invalid 3DL output bit depth: {bits}"));
+            }
+            output_scale = Some(((1u32 << bits) - 1) as f32);
+        } else if parts.len() == 3 {
             let r: f32 = parts[0].parse()?;
             let g: f32 = parts[1].parse()?;
             let b: f32 = parts[2].parse()?;
@@ -583,23 +592,51 @@ fn parse_3dl(reader: impl BufRead) -> anyhow::Result<Lut> {
         }
     }
 
+    // A three-knot shaper has the same width as an RGB row.
+    if data.len() == (3usize.pow(3) + 1) * 3 {
+        data.drain(..3);
+    }
     let total_values = data.len();
     if total_values == 0 {
         return Err(anyhow!("No data found in 3DL file"));
     }
     let num_entries = total_values / 3;
-    let size = (num_entries as f64).cbrt().round() as u32;
+    let size = (num_entries as f64).cbrt().round() as usize;
 
-    if size * size * size != num_entries as u32 {
+    if size < 2 || size * size * size != num_entries {
         return Err(anyhow!(
-            "Invalid 3DL LUT data size: the number of entries ({}) is not a perfect cube.",
+            "Invalid 3DL LUT data size: the number of entries ({}) must form a cube of size 2 or larger.",
             num_entries
         ));
     }
 
+    let scale = output_scale.unwrap_or_else(|| {
+        if data.iter().any(|value| value.fract() != 0.0) {
+            return 1.0;
+        }
+        let peak = data.iter().copied().fold(0.0_f32, f32::max);
+        match peak {
+            p if p <= 511.0 => 255.0,
+            p if p <= 2047.0 => 1023.0,
+            p if p <= 8191.0 => 4095.0,
+            _ => 65535.0,
+        }
+    });
+
+    // .3dl stores blue fastest. The LUT texture stores red fastest.
+    let mut reordered = Vec::with_capacity(data.len());
+    for b in 0..size {
+        for g in 0..size {
+            for r in 0..size {
+                let offset = ((r * size + g) * size + b) * 3;
+                reordered.extend(data[offset..offset + 3].iter().map(|code| code / scale));
+            }
+        }
+    }
+
     Ok(Lut {
-        size,
-        data,
+        size: size as u32,
+        data: reordered,
         domain_min: [0.0; 3],
         domain_max: [1.0; 3],
     })
@@ -1100,7 +1137,7 @@ pub fn export_adjustments_as_lut(
 
     let lut_path = js_adjustments["lutPath"].as_str();
     let lut = lut_path.and_then(|p| get_or_load_lut(state, p).ok());
-    let processed_lut = process_and_get_dynamic_image(
+    let processed_lut = process_and_get_dynamic_image_oneshot(
         context,
         state,
         &RenderSource::plain(&identity_image),
@@ -1127,7 +1164,7 @@ mod domain_tests {
     use super::*;
     fn cube(headers: &str) -> String {
         format!(
-            "{headers}\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+            "{headers}\nLUT_3D_SIZE 2\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n"
         )
     }
     #[test]
@@ -1170,12 +1207,48 @@ mod domain_tests {
         assert!(parse_cube(Cursor::new("LUT_3D_SIZE 4294967295")).is_err());
     }
     #[test]
+    fn ocio_baked_lustre_identity_preserves_asymmetric_colors() {
+        // OpenColorIO 2.6.0 Baker, raw-to-raw, lustre format, cube size 5.
+        let fixture = include_str!("testdata/ocio-lustre-identity.3dl");
+        let lut = parse_3dl(Cursor::new(fixture)).unwrap();
+        assert_eq!(lut.size, 5);
+        for rgb in [[1.0, 0.0, 0.25], [0.125, 0.8, 0.6], [0.25, 0.5, 1.0]] {
+            for (actual, expected) in lut.sample_tetrahedral(rgb).into_iter().zip(rgb) {
+                assert!((actual - expected).abs() <= 0.5 / 4095.0 + f32::EPSILON);
+            }
+        }
+    }
+
+    #[test]
+    fn headerless_3dl_scale_follows_ocio_rules() {
+        let rows = |hi: &str| {
+            let mut out = String::new();
+            for r in 0..2 {
+                for g in 0..2 {
+                    for b in 0..2 {
+                        let v = |c: i32| if c == 1 { hi } else { "0" };
+                        out.push_str(&format!("{} {} {}\n", v(r), v(g), v(b)));
+                    }
+                }
+            }
+            out
+        };
+        let eight_bit = parse_3dl(Cursor::new(rows("255"))).unwrap();
+        assert!(eight_bit.data.iter().all(|v| *v == 0.0 || *v == 1.0));
+        assert_eq!(eight_bit.data.iter().cloned().fold(0.0, f32::max), 1.0);
+        let float = parse_3dl(Cursor::new(rows("1.2"))).unwrap();
+        assert_eq!(float.data.iter().cloned().fold(0.0, f32::max), 1.2);
+        let ten_bit = parse_3dl(Cursor::new(rows("1023"))).unwrap();
+        assert_eq!(ten_bit.data.iter().cloned().fold(0.0, f32::max), 1.0);
+    }
+
+    #[test]
     fn hald_and_3dl_keep_unit_domains() {
         let hald = parse_hald(DynamicImage::new_rgb8(8, 8)).unwrap();
         assert_eq!(hald.domain_min, [0.0; 3]);
         assert_eq!(hald.domain_max, [1.0; 3]);
         let lut = parse_3dl(Cursor::new(
-            "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1",
+            "0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1",
         ))
         .unwrap();
         assert_eq!(lut.domain_min, [0.0; 3]);
