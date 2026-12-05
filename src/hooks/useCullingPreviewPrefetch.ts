@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
@@ -84,12 +85,17 @@ export function useCullingPreviewPrefetch(
 ): Record<string, string> {
   const medium = useProcessStore((state) => state.mediumThumbnails);
   const small = useProcessStore((state) => state.thumbnails);
+  const hasEditorImage = useEditorStore((state) => !!state.selectedImage);
   const signature = JSON.stringify(
     cullingPreviewWindow(paths, visible, active).map((path) => ({
       path,
       thumbKey: cullingPreviewKey(medium[path] || small[path] || ''),
     })),
   );
+  // The library stays mounted behind the editor, where culling renders would only slow the editor down.
+  // Pause there and catch up with the latest edits when the library is shown again.
+  const hidden = useUIStore((state) => state.activeView === 'editor') && hasEditorImage;
+  const wanted = hidden ? '[]' : signature;
   const retained = active && visible.includes(active) ? active : null;
   const [failures, setFailures] = useState<Record<string, string>>({});
   const queue = useMemo(
@@ -103,7 +109,7 @@ export function useCullingPreviewPrefetch(
   );
   useEffect(() => setRetainedPath(retained), [retained]);
   useEffect(() => {
-    const requests = JSON.parse(signature) as CullingPreviewRequest[];
+    const requests = JSON.parse(wanted) as CullingPreviewRequest[];
     setFailures((prior) =>
       Object.fromEntries(
         Object.entries(prior).filter(([path, key]) =>
@@ -112,7 +118,7 @@ export function useCullingPreviewPrefetch(
       ),
     );
     queue.update(requests, retained);
-  }, [queue, retained, signature]);
+  }, [queue, retained, wanted]);
   useEffect(
     () => () => {
       queue.stop();
