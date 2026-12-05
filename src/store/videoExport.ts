@@ -62,6 +62,7 @@ import { ensureTitleRasters, viewRequest } from './videoView';
 import { rootProject } from '../utils/video/nesting';
 import { withRevision } from '../utils/video/revisions';
 import { prepareImmichExport } from '../utils/immichApi';
+import { portableFileStem } from '../utils/portableFileName';
 
 export type VideoExportStatus = 'idle' | 'exporting' | 'cancelling' | 'success' | 'error' | 'cancelled';
 export type VideoExportStage = 'analyzing' | 'encoding' | 'measuring' | 'uploading';
@@ -82,8 +83,7 @@ export interface VideoExportError {
 
 const immichExportFolder = (options: VideoOutputOptions) => prepareImmichExport(options.immichAlbum, false);
 
-const fileNameStem = (name: string) =>
-  name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').replace(/^[\s.]+|[\s.]+$/g, '') || i18n.t('video.project.untitled');
+const fileNameStem = (name: string) => portableFileStem(name) || i18n.t('video.project.untitled');
 
 export const VIDEO_CODECS: Array<{ id: VideoCodec; label: string }> = [
   { id: 'h264', label: 'H.264' },

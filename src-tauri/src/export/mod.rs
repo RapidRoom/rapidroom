@@ -48,6 +48,7 @@ use crate::export::tasks::{
     register_export_task,
 };
 use crate::export::watermark::{WatermarkCacheGuard, clear_watermark_cache};
+use crate::library::file_naming;
 use crate::library::file_ops::generate_filename_from_template;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
@@ -472,15 +473,7 @@ pub(crate) async fn export_images_impl(
                             .unwrap_or(std::path::Path::new(""))
                             .to_path_buf();
                         if let Some(sub) = &export_settings.subfolder {
-                            let mut trimmed = sub.trim();
-
-                            while trimmed.starts_with('/') || trimmed.starts_with('\\') {
-                                trimmed = &trimmed[1..];
-                            }
-
-                            if !trimmed.is_empty() {
-                                dir = dir.join(trimmed);
-                            }
+                            dir.push(file_naming::portable_relative_dir(sub));
                         }
 
                         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -1044,26 +1037,13 @@ fn export_file_stem(
 // The template is typed by the user, and literal text in it is copied as is.
 // Keep the result a single, visible file name inside the chosen folder.
 fn safe_export_stem(rendered: &str, source_path: &std::path::Path) -> String {
-    fn clean(name: &str) -> String {
-        let replaced: String = name
-            .chars()
-            .map(|c| match c {
-                '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
-                c if c.is_control() => '_',
-                c => c,
-            })
-            .collect();
-        replaced
-            .trim_matches(|c: char| c == '.' || c.is_whitespace())
-            .to_string()
-    }
-    let stem = clean(rendered);
+    let stem = file_naming::portable_stem(rendered, '_');
     if !stem.is_empty() {
         return stem;
     }
     let original = source_path
         .file_stem()
-        .map(|stem| clean(&stem.to_string_lossy()))
+        .map(|stem| file_naming::portable_stem(&stem.to_string_lossy(), '_'))
         .unwrap_or_default();
     if original.is_empty() {
         "export".to_string()
@@ -1207,6 +1187,21 @@ pub async fn run_headless_export(
     Ok(())
 }
 
+fn portable_relative_dir_components(rel_dir: &Path) -> PathBuf {
+    rel_dir
+        .components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(name) => Some(file_naming::portable_component(
+                &name.to_string_lossy(),
+                '_',
+                255,
+            ))
+            .filter(|name| !name.is_empty()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn relative_dir_is_safe(rel_dir: &Path) -> bool {
     rel_dir.components().all(|component| {
         matches!(
@@ -1262,7 +1257,7 @@ fn relative_export_dir_for_preserved_folders(
         .and_then(|(_, rel_path)| {
             let rel_dir = rel_path.parent().unwrap_or_else(|| Path::new(""));
             if relative_dir_is_safe(rel_dir) {
-                Some(rel_dir.to_path_buf())
+                Some(portable_relative_dir_components(rel_dir))
             } else {
                 None
             }
@@ -1311,5 +1306,33 @@ mod export_file_stem_tests {
             export_file_stem(Some("a<b>"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
             "a_b__VC02"
         );
+    }
+
+    #[test]
+    fn templates_cannot_produce_windows_device_names() {
+        assert_eq!(stem("CON"), "_CON");
+        assert_eq!(stem("nul.edited"), "_nul.edited");
+        assert_eq!(stem("com1"), "_com1");
+        assert_eq!(stem("LPT9. "), "_LPT9");
+        assert_eq!(stem("{original_filename}."), "IMG_0001");
+        assert_eq!(
+            export_file_stem(Some("AUX"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
+            "_AUX_VC02"
+        );
+    }
+
+    #[test]
+    fn long_templates_fit_in_a_file_name() {
+        let name = format!("{}.jpg", stem(&"写".repeat(200)));
+        assert!(name.len() <= 255, "{}", name.len());
+    }
+
+    #[test]
+    fn preserved_folders_are_made_portable() {
+        let rel = relative_export_dir_for_preserved_folders(
+            Path::new("/photos/Trip./CON/IMG_1.jpg"),
+            &["/photos".to_string()],
+        );
+        assert_eq!(rel, Some(PathBuf::from("Trip/_CON")));
     }
 }
