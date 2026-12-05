@@ -472,7 +472,7 @@ fn modify_tags_for_path(
             let mut tags = current.tags.clone().unwrap_or_default();
             let before = xmp::xmp_label(&tags);
             if xmp_sync.is_some() {
-                xmp::import_xmp_subjects(&source_path, &sidecar_path, &mut tags);
+                xmp::import_xmp_subjects(&source_path, &sidecar_path, &mut tags, current);
             }
             modify_fn(&mut tags);
             tags.sort_unstable();
@@ -618,7 +618,10 @@ fn clear_tags_in_tree(
             let mut tags = metadata.tags.clone().unwrap_or_default();
             let keep_subjects = keep(USER_TAG_PREFIX);
             if keep_subjects && let Some((_, source)) = &xmp {
-                xmp::import_xmp_subjects(source, path, &mut tags);
+                xmp::import_xmp_subjects(source, path, &mut tags, &mut metadata);
+                if let Some(base) = metadata.extra.get(xmp::SYNC_BASE_KEY) {
+                    document[xmp::SYNC_BASE_KEY] = base.clone();
+                }
             }
             tags.retain(|tag| keep(tag));
             let changed = tags != metadata.tags.as_deref().unwrap_or_default();

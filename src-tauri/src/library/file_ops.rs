@@ -123,6 +123,73 @@ pub fn is_cloud_placeholder(path: &Path) -> bool {
     crate::integrations::immich::is_placeholder(path)
 }
 
+/// Header parsers jump around a file. Without this hint the kernel reads ahead
+/// of each small read, and on a network share later reads of other parts of
+/// the file trigger read-ahead of megabytes of raw data.
+pub fn advise_random_access(file: &fs::File) {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        use std::os::fd::AsRawFd;
+        libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_RANDOM);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = file;
+}
+
+/// True when `path`'s folder is on a network share. Remembered per folder,
+/// since the check resolves the path and reads the mount table.
+pub fn on_network_share(path: &Path) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    static FOLDERS: LazyLock<Mutex<HashMap<PathBuf, bool>>> = LazyLock::new(Default::default);
+    let Some(folder) = path.parent() else {
+        return false;
+    };
+    let cached = FOLDERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(folder)
+        .copied();
+    cached.unwrap_or_else(|| {
+        let network = crate::library::linux_mounts::is_network_path(folder);
+        let mut folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+        if folders.len() >= 256 {
+            folders.clear();
+        }
+        folders.insert(folder.to_path_buf(), network);
+        network
+    })
+}
+
+/// A whole file for a decode: mapped, or read into memory on a network share,
+/// where a mapped page the share fails to deliver kills the app with SIGBUS.
+pub enum SourceBytes {
+    Mapped(Mmap),
+    Read(Vec<u8>),
+}
+
+impl std::ops::Deref for SourceBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Mapped(mmap) => mmap,
+            Self::Read(bytes) => bytes,
+        }
+    }
+}
+
+/// Maps the file, or reads it when it is on a network share or cannot be mapped.
+pub fn read_source_bytes(path: &Path) -> std::io::Result<SourceBytes> {
+    if !on_network_share(path) {
+        match read_file_mapped(path) {
+            Ok(mmap) => return Ok(SourceBytes::Mapped(mmap)),
+            Err(e) => log::warn!("Fallback read for {}: {}", path.display(), e),
+        }
+    }
+    fs::read(path).map(SourceBytes::Read)
+}
+
 pub fn read_file_mapped(path: &Path) -> Result<Mmap, ReadFileError> {
     if !path.is_file() {
         return Err(ReadFileError::Invalid);

@@ -781,6 +781,12 @@ pub struct AppSettings {
     pub enable_xmp_sync: Option<bool>,
     #[serde(default)]
     pub create_xmp_if_missing: Option<bool>,
+    /// `"adobe"` (`IMG_0001.xmp`, the default) or `"darktable"` (`IMG_0001.ARW.xmp`) for new XMP files.
+    #[serde(default)]
+    pub xmp_naming: Option<String>,
+    /// Merge XMP and `.rrdata` edits by which side changed since the last sync.
+    #[serde(default)]
+    pub xmp_newest_wins: Option<bool>,
     #[serde(default)]
     pub write_jpeg_metadata: Option<bool>,
     #[serde(default)]
@@ -1056,6 +1062,8 @@ impl Default for AppSettings {
             display_edit_icon: Some(true),
             enable_xmp_sync: Some(true),
             create_xmp_if_missing: Some(false),
+            xmp_naming: None,
+            xmp_newest_wins: Some(false),
             write_jpeg_metadata: Some(false),
             is_waveform_visible: Some(false),
             waveform_height: Some(220),
@@ -1172,6 +1180,17 @@ static SETTINGS_CACHE: LazyLock<Mutex<Option<AppSettings>>> = LazyLock::new(|| M
 
 fn settings_cache() -> std::sync::MutexGuard<'static, Option<AppSettings>> {
     SETTINGS_CACHE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// XMP naming and merge settings for code that has no `AppHandle`.
+pub(crate) fn cached_xmp_policy() -> crate::metadata::xmp::XmpPolicy {
+    settings_cache()
+        .as_ref()
+        .map(|settings| crate::metadata::xmp::XmpPolicy {
+            darktable_names: settings.xmp_naming.as_deref() == Some("darktable"),
+            newest_wins: settings.xmp_newest_wins.unwrap_or(false),
+        })
+        .unwrap_or_default()
 }
 
 #[tauri::command]

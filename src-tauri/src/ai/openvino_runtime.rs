@@ -173,8 +173,10 @@ pub(crate) fn selected() -> bool {
     }
 }
 
-/// The staged runtime ships only the CPU plugin; a GPU plugin placed next to the core is used
-/// by models that ask for the GPU (Okeinla). Checked first so a missing plugin logs no ORT error.
+/// The staged runtime ships the Intel GPU plugin next to the CPU plugin (it also needs the
+/// system's OpenCL loader and Intel's compute runtime, which are optional package dependencies).
+/// Models that ask for the GPU (Okeinla, Best, Fast) check this first so a missing plugin logs
+/// no ORT error; a plugin that cannot load falls back to the CPU like any GPU failure.
 pub(crate) fn gpu_plugin() -> bool {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
@@ -209,7 +211,7 @@ mod tests {
     fn runtime_manifest_and_source_paths_are_closed() {
         let manifest: Manifest = serde_json::from_str(MANIFEST).unwrap();
         assert_eq!(manifest.ort, "1.24.1");
-        assert_eq!(manifest.files.len(), 8);
+        assert_eq!(manifest.files.len(), 9);
         assert!(
             manifest
                 .files

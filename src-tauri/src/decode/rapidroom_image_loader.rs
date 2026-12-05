@@ -77,16 +77,120 @@ pub fn composite_patches_on_image(
     .map(Cow::into_owned)
 }
 
+/// A raw file's bytes, whole in memory (or mapped), or read range by range.
+pub(crate) trait RawBytes {
+    fn len(&self) -> u64;
+    /// `offset..offset + len`, or `None` past the end or on a read error.
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>>;
+}
+
+impl RawBytes for [u8] {
+    fn len(&self) -> u64 {
+        <[u8]>::len(self) as u64
+    }
+
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
+        let start = usize::try_from(offset).ok()?;
+        let end = usize::try_from(offset.checked_add(len)?).ok()?;
+        self.get(start..end).map(Cow::Borrowed)
+    }
+}
+
+/// Reads a file in chunks as the preview lookup asks for them. A network
+/// share sends only those chunks, and a share that drops or a file cut short
+/// gives a read error instead of the SIGBUS a memory map would raise.
+pub(crate) struct FileRanges {
+    file: std::fs::File,
+    len: u64,
+    chunks: std::cell::RefCell<HashMap<u64, std::rc::Rc<[u8]>>>,
+}
+
+const FILE_RANGE_CHUNK: u64 = 256 << 10;
+
+impl FileRanges {
+    pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
+        let file = std::fs::File::open(path)?;
+        let len = file.metadata()?.len();
+        crate::library::file_ops::advise_random_access(&file);
+        Ok(Self {
+            file,
+            len,
+            chunks: Default::default(),
+        })
+    }
+
+    fn read_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        let mut buf = vec![0; usize::try_from(len).ok()?];
+        #[cfg(unix)]
+        std::os::unix::fs::FileExt::read_exact_at(&self.file, &mut buf, offset).ok()?;
+        #[cfg(windows)]
+        {
+            let mut done = 0;
+            while done < buf.len() {
+                let n = std::os::windows::fs::FileExt::seek_read(
+                    &self.file,
+                    &mut buf[done..],
+                    offset + done as u64,
+                )
+                .ok()?;
+                if n == 0 {
+                    return None;
+                }
+                done += n;
+            }
+        }
+        Some(buf)
+    }
+
+    fn chunk(&self, index: u64) -> Option<std::rc::Rc<[u8]>> {
+        if let Some(chunk) = self.chunks.borrow().get(&index) {
+            return Some(chunk.clone());
+        }
+        let start = index * FILE_RANGE_CHUNK;
+        let chunk: std::rc::Rc<[u8]> = self
+            .read_at(start, FILE_RANGE_CHUNK.min(self.len.checked_sub(start)?))?
+            .into();
+        self.chunks.borrow_mut().insert(index, chunk.clone());
+        Some(chunk)
+    }
+}
+
+impl RawBytes for FileRanges {
+    fn len(&self) -> u64 {
+        self.len
+    }
+
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
+        let end = offset.checked_add(len)?;
+        if end > self.len {
+            return None;
+        }
+        if len > 2 * FILE_RANGE_CHUNK {
+            return self.read_at(offset, len).map(Cow::Owned);
+        }
+        let mut out = Vec::with_capacity(len as usize);
+        let mut at = offset;
+        while at < end {
+            let chunk = self.chunk(at / FILE_RANGE_CHUNK)?;
+            let from = (at % FILE_RANGE_CHUNK) as usize;
+            let to = chunk.len().min(from + (end - at) as usize);
+            out.extend_from_slice(chunk.get(from..to)?);
+            at += (to - from) as u64;
+        }
+        Some(Cow::Owned(out))
+    }
+}
+
 type TiffJpegPreviews = (Vec<(u64, u64)>, Option<u16>);
 
-fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
-    let le = match buf.get(..4)? {
+fn tiff_jpeg_previews<B: RawBytes + ?Sized>(buf: &B) -> Option<TiffJpegPreviews> {
+    let le = match *buf.range(0, 4)? {
         [0x49, 0x49, 0x2A, 0x00] => true,
         [0x4D, 0x4D, 0x00, 0x2A] => false,
         _ => return None,
     };
     let rd16 = |o: usize| -> Option<u64> {
-        let b: [u8; 2] = buf.get(o..o + 2)?.try_into().ok()?;
+        let b: [u8; 2] = (*buf.range(o as u64, 2)?).try_into().ok()?;
         Some(if le {
             u16::from_le_bytes(b)
         } else {
@@ -94,7 +198,7 @@ fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
         } as u64)
     };
     let rd32 = |o: usize| -> Option<u64> {
-        let b: [u8; 4] = buf.get(o..o + 4)?.try_into().ok()?;
+        let b: [u8; 4] = (*buf.range(o as u64, 4)?).try_into().ok()?;
         Some(if le {
             u32::from_le_bytes(b)
         } else {
@@ -180,25 +284,84 @@ fn preview_rank(max_dim: u32, min_dim: Option<u32>) -> (bool, i64) {
     }
 }
 
-fn tiff_jpeg_preview(
-    buf: &[u8],
+/// Where a JPEG's headers end, just after its start-of-scan segment.
+/// `None` when the marker walk is not clean; the caller then reads the whole stream.
+enum JpegHeaders {
+    End(u64),
+    /// Not a stream the image decoder accepts: no JPEG start marker, or no
+    /// baseline or progressive frame before the scan (a lossless raw strip).
+    Undecodable,
+}
+
+/// Walks the JPEG at `offset..offset + len` of `buf` one segment header at a time.
+fn jpeg_headers<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Option<JpegHeaders> {
+    let at = |pos: u64, n: u64| {
+        (pos + n <= len)
+            .then(|| buf.range(offset + pos, n))
+            .flatten()
+    };
+    if *at(0, 2)? != [0xFF, 0xD8] {
+        return Some(JpegHeaders::Undecodable);
+    }
+    let mut pos = 2;
+    let mut frame = false;
+    loop {
+        let &[0xFF, marker] = &*at(pos, 2)? else {
+            return None;
+        };
+        if matches!(marker, 0x00 | 0x01 | 0xD0..=0xD9 | 0xFF) {
+            return None;
+        }
+        let segment = at(pos + 2, 2)?;
+        let segment_len = u16::from_be_bytes([segment[0], segment[1]]) as u64;
+        if segment_len < 2 {
+            return None;
+        }
+        let end = pos + 2 + segment_len;
+        match marker {
+            0xC0..=0xC2 => frame = true,
+            0xDA if frame => return Some(JpegHeaders::End(end.min(len))),
+            0xDA => return Some(JpegHeaders::Undecodable),
+            _ => {}
+        }
+        pos = end;
+    }
+}
+
+/// `into_dimensions` copies the whole stream before it parses the headers.
+/// For a raw file's full-size JPEG and raw strip that is most of the file,
+/// which a network share sends in full, so hand it the headers only.
+fn jpeg_dimensions<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Option<(u32, u32)> {
+    let dimensions = |len: u64| {
+        let bytes = buf.range(offset, len)?;
+        ImageReader::with_format(Cursor::new(&*bytes), image::ImageFormat::Jpeg)
+            .into_dimensions()
+            .ok()
+    };
+    match jpeg_headers(buf, offset, len) {
+        Some(JpegHeaders::Undecodable) => None,
+        Some(JpegHeaders::End(end)) => dimensions(end).or_else(|| dimensions(len)),
+        None => dimensions(len),
+    }
+}
+
+fn tiff_jpeg_preview<B: RawBytes + ?Sized>(
+    buf: &B,
     candidates: &[(u64, u64)],
     min_dim: Option<u32>,
 ) -> Option<DynamicImage> {
-    let mut sized: Vec<(u32, &[u8])> = candidates
+    let mut sized: Vec<(u32, (u64, u64))> = candidates
         .iter()
         .filter_map(|&(off, len)| {
-            let bytes = buf.get(off as usize..(off + len) as usize)?;
-            let (w, h) = ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Jpeg)
-                .into_dimensions()
-                .ok()?;
-            Some((w.max(h), bytes))
+            off.checked_add(len).filter(|&end| end <= buf.len())?;
+            let (w, h) = jpeg_dimensions(buf, off, len)?;
+            Some((w.max(h), (off, len)))
         })
         .collect();
     sized.sort_by_key(|&(max_dim, _)| preview_rank(max_dim, min_dim));
 
-    sized.into_iter().find_map(|(_, bytes)| {
-        image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg).ok()
+    sized.into_iter().find_map(|(_, (off, len))| {
+        image::load_from_memory_with_format(&buf.range(off, len)?, image::ImageFormat::Jpeg).ok()
     })
 }
 
@@ -225,18 +388,60 @@ fn rawler_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<(DynamicImage, O
     })
 }
 
-pub(crate) fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> {
-    let tiff_preview = tiff_jpeg_previews(bytes).and_then(|(candidates, orientation)| {
-        Some((tiff_jpeg_preview(bytes, &candidates, min_dim)?, orientation))
-    });
-    let (img, orientation) = tiff_preview.or_else(|| rawler_preview(bytes, min_dim))?;
-
-    Some(match orientation {
+fn oriented(img: DynamicImage, orientation: Option<u16>) -> DynamicImage {
+    match orientation {
         Some(o) if o > 1 => {
             apply_orientation(img, Orientation::from_u16(o).unwrap_or(Orientation::Normal))
         }
         _ => img,
-    })
+    }
+}
+
+fn tiff_embedded_preview<B: RawBytes + ?Sized>(
+    buf: &B,
+    min_dim: Option<u32>,
+) -> Option<(DynamicImage, Option<u16>)> {
+    let (candidates, orientation) = tiff_jpeg_previews(buf)?;
+    Some((tiff_jpeg_preview(buf, &candidates, min_dim)?, orientation))
+}
+
+pub(crate) fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> {
+    let (img, orientation) =
+        tiff_embedded_preview(bytes, min_dim).or_else(|| rawler_preview(bytes, min_dim))?;
+    Some(oriented(img, orientation))
+}
+
+/// Same preview as `embedded_preview`, read from the file range by range.
+/// Only a file without TIFF JPEG previews is read whole, for rawler.
+fn embedded_preview_from_file(
+    file: &FileRanges,
+    path: &Path,
+    min_dim: Option<u32>,
+) -> Option<DynamicImage> {
+    let (img, orientation) = tiff_embedded_preview(file, min_dim).or_else(|| {
+        let bytes = std::fs::read(path).ok()?;
+        rawler_preview(&bytes, min_dim)
+    })?;
+    Some(oriented(img, orientation))
+}
+
+pub(crate) fn safe_embedded_preview_from_file(
+    path: &Path,
+    min_dim: Option<u32>,
+) -> Option<DynamicImage> {
+    let file = FileRanges::open(path).ok()?;
+    match panic::catch_unwind(panic::AssertUnwindSafe(|| {
+        embedded_preview_from_file(&file, path, min_dim)
+    })) {
+        Ok(preview) => preview,
+        Err(_) => {
+            log::warn!(
+                "Embedded RAW preview extraction panicked for '{}'",
+                path.display()
+            );
+            None
+        }
+    }
 }
 
 pub fn safe_embedded_preview(
@@ -723,6 +928,124 @@ mod embedded_preview_tests {
                 "le={le}"
             );
         }
+    }
+
+    /// File bytes whose tail is unreadable: touching it ends the test process.
+    #[cfg(unix)]
+    struct GuardedFile {
+        ptr: *mut libc::c_void,
+        len: usize,
+        file_len: usize,
+    }
+
+    #[cfg(unix)]
+    impl GuardedFile {
+        fn new(file: &[u8], readable: usize) -> Self {
+            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
+            let readable = readable.next_multiple_of(page);
+            let len = file.len().next_multiple_of(page);
+            assert!(readable < len, "nothing to guard");
+            unsafe {
+                let ptr = libc::mmap(
+                    std::ptr::null_mut(),
+                    len,
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                    -1,
+                    0,
+                );
+                assert_ne!(ptr, libc::MAP_FAILED);
+                std::ptr::copy_nonoverlapping(file.as_ptr(), ptr.cast(), file.len());
+                let guard = ptr.cast::<u8>().add(readable).cast();
+                assert_eq!(libc::mprotect(guard, len - readable, libc::PROT_NONE), 0);
+                Self {
+                    ptr,
+                    len,
+                    file_len: file.len(),
+                }
+            }
+        }
+
+        fn bytes(&self) -> &[u8] {
+            unsafe { std::slice::from_raw_parts(self.ptr.cast(), self.file_len) }
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for GuardedFile {
+        fn drop(&mut self) {
+            unsafe { libc::munmap(self.ptr, self.len) };
+        }
+    }
+
+    /// Raw files store a full-size JPEG and a lossless raw strip after the
+    /// preview (A7C II: 2.6 MB and 37 MB). Picking the preview must read only
+    /// their headers; copying them pulled the whole raw over a network share.
+    #[test]
+    #[cfg(unix)]
+    fn picking_a_preview_reads_only_the_headers_of_other_candidates() {
+        const LOSSLESS_STRIP_HEADER: [u8; 25] = [
+            0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x0B, 0x08, 0x00, 0x10, 0x00, 0x10, 0x01, 0x01, 0x11,
+            0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        ];
+        let tail = vec![0x5A; 256 * 1024];
+        for head in [jpeg(640, 320), LOSSLESS_STRIP_HEADER.to_vec()] {
+            let candidate = [head.as_slice(), &tail].concat();
+            let file = tiff(true, 1, &jpeg(320, 160), &candidate);
+            let guarded = GuardedFile::new(&file, file.len() - tail.len());
+            assert_eq!(
+                dims(embedded_preview(guarded.bytes(), Some(100))),
+                Some((320, 160))
+            );
+        }
+    }
+
+    fn pixels(img: Option<DynamicImage>) -> Option<(u32, u32, Vec<u8>)> {
+        img.map(|i| (i.width(), i.height(), i.into_bytes()))
+    }
+
+    /// A file read in chunks gives exactly the preview the mapped bytes give,
+    /// including a preview that crosses a chunk boundary.
+    #[test]
+    fn ranges_read_from_the_file_give_the_mapped_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        let small = jpeg(64, 32);
+        let pad = FILE_RANGE_CHUNK as usize - 100 - 104 - small.len();
+        let small = [small, vec![0; pad]].concat();
+        for le in [true, false] {
+            for orientation in [1, 6] {
+                let bytes = tiff(le, orientation, &small, &jpeg(320, 160));
+                std::fs::write(&path, &bytes).unwrap();
+                let file = FileRanges::open(&path).unwrap();
+                for min_dim in [Some(50), Some(100), None] {
+                    let read = embedded_preview_from_file(&file, &path, min_dim);
+                    assert!(read.is_some());
+                    assert_eq!(
+                        pixels(read),
+                        pixels(embedded_preview(&bytes, min_dim)),
+                        "le={le} orientation={orientation} min_dim={min_dim:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A share that drops or another client truncating the file makes the
+    /// reads fail. A mapped file would kill the app with SIGBUS here.
+    #[test]
+    fn a_file_cut_short_after_opening_gives_no_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        std::fs::write(&path, tiff(true, 1, &jpeg(64, 32), &jpeg(320, 160))).unwrap();
+        let file = FileRanges::open(&path).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(16)
+            .unwrap();
+        assert!(embedded_preview_from_file(&file, &path, Some(100)).is_none());
     }
 
     #[test]

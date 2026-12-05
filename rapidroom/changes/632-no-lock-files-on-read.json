@@ -1,0 +1,14 @@
+{
+  "id": "no-lock-files-on-read",
+  "title": "Listing a folder with XMP sync on no longer litters it with hidden lock files",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "With XMP sync on, listing or opening a photo took the sidecar write lock for every photo, which created a hidden .NAME.rrdata.rapidroom-lock file next to it and never removed it (about 5,300 stray files on a 5,300-raw NAS folder). Reading now takes the lock only when an XMP has something new to import. The lock file is deleted when the lock is released, also on an error or panic, and a waiting writer re-checks that it holds the file that is on disk. Listing a folder also deletes stale lock files that older versions left behind: exact name match, regular file, zero bytes, not locked by anyone, not on a Card-mode card. No rendering change."
+}
