@@ -275,7 +275,10 @@ pub(crate) fn hash_file(path: &Path) -> io::Result<blake3::Hash> {
 }
 
 /// The shared full blake3 when both files hold the same bytes.
-fn identical_hash(source: &Path, destination: &Path) -> io::Result<Option<blake3::Hash>> {
+pub(crate) fn identical_hash(
+    source: &Path,
+    destination: &Path,
+) -> io::Result<Option<blake3::Hash>> {
     let dest = match fs::symlink_metadata(destination) {
         Ok(m) if m.is_file() => m,
         Ok(_) => return Ok(None),

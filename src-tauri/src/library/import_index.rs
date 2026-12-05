@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::library::file_transfer::{hash_file, identical};
+use crate::library::file_transfer::{hash_file, identical_hash};
 
 const HEAD_BYTES: u64 = 64 * 1024;
 
@@ -147,11 +147,24 @@ fn file_size(path: &Path) -> Option<u64> {
         .map(|m| m.len())
 }
 
+/// Hidden entries (our own `.tmp` staging files, `.Trash-1000`) and NAS system folders
+/// (`#recycle`, `#snapshot`, `@eaDir`, `@Recycle`, `$RECYCLE.BIN`) hold bytes that are not an
+/// imported photo: a deleted copy waiting to be purged must never make a card photo look safe.
+fn outside_archive(entry: &walkdir::DirEntry) -> bool {
+    let name = entry.file_name().to_string_lossy();
+    entry.depth() > 0
+        && (name.starts_with('.')
+            || name.starts_with('#')
+            || name.starts_with('@')
+            || name.eq_ignore_ascii_case("$RECYCLE.BIN"))
+}
+
 /// Same-size archive files, by size, for the sizes on the card only.
 fn archive_files_by_size(archive: &Path, wanted: &HashSet<u64>) -> HashMap<u64, Vec<PathBuf>> {
     let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
     for entry in walkdir::WalkDir::new(archive)
         .into_iter()
+        .filter_entry(|e| !outside_archive(e))
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file())
     {
@@ -181,6 +194,9 @@ pub(crate) fn check_already_imported_in(
         .map(|a| archive_files_by_size(a, &card_sizes))
         .unwrap_or_default();
     let mut archive_heads: HashMap<PathBuf, Option<blake3::Hash>> = HashMap::new();
+    // A card photo is never proof for another card photo (a duplicate on the card, or a card
+    // folder chosen inside the destination).
+    let on_card: HashSet<&Path> = sources.iter().map(PathBuf::as_path).collect();
 
     sources
         .iter()
@@ -191,6 +207,7 @@ pub(crate) fn check_already_imported_in(
                 &indexed_sizes,
                 &archive_by_size,
                 &mut archive_heads,
+                &on_card,
             );
             ImportCheck {
                 path: source.to_string_lossy().into_owned(),
@@ -206,6 +223,7 @@ fn find_import(
     indexed_sizes: &HashSet<u64>,
     archive_by_size: &HashMap<u64, Vec<PathBuf>>,
     archive_heads: &mut HashMap<PathBuf, Option<blake3::Hash>>,
+    on_card: &HashSet<&Path>,
 ) -> Option<PathBuf> {
     let size = file_size(source).filter(|&s| s > 0)?;
     let in_archive = archive_by_size.get(&size);
@@ -216,7 +234,9 @@ fn find_import(
     let mut full: Option<blake3::Hash> = None;
 
     for (full_hex, target) in index.candidates(size, &head).unwrap_or_default() {
-        if file_size(&target) != Some(size) {
+        // Same size is not enough: a different frame saved later under that name (uncompressed
+        // raws all have one size) must not stand in for this one.
+        if file_size(&target) != Some(size) || head_hash(&target).ok() != Some(head) {
             continue;
         }
         if full.is_none() {
@@ -228,23 +248,25 @@ fn find_import(
     }
 
     for candidate in in_archive.into_iter().flatten() {
-        if candidate == source {
+        if on_card.contains(candidate.as_path()) {
             continue;
         }
         let candidate_head = *archive_heads
             .entry(candidate.clone())
             .or_insert_with(|| head_hash(candidate).ok());
-        if candidate_head != Some(head) || !identical(source, candidate).unwrap_or(false) {
+        if candidate_head != Some(head) {
             continue;
         }
-        if let Ok(hash) = hash_file(source) {
-            let name = source.file_name().unwrap_or_default().to_string_lossy();
-            if let Err(error) = index.record(size, &head, &hash, &name, candidate) {
-                log::warn!(
-                    "Could not add {} to the import index: {error}",
-                    candidate.display()
-                );
-            }
+        // One read of each file: the shared hash is what the index records.
+        let Ok(Some(hash)) = identical_hash(source, candidate) else {
+            continue;
+        };
+        let name = source.file_name().unwrap_or_default().to_string_lossy();
+        if let Err(error) = index.record(size, &head, &hash, &name, candidate) {
+            log::warn!(
+                "Could not add {} to the import index: {error}",
+                candidate.display()
+            );
         }
         return Some(candidate.clone());
     }
@@ -389,6 +411,54 @@ mod tests {
         // Recorded, so the next check needs no archive walk.
         let checks = check_already_imported_in(&s.index, &[imported], None);
         assert_eq!(archived(&checks), [Some(old_copy.to_str().unwrap())]);
+    }
+
+    #[test]
+    fn deleted_or_staged_copies_in_the_archive_do_not_count() {
+        // A NAS recycle bin is emptied after a few days; a crash can leave a full `.tmp` copy.
+        let s = setup();
+        let photos = [
+            put(&s.card.join("DSC00001.ARW"), &[1; 90_000]),
+            put(&s.card.join("DSC00002.ARW"), &[2; 91_000]),
+            put(&s.card.join("DSC00003.ARW"), &[3; 92_000]),
+            put(&s.card.join("DSC00004.ARW"), &[4; 93_000]),
+        ];
+        put(&s.archive.join("#recycle/2026/DSC00001.ARW"), &[1; 90_000]);
+        put(&s.archive.join("2026/.tmpAbC123"), &[2; 91_000]);
+        put(
+            &s.archive.join(".Trash-1000/files/DSC00003.ARW"),
+            &[3; 92_000],
+        );
+        put(&s.archive.join("@eaDir/DSC00004.ARW"), &[4; 93_000]);
+
+        let checks = check_already_imported_in(&s.index, &photos, Some(&s.archive));
+        assert_eq!(archived(&checks), [None, None, None, None]);
+    }
+
+    #[test]
+    fn a_different_same_size_file_at_the_archived_path_does_not_count() {
+        let s = setup();
+        let photo = put(&s.card.join("DSC00001.ARW"), &[4; 80_000]);
+        let target = s.archive.join("DSC00001.ARW");
+        record_import(&s, &photo, &target);
+        fs::write(&target, [5; 80_000]).unwrap();
+
+        let checks = check_already_imported_in(&s.index, &[photo], None);
+        assert_eq!(archived(&checks), [None]);
+    }
+
+    #[test]
+    fn identical_photos_on_the_card_do_not_vouch_for_each_other() {
+        let s = setup();
+        let a = put(&s.card.join("DSC00001.JPG"), &[6; 70_000]);
+        let b = put(
+            &s.card.parent().unwrap().join("101MSDCF/DSC00001.JPG"),
+            &[6; 70_000],
+        );
+        let card_root = s.card.parent().unwrap().parent().unwrap();
+
+        let checks = check_already_imported_in(&s.index, &[a, b], Some(card_root));
+        assert_eq!(archived(&checks), [None, None]);
     }
 
     #[test]
