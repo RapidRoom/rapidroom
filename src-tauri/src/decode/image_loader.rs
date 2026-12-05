@@ -258,7 +258,12 @@ fn decode_base_image(
         }
     };
 
-    if decode_as_raw && !use_fast_raw_dev && settings.use_apple_raw9.unwrap_or(false) {
+    // #672: Apple RAW 9 cannot align red and blue before its own noise reduction.
+    if decode_as_raw
+        && !use_fast_raw_dev
+        && settings.use_apple_raw9.unwrap_or(false)
+        && settings.decode_lateral_ca.is_none()
+    {
         if let Some((tracker, generation)) = &cancel_token
             && tracker.load(Ordering::SeqCst) != *generation
         {
@@ -1827,10 +1832,9 @@ pub async fn load_image(
         crate::metadata::sidecar::load_sidecar_with_camera_crop(&sidecar_path, &source_path);
 
     // #672: decode with the alignment this photo's recipe asks for.
-    let settings = lateral_ca::settings_for(
+    let settings = lateral_ca::editor_settings(
         &load_settings(app_handle.clone()).unwrap_or_default(),
         &path,
-        &lateral_ca::with_editor_defaults(&metadata.adjustments),
     );
     let baseline_options = BaselineOptions::from_settings(&settings);
 

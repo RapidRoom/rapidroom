@@ -900,8 +900,26 @@ pub fn apply_geometry_warp<'a>(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> Cow<'a, DynamicImage> {
+    apply_geometry_warp_to(
+        image,
+        path,
+        adjustments,
+        crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+    )
+}
+
+/// [`apply_geometry_warp`] for pixels whose lateral-CA alignment is known (#672).
+pub fn apply_geometry_warp_to<'a>(
+    image: impl IntoCowImage<'a>,
+    path: &str,
+    adjustments: &serde_json::Value,
+    decoded: Option<LateralCa>,
+) -> Cow<'a, DynamicImage> {
     let image = image.into_cow();
-    let params = get_geometry_params_from_json(path, adjustments);
+    let params = GeometryParams {
+        decoded_lateral_ca: decoded,
+        ..get_geometry_params_from_json(path, adjustments)
+    };
     if !is_geometry_identity(&params) {
         Cow::Owned(warp_image_geometry(image.as_ref(), params))
     } else {

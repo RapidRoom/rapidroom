@@ -304,8 +304,12 @@ pub async fn compute_focus_map(
         let started = std::time::Instant::now();
         let lens_path = loaded.lens_path();
         let warp_key = source_warp_key(&SourceTransform::from_adjustments(lens_path, &adjustments));
-        let warped =
-            crate::render::geometry::apply_geometry_warp(&loaded.image, lens_path, &adjustments);
+        let warped = crate::render::geometry::apply_geometry_warp_to(
+            &loaded.image,
+            lens_path,
+            &adjustments,
+            loaded.lateral_ca,
+        );
         let map = build(&warped, loaded.is_raw);
         log::info!(
             "Focus map of '{}': {}x{}, {} edge texels, gradient noise {:.4}, in {:.2}s",

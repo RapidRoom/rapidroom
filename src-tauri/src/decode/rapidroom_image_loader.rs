@@ -1,6 +1,7 @@
 //! RapidRoom's image-loading additions. Upstream's `image_loader.rs` calls
 //! these from its decision points, so upstream syncs only meet those calls.
 
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::AppSettings;
 use crate::app::state::{AppState, PreviewTarget};
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
@@ -264,14 +265,18 @@ pub enum PristineCachePolicy {
 
 /// A background re-decode may replace the open photo only when it is still
 /// the same file. Tethering reuses paths, so the size and the fingerprint
-/// both have to agree with the provisional buffer.
+/// both have to agree with the provisional buffer. It also has to carry the
+/// lateral-CA alignment the open photo has meanwhile been re-decoded for (#672).
 fn exact_redecode_can_replace(
     current_dimensions: (u32, u32),
     decoded_dimensions: (u32, u32),
     fingerprint_before: &Option<DecodeFingerprint>,
     fingerprint_after: &Option<DecodeFingerprint>,
+    alignment: (Option<LateralCa>, Option<LateralCa>),
 ) -> bool {
-    current_dimensions == decoded_dimensions && fingerprint_before == fingerprint_after
+    current_dimensions == decoded_dimensions
+        && fingerprint_before == fingerprint_after
+        && alignment.0 == alignment.1
 }
 
 /// A follower of a path-keyed decode flight reuses the leader's buffer when
@@ -516,6 +521,13 @@ pub(crate) fn spawn_exact_redecode(
                     decoded_dimensions,
                     &fingerprint_before,
                     &fingerprint_after,
+                    (
+                        current.lateral_ca,
+                        crate::adjustments::rapidroom_lateral_ca::applied(
+                            &source_path.to_string_lossy(),
+                            settings.decode_lateral_ca,
+                        ),
+                    ),
                 )
             {
                 return;
@@ -856,8 +868,20 @@ mod embedded_preview_tests {
 
     #[test]
     fn exact_redecode_requires_matching_dimensions_and_fingerprint() {
-        assert!(exact_redecode_can_replace((8, 8), (8, 8), &None, &None));
-        assert!(!exact_redecode_can_replace((8, 8), (7, 8), &None, &None));
+        assert!(exact_redecode_can_replace(
+            (8, 8),
+            (8, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (8, 8),
+            (7, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
 
         let dir = tempfile::tempdir().unwrap();
         let first = dir.path().join("same-name.ARW");
@@ -869,15 +893,62 @@ mod embedded_preview_tests {
         let after = DecodeFingerprint::for_file(&second, &settings);
         assert!(before.is_some());
         assert_ne!(before, after);
-        assert!(exact_redecode_can_replace((4, 4), (4, 4), &before, &before));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &after));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &after,
+            (None, None)
+        ));
         assert!(!exact_redecode_can_replace(
             (4, 4),
             (5, 4),
             &before,
-            &before
+            &before,
+            (None, None)
         ));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &None));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &None,
+            (None, None)
+        ));
+
+        // #672: a load-time re-decode must not overwrite a newer lateral-CA re-decode.
+        let ca = Some(LateralCa::from_lensfun(
+            &[1.0003, 0.9998, 0.0, 0.0, 0.0, 0.0],
+            1.0,
+            1.0,
+        ));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, ca)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, ca)
+        ));
     }
 
     #[test]

@@ -125,8 +125,8 @@ pub fn settings_for(settings: &AppSettings, path: &str, adjustments: &Value) -> 
     }
 }
 
-/// A sidecar's adjustments as the editor opens them: a photo without a recipe
-/// starts with automatic lens correction.
+/// Adjustments as the frontend opens them: a photo without a recipe object
+/// starts from the editor's initial recipe, which has automatic lens correction.
 pub fn with_editor_defaults(adjustments: &Value) -> std::borrow::Cow<'_, Value> {
     if adjustments.is_object() {
         std::borrow::Cow::Borrowed(adjustments)
@@ -135,14 +135,27 @@ pub fn with_editor_defaults(adjustments: &Value) -> std::borrow::Cow<'_, Value> 
     }
 }
 
-/// `settings` for decoding `path` the way the editor opens it, from its sidecar.
+/// The recipe the editor opens `path` with, built the way `load_metadata`
+/// builds it: the sidecar, or the raw defaults (develop-defaults preset,
+/// automatic lens correction when that setting is on, camera crop).
+pub fn editor_recipe(path: &str, settings: &AppSettings) -> Value {
+    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
+    let mut metadata = crate::library::sidecars::load_sidecar_with_raw_defaults(
+        &sidecar,
+        &source,
+        settings,
+        crate::adjustments::lens_correction::database(),
+    );
+    crate::adjustments::develop_defaults::resolve_in_place(&mut metadata.adjustments, &source);
+    with_editor_defaults(&metadata.adjustments).into_owned()
+}
+
+/// `settings` for decoding `path` the way the editor opens it.
 pub fn editor_settings(settings: &AppSettings, path: &str) -> AppSettings {
     if !crate::decode::formats::is_raw_file(source_key(path)) {
         return settings.clone();
     }
-    let (source, sidecar) = crate::library::sidecars::parse_virtual_path(path);
-    let metadata = crate::metadata::sidecar::load_sidecar_with_camera_crop(&sidecar, &source);
-    settings_for(settings, path, &with_editor_defaults(&metadata.adjustments))
+    settings_for(settings, path, &editor_recipe(path, settings))
 }
 
 fn unaligned() -> &'static Mutex<HashSet<String>> {
@@ -387,6 +400,46 @@ mod tests {
         let plain = develop(&frame, None).to_rgb32f();
         let identity = develop(&frame, Some(LateralCa::IDENTITY)).to_rgb32f();
         assert!(plain.as_raw() == identity.as_raw());
+    }
+
+    /// `for_recipe` turns the alignment off exactly when the warp's TCA is off.
+    /// (Unit tests have no Lensfun database, so the profile lookup itself is
+    /// covered by the CC0 renders.)
+    #[test]
+    fn tca_is_active_only_when_switched_on_with_a_non_zero_amount() {
+        assert!(tca_active(&json!({})));
+        assert!(tca_active(
+            &json!({ "lensTcaEnabled": true, "lensTcaAmount": 40 })
+        ));
+        assert!(!tca_active(&json!({ "lensTcaEnabled": false })));
+        assert!(!tca_active(&json!({ "lensTcaAmount": 0 })));
+        assert!(!tca_active(
+            &json!({ "lensTcaEnabled": true, "lensTcaAmount": 0.0 })
+        ));
+        let user = crate::render::geometry::user_geometry_params(&json!({ "lensTcaAmount": 0 }));
+        assert!(user.lens_tca_amount == 0.0);
+    }
+
+    /// The editor's decode recipe matches what `load_metadata` gives the
+    /// frontend for a raw with no sidecar, including the auto-lens setting.
+    #[test]
+    fn editor_recipe_follows_the_auto_lens_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("fresh.ARW");
+        std::fs::write(&raw, b"not decoded").unwrap();
+        let path = raw.to_string_lossy().into_owned();
+        let on = AppSettings::default();
+        assert!(on.develop_defaults.auto_lens_correction);
+        assert_eq!(
+            editor_recipe(&path, &on)["lensCorrectionMode"],
+            json!("auto")
+        );
+
+        let mut off = AppSettings::default();
+        off.develop_defaults.auto_lens_correction = false;
+        let recipe = editor_recipe(&path, &off);
+        assert!(recipe.is_object());
+        assert_ne!(recipe["lensCorrectionMode"], json!("auto"));
     }
 
     #[test]

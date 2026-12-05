@@ -996,7 +996,14 @@ fn run_jobs(
                 sub_mask_id, kind, ..
             } => {
                 let warped = warped_image.get_or_insert_with(|| {
-                    build_ai_source_image(&base, is_raw, path, &geometry_adjustments(adjustments))
+                    build_ai_source_image(
+                        &base,
+                        is_raw,
+                        path,
+                        &geometry_adjustments(adjustments),
+                        // `base` was decoded for the full recipe.
+                        crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+                    )
                 });
                 generate_mask(
                     app_handle,

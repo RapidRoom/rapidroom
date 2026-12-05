@@ -259,6 +259,7 @@ pub fn build_ai_source_image(
     is_raw: bool,
     path: &str,
     js_adjustments: &serde_json::Value,
+    decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 ) -> DynamicImage {
     let source = crate::adjustments::negative_conversion::apply_negative_conversion(
         Cow::Borrowed(image),
@@ -270,6 +271,7 @@ pub fn build_ai_source_image(
         crate::adjustments::negative_conversion::effective_is_raw(is_raw, js_adjustments),
         path,
         js_adjustments,
+        decoded,
     )
 }
 
@@ -341,6 +343,7 @@ pub(crate) fn get_cached_full_warped_image_for_loaded(
         loaded_image.is_raw,
         loaded_image.lens_path(),
         js_adjustments,
+        loaded_image.lateral_ca,
     ));
     *state
         .full_warped_cache
