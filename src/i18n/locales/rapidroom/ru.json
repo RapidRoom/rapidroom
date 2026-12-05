@@ -771,6 +771,7 @@
       "actions": {
         "cycle_lights_out": "Переключить Lights Out",
         "cycle_lights_out_reverse": "Переключить Lights Out назад",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Отметить как «выбрано»",
         "flag_reject": "Отметить как «отклонено»",
         "preview_next_folder": "Next folder (editor)",

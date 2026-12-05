@@ -732,6 +732,7 @@
       "actions": {
         "cycle_lights_out": "ライトアウトを切り替え",
         "cycle_lights_out_reverse": "ライトアウトを逆方向に切り替え",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "採用フラグを付ける",
         "flag_reject": "除外フラグを付ける",
         "preview_next_folder": "Next folder (editor)",

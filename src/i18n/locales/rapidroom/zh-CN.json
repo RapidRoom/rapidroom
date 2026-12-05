@@ -732,6 +732,7 @@
       "actions": {
         "cycle_lights_out": "循环切换熄灯模式",
         "cycle_lights_out_reverse": "反向循环切换熄灯模式",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "标记为留用",
         "flag_reject": "标记为拒绝",
         "preview_next_folder": "Next folder (editor)",

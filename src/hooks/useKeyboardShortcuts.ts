@@ -47,6 +47,7 @@ import {
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
 import { toggleAfPoints } from './useAfPoints';
+import { nextVariantPath } from '../utils/photoVariants';
 import { neighbourFolderPhoto } from '../utils/folderNavigation';
 import {
   isPresentationImage,
@@ -698,6 +699,20 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           toggleAfPoints();
+        },
+      },
+      cycle_variant: {
+        // The crop panel uses O for its overlay shortcut.
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' &&
+          !!s.editor.selectedImage &&
+          !programCanvas() &&
+          s.ui.activePanel !== Panel.Crop,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          if (e.repeat) return;
+          const path = nextVariantPath(s.library.imageList, s.editor.selectedImage!.path);
+          if (path) handleImageSelect(path, true);
         },
       },
       show_original: {

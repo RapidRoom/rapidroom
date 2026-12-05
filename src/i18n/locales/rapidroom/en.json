@@ -726,7 +726,8 @@
         "toggle_clipping": "Toggle clipping warnings",
         "open_library": "Library module",
         "preview_prev_folder": "Previous folder (editor)",
-        "preview_next_folder": "Next folder (editor)"
+        "preview_next_folder": "Next folder (editor)",
+        "cycle_variant": "Switch between RAW and JPEG of a shot"
       }
     },
     "processing": {
