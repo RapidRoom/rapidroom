@@ -198,8 +198,9 @@ fn names_open_file(file: &fs::File, path: &Path) -> bool {
             return false;
         };
         // No links left means the holder before us deleted it. `lstat` alone can be answered from
-        // an NFS attribute cache for tens of seconds, so also open the name again: an open
-        // revalidates with the server (close-to-open) and returns the file that is there now.
+        // a network file system's attribute cache, so also open the name again. SMB and NFSv4
+        // resolve the name on the server at open. NFSv3 re-checks only the cached file, so there
+        // a holder's silly-renamed lock file can still pass until that holder's last close.
         if open.nlink() == 0 || open.dev() != named.dev() || open.ino() != named.ino() {
             return false;
         }
@@ -275,6 +276,12 @@ fn lock_file_at(
                     }
                     Err(error) => return Err(error),
                 }
+            }
+            // On SMB a name the holder before us deleted stays "delete pending" until every handle
+            // on it closes, and creating it fails with ENOENT until then. Try again, bounded.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && attempt < max_retries => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                continue;
             }
             Err(error) => return Err(error),
         };

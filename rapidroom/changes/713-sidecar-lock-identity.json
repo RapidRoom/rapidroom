@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "On Windows the lock check compares volume serial and file index instead of creation time. On Unix it also opens the lock path again, so an NFS attribute cache cannot make a deleted lock file look current. No rendering change."
+  "notes": "On Windows the lock check compares volume serial and file index instead of creation time. On Unix it also opens the lock path again, so a cached attribute on SMB or NFSv4 cannot make a deleted lock file look current. NFSv3 keeps a short window. No rendering change."
 }
