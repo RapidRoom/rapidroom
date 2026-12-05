@@ -768,6 +768,36 @@ pub fn delete_files_with_associated(
     trash_planned_files(&app_handle, files, deletions)
 }
 
+/// What each delete choice would trash for these paths, for the delete dialog.
+#[tauri::command(async)]
+pub fn plan_delete_choices(
+    paths: Vec<String>,
+) -> Result<Vec<crate::library::delete_choices::ChoiceSummary>, String> {
+    let index = crate::export::derivatives::DerivativeIndex::load();
+    crate::library::delete_choices::plan_all_choices(&paths, &index)
+}
+
+/// Trashes what the chosen delete choice plans, only if that is exactly the list the dialog showed.
+#[tauri::command]
+pub fn delete_files_by_choice(
+    paths: Vec<String>,
+    choice: crate::library::delete_choices::DeleteChoice,
+    expected_files: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<DeleteOutcome, String> {
+    let index = crate::export::derivatives::DerivativeIndex::load();
+    let plan = crate::library::delete_choices::confirm_delete_choice(
+        &paths,
+        choice,
+        &expected_files,
+        &index,
+    )?;
+    let files = plan.files.into_iter().map(PathBuf::from).collect();
+    let outcome = trash_planned_files(&app_handle, files, plan.deletions);
+    crate::export::derivatives::prune_missing();
+    outcome
+}
+
 /// Permanent delete for the files the trash refused, after the user said yes.
 /// `requests` are the paths from `unfinished_requests`; their albums are synced afterwards.
 #[tauri::command]

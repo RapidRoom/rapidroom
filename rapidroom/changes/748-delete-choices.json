@@ -1,0 +1,15 @@
+{
+  "id": "delete-choices",
+  "title": "Delete asks which files of a shot go: this file only, whole shot, RAW only or derivatives only",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "idea from RapidReady (on370, MIT); implemented in RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Delete a RAW+JPEG shot's RAW only, or only the exports and edited copies RapidRoom made from it.",
+  "notes": "Shown when the selection has a RAW+JPEG pair or recorded derivatives; otherwise the plain confirmation stays. \"This file only\" is the default, Cancel has focus and Enter never confirms. The dialog lists every file that goes; the delete re-plans and refuses if the list changed. Everything goes to the trash, with the existing prompt before any permanent delete. Sidecars follow their owner (the raw owns IMG.xmp, the JPEG IMG.JPG.xmp). A derivative is a file RapidRoom recorded writing from the photo (export, AI denoise, edit-in) in derivative_sources.json in the app data folder; exports made before this version and files that only share the name are never included. Merges (HDR, panorama) are not recorded, since they have several sources."
+}

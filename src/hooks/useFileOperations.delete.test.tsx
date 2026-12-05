@@ -175,3 +175,74 @@ describe('the network check cannot hold up the delete dialog (#645)', () => {
     }
   });
 });
+
+describe('delete choices for a shot (#748)', () => {
+  const plans = (rawOnlyAvailable: boolean) => [
+    { choice: 'selected', available: true, files: ['/p/IMG.JPG'], kept: [] },
+    { choice: 'wholeShot', available: true, files: ['/p/IMG.ARW', '/p/IMG.JPG', '/p/IMG.xmp'], kept: [] },
+    {
+      choice: 'rawOnly',
+      available: rawOnlyAvailable,
+      files: rawOnlyAvailable ? ['/p/IMG.ARW', '/p/IMG.xmp'] : [],
+      kept: [],
+    },
+    { choice: 'derivativesOnly', available: false, files: [], kept: [] },
+  ];
+
+  beforeEach(() => {
+    mockCommand('paths_on_network_share', () => false);
+    useLibraryStore.setState({ multiSelectedPaths: ['/p/IMG.JPG'], libraryActivePath: '/p/IMG.JPG' });
+    useUIStore.setState({ deleteChoicesModalState: { choices: [], isOpen: false } });
+  });
+
+  it('offers the choices and deletes by choice with exactly the listed files', async () => {
+    mockCommand('plan_delete_choices', () => plans(true));
+    mockCommand('delete_files_by_choice', () => ({
+      trashed: 2,
+      notTrashed: [],
+      unfinishedRequests: [],
+      trashError: null,
+      network: false,
+    }));
+    const getFileOps = mountFileOps();
+
+    await act(async () => getFileOps().handleDeleteSelected());
+    const modal = useUIStore.getState().deleteChoicesModalState;
+    expect(modal.isOpen).toBe(true);
+    expect(useUIStore.getState().confirmModalState.isOpen).toBe(false);
+    expect(modal.choices.map((plan) => plan.choice)).toEqual(['selected', 'wholeShot', 'rawOnly', 'derivativesOnly']);
+
+    await act(async () => modal.onConfirm?.('rawOnly', ['/p/IMG.ARW', '/p/IMG.xmp']));
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'delete_files_by_choice')).toEqual([
+      [
+        'delete_files_by_choice',
+        { paths: ['/p/IMG.JPG'], choice: 'rawOnly', expectedFiles: ['/p/IMG.ARW', '/p/IMG.xmp'] },
+      ],
+    ]);
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'delete_files_from_disk')).toBe(false);
+  });
+
+  it('keeps the plain confirmation when only "this file only" applies', async () => {
+    mockCommand('plan_delete_choices', () => [
+      plans(false)[0],
+      { ...plans(false)[1], available: false },
+      plans(false)[2],
+      plans(false)[3],
+    ]);
+    const getFileOps = mountFileOps();
+
+    await act(async () => getFileOps().handleDeleteSelected());
+    expect(useUIStore.getState().deleteChoicesModalState.isOpen).toBe(false);
+    expect(useUIStore.getState().confirmModalState.isOpen).toBe(true);
+  });
+
+  it('never plans choices for a virtual copy', async () => {
+    mockCommand('plan_delete_choices', () => plans(true));
+    useLibraryStore.setState({ multiSelectedPaths: ['/p/IMG.ARW?vc=a1b2c3'] });
+    const getFileOps = mountFileOps();
+
+    await act(async () => getFileOps().handleDeleteSelected());
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'plan_delete_choices')).toBe(false);
+    expect(useUIStore.getState().confirmModalState.isOpen).toBe(true);
+  });
+});

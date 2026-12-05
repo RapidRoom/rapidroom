@@ -546,6 +546,11 @@ fn run_batch(
         }
 
         let _ = crate::metadata::exif_processing::write_rrexif_sidecar(&real_path, &output_path);
+        crate::export::derivatives::record(
+            &output_path,
+            Path::new(&real_path),
+            crate::export::derivatives::DerivativeKind::Denoise,
+        );
 
         results.push(output_path.to_string_lossy().to_string());
     }
@@ -702,6 +707,11 @@ fn save_denoised_next_to(
     let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
         &real_path.to_string_lossy(),
         &output_path,
+    );
+    crate::export::derivatives::record(
+        &output_path,
+        &real_path,
+        crate::export::derivatives::DerivativeKind::Denoise,
     );
 
     Ok(output_path.to_string_lossy().to_string())

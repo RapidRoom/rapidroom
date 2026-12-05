@@ -25,6 +25,7 @@ import { Status } from '../types/export';
 import UndoToast from '../components/ui/UndoToast';
 import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
+import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -47,6 +48,13 @@ export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: st
   );
 
 // A hung mount can block the check; the dialog only loses its network note then.
+interface DeleteOptions {
+  includeAssociated: boolean;
+  /** A choice from the delete dialog, with exactly the files it listed. */
+  choice?: DeleteChoice;
+  expectedFiles?: Array<string>;
+}
+
 const NETWORK_CHECK_TIMEOUT_MS = 1500;
 
 const isOnNetworkShare = (paths: string[]) => {
@@ -76,7 +84,7 @@ export function useFileOperations(
   };
 
   const executeDelete = useCallback(
-    async (pathsToDelete: Array<string>, options = { includeAssociated: false }) => {
+    async (pathsToDelete: Array<string>, options: DeleteOptions = { includeAssociated: false }) => {
       if (!pathsToDelete || pathsToDelete.length === 0) return;
 
       const { libraryActivePath, setLibrary } = useLibraryStore.getState();
@@ -126,7 +134,14 @@ export function useFileOperations(
           async () => {
             const result = await trashOrAskPermanent(
               'files',
-              () => invoke<DeleteOutcome>(command, { paths: pathsToDelete }),
+              () =>
+                options.choice
+                  ? invoke<DeleteOutcome>('delete_files_by_choice', {
+                      paths: pathsToDelete,
+                      choice: options.choice,
+                      expectedFiles: options.expectedFiles ?? [],
+                    })
+                  : invoke<DeleteOutcome>(command, { paths: pathsToDelete }),
               (outcome) =>
                 invoke('delete_files_permanently', {
                   files: outcome.notTrashed,
@@ -210,6 +225,21 @@ export function useFileOperations(
           : `Are you sure you want to permanently delete these ${pathsToDelete.length} images? This action cannot be undone. Right-click for more options (e.g., deleting associated files).`;
       const confirmText = selectionHasVirtualCopies ? 'Delete All' : 'Delete Selected Only';
       const networkNote = (await isOnNetworkShare(pathsToDelete)) ? `\n\n${t('permanentDelete.networkNote')}` : '';
+
+      // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748).
+      const choices = assistantRequest ? null : await planDeleteChoices(pathsToDelete);
+      if (choices) {
+        setUI({
+          deleteChoicesModalState: {
+            choices,
+            isOpen: true,
+            note: networkNote.trim() || undefined,
+            onConfirm: (choice, expectedFiles) =>
+              executeDelete(pathsToDelete, { includeAssociated: false, choice, expectedFiles }),
+          },
+        });
+        return;
+      }
 
       setUI({
         confirmModalState: {
