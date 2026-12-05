@@ -958,7 +958,9 @@ mod tests {
             for other in ["IMG.DNG", "img.jpg", "IMG.zzz"] {
                 let (_root, card, dest) = card(&["IMG.ARW", other, "IMG.xmp"]);
                 import_and_remove(&card, &dest, "IMG.ARW");
-                assert_eq!(names(&card), [other, "IMG.xmp"], "with {other} left");
+                let mut expected = [other, "IMG.xmp"];
+                expected.sort();
+                assert_eq!(names(&card), expected, "with {other} left");
                 assert!(dest.join("IMG.xmp").exists());
             }
         }
