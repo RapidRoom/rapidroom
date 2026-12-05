@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -95,8 +95,16 @@ export function useCullingPreviewPrefetch(
   // The library stays mounted behind the editor, where culling renders would only slow the editor down.
   // Pause there and catch up with the latest edits when the library is shown again.
   const hidden = useUIStore((state) => state.activeView === 'editor') && hasEditorImage;
-  const wanted = hidden ? '[]' : signature;
   const retained = active && visible.includes(active) ? active : null;
+  // Keep the selected photo's request as it was when the editor opened. The editor may be waiting on that decode
+  // (load_image joins it); cancelling it would make the editor start the decode again. Edits don't change this key.
+  const selectedRequest = useRef('[]');
+  if (!hidden) {
+    selectedRequest.current = JSON.stringify(
+      (JSON.parse(signature) as CullingPreviewRequest[]).filter((request) => request.path === retained),
+    );
+  }
+  const wanted = hidden ? selectedRequest.current : signature;
   const [failures, setFailures] = useState<Record<string, string>>({});
   const queue = useMemo(
     () =>

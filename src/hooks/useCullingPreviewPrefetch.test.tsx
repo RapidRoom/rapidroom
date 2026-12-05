@@ -90,3 +90,38 @@ it('does not render culling previews behind the editor and catches up when the l
 
   await act(async () => root.unmount());
 });
+
+it('lets the selected photo finish decoding when the editor opens, so the editor can join it', async () => {
+  let finish: (bytes: Uint8Array) => void = () => undefined;
+  vi.mocked(invoke).mockImplementation(async (command: string) => {
+    if (command === 'begin_culling_preview_batch') return 1;
+    if (command === 'load_metadata') return { adjustments: {} };
+    if (command === 'generate_culling_preview_for_path')
+      return new Promise<Uint8Array>((resolve) => (finish = resolve));
+    return undefined;
+  });
+  function Harness() {
+    useCullingPreviewPrefetch(['A', 'B'], ['A'], 'A');
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<Harness />));
+  await settle();
+  expect(renders()).toEqual(['A']);
+  const batches = () =>
+    vi.mocked(invoke).mock.calls.filter(([command]) => command === 'begin_culling_preview_batch').length;
+  const before = batches();
+
+  await act(async () => {
+    useEditorStore.getState().setEditor({ selectedImage: { path: 'A' } as SelectedImage });
+    useUIStore.getState().setUI({ activeView: 'editor' });
+  });
+  await settle();
+  // A new batch would cancel A's decode, and the editor loading A would have to start it again.
+  expect(batches()).toBe(before);
+  finish(new Uint8Array([1]));
+  await settle();
+  expect(renders()).toEqual(['A']);
+
+  await act(async () => root.unmount());
+});
