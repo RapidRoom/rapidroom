@@ -96,45 +96,54 @@ pub fn set_card_detection(enabled: bool, app_handle: tauri::AppHandle) {
     }
 }
 
+/// Blocks forever, calling `inserted` for every card that appears after the call starts.
+#[cfg(target_os = "linux")]
+fn watch_cards(mut inserted: impl FnMut(&CardInfo)) {
+    use std::os::fd::AsRawFd;
+
+    let Ok(mountinfo) = std::fs::File::open("/proc/self/mountinfo") else {
+        log::warn!("Card detection is off: /proc/self/mountinfo is not readable");
+        return;
+    };
+    // Cards already in when watching starts are not "inserted".
+    let mut known: Vec<PathBuf> = current_cards()
+        .into_iter()
+        .map(|c| PathBuf::from(c.path))
+        .collect();
+    loop {
+        // The kernel flags the mount table with POLLPRI when a mount changes. The timeout
+        // catches a card whose DCIM folder only became readable after the mount.
+        let mut fds = libc::pollfd {
+            fd: mountinfo.as_raw_fd(),
+            events: libc::POLLPRI,
+            revents: 0,
+        };
+        // SAFETY: one valid pollfd for an open file that outlives the call. Each poll
+        // re-arms the flag for this file.
+        unsafe { libc::poll(&mut fds, 1, 10_000) };
+        let cards = current_cards();
+        for card in cards
+            .iter()
+            .filter(|c| !known.iter().any(|k| *k == Path::new(&c.path)))
+        {
+            inserted(card);
+        }
+        known = cards.into_iter().map(|c| PathBuf::from(c.path)).collect();
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn start_watcher(app_handle: tauri::AppHandle) {
-    use std::os::fd::AsRawFd;
     use tauri::Emitter;
 
     let spawned = std::thread::Builder::new()
         .name("card-detect".into())
         .spawn(move || {
-            let Ok(mountinfo) = std::fs::File::open("/proc/self/mountinfo") else {
-                log::warn!("Card detection is off: /proc/self/mountinfo is not readable");
-                return;
-            };
-            // Cards already in when the app starts are not "inserted".
-            let mut known: Vec<PathBuf> = current_cards()
-                .into_iter()
-                .map(|c| PathBuf::from(c.path))
-                .collect();
-            loop {
-                // The kernel flags the mount table with POLLPRI when a mount changes. The timeout
-                // catches a card whose DCIM folder only became readable after the mount.
-                let mut fds = libc::pollfd {
-                    fd: mountinfo.as_raw_fd(),
-                    events: libc::POLLPRI,
-                    revents: 0,
-                };
-                // SAFETY: one valid pollfd for an open file that outlives the call. Each poll
-                // re-arms the flag for this file.
-                unsafe { libc::poll(&mut fds, 1, 10_000) };
-                let cards = current_cards();
+            watch_cards(|card| {
                 if ENABLED.load(Ordering::Relaxed) {
-                    for card in cards
-                        .iter()
-                        .filter(|c| !known.iter().any(|k| *k == Path::new(&c.path)))
-                    {
-                        let _ = app_handle.emit("card-inserted", card);
-                    }
+                    let _ = app_handle.emit("card-inserted", card);
                 }
-                known = cards.into_iter().map(|c| PathBuf::from(c.path)).collect();
-            }
+            })
         });
     if let Err(error) = spawned {
         log::warn!("Card detection could not start: {error}");
@@ -197,5 +206,20 @@ mod tests {
         assert!(!has_dcim(card.path()));
         std::fs::create_dir(card.path().join("DCIM")).unwrap();
         assert!(has_dcim(card.path()));
+    }
+
+    /// Live check with a real mount. Run it, then mount a card (or a loop image with a DCIM
+    /// folder) under /run/media within 60 s:
+    /// `cargo test --lib card_detect::tests::live -- --ignored --nocapture`
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore]
+    fn live_watcher_reports_a_newly_mounted_card() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || watch_cards(|card| tx.send(card.clone()).unwrap()));
+        let card = rx
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("no card mounted within 60 s");
+        println!("card-inserted: {card:?}");
     }
 }
