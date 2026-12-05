@@ -942,6 +942,12 @@ pub struct AppSettings {
     pub develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slider_reset_target: Option<String>,
+    /// Offer "Import from card" when a memory card is mounted; `None` means on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_detection: Option<bool>,
+    /// Saved card import settings (name, destination, folders, file names), owned by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_presets: Option<Value>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1154,6 +1160,8 @@ impl Default for AppSettings {
                 ..Default::default()
             },
             slider_reset_target: None,
+            card_detection: None,
+            import_presets: None,
         }
     }
 }

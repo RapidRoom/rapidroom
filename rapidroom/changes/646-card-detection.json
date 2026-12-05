@@ -1,0 +1,12 @@
+{
+  "id": "card-detection-backend",
+  "title": "RapidRoom can notice a memory card being mounted (Linux), for Import from card",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7", "on370"],
+  "source": "RapidReady (on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, drives.rs by Ole N), adapted by yojen7 with Claude Code",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A card is a mount under /run/media/<user>, /media/<user> or /media with a DCIM folder at its root. /mnt is left out because it usually holds fixed disks and NAS shares. Mounts are read from /proc/self/mountinfo; the watcher thread sleeps in poll() on the mount table (woken by the kernel when a mount changes, otherwise every 10 s), so it costs nothing while idle, and it only starts when card detection is turned on. Cards already mounted when the app starts are not reported as new. New settings fields: cardDetection (off only when false) and importPresets. Linux only; other platforms report no cards. The UI that uses it comes in the next #646 PR."
+}
