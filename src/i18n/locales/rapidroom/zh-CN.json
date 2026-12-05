@@ -427,6 +427,25 @@
       "seconds": "{{seconds}} 秒",
       "title": "演示"
     },
+    "aiSearch": {
+      "button": "按描述搜索",
+      "buttonTooltip": "使用本机 AI 按描述搜索（Shift+Enter）",
+      "findSimilar": "查找相似照片",
+      "textBanner": "与“{{query}}”匹配的照片",
+      "similarBanner": "与 {{name}} 相似的照片",
+      "indexed": "已索引 {{indexed}}/{{total}} 张照片",
+      "clear": "清除",
+      "unavailable": "请先在设置中开启 AI 标签。AI 标签运行时会为搜索建立照片索引。",
+      "failed": "AI 搜索失败：{{error}}",
+      "stopIndex": "停止建立搜索索引",
+      "noCloseMatches": "没有与“{{query}}”接近的照片，正在显示最接近的照片。",
+      "englishHint": "使用英文描述效果最好。"
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "搜索索引"
+      }
+    },
     "sort": {
       "folderDate": "Folder & Date Taken"
     }

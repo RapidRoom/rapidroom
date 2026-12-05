@@ -49,6 +49,7 @@ import LibraryGrid from './library/LibraryGrid';
 import EmptyFolderPhotos from '../ui/EmptyFolderPhotos';
 import { JobsMenu } from './library/JobsMenu';
 import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
+import AiSearchBanner from './library/AiSearchBanner';
 import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
@@ -199,9 +200,11 @@ export default function MainLibrary(props: MainLibraryProps) {
   };
 
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
+  const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
   const totalPhotos = useLibraryStore((state) => state.imageList.length);
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const hasFilters =
+    hasSimilaritySearch ||
     searchCriteria.tags.length > 0 ||
     searchCriteria.text.trim() !== '' ||
     filterCriteria.rating !== 0 ||
@@ -722,6 +725,8 @@ export default function MainLibrary(props: MainLibraryProps) {
         </div>
       </header>
 
+      <AiSearchBanner />
+
       {props.imageList.length > 0 ? (
         libraryDisplayMode === LibraryDisplayMode.Cull ? (
           <CullingView {...props} />
@@ -768,7 +773,7 @@ export default function MainLibrary(props: MainLibraryProps) {
             onShowSubfolders={() => props.setLibraryViewMode(LibraryViewMode.Recursive)}
           />
         </div>
-      ) : searchCriteria.tags.length > 0 || searchCriteria.text ? (
+      ) : hasSimilaritySearch || searchCriteria.tags.length > 0 || searchCriteria.text ? (
         <div
           className="flex-1 flex flex-col items-center justify-center text-text-secondary text-center"
           onContextMenu={props.onEmptyAreaContextMenu}
