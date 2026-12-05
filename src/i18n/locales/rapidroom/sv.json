@@ -433,6 +433,10 @@
       "previous": "Föregående foto",
       "seconds": "{{seconds}} s",
       "title": "Presentation"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {

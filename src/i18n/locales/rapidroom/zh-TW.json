@@ -426,6 +426,10 @@
       "previous": "上一張相片",
       "seconds": "{{seconds}} 秒",
       "title": "簡報"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
