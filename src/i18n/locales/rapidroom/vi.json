@@ -76,7 +76,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Tìm bản trùng"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -169,6 +170,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Tìm bản trùng trong chế độ xem"
     }
   },
   "denoiseQueue": {
@@ -658,6 +662,49 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Tìm tệp trùng lặp",
+      "scope": "Ảnh cần kiểm tra: {{total}}. Chỉ những tệp có byte giống hệt nhau mới được coi là trùng.",
+      "keepRules": "Giữ bản nào",
+      "rule": {
+        "worked": "Bản bạn đã chỉnh sửa, xếp hạng, chọn, gắn nhãn màu hoặc thẻ luôn được ưu tiên",
+        "preferredFolder": "Thư mục ưu tiên",
+        "format": "Định dạng tệp",
+        "modified": "Ngày của tệp",
+        "shortestPath": "Đường dẫn ngắn nhất"
+      },
+      "preferOlder": "Cũ hơn",
+      "preferNewer": "Mới hơn",
+      "moveUp": "Lên",
+      "moveDown": "Xuống",
+      "removeRule": "Bỏ quy tắc",
+      "removeFolder": "Bỏ thư mục",
+      "addFolder": "Thêm thư mục",
+      "addRule": "Thêm quy tắc",
+      "noPreferredFolders": "Chưa có thư mục nào. Bản nằm trong thư mục đứng trước trong danh sách được ưu tiên.",
+      "tieBreak": "Các quy tắc áp dụng từ trên xuống cho đến khi chỉ còn một bản. Nếu vẫn hòa, đường dẫn đứng đầu theo thứ tự chữ cái được giữ.",
+      "marksOnly": "Không xóa hay di chuyển gì cả. Các bản thừa chỉ được gắn cờ Từ chối, có thể hoàn tác.",
+      "start": "Tìm bản trùng",
+      "stage": {
+        "size": "Đang so sánh kích thước tệp…",
+        "head": "Đang so sánh phần đầu của mỗi tệp…",
+        "full": "Đang so sánh toàn bộ tệp…"
+      },
+      "slowNote": "Thư mục trên ổ chia sẻ mạng có thể mất một lúc.",
+      "groupHeader": "{{copies}} bản giống hệt · mỗi bản {{size}}",
+      "keep": "Giữ",
+      "extra": "Thừa",
+      "worked": "Đã chỉnh sửa hoặc xếp hạng",
+      "failed": "Tìm bản trùng thất bại",
+      "noneFound": "Không tìm thấy bản trùng",
+      "noneFoundDesc": "Đã kiểm tra {{total}} tệp. Không tệp nào có bản giống hệt.",
+      "resultsTitle": "Nhóm tệp giống hệt: {{groups}}",
+      "reclaimable": "Dung lượng các bản thừa chiếm, kể cả tệp phụ: {{size}}",
+      "markRejected": "Gắn cờ từ chối cho bản thừa ({{extras}})",
+      "markedToast": "Đã gắn cờ từ chối: {{extras}}. Tệp vẫn còn trên ổ đĩa. Để xóa, lọc theo {{rejected}} rồi dùng {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

@@ -1,4 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
+import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
 import { closeMergeModal, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -16,6 +17,7 @@ import { RenameOptions } from '../../utils/batchRename';
 import ConfirmModal from './ConfirmModal';
 import ImportSettingsModal from './ImportSettingsModal';
 import CullingModal from './CullingModal';
+import DuplicatesModal from './DuplicatesModal';
 import CollageModal from './CollageModal';
 import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
 import LightroomImportModal from './LightroomImportModal';
@@ -85,6 +87,7 @@ export default function AppModals(props: AppModalsProps) {
     denoiseModalState,
     closeDenoiseModal,
     cullingModalState,
+    duplicatesModalState,
     collageModalState,
     setUI,
   } = useUIStore(
@@ -107,6 +110,7 @@ export default function AppModals(props: AppModalsProps) {
       denoiseModalState: state.denoiseModalState,
       closeDenoiseModal: state.closeDenoiseModal,
       cullingModalState: state.cullingModalState,
+      duplicatesModalState: state.duplicatesModalState,
       collageModalState: state.collageModalState,
       setUI: state.setUI,
     })),
@@ -262,6 +266,23 @@ export default function AppModals(props: AppModalsProps) {
             props.executeDelete(paths, { includeAssociated: false });
           }
           setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } });
+        }}
+      />
+      <DuplicatesModal
+        isOpen={duplicatesModalState.isOpen}
+        onClose={() => setUI({ duplicatesModalState: { isOpen: false, paths: [] } })}
+        imagePaths={duplicatesModalState.paths}
+        onMarkRejected={(paths) => {
+          props.handleSetFlag(ImageFlag.Reject, paths);
+          toast.info(
+            t('modals.duplicates.markedToast', {
+              extras: paths.length,
+              rejected: t('library.filters.flag.rejected'),
+              deleteRejected: t('contextMenus.library.deleteRejected'),
+            }),
+            { autoClose: 10000 },
+          );
+          setUI({ duplicatesModalState: { isOpen: false, paths: [] } });
         }}
       />
       <CollageModal

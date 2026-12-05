@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Найти дубликаты"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -173,6 +174,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Существующие правки сохранены; поддерживаемые настройки не были импортированы."
+    },
+    "library": {
+      "findDuplicates": "Найти дубликаты в просмотре"
     }
   },
   "denoiseQueue": {
@@ -662,6 +666,49 @@
       "undoLast_one": "Отменить последнее переименование ({{count}} фото)",
       "undoLast_other": "Отменить последнее переименование ({{count}} фото)",
       "undone": "Переименование отменено"
+    },
+    "duplicates": {
+      "title": "Поиск дубликатов файлов",
+      "scope": "Фото для проверки: {{total}}. Дубликатами считаются только файлы с полностью одинаковыми байтами.",
+      "keepRules": "Какую копию оставить",
+      "rule": {
+        "worked": "Копия, которую вы редактировали, оценили, отобрали, пометили цветом или тегами, всегда побеждает",
+        "preferredFolder": "Предпочтительные папки",
+        "format": "Формат файла",
+        "modified": "Дата файла",
+        "shortestPath": "Самый короткий путь"
+      },
+      "preferOlder": "Старее",
+      "preferNewer": "Новее",
+      "moveUp": "Вверх",
+      "moveDown": "Вниз",
+      "removeRule": "Убрать правило",
+      "removeFolder": "Убрать папку",
+      "addFolder": "Добавить папку",
+      "addRule": "Добавить правило",
+      "noPreferredFolders": "Папок пока нет. Побеждает копия в папке выше по списку.",
+      "tieBreak": "Правила применяются сверху вниз, пока не останется одна копия. При равенстве побеждает первый по алфавиту путь.",
+      "marksOnly": "Ничего не удаляется и не перемещается. Лишние копии только получают отметку «Отклонено», которую можно отменить.",
+      "start": "Найти дубликаты",
+      "stage": {
+        "size": "Сравнение размеров файлов…",
+        "head": "Сравнение начала каждого файла…",
+        "full": "Сравнение файлов целиком…"
+      },
+      "slowNote": "Папки в сетевом хранилище могут обрабатываться долго.",
+      "groupHeader": "Одинаковых копий: {{copies}} · по {{size}}",
+      "keep": "Оставить",
+      "extra": "Лишняя",
+      "worked": "Отредактировано или оценено",
+      "failed": "Поиск дубликатов не удался",
+      "noneFound": "Дубликаты не найдены",
+      "noneFoundDesc": "Проверено файлов: {{total}}. Ни у одного нет одинаковой копии.",
+      "resultsTitle": "Групп одинаковых файлов: {{groups}}",
+      "reclaimable": "Место, занятое лишними копиями вместе с сопутствующими файлами: {{size}}",
+      "markRejected": "Отметить лишние как отклонённые ({{extras}})",
+      "markedToast": "Отмечено как отклонённые: {{extras}}. Файлы всё ещё на диске. Чтобы удалить их, отфильтруйте по «{{rejected}}» и используйте «{{deleteRejected}}».",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

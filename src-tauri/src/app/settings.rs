@@ -942,6 +942,8 @@ pub struct AppSettings {
     pub develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slider_reset_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicate_keep_rules: Option<Value>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1154,6 +1156,7 @@ impl Default for AppSettings {
                 ..Default::default()
             },
             slider_reset_target: None,
+            duplicate_keep_rules: None,
         }
     }
 }

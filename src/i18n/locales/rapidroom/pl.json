@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Znajdź duplikaty"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -173,6 +174,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Zachowano istniejące edycje; nie zaimportowano obsługiwanych ustawień."
+    },
+    "library": {
+      "findDuplicates": "Znajdź duplikaty w widoku"
     }
   },
   "denoiseQueue": {
@@ -662,6 +666,49 @@
       "undoLast_one": "Cofnij ostatnią zmianę nazw ({{count}} zdjęcie)",
       "undoLast_other": "Cofnij ostatnią zmianę nazw ({{count}} zdjęcia)",
       "undone": "Cofnięto zmianę nazw"
+    },
+    "duplicates": {
+      "title": "Znajdź zduplikowane pliki",
+      "scope": "Zdjęcia do sprawdzenia: {{total}}. Za duplikaty uznawane są tylko pliki o identycznych bajtach.",
+      "keepRules": "Którą kopię zachować",
+      "rule": {
+        "worked": "Kopia, którą edytowano, oceniono, wybrano, oznaczono kolorem lub tagami, zawsze wygrywa",
+        "preferredFolder": "Preferowane foldery",
+        "format": "Format pliku",
+        "modified": "Data pliku",
+        "shortestPath": "Najkrótsza ścieżka"
+      },
+      "preferOlder": "Starsza",
+      "preferNewer": "Nowsza",
+      "moveUp": "W górę",
+      "moveDown": "W dół",
+      "removeRule": "Usuń regułę",
+      "removeFolder": "Usuń folder",
+      "addFolder": "Dodaj folder",
+      "addRule": "Dodaj regułę",
+      "noPreferredFolders": "Brak folderów. Wygrywa kopia z folderu wyżej na liście.",
+      "tieBreak": "Reguły działają od góry do dołu, aż zostanie jedna kopia. Przy remisie wygrywa pierwsza ścieżka w kolejności alfabetycznej.",
+      "marksOnly": "Nic nie jest usuwane ani przenoszone. Dodatkowe kopie dostają tylko flagę Odrzucone, którą można cofnąć.",
+      "start": "Znajdź duplikaty",
+      "stage": {
+        "size": "Porównywanie rozmiarów plików…",
+        "head": "Porównywanie początku każdego pliku…",
+        "full": "Porównywanie całych plików…"
+      },
+      "slowNote": "Foldery w udziale sieciowym mogą trochę potrwać.",
+      "groupHeader": "Identyczne kopie: {{copies}} · po {{size}}",
+      "keep": "Zachowaj",
+      "extra": "Nadmiarowa",
+      "worked": "Edytowana lub oceniona",
+      "failed": "Wyszukiwanie duplikatów nie powiodło się",
+      "noneFound": "Nie znaleziono duplikatów",
+      "noneFoundDesc": "Sprawdzone pliki: {{total}}. Żaden nie ma identycznej kopii.",
+      "resultsTitle": "Grupy identycznych plików: {{groups}}",
+      "reclaimable": "Miejsce zajmowane przez nadmiarowe kopie wraz z plikami pomocniczymi: {{size}}",
+      "markRejected": "Oznacz nadmiarowe jako odrzucone ({{extras}})",
+      "markedToast": "Oznaczone jako odrzucone: {{extras}}. Pliki nadal są na dysku. Aby je usunąć, filtruj według {{rejected}} i użyj {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

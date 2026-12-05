@@ -1,4 +1,5 @@
 export enum RapidRoomInvokes {
+  FindDuplicateFiles = 'find_duplicate_files',
   BatchDenoiseImages = 'batch_denoise_images',
   CancelDenoise = 'cancel_denoise',
   ComputeFocusMap = 'compute_focus_map',
