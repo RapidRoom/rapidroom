@@ -1,6 +1,7 @@
 //! Collision-safe photo transfers. A photo is published only after its sidecars
 //! have been staged; existing destination files are never replaced.
 use serde::Serialize;
+use serde_json::Value;
 use std::{
     ffi::OsString,
     fs, io,
@@ -321,6 +322,29 @@ pub fn identical(source: &Path, destination: &Path) -> io::Result<bool> {
     Ok(hash(source)? == hash(destination)?)
 }
 
+pub(crate) fn copied_sidecar_without_stack(source: &Path) -> io::Result<Vec<u8>> {
+    let bytes = fs::read(source)?;
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(mut metadata)) => {
+            if metadata.remove("stack").is_some() {
+                serde_json::to_vec_pretty(&metadata).map_err(io::Error::other)
+            } else {
+                Ok(bytes)
+            }
+        }
+        _ => Ok(bytes),
+    }
+}
+
+fn primary_rrdata(member: &Member, image: &Path) -> bool {
+    member.source.file_stem() == image.file_name()
+        && member
+            .source
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("rrdata"))
+}
+
 fn numbered(destination: &Path, index: usize, in_place: bool) -> PathBuf {
     let mut name = destination.file_stem().unwrap_or_default().to_os_string();
     name.push(if in_place {
@@ -409,9 +433,19 @@ fn transfer_with_publish_hook(
                     dest.parent()
                         .ok_or_else(|| io::Error::other("Destination has no parent"))?,
                 )?;
-                copy(&member.source, temp.path())?;
+                let strip_stack = in_place && primary_rrdata(member, source);
+                if strip_stack {
+                    fs::write(temp.path(), copied_sidecar_without_stack(&member.source)?)?;
+                } else {
+                    copy(&member.source, temp.path())?;
+                }
                 temp.as_file_mut().sync_all()?;
-                if !identical(&member.source, temp.path())? {
+                let unchanged = if strip_stack {
+                    copied_sidecar_without_stack(&member.source)? == fs::read(temp.path())?
+                } else {
+                    identical(&member.source, temp.path())?
+                };
+                if !unchanged {
                     return Err(io::Error::other(
                         "Source changed while copying; source retained",
                     ));
@@ -461,6 +495,31 @@ pub fn transfer_bytes(bytes: &[u8], destination: &Path) -> Result<TransferOutcom
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_folder_copy_starts_outside_the_source_stack() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("IMG.ARW");
+        let sidecar = root.path().join("IMG.ARW.rrdata");
+        let original = serde_json::json!({
+            "rating": 4,
+            "adjustments": {"exposure": 0.5},
+            "stack": {"id": "stack-1", "position": 0}
+        });
+        fs::write(&source, b"raw").unwrap();
+        fs::write(&sidecar, serde_json::to_vec(&original).unwrap()).unwrap();
+
+        transfer(&source, &source, true).unwrap();
+
+        let copied: Value =
+            serde_json::from_slice(&fs::read(root.path().join("IMG_copy_1.ARW.rrdata")).unwrap())
+                .unwrap();
+        assert!(copied.get("stack").is_none());
+        assert_eq!(copied["rating"], original["rating"]);
+        assert_eq!(copied["adjustments"], original["adjustments"]);
+        let untouched: Value = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
+        assert_eq!(untouched, original);
+    }
 
     #[test]
     fn another_images_sidecar_is_not_a_virtual_copy() {
