@@ -232,6 +232,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Focus Distance"
+      },
+      "sharpness": {
+        "label": "Độ nét",
+        "measuring": "Đang đo…",
+        "none": "Không có điểm"
       }
     },
     "presets": {
@@ -380,6 +385,13 @@
         "oneOnly": "1 only",
         "threeOnly": "3 only",
         "twoOnly": "2 only"
+      },
+      "sharpness": {
+        "title": "Lọc theo độ nét",
+        "all": "Tất cả",
+        "blurry": "Bị mờ",
+        "sharp": "Sắc nét",
+        "hint": "Độ nét dùng để so sánh các ảnh chụp trong điều kiện giống nhau: ảnh đêm ở ISO cao có điểm thấp hơn ảnh ban ngày."
       }
     },
     "header": {
@@ -452,7 +464,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Độ nét"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

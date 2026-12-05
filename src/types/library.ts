@@ -68,6 +68,8 @@ export interface FilterCriteria {
   editedStatus?: EditedStatus;
   flagStatus?: FlagStatus;
   denoiseStatus?: 'all' | 'marked' | 'done';
+  sharpness?: 'all' | 'blurry' | 'sharp';
+  sharpnessLevel?: 'low' | 'medium' | 'high';
 }
 
 export interface Folder {

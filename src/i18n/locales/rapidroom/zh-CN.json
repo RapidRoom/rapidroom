@@ -227,6 +227,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "对焦距离"
+      },
+      "sharpness": {
+        "label": "清晰度",
+        "measuring": "正在测量…",
+        "none": "无评分"
       }
     },
     "presets": {
@@ -375,6 +380,13 @@
         "oneOnly": "仅 1 星",
         "threeOnly": "仅 3 星",
         "twoOnly": "仅 2 星"
+      },
+      "sharpness": {
+        "title": "按清晰度筛选",
+        "all": "全部",
+        "blurry": "模糊",
+        "sharp": "清晰",
+        "hint": "清晰度用于比较在相近条件下拍摄的照片：高 ISO 夜景的得分会低于白天的照片。"
       }
     },
     "header": {
@@ -447,7 +459,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "清晰度"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

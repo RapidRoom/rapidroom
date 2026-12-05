@@ -25,6 +25,7 @@ import { formatFocalLength } from '../../../utils/exif';
 import { cameraDisplayName } from '../../../utils/developDefaults';
 import OpenStreetMapEmbed from './OpenStreetMapEmbed';
 import type { ParseKeys } from 'i18next';
+import SharpnessRow from './SharpnessRow';
 
 interface CameraSetting {
   format?(value: string): string | number;
@@ -632,6 +633,7 @@ export default function MetadataPanel() {
                       </Text>
                     </div>
                   )}
+                  <SharpnessRow path={selectedImage?.path} />
                 </div>
               </div>
             )}

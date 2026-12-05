@@ -183,6 +183,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Дистанція фокусування"
+      },
+      "sharpness": {
+        "label": "Різкість",
+        "measuring": "Вимірювання…",
+        "none": "Немає оцінки"
       }
     },
     "presets": {
@@ -302,6 +307,13 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "sharpness": {
+        "title": "Фільтр за різкістю",
+        "all": "Усі",
+        "blurry": "Нерізкі",
+        "sharp": "Різкі",
+        "hint": "Різкість порівнює знімки, зроблені за схожих умов: нічний кадр із високим ISO отримує нижчу оцінку, ніж денний."
       }
     },
     "header": {
@@ -381,7 +393,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Різкість"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

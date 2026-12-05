@@ -227,6 +227,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "フォーカス距離"
+      },
+      "sharpness": {
+        "label": "シャープネス",
+        "measuring": "測定中…",
+        "none": "スコアなし"
       }
     },
     "presets": {
@@ -375,6 +380,13 @@
         "oneOnly": "1のみ",
         "threeOnly": "3のみ",
         "twoOnly": "2のみ"
+      },
+      "sharpness": {
+        "title": "シャープネスで絞り込み",
+        "all": "すべて",
+        "blurry": "ぶれ・ピンぼけ",
+        "sharp": "シャープ",
+        "hint": "シャープネスは似た条件で撮った写真どうしを比べるための値です。高ISOの夜景は日中の写真より低い値になります。"
       }
     },
     "header": {
@@ -447,7 +459,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "シャープネス"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

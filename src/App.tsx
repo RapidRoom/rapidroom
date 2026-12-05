@@ -129,6 +129,7 @@ import { isImmichAlbumId } from './utils/immichApi';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
+import { useFocusScoreEvents } from './hooks/useFocusScores';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -614,6 +615,7 @@ function App() {
   });
 
   useAndroidBackHandler();
+  useFocusScoreEvents();
 
   useKeyboardShortcuts({
     sortedImageList,

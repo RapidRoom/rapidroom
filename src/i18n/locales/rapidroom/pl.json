@@ -236,6 +236,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Odległość ostrzenia"
+      },
+      "sharpness": {
+        "label": "Ostrość",
+        "measuring": "Pomiar…",
+        "none": "Brak wyniku"
       }
     },
     "presets": {
@@ -394,6 +399,13 @@
         "oneOnly": "tylko 1",
         "threeOnly": "tylko 3",
         "twoOnly": "tylko 2"
+      },
+      "sharpness": {
+        "title": "Filtruj według ostrości",
+        "all": "Wszystkie",
+        "blurry": "Nieostre",
+        "sharp": "Ostre",
+        "hint": "Ostrość porównuje zdjęcia zrobione w podobnych warunkach: nocne zdjęcie z wysokim ISO dostaje niższy wynik niż dzienne."
       }
     },
     "header": {
@@ -474,7 +486,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Ostrość"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

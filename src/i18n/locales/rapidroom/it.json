@@ -233,6 +233,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Distanza di messa a fuoco"
+      },
+      "sharpness": {
+        "label": "Nitidezza",
+        "measuring": "Misurazione…",
+        "none": "Nessun punteggio"
       }
     },
     "presets": {
@@ -387,6 +392,13 @@
         "oneOnly": "Solo 1",
         "threeOnly": "Solo 3",
         "twoOnly": "Solo 2"
+      },
+      "sharpness": {
+        "title": "Filtra per nitidezza",
+        "all": "Tutte",
+        "blurry": "Sfocate",
+        "sharp": "Nitide",
+        "hint": "La nitidezza confronta foto scattate in condizioni simili: uno scatto notturno ad alti ISO ottiene un punteggio più basso di uno diurno."
       }
     },
     "header": {
@@ -463,7 +475,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Nitidezza"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

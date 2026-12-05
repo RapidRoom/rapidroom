@@ -37,6 +37,8 @@ import {
   SortOrderButton,
   ViewOptionSection,
 } from './ViewOptionControls';
+import SharpnessFilterSection from './SharpnessFilterSection';
+import { sharpnessFilterActive } from '../../../utils/focusScores';
 
 function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56' }: any) {
   const [isOpen, setOpen] = useState(false);
@@ -517,6 +519,7 @@ export function ViewOptionsDropdown({
     (filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    sharpnessFilterActive(filterCriteria) ||
     (filterCriteria.colors && filterCriteria.colors.length > 0);
 
   const lastClickedColor = useRef<string | null>(null);
@@ -560,7 +563,14 @@ export function ViewOptionsDropdown({
             <Dropdown
               options={sortOptions.map((opt) => ({ value: opt.key, label: opt.label, disabled: opt.disabled }))}
               value={sortCriteria.key}
-              onChange={(val) => setSortCriteria((prev: SortCriteria) => ({ ...prev, key: val }))}
+              onChange={(val) =>
+                setSortCriteria((prev: SortCriteria) => ({
+                  ...prev,
+                  key: val,
+                  // Sharpest first when picked from another sort.
+                  order: val === 'sharpness' && prev.key !== 'sharpness' ? SortDirection.Descending : prev.order,
+                }))
+              }
               triggerClassName="bg-bg-primary w-full"
             />
           </ViewOptionSection>
@@ -649,6 +659,8 @@ export function ViewOptionsDropdown({
               triggerClassName="bg-bg-primary w-full"
             />
           </ViewOptionSection>
+
+          <SharpnessFilterSection filterCriteria={filterCriteria} setFilterCriteria={setFilterCriteria} />
 
           <ViewOptionSection title={t('library.header.viewOptions.filterByEdited', 'Filter by Edit Status')}>
             <SegmentedControl

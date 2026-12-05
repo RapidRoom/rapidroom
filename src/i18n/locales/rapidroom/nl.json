@@ -224,6 +224,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Scherpstelafstand"
+      },
+      "sharpness": {
+        "label": "Scherpte",
+        "measuring": "Meten…",
+        "none": "Geen score"
       }
     },
     "presets": {
@@ -366,6 +371,13 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "sharpness": {
+        "title": "Filteren op scherpte",
+        "all": "Alle",
+        "blurry": "Onscherp",
+        "sharp": "Scherp",
+        "hint": "Scherpte vergelijkt foto's die onder vergelijkbare omstandigheden zijn gemaakt: een nachtopname met hoge ISO scoort lager dan een opname bij daglicht."
       }
     },
     "header": {
@@ -438,7 +450,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Scherpte"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

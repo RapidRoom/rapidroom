@@ -233,6 +233,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Distancia de enfoque"
+      },
+      "sharpness": {
+        "label": "Nitidez",
+        "measuring": "Midiendo…",
+        "none": "Sin puntuación"
       }
     },
     "presets": {
@@ -387,6 +392,13 @@
         "oneOnly": "Solo 1",
         "threeOnly": "Solo 3",
         "twoOnly": "Solo 2"
+      },
+      "sharpness": {
+        "title": "Filtrar por nitidez",
+        "all": "Todas",
+        "blurry": "Borrosas",
+        "sharp": "Nítidas",
+        "hint": "La nitidez compara fotos tomadas en condiciones parecidas: una foto nocturna con ISO alto puntúa menos que una de día."
       }
     },
     "header": {
@@ -463,7 +475,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Nitidez"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",

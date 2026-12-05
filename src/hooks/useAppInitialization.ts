@@ -29,6 +29,7 @@ import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRati
 import { useTranslation } from 'react-i18next';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
+import { withoutSharpnessFilter } from '../utils/focusScores';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -227,7 +228,7 @@ export const useAppInitialization = ({
         if (filterCriteria) {
           setFilterCriteria((prev: FilterCriteria) => ({
             ...prev,
-            ...filterCriteria,
+            ...withoutSharpnessFilter(filterCriteria),
             ratingOperator: filterCriteria.ratingOperator ?? (filterCriteria.ratingExact ? 'eq' : 'gte'),
             rawStatus: filterCriteria.rawStatus || RawStatus.All,
             editedStatus: filterCriteria.editedStatus || EditedStatus.All,
@@ -418,8 +419,9 @@ export const useAppInitialization = ({
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
-    if (JSON.stringify(appSettings.filterCriteria) !== JSON.stringify(filterCriteria)) {
-      handleSettingsChange({ ...appSettings, filterCriteria });
+    const persisted = withoutSharpnessFilter(filterCriteria);
+    if (JSON.stringify(appSettings.filterCriteria) !== JSON.stringify(persisted)) {
+      handleSettingsChange({ ...appSettings, filterCriteria: persisted });
     }
   }, [filterCriteria, appSettings, handleSettingsChange]);
 
