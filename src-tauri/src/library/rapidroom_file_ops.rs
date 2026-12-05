@@ -1263,10 +1263,10 @@ fn resolve_import_stem(
     let fallback = source_path
         .file_stem()
         .and_then(|s| s.to_str())
-        .map(str::trim)
-        .unwrap_or("");
-    if crate::library::file_naming::validate_stem(fallback).is_ok() && !fallback.starts_with('.') {
-        return Ok(fallback.to_string());
+        .map(|s| crate::library::file_naming::portable_stem(s, '_'))
+        .unwrap_or_default();
+    if !fallback.is_empty() {
+        return Ok(fallback);
     }
 
     Err(format!(

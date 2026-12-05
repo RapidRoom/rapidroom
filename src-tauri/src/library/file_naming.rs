@@ -271,7 +271,7 @@ pub fn sanitize_filename_component(value: &str) -> String {
         .take(100)
         .collect();
     truncate_bytes(&capped, 200)
-        .trim_end_matches(|c| c == '.' || c == ' ')
+        .trim_end_matches(['.', ' '])
         .to_string()
 }
 
