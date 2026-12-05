@@ -1,0 +1,12 @@
+{
+  "id": "video-device-evict",
+  "title": "A hardware video device that fails to open a decoder is now dropped, so later clips go straight to software",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; follow-up to code-review finding #681)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "When avcodec_open2 failed, FFmpeg had already released the decoder's device reference and cleared the field, so the eviction found nothing and the bad device stayed cached; every later clip tried it, failed and fell back to software. The eviction now uses the device type the decoder attached. Same code upstream."
+}
