@@ -318,7 +318,7 @@ struct MoveReceipt {
 }
 
 #[cfg(windows)]
-fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
+pub(crate) fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::{
         Foundation::HANDLE,

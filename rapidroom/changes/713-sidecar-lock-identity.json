@@ -1,0 +1,14 @@
+{
+  "id": "713-sidecar-lock-identity",
+  "title": "Sidecar lock files: check file identity without cached data",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "On Windows the lock check compares volume serial and file index instead of creation time. On Unix it also opens the lock path again, so an NFS attribute cache cannot make a deleted lock file look current. No rendering change."
+}

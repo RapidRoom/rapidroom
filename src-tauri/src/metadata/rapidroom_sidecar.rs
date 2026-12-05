@@ -188,24 +188,48 @@ impl Drop for SidecarFileLock {
     }
 }
 
-/// Whether `path` still names the file `file` has open.
+/// Whether `path` still names the file `file` has open. The answer must not come from a cache:
+/// a stale answer lets two writers each think they hold the lock.
 fn names_open_file(file: &fs::File, path: &Path) -> bool {
-    let (Ok(open), Ok(named)) = (file.metadata(), fs::symlink_metadata(path)) else {
-        return false;
-    };
     #[cfg(unix)]
     {
-        use std::os::unix::fs::MetadataExt;
-        open.dev() == named.dev() && open.ino() == named.ino()
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let (Ok(open), Ok(named)) = (file.metadata(), fs::symlink_metadata(path)) else {
+            return false;
+        };
+        // No links left means the holder before us deleted it. `lstat` alone can be answered from
+        // an NFS attribute cache for tens of seconds, so also open the name again: an open
+        // revalidates with the server (close-to-open) and returns the file that is there now.
+        if open.nlink() == 0 || open.dev() != named.dev() || open.ino() != named.ino() {
+            return false;
+        }
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .and_then(|fresh| fresh.metadata())
+            .is_ok_and(|fresh| fresh.dev() == open.dev() && fresh.ino() == open.ino())
     }
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        open.creation_time() == named.creation_time()
+        use crate::library::rapidroom_file_ops::receipt_file_id;
+        use std::os::windows::fs::OpenOptionsExt;
+        // Creation times are not unique (NTFS tunneling hands a recreated name the old one), so
+        // compare the volume serial and file index. Access mode 0 reads attributes only, and the
+        // flag opens a link itself instead of what it points at.
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let Ok(named) = fs::OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+        else {
+            return false;
+        };
+        matches!((receipt_file_id(file), receipt_file_id(&named)), (Ok(a), Ok(b)) if a == b)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = (open, named);
+        let _ = (file, path);
         true
     }
 }
@@ -279,6 +303,9 @@ fn lock_file_at(
     }
 }
 
+/// TODO(sunset): only cleans up after versions up to 2.5.x. Remove it, and its listing call, after a
+/// few releases.
+///
 /// Deletes lock files that an older version, or a crashed run, left next to photos. Takes the
 /// candidates a folder scan already saw, so a listing makes no extra directory read.
 ///
@@ -563,6 +590,40 @@ mod lock_file_tests {
         assert!(result.is_err());
         // The write mutex was released with the error: other sidecars still lock.
         drop(lock_sidecar(&dir.path().join("b.jpg.rrdata")).unwrap());
+    }
+
+    #[test]
+    fn names_open_file_follows_the_file_not_the_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(lock_name("a.jpg.rrdata"));
+        let open = || {
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&path)
+                .unwrap()
+        };
+        let file = open();
+        assert!(names_open_file(&file, &path));
+
+        // The same name now belongs to a new file.
+        fs::remove_file(&path).unwrap();
+        assert!(!names_open_file(&file, &path));
+        let replacement = open();
+        assert!(!names_open_file(&file, &path));
+        assert!(names_open_file(&replacement, &path));
+
+        // A link to the file is not the file.
+        let link = dir.path().join("link");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            assert!(!names_open_file(&replacement, &link));
+        }
+        #[cfg(not(unix))]
+        let _ = link;
     }
 
     #[test]
