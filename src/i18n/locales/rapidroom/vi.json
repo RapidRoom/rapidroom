@@ -25,6 +25,9 @@
         "select": "Apply curve preset…"
       }
     },
+    "effects": {
+      "relightLimit": "Relight uses up to {{max}} lights."
+    },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
       "quickNoiseReduction": "Quick noise reduction (basic)"
