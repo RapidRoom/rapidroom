@@ -301,7 +301,7 @@ it('weighs the scopes by the selected mask only while the toggle is on and the m
   });
   const adjustments = {
     ...INITIAL_ADJUSTMENTS,
-    masks: [{ id: 'sky' }, { id: 'face' }],
+    masks: [{ id: 'sky' }, { id: 'face' }, { id: 'hidden', visible: false }, { id: 'empty', subMasks: [] }],
   } as unknown as typeof INITIAL_ADJUSTMENTS;
   useEditorStore.setState({ selectedImage: image('/photos/A.ARW', 1), adjustments, activeMaskContainerId: 'sky' });
   useUIStore.setState({ activePanel: Panel.Masks });
@@ -328,6 +328,11 @@ it('weighs the scopes by the selected mask only while the toggle is on and the m
 
     await act(async () => useEditorStore.setState({ activeMaskContainerId: 'gone' }));
     expect(await lastMask()).toBeNull();
+
+    for (const id of ['hidden', 'empty']) {
+      await act(async () => useEditorStore.setState({ activeMaskContainerId: id }));
+      expect(await lastMask()).toBeNull();
+    }
 
     await act(async () => useEditorStore.setState({ activeMaskContainerId: 'face' }));
     await act(async () => useUIStore.setState({ activePanel: Panel.Adjustments }));

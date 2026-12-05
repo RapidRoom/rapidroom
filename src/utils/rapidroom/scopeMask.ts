@@ -5,14 +5,18 @@ import { Panel } from '../../types/ui';
 interface ScopeMaskState {
   scopesFollowMask: boolean;
   activeMaskContainerId: string | null;
-  adjustments: { masks?: Array<{ id?: string }> };
+  adjustments: { masks?: Array<{ id?: string; visible?: boolean; subMasks?: unknown[] }> };
 }
 
-/** The mask the scopes can be weighed by: the one selected in the Masks panel, if it still exists. */
+/**
+ * The mask the scopes can be weighed by: the one selected in the Masks panel, if it still exists.
+ * A hidden mask or one without sub-masks has no bitmap, so the scopes would show the whole frame.
+ */
 export function selectedScopeMask(state: ScopeMaskState, activePanel: Panel | null): string | null {
   const id = state.activeMaskContainerId;
   if (activePanel !== Panel.Masks || !id) return null;
-  return state.adjustments.masks?.some((mask) => mask.id === id) ? id : null;
+  const mask = state.adjustments.masks?.find((candidate) => candidate.id === id);
+  return mask && mask.visible !== false && mask.subMasks?.length !== 0 ? id : null;
 }
 
 /** The mask id to send with a preview request, or null for the whole frame. */
