@@ -6,7 +6,9 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::app::settings::AppSettings;
+use crate::export::export_framing::InstagramFraming;
 use crate::export::settings::{ExportSettings, WatermarkSource};
+use crate::metadata::export_metadata::ExportXmp;
 use crate::render::cache_utils::DecodeFingerprint;
 use crate::render::options::resolve_render_options;
 
@@ -42,6 +44,8 @@ impl ExportRecords {
         export_settings: &ExportSettings,
         app_settings: &AppSettings,
         is_raw: bool,
+        framing: Option<&InstagramFraming>,
+        export_xmp: &ExportXmp,
     ) -> String {
         let settings = ExportSettings {
             on_conflict: None,
@@ -63,6 +67,8 @@ impl ExportRecords {
             "format": output_format,
             "settings": settings,
             "watermark": watermark,
+            "framing": framing,
+            "xmp": export_settings.keep_metadata.then_some(export_xmp),
         });
         let mut hasher = blake3::Hasher::new();
         hash_canonical(&mut hasher, &context);
@@ -180,4 +186,70 @@ fn file_stamp(path: &Path) -> Option<(u64, u128)> {
         .ok()?
         .as_millis();
     Some((metadata.len(), modified))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::export::export_framing::{InstagramRatio, NormalizedFrame};
+    use crate::metadata::sidecar::ImageMetadata;
+    use serde_json::json;
+
+    fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFraming>) -> String {
+        let records = ExportRecords {
+            file: None,
+            app_version: "test".into(),
+            previous: HashMap::new(),
+            updated: Mutex::default(),
+        };
+        let settings: ExportSettings = serde_json::from_value(json!({
+            "jpegQuality": 90,
+            "keepMetadata": keep_metadata
+        }))
+        .unwrap();
+        let metadata = ImageMetadata {
+            rating,
+            rating_is_explicit: rating > 0,
+            ..ImageMetadata::default()
+        };
+        records.fingerprint(
+            Path::new("/photos/source.ARW"),
+            &json!({"exposure": 0.5}),
+            "jpeg",
+            &settings,
+            &AppSettings::default(),
+            true,
+            framing,
+            &ExportXmp::from_metadata(&metadata),
+        )
+    }
+
+    #[test]
+    fn overwrite_fingerprint_covers_only_metadata_that_will_be_written() {
+        assert_ne!(fingerprint(true, 3, None), fingerprint(true, 4, None));
+        assert_eq!(fingerprint(false, 3, None), fingerprint(false, 4, None));
+
+        let first = InstagramFraming {
+            version: 1,
+            ratio: InstagramRatio::Portrait,
+            geometry_signature: "geometry".into(),
+            frame: NormalizedFrame {
+                x: 0.0,
+                y: 0.0,
+                width: 0.8,
+                height: 1.0,
+            },
+        };
+        let second = InstagramFraming {
+            frame: NormalizedFrame {
+                x: 0.1,
+                ..first.frame.clone()
+            },
+            ..first.clone()
+        };
+        assert_ne!(
+            fingerprint(true, 3, Some(&first)),
+            fingerprint(true, 3, Some(&second))
+        );
+    }
 }
