@@ -289,10 +289,7 @@ fn plan(adjustments: &Value, path: &str, source_id: &str) -> Vec<Job> {
     for container in containers {
         let name = container["name"].as_str().unwrap_or_default();
         for sub_mask in container["subMasks"].as_array().into_iter().flatten() {
-            let (Some(kind), Some(id)) = (
-                sub_mask["type"].as_str().and_then(MaskKind::from_type),
-                sub_mask_id(sub_mask),
-            ) else {
+            let (Some(kind), Some(id)) = (ai_mask_kind(sub_mask), sub_mask_id(sub_mask)) else {
                 continue;
             };
             if needs_mask_generation(kind, &sub_mask["parameters"], source_id) {
@@ -1329,6 +1326,23 @@ mod bad_parameters_tests {
             no_results: HashMap::new(),
             maps: Vec::new(),
         }
+    }
+
+    #[test]
+    fn plan_schedules_no_job_for_non_object_parameters() {
+        let adjustments = json!({"masks": [{"subMasks": [
+            {"type": "ai-foreground", "id": "m1", "parameters": "x"},
+            {"type": "ai-sky", "id": "m2", "parameters": {}},
+        ]}]});
+        let jobs = plan(&adjustments, "/photos/IMG_0001.jpg", "src");
+        let ids: Vec<&str> = jobs
+            .iter()
+            .filter_map(|job| match job {
+                Job::Mask { sub_mask_id, .. } => Some(sub_mask_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ids, ["m2"]);
     }
 
     #[test]
