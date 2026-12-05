@@ -629,6 +629,8 @@ pub fn collect_metadata_from_source(
 
 pub struct ExportXmp {
     keywords: Vec<String>,
+    /// Hierarchical keywords (`Places|Europe|Paris`) for `lr:hierarchicalSubject`.
+    hierarchy: Vec<String>,
     rating: Option<String>,
     label: Option<String>,
 }
@@ -637,14 +639,23 @@ impl ExportXmp {
     pub fn from_metadata(metadata: &ImageMetadata) -> Self {
         let tags = metadata.tags.as_deref().unwrap_or_default();
         let mut keywords = Vec::new();
+        let mut hierarchy = Vec::new();
         for tag in tags.iter().filter(|t| !t.starts_with(COLOR_TAG_PREFIX)) {
-            push_keyword(
-                &mut keywords,
-                tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag),
-            );
+            let keyword = tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag);
+            if tag.starts_with(USER_TAG_PREFIX) && keyword.contains('|') {
+                // As Lightroom exports a hierarchical keyword: its names in
+                // `dc:subject`, the whole path in `lr:hierarchicalSubject`.
+                for name in keyword.split('|') {
+                    push_keyword(&mut keywords, name);
+                }
+                push_keyword(&mut hierarchy, keyword);
+            } else {
+                push_keyword(&mut keywords, keyword);
+            }
         }
         Self {
             keywords,
+            hierarchy,
             rating: (metadata.rating > 0
                 || metadata.rating_is_explicit
                 || metadata.flag.is_some()
@@ -703,7 +714,7 @@ fn build_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String>
         push_keyword(&mut keywords, &tag);
     }
 
-    let description = export_xmp_description(xmp, &keywords);
+    let description = export_xmp_description(xmp, &keywords, &xmp.hierarchy);
     if let Some(merged) = source_xmp.and_then(|source| merge_source_xmp(source, &keywords, xmp)) {
         return Some(merged);
     }
@@ -722,7 +733,7 @@ fn build_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String>
     ))
 }
 
-fn export_xmp_description(xmp: &ExportXmp, keywords: &[String]) -> String {
+fn export_xmp_description(xmp: &ExportXmp, keywords: &[String], hierarchy: &[String]) -> String {
     let mut properties = String::new();
     if let Some(rating) = &xmp.rating {
         properties.push_str(&format!("   <xmp:Rating>{}</xmp:Rating>\n", rating));
@@ -737,12 +748,27 @@ fn export_xmp_description(xmp: &ExportXmp, keywords: &[String]) -> String {
         let escaped: Vec<Cow<str>> = keywords.iter().map(|k| escape(k.as_str())).collect();
         properties.push_str(&format!("   {}\n", xmp::xmp_subject_bag(&escaped)));
     }
+    if !hierarchy.is_empty() {
+        properties.push_str("   <lr:hierarchicalSubject>\n    <rdf:Bag>\n");
+        for path in hierarchy {
+            properties.push_str(&format!(
+                "     <rdf:li>{}</rdf:li>\n",
+                escape(path.as_str())
+            ));
+        }
+        properties.push_str("    </rdf:Bag>\n   </lr:hierarchicalSubject>\n");
+    }
     if properties.is_empty() {
         return properties;
     }
 
     format!(
-        "  <rdf:Description rdf:about=\"\"\n    xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"\n    xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n{}  </rdf:Description>\n",
+        "  <rdf:Description rdf:about=\"\"\n    xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"\n    xmlns:dc=\"http://purl.org/dc/elements/1.1/\"{}>\n{}  </rdf:Description>\n",
+        if hierarchy.is_empty() {
+            ""
+        } else {
+            "\n    xmlns:lr=\"http://ns.adobe.com/lightroom/1.0/\""
+        },
         properties
     )
 }
@@ -753,6 +779,7 @@ fn merge_source_xmp(source: &str, keywords: &[String], xmp: &ExportXmp) -> Optio
         xmp.rating.as_deref().and_then(|rating| rating.parse().ok()),
         xmp.label.as_deref(),
         keywords,
+        &xmp.hierarchy,
     )
     .ok()
 }
@@ -1374,5 +1401,17 @@ mod xmp_keyword_tests {
         assert_eq!(riff_size + 8, bytes.len());
         assert!(find(&bytes, b"XMP ").is_some());
         image::load_from_memory_with_format(&bytes, ImageFormat::WebP).unwrap();
+    }
+
+    #[test]
+    fn exports_write_hierarchical_keywords_as_lightroom_does() {
+        let metadata = ImageMetadata {
+            tags: Some(vec!["user:Places|Europe|Paris".into(), "user:beach".into()]),
+            ..Default::default()
+        };
+        let packet = build_export_xmp(&ExportXmp::from_metadata(&metadata), None).unwrap();
+        let parsed = crate::metadata::xmp_dom::metadata(&packet);
+        assert_eq!(parsed.tags, ["Places", "Europe", "Paris", "beach"]);
+        assert_eq!(parsed.hierarchy, ["Places|Europe|Paris"]);
     }
 }

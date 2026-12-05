@@ -680,7 +680,13 @@
       "workspacePreset": "Workspace preset",
       "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
       "writeJpegMetadata": "Zapisovat hodnocení a štítky do souborů JPEG",
-      "writeJpegMetadataDesc": "Vloží hodnocení, barevné štítky a příznaky zamítnutí do původních souborů JPEG bez překódování pixelů. Ve výchozím nastavení vypnuto; ostatní formáty nadále používají doprovodné soubory."
+      "writeJpegMetadataDesc": "Vloží hodnocení, barevné štítky a příznaky zamítnutí do původních souborů JPEG bez překódování pixelů. Ve výchozím nastavení vypnuto; ostatní formáty nadále používají doprovodné soubory.",
+      "xmpNaming": "XMP File Names",
+      "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
+      "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
+      "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
+      "xmpNewestWins": "Take the Latest Change",
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other."
     },
     "keybinds": {
       "actions": {

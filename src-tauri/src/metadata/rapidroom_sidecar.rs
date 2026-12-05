@@ -58,6 +58,56 @@ pub static SIDECAR_LAYOUT_LOCK: Mutex<()> = Mutex::new(());
 pub struct SidecarWriteGuard {
     _files: Vec<fs::File>,
     _mutex: MutexGuard<'static, ()>,
+    targets: Vec<PathBuf>,
+}
+
+thread_local! {
+    /// Lock targets this thread holds, so a nested writer can tell whether it
+    /// already owns a sidecar's lock (the write mutex is not re-entrant).
+    static HELD: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+impl Drop for SidecarWriteGuard {
+    fn drop(&mut self) {
+        HELD.with(|held| {
+            let mut held = held.borrow_mut();
+            for target in &self.targets {
+                if let Some(index) = held.iter().position(|t| t == target) {
+                    held.remove(index);
+                }
+            }
+        });
+    }
+}
+
+fn lock_target(path: &Path) -> std::io::Result<PathBuf> {
+    Ok(if path.is_symlink() {
+        fs::canonicalize(path)?
+    } else {
+        path.parent()
+            .and_then(|p| p.canonicalize().ok())
+            .map(|p| p.join(path.file_name().unwrap_or_default()))
+            .unwrap_or_else(|| path.to_path_buf())
+    })
+}
+
+/// Runs `f` holding `path`'s write lock: the caller's, when this thread already
+/// holds it, or a new one. `None` when this thread holds only other sidecars'
+/// locks (taking another here would deadlock) or the lock cannot be taken.
+/// No XMP writer holds another photo's lock today; a new one that does would
+/// skip recording the XMP sync base (main's behaviour, never a lost edit).
+pub fn with_sidecar_lock<R>(path: &Path, f: impl FnOnce() -> R) -> Option<R> {
+    let target = lock_target(path).ok()?;
+    let (holds_this, holds_any) =
+        HELD.with(|held| (held.borrow().contains(&target), !held.borrow().is_empty()));
+    if holds_this {
+        Some(f())
+    } else if holds_any {
+        None
+    } else {
+        let _guard = lock_sidecar(path).ok()?;
+        Some(f())
+    }
 }
 
 // All ordinary and dedicated writers acquire in this order. The file guard also
@@ -78,14 +128,7 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
                 file_ops::CARD_READ_ONLY_ERROR,
             ));
         }
-        targets.push(if path.is_symlink() {
-            fs::canonicalize(path)?
-        } else {
-            path.parent()
-                .and_then(|p| p.canonicalize().ok())
-                .map(|p| p.join(path.file_name().unwrap_or_default()))
-                .unwrap_or_else(|| path.clone())
-        });
+        targets.push(lock_target(path)?);
     }
     targets.sort();
     targets.dedup();
@@ -97,9 +140,11 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
         .iter()
         .map(|p| lock_sidecar_file(p))
         .collect::<std::io::Result<Vec<_>>>()?;
+    HELD.with(|held| held.borrow_mut().extend(targets.iter().cloned()));
     Ok(SidecarWriteGuard {
         _files: files,
         _mutex: mutex,
+        targets,
     })
 }
 
