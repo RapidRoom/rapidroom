@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { invoke } from '@tauri-apps/api/core';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { Invokes } from '../../types/invokes';
 import {
   captureFolder,
   displayCaptureClock,
   folderCaptureShift,
   formatClockOffset,
+  normalizeCaptureOverride,
   type CaptureExif,
 } from '../../utils/captureTime';
 import Text from './Text';
@@ -16,18 +20,25 @@ interface Props {
   path: string;
   exif: CaptureExif;
   editable?: boolean;
+  override?: string | null;
 }
 
-export default function CaptureTime({ path, exif, editable = false }: Props) {
+export default function CaptureTime({ path, exif, editable = false, override }: Props) {
   const { t } = useTranslation();
   const shifts = useSettingsStore((s) => s.appSettings?.folderCaptureTimeShiftMinutes);
   const shift = folderCaptureShift(path, shifts);
-  const clock = displayCaptureClock(exif, shift);
+  const [localOverride, setLocalOverride] = useState(override ?? null);
+  const clock = displayCaptureClock(exif, shift, localOverride);
   const [open, setOpen] = useState(false);
   const [hours, setHours] = useState('0');
   const [editFolder, setEditFolder] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState('');
+  const [photoSaving, setPhotoSaving] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const dialogGeneration = useRef(0);
+  const photoGeneration = useRef(0);
   const folder = captureFolder(path);
   const minutes = Number(hours) * 60;
   const valid =
@@ -35,13 +46,27 @@ export default function CaptureTime({ path, exif, editable = false }: Props) {
     Number.isFinite(minutes) &&
     Math.abs(minutes) <= 2880 &&
     Math.abs(minutes - Math.round(minutes)) < 1e-7;
+  const normalizedDraft = normalizeCaptureOverride(photoDraft);
+  const dateText = clock
+    ? `${clock.date} ${clock.time}${!shift && clock.zone ? ` ${clock.zone}` : ''}${
+        shift ? ` · ${t('captureTime.shifted', { shift: formatClockOffset(shift) })}` : ''
+      }`
+    : exif?.DateTimeOriginal || '-';
+
+  useEffect(() => {
+    setLocalOverride(override ?? null);
+  }, [path, override]);
 
   useEffect(() => {
     dialogGeneration.current++;
+    photoGeneration.current++;
     setOpen(false);
+    setPhotoOpen(false);
     setSaving(false);
+    setPhotoSaving(false);
     return () => {
       dialogGeneration.current++;
+      photoGeneration.current++;
     };
   }, [folder]);
 
@@ -49,6 +74,13 @@ export default function CaptureTime({ path, exif, editable = false }: Props) {
     dialogGeneration.current++;
     setOpen(false);
     setSaving(false);
+  };
+
+  const closePhotoDialog = () => {
+    photoGeneration.current++;
+    setPhotoOpen(false);
+    setPhotoSaving(false);
+    setPhotoError('');
   };
 
   const save = async () => {
@@ -68,37 +100,72 @@ export default function CaptureTime({ path, exif, editable = false }: Props) {
     }
   };
 
-  if (!clock)
-    return (
-      <Text variant={TextVariants.small} color={TextColors.secondary}>
-        {exif?.DateTimeOriginal || '-'}
-      </Text>
-    );
+  const savePhotoOverride = async (value: string | null) => {
+    const normalized = value === null ? null : normalizeCaptureOverride(value);
+    if (photoSaving || (value !== null && !normalized)) return;
+    const generation = photoGeneration.current;
+    setPhotoSaving(true);
+    setPhotoError('');
+    try {
+      const saved = await invoke<string | null>(Invokes.SetCaptureTimeOverride, {
+        path,
+        captureTimeOverride: normalized,
+      });
+      if (photoGeneration.current !== generation) return;
+      setLocalOverride(saved);
+      const { imageList, setLibrary } = useLibraryStore.getState();
+      setLibrary({
+        imageList: imageList.map((image) => (image.path === path ? { ...image, capture_time_override: saved } : image)),
+      });
+      closePhotoDialog();
+    } catch (error) {
+      if (photoGeneration.current === generation) {
+        setPhotoError(t('captureTime.overrideSaveFailed', { error: String(error) }));
+      }
+    } finally {
+      if (photoGeneration.current === generation) setPhotoSaving(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-1">
       <Text variant={TextVariants.small} color={TextColors.secondary} data-testid="capture-time">
-        {clock.date} {clock.time}
-        {!shift && clock.zone ? ` ${clock.zone}` : ''}
-        {!!shift && ` · ${t('captureTime.shifted', { shift: formatClockOffset(shift) })}`}
+        {dateText}
+        {!!localOverride && ` · ${t('captureTime.overridden')}`}
       </Text>
-      {!!shift && clock.zone && (
+      {!!shift && clock?.zone && (
         <Text variant={TextVariants.small} color={TextColors.secondary}>
           {t('captureTime.cameraZone', { zone: clock.zone })}
         </Text>
       )}
       {editable && (
-        <button
-          className="text-xs text-accent hover:underline text-left"
-          onClick={() => {
-            dialogGeneration.current++;
-            setHours(String(shift / 60));
-            setEditFolder(folder);
-            setSaving(false);
-            setOpen(true);
-          }}
-        >
-          {t('captureTime.folderShift')}
-        </button>
+        <>
+          <button
+            className="text-xs text-accent hover:underline text-left"
+            onClick={() => {
+              dialogGeneration.current++;
+              setHours(String(shift / 60));
+              setEditFolder(folder);
+              setSaving(false);
+              setOpen(true);
+            }}
+          >
+            {t('captureTime.folderShift')}
+          </button>
+          <button
+            className="text-xs text-accent hover:underline text-left"
+            onClick={() => {
+              photoGeneration.current++;
+              const original = displayCaptureClock(exif);
+              setPhotoDraft(localOverride ?? (original ? `${original.date}T${original.time}` : ''));
+              setPhotoError('');
+              setPhotoSaving(false);
+              setPhotoOpen(true);
+            }}
+          >
+            {t('captureTime.photoOverride')}
+          </button>
+        </>
       )}
       {open &&
         createPortal(
@@ -146,6 +213,73 @@ export default function CaptureTime({ path, exif, editable = false }: Props) {
                 <button
                   type="submit"
                   disabled={!valid || saving}
+                  className="px-3 py-2 rounded bg-accent text-button-text disabled:opacity-40"
+                >
+                  {t('captureTime.save')}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body,
+        )}
+      {photoOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="photo-capture-time-title"
+            className="fixed inset-0 z-100 flex items-center justify-center bg-black/40"
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Escape') closePhotoDialog();
+            }}
+          >
+            <form
+              className="bg-surface border border-border rounded-xl p-6 w-full max-w-md space-y-4 shadow-xl"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void savePhotoOverride(photoDraft);
+              }}
+            >
+              <h2 id="photo-capture-time-title" className="text-lg font-semibold">
+                {t('captureTime.photoOverride')}
+              </h2>
+              <p className="text-sm break-all">{path.split('?vc=')[0]}</p>
+              <p className="text-sm text-text-secondary">{t('captureTime.overrideDescription')}</p>
+              <label className="flex flex-col gap-2 text-sm">
+                {t('captureTime.overrideValue')}
+                <input
+                  autoFocus
+                  aria-label={t('captureTime.overrideValue')}
+                  type="datetime-local"
+                  step="1"
+                  value={photoDraft}
+                  onChange={(event) => setPhotoDraft(event.target.value)}
+                  className="bg-bg-primary border border-border rounded px-3 py-2"
+                />
+              </label>
+              {photoError && (
+                <p role="alert" className="text-sm text-red-400">
+                  {photoError}
+                </p>
+              )}
+              <div className="flex justify-end gap-3">
+                {localOverride && (
+                  <button
+                    type="button"
+                    disabled={photoSaving}
+                    className="px-3 py-2 rounded hover:bg-bg-primary mr-auto"
+                    onClick={() => void savePhotoOverride(null)}
+                  >
+                    {t('captureTime.clearOverride')}
+                  </button>
+                )}
+                <button type="button" className="px-3 py-2 rounded hover:bg-bg-primary" onClick={closePhotoDialog}>
+                  {t('captureTime.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!normalizedDraft || photoSaving}
                   className="px-3 py-2 rounded bg-accent text-button-text disabled:opacity-40"
                 >
                   {t('captureTime.save')}

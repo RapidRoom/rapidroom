@@ -1,4 +1,4 @@
-import { captureSortTime } from '../utils/captureTime';
+import { captureSortTime, dateDiffersFromFolder, displayCaptureClock, folderCaptureShift } from '../utils/captureTime';
 import { useMemo } from 'react';
 import { SimilaritySearch, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -142,7 +142,11 @@ type LibrarySortState = Pick<
 };
 
 type SettingsSortState = {
-  appSettings: { grouping?: GroupingMode; groupEditedFiles?: boolean } | null;
+  appSettings: {
+    grouping?: GroupingMode;
+    groupEditedFiles?: boolean;
+    folderCaptureTimeShiftMinutes?: Record<string, number>;
+  } | null;
 };
 
 function computeGroupedLibrary(
@@ -156,8 +160,17 @@ function computeGroupedLibrary(
 
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
   const isGroupingActive = groupingMode !== 'off';
+  const captureShifts = appSettings?.folderCaptureTimeShiftMinutes;
+  const imageExif = (image: ImageFile) => exifByPath[image.path] ?? image.exif;
+  const effectiveClock = (image: ImageFile) =>
+    displayCaptureClock(imageExif(image), folderCaptureShift(image.path, captureShifts), image.capture_time_override);
 
   const matchesFilter = (image: ImageFile): boolean => {
+    if (
+      filterCriteria.dateMismatch &&
+      !dateDiffersFromFolder(image.path, imageExif(image), captureShifts, image.capture_time_override)
+    )
+      return false;
     if (filterCriteria.denoiseStatus === 'marked' && !libraryState.denoiseStatuses?.[image.path]?.marked) return false;
     if (filterCriteria.denoiseStatus === 'done' && !libraryState.denoiseStatuses?.[image.path]?.denoised) return false;
     if (
@@ -335,7 +348,7 @@ function computeGroupedLibrary(
     names.set(image, image.path.split(/[\\/]/).pop() || image.path);
     values.set(image, getNumericSortValue(image));
     if (key === 'date_taken' || key === 'folder_date')
-      dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
+      dates.set(image, effectiveClock(image)?.date ?? normalizeExifDate(imageExif(image)?.DateTimeOriginal));
   }
   const compareNames = (a: ImageFile, b: ImageFile) => {
     const nameA = names.get(a)!;
@@ -348,8 +361,8 @@ function computeGroupedLibrary(
     const exifB = exifByPath[b.path] ?? b.exif;
     const dateA = dates.get(a)!;
     const dateB = dates.get(b)!;
-    const timeA = captureSortTime(exifA);
-    const timeB = captureSortTime(exifB);
+    const timeA = captureSortTime(exifA, folderCaptureShift(a.path, captureShifts), a.capture_time_override);
+    const timeB = captureSortTime(exifB, folderCaptureShift(b.path, captureShifts), b.capture_time_override);
     if (timeA !== null && timeB !== null) return timeA - timeB || a.modified - b.modified;
     if (timeA === null && timeB !== null) return dateA ? 1 : -1;
     if (timeB === null && timeA !== null) return dateB ? -1 : 1;
@@ -422,11 +435,14 @@ export function useSortedLibrary() {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const sortCriteria = useLibraryStore((state) => state.sortCriteria);
   const similaritySearch = useLibraryStore((state) => state.similaritySearch);
-  const needsExif = useLibraryStore((state) => usesExif(state.sortCriteria, state.searchCriteria));
+  const needsExif = useLibraryStore(
+    (state) => usesExif(state.sortCriteria, state.searchCriteria) || !!state.filterCriteria.dateMismatch,
+  );
   const exifByPath = useLibraryStore((state) => (needsExif ? state.exifByPath : NO_EXIF));
 
   const groupingMode = useSettingsStore((state) => state.appSettings?.grouping ?? 'off');
   const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
+  const folderCaptureTimeShiftMinutes = useSettingsStore((state) => state.appSettings?.folderCaptureTimeShiftMinutes);
 
   const grouped = useMemo(() => {
     return computeGroupedLibrary(
@@ -441,7 +457,7 @@ export function useSortedLibrary() {
         expandedStacks,
         exifByPath,
       },
-      { appSettings: { grouping: groupingMode, groupEditedFiles } },
+      { appSettings: { grouping: groupingMode, groupEditedFiles, folderCaptureTimeShiftMinutes } },
       { includeBadges: false },
     );
   }, [
@@ -454,6 +470,7 @@ export function useSortedLibrary() {
     similaritySearch,
     groupingMode,
     groupEditedFiles,
+    folderCaptureTimeShiftMinutes,
     denoiseStatuses,
     exifByPath,
   ]);

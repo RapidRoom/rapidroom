@@ -44,7 +44,7 @@ fn normalize_creation_datetime(s: &str) -> Option<String> {
     Some(format!("{} {}", date.replace(':', "-"), time))
 }
 
-fn parse_creation_datetime(s: &str) -> Option<NaiveDateTime> {
+pub(crate) fn parse_creation_datetime(s: &str) -> Option<NaiveDateTime> {
     let clean = clean_creation_datetime_str(s);
     if clean.is_empty() {
         return None;
@@ -107,7 +107,10 @@ pub fn recorded_capture_offset(exif: &HashMap<String, String>) -> Option<FixedOf
         .find_map(|value| parse_capture_offset(value))
 }
 
-fn creation_datetime_with_offset(dt: NaiveDateTime, offset: Option<FixedOffset>) -> DateTime<Utc> {
+pub(crate) fn creation_datetime_with_offset(
+    dt: NaiveDateTime,
+    offset: Option<FixedOffset>,
+) -> DateTime<Utc> {
     offset
         .and_then(|zone| zone.from_local_datetime(&dt).single())
         .map(|date| date.with_timezone(&Utc))

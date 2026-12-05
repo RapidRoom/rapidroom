@@ -1,0 +1,14 @@
+{
+  "id": "capture-date-helpers",
+  "title": "Per-photo capture-date fixes and safe date-folder moves",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "on370/rapidready @ 013c5bfcb19d210d413a531bd241aac64afdafbf (MIT), adapted for RapidRoom",
+  "commits": ["https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Correct individual capture dates without changing originals, find folder-date mismatches, and preview safe moves to the right folders.",
+  "notes": "Adds sidecar-only capture-date overrides used by display, sorting and date tokens; mismatch badges, filter and folder counts; confirmed exact bundle moves with collision suffixes and album updates; and export-only Copyright {year} expansion."
+}

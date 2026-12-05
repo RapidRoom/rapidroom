@@ -176,13 +176,14 @@ impl RenamePlan {
 }
 
 /// Builds the full rename plan without touching any file.
-pub fn plan_rename(
+pub fn plan_rename_with_shifts(
     paths: &[String],
     template: &str,
     options: &RenameOptions,
+    capture_shifts: Option<&HashMap<String, i32>>,
 ) -> Result<RenamePlan, String> {
     ensure_card_writable_for_paths(paths)?;
-    let mut units = discover_units(paths)?;
+    let mut units = discover_units(paths, capture_shifts)?;
     units.sort_by(|a, b| {
         a.captured
             .cmp(&b.captured)
@@ -296,7 +297,10 @@ fn file_stem_of(path: &Path, rest: &str) -> String {
     name[..name.len() - rest.len() - 1].to_string()
 }
 
-fn discover_units(paths: &[String]) -> Result<Vec<PhotoUnit>, String> {
+fn discover_units(
+    paths: &[String],
+    capture_shifts: Option<&HashMap<String, i32>>,
+) -> Result<Vec<PhotoUnit>, String> {
     let mut units: Vec<PhotoUnit> = Vec::new();
     let mut selected: Vec<Vec<PathBuf>> = Vec::new();
     let mut index_by_key: HashMap<(PathBuf, String), usize> = HashMap::new();
@@ -342,7 +346,7 @@ fn discover_units(paths: &[String]) -> Result<Vec<PhotoUnit>, String> {
             .map(|f| f.path);
         unit.primary = raw_member.unwrap_or_else(|| selected[0].clone());
         unit.facts = PhotoFacts::new(&unit.primary);
-        unit.captured = capture_time(&unit.primary, &unit.facts);
+        unit.captured = capture_time(&unit.primary, &unit.facts, capture_shifts);
         unit.sort_name = unit
             .primary
             .file_name()
@@ -472,8 +476,12 @@ fn strip_prefix_ignore_case<'a>(name: &'a str, prefix: &str) -> Option<&'a str> 
 }
 
 /// DateTimeOriginal plus SubSecTimeOriginal, so bursts sort in shooting order.
-fn capture_time(path: &Path, facts: &PhotoFacts) -> DateTime<Utc> {
-    let base = crate::metadata::exif_processing::get_creation_date_from_path(path);
+fn capture_time(
+    path: &Path,
+    facts: &PhotoFacts,
+    capture_shifts: Option<&HashMap<String, i32>>,
+) -> DateTime<Utc> {
+    let base = crate::library::capture_dates::effective_or_legacy_date(path, capture_shifts);
     let sub_seconds = facts
         .exif()
         .get("SubSecTimeOriginal")

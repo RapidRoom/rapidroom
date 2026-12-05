@@ -38,7 +38,13 @@ pub fn apply_user_flag(metadata: &mut ImageMetadata, flag: Option<ImageFlag>) {
     metadata.flag_is_explicit = true;
 }
 
-pub const SIDECAR_OWNED_FIELDS: [&str; 4] = ["denoise", "appliedPreset", "exportFraming", "stack"];
+pub const SIDECAR_OWNED_FIELDS: [&str; 5] = [
+    "denoise",
+    "appliedPreset",
+    "exportFraming",
+    "stack",
+    "capture_time_override",
+];
 
 pub fn preserve_sidecar_owned_fields(
     current: &Value,
@@ -836,6 +842,30 @@ pub fn update_export_framing(
         .insert("exportFraming".into(), framing);
     let bytes = serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())
+}
+
+pub fn update_capture_time_override(
+    sidecar_path: &Path,
+    capture_time_override: Option<String>,
+) -> Result<ImageMetadata, String> {
+    let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
+    let mut metadata = load_sidecar_unlocked(sidecar_path);
+    metadata.capture_time_override = capture_time_override.clone();
+    let bytes =
+        metadata_bytes_preserving_owned(sidecar_path, &metadata).map_err(|e| e.to_string())?;
+    let mut value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let object = value.as_object_mut().ok_or("Invalid photo metadata")?;
+    match capture_time_override {
+        Some(value) => {
+            object.insert("capture_time_override".into(), Value::String(value));
+        }
+        None => {
+            object.remove("capture_time_override");
+        }
+    }
+    let bytes = serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?;
+    file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|e| e.to_string())?;
+    Ok(metadata)
 }
 
 fn warn_unreadable(path: &Path, reason: &str) {

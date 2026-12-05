@@ -3,6 +3,7 @@ import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { copyFilesWithSummary } from '../utils/fileTransfers';
+import { requestDateFolderMove } from '../utils/dateFolderMoves';
 import { editAlbumTree, loadAlbumTree, refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -1702,6 +1703,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           ],
         },
         { icon: FileEdit, label: renameLabel, onClick: () => props.handleRenameFiles(finalSelection) },
+        {
+          photoOnly: true,
+          icon: FolderInput,
+          label: t('dateMoves.action'),
+          onClick: () =>
+            void requestDateFolderMove(finalSelection, props.refreshImageList, props.refreshAllFolderTrees),
+        },
         { type: OPTION_SEPARATOR },
         buildRatingMenu(finalSelection, keysActOnSelection),
         buildFlagMenu(finalSelection, keysActOnSelection),
