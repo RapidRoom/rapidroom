@@ -3,7 +3,7 @@ import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { copyFilesWithSummary } from '../utils/fileTransfers';
-import { editAlbumTree, loadAlbumTree, refreshAlbumTree } from '../utils/albums';
+import { editAlbumTree, loadAlbumTree, refreshAlbumTree, removePathsFromAlbum } from '../utils/albums';
 import { editSmartAlbumRules, updateSmartAlbumFromCurrentView } from '../utils/smartAlbums';
 import { useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -1382,21 +1382,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           return;
         }
         try {
-          const sortedTree = await editAlbumTree(
-            (tree) => {
-              const album = findAlbum(tree, activeAlbumId);
-              if (!album || !finalSelection.every((path) => album.images.includes(path))) return false;
-              album.images = album.images.filter((path) => !finalSelection.includes(path));
-              return true;
-            },
-            { retryOnConflict: false },
-          );
-          if (!sortedTree) throw new Error('The album or selection changed. Select the photos again and retry.');
-
-          const album = findAlbum(sortedTree, activeAlbumId);
-          if (album) {
-            setLibrary({ imageList: imageList.filter((image) => album.images.includes(image.path)) });
-          }
+          await removePathsFromAlbum(activeAlbumId, finalSelection);
         } catch (e) {
           toast.error(t('contextMenus.toasts.failedRemoveImages', { err: e }));
         }
