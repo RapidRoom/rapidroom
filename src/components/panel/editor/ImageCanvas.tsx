@@ -1,3 +1,4 @@
+import { usePointColorPicker } from '../../../hooks/usePointColorPicker';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
@@ -2137,6 +2138,12 @@ const ImageCanvas = memo(
       zoomScale: effectiveZoomScale,
       setAdjustments,
     });
+    const { isActive: isPointColorPickerActive, start: startPointColorPick } = usePointColorPicker({
+      getCanvasPointer,
+      imageRenderSize,
+      zoomScale: effectiveZoomScale,
+      setAdjustments,
+    });
     const brushStageSize = (brushSettings?.size ?? 0) / effectiveZoomScale;
     const brushImageSpaceSize = brushStageSize / (imageRenderSize.scale || 1);
 
@@ -2969,6 +2976,10 @@ const ImageCanvas = memo(
           return;
         }
 
+        if (isPointColorPickerActive) {
+          void startPointColorPick(e);
+          return;
+        }
         if (isMixerPickerActive) {
           startMixerPick(e);
           return;
@@ -3180,6 +3191,8 @@ const ImageCanvas = memo(
         isWbPickerActive,
         isInsideImage,
         isMixerPickerActive,
+        isPointColorPickerActive,
+        startPointColorPick,
         startMixerPick,
         isInitialDrawing,
         maskTrackWarp,
@@ -3228,6 +3241,7 @@ const ImageCanvas = memo(
           return;
         }
 
+        if (isPointColorPickerActive) return;
         if (isMixerPickerActive) {
           return;
         }
@@ -3477,6 +3491,8 @@ const ImageCanvas = memo(
         isToolActive,
         isWbPickerActive,
         isMixerPickerActive,
+        isPointColorPickerActive,
+        startPointColorPick,
         keyPickerMaskId,
         isInitialDrawing,
         activeMaskId,
@@ -3978,6 +3994,7 @@ const ImageCanvas = memo(
         return 'crosshair';
       }
       if (isMixerPickerDragging) return 'move';
+      if (isPointColorPickerActive) return 'crosshair';
       if (isMixerPickerActive || keyPickerMaskId) return pickerHover.visible ? 'none' : 'crosshair';
       if (isParametricActive) return 'crosshair';
       if (isInitialDrawing) return 'crosshair';
@@ -3995,6 +4012,7 @@ const ImageCanvas = memo(
       isWbPickerActive,
       isMixerPickerDragging,
       isMixerPickerActive,
+      isPointColorPickerActive,
       wbBox,
       pickerHover.visible,
       isInitialDrawing,
@@ -4222,6 +4240,7 @@ const ImageCanvas = memo(
                   isAiEditing ||
                   isWbPickerActive ||
                   isMixerPickerActive ||
+                  isPointColorPickerActive ||
                   showRelightLights ||
                   showCenterMarker) &&
                   viewportWidth > 0 &&

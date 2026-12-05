@@ -7,7 +7,13 @@ import { Panel } from '../types/ui';
 import { ExifOverlay, LibraryViewMode } from '../types/settings';
 import { ToolType } from '../types/masks';
 import { comboCandidates, comboMapFor, normalizeCombo, refreshKeyboardLayout } from '../utils/keyboardUtils';
-import { cancelCanvasTool, getZoomContentSize, getZoomPercent, useEditorStore } from '../store/useEditorStore';
+import {
+  canvasToolState,
+  cancelCanvasTool,
+  getZoomContentSize,
+  getZoomPercent,
+  useEditorStore,
+} from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
@@ -24,6 +30,7 @@ import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack } from '../utils/photoStacks';
 import { useLibraryActions } from './useLibraryActions';
+import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
 import { registerAppActions, executeAppAction } from '../utils/appActions';
 import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, stepZoomOut } from '../utils/zoom';
 import {
@@ -233,6 +240,16 @@ export const useKeyboardShortcuts = ({
       }
     };
 
+    const pointTarget = (s: StoreState) => {
+      const scope = pointColorScope(
+        s.editor.adjustments,
+        s.ui.activePanel === Panel.Masks,
+        s.editor.activeMaskContainerId,
+      );
+      return scope === undefined
+        ? null
+        : selectedPointColorTarget(s.editor.adjustments, scope, s.editor.selectedPointColorId);
+    };
     const getPreviewIndex = (s: StoreState) => {
       const findIndex = (path: string | null | undefined) => {
         if (!path) return -1;
@@ -246,6 +263,44 @@ export const useKeyboardShortcuts = ({
     };
 
     const actions: Record<string, ShortcutAction> = {
+      point_color_picker: {
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' &&
+          !!s.editor.selectedImage?.isReady &&
+          pointColorScope(s.editor.adjustments, s.ui.activePanel === Panel.Masks, s.editor.activeMaskContainerId) !==
+            undefined,
+        execute: (_event: unknown, s: StoreState) => {
+          const scope = pointColorScope(
+            s.editor.adjustments,
+            s.ui.activePanel === Panel.Masks,
+            s.editor.activeMaskContainerId,
+          );
+          if (scope === undefined) return;
+          if (scope === null) {
+            s.ui.setPanel(Panel.Adjustments);
+            s.ui.setUI({
+              collapsibleSectionsState: { ...s.ui.collapsibleSectionsState, color: true },
+              isColorMixerExpanded: true,
+            });
+          }
+          s.editor.setEditor({
+            ...canvasToolState({ isPointColorPickerActive: true }),
+            pointColorPickerMaskId: scope,
+          });
+        },
+      },
+      remove_point_color: {
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady && !!pointTarget(s),
+        execute: (_event: unknown, s: StoreState) => {
+          const target = pointTarget(s);
+          if (!target) return;
+          debouncedSetHistory.flush();
+          setAdjustments(removePointColor(useEditorStore.getState().adjustments, target));
+          debouncedSetHistory.flush();
+          s.editor.setEditor({ selectedPointColorId: null, isPointColorPickerActive: false });
+        },
+      },
       reset_adjustments: {
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
         execute: async (_event: unknown, s: StoreState) => {

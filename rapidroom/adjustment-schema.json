@@ -18,6 +18,7 @@
     "src/components/adjustments/Effects.tsx",
     "src/components/adjustments/LUTControl.tsx",
     "src/components/adjustments/LUTControl.tsx",
+    "src/components/adjustments/PointColor.tsx",
     "src/components/adjustments/depthScope/DepthScope.tsx",
     "src/components/panel/right/CropPanel.tsx",
     "src/components/ui/ColorWheel.tsx"
@@ -2284,6 +2285,7 @@
       "signConvention": "Use the UI control value directly, within its listed range; do not normalize it to 0–1."
     },
     "orientationSteps": { "defaultType": "number", "default": 0 },
+    "pointColor": { "defaultType": "array", "default": [] },
     "rotation": {
       "defaultType": "number",
       "default": 0,
@@ -2697,7 +2699,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 345,
+      "line": 346,
       "valueExpression": "colorGrading.blending",
       "changeExpression": "(e) => handleColorGradingSliderChange(ColorGrading.Blending, e.target.value)",
       "labelExpression": "t('adjustments.color.grading.blending')",
@@ -2708,7 +2710,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 357,
+      "line": 358,
       "valueExpression": "colorGrading.balance",
       "changeExpression": "(e) => handleColorGradingSliderChange(ColorGrading.Balance, e.target.value)",
       "labelExpression": "t('adjustments.color.grading.balance')",
@@ -2719,7 +2721,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 421,
+      "line": 422,
       "valueExpression": "colorCalibration.shadowsTint",
       "changeExpression": "(e) => handleShadowsChange(e.target.value)",
       "labelExpression": "t('adjustments.color.calibration.tint')",
@@ -2730,7 +2732,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 451,
+      "line": 452,
       "valueExpression": "currentValues.hue",
       "changeExpression": "(e) => handlePrimaryChange('Hue', e.target.value)",
       "labelExpression": "t('adjustments.color.calibration.hue')",
@@ -2741,7 +2743,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 464,
+      "line": 465,
       "valueExpression": "currentValues.saturation",
       "changeExpression": "(e) => handlePrimaryChange('Saturation', e.target.value)",
       "labelExpression": "t('adjustments.color.calibration.saturation')",
@@ -2756,7 +2758,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 582,
+      "line": 583,
       "valueExpression": "filterHue",
       "changeExpression": "(e: SliderChangeEvent) => handleChange('monochromeFilterHue', Number(e.target.value))",
       "labelExpression": "t('adjustments.color.monochrome.hue')",
@@ -2767,7 +2769,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 595,
+      "line": 596,
       "valueExpression": "filterStrength",
       "changeExpression": "(e: SliderChangeEvent) => handleChange('monochromeFilterStrength', Number(e.target.value))",
       "labelExpression": "t('adjustments.color.monochrome.strength')",
@@ -2778,7 +2780,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 633,
+      "line": 634,
       "valueExpression": "values[name] ?? 0",
       "changeExpression": "(e: SliderChangeEvent) => onChange(name, e.target.value)",
       "labelExpression": "label",
@@ -2798,7 +2800,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 692,
+      "line": 693,
       "valueExpression": "toning[hueKey]",
       "changeExpression": "(e: SliderChangeEvent) => handleToningChange(hueKey, e.target.value)",
       "labelExpression": "t('adjustments.color.monochrome.hue')",
@@ -2809,7 +2811,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 705,
+      "line": 706,
       "valueExpression": "toning[saturationKey]",
       "changeExpression": "(e: SliderChangeEvent) => handleToningChange(saturationKey, e.target.value)",
       "labelExpression": "t('adjustments.color.monochrome.saturation')",
@@ -2820,7 +2822,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 739,
+      "line": 740,
       "valueExpression": "toning.balance",
       "changeExpression": "(e: SliderChangeEvent) => handleToningChange('balance', e.target.value)",
       "labelExpression": "t('adjustments.color.monochrome.balance')",
@@ -2831,7 +2833,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 931,
+      "line": 940,
       "valueExpression": "hsl[color][property]",
       "changeExpression": "(e: SliderChangeEvent) => handleHslChange(color, property, e.target.value)",
       "labelExpression": "label",
@@ -2867,7 +2869,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 977,
+      "line": 986,
       "valueExpression": "displayedWhiteBalance.temperature",
       "changeExpression": "(e: SliderChangeEvent) => handleWhiteBalanceChange('temperature', e.target.value)",
       "labelExpression": "t('adjustments.color.temperature')",
@@ -2882,7 +2884,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 992,
+      "line": 1001,
       "valueExpression": "displayedWhiteBalance.tint",
       "changeExpression": "(e: SliderChangeEvent) => handleWhiteBalanceChange('tint', e.target.value)",
       "labelExpression": "t('adjustments.color.tint')",
@@ -2897,7 +2899,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 1034,
+      "line": 1043,
       "valueExpression": "adjustments.vibrance || 0",
       "changeExpression": "(e) => handleAdjustmentChange(ColorAdjustment.Vibrance, e.target.value)",
       "labelExpression": "t('adjustments.color.vibrance')",
@@ -2908,7 +2910,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 1045,
+      "line": 1054,
       "valueExpression": "adjustments.saturation || 0",
       "changeExpression": "(e) => handleAdjustmentChange(ColorAdjustment.Saturation, e.target.value)",
       "labelExpression": "t('adjustments.color.saturation')",
@@ -2919,7 +2921,7 @@
     },
     {
       "source": "src/components/adjustments/Color.tsx",
-      "line": 1067,
+      "line": 1076,
       "valueExpression": "adjustments.hue || 0",
       "changeExpression": "(e) => handleAdjustmentChange(ColorAdjustment.Hue, e.target.value)",
       "labelExpression": "t('adjustments.color.hue')",
@@ -3681,6 +3683,17 @@
       "maximum": 100,
       "step": 1,
       "adjustmentKeys": ["lutIntensity"]
+    },
+    {
+      "source": "src/components/adjustments/PointColor.tsx",
+      "line": 76,
+      "valueExpression": "selected[key as keyof typeof POINT_COLOR_RANGES]",
+      "changeExpression": "(event) =>\n              onChange(\n                points.map((point) =>\n                  point.id === selected.id ? { ...point, [key]: Number(event.target.value) } : point,\n                ),\n              )",
+      "labelExpression": "t(`pointColor.${key}` as never)",
+      "minimum": null,
+      "maximum": null,
+      "step": null,
+      "adjustmentKeys": ["pointColor"]
     },
     {
       "source": "src/components/panel/right/CropPanel.tsx",
