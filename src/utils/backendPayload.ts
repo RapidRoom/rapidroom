@@ -51,9 +51,9 @@ export interface AdjustmentsPayload {
   markSent(): void;
 }
 
-const copySubMasks = (subMasks: any) => {
+const copySubMasks = (subMasks: unknown) => {
   if (!Array.isArray(subMasks)) return subMasks;
-  return subMasks.map(({ parameters, ...subMask }: any) => ({
+  return subMasks.map(({ parameters, ...subMask }) => ({
     ...structuredClone(subMask),
     parameters: parameters && typeof parameters === 'object' ? { ...parameters } : parameters,
   }));
@@ -72,7 +72,7 @@ export const prepareAdjustmentsPayload = (adjustments: Adjustments): Adjustments
       }))
     : aiPatches;
   payload.masks = Array.isArray(masks)
-    ? masks.map(({ subMasks, ...container }: any) => ({
+    ? masks.map(({ subMasks, ...container }) => ({
         ...structuredClone(container),
         subMasks: copySubMasks(subMasks),
       }))
