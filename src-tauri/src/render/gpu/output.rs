@@ -263,8 +263,8 @@ fn process_and_get_dynamic_image_inner(
             },
         };
         let input = source.render(context, &uploaded.slot)?;
-        // A one-shot render (export) never reuses its upload: free it as soon
-        // as the source chain has replaced it.
+        // A one-shot render (no shared cache) never reuses its upload: free it
+        // as soon as the source chain has replaced it.
         if !oneshot {
             cache.sources.push(uploaded);
         } else if input.texture != uploaded.slot.texture {
