@@ -614,6 +614,9 @@ fn clear_tags_in_tree(
             && let Ok(mut document) = serde_json::from_str::<serde_json::Value>(&content)
             && let Ok(mut metadata) = serde_json::from_value::<ImageMetadata>(document.clone())
         {
+            // Read a RapidReady-saved label (`user:color:*`, top-level `color`) as `color:*`, so
+            // `keep` sees it as the label it is and a colour-keeping clear cannot drop it.
+            crate::metadata::rapidroom_sidecar::adopt_rapidready_color_label(&mut metadata);
             let xmp = xmp_sync.zip(rrdata_source_path(path));
             let mut tags = metadata.tags.clone().unwrap_or_default();
             let keep_subjects = keep(USER_TAG_PREFIX);
@@ -1063,6 +1066,27 @@ mod card_mode_tests {
             tags_in(&f.library.join("IMG_0001.jpg.rrdata")),
             vec!["user:keep", "color:red"]
         );
+    }
+
+    #[test]
+    fn clearing_all_tags_keeps_a_label_that_rapidready_saved_as_a_user_tag() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.jpg"), b"photo").unwrap();
+        let sidecar = dir.path().join("a.jpg.rrdata");
+        // As RapidReady leaves it: `user:` added to our `color:green`, no top-level `color`.
+        fs::write(
+            &sidecar,
+            r#"{"version":1,"rating":0,"adjustments":null,"flag":null,"tags":["user:color:green","user:trip"]}"#,
+        )
+        .unwrap();
+
+        let keep_color = |tag: &str| tag.starts_with(COLOR_TAG_PREFIX);
+        assert_eq!(
+            clear_tags_in_tree(&path_str(dir.path()), None, keep_color).unwrap(),
+            1
+        );
+        assert_eq!(tags_in(&sidecar), vec!["color:green"]);
     }
 
     #[test]

@@ -882,7 +882,7 @@ pub fn parse_sidecar_metadata(content: &str) -> Option<ImageMetadata> {
 /// `user:color:<name>`. Read both as the label, with the top-level field (the newer write) first,
 /// then `color:<name>`, then `user:color:<name>`, and leave one `color:<name>` tag and no
 /// top-level field. The file changes on the next save, not on read.
-fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
+pub(crate) fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
     const NATIVE: &str = "color:";
     const PREFIXED: &str = "user:color:";
     let label_in = |tag: &str, prefix: &str| {
