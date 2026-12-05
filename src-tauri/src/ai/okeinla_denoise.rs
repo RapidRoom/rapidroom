@@ -55,46 +55,10 @@ pub fn okeinla_model_installed(app_handle: tauri::AppHandle) -> Result<bool, Str
 }
 
 /// OpenVINO on the GPU in FP32 (FP16 gave NaN for the RawNIND family), when the staged OpenVINO
-/// runtime has a GPU plugin next to it; otherwise the same CPU choice as Best and Fast.
+/// runtime has a GPU plugin next to it; otherwise the same CPU choice as Best and Fast. A GPU
+/// that fails later is retried on the CPU by `cached_linear`.
 fn model_session(path: &Path, allow_gpu: bool) -> Result<ModelSession> {
-    #[cfg(all(
-        feature = "native-openvino",
-        target_os = "linux",
-        target_arch = "x86_64"
-    ))]
-    if allow_gpu && crate::ai::openvino_runtime::gpu_plugin() {
-        match openvino_session(path, "GPU") {
-            Ok(session) => {
-                return Ok(ModelSession {
-                    session: Arc::new(Mutex::new(session)),
-                    profile: crate::ai::tree_denoise::session_profile("OpenVINO GPU FP32"),
-                });
-            }
-            Err(error) => log::info!("Okeinla runs on the CPU, no OpenVINO GPU: {error}"),
-        }
-    }
-    let _ = allow_gpu;
-    crate::ai::tree_denoise::model_session(path)
-}
-
-#[cfg(all(
-    feature = "native-openvino",
-    target_os = "linux",
-    target_arch = "x86_64"
-))]
-fn openvino_session(path: &Path, device: &str) -> Result<Session> {
-    use crate::ai::tree_denoise::ort_anyhow;
-    crate::ai::models::session_builder()
-        .map_err(ort_anyhow)?
-        .with_execution_providers([ort::ep::OpenVINO::default()
-            .with_device_type(device)
-            .with_precision("FP32")
-            .with_num_streams(1)
-            .build()
-            .error_on_failure()])
-        .map_err(ort_anyhow)?
-        .commit_from_file(path)
-        .map_err(ort_anyhow)
+    crate::ai::tree_denoise::model_session_on(path, allow_gpu, "FP32")
 }
 
 /// Loads the model, downloading it first only when `allow_download` says the person agreed to.
@@ -119,6 +83,16 @@ pub async fn model(
         .as_ref()
         .and_then(|s| s.tree_models.get(MODEL.file).cloned())
     {
+        // A session that ran on a GPU which has failed since is replaced by its CPU twin.
+        let session = tokio::task::spawn_blocking(move || crate::ai::tree_denoise::usable(session))
+            .await??;
+        state
+            .ai_state
+            .lock()
+            .unwrap()
+            .get_or_insert_with(crate::ai::models::AiState::default)
+            .tree_models
+            .insert(MODEL.file, session.clone());
         return Ok(session);
     }
     let dir = crate::ai::models::get_models_dir(app)?;
@@ -459,7 +433,18 @@ pub fn cached_linear(
     job: &DenoiseJob,
 ) -> Result<PathBuf> {
     let root = app.path().app_cache_dir()?.join("raw-denoise");
-    cached_linear_at(bytes, &root, model, job)
+    crate::ai::device_fallback::run_with_cpu_retry(
+        &crate::ai::device_fallback::OPENVINO_GPU,
+        model.gpu_path.is_some(),
+        || job.check().is_err(),
+        "Okeinla",
+        |gpu| {
+            if gpu {
+                return cached_linear_at(bytes, &root, model, job);
+            }
+            cached_linear_at(bytes, &root, &crate::ai::tree_denoise::cpu_equivalent(model)?, job)
+        },
+    )
 }
 
 fn cached_linear_at(
@@ -492,7 +477,8 @@ fn cached_linear_at(
     }
     job.progress("Preparing Bayer model input…");
     let planes = packed(&raw, a, job)?;
-    let rgb = infer(&planes, a.w / 2, a.h / 2, &model.session, job)?;
+    let rgb = infer(&planes, a.w / 2, a.h / 2, &model.session, job)
+        .map_err(|e| crate::ai::device_fallback::gpu_error(model.gpu_path.is_some(), e))?;
     drop(planes);
     let linear = linear_raw(raw, a, rgb)?;
     job.check().map_err(anyhow::Error::msg)?;
@@ -1048,12 +1034,13 @@ mod tests {
                 target_os = "linux",
                 target_arch = "x86_64"
             ))]
-            "GPU" => openvino_session(&model_path, "GPU").unwrap(),
+            "GPU" => crate::ai::tree_denoise::openvino_gpu_session(&model_path, "FP32").unwrap(),
             _ => crate::ai::tree_denoise::cpu_session(&model_path).unwrap(),
         };
         let model = ModelSession {
             session: Arc::new(Mutex::new(session)),
             profile: device.into(),
+            gpu_path: None,
         };
         let bytes = fs::read(std::env::var("RAPIDROOM_OKEINLA_RAW").unwrap()).unwrap();
         let source = RawSource::new_from_slice(&bytes);
