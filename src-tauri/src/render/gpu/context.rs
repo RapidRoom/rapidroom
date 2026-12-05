@@ -101,11 +101,7 @@ fn decode_gpu_for(context: &GpuContext) -> DecodeGpu {
         "Decode Device",
         wgpu::Features::empty(),
         &context.limits,
-        if lean {
-            wgpu::MemoryHints::MemoryUsage
-        } else {
-            wgpu::MemoryHints::Performance
-        },
+        wgpu::MemoryHints::MemoryUsage,
         &DECODE_DEVICE_LOST,
     );
     let (device, queue) = opened.unwrap_or_else(|e| {
