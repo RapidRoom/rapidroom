@@ -179,6 +179,27 @@ describe('Folder & Date Taken sort (#637)', () => {
     ]);
   });
 
+  it('keeps two folders whose names only differ in leading zeros apart', () => {
+    const mixed = [
+      taken('/lib/Trip 1/B.ARW', '2024:01:01 10:00:00'),
+      taken('/lib/Trip 01/C.ARW', '2024:01:01 11:00:00'),
+      taken('/lib/Trip 1/A.ARW', '2024:01:01 12:00:00'),
+      taken('/lib/Trip 01/D.ARW', '2024:01:01 13:00:00'),
+    ];
+    const folders = computeSortedLibrary(
+      {
+        imageList: mixed,
+        imageRatings: {},
+        filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
+        searchCriteria: { tags: [], text: '', mode: 'AND' },
+        sortCriteria: { key: 'folder_date', order: 'asc' },
+      },
+      { appSettings: {} },
+    ).map((image) => image.path.split('/')[2]);
+    expect(folders[0]).toBe(folders[1]);
+    expect(folders[2]).toBe(folders[3]);
+  });
+
   it('reverses the whole order for descending', () => {
     expect(sorted('desc')).toEqual(sorted('asc').reverse());
   });

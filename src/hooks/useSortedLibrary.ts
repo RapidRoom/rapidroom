@@ -55,7 +55,8 @@ export const compareFolders = (pathA: string, pathB: string): number => {
   const a = folderOf(pathA);
   const b = folderOf(pathB);
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    const order = nameCollator.compare(a[i], b[i]);
+    // The numeric collator reads "Trip 01" and "Trip 1" as equal; the tie-break keeps two folders apart.
+    const order = nameCollator.compare(a[i], b[i]) || a[i].localeCompare(b[i]);
     if (order !== 0) return order;
   }
   return a.length - b.length;
