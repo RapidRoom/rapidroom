@@ -132,6 +132,7 @@ const remapShapeParameters = (type: Mask, p: Record<string, unknown>, map: Affin
     case Mask.Pen: {
       if (!Array.isArray(p.points)) return null;
       const points = p.points.map((point) => {
+        if (!point) return point;
         const anchor = mapPoint(map, point);
         const inHandle = mapVector(map, point.inX || 0, point.inY || 0);
         const outHandle = mapVector(map, point.outX || 0, point.outY || 0);
@@ -142,12 +143,16 @@ const remapShapeParameters = (type: Mask, p: Record<string, unknown>, map: Affin
     case Mask.Brush:
     case Mask.Flow: {
       if (!Array.isArray(p.lines)) return null;
-      const lines = p.lines.map((line) => ({
-        ...line,
-        points: Array.isArray(line.points)
-          ? line.points.map((point: { x: number; y: number }) => mapPoint(map, point))
-          : line.points,
-      }));
+      const lines = p.lines.map((line) =>
+        !line
+          ? line
+          : {
+              ...line,
+              points: Array.isArray(line.points)
+                ? line.points.map((point: { x: number; y: number }) => (point ? mapPoint(map, point) : point))
+                : line.points,
+            },
+      );
       return { ...p, lines };
     }
     default:
@@ -165,7 +170,8 @@ type WithSubMasks = { subMasks: Array<SubMask> };
 
 export const remapShapeMasks = <T extends WithSubMasks>(masks: Array<T>, map: Affine): Array<T> =>
   masks.map((container) => {
-    if (!Array.isArray(container.subMasks)) return container;
+    // Video looks anchor a tracked mask to a moving point; that anchor is not remapped, so leave the container as it is.
+    if (!Array.isArray(container.subMasks) || (container as { track?: unknown }).track) return container;
     const subMasks = container.subMasks.map((subMask) => remapSubMask(subMask, map));
     return subMasks.some((subMask, index) => subMask !== container.subMasks[index])
       ? { ...container, subMasks }

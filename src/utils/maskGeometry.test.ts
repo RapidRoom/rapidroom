@@ -329,6 +329,25 @@ describe('followGeometryChange', () => {
     expect(next.aiPatches[0].subMasks[0].parameters.rotation).toBeCloseTo(-25, 6);
   });
 
+  it('leaves tracked video masks alone, because their track anchor is not remapped', () => {
+    const tracked = {
+      ...container(SHAPES.slice(0, 1)),
+      track: { anchor: { x: 1000, y: 700 } },
+    } as unknown as MaskContainer;
+    const plain = container(SHAPES.slice(0, 1));
+    const prev = adjustments({ masks: [tracked, plain] });
+    const next = followGeometryChange(prev, { ...prev, flipHorizontal: true } as Adjustments, IMAGE);
+    expect(next.masks[0]).toBe(tracked);
+    expect(next.masks[1].subMasks[0].parameters.centerX).toBeCloseTo(6000 - 3300, 6);
+  });
+
+  it('does not throw on corrupt pen points or brush lines', () => {
+    const pen = sub(Mask.Pen, { closed: true, points: [null, { x: 10, y: 20, inX: 1, inY: 2, outX: 3, outY: 4 }] });
+    const brush = sub(Mask.Brush, { lines: [null, { tool: 'brush', brushSize: 5, points: [null, { x: 1, y: 2 }] }] });
+    const prev = adjustments({ masks: [container([pen, brush])] });
+    expect(() => followGeometryChange(prev, { ...prev, orientationSteps: 1 } as Adjustments, IMAGE)).not.toThrow();
+  });
+
   it('ignores masks that are not shapes', () => {
     const ai = sub(Mask.AiSubject, { maskDataBase64: 'abc' });
     const prev = adjustments({ masks: [container([ai])] });
