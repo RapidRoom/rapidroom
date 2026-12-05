@@ -30,6 +30,7 @@ import {
   Play,
   Rewind,
   RotateCcw,
+  ScanSearch,
   Sparkles,
   Tags,
   Timer,
@@ -59,6 +60,7 @@ import { Progress } from '../../../types/library';
 import { TextColor, TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { formatBytes } from '../../../utils/formatBytes';
 import { cancelImmichDownload } from '../../../utils/immichApi';
+import { cancelSearchIndex } from '../../../hooks/useSearchIndexJob';
 
 const POPOVER_WIDTH = 320;
 const MAX_LISTED_AI_JOBS = 50;
@@ -89,6 +91,7 @@ const JOB_ICONS: Record<JobKind, LucideIcon> = {
   [JobKind.Import]: FolderInput,
   [JobKind.ModelDownload]: Download,
   [JobKind.Move]: FolderSymlink,
+  [JobKind.SearchIndex]: ScanSearch,
 };
 
 const VIDEO_TASK_ICONS: Record<string, LucideIcon> = {
@@ -306,6 +309,8 @@ function TaskRow({ icon: Icon, title, subtitle, isActive, fraction, status, trai
 const jobCancel = (job: Job, t: TFunction) => {
   if (job.kind === JobKind.Export)
     return { tooltip: t('library.jobs.cancel'), run: () => invoke(Invokes.CancelExport) };
+  if (job.kind === JobKind.SearchIndex)
+    return { tooltip: t('library.aiSearch.stopIndex'), run: () => cancelSearchIndex(job.id) };
   const { detail } = job;
   if (job.kind === JobKind.ImmichDownload && detail) {
     return {

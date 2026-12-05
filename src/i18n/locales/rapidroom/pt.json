@@ -442,6 +442,28 @@
       "previous": "Foto anterior",
       "seconds": "{{seconds}} s",
       "title": "Apresentação"
+    },
+    "aiSearch": {
+      "button": "Pesquisar por descrição",
+      "buttonTooltip": "Pesquisar por descrição com IA no dispositivo (Shift+Enter)",
+      "findSimilar": "Encontrar semelhantes",
+      "textBanner": "Fotos correspondentes a “{{query}}”",
+      "similarBanner": "Fotos semelhantes a {{name}}",
+      "indexed": "{{indexed}} de {{total}} fotos indexadas",
+      "clear": "Limpar",
+      "unavailable": "Ative primeiro a marcação por IA nas Configurações. As fotos são indexadas para pesquisa durante a marcação.",
+      "failed": "Falha na pesquisa por IA: {{error}}",
+      "stopIndex": "Parar de criar o índice de pesquisa",
+      "noCloseMatches": "Nenhuma correspondência próxima para “{{query}}”. A mostrar as fotos mais parecidas.",
+      "englishHint": "As descrições funcionam melhor em inglês."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Índice de pesquisa"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
@@ -736,6 +758,8 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marcar como Escolhida",
         "flag_reject": "Marcar como Rejeitada",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -840,6 +864,15 @@
       "transition_many": "Editar transição",
       "transition_one": "Editar transição",
       "transition_other": "Editar transição"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Máscara",
+      "tooltips": {
+        "scopeSelectedMask": "Escopos: apenas a máscara selecionada",
+        "scopeWholeImage": "Escopos: imagem inteira"
+      }
     }
   }
 }

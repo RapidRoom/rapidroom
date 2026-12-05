@@ -36,6 +36,12 @@ fn as_shot_cache() -> &'static Mutex<HashMap<String, (Fingerprint, AsShot)>> {
 
 pub fn as_shot(path: &str) -> AsShot {
     cached_or_read(path, |source_path| {
+        if is_raw_file(source_path) {
+            return crate::decode::raw_processing::read_raw_header(
+                Path::new(source_path),
+                crate::decode::raw_processing::read_as_shot,
+            );
+        }
         let mmap = read_file_mapped(Path::new(source_path)).ok()?;
         read_from_bytes(source_path, &mmap)
     })

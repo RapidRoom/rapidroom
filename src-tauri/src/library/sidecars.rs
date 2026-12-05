@@ -8,8 +8,7 @@ use crate::decode::baseline_exposure::BaselineOptions;
 use crate::decode::image_loader;
 use crate::library::albums::add_to_album;
 use crate::library::file_ops::{
-    ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, read_file_mapped,
-    write_file_atomic,
+    ensure_card_writable, ensure_card_writable_for_paths, is_card_read_only_path, write_file_atomic,
 };
 use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warning};
 use crate::library::tagging::COLOR_TAG_PREFIX;

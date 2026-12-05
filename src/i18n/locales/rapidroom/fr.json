@@ -442,6 +442,28 @@
       "previous": "Photo précédente",
       "seconds": "{{seconds}} s",
       "title": "Présentation"
+    },
+    "aiSearch": {
+      "button": "Rechercher par description",
+      "buttonTooltip": "Rechercher par description avec l’IA de l’appareil (Maj+Entrée)",
+      "findSimilar": "Trouver des photos similaires",
+      "textBanner": "Photos correspondant à « {{query}} »",
+      "similarBanner": "Photos similaires à {{name}}",
+      "indexed": "{{indexed}} photos indexées sur {{total}}",
+      "clear": "Effacer",
+      "unavailable": "Activez d’abord l’étiquetage IA dans les paramètres. Les photos sont indexées pour la recherche pendant l’étiquetage.",
+      "failed": "Échec de la recherche IA : {{error}}",
+      "stopIndex": "Arrêter la création de l’index de recherche",
+      "noCloseMatches": "Aucune correspondance proche pour « {{query}} ». Affichage des photos les plus proches.",
+      "englishHint": "Les descriptions fonctionnent mieux en anglais."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Index de recherche"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
@@ -736,6 +758,8 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marquer comme retenue",
         "flag_reject": "Marquer comme rejetée",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -840,6 +864,15 @@
       "transition_many": "Modifier la transition",
       "transition_one": "Modifier la transition",
       "transition_other": "Modifier la transition"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Masque",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes : masque sélectionné uniquement",
+        "scopeWholeImage": "Scopes : image entière"
+      }
     }
   }
 }

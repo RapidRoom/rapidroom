@@ -90,6 +90,7 @@ pub fn send(
             path: path.to_string(),
             compute_waveform: app_settings.is_waveform_visible.unwrap_or(false),
             active_waveform_channel: app_settings.active_waveform_channel.filter(|_| playing),
+            scope_weights: None,
             sender,
             space,
         },

@@ -25,6 +25,18 @@ interface SearchCriteria {
   mode: 'AND' | 'OR';
 }
 
+/** Results of a CLIP text search or "Find similar", ranked by the backend. */
+export interface SimilaritySearch {
+  kind: 'text' | 'image';
+  /** The search text, or the path of the photo the others are compared with. */
+  query: string;
+  scores: Record<string, number>;
+  indexed: number;
+  total: number;
+  /** Text search: even the best photo is a poor match, so the results are only the nearest. */
+  weak: boolean;
+}
+
 interface LibraryState {
   expandedStacks: Set<string>;
   stackPreviewOpen: boolean;
@@ -57,6 +69,7 @@ interface LibraryState {
   sortCriteria: SortCriteria;
   filterCriteria: FilterCriteria;
   searchCriteria: SearchCriteria;
+  similaritySearch: SimilaritySearch | null;
 
   // UI State specific to the Library View
   isTreeLoading: boolean;
@@ -106,6 +119,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   sortCriteria: { key: 'name', order: SortDirection.Ascending },
   filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
   searchCriteria: { tags: [], text: '', mode: 'OR' },
+  similaritySearch: null,
 
   isTreeLoading: false,
   isViewLoading: false,
@@ -171,3 +185,13 @@ export const selectionWith = (path: string) => {
   const { multiSelectedPaths } = useLibraryStore.getState();
   return multiSelectedPaths.includes(path) ? multiSelectedPaths : [path];
 };
+
+// Similarity results belong to the folder or album they were computed for.
+useLibraryStore.subscribe((state, prev) => {
+  if (
+    state.similaritySearch &&
+    (state.currentFolderPath !== prev.currentFolderPath || state.activeAlbumId !== prev.activeAlbumId)
+  ) {
+    useLibraryStore.setState({ similaritySearch: null });
+  }
+});

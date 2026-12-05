@@ -93,16 +93,20 @@ saved app settings and writes to the normal app log.
 | `drag`     | Interactive slider updates                                                          |
 | `geometry` | A preview render after a rotation change                                            |
 | `full`     | A full-resolution render as used by the culling view                                |
+| `culling`  | A culling selection change, warm: full-res render with the decode already retained  |
 
 | Option                 | Description                                                                    | Default                |
 | :--------------------- | :----------------------------------------------------------------------------- | :--------------------- |
 | `<image>`              | Image file to benchmark                                                        | _(Required)_           |
 | `--adjustments <path>` | Adjustments JSON or `.rrdata` file to use instead of the image's sidecar       | `<image>.rrdata`       |
-| `--iters <n>`          | Iterations per phase (`geometry` uses n/4 and `full` n/5, at least 3)          | `20`                   |
+| `--iters <n>`          | Iterations per phase (`geometry` uses n/4, `full`/`culling` n/5, at least 3)   | `20`                   |
 | `--preview-dim <px>`   | Preview resolution                                                             | Editor preview setting |
-| `--phases <list>`      | Comma-separated subset of `open,style,drag,geometry,full`                      | All                    |
+| `--phases <list>`      | Comma-separated subset of `open,style,drag,geometry,full,culling`              | All                    |
 | `--gpu-sync`           | Wait for the GPU after each GPU stage, so its time is attributed to that stage | Off                    |
 | `--json <path>`        | Also write every iteration's timings and each phase's output hash as JSON      | Off                    |
+
+`culling` also reports `culling-cold`, the same render after clearing the decoded-image cache, as on a
+first visit.
 
 Each phase records a blake3 hash of its first output. To compare two builds, for example
 before and after a change:

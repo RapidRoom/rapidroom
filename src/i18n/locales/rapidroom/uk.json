@@ -360,6 +360,28 @@
       "previous": "Попереднє фото",
       "seconds": "{{seconds}} с",
       "title": "Презентація"
+    },
+    "aiSearch": {
+      "button": "Шукати за описом",
+      "buttonTooltip": "Шукати за описом за допомогою ШІ на пристрої (Shift+Enter)",
+      "findSimilar": "Знайти схожі",
+      "textBanner": "Фото за запитом «{{query}}»",
+      "similarBanner": "Фото, схожі на {{name}}",
+      "indexed": "Проіндексовано {{indexed}} з {{total}} фото",
+      "clear": "Скинути",
+      "unavailable": "Спочатку увімкніть ШІ-теги в налаштуваннях. Фото індексуються для пошуку під час розстановки тегів.",
+      "failed": "Помилка ШІ-пошуку: {{error}}",
+      "stopIndex": "Зупинити побудову пошукового індексу",
+      "noCloseMatches": "Немає близьких збігів для «{{query}}». Показано найсхожіші фото.",
+      "englishHint": "Описи найкраще працюють англійською."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Пошуковий індекс"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {
@@ -600,6 +622,8 @@
     },
     "keybinds": {
       "actions": {
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "toggle_af_points": "Toggle AF points",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -741,5 +765,14 @@
     "tools": "Develop tools",
     "transform": "Transform",
     "treatment": "Treatment"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Маска",
+      "tooltips": {
+        "scopeSelectedMask": "Скопи: лише вибрана маска",
+        "scopeWholeImage": "Скопи: усе зображення"
+      }
+    }
   }
 }

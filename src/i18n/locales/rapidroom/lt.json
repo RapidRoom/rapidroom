@@ -358,6 +358,28 @@
       "previous": "Ankstesnė nuotrauka",
       "seconds": "{{seconds}} s",
       "title": "Pateiktis"
+    },
+    "aiSearch": {
+      "button": "Ieškoti pagal aprašymą",
+      "buttonTooltip": "Ieškoti pagal aprašymą naudojant DI įrenginyje (Shift+Enter)",
+      "findSimilar": "Rasti panašias",
+      "textBanner": "Nuotraukos, atitinkančios „{{query}}“",
+      "similarBanner": "Nuotraukos, panašios į {{name}}",
+      "indexed": "Suindeksuota {{indexed}} iš {{total}} nuotraukų",
+      "clear": "Išvalyti",
+      "unavailable": "Pirmiausia nustatymuose įjunkite DI žymėjimą. Žymint nuotraukos indeksuojamos paieškai.",
+      "failed": "DI paieška nepavyko: {{error}}",
+      "stopIndex": "Nebekurti paieškos indekso",
+      "noCloseMatches": "Nėra artimų atitikmenų užklausai „{{query}}“. Rodomos panašiausios nuotraukos.",
+      "englishHint": "Aprašymai geriausiai veikia anglų kalba."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Paieškos indeksas"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {
@@ -596,6 +618,8 @@
     },
     "keybinds": {
       "actions": {
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "toggle_af_points": "Toggle AF points",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -737,5 +761,14 @@
     "tools": "Develop tools",
     "transform": "Transform",
     "treatment": "Treatment"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Kaukė",
+      "tooltips": {
+        "scopeSelectedMask": "Skopai: tik pasirinkta kaukė",
+        "scopeWholeImage": "Skopai: visas vaizdas"
+      }
+    }
   }
 }

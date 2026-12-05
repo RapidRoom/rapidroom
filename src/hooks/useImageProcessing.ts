@@ -32,6 +32,7 @@ import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { calculateTargetResolution, getVisibleImageRegion } from '../utils/previewResolution';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import { useInfluencePreview } from './rapidroom/useInfluencePreview';
+import { scopeMaskFor } from '../utils/rapidroom/scopeMask';
 
 const isWgpuRender = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer.slice(0, 11)) === 'WGPU_RENDER';
 
@@ -79,6 +80,7 @@ export function useImageProcessing(
   const activeView = useUIStore((state) => state.activeView);
   useInfluencePreview(activeView === 'editor');
   const activePanel = useUIStore(usableActivePanel);
+  const scopeMask = useEditorStore((state) => scopeMaskFor(state, activePanel));
   const isViewerOpen = useUIStore((state) => state.isViewerOpen);
   const appSettings = useSettingsStore((state) => state.appSettings);
   const multiSelectedPaths = useLibraryStore((state) => state.multiSelectedPaths);
@@ -226,6 +228,9 @@ export function useImageProcessing(
       const jobId = ++previewJobIdRef.current;
       const roi = calculateROI();
       const shown = useEditorStore.getState().influence;
+      const weighedBy = shown
+        ? null
+        : scopeMaskFor(useEditorStore.getState(), usableActivePanel(useUIStore.getState()));
 
       try {
         const request = invoke<ArrayBuffer>(Invokes.ApplyAdjustments, {
@@ -240,6 +245,7 @@ export function useImageProcessing(
           computeWaveform: !!isWaveformVisible && !shown,
           activeWaveformChannel: activeWaveformChannelRef.current || null,
           influence: shown ? { kind: shown.kind, index: shown.index } : null,
+          scopeMask: weighedBy,
         });
         if (!dragging && !shown) renderOriginal(targetRes);
         const buffer = await request;
@@ -768,6 +774,7 @@ export function useImageProcessing(
     isWaveformVisible,
     displayRevision,
     influence,
+    scopeMask,
   ]);
 
   return {

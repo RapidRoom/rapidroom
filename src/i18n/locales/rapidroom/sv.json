@@ -433,6 +433,28 @@
       "previous": "Föregående foto",
       "seconds": "{{seconds}} s",
       "title": "Presentation"
+    },
+    "aiSearch": {
+      "button": "Sök efter beskrivning",
+      "buttonTooltip": "Sök efter beskrivning med AI på enheten (Skift+Retur)",
+      "findSimilar": "Hitta liknande",
+      "textBanner": "Foton som matchar ”{{query}}”",
+      "similarBanner": "Foton som liknar {{name}}",
+      "indexed": "{{indexed}} av {{total}} foton indexerade",
+      "clear": "Rensa",
+      "unavailable": "Slå först på AI-taggning i Inställningar. Foton indexeras för sökning medan de taggas.",
+      "failed": "AI-sökningen misslyckades: {{error}}",
+      "stopIndex": "Sluta bygga sökindexet",
+      "noCloseMatches": "Inga nära träffar för ”{{query}}”. De mest liknande fotona visas.",
+      "englishHint": "Beskrivningar fungerar bäst på engelska."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Sökindex"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
@@ -747,6 +769,8 @@
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "save_preset_xmp": "Save new XMP preset",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
@@ -851,6 +875,15 @@
       "speed_other": "Ändra hastighet",
       "transition_one": "Redigera övergång",
       "transition_other": "Redigera övergång"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mask",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: endast vald mask",
+        "scopeWholeImage": "Scopes: hela bilden"
+      }
     }
   }
 }

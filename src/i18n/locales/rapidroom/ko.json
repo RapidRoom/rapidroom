@@ -426,6 +426,28 @@
       "previous": "이전 사진",
       "seconds": "{{seconds}}초",
       "title": "프레젠테이션"
+    },
+    "aiSearch": {
+      "button": "설명으로 검색",
+      "buttonTooltip": "기기 내 AI로 설명 검색 (Shift+Enter)",
+      "findSimilar": "유사한 사진 찾기",
+      "textBanner": "“{{query}}”와 일치하는 사진",
+      "similarBanner": "{{name}}와 비슷한 사진",
+      "indexed": "{{total}}장 중 {{indexed}}장 색인됨",
+      "clear": "지우기",
+      "unavailable": "먼저 설정에서 AI 태그 지정을 켜세요. AI 태그 지정이 실행되는 동안 사진이 검색용으로 색인됩니다.",
+      "failed": "AI 검색 실패: {{error}}",
+      "stopIndex": "검색 색인 생성 중지",
+      "noCloseMatches": "“{{query}}”와 비슷한 사진이 없습니다. 가장 가까운 사진을 표시합니다.",
+      "englishHint": "설명은 영어로 입력할 때 가장 잘 작동합니다."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "검색 색인"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
@@ -713,6 +735,8 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -809,6 +833,15 @@
     "history": {
       "speed_other": "속도 변경",
       "transition_other": "전환 효과 편집"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "마스크",
+      "tooltips": {
+        "scopeSelectedMask": "스코프: 선택한 마스크만",
+        "scopeWholeImage": "스코프: 전체 이미지"
+      }
     }
   }
 }

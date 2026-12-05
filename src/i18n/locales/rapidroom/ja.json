@@ -426,6 +426,28 @@
       "previous": "前の写真",
       "seconds": "{{seconds}} 秒",
       "title": "プレゼンテーション"
+    },
+    "aiSearch": {
+      "button": "説明で検索",
+      "buttonTooltip": "端末上のAIで説明から検索（Shift+Enter）",
+      "findSimilar": "類似を検索",
+      "textBanner": "「{{query}}」に一致する写真",
+      "similarBanner": "{{name}} に似た写真",
+      "indexed": "{{total}} 枚中 {{indexed}} 枚をインデックス済み",
+      "clear": "クリア",
+      "unavailable": "まず設定でAIタグ付けを有効にしてください。AIタグ付けの実行中に写真が検索用にインデックスされます。",
+      "failed": "AI検索に失敗しました: {{error}}",
+      "stopIndex": "検索インデックスの作成を停止",
+      "noCloseMatches": "「{{query}}」に近い写真はありません。最も近い写真を表示しています。",
+      "englishHint": "説明は英語で入力すると最もよく機能します。"
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "検索インデックス"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
@@ -713,6 +735,8 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "採用フラグを付ける",
         "flag_reject": "除外フラグを付ける",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -809,6 +833,15 @@
     "history": {
       "speed_other": "速度を変更",
       "transition_other": "トランジションを編集"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "マスク",
+      "tooltips": {
+        "scopeSelectedMask": "スコープ：選択したマスクのみ",
+        "scopeWholeImage": "スコープ：画像全体"
+      }
     }
   }
 }

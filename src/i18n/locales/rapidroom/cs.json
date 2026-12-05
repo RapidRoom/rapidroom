@@ -396,6 +396,28 @@
       "previous": "Předchozí fotografie",
       "seconds": "{{seconds}} s",
       "title": "Prezentace"
+    },
+    "aiSearch": {
+      "button": "Hledat podle popisu",
+      "buttonTooltip": "Hledat podle popisu pomocí AI v zařízení (Shift+Enter)",
+      "findSimilar": "Najít podobné",
+      "textBanner": "Fotky odpovídající „{{query}}“",
+      "similarBanner": "Fotky podobné {{name}}",
+      "indexed": "Indexováno {{indexed}} z {{total}} fotek",
+      "clear": "Vymazat",
+      "unavailable": "Nejprve zapněte AI štítkování v Nastavení. Fotky se při štítkování indexují pro vyhledávání.",
+      "failed": "Hledání pomocí AI selhalo: {{error}}",
+      "stopIndex": "Zastavit vytváření vyhledávacího indexu",
+      "noCloseMatches": "Žádné blízké shody pro „{{query}}“. Zobrazují se nejpodobnější fotky.",
+      "englishHint": "Popisy fungují nejlépe v angličtině."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Vyhledávací index"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
@@ -690,6 +712,8 @@
     },
     "keybinds": {
       "actions": {
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
@@ -798,6 +822,15 @@
       "transition_many": "Upravit přechod",
       "transition_one": "Upravit přechod",
       "transition_other": "Upravit přechod"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Maska",
+      "tooltips": {
+        "scopeSelectedMask": "Scopy: jen vybraná maska",
+        "scopeWholeImage": "Scopy: celý obrázek"
+      }
     }
   }
 }

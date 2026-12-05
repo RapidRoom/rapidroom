@@ -418,6 +418,28 @@
       "previous": "Previous photo",
       "seconds": "{{seconds}} s",
       "title": "Presentation"
+    },
+    "aiSearch": {
+      "button": "Search by description",
+      "buttonTooltip": "Search by description with on-device AI (Shift+Enter)",
+      "findSimilar": "Find similar",
+      "textBanner": "Photos matching “{{query}}”",
+      "similarBanner": "Photos similar to {{name}}",
+      "indexed": "{{indexed}} of {{total}} photos indexed",
+      "clear": "Clear",
+      "unavailable": "Turn on AI tagging in Settings first. Photos are indexed for search while AI tagging runs.",
+      "failed": "AI search failed: {{error}}",
+      "stopIndex": "Stop building the search index",
+      "noCloseMatches": "No close matches for “{{query}}”. Showing the nearest photos.",
+      "englishHint": "Descriptions work best in English."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Search index"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {
@@ -703,6 +725,8 @@
         "open_develop": "Develop module",
         "toggle_clipping": "Toggle clipping warnings",
         "open_library": "Library module",
+        "preview_prev_folder": "Previous folder (editor)",
+        "preview_next_folder": "Next folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot"
       }
     },
@@ -863,5 +887,14 @@
     "quickDevelop": "Quick Develop",
     "selectPhoto": "Select a photo to use Quick Develop.",
     "snapshotsHistory": "Snapshots / History"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mask",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: selected mask only",
+        "scopeWholeImage": "Scopes: whole image"
+      }
+    }
   }
 }

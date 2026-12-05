@@ -3,8 +3,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use crate::library::file_ops::read_file_mapped;
-
 pub struct MemoryBudget {
     total: u64,
     available: Mutex<u64>,
@@ -107,7 +105,7 @@ impl Drop for MemoryReservation {
 
 pub fn image_pixel_count(path: &Path, is_raw: bool) -> Option<u64> {
     if is_raw {
-        return raw_pixel_count(&read_file_mapped(path).ok()?);
+        return crate::decode::raw_processing::read_raw_header(path, raw_pixel_count);
     }
     let (width, height) = image::image_dimensions(path).ok()?;
     Some(width as u64 * height as u64)
