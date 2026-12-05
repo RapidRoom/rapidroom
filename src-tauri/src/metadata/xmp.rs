@@ -516,7 +516,7 @@ pub(crate) fn sync_xmp_retaining_subjects(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod folder_xmp_scan_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
