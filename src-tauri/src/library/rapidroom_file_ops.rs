@@ -786,6 +786,17 @@ fn move_files_locked(
 
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
 
+/// A virtual copy owns only its own sidecar and history file.
+fn insert_virtual_copy_files(files_to_trash: &mut HashSet<PathBuf>, sidecar_path: PathBuf) {
+    let history = history_path(&sidecar_path);
+    if history.exists() {
+        files_to_trash.insert(history);
+    }
+    if sidecar_path.exists() {
+        files_to_trash.insert(sidecar_path);
+    }
+}
+
 pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, String> {
     ensure_card_writable_for_paths(&paths)?;
     let mut files_to_trash = HashSet::new();
@@ -801,13 +812,7 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
         deletions.insert(path_str.clone());
 
         if path_str.contains("?vc=") {
-            let history = history_path(&sidecar_path);
-            if history.exists() {
-                files_to_trash.insert(history);
-            }
-            if sidecar_path.exists() {
-                files_to_trash.insert(sidecar_path);
-            }
+            insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
         } else if source_path.exists() {
             match crate::library::file_ops::find_all_associated_files(&source_path) {
                 Ok(associated_files) => {
@@ -869,7 +874,13 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
 
     for path_str in paths {
         deletions.insert(path_str.clone());
-        let (source_path, _) = parse_virtual_path(path_str);
+        let (source_path, sidecar_path) = parse_virtual_path(path_str);
+        if path_str.contains("?vc=") {
+            // A selected virtual copy never reaches the physical photo or its
+            // other versions; only a selected original deletes the family.
+            insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
+            continue;
+        }
         if is_video_project_file(&source_path) {
             if source_path.is_file() {
                 files_to_trash.insert(source_path);
@@ -1042,12 +1053,10 @@ pub fn import_source(
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
     {
         transfer::remove_import_sources(files, |source| {
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-            trash::delete(source)
-                .map_err(|e| format!("Copied, but could not trash {}: {e}", source.display()))?;
-            #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-            fs::remove_file(source).map_err(|e| e.to_string())?;
-            Ok(())
+            crate::library::rapidroom_delete::trash_import_source(
+                source,
+                &crate::library::rapidroom_delete::system_trash,
+            )
         })?;
     }
 
@@ -1986,6 +1995,14 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
+    fn lightroom_uuid_sidecars_match_delete_associated_source_stem() {
+        assert_eq!(
+            deletion_stem_for("trip.v2.ARW.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
+            Some("trip.v2")
+        );
+    }
+
+    #[test]
     fn delete_associated_includes_lower_and_upper_xmp_sidecars() {
         assert_eq!(deletion_stem_for("IMG_1.xmp"), Some("IMG_1"));
         assert_eq!(deletion_stem_for("IMG_1.XMP"), Some("IMG_1"));
@@ -2379,36 +2396,63 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn virtual_copy_delete_and_delete_associated_respect_xmp() {
-        // Probes P6 and P6b.
+    fn virtual_copy_delete_and_delete_associated_stay_inside_the_copy() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
+        let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
         for (name, body) in [
             ("v.arw", "raw"),
             ("v.xmp", "xmp"),
             ("v.arw.rrdata", "{}"),
             ("v.arw.abc123.rrdata", "{}"),
+            (&format!("v.arw.{uuid}.rrdata"), "{}"),
         ] {
             fs::write(root.join(name), body).unwrap();
         }
         let vc = format!("{}?vc=abc123", root.join("v.arw").display());
+        let uuid_vc = format!("{}?vc={uuid}", root.join("v.arw").display());
+        let original = p(&root.join("v.arw"));
 
-        // P6: plain Delete of VC trashes only the VC sidecar, never v.xmp.
+        // Plain Delete of a copy trashes only that copy's sidecar.
         let (vc_plain, _) = plan_file_deletions(vec![vc.clone()]).unwrap();
         assert_eq!(vc_plain, vec![root.join("v.arw.abc123.rrdata")]);
 
-        // P6b: Delete + Associated of VC trashes the original bundle including v.xmp.
-        let (mut vc_assoc, _) = plan_associated_deletions(&[vc]).unwrap();
-        vc_assoc.sort();
+        // Delete + Associated on virtual-only selections must do the same:
+        // never the raw, its XMP, or a sibling copy.
+        for selection in [
+            vec![vc.clone()],
+            vec![uuid_vc.clone()],
+            vec![vc.clone(), uuid_vc.clone()],
+        ] {
+            let (mut files, deletions) = plan_associated_deletions(&selection).unwrap();
+            files.sort();
+            let mut expected: Vec<PathBuf> = selection
+                .iter()
+                .map(|path| parse_virtual_path(path).1)
+                .collect();
+            expected.sort();
+            assert_eq!(files, expected, "selection {selection:?}");
+            assert_eq!(deletions, selection.iter().cloned().collect());
+        }
+
+        // A deliberately selected original keeps whole-family handling.
+        let (mut family, _) = plan_associated_deletions(std::slice::from_ref(&original)).unwrap();
+        family.sort();
         assert_eq!(
-            vc_assoc,
+            family,
             vec![
                 root.join("v.arw"),
+                root.join("v.arw.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
                 root.join("v.arw.abc123.rrdata"),
                 root.join("v.arw.rrdata"),
                 root.join("v.xmp"),
             ]
         );
+
+        // Original plus a copy: still the whole family.
+        let (mut mixed, _) = plan_associated_deletions(&[original, vc]).unwrap();
+        mixed.sort();
+        assert_eq!(mixed, family);
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]

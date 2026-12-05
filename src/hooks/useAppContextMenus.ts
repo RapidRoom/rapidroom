@@ -133,6 +133,7 @@ import {
 } from './useEditorActions';
 import { useLibraryActions } from './useLibraryActions';
 import { transferFiles } from './useFileOperations';
+import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { immichAlbumOf, isImmichAlbumId, isImmichPath, removeFromImmichAlbum } from '../utils/immichApi';
 import { useImmichStore } from '../store/useImmichStore';
@@ -1229,7 +1230,10 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         !finalSelection[0].includes('?vc=') &&
         imageList.some((image) => image.path.startsWith(`${finalSelection[0]}?vc=`));
 
+      // A virtual copy owns only its own sidecar; it never offers the whole
+      // family, even though its base path matches the original and other copies.
       const hasAssociatedFiles = finalSelection.some((selectedPath) => {
+        if (selectedPath.includes('?vc=')) return false;
         const image = imageList.find((img) => img.path === selectedPath);
         if (image?.group_id != null) return true;
 
@@ -2026,7 +2030,23 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   isDestructive: true,
                   onClick: async () => {
                     try {
-                      await followProjectDelete([targetPath], () => invoke(Invokes.DeleteFolder, { path: targetPath }));
+                      let kept = false;
+                      await followProjectDelete(
+                        [targetPath],
+                        async () => {
+                          const result = await trashOrAskPermanent(
+                            'folder',
+                            () => invoke<DeleteOutcome>(Invokes.DeleteFolder, { path: targetPath }),
+                            () => invoke(Invokes.DeleteFolderPermanently, { path: targetPath }),
+                          );
+                          kept = result.declined;
+                        },
+                        () => (kept ? [] : [targetPath]),
+                      );
+                      if (kept) {
+                        toast.info(t('permanentDelete.kept', { count: 1 }));
+                        return;
+                      }
                       await refreshAlbumTree();
 
                       const isCurrentInTarget =

@@ -104,7 +104,7 @@ export const advanceWhenSaved = (
 ): { visibleOrder: readonly ImageFile[]; onSaved?: () => void } => {
   const before =
     getPendingLibraryVisibleOrder() ?? computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState());
-  const { activeView, cullingModalState } = useUIStore.getState();
+  const { activeView, cullingModalState, libraryPresentation } = useUIStore.getState();
   const selection = [...useLibraryStore.getState().multiSelectedPaths];
   const scope = filterExitScope();
   const activePath =
@@ -112,7 +112,7 @@ export const advanceWhenSaved = (
       ? (useEditorStore.getState().selectedImage?.path ?? null)
       : useLibraryStore.getState().libraryActivePath;
 
-  if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen) {
+  if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen || libraryPresentation) {
     return { visibleOrder: before };
   }
 
@@ -128,6 +128,7 @@ export const advanceWhenSaved = (
         filterExitScope() !== scope ||
         ui.activeView !== activeView ||
         ui.cullingModalState.isOpen ||
+        ui.libraryPresentation ||
         currentPath !== activePath
       )
         return;
@@ -365,7 +366,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         };
       });
 
-      // RapidRoom code reads image.exif and upstream code reads exifByPath; update both.
+      // Keep the EXIF index and any EXIF carried by library entries in sync.
       setLibrary((state) => {
         const exifByPath = { ...state.exifByPath };
         const imageList = state.imageList.map((img) => {

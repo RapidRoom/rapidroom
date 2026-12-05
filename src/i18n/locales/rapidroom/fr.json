@@ -256,6 +256,17 @@
     },
     "viewer": {
       "windowTitle": "Visionneuse RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Vos modifications sont conservées. Restaurez l'interface pour continuer sans redémarrer.",
+    "restore": "Restaurer l'interface",
+    "title": {
+      "app": "L'interface a rencontré une erreur",
+      "editor": "L'éditeur a rencontré une erreur",
+      "library": "La bibliothèque a rencontré une erreur",
+      "timeline": "La chronologie a rencontré une erreur"
     }
   },
   "export": {
@@ -379,6 +390,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Fermer la présentation",
+      "interval": "Durée par photo",
+      "loop": "Lire le diaporama en boucle",
+      "next": "Photo suivante",
+      "pause": "Mettre le diaporama en pause",
+      "play": "Lancer le diaporama",
+      "previewUnavailable": "Aperçu indisponible",
+      "previous": "Photo précédente",
+      "seconds": "{{seconds}} s",
+      "title": "Présentation"
     }
   },
   "modals": {
@@ -523,6 +546,25 @@
       "undone": "Renommage annulé"
     }
   },
+  "permanentDelete": {
+    "confirm": "Delete Permanently",
+    "files": {
+      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+    },
+    "folder": {
+      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
+    },
+    "kept_many": "Kept {{count}} items that could not be moved to the trash.",
+    "kept_one": "Kept {{count}} item that could not be moved to the trash.",
+    "kept_other": "Kept {{count}} items that could not be moved to the trash.",
+    "networkNote": "This is on a network share. If the share has no trash, you will be asked before anything is deleted permanently.",
+    "partial_many": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "partial_one": "{{count}} other item was moved to the trash. Nothing else has been deleted.",
+    "partial_other": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "title": "Can't Move to Trash"
+  },
   "settings": {
     "categories": {
       "view": "View"
@@ -603,7 +645,8 @@
         "flag_reject": "Marquer comme rejetée",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Afficher/masquer la vue de référence"
+        "toggle_reference_view": "Afficher/masquer la vue de référence",
+        "toggle_window_fullscreen": "Basculer en plein écran"
       }
     },
     "processing": {

@@ -22,7 +22,7 @@ use tauri::Manager;
 
 const TILE: usize = 256;
 const OVERLAP: usize = 64;
-pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v2";
+pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v3";
 const CACHE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
 pub struct Model {
@@ -426,7 +426,9 @@ fn convolve(
     }
     sum / 8.
 }
-fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f16>> {
+/// Malvar demosaic to planar RGB. The result is not clamped: out-of-range samples are real signal
+/// (noise below black, channels beyond the matrix's white), and `restore_colour` needs them unbiased.
+fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f32>> {
     // Malvar 5x5 kernels, adapted from colour-demosaicing (BSD-3-Clause).
     const G: [f64; 25] = [
         0., 0., -1., 0., 0., 0., 0., 2., 0., 0., -1., 2., 4., 2., -1., 0., 0., 2., 0., 0., 0., 0.,
@@ -440,7 +442,7 @@ fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f1
         0., 0., -1.5, 0., 0., 0., 2., 0., 2., 0., -1.5, 0., 6., 0., -1.5, 0., 2., 0., 2., 0., 0.,
         0., -1.5, 0., 0.,
     ];
-    let mut rgb = vec![f16::ZERO; 3 * w * h];
+    let mut rgb = vec![0f32; 3 * w * h];
     for y in 0..h {
         job.check().map_err(anyhow::Error::msg)?;
         for x in 0..w {
@@ -468,11 +470,15 @@ fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f1
                 ],
             };
             for c in 0..3 {
-                rgb[c * w * h + y * w + x] = f16::from_f64(channels[c].clamp(0., 1.));
+                rgb[c * w * h + y * w + x] = channels[c] as f32;
             }
         }
     }
     Ok(rgb)
+}
+/// The model was trained on [0, 1] input, so only its input is clamped.
+fn model_input(rgb: &[f32]) -> Vec<f16> {
+    rgb.iter().map(|v| f16::from_f32(v.clamp(0., 1.))).collect()
 }
 
 fn infer(
@@ -549,11 +555,30 @@ fn infer(
     }
     Ok(output.into_iter().map(f16::from_f32).collect())
 }
+/// Put the whole-image low frequencies of the unclamped source back into the model output, then
+/// write it into the CFA.
+fn restore_sensor(
+    raw: &mut RawImage,
+    a: Area,
+    matrix: &Matrix3<f64>,
+    rgb: Vec<f16>,
+    job: &DenoiseJob,
+) -> Result<()> {
+    job.progress("Restoring whole-image colour…");
+    let reference = malvar(&normalized_mosaic(raw, a, matrix, job)?, a.w, a.h, job)?;
+    let mut corrected: Vec<f32> = rgb.into_iter().map(f16::to_f32).collect();
+    crate::ai::denoise_quality::restore_colour(&mut corrected, &reference, a.w, a.h, || {
+        job.check()
+    })
+    .map_err(anyhow::Error::msg)?;
+    drop(reference);
+    restore(raw, a, matrix, &corrected, job)
+}
 fn restore(
     raw: &mut RawImage,
     a: Area,
     matrix: &Matrix3<f64>,
-    rgb: &[f16],
+    rgb: &[f32],
     job: &DenoiseJob,
 ) -> Result<()> {
     let inverse = matrix
@@ -567,9 +592,9 @@ fn restore(
             let i = y * a.w + x;
             let v = inverse
                 * Vector3::new(
-                    rgb[i].to_f64(),
-                    rgb[a.w * a.h + i].to_f64(),
-                    rgb[2 * a.w * a.h + i].to_f64(),
+                    rgb[i] as f64,
+                    rgb[a.w * a.h + i] as f64,
+                    rgb[2 * a.w * a.h + i] as f64,
                 );
             let c = if y % 2 == 0 && x % 2 == 0 {
                 0
@@ -578,7 +603,8 @@ fn restore(
             } else {
                 1
             };
-            let camera = ((v[c] * 65536. - 1.).clamp(0., 65535.).floor() / 65535.) as f32;
+            // Float DNG: keep noise below black instead of clamping it up to black.
+            let camera = (v[c] as f32).min(1.);
             let b = black(raw, a.y + y, a.x + x);
             data[(a.y + y) * raw.width + a.x + x] = camera * (white - b) + b;
         }
@@ -737,7 +763,7 @@ fn cached_sensor_at(
     );
     job.progress("Preparing linear RAW model input…");
     let mosaic = normalized_mosaic(&raw, a, &matrix, job)?;
-    let mut rgb = malvar(&mosaic, a.w, a.h, job)?;
+    let mut rgb = model_input(&malvar(&mosaic, a.w, a.h, job)?);
     drop(mosaic);
     for (i, model) in models.iter().enumerate() {
         rgb = infer(
@@ -750,18 +776,7 @@ fn cached_sensor_at(
             job,
         )?;
     }
-    job.progress("Restoring whole-image colour…");
-    let reference = malvar(&normalized_mosaic(&raw, a, &matrix, job)?, a.w, a.h, job)?;
-    let reference: Vec<f32> = reference.into_iter().map(f16::to_f32).collect();
-    let mut corrected: Vec<f32> = rgb.into_iter().map(f16::to_f32).collect();
-    crate::ai::denoise_quality::restore_colour(&mut corrected, &reference, a.w, a.h, || {
-        job.check()
-    })
-    .map_err(anyhow::Error::msg)?;
-    drop(reference);
-    let rgb: Vec<f16> = corrected.into_iter().map(f16::from_f32).collect();
-    restore(&mut raw, a, &matrix, &rgb, job)?;
-    drop(rgb);
+    restore_sensor(&mut raw, a, &matrix, rgb, job)?;
     job.check().map_err(anyhow::Error::msg)?;
     let staging = tempfile::Builder::new().prefix(".tree-").tempdir_in(root)?;
     let path = staging.path().join("sensor.dng");
@@ -864,8 +879,107 @@ mod tests {
         let actual = malvar(&input, 4, 2, &DenoiseJob::testing()).unwrap();
         for (i, pixel) in expected.iter().enumerate() {
             for c in 0..3 {
-                assert!((actual[c * 8 + i].to_f64() - pixel[c]).abs() < 0.0002);
+                assert!((actual[c * 8 + i] as f64 - pixel[c]).abs() < 0.0002);
             }
+        }
+    }
+    /// Mean of each CFA colour (R, G, B) of the active area, normalised by black/white. The
+    /// 64-pixel border is skipped: the whole-image low-pass reaches 62 pixels past an edge.
+    fn channel_means(raw: &RawImage, a: Area) -> [f64; 3] {
+        let data = raw.data.as_f32();
+        let (mut sum, mut count) = ([0f64; 3], [0f64; 3]);
+        for y in 64..a.h - 64 {
+            for x in 64..a.w - 64 {
+                let c = match (y % 2, x % 2) {
+                    (0, 0) => 0,
+                    (1, 1) => 2,
+                    _ => 1,
+                };
+                let b = black(raw, a.y + y, a.x + x);
+                let white = raw.whitelevel.0[0] as f32;
+                sum[c] += ((data[(a.y + y) * raw.width + a.x + x] - b) / (white - b)) as f64;
+                count[c] += 1.;
+            }
+        }
+        [sum[0] / count[0], sum[1] / count[1], sum[2] / count[2]]
+    }
+    /// Run the pipeline around the model on a synthetic Bayer frame, with a 5x5 box blur standing
+    /// in for the model. Channel means must survive: a denoiser only removes zero-mean noise, and
+    /// the restored low frequencies must come from the unclamped source, not from the model's
+    /// [0, 1] input.
+    fn identity_denoise_means(signal: [f64; 3], noise: f64) -> ([f64; 3], [f64; 3]) {
+        // Rec2020 from a camera whose red is strong and blue weak (the matrix has no white balance).
+        let matrix = Matrix3::from_row_slice(&[
+            1.861, 0.036, -0.115, -0.125, 1.488, -0.762, -0.031, -0.42, 2.127,
+        ]);
+        let mut raw = sensor("RGGB");
+        let a = area(&raw).unwrap();
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut data = raw.data.as_f32().into_owned();
+        for y in 0..a.h {
+            for x in 0..a.w {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                // Sum of two uniforms, scaled to a standard deviation of `noise`.
+                let u = (state >> 40) as f64 / (1u64 << 24) as f64;
+                let v = ((state >> 8) & 0xff_ffff) as f64 / (1u64 << 24) as f64;
+                let n = (u + v - 1.) * 6f64.sqrt() * noise;
+                let c = match (y % 2, x % 2) {
+                    (0, 0) => 0,
+                    (1, 1) => 2,
+                    _ => 1,
+                };
+                let b = black(&raw, a.y + y, a.x + x);
+                data[(a.y + y) * raw.width + a.x + x] =
+                    b + ((signal[c] + n) * (4100. - b as f64)) as f32;
+            }
+        }
+        raw.data = RawImageData::Float(data);
+        let before = channel_means(&raw, a);
+        let job = DenoiseJob::testing();
+        let mosaic = normalized_mosaic(&raw, a, &matrix, &job).unwrap();
+        let rgb = model_input(&malvar(&mosaic, a.w, a.h, &job).unwrap());
+        let mut blurred = rgb.clone();
+        for (plane, out) in rgb.chunks(a.w * a.h).zip(blurred.chunks_mut(a.w * a.h)) {
+            for y in 0..a.h {
+                for x in 0..a.w {
+                    let mut sum = 0.;
+                    for dy in -2isize..=2 {
+                        for dx in -2isize..=2 {
+                            let yy = (y as isize + dy).clamp(0, a.h as isize - 1) as usize;
+                            let xx = (x as isize + dx).clamp(0, a.w as isize - 1) as usize;
+                            sum += plane[yy * a.w + xx].to_f32();
+                        }
+                    }
+                    out[y * a.w + x] = f16::from_f32(sum / 25.);
+                }
+            }
+        }
+        restore_sensor(&mut raw, a, &matrix, blurred, &job).unwrap();
+        (before, channel_means(&raw, a))
+    }
+    #[test]
+    fn noisy_deep_shadows_keep_their_channel_balance() {
+        // Mean 0.5-1.4% of white with 1.5% noise: a third of Rec2020 blue is below zero. Before the
+        // fix this read +50% red, +40% green and +100% blue.
+        let (before, after) = identity_denoise_means([0.007, 0.014, 0.0055], 0.015);
+        for c in 0..3 {
+            assert!(
+                (after[c] / before[c] - 1.).abs() < 0.05,
+                "channel {c}: {before:?} -> {after:?}"
+            );
+        }
+    }
+    #[test]
+    fn warm_highlights_keep_their_red() {
+        // Camera red 0.8 is 1.49 in Rec2020 and is clamped for the model; red must come back.
+        let (before, after) = identity_denoise_means([0.8, 0.4, 0.1], 0.004);
+        for c in 0..3 {
+            assert!(
+                (after[c] / before[c] - 1.).abs() < 0.01,
+                "channel {c}: {before:?} -> {after:?}"
+            );
         }
     }
     #[test]
@@ -877,7 +991,7 @@ mod tests {
             &mut raw,
             a,
             &Matrix3::identity(),
-            &vec![f16::from_f32(0.25); 3 * a.w * a.h],
+            &vec![0.25; 3 * a.w * a.h],
             &DenoiseJob::testing(),
         )
         .unwrap();
@@ -885,7 +999,7 @@ mod tests {
         assert_eq!(black_levels(&raw.blacklevel), vec![100., 200., 300., 400.]);
         assert_eq!(raw.whitelevel.0, vec![4100]);
         let b = black(&raw, a.y, a.x);
-        let expected = b + 16383. / 65535. * (4100. - b);
+        let expected = b + 0.25 * (4100. - b);
         assert!((raw.data.as_f32()[a.y * raw.width + a.x] - expected).abs() < 0.001);
     }
     #[test]

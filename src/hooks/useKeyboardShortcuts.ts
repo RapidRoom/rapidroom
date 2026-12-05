@@ -1,6 +1,7 @@
 import { setDenoiseMark, useDenoiseQueueStore } from '../store/useDenoiseQueueStore';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ImageFile, ImageFlag } from '../types/library';
 import { Panel } from '../types/ui';
 import { ExifOverlay, LibraryViewMode } from '../types/settings';
@@ -38,6 +39,13 @@ import {
 } from '../store/videoIntegration';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
+import {
+  isPresentationImage,
+  presentationAction,
+  startPresentation,
+  stepPresentation,
+  togglePresentationPlayback,
+} from '../utils/libraryPresentation';
 
 // Use the requested transform so repeated key presses do not wait for the
 // debounced display-size readout to catch up.
@@ -48,6 +56,15 @@ const getCurrentZoomPercent = (editor: { baseRenderSize?: { renderScale: number 
 
 const SPEED_EDIT_IMAGE_DIRECTIONS: Record<string, number> = { KeyQ: -1, KeyE: 1 };
 const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file']);
+
+let fullscreenChange: Promise<void> = Promise.resolve();
+
+const presentationTarget = () => {
+  const show = useUIStore.getState().libraryPresentation;
+  if (!show) return undefined;
+  const path = show.readyPath;
+  return path && useLibraryStore.getState().imageList.some((image) => image.path === path) ? [path] : [];
+};
 
 const getParentFolder = (path: string) => {
   const physicalPath = path.split('?vc=')[0];
@@ -95,11 +112,15 @@ export const useKeyboardShortcuts = ({
     else handleRate(rating);
   };
   const toggleFlag = (flag: ImageFlag) => {
+    const target = presentationTarget();
+    if (target) return handleToggleFlag(flag, target);
     const media = projectMediaRating();
     if (media) media.toggleFlag(flag);
     else handleToggleFlag(flag);
   };
   const setFlag = (flag: ImageFlag | null) => {
+    const target = presentationTarget();
+    if (target) return handleSetFlag(flag, target);
     const media = projectMediaRating();
     if (media) media.setFlag(flag);
     else handleSetFlag(flag);
@@ -187,6 +208,10 @@ export const useKeyboardShortcuts = ({
 
     const rateAndAdvance = (rating: number) => {
       const s = getStoreState();
+      if (s.ui.libraryPresentation) {
+        handleRate(rating, presentationTarget());
+        return;
+      }
       const list = sortedListRef.current;
       const isEditor = s.ui.activeView === 'editor';
       const currentPath = isEditor ? s.editor.selectedImage?.path : s.library.libraryActivePath;
@@ -331,17 +356,23 @@ export const useKeyboardShortcuts = ({
         },
       },
       preview_prev: {
-        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        shouldFire: (s: StoreState) =>
+          !!s.ui.libraryPresentation || (s.ui.activeView === 'editor' && !!s.editor.selectedImage),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          selectAdjacentImage(s, -1);
+          if (s.ui.libraryPresentation) {
+            s.ui.setUI({ libraryPresentation: stepPresentation(s.ui.libraryPresentation, -1) });
+          } else selectAdjacentImage(s, -1);
         },
       },
       preview_next: {
-        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        shouldFire: (s: StoreState) =>
+          !!s.ui.libraryPresentation || (s.ui.activeView === 'editor' && !!s.editor.selectedImage),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          selectAdjacentImage(s, 1);
+          if (s.ui.libraryPresentation) {
+            s.ui.setUI({ libraryPresentation: stepPresentation(s.ui.libraryPresentation, 1) });
+          } else selectAdjacentImage(s, 1);
         },
       },
       zoom_in_step: {
@@ -373,11 +404,19 @@ export const useKeyboardShortcuts = ({
         },
       },
       cycle_zoom: {
-        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        shouldFire: (s: StoreState) =>
+          !!s.ui.libraryPresentation || (s.ui.activeView === 'editor' && !!s.editor.selectedImage),
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
+          const show = s.ui.libraryPresentation;
+          if (show) {
+            s.ui.setUI({ libraryPresentation: togglePresentationPlayback(show) });
+            return;
+          }
           const canvas = programCanvas();
-          const currentPercent = Math.round((canvas ? getZoomPercent(s.editor, canvas) : getCurrentZoomPercent(s.editor)) * 100);
+          const currentPercent = Math.round(
+            (canvas ? getZoomPercent(s.editor, canvas) : getCurrentZoomPercent(s.editor)) * 100,
+          );
           const renderScale = s.editor.baseRenderSize?.renderScale;
           const fitPercent = canvas
             ? (() => {
@@ -448,14 +487,16 @@ export const useKeyboardShortcuts = ({
         },
       },
       rotate_left: {
-        shouldFire: (s: StoreState) => !!s.editor.selectedImage || !!s.library.libraryActivePath,
+        shouldFire: (s: StoreState) =>
+          s.editor.selectedImage ? s.editor.selectedImage.isReady : !!s.library.libraryActivePath,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           handleRotate(-90);
         },
       },
       rotate_right: {
-        shouldFire: (s: StoreState) => !!s.editor.selectedImage || !!s.library.libraryActivePath,
+        shouldFire: (s: StoreState) =>
+          s.editor.selectedImage ? s.editor.selectedImage.isReady : !!s.library.libraryActivePath,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           handleRotate(90);
@@ -482,10 +523,31 @@ export const useKeyboardShortcuts = ({
         },
       },
       toggle_fullscreen: {
-        shouldFire: (s: StoreState) => !!s.editor.selectedImage,
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'library'
+            ? !!s.ui.libraryPresentation || sortedListRef.current.some(isPresentationImage)
+            : !!s.editor.selectedImage,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          s.ui.toggleFullScreen();
+          if (s.ui.activeView === 'library') {
+            s.ui.setUI({
+              libraryPresentation: s.ui.libraryPresentation
+                ? null
+                : startPresentation(sortedListRef.current, s.library.libraryActivePath),
+            });
+          } else s.ui.toggleFullScreen();
+        },
+      },
+      toggle_window_fullscreen: {
+        shouldFire: (s: StoreState) => s.settings.osPlatform !== 'android',
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          fullscreenChange = fullscreenChange
+            .then(async () => {
+              const window = getCurrentWindow();
+              await window.setFullscreen(!(await window.isFullscreen()));
+            })
+            .catch(console.error);
         },
       },
       cycle_lights_out: {
@@ -775,14 +837,14 @@ export const useKeyboardShortcuts = ({
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetFlag(ImageFlag.Pick);
+          handleSetFlag(ImageFlag.Pick, presentationTarget());
         },
       },
       flag_reject: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetFlag(ImageFlag.Reject);
+          handleSetFlag(ImageFlag.Reject, presentationTarget());
         },
       },
       toggle_pick: {
@@ -810,42 +872,42 @@ export const useKeyboardShortcuts = ({
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel(null);
+          handleSetColorLabel(null, presentationTarget());
         },
       },
       color_label_red: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('red');
+          handleSetColorLabel('red', presentationTarget());
         },
       },
       color_label_yellow: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('yellow');
+          handleSetColorLabel('yellow', presentationTarget());
         },
       },
       color_label_green: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('green');
+          handleSetColorLabel('green', presentationTarget());
         },
       },
       color_label_blue: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('blue');
+          handleSetColorLabel('blue', presentationTarget());
         },
       },
       color_label_purple: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
-          handleSetColorLabel('purple');
+          handleSetColorLabel('purple', presentationTarget());
         },
       },
       brush_size_up: {
@@ -1095,6 +1157,32 @@ export const useKeyboardShortcuts = ({
         (target instanceof HTMLElement && target.isContentEditable);
       if (isInputTarget) return;
 
+      if (state.ui.libraryPresentation && state.ui.activeView === 'library') {
+        if (event.code === 'Escape') {
+          event.preventDefault();
+          state.ui.setUI({ libraryPresentation: null });
+          return;
+        }
+        if (
+          target instanceof HTMLSelectElement &&
+          ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)
+        )
+          return;
+        if (target instanceof HTMLButtonElement && event.code === 'Space') return;
+        const action = presentationAction(
+          event,
+          comboMap,
+          state.settings.appSettings?.keybinds,
+          state.settings.osPlatform,
+        );
+        if (!action) return;
+        event.preventDefault();
+        const navigation = action === 'preview_prev' || action === 'preview_next';
+        if (event.repeat && !navigation) return;
+        executeAppAction(action);
+        return;
+      }
+
       for (const builtin of builtinShortcuts) {
         if (builtin.match(event, state)) {
           builtin.execute(event, state);
@@ -1112,6 +1200,10 @@ export const useKeyboardShortcuts = ({
       }
 
       if (action) {
+        if (event.repeat && (action === 'toggle_fullscreen' || action === 'toggle_window_fullscreen')) {
+          event.preventDefault();
+          return;
+        }
         if (executeAppAction(action)) {
           event.preventDefault();
           return;

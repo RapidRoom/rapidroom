@@ -17,6 +17,8 @@ import {
   useEditorStore,
   debouncedSetHistory,
   getZoomContentSize,
+  isAwaitingRecipe,
+  loadedRecipePath,
   resolvedCopiedDefaults,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -221,7 +223,8 @@ export const debouncedSave = Object.assign(
 export function flushEditorDraft(): void {
   const selectedImage = photoEditorImage();
   let flushedDraft: XmpEditorDraft | undefined;
-  if (selectedImage?.isReady) {
+  // Once the photo's own recipe has loaded, an edit made while it still decodes is this photo's too.
+  if (selectedImage && (selectedImage.isReady || loadedRecipePath() === selectedImage.path)) {
     const { adjustments } = useEditorStore.getState();
     const { path } = selectedImage;
     const matches = (draft: XmpEditorDraft | undefined) => draft?.path === path && draft.adjustments === adjustments;
@@ -602,6 +605,7 @@ export function useEditorActions() {
       // A labelled action gets its own history step instead of merging with pending slider edits.
       if (label) debouncedSetHistory.flush();
       setEditor((state) => {
+        if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
         const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
         if (newAdjustments === prev) return state;
@@ -1033,8 +1037,14 @@ export function useEditorActions() {
         return;
       }
 
-      const pathsToUpdate =
+      let pathsToUpdate =
         paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+      // The open photo's recipe has not loaded: its sidecar may be read before or after the backend
+      // write, and `adjustments` is still the previous photo's. Leave it out and say so.
+      if (selectedImage && isAwaitingRecipe(editorState) && pathsToUpdate.includes(selectedImage.path)) {
+        pathsToUpdate = pathsToUpdate.filter((p) => p !== selectedImage.path);
+        toast.info(i18n.t('editor.pasteSkippedLoading'));
+      }
       if (pathsToUpdate.length === 0) return;
 
       pathsToUpdate.forEach((p) => globalImageCache.delete(p));

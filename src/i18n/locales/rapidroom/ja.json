@@ -250,6 +250,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom ビューアー"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "編集内容は保持されています。インターフェースを復元すると、再起動せずに続けられます。",
+    "restore": "インターフェースを復元",
+    "title": {
+      "app": "インターフェースでエラーが発生しました",
+      "editor": "エディターでエラーが発生しました",
+      "library": "ライブラリでエラーが発生しました",
+      "timeline": "タイムラインでエラーが発生しました"
     }
   },
   "export": {
@@ -367,6 +378,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "プレゼンテーションを閉じる",
+      "interval": "スライドの表示間隔",
+      "loop": "スライドショーを繰り返す",
+      "next": "次の写真",
+      "pause": "スライドショーを一時停止",
+      "play": "スライドショーを再生",
+      "previewUnavailable": "プレビューを表示できません",
+      "previous": "前の写真",
+      "seconds": "{{seconds}} 秒",
+      "title": "プレゼンテーション"
     }
   },
   "modals": {
@@ -508,6 +531,21 @@
       "undone": "名前の変更を元に戻しました"
     }
   },
+  "permanentDelete": {
+    "confirm": "Delete Permanently",
+    "files": {
+      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+    },
+    "folder": {
+      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
+    },
+    "kept_other": "Kept {{count}} items that could not be moved to the trash.",
+    "networkNote": "This is on a network share. If the share has no trash, you will be asked before anything is deleted permanently.",
+    "partial_other": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "title": "Can't Move to Trash"
+  },
   "settings": {
     "categories": {
       "view": "View"
@@ -588,7 +626,8 @@
         "flag_reject": "除外フラグを付ける",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "参照ビューの切り替え"
+        "toggle_reference_view": "参照ビューの切り替え",
+        "toggle_window_fullscreen": "全画面表示を切り替える"
       }
     },
     "processing": {

@@ -2626,3 +2626,23 @@ mod unreadable_sidecar_tests {
         assert!(update_sidecar(&sidecar, |m| m.rating = 2).is_ok());
     }
 }
+
+#[test]
+fn lightroom_uuid_sidecars_list_under_their_source_photo() {
+    use crate::library::sidecars::parse_sidecar_name;
+    let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    let imported = format!("trip.v2.ARW.{uuid}.rrdata");
+
+    assert_eq!(
+        parse_sidecar_name(&imported),
+        Some(("trip.v2.ARW", Some(uuid)))
+    );
+    assert_eq!(
+        parse_sidecar_name("trip.v2.ARW.abc123.rrdata"),
+        Some(("trip.v2.ARW", Some("abc123")))
+    );
+    assert_eq!(
+        parse_sidecar_name("trip.v2.ARW.jpg.rrdata"),
+        Some(("trip.v2.ARW.jpg", None))
+    );
+}
