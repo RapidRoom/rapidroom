@@ -20,7 +20,7 @@ pub struct BenchSession {
     pub json_out: Option<String>,
 }
 
-const PHASES: [&str; 5] = ["open", "style", "drag", "geometry", "full"];
+const PHASES: [&str; 6] = ["open", "style", "drag", "geometry", "full", "culling"];
 
 pub fn parse_bench_args(args: &[String]) -> Result<BenchSession, String> {
     let mut iter = args.iter();
@@ -350,6 +350,48 @@ pub async fn run_headless_bench(
         }
         phase.extra.push(format!("full-res JPEG {} bytes", bytes));
         phases.push(("full", phase));
+    }
+
+    if wants("culling") {
+        // What the Culling view does on a selection change: a full-resolution render through
+        // `generate_culling_preview_for_path`, cold (decode cache cleared) and warm (decode retained).
+        let source = crate::library::sidecars::parse_virtual_path(&session.source)
+            .0
+            .to_string_lossy()
+            .into_owned();
+        let mut cold = Phase::default();
+        let mut warm = Phase::default();
+        for i in 0..(n / 5).max(3) {
+            for (phase, clear) in [(&mut cold, true), (&mut warm, false)] {
+                {
+                    let state = app_handle.state::<AppState>();
+                    let mut cache = state.decoded_image_cache.lock().unwrap();
+                    if clear {
+                        cache.clear();
+                    }
+                    cache.set_culling_retain_path(Some(source.clone()));
+                }
+                let generation = crate::library::culling_preview::begin_culling_preview_batch();
+                let _ = perf_trace::take();
+                let start = Instant::now();
+                let resp = crate::render::commands::generate_culling_preview_for_path(
+                    session.source.clone(),
+                    with_style(&adjustments, i),
+                    generation,
+                    app_handle.clone(),
+                )
+                .await?;
+                let total = start.elapsed();
+                let mut stages = BTreeMap::new();
+                for (name, d) in perf_trace::take() {
+                    *stages.entry(name).or_insert(Duration::ZERO) += d;
+                }
+                phase.record_output(&resp_bytes(resp));
+                phase.iterations.push(Iteration { total, stages });
+            }
+        }
+        phases.push(("culling-cold", cold));
+        phases.push(("culling", warm));
     }
 
     report(&phases);
