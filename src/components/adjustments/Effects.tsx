@@ -16,6 +16,7 @@ import {
   createRelightLight,
   insertRelightLight,
   MAX_RELIGHT_LIGHTS,
+  getRenderedRelightLightIds,
   getRelightLightColor,
   MotionBlurLayer,
   MotionBlurType,
@@ -405,6 +406,8 @@ function EffectsPanel({
 
   const relightLights: Array<RelightLight> = adjustments.relightLights || [];
   const relightLimitReached = relightLights.length >= MAX_RELIGHT_LIGHTS;
+  const relightLimitText = t('adjustments.effects.relightLimit', { max: MAX_RELIGHT_LIGHTS });
+  const renderedLightIds = getRenderedRelightLightIds(relightLights);
   const activeLight = relightLights.find((light) => light.id === activeRelightLightId);
 
   const handleSelectLight = (id: string) => {
@@ -490,6 +493,7 @@ function EffectsPanel({
         label: t('adjustments.effects.relightDuplicateLight'),
         icon: CopyPlus,
         disabled: relightLimitReached,
+        tooltip: relightLimitReached ? relightLimitText : undefined,
         onClick: () => handleDuplicateLight(id),
       },
       {
@@ -933,7 +937,8 @@ function EffectsPanel({
                           <div className="flex flex-wrap items-center gap-3 px-1">
                             {relightLights.map((light, index) => (
                               <div
-                                className="relative flex"
+                                className={`relative flex ${renderedLightIds.has(light.id) ? '' : 'opacity-40'}`}
+                                data-tooltip={renderedLightIds.has(light.id) ? undefined : relightLimitText}
                                 key={light.id}
                                 onMouseEnter={() => setHoveredLightId(light.id)}
                                 onMouseLeave={() => setHoveredLightId(null)}
@@ -961,8 +966,12 @@ function EffectsPanel({
                               </div>
                             ))}
                             <button
-                              aria-label={t('adjustments.effects.relightAddLight')}
-                              data-tooltip={t('adjustments.effects.relightAddLight')}
+                              aria-label={
+                                relightLimitReached ? relightLimitText : t('adjustments.effects.relightAddLight')
+                              }
+                              data-tooltip={
+                                relightLimitReached ? relightLimitText : t('adjustments.effects.relightAddLight')
+                              }
                               onClick={handleAddLight}
                               disabled={relightLimitReached}
                               className="w-6 h-6 flex items-center justify-center rounded-full border-2 border-dashed border-text-secondary text-text-secondary hover:border-text-primary hover:text-text-primary transition-colors disabled:cursor-not-allowed disabled:opacity-40"

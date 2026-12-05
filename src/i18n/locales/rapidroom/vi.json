@@ -18,6 +18,9 @@
         "saveTitle": "Save Curve Preset",
         "select": "Apply curve preset…"
       }
+    },
+    "effects": {
+      "relightLimit": "Relight uses up to {{max}} lights."
     }
   },
   "captureTime": {

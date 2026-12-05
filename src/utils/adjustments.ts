@@ -232,6 +232,15 @@ export function insertRelightLight<T extends Pick<Partial<Adjustments>, 'relight
   return { ...adjustments, relightLights: [...lights.slice(0, index), light, ...lights.slice(index)] };
 }
 
+// The renderer draws the first MAX_RELIGHT_LIGHTS visible lights; the rest are kept in the edit but ignored.
+export const getRenderedRelightLightIds = (lights: Array<RelightLight>): Set<string> =>
+  new Set(
+    lights
+      .filter((light) => (light as RelightLight & { visible?: boolean }).visible !== false)
+      .slice(0, MAX_RELIGHT_LIGHTS)
+      .map((light) => light.id),
+  );
+
 export const getRelightLightColor = (light: RelightLight): string => {
   const hex = parseInt((light.color || '#ffffff').slice(1), 16);
   const t = light.temperature / 100;
