@@ -328,7 +328,7 @@ pub(super) async fn call_tool(
         "list_presets" | "apply_preset" | "list_applied_styles" | "remove_style" => {
             super::presets::call(app_handle, name, &arguments).await
         }
-        "list_images" => list_images(app_handle, &arguments),
+        "list_images" => list_images(app_handle, &arguments).await,
         "open_image" | "select_image" => select_image(app_handle, &arguments).await,
         "get_image_state" => get_image_state(app_handle, &arguments),
         "get_active_image_state" => get_active_image_state(app_handle, &arguments),
@@ -392,7 +392,7 @@ async fn editor_context(app_handle: &AppHandle) -> Result<Value, String> {
     Ok(context)
 }
 
-fn list_images(app_handle: &AppHandle, arguments: &Value) -> Result<Value, String> {
+async fn list_images(app_handle: &AppHandle, arguments: &Value) -> Result<Value, String> {
     let path = required_string(arguments, "path")?;
     ui::ensure_path_exists(&path, true)?;
     let recursive = arguments
@@ -405,11 +405,16 @@ fn list_images(app_handle: &AppHandle, arguments: &Value) -> Result<Value, Strin
         .and_then(Value::as_u64)
         .unwrap_or(100)
         .clamp(1, 500) as usize;
-    let images = if recursive {
-        crate::library::listing::list_images_recursive_blocking(path, app_handle.clone())?
-    } else {
-        crate::library::listing::list_images_in_dir_blocking(path, app_handle.clone())?
-    };
+    let app = app_handle.clone();
+    let images = tauri::async_runtime::spawn_blocking(move || {
+        if recursive {
+            crate::library::listing::list_images_recursive_blocking(path, app)
+        } else {
+            crate::library::listing::list_images_in_dir_blocking(path, app)
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     let total = images.len();
     let images = images
         .into_iter()

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -1342,15 +1342,39 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
     AppSettings::deserialize(&Value::Object(merged)).unwrap_or_default()
 }
 
+fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String> {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_millis();
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let backup = path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    fs::write(&backup, content).map_err(|error| error.to_string())?;
+    Ok(backup)
+}
+
+fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
+    if !path.exists() {
+        return Ok(AppSettings::default());
+    }
+    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    if !matches!(
+        serde_json::from_str::<Value>(&content),
+        Ok(Value::Object(_))
+    ) {
+        let backup = backup_corrupt_settings(path, &content)?;
+        return Err(format!(
+            "Settings file {} is not a valid JSON object. The original was copied to {}.",
+            path.display(),
+            backup.display()
+        ));
+    }
+    Ok(settings_from_disk_json(&content))
+}
+
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {
     let path = get_settings_path(app_handle)?;
-
-    let mut settings: AppSettings = if path.exists() {
-        let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        settings_from_disk_json(&content)
-    } else {
-        AppSettings::default()
-    };
+    let mut settings: AppSettings = read_settings_file(&path)?;
 
     let all_current_keys = all_available_adjustments();
     let default_included = default_included_adjustments();
@@ -1558,5 +1582,29 @@ mod rapidroom_tests {
         saved["enableBaselineExposure"] = serde_json::json!(false);
         let turned_off: AppSettings = serde_json::from_value(saved).unwrap();
         assert!(!turned_off.enable_baseline_exposure);
+    }
+
+    #[test]
+    fn malformed_settings_are_preserved_and_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = br#"{"theme":"dark",}"#;
+        fs::write(&path, original).unwrap();
+
+        let error = read_settings_file(&path).unwrap_err();
+        let backups: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .contains(".corrupt-")
+            })
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(&backups[0]).unwrap(), original);
+        assert!(error.contains(backups[0].to_string_lossy().as_ref()));
+        assert_eq!(fs::read(&path).unwrap(), original);
     }
 }

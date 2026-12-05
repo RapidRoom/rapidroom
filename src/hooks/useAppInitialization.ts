@@ -27,6 +27,7 @@ import {
 import { Invokes } from '../types/invokes';
 import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 
@@ -188,6 +189,7 @@ export const useAppInitialization = ({
       invoke<boolean>(Invokes.IsTerminalSupported).catch(() => false),
     ])
       .then(async ([settings, isTetheringSupported, isTerminalSupported]) => {
+        useSettingsStore.setState({ settingsWritable: true });
         if (
           !settings.copyPasteSettings ||
           !settings.copyPasteSettings.includedAdjustments ||
@@ -331,6 +333,8 @@ export const useAppInitialization = ({
       })
       .catch((err) => {
         console.error('Failed to load settings:', err);
+        useSettingsStore.setState({ settingsWritable: false });
+        toast.error(i18n.t('settings.loadFailed', { error: String(err) }));
         setAppSettings({
           lastRootPath: null,
           theme: DEFAULT_THEME_ID as Theme,
