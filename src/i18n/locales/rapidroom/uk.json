@@ -383,6 +383,10 @@
     "sort": {
       "folderDate": "Folder & Date Taken"
     },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
+    },
     "offline": {
       "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
       "banner": "Offline: showing the last known list from {{date}}",
