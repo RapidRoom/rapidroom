@@ -2,6 +2,7 @@ use crate::adjustments::guided_perspective::{
     GuideLine, compute_guided_homography, count_valid_lines,
 };
 use crate::adjustments::lens_correction::{LensProfile, lens_profile};
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use image::{DynamicImage, GenericImageView, Rgb32FImage, Rgba};
 use imageproc::geometric_transformations::{Border, Interpolation, rotate_about_center};
 use nalgebra::{Matrix3 as NaMatrix3, Vector3 as NaVector3};
@@ -68,6 +69,10 @@ pub struct GeometryParams {
     pub lens: Option<LensProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sony_distortion: Option<[i16; crate::adjustments::rapidroom_lens::SONY_KNOTS]>,
+    /// Red/blue alignment the raw develop already applied (#672). The warp's
+    /// TCA is the requested one less this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoded_lateral_ca: Option<LateralCa>,
     #[serde(default)]
     pub guided_lines: Vec<GuideLine>,
     #[serde(default)]
@@ -93,6 +98,7 @@ impl Default for GeometryParams {
             lens_vignette_enabled: true,
             lens: None,
             sony_distortion: None,
+            decoded_lateral_ca: None,
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
         }
@@ -127,6 +133,26 @@ impl GeometryParams {
             .filter(|_| self.lens_tca_enabled && self.lens_tca_amount != 0.0)
     }
 
+    /// The warp's red/blue radial scales and their radius unit per half
+    /// diagonal. Without a develop-time alignment this is the lens TCA as before.
+    fn warp_tca(&self) -> Option<([f64; 3], [f64; 3], f64)> {
+        let amount = self.lens_tca_amount as f64;
+        let Some(decoded) = self.decoded_lateral_ca else {
+            let channel =
+                |v: f64, c: f64, b: f64| [1.0 + (v - 1.0) * amount, c * amount, b * amount];
+            let scale = self.lens.as_ref().map_or(0.0, |l| l.distortion_scale);
+            return self
+                .lens_tca()
+                .map(|t| (channel(t[0], t[2], t[4]), channel(t[1], t[3], t[5]), scale));
+        };
+        let wanted = match (self.lens_tca(), self.lens.as_ref()) {
+            (Some(tca), Some(lens)) => LateralCa::from_lensfun(tca, lens.distortion_scale, amount),
+            _ => LateralCa::IDENTITY,
+        };
+        let residual = wanted.after(&decoded);
+        (!residual.is_identity()).then_some((residual.red, residual.blue, 1.0))
+    }
+
     fn lens_vignetting(&self) -> Option<&[f64; 3]> {
         self.lens
             .as_ref()
@@ -145,6 +171,7 @@ pub fn get_geometry_params_from_json(
             path,
             adjustments,
         ),
+        decoded_lateral_ca: crate::adjustments::rapidroom_lateral_ca::decoded(path),
         ..user_geometry_params(adjustments)
     }
 }
@@ -185,6 +212,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
 
         lens: None,
         sony_distortion: None,
+        decoded_lateral_ca: None,
         guided_lines,
         guided_perspective_enabled,
     }
@@ -435,14 +463,9 @@ impl WarpModel {
             )
         });
 
-        let tca_amount = params.lens_tca_amount as f64;
-        let tca_channel =
-            |v: f64, c: f64, b: f64| [1.0 + (v - 1.0) * tca_amount, c * tca_amount, b * tca_amount];
-        let (tca_red, tca_blue) = params
-            .lens_tca()
-            .map_or(([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]), |t| {
-                (tca_channel(t[0], t[2], t[4]), tca_channel(t[1], t[3], t[5]))
-            });
+        let warp_tca = params.warp_tca();
+        let (tca_red, tca_blue, tca_unit) =
+            warp_tca.unwrap_or(([1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0));
 
         let mut model = Self {
             forward,
@@ -459,8 +482,8 @@ impl WarpModel {
             auto_crop_scale: 1.0,
             tca_red,
             tca_blue,
-            tca_scale: radial_scale,
-            has_tca: params.lens_tca().is_some(),
+            tca_scale: tca_unit / half_diagonal,
+            has_tca: warp_tca.is_some(),
             vignette_k: params.lens_vignetting().copied().unwrap_or_default(),
             vignette_scale: lens.map_or(0.0, |l| l.vignetting_scale) / half_diagonal,
             vignette_amount: params.lens_vignette_amount as f64,
@@ -1007,7 +1030,7 @@ pub fn is_geometry_identity(params: &GeometryParams) -> bool {
     is_manual_geometry_identity(params)
         && params.sony_distortion().is_none()
         && params.lens_distortion().is_none()
-        && params.lens_tca().is_none()
+        && params.warp_tca().is_none()
         && params.lens_vignetting().is_none()
 }
 

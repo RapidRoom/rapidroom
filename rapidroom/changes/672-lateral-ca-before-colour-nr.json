@@ -1,0 +1,12 @@
+{
+  "id": "lateral-ca-before-colour-nr",
+  "title": "Lens TCA no longer overcorrects raws: red and blue are aligned before the raw colour noise reduction",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "The raw develop pass's colour noise reduction snaps chroma onto luma, which hid a lens's lateral CA before the lens-profile TCA warp ran, so the warp then shifted red and blue about the full table amount the wrong way (about 2 px on the A7C II 24-70 F4 at 24 mm). The develop pass now aligns red and blue with the lens's automatically detected Lensfun TCA before highlight rebuild and colour noise reduction, and the edit-stage warp applies only the difference between the requested TCA and that alignment. Raws whose lens has no automatic TCA profile, and non-raw files, render as before. With TCA or lens correction off, a raw whose lens has an automatic profile now shows the lens's real colour fringe instead of the noise reduction's smeared edge. A manually chosen lens on a raw with no automatic profile still applies TCA after the noise reduction."
+}

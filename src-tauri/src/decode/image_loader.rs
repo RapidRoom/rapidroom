@@ -1,4 +1,5 @@
 use crate::adjustments::capture_sharpening::Capture;
+use crate::adjustments::rapidroom_lateral_ca as lateral_ca;
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, LoadedImage};
 use crate::decode::avif::ContainerColor;
@@ -271,6 +272,7 @@ fn decode_base_image(
         ) {
             Ok(image) => {
                 record_embedded_preview(false);
+                lateral_ca::record(path_for_ext_check, None);
                 return Ok((image, None));
             }
             Err(e) => log::warn!(
@@ -282,6 +284,8 @@ fn decode_base_image(
     }
 
     if decode_as_raw {
+        // #672: align red and blue before the develop pass's colour noise reduction.
+        let aligned = lateral_ca::for_decode(path_for_ext_check);
         match panic::catch_unwind(move || {
             crate::decode::raw_processing::develop_raw_image(
                 bytes,
@@ -289,11 +293,13 @@ fn decode_base_image(
                 highlight_compression,
                 color_nr_amount,
                 remove_hot_pixels,
+                aligned,
                 cancel_token,
             )
         }) {
             Ok(Ok((image, capture))) => {
                 record_embedded_preview(false);
+                lateral_ca::record(path_for_ext_check, aligned);
                 Ok((image, Some(capture)))
             }
             Ok(Err(e)) => {
@@ -309,19 +315,28 @@ fn decode_base_image(
                     classified
                 );
                 embedded_preview_instead(bytes, path_for_ext_check)
-                    .inspect(|_| record_embedded_preview(true))
+                    .inspect(|_| {
+                        record_embedded_preview(true);
+                        lateral_ca::record(path_for_ext_check, None);
+                    })
                     .map(|image| (image, None))
                     .ok_or(classified)
             }
             Err(_) => {
                 log::error!("Panic while processing RAW file: {}", path_for_ext_check);
                 embedded_preview_instead(bytes, path_for_ext_check)
-                    .inspect(|_| record_embedded_preview(true))
+                    .inspect(|_| {
+                        record_embedded_preview(true);
+                        lateral_ca::record(path_for_ext_check, None);
+                    })
                     .map(|image| (image, None))
                     .ok_or_else(|| anyhow!("Failed to process RAW file: {}", path_for_ext_check))
             }
         }
     } else {
+        if is_raw_file(path_for_ext_check) {
+            lateral_ca::record(path_for_ext_check, None);
+        }
         let (image, linear_peak) = load_image_with_orientation(bytes, cancel_token)?;
         if let Some(peak) = linear_peak {
             crate::decode::as_shot::record_source_peak(path_for_ext_check, peak);
