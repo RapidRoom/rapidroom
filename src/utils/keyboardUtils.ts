@@ -139,6 +139,18 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'library',
   },
   {
+    action: 'preview_prev_folder',
+    description: 'settings.keybinds.actions.preview_prev_folder',
+    defaultCombo: ['PageUp'],
+    section: 'library',
+  },
+  {
+    action: 'preview_next_folder',
+    description: 'settings.keybinds.actions.preview_next_folder',
+    defaultCombo: ['PageDown'],
+    section: 'library',
+  },
+  {
     action: 'zoom_in_step',
     description: 'settings.keybinds.actions.zoom_in_step',
     defaultCombo: ['ArrowUp'],

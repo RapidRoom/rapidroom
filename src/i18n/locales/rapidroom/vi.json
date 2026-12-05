@@ -745,6 +745,8 @@
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "save_preset_xmp": "Save new XMP preset",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",

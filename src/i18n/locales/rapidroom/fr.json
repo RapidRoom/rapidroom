@@ -735,6 +735,8 @@
         "cycle_lights_out_reverse": "Parcourir Lights Out en sens inverse",
         "flag_pick": "Marquer comme retenue",
         "flag_reject": "Marquer comme rejetée",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
