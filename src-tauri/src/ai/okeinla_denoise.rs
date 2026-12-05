@@ -33,7 +33,8 @@ pub const MODEL: Model = Model {
 pub const BYTES: u64 = 117_179_233;
 /// Immutable revision of the author's Hugging Face repository, not a branch.
 pub const URL: &str = "https://huggingface.co/AyedaOk/okeinla/resolve/699e832c7af22515b7d746b23ad2fce9c678608d/onnx/model_bayer.onnx";
-pub(crate) const PIPELINE: &str = "okeinla-rggb-f32-t512-gain-channel-offset-linear-dng-v1";
+pub(crate) const PIPELINE: &str =
+    "okeinla-rggb-f32-t512-gain-channel-offset-linear-dng-deflate16-v2";
 /// Packed input tile, and the output overlap at twice that scale (64 packed pixels).
 const TILE: usize = 512;
 const OUTPUT_OVERLAP: usize = 128;
@@ -386,9 +387,9 @@ fn infer(
 /// The denoised camera RGB as a LinearRaw image: same camera, colour matrices, white balance,
 /// orientation and crop as the source; black 0 and white 1 on Float32 samples, which is rawler's
 /// own scaled representation.
-fn linear_raw(source: &RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
+/// Takes the source by value so its sensor buffer is replaced, not copied.
+fn linear_raw(mut raw: RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     ensure!(rgb.len() == 3 * a.w * a.h, "Invalid denoised image size");
-    let mut raw = source.clone();
     raw.width = a.w;
     raw.height = a.h;
     raw.cpp = 3;
@@ -402,7 +403,7 @@ fn linear_raw(source: &RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     raw.active_area = None;
     let full = Rect::new(Point::new(0, 0), Dim2::new(a.w, a.h));
     // The source's crop, moved into the aligned area that was denoised.
-    raw.crop_area = source.crop_area.and_then(|crop| {
+    raw.crop_area = raw.crop_area.and_then(|crop| {
         let x = crop.p.x.max(a.x);
         let y = crop.p.y.max(a.y);
         let right = (crop.p.x + crop.d.w).min(a.x + a.w);
@@ -422,6 +423,7 @@ fn linear_raw(source: &RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     raw.blackareas.clear();
     raw.linearization_table = None;
     // Opcode lists address the sensor layout of the source; they don't apply to this image.
+    // Sources with an OpcodeList2 (a lens-shading gain map) are refused by `check_source`.
     raw.dng_opcodes_1 = None;
     raw.dng_opcodes_2 = None;
     raw.dng_opcodes_3 = None;
@@ -429,6 +431,25 @@ fn linear_raw(source: &RawImage, a: Area, rgb: Vec<f32>) -> Result<RawImage> {
     raw.transparency_mask = None;
     raw.semantic_masks.clear();
     Ok(raw)
+}
+
+/// A DNG OpcodeList2 (e.g. a phone's lens-shading GainMap) corrects the mosaic before
+/// demosaicing. Okeinla demosaics itself and can't carry it over, so its corners would come out
+/// shaded; Best and Fast keep the list in their sensor DNG.
+fn check_source(raw: &RawImage) -> Result<()> {
+    ensure!(
+        raw.dng_opcodes_2
+            .as_ref()
+            .is_none_or(|list| list.is_empty()),
+        "This DNG has a sensor gain map (lens shading correction) that Okeinla can't keep. Choose Best or Fast for this file."
+    );
+    Ok(())
+}
+
+/// Half floats with Deflate (DNG 1.4): about 3.5 times smaller than Float32 for a relative
+/// error under 0.05%, well below the model's own error.
+fn write(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
+    crate::ai::tree_denoise::write_dng(path, raw, metadata, rawler::dng::DngCompression::Deflate)
 }
 
 pub fn cached_linear(
@@ -454,6 +475,7 @@ fn cached_linear_at(
     let raw = decoder.raw_image(&source, &RawDecodeParams::default(), false)?;
     let metadata = decoder.raw_metadata(&source, &RawDecodeParams::default())?;
     let a = area(&raw)?;
+    check_source(&raw)?;
     let identity = serde_json::json!({"pipeline":PIPELINE,"providers":[model.profile.as_str()],"source":blake3::hash(bytes).to_hex().as_str(),"model":MODEL.sha256,"shape":[raw.width,raw.height,a.x,a.y,a.w,a.h],"black":black_levels(&raw.blacklevel),"white":raw.whitelevel.0});
     let key = blake3::hash(&serde_json::to_vec(&identity)?)
         .to_hex()
@@ -472,14 +494,13 @@ fn cached_linear_at(
     let planes = packed(&raw, a, job)?;
     let rgb = infer(&planes, a.w / 2, a.h / 2, &model.session, job)?;
     drop(planes);
-    let linear = linear_raw(&raw, a, rgb)?;
-    drop(raw);
+    let linear = linear_raw(raw, a, rgb)?;
     job.check().map_err(anyhow::Error::msg)?;
     let staging = tempfile::Builder::new()
         .prefix(".okeinla-")
         .tempdir_in(root)?;
     let path = staging.path().join("sensor.dng");
-    crate::ai::tree_denoise::write_dng(&path, &linear, &metadata)?;
+    write(&path, &linear, &metadata)?;
     drop(linear);
     job.check().map_err(anyhow::Error::msg)?;
     let record = CacheRecord {
@@ -743,7 +764,7 @@ mod tests {
                 [v * 0.5, v * 0.8 - 0.01, v * 0.3]
             })
             .collect();
-        let linear = linear_raw(raw, a, rgb).unwrap();
+        let linear = linear_raw(raw.clone(), a, rgb).unwrap();
         let metadata = rawler::decoders::RawMetadata {
             exif: rawler::exif::Exif {
                 orientation: Some(6),
@@ -758,7 +779,7 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sensor.dng");
-        crate::ai::tree_denoise::write_dng(&path, &linear, &metadata).unwrap();
+        write(&path, &linear, &metadata).unwrap();
         (dir, path, linear)
     }
 
@@ -803,6 +824,11 @@ mod tests {
         let entry = |t: TiffCommonTag| tiff.get_entry(t).unwrap().value.clone();
         assert_eq!(u32_at(&entry(TiffCommonTag::PhotometricInt), 0), 34892);
         assert_eq!(u32_at(&entry(TiffCommonTag::SamplesPerPixel), 0), 3);
+        // Deflate (8) with the floating-point predictor (3) on 16-bit floats.
+        assert_eq!(u32_at(&entry(TiffCommonTag::Compression), 0), 8);
+        assert_eq!(u32_at(&entry(TiffCommonTag::Predictor), 0), 3);
+        assert_eq!(u32_at(&entry(TiffCommonTag::BitsPerSample), 0), 16);
+        assert_eq!(u32_at(&entry(TiffCommonTag::SampleFormat), 0), 3);
         assert_eq!(entry(TiffCommonTag::Make).as_string().unwrap(), "Sony");
         assert_eq!(
             entry(TiffCommonTag::Model).as_string().unwrap(),
@@ -826,10 +852,18 @@ mod tests {
             (restored.width, restored.height, restored.cpp),
             (a.w, a.h, 3)
         );
-        assert_eq!(
-            restored.data.as_f32().as_ref(),
-            linear.data.as_f32().as_ref()
-        );
+        // Half floats: relative error below 2^-11, plus the subnormal step near zero.
+        for (got, want) in restored
+            .data
+            .as_f32()
+            .iter()
+            .zip(linear.data.as_f32().iter())
+        {
+            assert!(
+                (got - want).abs() <= want.abs() / 2048. + 1e-7,
+                "{got} vs {want}"
+            );
+        }
         // The crop is the source's, moved by the aligned area's origin.
         assert_eq!(
             restored.crop_area,
@@ -872,7 +906,7 @@ mod tests {
         }
         raw.data = RawImageData::Float(data);
         let a = area(&raw).unwrap();
-        let linear = linear_raw(&raw, a, level.repeat(a.w * a.h)).unwrap();
+        let linear = linear_raw(raw.clone(), a, level.repeat(a.w * a.h)).unwrap();
         let metadata = rawler::decoders::RawMetadata {
             exif: Default::default(),
             make: raw.clean_make.clone(),
@@ -883,8 +917,14 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let (cfa, lin) = (dir.path().join("cfa.dng"), dir.path().join("linear.dng"));
-        crate::ai::tree_denoise::write_dng(&cfa, &raw, &metadata).unwrap();
-        crate::ai::tree_denoise::write_dng(&lin, &linear, &metadata).unwrap();
+        crate::ai::tree_denoise::write_dng(
+            &cfa,
+            &raw,
+            &metadata,
+            rawler::dng::DngCompression::Uncompressed,
+        )
+        .unwrap();
+        write(&lin, &linear, &metadata).unwrap();
         let settings = crate::app::settings::AppSettings::default();
         let develop = |path: &Path| {
             crate::decode::image_loader::load_base_image_from_bytes(
@@ -906,6 +946,76 @@ mod tests {
         for (a, b) in a_px.0.iter().zip(b_px.0) {
             assert!((a - b).abs() < 0.01 * a.max(0.05), "{a_px:?} vs {b_px:?}");
         }
+    }
+
+    #[test]
+    fn dng_with_a_lens_shading_gain_map_is_refused() {
+        use rawler::dng::opcodes::{AreaSpec, GainMap, Opcode, OpcodeList};
+        let mut raw = sensor("RGGB", 260, 260);
+        assert!(check_source(&raw).is_ok());
+        raw.dng_opcodes_2 = Some(OpcodeList::default());
+        assert!(check_source(&raw).is_ok());
+        let area = AreaSpec {
+            top: 0,
+            left: 0,
+            bottom: 260,
+            right: 260,
+            plane: 0,
+            planes: 1,
+            row_pitch: 2,
+            col_pitch: 2,
+        };
+        raw.dng_opcodes_2 = Some(OpcodeList::new(vec![Opcode::GainMap(GainMap {
+            version: 0x0103_0000,
+            flags: 0,
+            area,
+            map_points_v: 2,
+            map_points_h: 2,
+            map_spacing_v: 1.,
+            map_spacing_h: 1.,
+            map_origin_v: 0.,
+            map_origin_h: 0.,
+            map_planes: 1,
+            gain_map: vec![1.6, 1.6, 1.6, 1.6],
+        })]));
+        let error = check_source(&raw).unwrap_err().to_string();
+        assert!(
+            error.contains("gain map") && error.contains("Best or Fast"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn deflate_half_float_is_smaller_than_float32() {
+        let raw = sensor("RGGB", 520, 520);
+        let a = area(&raw).unwrap();
+        let rgb: Vec<f32> = (0..3 * a.w * a.h)
+            .map(|i| 0.2 + 0.1 * ((i % 7919) as f32 / 7919.))
+            .collect();
+        let linear = linear_raw(raw, a, rgb).unwrap();
+        let metadata = rawler::decoders::RawMetadata {
+            exif: Default::default(),
+            make: linear.clean_make.clone(),
+            model: linear.clean_model.clone(),
+            lens: None,
+            unique_image_id: None,
+            rating: None,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (small, plain) = (dir.path().join("deflate.dng"), dir.path().join("plain.dng"));
+        write(&small, &linear, &metadata).unwrap();
+        crate::ai::tree_denoise::write_dng(
+            &plain,
+            &linear,
+            &metadata,
+            rawler::dng::DngCompression::Uncompressed,
+        )
+        .unwrap();
+        let (small, plain) = (
+            fs::metadata(small).unwrap().len(),
+            fs::metadata(plain).unwrap().len(),
+        );
+        assert!(small * 2 < plain, "{small} vs {plain}");
     }
 
     #[test]
@@ -978,11 +1088,11 @@ mod tests {
         }
         println!("Okeinla {device}: {seconds:.2} s for a 1200x900 crop");
         if let Some(out) = std::env::var_os("RAPIDROOM_OKEINLA_OUT") {
-            let linear = linear_raw(&raw, crop, rgb).unwrap();
+            let linear = linear_raw(raw.clone(), crop, rgb).unwrap();
             let metadata = decoder
                 .raw_metadata(&source, &RawDecodeParams::default())
                 .unwrap();
-            crate::ai::tree_denoise::write_dng(
+            write(
                 &PathBuf::from(out).join("okeinla-crop.dng"),
                 &linear,
                 &metadata,

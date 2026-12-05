@@ -628,15 +628,17 @@ pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     let bytes = fs::read(&path).ok()?;
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
+/// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical.
 pub(super) fn write_dng(
     path: &Path,
     raw: &RawImage,
     metadata: &rawler::decoders::RawMetadata,
+    compression: rawler::dng::DngCompression,
 ) -> Result<()> {
     use rawler::{
         dng::{
-            CompressionParams, CropMode, DNG_VERSION_V1_4, DngCompression,
-            DngPhotometricConversion, writer::DngWriter,
+            CompressionParams, CropMode, DNG_VERSION_V1_4, DngPhotometricConversion,
+            writer::DngWriter,
         },
         tags::{ExifTag, TiffCommonTag},
     };
@@ -648,7 +650,7 @@ pub(super) fn write_dng(
     frame.raw_image(
         raw,
         CropMode::Best,
-        DngCompression::Uncompressed,
+        compression,
         DngPhotometricConversion::Original,
         &CompressionParams::default(),
     )?;
@@ -784,7 +786,12 @@ fn cached_sensor_at(
     job.check().map_err(anyhow::Error::msg)?;
     let staging = tempfile::Builder::new().prefix(".tree-").tempdir_in(root)?;
     let path = staging.path().join("sensor.dng");
-    write_dng(&path, &raw, &metadata)?;
+    write_dng(
+        &path,
+        &raw,
+        &metadata,
+        rawler::dng::DngCompression::Uncompressed,
+    )?;
     job.check().map_err(anyhow::Error::msg)?;
     let record = CacheRecord {
         key: key.clone(),
@@ -1034,7 +1041,13 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sensor.dng");
-        write_dng(&path, &raw, &metadata).unwrap();
+        write_dng(
+            &path,
+            &raw,
+            &metadata,
+            rawler::dng::DngCompression::Uncompressed,
+        )
+        .unwrap();
         let bytes = fs::read(path).unwrap();
         let source = RawSource::new_from_slice(&bytes);
         let decoder = rawler::get_decoder(&source).unwrap();
