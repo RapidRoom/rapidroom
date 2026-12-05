@@ -678,6 +678,7 @@
       "logsButton": "Öffnen",
       "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
+        "searchIndexMessage": "Möchten Sie den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
         "confirmCacheTitle": "Cache löschen bestätigen",
         "confirmClearCache": "Cache löschen"
       },
@@ -693,6 +694,8 @@
         "resettingLayout": "Arbeitsbereich wird zurückgesetzt..."
       },
       "storage": {
+        "searchIndex": "Suchindex",
+        "searchIndexDesc": "Wird für die KI-Suche verwendet. Beim erneuten Öffnen eines Ordners wird er im Hintergrund neu aufgebaut.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

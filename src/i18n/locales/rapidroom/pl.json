@@ -710,6 +710,7 @@
       "logsButton": "Otwórz",
       "logsDesc": "Zobacz plik dziennika aplikacji w celu rozwiązywania problemów. Plik znajduje się w:",
       "modals": {
+        "searchIndexMessage": "Czy na pewno chcesz wyczyścić indeks wyszukiwania?\n\nIndeks każdego folderu zostanie odbudowany w tle przy następnym otwarciu.",
         "confirmCacheTitle": "Potwierdź wyczyszczenie pamięci",
         "confirmClearCache": "Wyczyść pamięć podręczną"
       },
@@ -725,6 +726,8 @@
         "resettingLayout": "Resetowanie obszaru roboczego..."
       },
       "storage": {
+        "searchIndex": "Indeks wyszukiwania",
+        "searchIndexDesc": "Używany przez wyszukiwanie AI. Jest odbudowywany w tle po ponownym otwarciu folderu.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

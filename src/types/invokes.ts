@@ -44,6 +44,7 @@ enum UpstreamInvokes {
   GeneratePresetPreview = 'generate_preset_preview',
   GenerateUncroppedPreview = 'generate_uncropped_preview',
   GetStorageUsage = 'get_storage_usage',
+  ClearSearchIndex = 'clear_search_index',
   ClearAiMapsCache = 'clear_ai_maps_cache',
   ClearAiModels = 'clear_ai_models',
   ClearImmichCache = 'clear_immich_cache',

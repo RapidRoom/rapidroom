@@ -24,6 +24,7 @@ export function useSearchIndexJob() {
         const { removeJob, startJob } = useProcessStore.getState();
         if (jobId) removeJob(jobId);
         jobId = startJob(JobKind.SearchIndex, {
+          status: editorOpen ? JobStatus.Paused : JobStatus.Running,
           progress: { current: payload.current, total: payload.total },
           detail: payload.folder,
         });
@@ -47,10 +48,15 @@ export function useSearchIndexJob() {
     ];
 
     let editorOpen = !!useEditorStore.getState().selectedImage;
-    const syncPause = () =>
+    const syncPause = () => {
+      const { jobs, updateJob } = useProcessStore.getState();
+      // A job that is already cancelling stays so until the backend confirms it.
+      if (jobId && (jobs[jobId]?.status === JobStatus.Running || jobs[jobId]?.status === JobStatus.Paused))
+        updateJob(jobId, { status: editorOpen ? JobStatus.Paused : JobStatus.Running });
       invoke(Invokes.SetSearchIndexPaused, { paused: editorOpen }).catch((err) =>
         console.error('Failed to pause the search index:', err),
       );
+    };
     void syncPause();
     const unsubscribe = useEditorStore.subscribe((state) => {
       const open = !!state.selectedImage;

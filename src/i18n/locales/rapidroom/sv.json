@@ -704,6 +704,7 @@
       "logsButton": "Open",
       "logsDesc": "View the application's log file for troubleshooting. The log is located at:",
       "modals": {
+        "searchIndexMessage": "Vill du rensa sökindexet?\n\nIndexet för varje mapp byggs om i bakgrunden nästa gång du öppnar den.",
         "confirmCacheTitle": "Confirm Cache Deletion",
         "confirmClearCache": "Clear Cache"
       },
@@ -719,6 +720,8 @@
         "resettingLayout": "Resetting workspace..."
       },
       "storage": {
+        "searchIndex": "Sökindex",
+        "searchIndexDesc": "Används av AI-sökning. Byggs om i bakgrunden när du öppnar en mapp igen.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

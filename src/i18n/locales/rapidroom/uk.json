@@ -609,7 +609,12 @@
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
     },
     "data": {
+      "modals": {
+        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття."
+      },
       "storage": {
+        "searchIndex": "Пошуковий індекс",
+        "searchIndexDesc": "Використовується для пошуку зі ШІ. Перебудовується у фоновому режимі після повторного відкриття папки.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
