@@ -1,4 +1,5 @@
 use std::ffi::{c_char, c_int};
+use std::io::Write;
 use std::path::Path;
 use std::ptr;
 
@@ -309,11 +310,29 @@ impl AudioMix {
         Ok(())
     }
 
+    pub fn write_samples(
+        &mut self,
+        output: &mut impl Write,
+        limit: usize,
+    ) -> Result<usize, String> {
+        let mut written = 0;
+        while written < limit {
+            let Some(frame) = self.pull()? else {
+                break;
+            };
+            let packed = packed_samples(self.libav, frame);
+            let length = packed.len().min(limit - written);
+            output
+                .write_all(&packed[..length])
+                .map_err(|e| e.to_string())?;
+            written += length;
+        }
+        Ok(written)
+    }
+
     pub fn read_all(&mut self) -> Result<Vec<u8>, String> {
         let mut output = Vec::new();
-        while let Some(frame) = self.pull()? {
-            output.extend_from_slice(packed_samples(self.libav, frame));
-        }
+        self.write_samples(&mut output, usize::MAX)?;
         Ok(output)
     }
 }

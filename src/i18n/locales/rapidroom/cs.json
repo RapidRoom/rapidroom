@@ -221,6 +221,17 @@
     },
     "viewer": {
       "windowTitle": "Prohlížeč RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Vaše úpravy jsou zachovány. Obnovte rozhraní a pokračujte bez restartu.",
+    "restore": "Obnovit rozhraní",
+    "title": {
+      "app": "Rozhraní narazilo na chybu",
+      "editor": "Editor narazil na chybu",
+      "library": "Knihovna narazila na chybu",
+      "timeline": "Časová osa narazila na chybu"
     }
   },
   "export": {
@@ -341,6 +352,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Zavřít prezentaci",
+      "interval": "Interval snímků",
+      "loop": "Opakovat prezentaci",
+      "next": "Další fotografie",
+      "pause": "Pozastavit prezentaci",
+      "play": "Spustit prezentaci",
+      "previewUnavailable": "Náhled není k dispozici",
+      "previous": "Předchozí fotografie",
+      "seconds": "{{seconds}} s",
+      "title": "Prezentace"
     }
   },
   "modals": {
@@ -488,6 +511,27 @@
       "undone": "Rename undone"
     }
   },
+  "permanentDelete": {
+    "confirm": "Delete Permanently",
+    "files": {
+      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+    },
+    "folder": {
+      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
+    },
+    "kept_few": "Kept {{count}} items that could not be moved to the trash.",
+    "kept_many": "Kept {{count}} items that could not be moved to the trash.",
+    "kept_one": "Kept {{count}} item that could not be moved to the trash.",
+    "kept_other": "Kept {{count}} items that could not be moved to the trash.",
+    "networkNote": "This is on a network share. If the share has no trash, you will be asked before anything is deleted permanently.",
+    "partial_few": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "partial_many": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "partial_one": "{{count}} other item was moved to the trash. Nothing else has been deleted.",
+    "partial_other": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "title": "Can't Move to Trash"
+  },
   "settings": {
     "categories": {
       "view": "View"
@@ -563,7 +607,8 @@
     "keybinds": {
       "actions": {
         "toggle_denoise_mark": "Toggle denoise mark",
-        "toggle_focus_peaking": "Toggle Focus Peaking"
+        "toggle_focus_peaking": "Toggle Focus Peaking",
+        "toggle_window_fullscreen": "Přepnout režim celé obrazovky"
       }
     },
     "processing": {

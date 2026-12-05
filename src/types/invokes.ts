@@ -26,6 +26,7 @@ enum UpstreamInvokes {
   CreateVirtualCopy = 'create_virtual_copy',
   CullImages = 'cull_images',
   DeleteFolder = 'delete_folder',
+  DeleteFolderPermanently = 'delete_folder_permanently',
   DiscardAiJobs = 'discard_ai_jobs',
   DuplicateFile = 'duplicate_file',
   EditInApp = 'edit_in_app',

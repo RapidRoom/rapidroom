@@ -15,7 +15,9 @@ use crate::masks::generation::{MaskDefinition, SubMask, generate_mask_bitmap};
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::{exif_processing, sidecar};
 use crate::render::adjustment_utils::effective_baseline_exposure;
-use crate::render::cache_utils::{DecodeFingerprint, FlightRole, clear_source_caches};
+use crate::render::cache_utils::{
+    DecodeFingerprint, DecodeFlights, DecodedImageCache, FlightRole, clear_source_caches,
+};
 use crate::render::color_space::{
     OutputColorSpace, fit_gamut, srgb_decode, srgb_encode, srgb_to_working, srgb_transfer,
     working_profile,
@@ -1679,12 +1681,30 @@ pub fn get_or_decode_pristine(
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     policy: PristineCachePolicy,
 ) -> Result<crate::render::cache_utils::DecodedImageCacheHit, String> {
+    get_or_decode_pristine_in(
+        &state.decoded_image_cache,
+        &state.decode_flights,
+        source_path,
+        settings,
+        cancel_token,
+        policy,
+    )
+}
+
+pub(crate) fn get_or_decode_pristine_in(
+    decoded_cache: &std::sync::Mutex<DecodedImageCache>,
+    decode_flights: &DecodeFlights,
+    source_path: &Path,
+    settings: &AppSettings,
+    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
+    policy: PristineCachePolicy,
+) -> Result<crate::render::cache_utils::DecodedImageCacheHit, String> {
     let path_str = source_path.to_string_lossy().to_string();
     let fingerprint = DecodeFingerprint::for_file(source_path, settings);
     let cached = || {
         fingerprint
             .as_ref()
-            .and_then(|fp| rapidroom::lookup_pristine(state, &path_str, fp, policy))
+            .and_then(|fp| rapidroom::lookup_pristine(decoded_cache, &path_str, fp, policy))
     };
     loop {
         if let Some(hit) = cached() {
@@ -1693,11 +1713,11 @@ pub fn get_or_decode_pristine(
         if is_cancelled(&cancel_token) {
             return Err("Load cancelled".to_string());
         }
-        let flight = match state.decode_flights.begin(&path_str) {
+        let flight = match decode_flights.begin(&path_str) {
             FlightRole::Follower(flight) => {
                 flight.wait();
                 if let Some(hit) =
-                    rapidroom::follower_hit(state, &flight, &fingerprint, policy, &path_str)
+                    rapidroom::follower_hit(decoded_cache, &flight, &fingerprint, policy, &path_str)
                 {
                     return Ok(hit);
                 }
@@ -1711,7 +1731,7 @@ pub fn get_or_decode_pristine(
 
         let (image, exif) = decode_pristine(source_path, &path_str, settings, cancel_token)?;
         return Ok(rapidroom::publish_decode(
-            state,
+            decoded_cache,
             &flight,
             path_str,
             fingerprint,
@@ -1773,6 +1793,11 @@ pub async fn load_image(
             .unwrap()
             .set_pinned_path(None);
         clear_source_caches(&state);
+        state
+            .ai_bitmap_cache
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
         state
             .patch_cache
             .lock()

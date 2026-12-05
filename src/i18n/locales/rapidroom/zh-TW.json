@@ -260,6 +260,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom 檢視器"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "你的編輯已保留。還原介面即可繼續使用，無需重新啟動。",
+    "restore": "還原介面",
+    "title": {
+      "app": "介面發生錯誤",
+      "editor": "編輯器發生錯誤",
+      "library": "圖庫發生錯誤",
+      "timeline": "時間軸發生錯誤"
     }
   },
   "export": {
@@ -377,6 +388,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "關閉簡報",
+      "interval": "投影片間隔",
+      "loop": "循環播放投影片",
+      "next": "下一張相片",
+      "pause": "暫停播放投影片",
+      "play": "播放投影片",
+      "previewUnavailable": "無法預覽",
+      "previous": "上一張相片",
+      "seconds": "{{seconds}} 秒",
+      "title": "簡報"
     }
   },
   "modals": {
@@ -518,6 +541,21 @@
       "undone": "已復原重新命名"
     }
   },
+  "permanentDelete": {
+    "confirm": "Delete Permanently",
+    "files": {
+      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+    },
+    "folder": {
+      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
+    },
+    "kept_other": "Kept {{count}} items that could not be moved to the trash.",
+    "networkNote": "This is on a network share. If the share has no trash, you will be asked before anything is deleted permanently.",
+    "partial_other": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "title": "Can't Move to Trash"
+  },
   "settings": {
     "categories": {
       "view": "View"
@@ -601,7 +639,8 @@
         "flag_reject": "標記為拒絕",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "切換參考檢視"
+        "toggle_reference_view": "切換參考檢視",
+        "toggle_window_fullscreen": "切換全螢幕"
       }
     },
     "processing": {

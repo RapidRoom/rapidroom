@@ -40,7 +40,13 @@ impl DenoisedOutput {
     }
 }
 
-pub type DenoiseResult = Arc<Mutex<Option<(u64, DenoisedOutput)>>>;
+pub type DenoiseResult = Arc<Mutex<Option<StoredResult>>>;
+
+pub struct StoredResult {
+    job_id: u64,
+    // A result being saved keeps its job ID but transfers ownership of the image.
+    output: Option<DenoisedOutput>,
+}
 
 #[derive(Default)]
 struct CancelToken {
@@ -286,10 +292,13 @@ fn store_result(
 ) -> Result<(), String> {
     let mut slot = slot.lock().unwrap();
     job.check()?;
-    if slot.as_ref().is_some_and(|(id, _)| *id > job.id) {
+    if slot.as_ref().is_some_and(|stored| stored.job_id > job.id) {
         return Err(DENOISE_CANCELLED.to_string());
     }
-    *slot = Some((job.id, image));
+    *slot = Some(StoredResult {
+        job_id: job.id,
+        output: Some(image),
+    });
     Ok(())
 }
 
@@ -298,9 +307,20 @@ pub fn create_denoise_job(state: tauri::State<'_, AppState>) -> u64 {
     state.denoise_jobs.create()
 }
 
+fn cancel_job(jobs: &DenoiseJobs, result: &DenoiseResult, job_id: u64) {
+    jobs.cancel(job_id);
+    let mut result = result.lock().unwrap();
+    if result
+        .as_ref()
+        .is_some_and(|stored| stored.job_id == job_id)
+    {
+        *result = None;
+    }
+}
+
 #[tauri::command]
 pub fn cancel_denoise(job_id: u64, state: tauri::State<'_, AppState>) {
-    state.denoise_jobs.cancel(job_id);
+    cancel_job(&state.denoise_jobs, &state.denoise_result, job_id);
 }
 
 #[tauri::command]
@@ -596,26 +616,34 @@ pub async fn save_denoised_image(
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
     crate::library::file_ops::ensure_card_writable_for_paths(&[&original_path_str])?;
-    let denoised_image = {
-        let mut slot = state.denoise_result.lock().unwrap();
-        match slot.take() {
-            Some((id, image)) if id == job_id => image,
-            other => {
-                *slot = other;
-                return Err(
-                    "No denoised image found in memory. It might have already been saved or cleared."
-                        .to_string(),
-                );
-            }
-        }
-    };
+    save_result(&state.denoise_result, job_id, |output| {
+        save_denoised_next_to(&original_path_str, output)
+    })
+}
 
-    let saved = save_denoised_next_to(&original_path_str, &denoised_image);
-    if saved.is_err() {
-        // Keep the result so the user can retry the save without denoising again.
-        let mut slot = state.denoise_result.lock().unwrap();
-        if slot.is_none() {
-            *slot = Some((job_id, denoised_image));
+fn save_result(
+    result: &DenoiseResult,
+    job_id: u64,
+    save: impl FnOnce(&DenoisedOutput) -> Result<String, String>,
+) -> Result<String, String> {
+    let output = result
+        .lock()
+        .unwrap()
+        .as_mut()
+        .filter(|stored| stored.job_id == job_id)
+        .and_then(|stored| stored.output.take())
+        .ok_or_else(|| {
+            "No denoised image found in memory. It might have already been saved or cleared."
+                .to_string()
+        })?;
+    let saved = save(&output);
+    let mut result = result.lock().unwrap();
+    if let Some(stored) = result.as_mut().filter(|stored| stored.job_id == job_id) {
+        if saved.is_ok() {
+            *result = None;
+        } else {
+            // A failed save is retryable while this job still owns the slot.
+            stored.output = Some(output);
         }
     }
     saved
@@ -1941,7 +1969,7 @@ mod tests {
             store_result(&slot, &old, image()).unwrap_err(),
             DENOISE_CANCELLED
         );
-        assert_eq!(slot.lock().unwrap().as_ref().unwrap().0, new.id);
+        assert_eq!(slot.lock().unwrap().as_ref().unwrap().job_id, new.id);
 
         let (newest, _) = job_with_events(&jobs, |_, _| false);
         jobs.cancel(newest.id);
@@ -1949,7 +1977,54 @@ mod tests {
             store_result(&slot, &newest, image()).unwrap_err(),
             DENOISE_CANCELLED
         );
-        assert_eq!(slot.lock().unwrap().as_ref().unwrap().0, new.id);
+        assert_eq!(slot.lock().unwrap().as_ref().unwrap().job_id, new.id);
+    }
+
+    #[test]
+    fn closing_a_completed_denoise_releases_its_image_only() {
+        let slot: DenoiseResult = Arc::default();
+        let jobs = Arc::new(DenoiseJobs::default());
+        let (job, _) = job_with_events(&jobs, |_, _| false);
+        let (other, _) = job_with_events(&jobs, |_, _| false);
+        let image = Rgb32FImage::new(6000, 4000);
+        let bytes = std::mem::size_of_val(image.as_raw().as_slice());
+        store_result(
+            &slot,
+            &job,
+            DenoisedOutput::Image(DynamicImage::ImageRgb32F(image)),
+        )
+        .unwrap();
+        jobs.finish(job.id);
+
+        cancel_job(&jobs, &slot, other.id);
+        assert_eq!(slot.lock().unwrap().as_ref().unwrap().job_id, job.id);
+        cancel_job(&jobs, &slot, job.id);
+        assert!(slot.lock().unwrap().is_none());
+        println!("24 MP denoise result retained after close: {bytes} bytes before, 0 bytes after");
+    }
+
+    #[test]
+    fn failed_denoise_save_retries_unless_the_dialog_closed() {
+        let slot: DenoiseResult = Arc::default();
+        let jobs = Arc::new(DenoiseJobs::default());
+        let (job, _) = job_with_events(&jobs, |_, _| false);
+        store_result(&slot, &job, DenoisedOutput::Raw(vec![1, 2, 3])).unwrap();
+
+        assert_eq!(
+            save_result(&slot, job.id, |_| Err("disk full".into())).unwrap_err(),
+            "disk full"
+        );
+        assert_eq!(
+            save_result(&slot, job.id, |output| {
+                assert!(matches!(output, DenoisedOutput::Raw(bytes) if bytes == &[1, 2, 3]));
+                assert!(save_result(&slot, job.id, |_| panic!("duplicate save")).is_err());
+                cancel_job(&jobs, &slot, job.id);
+                Err("disk still full".into())
+            })
+            .unwrap_err(),
+            "disk still full"
+        );
+        assert!(slot.lock().unwrap().is_none());
     }
 
     fn batch_dir() -> (tempfile::TempDir, Vec<String>) {

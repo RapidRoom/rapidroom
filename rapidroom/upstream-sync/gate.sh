@@ -32,6 +32,9 @@ for line in lines[start + 1:]:
         break
     if line.strip() and not line.lstrip().startswith("#"):
         block.append(line)
+# The draft-skip change added this one trigger-type line; it does not change which paths trigger a run.
+if block and block[0] == "    types: [opened, synchronize, reopened, ready_for_review]":
+    block = block[1:]
 expected = ["    paths:", *[f"      - '{pattern}'" for pattern in patterns]]
 if block != expected:
     sys.exit(1)
