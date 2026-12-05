@@ -89,9 +89,10 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
     }
     targets.sort();
     targets.dedup();
+    // The mutex guards no data, so a writer that panicked leaves nothing to repair.
     let mutex = SIDECAR_WRITE_LOCK
         .lock()
-        .map_err(|_| std::io::Error::other("Sidecar write lock poisoned"))?;
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let files = targets
         .iter()
         .map(|p| lock_sidecar_file(p))
@@ -793,5 +794,26 @@ mod unreadable_sidecar_tests {
         fs::write(&sidecar, "  \n").unwrap();
         assert!(load_sidecar(&sidecar).adjustments.is_null());
         assert!(update_sidecar_file(&sidecar, |m| m.rating = 2).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod poisoned_write_lock {
+    use super::*;
+
+    #[test]
+    fn a_panicking_update_does_not_disable_later_sidecar_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("photo.jpg.rrdata");
+        let panicked = std::thread::spawn({
+            let sidecar = sidecar.clone();
+            move || update_sidecar_file(&sidecar, |_| panic!("update closure panicked"))
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(SIDECAR_WRITE_LOCK.is_poisoned());
+
+        let saved = update_sidecar_file(&sidecar, |metadata| metadata.rating = 3).unwrap();
+        assert_eq!(saved.rating, 3);
     }
 }

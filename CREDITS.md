@@ -4,6 +4,12 @@ RapidRoom is built on other people's work. This file lists where every non-upstr
 
 Filter-exit Undo is adapted from [CyberTimon’s RapidRAW commit 4eb6b2da](https://github.com/CyberTimon/RapidRAW/commit/4eb6b2da6a4d43ec2d137dda1977e6708a060336) and [the rated/rejected restoration fix 18ebf030](https://github.com/CyberTimon/RapidRAW/commit/18ebf0307336e955991a6af3356f7f8ce1f4a21b). yojen7 with Codex adapted snapshots, colour labels and Undo to RapidRoom’s ordered metadata writer and failure rollback.
 
+The interface error boundary and its Restore interface card are adapted from `src/components/ui/AppErrorBoundary.tsx` in [RapidReady](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src/components/ui/AppErrorBoundary.tsx) at `013c5bfcb19d210d413a531bd241aac64afdafbf` (MIT; the README says "MIT License. Created by Ole N"). Yojen adapted it to RapidRoom's views and edit autosave.
+
+## Optional Lightroom workspace
+
+Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.
@@ -141,6 +147,7 @@ The optional Okeinla 1.1 method (#627) runs the [Okeinla 1.1 weights by Ayéda O
 | DA2 Small depth geometry test scenarios | Duecki (CalibRaw), adapted by Yojen with Codex | [CalibRaw@2466ca66](https://github.com/Duecki1/CalibRaw/commit/2466ca6662c3fd1e901377c0450b19f5f96d3e85), GPL-3.0-or-later; licence retained in `src-tauri/tests/fixtures/depth/` |
 | Focus peaking from a full-photo focus map (Z shortcut, sensitivity setting) | [tybiboune](https://github.com/tybiboune) with Claude Opus 5.5 and Claude Sonnet 5.5, adapted by yojen7 | [bca7f015](https://github.com/tybiboune/RapidRAW/commit/bca7f0158587ea02f2793589e432d1085e11805c), [adf1f7e1](https://github.com/tybiboune/RapidRAW/commit/adf1f7e1940f1d6e23481cf248f8d12f73f08548), [ac3fa99d](https://github.com/tybiboune/RapidRAW/commit/ac3fa99d84e4e2a084e67d87a906e74c2fa5368b), [d805e0ab](https://github.com/tybiboune/RapidRAW/commit/d805e0aba711f6f172849e95dd000ac057e088a2), [a6db34f6](https://github.com/tybiboune/RapidRAW/commit/a6db34f6ef99ffb2f1b65b789601154d2047a72c), [26526c57](https://github.com/tybiboune/RapidRAW/commit/26526c574d175f510be96cb2d69e1f39e957cca2), [0ce874cc](https://github.com/tybiboune/RapidRAW/commit/0ce874cc9a9ca18181e7cf309b6be7eb6b9b4cdf), [7ebceb90](https://github.com/tybiboune/RapidRAW/commit/7ebceb903ebe81b05bc14e6a6230630fd708c906) in tybiboune/RapidRAW (AGPL-3.0) |
 | Network share detection (`is_network_path`) for the delete dialog | [sebastian-xyz](https://github.com/sebastian-xyz) (RapidReady PR #40), adapted by yojen7 with Claude Code | [on370/rapidready@013c5bf](https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf), `src-tauri/crates/rapidready-core/src/metadata_resolver/linux_mounts.rs`, MIT ("MIT License. Created by Ole N" in its README; no separate LICENSE file) |
+| Full-window presentation and slideshow | [on370](https://github.com/on370), adapted for RapidRoom | [on370/rapidready@013c5bf](https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf), `src/components/views/library/components/FullscreenViewer.tsx`, MIT ([README license statement](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/README.md#-license); no separate LICENSE file) |
 
 ## RapidRoom changes
 
@@ -211,6 +218,10 @@ Terminal dock containment, compact header and stepped native layout checks: orig
 
 24 Lightroom XMP starter presets adapted from [pch/rawmakase](https://github.com/pch/rawmakase/commit/a0bda901ada403fc48d926960f3dce8016670bcb), copyright 2026 RAWmakase contributors, MIT. The original licence, per-file hashes and exclusions are retained in `src-tauri/resources/starter-presets/`. Piotr Chmolowski authored the source. Both Creative presets naming Adobe Standard are excluded. The React browser and Rust XMP export are original RapidRoom implementations.
 
+### RAWmakase freedesktop thumbnailer
+
+The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thumbnail --size %s %i %o` subcommand comes from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e2) (MIT, copyright 2026 RAWmakase contributors; Piotr Chmolowski authored the source). No RAWmakase code is copied: the command, MIME list and packaging are original RapidRoom work reusing RapidRoom's own embedded-preview reader.
+
 ### AutoShade assistant text boundaries
 
 The data-only envelope, bounded UTF-8 text, shared free-text budget and assistant-output projection pattern were studied in [AutoShade by skymanbp](https://github.com/skymanbp/autoshade/tree/cbca12b5a903ff8d71faf25a3966ed3712e839ba/src/advisor), under the [MIT licence](rapidroom/LICENSES/autoshade-MIT.txt). RapidRoom’s MCP, terminal context, secret-pattern redaction and edit-name preservation integration are original adaptations. These deterministic boundaries reduce injection exposure; they do not establish immunity of a remote model to hostile instructions.
@@ -277,3 +288,7 @@ Counter-based noise, clipping/quantization controls, star/LED fixtures and the
 RapidRoom integration design are original work by Yojen with Codex. No donor
 estimator, fitted tables, candidate shader, photographs or model weights are
 included.
+
+## Autofocus points overlay
+
+The Canon and Nikon reading rules (AF image frame, Y direction, selected and in-focus points, the Expeed 7 `AFInfo2` layout, area validation and the EXIF orientation table) are adapted from [julyx10/lap@c306fc9c](https://github.com/julyx10/lap/commit/c306fc9c9aa3b00f6773497ad39b81b076253fca), `src-tauri/src/t_af_area.rs` by fmontagut, GPL-3.0-or-later. Lap reads the tags through an ExifTool port; RapidRoom decodes the same maker-note bytes itself, following ExifTool's `Canon.pm` and `Nikon.pm` tables. Sony support (`FocusLocation`, `FocusFrameSize`, the RX100 focal-plane points) and the overlay are original work by Yojen, checked against ExifTool on ILCE-7CM2 and DSC-RX100M7 raws and on CC0 samples from raw.pixls.us.

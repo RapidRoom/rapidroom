@@ -21,8 +21,9 @@ use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::display::DisplayLayer;
 use crate::render::gpu::output::{
     process_and_get_dynamic_image, process_and_get_dynamic_image_oneshot,
+    process_and_get_dynamic_image_with_precision,
 };
-use crate::render::gpu::processor::RenderRequest;
+use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::image_processing::downscale_f32_image;
 use crate::render::options::{resolve_render_options, resolve_render_options_from_handle};
 use crate::render::preview::{
@@ -251,6 +252,113 @@ pub async fn sample_preview_area(
     })
     .await
     .map_err(|e| format!("Task panicked: {}", e))?
+}
+
+#[tauri::command]
+pub async fn sample_point_color_input(
+    path: String,
+    mask_id: Option<String>,
+    mut adjustments: serde_json::Value,
+    x: f32,
+    y: f32,
+    radius: f32,
+    app_handle: tauri::AppHandle,
+) -> Result<crate::render::point_color::Sample, String> {
+    if adjustments["monochromeEnabled"].as_bool().unwrap_or(false) {
+        return Err("Point Color sampling is unavailable in Black & White mode".into());
+    }
+    if ![x, y, radius].iter().all(|value| value.is_finite())
+        || !(0.0..=1.0).contains(&x)
+        || !(0.0..=1.0).contains(&y)
+        || !(0.0..=0.1).contains(&radius)
+    {
+        return Err("Invalid Point Color sample coordinates".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        let state = app_handle.state::<AppState>();
+        let context = get_or_init_gpu_context(&state, &app_handle)?;
+        let active_image = || {
+            state
+                .original_image
+                .lock()
+                .map_err(|_| "Image state unavailable".to_string())
+                .map(|image| image.as_ref().filter(|image| image.path == path).cloned())
+        };
+        let loaded_image = active_image()?.ok_or("Active image changed")?;
+        hydrate_adjustments(&state, &mut adjustments);
+        crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
+
+        let transform_hash =
+            loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
+        let preview = state
+            .cached_preview_for(PreviewTarget::Editor)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|cached| cached.transform_hash == transform_hash)
+            .map(|cached| cached.preview.clone())
+            .ok_or("Editor preview is not ready")?;
+        let source = preview.render_source(&adjustments);
+
+        let (width, height) = source.size();
+        let half = (radius * width as f32).max(1.0);
+        let x0 = (x * width as f32 - half).clamp(0.0, width as f32 - 1.0) as u32;
+        let y0 = (y * height as f32 - half).clamp(0.0, height as f32 - 1.0) as u32;
+        let x1 = ((x * width as f32 + half).ceil() as u32).clamp(x0 + 1, width);
+        let y1 = ((y * height as f32 + half).ceil() as u32).clamp(y0 + 1, height);
+
+        let editor_render = EditorRender::prepare(
+            &state,
+            &loaded_image,
+            &adjustments,
+            (width, height),
+            preview.scale,
+            preview.unscaled_crop_offset,
+            resolve_render_options_from_handle(&app_handle, loaded_image.is_raw),
+            state.load_image_generation.load(Ordering::SeqCst),
+        );
+        let roi = crate::render::gpu::processor::Roi {
+            x: x0,
+            y: y0,
+            width: x1 - x0,
+            height: y1 - y0,
+        };
+        let mut request = editor_render.request(Some(roi), false);
+        request.adjustments.global.point_color_input = 1;
+        if let Some(id) = mask_id {
+            let definitions = parse_mask_definitions(&adjustments);
+            if !definitions.iter().any(|mask| mask.id == id) {
+                return Err("Selected mask changed".into());
+            }
+            let index = definitions
+                .iter()
+                .filter(|mask| mask.visible && !mask.sub_masks.is_empty())
+                .take(crate::render::uniforms::MAX_MASKS)
+                .position(|mask| mask.id == id)
+                .ok_or("Selected mask is hidden, empty, or unavailable")?;
+            request.adjustments.global.point_color_input = index as u32 + 2;
+        }
+        let output = process_and_get_dynamic_image_with_precision(
+            &context,
+            &state,
+            &source,
+            request,
+            "sample_point_color_input",
+            RenderOutputPrecision::SixteenBit,
+        )?;
+        if active_image()?.is_none() {
+            return Err("Active image changed".into());
+        }
+        let (roi_width, roi_height) = (roi.width as f32, roi.height as f32);
+        crate::render::point_color::average_sample(
+            &output,
+            (x * width as f32 - x0 as f32) / roi_width,
+            (y * height as f32 - y0 as f32) / roi_height,
+            radius * width as f32 / roi_width,
+        )
+    })
+    .await
+    .map_err(|error| format!("Point Color sampling task failed: {error}"))?
 }
 
 #[tauri::command]

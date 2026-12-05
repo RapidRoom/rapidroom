@@ -43,6 +43,23 @@
     "title": "Command palette",
     "valueHint": "Type a value or use Left / Right"
   },
+  "pointColor": {
+    "title": "Point Color",
+    "hsl": "HSL",
+    "pick": "Pick a Point Color on the photo",
+    "select": "Select Point Color {{index}}",
+    "delete": "Delete selected Point Color",
+    "empty": "Pick a color on the photo to adjust nearby colors.",
+    "bounded": "Shifts adapt to the selected range to keep colors in order.",
+    "sampleFailed": "Could not sample this color. Try again on the photo.",
+    "hueShift": "Hue Shift",
+    "saturationShift": "Saturation Shift",
+    "luminanceShift": "Luminance Shift",
+    "hueRange": "Hue Range",
+    "chromaRange": "Saturation Range",
+    "lightnessRange": "Luminance Range",
+    "smoothness": "Smoothness"
+  },
   "contextMenus": {
     "albums": {
       "importLightroom": "Import Lightroom Catalog…",
@@ -189,6 +206,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -256,6 +275,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Your edits are kept. Restore the interface to carry on without restarting.",
+    "restore": "Restore interface",
+    "title": {
+      "app": "The interface hit an error",
+      "editor": "The editor hit an error",
+      "library": "The library hit an error",
+      "timeline": "The timeline hit an error"
     }
   },
   "export": {
@@ -373,6 +403,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Close presentation",
+      "interval": "Slide interval",
+      "loop": "Loop slideshow",
+      "next": "Next photo",
+      "pause": "Pause slideshow",
+      "play": "Play slideshow",
+      "previewUnavailable": "Preview unavailable",
+      "previous": "Previous photo",
+      "seconds": "{{seconds}} s",
+      "title": "Presentation"
     }
   },
   "modals": {
@@ -628,7 +670,11 @@
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
-      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars."
+      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
+      "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
+      "lightroomKeymap": "Lightroom shortcuts",
+      "workspacePreset": "Workspace preset",
+      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom."
     },
     "keybinds": {
       "actions": {
@@ -638,10 +684,16 @@
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
         "save_preset_xmp": "Save new XMP preset",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_dock_height": "Expand or restore AI panel",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Toggle reference view"
+        "toggle_reference_view": "Toggle reference view",
+        "toggle_window_fullscreen": "Toggle window fullscreen",
+        "toggle_before_after": "Before / After",
+        "open_develop": "Develop module",
+        "toggle_clipping": "Toggle clipping warnings",
+        "open_library": "Library module"
       }
     },
     "processing": {
@@ -762,5 +814,44 @@
     "save": "Save",
     "cancel": "Cancel",
     "confirmDelete": "Delete this named snapshot? Its saved state will be removed."
+  },
+  "lightroomWorkspace": {
+    "navigator": "Navigator",
+    "fit": "Fit",
+    "presets": "Presets",
+    "collections": "Folders / Collections",
+    "basic": "Basic",
+    "curve": "Tone Curve",
+    "mixer": "Color Mixer",
+    "grading": "Color Grading",
+    "detail": "Detail",
+    "lens": "Lens Corrections",
+    "transform": "Transform",
+    "effects": "Effects",
+    "calibration": "Calibration",
+    "crop": "Crop",
+    "healing": "Healing",
+    "masks": "Masks",
+    "tools": "Develop tools",
+    "extra": "Extra RapidRoom controls",
+    "profile": "Profile",
+    "profileLabel": "Rendering profile",
+    "basicProfile": "RapidRoom Basic",
+    "agxProfile": "RapidRoom AgX",
+    "treatment": "Treatment",
+    "color": "Color",
+    "bw": "B&W",
+    "texture": "Texture",
+    "clarity": "Clarity",
+    "dehaze": "Dehaze",
+    "presence": "Presence",
+    "beforeAfter": "Before / After",
+    "modules": "Modules",
+    "library": "Library",
+    "develop": "Develop",
+    "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
+    "quickDevelop": "Quick Develop",
+    "selectPhoto": "Select a photo to use Quick Develop.",
+    "snapshotsHistory": "Snapshots / History"
   }
 }

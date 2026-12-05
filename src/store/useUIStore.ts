@@ -26,6 +26,7 @@ import {
 } from './rapidroomWorkspace';
 import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
+import type { LibraryPresentation } from '../utils/libraryPresentation';
 
 export * from './rapidroomUISlices';
 export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
@@ -255,6 +256,7 @@ export function reconcileWorkspace(
   const allowedPanels = new Set(mode === 'video' ? defaultPlacedPanels : [...defaultPlacedPanels, Panel.Filmstrip]);
 
   const defaultWorkspace: NormalizedWorkspace = {
+    bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
     leftPanelWidth: DEFAULT_PANEL_WIDTH,
     rightPanelWidth: DEFAULT_PANEL_WIDTH,
     leftTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
@@ -332,6 +334,7 @@ export function reconcileWorkspace(
       defaultWorkspace.panelSwitcherPlacement,
     ),
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
+    bottomPanelHeight: Math.max(64, Math.min(400, savedWorkspace.bottomPanelHeight || DEFAULT_BOTTOM_PANEL_HEIGHT)),
     bottomDockHeight: loadedBottomDockHeight(savedWorkspace),
     filmstripColumns: Math.min(
       MAX_FILMSTRIP_COLUMNS,
@@ -517,6 +520,7 @@ const placePanel = (
 
 export interface UIState extends RapidRoomUIState {
   activeView: string;
+  libraryPresentation: LibraryPresentation | null;
   isFullScreen: boolean;
   isWindowFullScreen: boolean;
   isViewerOpen: boolean;
@@ -607,6 +611,7 @@ export interface UIState extends RapidRoomUIState {
 export const useUIStore = create<UIState>((set, get) => ({
   ...createRapidRoomSlices(set, get),
   activeView: 'library',
+  libraryPresentation: null,
   isFullScreen: false,
   isWindowFullScreen: false,
   isViewerOpen: false,
@@ -685,7 +690,13 @@ export const useUIStore = create<UIState>((set, get) => ({
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
 
-  setUI: (updater) => set((state) => (typeof updater === 'function' ? updater(state) : updater)),
+  setUI: (updater) =>
+    set((state) => {
+      const changes = typeof updater === 'function' ? updater(state) : updater;
+      return changes.activeView && changes.activeView !== 'library' && state.libraryPresentation
+        ? { ...changes, libraryPresentation: null }
+        : changes;
+    }),
 
   setLayoutDragItem: (panel) => set({ activeLayoutDragItem: panel }),
 

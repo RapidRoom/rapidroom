@@ -1794,6 +1794,11 @@ pub async fn load_image(
             .set_pinned_path(None);
         clear_source_caches(&state);
         state
+            .ai_bitmap_cache
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
+        state
             .patch_cache
             .lock()
             .unwrap_or_else(|e| e.into_inner())
