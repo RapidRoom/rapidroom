@@ -705,6 +705,7 @@
       "logsButton": "開く",
       "logsDesc": "トラブルシューティングのためにアプリのログファイルを表示します。ログの場所:",
       "modals": {
+        "searchIndexMessage": "検索インデックスを削除しますか？\n\n各フォルダーのインデックスは、次に開いたときにバックグラウンドで再構築されます。",
         "confirmCacheTitle": "キャッシュ削除の確認",
         "confirmClearCache": "キャッシュを削除"
       },
@@ -720,6 +721,8 @@
         "resettingLayout": "ワークスペースをリセット中..."
       },
       "storage": {
+        "searchIndex": "検索インデックス",
+        "searchIndexDesc": "AI検索に使用します。フォルダーを開き直すとバックグラウンドで再構築されます。",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

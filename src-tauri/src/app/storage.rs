@@ -233,6 +233,7 @@ pub fn evict_oldest(dir: &Path, extension: &str, limit: u64, keep: impl Fn(&Path
 pub fn initialize_caches(cache_dir: PathBuf) {
     VIDEO_CACHE.initialize(crate::video::proxy::cache_root_in(&cache_dir));
     THUMBNAIL_CACHE.initialize(cache_dir.join("thumbnails"));
+    std::thread::spawn(move || prune_search_index_stores(&cache_dir));
 }
 
 pub fn reset_thumbnail_estimate() {
@@ -276,6 +277,7 @@ pub struct StorageUsage {
     ai_denoise: u64,
     ai_upscale: u64,
     ai_maps: u64,
+    search_index: u64,
     metadata: u64,
     immich: u64,
     immich_projects: u64,
@@ -312,6 +314,85 @@ fn dir_size(path: &Path) -> u64 {
         .sum()
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn pruning_mounts() -> Option<Vec<crate::library::linux_mounts::MountEntry>> {
+    crate::library::linux_mounts::current_mounts()
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn pruning_mounts() -> Option<Vec<crate::library::linux_mounts::MountEntry>> {
+    None
+}
+
+fn mount_allows_pruning(
+    folder: &Path,
+    parent: &Path,
+    mounts: &[crate::library::linux_mounts::MountEntry],
+) -> bool {
+    use crate::library::linux_mounts::{find_mount_for, is_remote_mount_entry};
+
+    let Some(mount) = find_mount_for(mounts, parent) else {
+        return false;
+    };
+    if is_remote_mount_entry(mount) || mount.fs_type == "autofs" {
+        return false;
+    }
+
+    ["/mnt", "/media", "/run/media"].iter().all(|root| {
+        let root = Path::new(root);
+        !folder.starts_with(root) || mount.mount_point.starts_with(root)
+    })
+}
+
+fn prune_search_index_stores_with_mounts(
+    cache_dir: &Path,
+    mounts: Option<&[crate::library::linux_mounts::MountEntry]>,
+) {
+    use crate::library::tagging::embeddings;
+
+    let Some(mounts) = mounts else {
+        return;
+    };
+    for (path, _) in dir_files(&embeddings::stores_dir(cache_dir))
+        .filter(|(path, _)| path.extension().is_some_and(|ext| ext == "bin"))
+    {
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let Some(folder) = embeddings::stored_folder(&bytes) else {
+            continue;
+        };
+        if !folder.is_absolute() || path != embeddings::store_path(cache_dir, &folder) {
+            continue;
+        }
+        // `symlink_metadata`, not `try_exists`: a link to an unplugged drive is still there.
+        match folder.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => continue,
+        }
+        // An empty parent may be the mount point of a share that isn't mounted right now.
+        let Some(parent) = folder.parent().filter(|parent| {
+            fs::read_dir(parent).is_ok_and(|mut entries| entries.next().is_some())
+        }) else {
+            continue;
+        };
+        let Ok(parent) = parent.canonicalize() else {
+            continue;
+        };
+        if !mount_allows_pruning(&folder, &parent, mounts) {
+            continue;
+        }
+        if let Err(e) = fs::remove_file(&path) {
+            log::warn!("Could not prune search index store {}: {e}", path.display());
+        }
+    }
+}
+
+fn prune_search_index_stores(cache_dir: &Path) {
+    let mounts = pruning_mounts();
+    prune_search_index_stores_with_mounts(cache_dir, mounts.as_deref());
+}
+
 #[tauri::command]
 pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, String> {
     let dirs = storage_dirs(&app_handle)?;
@@ -328,6 +409,9 @@ pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, St
             ai_denoise: dir_size(&dirs.cache.join("ai_denoise")),
             ai_upscale: dir_size(&dirs.cache.join("ai_upscale")),
             ai_maps: dir_size(&dirs.cache.join("ai_maps")),
+            search_index: dir_size(&crate::library::tagging::embeddings::stores_dir(
+                &dirs.cache,
+            )),
             metadata: dir_size(&dirs.cache.join("exif")),
             immich: dir_size(&dirs.cache.join("immich")),
             immich_projects,
@@ -340,6 +424,18 @@ pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, St
         }
     })
     .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn clear_search_index(app_handle: AppHandle) -> Result<(), String> {
+    let cache_dir = storage_dirs(&app_handle)?.cache;
+    crate::library::tagging::search::SEARCH_INDEX.cancel();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::library::tagging::embeddings::clear(&cache_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())
 }
 
@@ -379,4 +475,109 @@ pub async fn clear_ai_models(
             .map_err(|e| format!("Failed to remove AI models: {}", e))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod search_index_pruning_tests {
+    use super::*;
+    use crate::library::linux_mounts::MountEntry;
+    use crate::library::tagging::embeddings::{self, FolderEmbeddings};
+
+    fn mount(path: &Path, fs_type: &str) -> MountEntry {
+        MountEntry {
+            mount_point: path.to_path_buf(),
+            fs_type: fs_type.to_string(),
+            source: "test".to_string(),
+        }
+    }
+
+    #[test]
+    fn pruning_requires_a_missing_folder_with_an_accessible_local_parent() {
+        let temp = tempfile::tempdir().unwrap();
+        let cache = temp.path().join("cache");
+        let library = temp.path().join("library");
+        let present = library.join("present");
+        let deleted = library.join("deleted");
+        let missing_parent = temp.path().join("missing-parent").join("deleted");
+        let remote = temp.path().join("remote");
+        let remote_deleted = remote.join("deleted");
+        fs::create_dir_all(&present).unwrap();
+        fs::create_dir_all(&remote).unwrap();
+
+        let store = FolderEmbeddings::default();
+        for folder in [&present, &deleted, &missing_parent, &remote_deleted] {
+            embeddings::save(&cache, folder, &store).unwrap();
+        }
+        let mounts = vec![mount(temp.path(), "ext4"), mount(&remote, "cifs")];
+
+        prune_search_index_stores_with_mounts(&cache, None);
+        assert!(embeddings::store_path(&cache, &deleted).exists());
+
+        prune_search_index_stores_with_mounts(&cache, Some(&mounts));
+        assert!(embeddings::store_path(&cache, &present).exists());
+        assert!(!embeddings::store_path(&cache, &deleted).exists());
+        assert!(embeddings::store_path(&cache, &missing_parent).exists());
+        assert!(embeddings::store_path(&cache, &remote_deleted).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pruning_keeps_stores_when_the_folder_may_only_be_unreachable() {
+        let temp = tempfile::tempdir().unwrap();
+        let cache = temp.path().join("cache");
+        // A link to a drive that is unplugged: the link is there, its target is not.
+        let library = temp.path().join("library");
+        fs::create_dir_all(&library).unwrap();
+        fs::create_dir_all(library.join("sibling")).unwrap();
+        let dangling = library.join("external");
+        std::os::unix::fs::symlink(temp.path().join("unplugged"), &dangling).unwrap();
+        // A folder directly under a mount point that is not mounted: the parent is empty.
+        let share = temp.path().join("share");
+        let on_share = share.join("photos");
+        fs::create_dir_all(&share).unwrap();
+
+        let store = FolderEmbeddings::default();
+        for folder in [&dangling, &on_share] {
+            embeddings::save(&cache, folder, &store).unwrap();
+        }
+        let mounts = vec![mount(temp.path(), "ext4")];
+        prune_search_index_stores_with_mounts(&cache, Some(&mounts));
+        assert!(embeddings::store_path(&cache, &dangling).exists());
+        assert!(embeddings::store_path(&cache, &on_share).exists());
+    }
+
+    #[test]
+    fn absent_removable_and_unknown_mounts_are_not_prunable() {
+        let root = vec![mount(Path::new("/"), "ext4")];
+        assert!(!mount_allows_pruning(
+            Path::new("/mnt/drive/photos"),
+            Path::new("/mnt/drive"),
+            &root,
+        ));
+        assert!(!mount_allows_pruning(
+            Path::new("/home/user/photos"),
+            Path::new("/home/user"),
+            &[],
+        ));
+
+        let mounted = vec![
+            mount(Path::new("/"), "ext4"),
+            mount(Path::new("/mnt/drive"), "ext4"),
+        ];
+        assert!(mount_allows_pruning(
+            Path::new("/mnt/drive/photos"),
+            Path::new("/mnt/drive"),
+            &mounted,
+        ));
+
+        let remote = vec![
+            mount(Path::new("/"), "ext4"),
+            mount(Path::new("/mnt/drive"), "nfs"),
+        ];
+        assert!(!mount_allows_pruning(
+            Path::new("/mnt/drive/photos"),
+            Path::new("/mnt/drive"),
+            &remote,
+        ));
+    }
 }

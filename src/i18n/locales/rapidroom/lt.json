@@ -639,7 +639,12 @@
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
     },
     "data": {
+      "modals": {
+        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite."
+      },
       "storage": {
+        "searchIndex": "Paieškos indeksas",
+        "searchIndexDesc": "Naudojama AI paieškai. Iš naujo sukuriamas fone vėl atidarius aplanką.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

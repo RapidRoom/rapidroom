@@ -684,6 +684,7 @@
       "logsButton": "Open",
       "logsDesc": "View the application's log file for troubleshooting. The log is located at:",
       "modals": {
+        "searchIndexMessage": "Are you sure you want to clear the search index?\n\nEach folder's index will be rebuilt in the background the next time you open it.",
         "confirmCacheTitle": "Confirm Cache Deletion",
         "confirmClearCache": "Clear Cache"
       },
@@ -699,6 +700,8 @@
         "resettingLayout": "Resetting workspace..."
       },
       "storage": {
+        "searchIndex": "Search index",
+        "searchIndexDesc": "Used by AI search. Rebuilt in the background when you reopen a folder.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

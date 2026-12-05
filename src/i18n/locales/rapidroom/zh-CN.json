@@ -705,6 +705,7 @@
       "logsButton": "打开",
       "logsDesc": "查看应用程序的日志文件以进行故障排除。日志文件位于：",
       "modals": {
+        "searchIndexMessage": "确定要清除搜索索引吗？\n\n下次打开每个文件夹时，其索引将在后台重建。",
         "confirmCacheTitle": "确认删除缓存",
         "confirmClearCache": "清除缓存"
       },
@@ -720,6 +721,8 @@
         "resettingLayout": "正在重置工作区..."
       },
       "storage": {
+        "searchIndex": "搜索索引",
+        "searchIndexDesc": "用于 AI 搜索。重新打开文件夹时会在后台重建。",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

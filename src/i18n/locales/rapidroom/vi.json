@@ -737,6 +737,7 @@
       "logsButton": "Open",
       "logsDesc": "View the application's log file for troubleshooting. The log is located at:",
       "modals": {
+        "searchIndexMessage": "Bạn có chắc muốn xóa chỉ mục tìm kiếm không?\n\nChỉ mục của từng thư mục sẽ được tạo lại ở chế độ nền vào lần mở tiếp theo.",
         "confirmCacheTitle": "Confirm Cache Deletion",
         "confirmClearCache": "Clear Cache"
       },
@@ -752,6 +753,8 @@
         "resettingLayout": "Resetting workspace..."
       },
       "storage": {
+        "searchIndex": "Chỉ mục tìm kiếm",
+        "searchIndexDesc": "Được dùng cho tìm kiếm AI. Được tạo lại ở chế độ nền khi bạn mở lại thư mục.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

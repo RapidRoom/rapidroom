@@ -19,6 +19,7 @@ interface StorageUsage {
   aiDenoise: number;
   aiUpscale: number;
   aiMaps: number;
+  searchIndex: number;
   metadata: number;
   immich: number;
   immichProjects: number;
@@ -96,6 +97,7 @@ const storageEntries: Array<StorageItem | StorageGroup> = [
       set: (settings, gb) => ({ ...settings, aiMapsCacheLimitGb: gb }),
     },
   },
+  { key: 'searchIndex', color: 'bg-[#8b9bb4]' },
   { key: 'models', color: 'bg-[#b0a189]' },
   {
     key: 'immich',
@@ -373,6 +375,11 @@ export default function DataManagementSettings({
     aiMaps: {
       invoke: Invokes.ClearAiMapsCache,
       message: t('settings.data.modals.aiMapsMessage'),
+      success: t('settings.data.statuses.cleared'),
+    },
+    searchIndex: {
+      invoke: Invokes.ClearSearchIndex,
+      message: t('settings.data.modals.searchIndexMessage'),
       success: t('settings.data.statuses.cleared'),
     },
     models: {

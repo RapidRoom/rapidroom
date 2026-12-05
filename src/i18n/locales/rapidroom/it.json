@@ -728,6 +728,7 @@
       "logsButton": "Apri",
       "logsDesc": "Visualizza il file di log dell'applicazione per la risoluzione dei problemi. Il log si trova in:",
       "modals": {
+        "searchIndexMessage": "Vuoi cancellare l'indice di ricerca?\n\nL'indice di ogni cartella verrà ricostruito in background alla successiva apertura.",
         "confirmCacheTitle": "Conferma Eliminazione Cache",
         "confirmClearCache": "Cancella Cache"
       },
@@ -743,6 +744,8 @@
         "resettingLayout": "Ripristino dello spazio di lavoro..."
       },
       "storage": {
+        "searchIndex": "Indice di ricerca",
+        "searchIndexDesc": "Usato dalla ricerca AI. Viene ricostruito in background quando riapri una cartella.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

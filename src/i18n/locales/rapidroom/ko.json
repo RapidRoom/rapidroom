@@ -705,6 +705,7 @@
       "logsButton": "열기",
       "logsDesc": "문제 해결을 위해 애플리케이션 로그 파일을 봅니다. 로그 위치:",
       "modals": {
+        "searchIndexMessage": "검색 색인을 지우시겠습니까?\n\n각 폴더의 색인은 다음에 폴더를 열 때 백그라운드에서 다시 작성됩니다.",
         "confirmCacheTitle": "캐시 삭제 확인",
         "confirmClearCache": "캐시 지우기"
       },
@@ -720,6 +721,8 @@
         "resettingLayout": "작업 공간 초기화 중..."
       },
       "storage": {
+        "searchIndex": "검색 색인",
+        "searchIndexDesc": "AI 검색에 사용됩니다. 폴더를 다시 열 때 백그라운드에서 다시 작성됩니다.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

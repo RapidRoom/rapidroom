@@ -728,6 +728,7 @@
       "logsButton": "Obrir",
       "logsDesc": "Consulteu el fitxer de registre de l'aplicació per solucionar problemes. El registre es troba a:",
       "modals": {
+        "searchIndexMessage": "Voleu esborrar l'índex de cerca?\n\nL'índex de cada carpeta es tornarà a crear en segon pla la propera vegada que l'obriu.",
         "confirmCacheTitle": "Confirmar eliminació de la memòria cau",
         "confirmClearCache": "Esborrar memòria cau"
       },
@@ -743,6 +744,8 @@
         "resettingLayout": "Restablint l'espai de treball..."
       },
       "storage": {
+        "searchIndex": "Índex de cerca",
+        "searchIndexDesc": "Utilitzat per la cerca amb IA. Es torna a crear en segon pla en reobrir una carpeta.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
