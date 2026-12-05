@@ -4,6 +4,7 @@ import { AlertOctagon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisplayMode } from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
+import { ScopeMaskBadge, ScopeMaskToggle } from './ScopeMaskToggle';
 
 interface WaveformProps {
   hasWaveform: boolean;
@@ -583,6 +584,7 @@ function Waveform({
         </AnimatePresence>
         {isReady && !isVectorscope && <SdrWhiteMarker horizontal={!isHistogram} />}
       </div>
+      <ScopeMaskBadge />
 
       <AnimatePresence>
         {isHovered && (
@@ -600,6 +602,7 @@ function Waveform({
               transition={{ duration: 0.1, ease: 'easeOut', delay: 0.05 }}
               className="flex items-center justify-center gap-1 p-1 bg-surface/90 backdrop-blur-md rounded-lg w-full shadow-lg border border-white/5"
             >
+              <ScopeMaskToggle />
               {onToggleClipping && (
                 <>
                   <button

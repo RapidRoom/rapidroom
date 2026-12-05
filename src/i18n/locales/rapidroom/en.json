@@ -862,5 +862,14 @@
     "quickDevelop": "Quick Develop",
     "selectPhoto": "Select a photo to use Quick Develop.",
     "snapshotsHistory": "Snapshots / History"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mask",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: selected mask only",
+        "scopeWholeImage": "Scopes: whole image"
+      }
+    }
   }
 }

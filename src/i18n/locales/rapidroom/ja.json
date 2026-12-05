@@ -809,5 +809,14 @@
       "speed_other": "速度を変更",
       "transition_other": "トランジションを編集"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "マスク",
+      "tooltips": {
+        "scopeSelectedMask": "スコープ：選択したマスクのみ",
+        "scopeWholeImage": "スコープ：画像全体"
+      }
+    }
   }
 }
