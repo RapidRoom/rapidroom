@@ -3,6 +3,7 @@ import { RotateCcw, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
+import LightroomDevelopSections from './LightroomDevelopSections';
 import CollapsibleSection from '../../ui/CollapsibleSection';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import ConnectedWaveform from '../editor/ConnectedWaveform';
@@ -291,39 +292,47 @@ export default function Controls() {
 
       <SliderDensityScope
         className="grow overflow-y-scroll p-3 flex flex-col gap-2"
-        density={getAdjustmentDensity(appSettings?.adjustmentDensity)}
+        density={
+          appSettings?.workspacePreset === 'lightroom'
+            ? 'compact'
+            : getAdjustmentDensity(appSettings?.adjustmentDensity)
+        }
       >
         {selectedImage ? (
-          visibleSections.map((sectionName) => {
-            const title = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
+          appSettings?.workspacePreset === 'lightroom' ? (
+            <LightroomDevelopSections />
+          ) : (
+            visibleSections.map((sectionName) => {
+              const title = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
 
-            return (
-              <div className="shrink-0 group" key={sectionName}>
-                <CollapsibleSection
-                  isContentVisible={isToolActive(activeTools, sectionName)}
-                  isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState]}
-                  onContextMenu={(e: React.MouseEvent) => handleSectionContextMenu(e, sectionName)}
-                  onToggle={() => handleToggleSection(sectionName)}
-                  onToggleVisibility={() => handleToggleVisibility(sectionName)}
-                  title={title}
-                >
-                  <AdjustmentSectionContent
-                    sectionName={sectionName}
-                    activeTools={activeTools}
-                    onToggleTool={handleToggleVisibility}
-                    setAdjustments={setAdjustments}
-                    theme={theme}
-                    handleLutSelect={handleLutSelect}
-                    appSettings={appSettings}
-                    asShotWhiteBalance={selectedImage.asShotWhiteBalance}
-                    isWbPickerActive={isWbPickerActive}
-                    toggleWbPicker={toggleWbPicker}
-                    onDragStateChange={onDragStateChange}
-                  />
-                </CollapsibleSection>
-              </div>
-            );
-          })
+              return (
+                <div className="shrink-0 group" key={sectionName}>
+                  <CollapsibleSection
+                    isContentVisible={isToolActive(activeTools, sectionName)}
+                    isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState] ?? false}
+                    onContextMenu={(e: React.MouseEvent) => handleSectionContextMenu(e, sectionName)}
+                    onToggle={() => handleToggleSection(sectionName)}
+                    onToggleVisibility={() => handleToggleVisibility(sectionName)}
+                    title={title}
+                  >
+                    <AdjustmentSectionContent
+                      sectionName={sectionName}
+                      activeTools={activeTools}
+                      onToggleTool={handleToggleVisibility}
+                      setAdjustments={setAdjustments}
+                      theme={theme}
+                      handleLutSelect={handleLutSelect}
+                      appSettings={appSettings}
+                      asShotWhiteBalance={selectedImage.asShotWhiteBalance}
+                      isWbPickerActive={isWbPickerActive}
+                      toggleWbPicker={toggleWbPicker}
+                      onDragStateChange={onDragStateChange}
+                    />
+                  </CollapsibleSection>
+                </div>
+              );
+            })
+          )
         ) : (
           <div className="flex items-center justify-center h-full">
             <Text

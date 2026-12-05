@@ -99,6 +99,7 @@ export const useKeyboardShortcuts = ({
     handleCopyAdjustments,
     handlePasteAdjustments,
     toggleCompare,
+    toggleBeforeAfter,
     handleAutoAdjustments,
     setAdjustments,
     handleCropOrientationToggle,
@@ -152,6 +153,7 @@ export const useKeyboardShortcuts = ({
 
   const keybindSettings = useSettingsStore((state) => state.appSettings?.keybinds);
   const shortcutPlatform = useSettingsStore((state) => state.osPlatform);
+  const lightroomKeymap = useSettingsStore((state) => !!state.appSettings?.lightroomKeymap);
   useEffect(() => {
     const getStoreState = () => {
       const ui = useUIStore.getState();
@@ -279,6 +281,39 @@ export const useKeyboardShortcuts = ({
         execute: (_event: unknown, s: StoreState) => {
           s.ui.setPanel(Panel.Adjustments);
           s.editor.setEditor({ mixerPickerProperty: 'hue', isWbPickerActive: false });
+        },
+      },
+      open_library: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor',
+        execute: (event: KeyboardEvent) => {
+          event.preventDefault();
+          handleBackToLibrary();
+        },
+      },
+      open_develop: {
+        shouldFire: (s: StoreState) => !!(s.editor.selectedImage?.path || s.library.libraryActivePath),
+        execute: (event: KeyboardEvent, s: StoreState) => {
+          event.preventDefault();
+          const path =
+            s.ui.activeView === 'library'
+              ? (s.library.libraryActivePath ?? s.editor.selectedImage?.path)
+              : s.editor.selectedImage?.path;
+          if (s.ui.activeView !== 'editor' && path) handleImageSelect(path, true);
+          s.ui.setPanel(Panel.Adjustments);
+        },
+      },
+      toggle_before_after: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          toggleBeforeAfter();
+        },
+      },
+      toggle_clipping: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage?.isReady,
+        execute: (event: KeyboardEvent) => {
+          event.preventDefault();
+          setAdjustments((prev) => ({ ...prev, showClipping: !prev.showClipping }));
         },
       },
       open_image: {
@@ -1140,7 +1175,13 @@ export const useKeyboardShortcuts = ({
         state.ui.collageModalState.isOpen ||
         state.ui.denoiseModalState.isOpen;
 
-      if (state.ui.openModals > 0 || isModalOpen || state.library.stackPreviewOpen) return;
+      if (
+        state.ui.openModals > 0 ||
+        isModalOpen ||
+        state.library.stackPreviewOpen ||
+        document.querySelector('[role="dialog"]')
+      )
+        return;
 
       if (state.ui.isSettingsOpen) {
         if (event.code === 'Escape') {
@@ -1152,6 +1193,7 @@ export const useKeyboardShortcuts = ({
 
       const target = event.target instanceof HTMLElement ? event.target : document.activeElement;
       const isInputTarget =
+        (target instanceof HTMLElement && !!target.closest('select')) ||
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(target.type)) ||
         (target instanceof HTMLElement && target.isContentEditable);
@@ -1219,6 +1261,7 @@ export const useKeyboardShortcuts = ({
   }, [
     keybindSettings,
     shortcutPlatform,
+    lightroomKeymap,
     handleAutoAdjustments,
     setAdjustments,
     handleBackToLibrary,
@@ -1242,5 +1285,6 @@ export const useKeyboardShortcuts = ({
     setAdjustments,
     handleClearSelection,
     toggleCompare,
+    toggleBeforeAfter,
   ]);
 };

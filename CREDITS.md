@@ -6,6 +6,10 @@ Filter-exit Undo is adapted from [CyberTimon’s RapidRAW commit 4eb6b2da](https
 
 The interface error boundary and its Restore interface card are adapted from `src/components/ui/AppErrorBoundary.tsx` in [RapidReady](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src/components/ui/AppErrorBoundary.tsx) at `013c5bfcb19d210d413a531bd241aac64afdafbf` (MIT; the README says "MIT License. Created by Ole N"). Yojen adapted it to RapidRoom's views and edit autosave.
 
+## Optional Lightroom workspace
+
+Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
+
 ## Upstream
 
 - **[RapidRAW](https://github.com/CyberTimon/RapidRAW)** by Timon Käch ([@CyberTimon](https://github.com/CyberTimon)) and its contributors. This is the base of everything here.

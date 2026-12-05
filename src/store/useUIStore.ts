@@ -256,6 +256,7 @@ export function reconcileWorkspace(
   const allowedPanels = new Set(mode === 'video' ? defaultPlacedPanels : [...defaultPlacedPanels, Panel.Filmstrip]);
 
   const defaultWorkspace: NormalizedWorkspace = {
+    bottomPanelHeight: DEFAULT_BOTTOM_PANEL_HEIGHT,
     leftPanelWidth: DEFAULT_PANEL_WIDTH,
     rightPanelWidth: DEFAULT_PANEL_WIDTH,
     leftTopHeight: DEFAULT_PANEL_SECTION_HEIGHT,
@@ -333,6 +334,7 @@ export function reconcileWorkspace(
       defaultWorkspace.panelSwitcherPlacement,
     ),
     layoutVersion: WORKSPACE_LAYOUT_VERSION,
+    bottomPanelHeight: Math.max(64, Math.min(400, savedWorkspace.bottomPanelHeight || DEFAULT_BOTTOM_PANEL_HEIGHT)),
     bottomDockHeight: loadedBottomDockHeight(savedWorkspace),
     filmstripColumns: Math.min(
       MAX_FILMSTRIP_COLUMNS,
