@@ -456,6 +456,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: lijst zoals laatst gezien op {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Van deze map is maar een deel bewaard voor offline bladeren."
     }
   },
   "lightroomWorkspace": {
@@ -678,7 +685,8 @@
       "logsDesc": "Bekijk het logboekbestand van de toepassing voor probleemoplossing. Het logboek bevindt zich op:",
       "modals": {
         "confirmCacheTitle": "Cacheverwijdering bevestigen",
-        "confirmClearCache": "Cache wissen"
+        "confirmClearCache": "Cache wissen",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "resetLayoutButton": "Indeling herstellen",
       "statuses": {
@@ -697,14 +705,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Begrensde maplijsten, metadata (zonder gps) en miniatuursleutels in de app-cache bewaren om alleen-lezen te bladeren wanneer een schijf of share niet beschikbaar is."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",

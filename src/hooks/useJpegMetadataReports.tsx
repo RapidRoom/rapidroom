@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
 import { Invokes } from '../types/invokes';
+import { guardOfflineCommand } from '../utils/offlinePolicy';
 
 interface WriteReport {
   action: 'write' | 'undo';
@@ -76,6 +77,7 @@ export function useJpegMetadataReports(refresh: () => unknown | Promise<unknown>
 
   const writeMetadata = useCallback(
     async (paths: string[]) => {
+      if (!guardOfflineCommand(Invokes.WriteJpegMetadataForPaths)) return;
       try {
         await invoke(Invokes.WriteJpegMetadataForPaths, { paths });
       } catch (error) {

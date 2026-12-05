@@ -180,12 +180,14 @@ pub fn start_metadata_workers(app_handle: tauri::AppHandle) {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ImageFile {
     pub path: String,
-    modified: u64,
-    is_edited: bool,
-    rating: u8,
+    pub(crate) modified: u64,
+    #[serde(default)]
+    pub(crate) size: u64,
+    pub(crate) is_edited: bool,
+    pub(crate) rating: u8,
     flag: Option<ImageFlag>,
     tags: Option<Vec<String>>,
-    exif: Option<HashMap<String, String>>,
+    pub(crate) exif: Option<HashMap<String, String>>,
     is_virtual_copy: bool,
     is_cloud_placeholder: bool,
     is_raw: bool,
@@ -208,6 +210,7 @@ impl ImageFile {
         Self {
             path,
             modified,
+            size: 0,
             is_edited: false,
             rating: 0,
             flag: None,
@@ -362,6 +365,9 @@ pub(crate) fn exif_for_path(
 pub async fn read_exif_for_paths(
     paths: Vec<String>,
     read_only: Option<bool>,
+    folder_path: Option<String>,
+    recursive: Option<bool>,
+    app_handle: AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<HashMap<String, HashMap<String, String>>, String> {
     let is_hdd = state
@@ -382,6 +388,15 @@ pub async fn read_exif_for_paths(
         } else {
             paths.par_iter().filter_map(process_path).collect()
         };
+
+        if let Some(folder_path) = folder_path.as_deref() {
+            crate::library::offline::queue_snapshot_exif(
+                &app_handle,
+                folder_path,
+                recursive.unwrap_or(false),
+                &exif_data,
+            );
+        }
 
         Ok(exif_data)
     })
@@ -507,6 +522,7 @@ struct ListedImage {
     path: PathBuf,
     file_name: String,
     modified: u64,
+    size: u64,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -518,12 +534,14 @@ pub fn build_image_file(
     sidecar_path: &Path,
     sidecar_exists: bool,
     modified: u64,
+    size: u64,
     is_cloud_placeholder: bool,
     read_only: bool,
 ) -> ImageFile {
     if is_video_project_file(source_path) {
         return ImageFile {
             is_cloud_placeholder,
+            size,
             ..ImageFile::placeholder(virtual_path, modified)
         };
     }
@@ -565,6 +583,7 @@ pub fn build_image_file(
     ImageFile {
         path: virtual_path,
         modified,
+        size,
         is_edited: metadata.is_edited,
         tags: metadata.tags,
         exif: None,
@@ -652,6 +671,7 @@ fn collect_image_files<E: Send>(
                         &row.sidecar_path,
                         row.sidecar_exists,
                         image.modified,
+                        image.size,
                         is_cloud_placeholder,
                         false,
                     )
@@ -668,8 +688,8 @@ fn collect_image_files<E: Send>(
 pub async fn list_images_in_dir(
     path: String,
     app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_images_in_dir_blocking(path, app_handle))
+) -> Result<crate::library::offline::FolderListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, false, app_handle))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
 }
@@ -707,7 +727,8 @@ fn scan_dir(path: &str, videos_supported: &impl Fn() -> bool) -> std::io::Result
 fn scan_recursive(
     path: &str,
     videos_supported: &impl Fn() -> bool,
-) -> (Vec<walkdir::DirEntry>, SidecarIndex) {
+) -> std::io::Result<(Vec<walkdir::DirEntry>, SidecarIndex)> {
+    fs::read_dir(path)?;
     let mut images = Vec::new();
     let mut sidecars_by_path = SidecarIndex::new();
 
@@ -727,7 +748,7 @@ fn scan_recursive(
             images.push(entry);
         }
     }
-    (images, sidecars_by_path)
+    Ok((images, sidecars_by_path))
 }
 
 /// Folders whose stale lock files were already tried this session.
@@ -758,39 +779,88 @@ fn clean_stale_lock_files_in_background(
     })?
 }
 
+fn list_live_folder(
+    path: &str,
+    recursive: bool,
+    app_handle: &AppHandle,
+) -> std::io::Result<Vec<ImageFile>> {
+    update_rotational_disk_flag(path, app_handle);
+    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
+    if recursive {
+        let (images, sidecars_by_path) = scan_recursive(path, &|| *videos_supported)?;
+        Ok(collect_image_files(
+            images,
+            |entry| {
+                let metadata = entry.metadata().map_err(std::io::Error::from);
+                let size = metadata.as_ref().map_or(0, fs::Metadata::len);
+                ListedImage {
+                    modified: modified_secs(metadata, entry.path()),
+                    size,
+                    file_name: entry.file_name().to_string_lossy().into_owned(),
+                    path: entry.into_path(),
+                }
+            },
+            sidecars_by_path,
+            app_handle,
+        ))
+    } else {
+        let (images, sidecars_by_path, lock_files) = scan_dir(path, &|| *videos_supported)?;
+        clean_stale_lock_files_in_background(Path::new(path), lock_files);
+        Ok(collect_image_files(
+            images,
+            |(entry, file_name)| {
+                let path = entry.path();
+                let metadata = entry.metadata();
+                let size = metadata.as_ref().map_or(0, fs::Metadata::len);
+                ListedImage {
+                    modified: modified_secs(metadata, &path),
+                    size,
+                    path,
+                    file_name,
+                }
+            },
+            sidecars_by_path,
+            app_handle,
+        ))
+    }
+}
+
+fn list_folder_with_snapshot(
+    path: String,
+    recursive: bool,
+    app_handle: AppHandle,
+) -> Result<crate::library::offline::FolderListing, String> {
+    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    let live = list_live_folder(&path, recursive, &app_handle);
+    crate::library::offline::resolve_listing(&app_handle, &path, recursive, live, &settings)
+}
+
+/// Live rows only: an offline folder is an error here (MCP and headless callers).
+fn list_live_rows(
+    path: String,
+    recursive: bool,
+    app_handle: AppHandle,
+) -> Result<Vec<ImageFile>, String> {
+    let listing = list_folder_with_snapshot(path, recursive, app_handle)?;
+    if listing.offline {
+        return Err(crate::library::offline::OFFLINE_REASON.to_string());
+    }
+    Ok(listing.images)
+}
+
 pub fn list_images_in_dir_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
-
-    let (images, sidecars_by_path, lock_files) =
-        scan_dir(&path, &|| *videos_supported).map_err(|e| e.to_string())?;
-    // Older versions left a hidden lock file next to every photo they listed.
-    clean_stale_lock_files_in_background(Path::new(&path), lock_files);
-
-    Ok(collect_image_files(
-        images,
-        |(entry, file_name)| {
-            let path = entry.path();
-            ListedImage {
-                modified: modified_secs(entry.metadata(), &path),
-                path,
-                file_name,
-            }
-        },
-        sidecars_by_path,
-        &app_handle,
-    ))
+    list_live_rows(path, false, app_handle)
 }
 
 #[tauri::command]
 pub async fn list_images_recursive(
     path: String,
     app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_images_recursive_blocking(path, app_handle))
+) -> Result<crate::library::offline::FolderListing, String> {
+    tauri::async_runtime::spawn_blocking(move || list_folder_with_snapshot(path, true, app_handle))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
 }
@@ -799,21 +869,7 @@ pub fn list_images_recursive_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
-
-    let (images, sidecars_by_path) = scan_recursive(&path, &|| *videos_supported);
-
-    Ok(collect_image_files(
-        images,
-        |entry| ListedImage {
-            modified: modified_secs(entry.metadata().map_err(std::io::Error::from), entry.path()),
-            file_name: entry.file_name().to_string_lossy().into_owned(),
-            path: entry.into_path(),
-        },
-        sidecars_by_path,
-        &app_handle,
-    ))
+    list_live_rows(path, true, app_handle)
 }
 
 #[tauri::command]
@@ -993,7 +1049,7 @@ mod virtual_copy_listing_tests {
             flat.extend(listing_rows(&entry.path(), &name, rows));
         }
 
-        let (images, mut sidecars) = scan_recursive(&root_str, &no_video);
+        let (images, mut sidecars) = scan_recursive(&root_str, &no_video).unwrap();
         let mut recursive = Vec::new();
         for entry in images {
             let name = entry.file_name().to_string_lossy().into_owned();

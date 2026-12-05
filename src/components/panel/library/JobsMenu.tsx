@@ -56,6 +56,7 @@ import {
   useVideoTasks,
 } from '../../../store/videoIntegration';
 import { Invokes } from '../../../types/invokes';
+import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { Progress } from '../../../types/library';
 import { TextColor, TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { formatBytes } from '../../../utils/formatBytes';
@@ -590,7 +591,9 @@ function AiJobsSection({ unprocessedPaths }: { unprocessedPaths: string[] }) {
           </Text>
           <button
             className={ICON_BUTTON_CLASS}
-            onClick={() => invoke(Invokes.QueueAiJobs, { paths: unprocessedPaths })}
+            onClick={() =>
+              guardOfflineCommand(Invokes.QueueAiJobs) && invoke(Invokes.QueueAiJobs, { paths: unprocessedPaths })
+            }
             data-tooltip={t('library.aiJobs.process')}
           >
             <Play size={16} />

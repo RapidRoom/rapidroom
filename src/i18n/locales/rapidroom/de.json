@@ -470,6 +470,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: Liste vom letzten Zugriff am {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Nur ein Teil dieses Ordners wurde für das Offline-Durchsuchen gespeichert."
     }
   },
   "lightroomWorkspace": {
@@ -692,7 +699,8 @@
       "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
         "confirmCacheTitle": "Cache löschen bestätigen",
-        "confirmClearCache": "Cache löschen"
+        "confirmClearCache": "Cache löschen",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "resetLayoutButton": "Layout zurücksetzen",
       "statuses": {
@@ -711,14 +719,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Begrenzte Ordnerlisten, Metadaten (ohne GPS) und Miniaturschlüssel im App-Cache behalten, um Ordner schreibgeschützt zu durchsuchen, wenn ein Laufwerk oder eine Freigabe nicht verfügbar ist."
     },
     "general": {
       "autoAdvance": "Nach Bewertung weiter",

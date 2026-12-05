@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Menu,
   Clapperboard,
+  CloudOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
@@ -628,15 +629,18 @@ const TreeNode = memo(function TreeNode({
   folderIcons,
   isLayoutDragging,
 }: TreeNodeProps) {
+  const { t } = useTranslation();
   const hasChildren = node.hasSubdirs || (node.children && node.children.length > 0);
   const isOpen = isExpanded && hasChildren;
   const isSelected = node.path === selectedPath;
+  const currentOffline = useLibraryStore((state) => state.offlineFolder?.path === node.path);
+  const isOffline = node.offline === true || currentOffline;
   const isPinned = pinnedFolders.includes(node.path);
 
   const { setNodeRef, isOver, active } = useDroppable({
     id: `folder-${sectionId}-${node.path}`,
     data: { type: 'folder', path: node.path },
-    disabled: isLayoutDragging,
+    disabled: isLayoutDragging || isOffline,
   });
 
   const isImageDrag = active?.data?.current?.type === 'library-image';
@@ -684,6 +688,10 @@ const TreeNode = memo(function TreeNode({
     ResolvedIcon = ALBUM_ICONS[currentFolderIconKey];
   }
 
+  if (isOffline) {
+    ResolvedIcon = CloudOff;
+  }
+
   if (isDropTarget) {
     ResolvedIcon = MoveRight;
   }
@@ -694,9 +702,10 @@ const TreeNode = memo(function TreeNode({
     <Text as="div" color={TextColors.primary} weight={TextWeights.medium}>
       <div
         ref={setNodeRef}
-        className={rowClassName(isSelected, isDropTarget)}
+        className={clsx(rowClassName(isSelected, isDropTarget), isOffline && 'opacity-60')}
         onClick={handleNameClick}
         onContextMenu={(e: ReactMouseEvent) => onContextMenu(e, node.path, isPinned)}
+        data-tooltip={isOffline ? t('library.offline.folderTooltip') : undefined}
       >
         <div
           className={clsx(

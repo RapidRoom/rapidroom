@@ -492,6 +492,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: lista widziana ostatnio {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Do przeglądania offline zapisano tylko część tego folderu."
     }
   },
   "lightroomWorkspace": {
@@ -724,7 +731,8 @@
       "logsDesc": "Zobacz plik dziennika aplikacji w celu rozwiązywania problemów. Plik znajduje się w:",
       "modals": {
         "confirmCacheTitle": "Potwierdź wyczyszczenie pamięci",
-        "confirmClearCache": "Wyczyść pamięć podręczną"
+        "confirmClearCache": "Wyczyść pamięć podręczną",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "resetLayoutButton": "Zresetuj układ",
       "statuses": {
@@ -743,14 +751,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Przechowuj ograniczone listy folderów, metadane (bez GPS) i klucze miniatur w pamięci podręcznej aplikacji, aby przeglądać tylko do odczytu, gdy dysk lub udział jest niedostępny."
     },
     "general": {
       "autoAdvance": "Przejdź dalej po ocenie",

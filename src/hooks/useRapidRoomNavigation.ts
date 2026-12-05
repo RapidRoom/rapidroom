@@ -15,8 +15,9 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../types/invokes';
 import { LibraryViewMode } from '../types/settings';
-import type { FolderNode, ImageFile } from '../types/library';
+import type { FolderListing, FolderNode, ImageFile } from '../types/library';
 import { CARD_OPENED_ALBUM_ID, isPathInCardRoot } from '../utils/cardMode';
+import { normalizeFolderListing } from '../utils/folderListing';
 
 export interface RapidRoomTransformWrapper {
   getZoomIntent?(): number | null;
@@ -38,7 +39,7 @@ export type RapidRoomLoadExifFn = (
 type RapidRoomSelectSubfolderFn = (
   path: string | null,
   isNewRoot?: boolean,
-  preloadedImages?: ImageFile[],
+  preloadedImages?: FolderListing | ImageFile[],
   expandParents?: boolean,
   preserveEditor?: boolean,
   skipHistory?: boolean,
@@ -178,7 +179,8 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
       const settings = useSettingsStore.getState().appSettings;
       const command =
         settings?.libraryViewMode === LibraryViewMode.Recursive ? Invokes.ListImagesRecursive : Invokes.ListImagesInDir;
-      const files = await invoke<ImageFile[]>(command, { path: folder });
+      const listing = normalizeFolderListing(await invoke<FolderListing | ImageFile[]>(command, { path: folder }));
+      const files = listing.images;
       if (!current()) return;
       const state = useLibraryStore.getState();
       const needsRoot = !state.rootPaths.some((root) => isPathInCardRoot(folder, root));
@@ -208,6 +210,10 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
         contextGeneration = ++libraryContextGenerationRef.current;
         useLibraryStore.getState().setLibrary((state) => ({
           currentFolderPath: folder,
+          offlineFolder:
+            listing.offline && listing.snapshotAt !== null
+              ? { path: folder, snapshotAt: listing.snapshotAt, truncated: listing.truncated }
+              : null,
           activeAlbumId: null,
           rootPaths: needsRoot ? [...state.rootPaths, folder] : state.rootPaths,
           folderTrees: tree ? [...state.folderTrees, tree] : state.folderTrees,

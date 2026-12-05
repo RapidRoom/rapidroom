@@ -188,6 +188,26 @@ pub fn is_network_path(path: &Path) -> bool {
     }
 }
 
+/// The current mount table. Empty when it can't be read, and always empty off Linux.
+pub(crate) fn read_mount_table() -> Vec<MountEntry> {
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        std::fs::read_to_string("/proc/self/mountinfo")
+            .map(|content| parse_mountinfo(&content))
+            .unwrap_or_default()
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        Vec::new()
+    }
+}
+
+/// The deepest existing ancestor of `path`, with symlinks resolved.
+pub(crate) fn resolve_existing(path: &Path) -> PathBuf {
+    let existing = path.ancestors().find(|a| a.exists()).unwrap_or(path);
+    std::fs::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

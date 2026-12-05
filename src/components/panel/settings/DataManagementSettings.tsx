@@ -9,6 +9,8 @@ import { TextColors, TextVariants, TextWeights } from '../../../types/typography
 import { AppSettings } from '../../../types/settings';
 import { Invokes } from '../../../types/invokes';
 import { layoutSlot, useUIStore, workspaceSettingsKey } from '../../../store/useUIStore';
+import { useLibraryStore } from '../../../store/useLibraryStore';
+import Switch from '../../ui/Switch';
 import { formatBytes } from '../../../utils/formatBytes';
 import { DEFAULT_IMMICH_SETTINGS } from '../../../utils/immichApi';
 import { useImmichStore } from '../../../store/useImmichStore';
@@ -20,6 +22,7 @@ interface StorageUsage {
   aiUpscale: number;
   aiMaps: number;
   metadata: number;
+  offlineSnapshots: number;
   immich: number;
   immichProjects: number;
   models: number;
@@ -110,6 +113,7 @@ const storageEntries: Array<StorageItem | StorageGroup> = [
   },
   videoCache,
   { key: 'metadata', color: 'bg-[#8aa3a4]' },
+  { key: 'offlineSnapshots', color: 'bg-[#a0a08a]' },
   { key: 'logs', color: 'bg-[#8e8e8e]' },
 ];
 
@@ -390,6 +394,11 @@ export default function DataManagementSettings({
       message: t('settings.data.modals.metadataMessage'),
       success: t('settings.data.statuses.cleared'),
     },
+    offlineSnapshots: {
+      invoke: Invokes.ClearOfflineSnapshots,
+      message: t('settings.data.modals.offlineSnapshotsMessage'),
+      success: t('settings.data.statuses.cleared'),
+    },
     videoProxies: {
       invoke: Invokes.VideoClearCache,
       args: { part: VIDEO_CACHE_PARTS.videoProxies },
@@ -427,6 +436,8 @@ export default function DataManagementSettings({
           const videoPart = VIDEO_CACHE_PARTS[key];
           if (videoPart) restoreAfterCacheClear(videoPart);
           if (key === 'thumbnails') onLibraryRefresh();
+          // Keep the banner and guards until the refresh shows the folder live.
+          if (key === 'offlineSnapshots') onLibraryRefresh();
           return clearActions[key].success;
         }),
     });
@@ -624,6 +635,22 @@ export default function DataManagementSettings({
           {t('settings.data.libraryAndWorkspace')}
         </Text>
         <div className="divide-y divide-border-color">
+          <Row
+            title={t('settings.data.offlineBrowsing')}
+            description={t('settings.data.offlineBrowsingDesc')}
+            action={
+              <Switch
+                id="offline-browsing-enabled"
+                checked={appSettings?.enableOfflineBrowsing ?? true}
+                disabled={!appSettings}
+                onChange={async (enabled) => {
+                  if (!appSettings) return;
+                  await onSettingsChange({ ...appSettings, enableOfflineBrowsing: enabled });
+                  if (!enabled && useLibraryStore.getState().offlineFolder) onLibraryRefresh();
+                }}
+              />
+            }
+          />
           <Row
             title={t('settings.data.deleteEdits')}
             tooltip={t('settings.data.deleteEditsDesc')}

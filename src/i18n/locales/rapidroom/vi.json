@@ -470,6 +470,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Ngoại tuyến: đang hiển thị danh sách được thấy lần cuối vào {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Chỉ một phần của thư mục này được lưu để duyệt ngoại tuyến."
     }
   },
   "lightroomWorkspace": {
@@ -717,7 +724,8 @@
       "logsDesc": "View the application's log file for troubleshooting. The log is located at:",
       "modals": {
         "confirmCacheTitle": "Confirm Cache Deletion",
-        "confirmClearCache": "Clear Cache"
+        "confirmClearCache": "Clear Cache",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "resetLayoutButton": "Reset Layout",
       "statuses": {
@@ -736,14 +744,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Lưu danh sách thư mục có giới hạn, siêu dữ liệu (không có GPS) và khóa ảnh thu nhỏ trong bộ nhớ đệm của ứng dụng để duyệt chỉ đọc khi ổ đĩa hoặc thư mục chia sẻ không khả dụng."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",

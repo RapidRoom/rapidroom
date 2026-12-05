@@ -876,6 +876,7 @@ pub fn emit_thumbnail_generated(
     rating: u8,
     is_edited: bool,
 ) {
+    crate::library::offline::note_thumbnail(app_handle, path, small_thumbnail_path);
     let _ = app_handle.emit(
         "thumbnail-generated",
         serde_json::json!({

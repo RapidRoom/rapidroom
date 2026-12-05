@@ -21,6 +21,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { Invokes } from '../../../types/invokes';
+import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { ImageFile, ImageFlag } from '../../../types/library';
 import { ThumbnailAspectRatio } from '../../../types/settings';
 import FlagToggles from './FlagToggles';
@@ -167,6 +168,7 @@ export function CullingPreview({
   const imageHeight = (image as any).height || imageExif?.ExifImageHeight || imageExif?.PixelYDimension;
 
   const handleAddTag = async (tagToAdd: string) => {
+    if (!guardOfflineCommand(Invokes.AddTagForPaths)) return;
     const newTagValue = tagToAdd.trim().toLowerCase();
     const pathsToUpdate = getPathsToUpdate();
     if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
@@ -184,6 +186,7 @@ export function CullingPreview({
   };
 
   const handleRemoveTag = async (tagToRemove: { tag: string; isUser: boolean }) => {
+    if (!guardOfflineCommand(Invokes.RemoveTagForPaths)) return;
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();
