@@ -616,7 +616,8 @@ pub async fn start_background_indexing(
             .await;
 
         if let Some(dir) = cache_dir.as_deref() {
-            let (store, unsaved) = &*embedding_store.lock().unwrap();
+            let guard = embedding_store.lock().unwrap();
+            let (store, unsaved) = &*guard;
             if *unsaved > 0
                 && let Err(e) = embeddings::save(dir, &folder, store)
             {

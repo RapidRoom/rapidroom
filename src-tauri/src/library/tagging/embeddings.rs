@@ -321,6 +321,41 @@ mod tests {
         assert_eq!(kept.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["a", "b"]);
     }
 
+    /// `cargo test --lib measure_5k_photos -- --ignored --nocapture` prints the store size and
+    /// the time to load and rank 5,000 photos.
+    #[test]
+    #[ignore]
+    fn measure_5k_photos() {
+        let cache = tempfile::tempdir().unwrap();
+        let folder = Path::new("/home/user/Pictures/2026/2026-12-01 Trip");
+        let mut store = FolderEmbeddings::default();
+        for i in 0..5000 {
+            store.insert(format!("DSC{i:05}.ARW"), fp(i), &unit(i as u32));
+        }
+        save(cache.path(), folder, &store).unwrap();
+        let size = fs::metadata(store_path(cache.path(), folder))
+            .unwrap()
+            .len();
+        let started = std::time::Instant::now();
+        let loaded = load(cache.path(), folder);
+        let load_time = started.elapsed();
+        let started = std::time::Instant::now();
+        let candidates: Vec<(String, Vec<f32>)> = (0..5000)
+            .map(|i| {
+                let name = format!("DSC{i:05}.ARW");
+                let vector = loaded.get(&name).unwrap();
+                (name, vector)
+            })
+            .collect();
+        let ranked = rank(&unit(42), candidates, 200);
+        let rank_time = started.elapsed();
+        assert_eq!(ranked[0].0, "DSC00042.ARW");
+        println!(
+            "5000 photos: store {size} bytes ({:.0} bytes/photo), load {load_time:?}, decode+rank {rank_time:?}",
+            size as f64 / 5000.0
+        );
+    }
+
     #[test]
     fn removed_files_are_pruned() {
         let mut store = FolderEmbeddings::default();

@@ -12,10 +12,13 @@ use crate::library::sidecars::parse_virtual_path;
 
 /// At most this many photos are shown for one search.
 const MAX_RESULTS: usize = 200;
-/// Text results within this cosine distance of the best match are kept.
-const TEXT_MARGIN: f32 = 0.06;
-/// "Find similar" keeps photos at least this similar to the chosen one.
-const SIMILAR_MIN_SCORE: f32 = 0.75;
+/// Text results within this cosine distance of the best match are kept. CLIP's text-to-image
+/// scores are bunched (on 43 real photos the best was 0.18-0.29 and the median only 0.02-0.05
+/// below it), so a wider margin keeps almost everything.
+const TEXT_MARGIN: f32 = 0.03;
+/// "Find similar" keeps photos at least this similar to the chosen one. Unrelated photos still
+/// score about 0.78 (median over 43 real photos), so the bar sits above that.
+const SIMILAR_MIN_SCORE: f32 = 0.85;
 
 pub const AI_SEARCH_UNAVAILABLE: &str = "ai-search-unavailable";
 
@@ -248,16 +251,12 @@ mod tests {
     fn text_search_ranks_across_folders_and_counts_unindexed_photos() {
         let cache = tempfile::tempdir().unwrap();
         let paths = library(cache.path());
-        let results = rank_by_text_embedding(cache.path(), &axis(0, 0, 0.0), &paths);
+        let results = rank_by_text_embedding(cache.path(), &axis(0, 1, 0.0), &paths);
         let found: Vec<&str> = results.matches.iter().map(|m| m.path.as_str()).collect();
         assert_eq!(
             found,
-            [
-                "/lib/a/dog.jpg",
-                "/lib/b/dog3.ARW",
-                "/lib/b/dog3.ARW?vc=2",
-                "/lib/a/dog2.jpg"
-            ]
+            // dog2 scores 0.958, more than TEXT_MARGIN below the best (0.995).
+            ["/lib/a/dog.jpg", "/lib/b/dog3.ARW", "/lib/b/dog3.ARW?vc=2"]
         );
         assert_eq!(results.indexed, 5);
         assert_eq!(results.total, 6);
