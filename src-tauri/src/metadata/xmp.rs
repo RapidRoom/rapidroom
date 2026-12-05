@@ -289,6 +289,7 @@ fn merge_subject_keywords(
     skip: impl Fn(&str) -> bool,
 ) {
     let subjects = &packet.subjects;
+    let before = tags.clone();
     let aliases: HashSet<_> = subjects
         .values
         .iter()
@@ -301,13 +302,16 @@ fn merge_subject_keywords(
         }
         let user_tag = user_tag(keyword);
         // Older releases imported a path's names from `dc:subject` as flat
-        // keywords. On first sight of the path they become part of it again.
+        // keywords. On first sight of the path they become part of it again,
+        // but only when all of them are flat, as those releases imported them.
         if is_own_path(keyword) && !tags.contains(&user_tag) {
             let names: Vec<String> = names_in(keyword)
                 .filter(|name| packet.covered(name))
                 .map(self::user_tag)
                 .collect();
-            tags.retain(|tag| !names.contains(tag));
+            if names.iter().all(|name| before.contains(name)) {
+                tags.retain(|tag| !names.contains(tag));
+            }
         }
         // Older releases imported keywords as bare tags. Promote those matches
         // so they remain visible and survive AI cleanup.
@@ -1007,8 +1011,8 @@ fn write_xmp(
     };
     let parsed = std::str::from_utf8(&bytes).map_err(|e| xmp_dom::Error::Malformed(e.to_string()));
     let validation = parsed.and_then(|content| xmp_dom::validate(content).map(|()| content));
-    let content = match validation {
-        Ok(content) => content,
+    let (content, repaired) = match validation {
+        Ok(content) => (content, false),
         Err(xmp_dom::Error::Unsafe(reason)) => {
             log::error!("XMP write refused: {}", reason);
             return None;
@@ -1021,7 +1025,7 @@ fn write_xmp(
                 return None;
             }
             log::warn!("{}; original backed up before repair", error);
-            xmp_dom::SKELETON
+            (xmp_dom::SKELETON, true)
         }
     };
     let parsed = xmp_dom::metadata(content);
@@ -1048,8 +1052,8 @@ fn write_xmp(
         .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
     let saved_tags = saved.as_ref().map_or(&metadata.tags, |saved| &saved.tags);
     let saved_tags = saved_tags.as_deref().unwrap_or_default();
-    // A packet created here from the skeleton has no base.
-    let base = if policy.newest_wins && existing.is_some() {
+    // A packet created here from the skeleton (new or repaired) has no base.
+    let base = if policy.newest_wins && existing.is_some() && !repaired {
         saved
             .as_ref()
             .map_or_else(
@@ -2151,6 +2155,48 @@ mod interop_tests {
         dup.write(&dup.load());
         assert_kept(&dup.load());
         assert_kept(&p.load());
+    }
+
+    #[test]
+    fn newest_wins_a_damaged_xmp_is_repaired_without_losing_anything() {
+        let _card = CardMode::off();
+        let _policy = Policy::set(false, true);
+        for damaged in [&LIGHTROOM[..LIGHTROOM.len() / 2], ""] {
+            let p = agreed_lightroom_photo();
+            fs::write(p.adobe(), damaged).unwrap();
+            p.write(&p.load());
+            let packet = xmp_dom::metadata(&fs::read_to_string(p.adobe()).unwrap());
+            assert_eq!(packet.rating, Some(3));
+            assert_eq!(packet.label.as_deref(), Some("Red"));
+            assert!(
+                packet
+                    .hierarchy
+                    .contains(&"Places|Europe|Paris".to_string())
+            );
+            assert_kept(&p.load());
+        }
+    }
+
+    #[test]
+    fn a_flat_keyword_survives_another_apps_path_with_its_name() {
+        let _card = CardMode::off();
+        let _policy = Policy::set(false, false);
+        let p = photo();
+        p.write(&ImageMetadata {
+            tags: Some(vec!["user:Paris".into(), "user:sunset".into()]),
+            ..Default::default()
+        });
+        assert!(p.adobe().exists());
+        // darktable, which never saw RapidRoom's `IMG_0001.xmp`, writes its own.
+        fs::write(p.darktable(), DARKTABLE).unwrap();
+        at(&p.adobe(), 0);
+        at(&p.sidecar, 0);
+        at(&p.darktable(), 100);
+        let metadata = p.load();
+        let tags = tags(&metadata);
+        assert!(tags.contains(&"user:Paris"), "{tags:?}");
+        assert!(tags.contains(&"user:Places|Paris"), "{tags:?}");
+        assert!(tags.contains(&"user:sunset"), "{tags:?}");
     }
 
     #[test]
