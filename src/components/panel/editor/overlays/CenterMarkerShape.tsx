@@ -59,8 +59,11 @@ const getMidpointContour = (
   midpoint: number,
   roundness: number,
 ): number[] => {
-  const exponent = Math.max(0.05, 1 - roundness / 100);
-  const aspect = height / width;
+  // Same shaping as vignette_distance in shader.wgsl: negative roundness squares the contour,
+  // positive roundness blends the pixel circle toward the frame's own aspect.
+  const exponent = 1 - Math.min(roundness, 0) / 100;
+  const frameAspect = height / width;
+  const aspect = frameAspect + ((1 - frameAspect) * Math.max(roundness, 0)) / 100;
   const mid = midpoint / 100;
   const points: number[] = [];
   for (let i = 0; i <= CONTOUR_SEGMENTS; i++) {
