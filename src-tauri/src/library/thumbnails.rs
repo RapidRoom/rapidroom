@@ -3,7 +3,7 @@ use crate::app::state::{AppState, ThumbnailSource};
 use crate::decode::as_shot::as_shot;
 use crate::decode::formats::{is_raw_file, is_video_file, is_video_project_file, may_have_alpha};
 use crate::decode::image_loader;
-use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped};
+use crate::library::file_ops::{is_cloud_placeholder, read_file_mapped, read_source_bytes};
 use crate::library::listing::enqueue_metadata;
 use crate::library::sidecars::{parse_virtual_path, run_batch_workers};
 use crate::masks::generation::MaskDefinition;
@@ -183,10 +183,17 @@ pub(crate) fn try_load_embedded_raw_preview(
     source_path: &Path,
     target_res: u32,
 ) -> Option<DynamicImage> {
-    let mmap = read_file_mapped(source_path).ok()?;
     let min_size = (target_res as f32 * 0.95) as u32;
-    image_loader::safe_embedded_preview(&mmap, &source_path.to_string_lossy(), Some(target_res))
-        .filter(|preview| preview.width().max(preview.height()) >= min_size)
+    let preview = if crate::library::file_ops::on_network_share(source_path) {
+        crate::decode::rapidroom_image_loader::safe_embedded_preview_from_file(
+            source_path,
+            Some(target_res),
+        )
+    } else {
+        let mmap = read_file_mapped(source_path).ok()?;
+        image_loader::safe_embedded_preview(&mmap, &source_path.to_string_lossy(), Some(target_res))
+    };
+    preview.filter(|preview| preview.width().max(preview.height()) >= min_size)
 }
 
 pub(crate) fn read_thumbnail_metadata(
@@ -269,13 +276,8 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
         && preloaded_image.is_none()
         && !always_decode_raw
         && untouched()
-        && let Ok(mmap) = read_file_mapped(&source_path)
-        && let Some(preview) = rapidroom_thumbnails::thumbnail_embedded_preview(
-            adjustments,
-            settings,
-            &mmap,
-            &source_path_str,
-        )
+        && let Some(preview) =
+            rapidroom_thumbnails::embedded_thumbnail(adjustments, settings, &source_path)
     {
         return Ok(preview);
     }
@@ -352,27 +354,10 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 {
                     before_decode();
                 }
-                let mmap_guard;
-                let vec_guard;
-
-                let file_slice: &[u8] = match read_file_mapped(&source_path) {
-                    Ok(mmap) => {
-                        mmap_guard = Some(mmap);
-                        mmap_guard.as_ref().unwrap()
-                    }
-                    Err(e) => {
-                        log::warn!("Fallback read for {}: {}", source_path_str, e);
-                        let bytes = fs::read(&source_path).map_err(|io_err| {
-                            anyhow::anyhow!(
-                                "Fallback read failed for {}: {}",
-                                source_path_str,
-                                io_err
-                            )
-                        })?;
-                        vec_guard = Some(bytes);
-                        vec_guard.as_ref().unwrap()
-                    }
-                };
+                let source_bytes = read_source_bytes(&source_path).map_err(|io_err| {
+                    anyhow::anyhow!("Fallback read failed for {}: {}", source_path_str, io_err)
+                })?;
+                let file_slice: &[u8] = &source_bytes;
 
                 _decode_reservation =
                     reserve_thumbnail_decode(&state, &source_path, file_slice, is_raw);
@@ -541,19 +526,8 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
         if let Some(before_decode) = before_decode.filter(|_| !is_video) {
             before_decode();
         }
-        let mmap_guard;
-        let vec_guard;
-        let file_slice: &[u8] = match read_file_mapped(&source_path) {
-            Ok(mmap) => {
-                mmap_guard = mmap;
-                &mmap_guard
-            }
-            Err(e) => {
-                log::warn!("Fallback read for {}: {}", source_path_str, e);
-                vec_guard = fs::read(&source_path)?;
-                &vec_guard
-            }
-        };
+        let source_bytes = read_source_bytes(&source_path)?;
+        let file_slice: &[u8] = &source_bytes;
         _decode_reservation = reserve_thumbnail_decode(
             &app_handle.state::<AppState>(),
             &source_path,
