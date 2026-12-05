@@ -330,7 +330,7 @@ pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, St
             ai_upscale: dir_size(&dirs.cache.join("ai_upscale")),
             ai_maps: dir_size(&dirs.cache.join("ai_maps")),
             metadata: dir_size(&dirs.cache.join("exif")),
-            offline_snapshots: dir_size(&dirs.data.join("folder-snapshots")),
+            offline_snapshots: dir_size(&dirs.cache.join("folder-snapshots")),
             immich: dir_size(&dirs.cache.join("immich")),
             immich_projects,
             models: dir_size(&dirs.data.join("models")),

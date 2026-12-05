@@ -188,8 +188,6 @@ pub struct ImageFile {
     flag: Option<ImageFlag>,
     tags: Option<Vec<String>>,
     pub(crate) exif: Option<HashMap<String, String>>,
-    #[serde(default)]
-    pub(crate) thumbnail_key: Option<String>,
     is_virtual_copy: bool,
     is_cloud_placeholder: bool,
     is_raw: bool,
@@ -218,7 +216,6 @@ impl ImageFile {
             flag: None,
             tags: None,
             exif: None,
-            thumbnail_key: None,
             is_virtual_copy: false,
             is_cloud_placeholder: true,
             is_raw,
@@ -392,15 +389,13 @@ pub async fn read_exif_for_paths(
             paths.par_iter().filter_map(process_path).collect()
         };
 
-        if let Some(folder_path) = folder_path.as_deref()
-            && let Err(error) = crate::library::offline::update_snapshot_exif(
+        if let Some(folder_path) = folder_path.as_deref() {
+            crate::library::offline::queue_snapshot_exif(
                 &app_handle,
                 folder_path,
                 recursive.unwrap_or(false),
                 &exif_data,
-            )
-        {
-            log::warn!("Could not update offline folder EXIF: {error}");
+            );
         }
 
         Ok(exif_data)
@@ -544,14 +539,11 @@ pub fn build_image_file(
     read_only: bool,
 ) -> ImageFile {
     if is_video_project_file(source_path) {
-        let mut file = ImageFile {
+        return ImageFile {
             is_cloud_placeholder,
-            ..ImageFile::placeholder(virtual_path.clone(), modified)
+            size,
+            ..ImageFile::placeholder(virtual_path, modified)
         };
-        file.size = size;
-        file.thumbnail_key =
-            crate::library::thumbnails::get_cache_key_hash(&virtual_path, settings);
-        return file;
     }
 
     let enable_xmp_sync = settings.enable_xmp_sync.unwrap_or(false);
@@ -588,7 +580,6 @@ pub fn build_image_file(
             )
         };
 
-    let thumbnail_key = crate::library::thumbnails::get_cache_key_hash(&virtual_path, settings);
     ImageFile {
         path: virtual_path,
         modified,
@@ -596,7 +587,6 @@ pub fn build_image_file(
         is_edited: metadata.is_edited,
         tags: metadata.tags,
         exif: None,
-        thumbnail_key,
         is_virtual_copy,
         is_raw: metadata.is_raw,
         is_video: is_video_file(source_path),
@@ -835,60 +825,34 @@ fn list_live_folder(
     }
 }
 
-fn record_live_folder(
-    path: &str,
-    recursive: bool,
-    images: Vec<ImageFile>,
-    app_handle: &AppHandle,
-) -> crate::library::offline::FolderListing {
-    let enabled = load_settings(app_handle.clone())
-        .unwrap_or_default()
-        .enable_offline_browsing
-        .unwrap_or(true);
-    let snapshot_at = if enabled {
-        match crate::library::offline::record_snapshot(app_handle, path, recursive, images.clone())
-        {
-            Ok(captured_at) => Some(captured_at),
-            Err(error) => {
-                log::warn!("Could not save offline folder snapshot: {error}");
-                None
-            }
-        }
-    } else {
-        None
-    };
-    crate::library::offline::online_listing(images, snapshot_at)
-}
-
 fn list_folder_with_snapshot(
     path: String,
     recursive: bool,
     app_handle: AppHandle,
 ) -> Result<crate::library::offline::FolderListing, String> {
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let enabled = settings.enable_offline_browsing.unwrap_or(true);
-    match list_live_folder(&path, recursive, &app_handle) {
-        Ok(images) => Ok(record_live_folder(&path, recursive, images, &app_handle)),
-        Err(error) => {
-            if enabled
-                && let Ok(Some(snapshot)) =
-                    crate::library::offline::load_snapshot(&app_handle, &path, recursive)
-                && crate::library::offline::is_offline_error(&path, &error, &snapshot, &settings)
-            {
-                return Ok(crate::library::offline::offline_listing(snapshot));
-            }
-            Err(error.to_string())
-        }
+    let live = list_live_folder(&path, recursive, &app_handle);
+    crate::library::offline::resolve_listing(&app_handle, &path, recursive, live, &settings)
+}
+
+/// Live rows only: an offline folder is an error here (MCP and headless callers).
+fn list_live_rows(
+    path: String,
+    recursive: bool,
+    app_handle: AppHandle,
+) -> Result<Vec<ImageFile>, String> {
+    let listing = list_folder_with_snapshot(path, recursive, app_handle)?;
+    if listing.offline {
+        return Err(crate::library::offline::OFFLINE_REASON.to_string());
     }
+    Ok(listing.images)
 }
 
 pub fn list_images_in_dir_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    let images = list_live_folder(&path, false, &app_handle).map_err(|error| error.to_string())?;
-    let _ = record_live_folder(&path, false, images.clone(), &app_handle);
-    Ok(images)
+    list_live_rows(path, false, app_handle)
 }
 
 #[tauri::command]
@@ -905,9 +869,7 @@ pub fn list_images_recursive_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    let images = list_live_folder(&path, true, &app_handle).map_err(|error| error.to_string())?;
-    let _ = record_live_folder(&path, true, images.clone(), &app_handle);
-    Ok(images)
+    list_live_rows(path, true, app_handle)
 }
 
 #[tauri::command]

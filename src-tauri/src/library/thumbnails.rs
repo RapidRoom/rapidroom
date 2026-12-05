@@ -876,6 +876,7 @@ pub fn emit_thumbnail_generated(
     rating: u8,
     is_edited: bool,
 ) {
+    crate::library::offline::note_thumbnail(app_handle, path, small_thumbnail_path);
     let _ = app_handle.emit(
         "thumbnail-generated",
         serde_json::json!({
@@ -914,58 +915,6 @@ pub fn get_cache_key_hash(path_str: &str, settings: &AppSettings) -> Option<Stri
         &rapidroom_thumbnails::thumbnail_adjustment_bytes(path_str),
         settings,
     )
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CachedThumbnail {
-    path: String,
-    thumbnail_path: String,
-    preview_path: String,
-    rating: u8,
-    is_edited: bool,
-}
-
-#[tauri::command]
-pub fn get_cached_thumbnails(
-    paths: Vec<String>,
-    folder_path: String,
-    recursive: bool,
-    app_handle: AppHandle,
-) -> Result<Vec<CachedThumbnail>, String> {
-    let Some(snapshot) =
-        crate::library::offline::load_snapshot(&app_handle, &folder_path, recursive)?
-    else {
-        return Ok(Vec::new());
-    };
-    let requested = paths.into_iter().collect::<std::collections::HashSet<_>>();
-    let cache_dir = resolve_thumbnail_cache_dir(&app_handle)?;
-    let mut thumbnails = Vec::new();
-    for image in snapshot.images {
-        if !requested.contains(&image.path) {
-            continue;
-        }
-        let Some(key) = image.thumbnail_key else {
-            continue;
-        };
-        let small = cache_dir.join(format!("{key}_small.jpg"));
-        let medium = cache_dir.join(format!("{key}_medium.jpg"));
-        let has_small = cached_thumbnail(&small);
-        let has_medium = cached_thumbnail(&medium);
-        if !has_small && !has_medium {
-            continue;
-        }
-        let thumbnail = if has_small { &small } else { &medium };
-        let preview = if has_medium { &medium } else { &small };
-        thumbnails.push(CachedThumbnail {
-            path: image.path,
-            thumbnail_path: thumbnail.to_string_lossy().into_owned(),
-            preview_path: preview.to_string_lossy().into_owned(),
-            rating: image.rating,
-            is_edited: image.is_edited,
-        });
-    }
-    Ok(thumbnails)
 }
 
 pub fn get_cached_or_generate_thumbnail_image(

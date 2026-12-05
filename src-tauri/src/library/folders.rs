@@ -208,41 +208,37 @@ fn get_folder_tree_with_snapshot(
     show_image_counts: bool,
     app_handle: &AppHandle,
 ) -> Result<FolderNode, String> {
-    if let Err(error) = fs::read_dir(&path) {
-        let enabled = crate::app::settings::load_settings(app_handle.clone())
-            .unwrap_or_default()
-            .enable_offline_browsing
-            .unwrap_or(true);
-        if enabled {
-            let snapshot = crate::library::offline::load_snapshot(app_handle, &path, false)
-                .ok()
-                .flatten()
-                .or_else(|| {
-                    crate::library::offline::load_snapshot(app_handle, &path, true)
-                        .ok()
-                        .flatten()
-                });
-            if let Some(snapshot) = snapshot {
-                let name = Path::new(&path)
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.clone());
-                return Ok(FolderNode {
-                    name,
-                    path,
-                    children: Vec::new(),
-                    is_dir: true,
-                    image_count: snapshot.images.len(),
-                    has_subdirs: false,
-                    modified: 0,
-                    created: 0,
-                    offline: true,
-                });
+    let offline_node = |path: String, image_count: usize| {
+        let name = Path::new(&path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.clone());
+        FolderNode {
+            name,
+            path,
+            children: Vec::new(),
+            is_dir: true,
+            image_count,
+            has_subdirs: false,
+            modified: 0,
+            created: 0,
+            offline: true,
+        }
+    };
+    match get_folder_tree_sync(path.clone(), expanded_folders, show_image_counts) {
+        Ok(node) if node.children.is_empty() && !node.has_subdirs => {
+            // An empty root may be the bare mountpoint of a share that is gone.
+            match crate::library::offline::offline_folder_rows(app_handle, &path, false) {
+                Some(count) => Ok(offline_node(path, count)),
+                None => Ok(node),
             }
         }
-        return Err(error.to_string());
+        Ok(node) => Ok(node),
+        Err(error) => match crate::library::offline::offline_folder_rows(app_handle, &path, true) {
+            Some(count) => Ok(offline_node(path, count)),
+            None => Err(error),
+        },
     }
-    get_folder_tree_sync(path, expanded_folders, show_image_counts)
 }
 
 #[tauri::command]
