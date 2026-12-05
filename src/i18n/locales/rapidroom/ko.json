@@ -712,6 +712,8 @@
         "cycle_lights_out_reverse": "Lights Out 역순 순환",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",

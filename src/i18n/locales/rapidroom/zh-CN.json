@@ -712,6 +712,8 @@
         "cycle_lights_out_reverse": "反向循环切换熄灯模式",
         "flag_pick": "标记为留用",
         "flag_reject": "标记为拒绝",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
