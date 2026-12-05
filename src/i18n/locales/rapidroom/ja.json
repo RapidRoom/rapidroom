@@ -607,6 +607,33 @@
       "undoLast_one": "前回の名前の変更を元に戻す（{{count}} 枚）",
       "undoLast_other": "前回の名前の変更を元に戻す（{{count}} 枚）",
       "undone": "名前の変更を元に戻しました"
+    },
+    "cardImport": {
+      "alreadyImported": "Imported",
+      "alreadyImportedTooltip": "Already imported as {{path}}",
+      "card": "From {{path}}",
+      "checking": "Checking which photos were imported before…",
+      "chooseDestination": "Choose…",
+      "deletePreset": "Delete preset",
+      "destination": "Destination",
+      "destinationOnCard": "This folder is on the card. Choose a folder on your computer or NAS.",
+      "empty": "No photos found on this card.",
+      "failed": "Could not import from the card: {{error}}",
+      "importAction": "Import",
+      "importSelected": "Import selected photos",
+      "inserted": "Memory card {{name}} inserted",
+      "listing": "Reading the card…",
+      "noDestination": "Choose a destination folder",
+      "noPreset": "No preset",
+      "photos": "Photos",
+      "preset": "Preset",
+      "presetName": "New preset name",
+      "presetSaved": "Preset {{name}} saved",
+      "savePreset": "Save as preset",
+      "selectAll": "Select all",
+      "selectNew": "Only new photos",
+      "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
+      "title": "Import from card"
     }
   },
   "permanentDelete": {
@@ -704,7 +731,9 @@
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other."
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other.",
+      "cardDetection": "Offer import when a memory card is inserted",
+      "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching."
     },
     "keybinds": {
       "actions": {

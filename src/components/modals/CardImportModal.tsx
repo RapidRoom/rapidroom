@@ -1,0 +1,429 @@
+// "Import from card" (issue #646, ideas from RapidReady's import views by Ole N,
+// on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT): lists the card's photos,
+// unticks the ones imported before, and imports the rest with a saved preset or one-off options.
+// The copy itself is RapidRoom's verified, no-overwrite import (`import_files`).
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { invoke } from '@tauri-apps/api/core';
+import { open } from '@tauri-apps/plugin-dialog';
+import { toast } from 'react-toastify';
+import i18n from 'i18next';
+import Switch from '../ui/Switch';
+import Text from '../ui/Text';
+import UndoToast from '../ui/UndoToast';
+import { TextVariants } from '../../types/typography';
+import { Invokes } from '../../types/invokes';
+import { Status } from '../../types/export';
+import { FILENAME_VARIABLES } from '../../types/export';
+import { useModalGate } from '../../store/useUIStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { useLibraryStore } from '../../store/useLibraryStore';
+import { useProcessStore } from '../../store/useProcessStore';
+import { useCardImportStore, type CardInfo } from '../../store/useCardImportStore';
+import { listen } from '../../hooks/useRapidRoomListeners';
+import {
+  DEFAULT_IMPORT_OPTIONS,
+  defaultSelection,
+  deletePreset,
+  isInside,
+  readPresets,
+  savePreset,
+  type CardPhoto,
+  type ImportCheck,
+  type ImportOptions,
+} from '../../utils/importPresets';
+
+type Phase = 'listing' | 'checking' | 'ready' | 'error';
+
+const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** Turns the card watcher on or off with the setting and offers an import when a card appears. */
+export function useCardDetection() {
+  const enabled = useSettingsStore((s) => (s.appSettings ? s.appSettings.cardDetection !== false : null));
+  useEffect(() => {
+    if (enabled === null) return;
+    invoke(Invokes.SetCardDetection, { enabled }).catch((err) => console.error('Card detection:', err));
+  }, [enabled]);
+  useEffect(() => {
+    let active = true;
+    const unlisten = listen<CardInfo>('card-inserted', (event) => {
+      if (!active || useCardImportStore.getState().cardPath) return;
+      const card = event.payload;
+      toast(
+        <UndoToast
+          message={i18n.t('modals.cardImport.inserted', { name: card.name })}
+          undoLabel={i18n.t('modals.cardImport.importAction')}
+          onUndo={() => useCardImportStore.getState().openFor(card.path)}
+        />,
+        { autoClose: 15000 },
+      );
+    });
+    return () => {
+      active = false;
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
+}
+
+export default function CardImportModal() {
+  const { t } = useTranslation();
+  const cardPath = useCardImportStore((s) => s.cardPath);
+  const close = useCardImportStore((s) => s.close);
+  useCardDetection();
+  useModalGate(!!cardPath, close);
+
+  const appSettings = useSettingsStore((s) => s.appSettings);
+  const presets = useMemo(() => readPresets(appSettings?.importPresets), [appSettings?.importPresets]);
+  const [presetName, setPresetName] = useState('');
+  const [newPresetName, setNewPresetName] = useState('');
+  const [options, setOptions] = useState<ImportOptions>(DEFAULT_IMPORT_OPTIONS);
+  const [destination, setDestination] = useState('');
+  const [photos, setPhotos] = useState<CardPhoto[]>([]);
+  const [checks, setChecks] = useState<ImportCheck[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [phase, setPhase] = useState<Phase>('listing');
+  const [error, setError] = useState('');
+
+  // A new card: start from the first preset, or the library folder unless it is on the card.
+  useEffect(() => {
+    if (!cardPath) return;
+    const first = presets[0];
+    const current = useLibraryStore.getState().currentFolderPath ?? '';
+    setPresetName(first?.name ?? '');
+    setOptions(first ?? DEFAULT_IMPORT_OPTIONS);
+    setDestination(first?.destination ?? (current && !isInside(current, cardPath) ? current : ''));
+    setPhotos([]);
+    setChecks([]);
+    setError('');
+    setPhase('listing');
+    let cancelled = false;
+    invoke<CardPhoto[]>(Invokes.ListCardPhotos, { root: cardPath })
+      .then((list) => {
+        if (cancelled) return;
+        setPhotos(list);
+        setSelected(new Set(list.map((p) => p.path)));
+        setPhase('checking');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(String(err));
+        setPhase('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Presets are read once per card; later edits must not reset the user's choices.
+  }, [cardPath]);
+
+  // Which photos were imported before, against the index and the chosen destination.
+  useEffect(() => {
+    if (!cardPath || phase === 'listing' || phase === 'error' || photos.length === 0) {
+      if (phase === 'checking' && photos.length === 0) setPhase('ready');
+      return;
+    }
+    let cancelled = false;
+    setPhase('checking');
+    invoke<ImportCheck[]>(Invokes.CheckAlreadyImported, {
+      paths: photos.map((p) => p.path),
+      archiveFolder: destination || null,
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setChecks(result);
+        setSelected(defaultSelection(photos, result));
+        setPhase('ready');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Already-imported check failed:', err);
+        setChecks([]);
+        setPhase('ready');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cardPath, photos, destination]);
+
+  const archived = useMemo(() => new Map(checks.map((c) => [c.path, c.archivedAs])), [checks]);
+  const importedCount = checks.filter((c) => c.archivedAs).length;
+  const destinationOnCard = !!cardPath && !!destination && isInside(destination, cardPath);
+  const canImport =
+    phase === 'ready' &&
+    !!destination &&
+    !destinationOnCard &&
+    selected.size > 0 &&
+    options.filenameTemplate.trim().length > 0;
+
+  const savePresets = useCallback((next: ReturnType<typeof readPresets>) => {
+    const { appSettings: current, handleSettingsChange } = useSettingsStore.getState();
+    if (current) void handleSettingsChange({ ...current, importPresets: next });
+  }, []);
+
+  const choosePreset = (name: string) => {
+    setPresetName(name);
+    const preset = presets.find((p) => p.name === name);
+    if (preset) {
+      setOptions(preset);
+      setDestination(preset.destination);
+    }
+  };
+
+  const chooseDestination = async () => {
+    const folder = await open({ directory: true, multiple: false, defaultPath: destination || undefined });
+    if (typeof folder === 'string' && folder) setDestination(folder);
+  };
+
+  const handleSavePreset = () => {
+    const name = newPresetName.trim();
+    if (!name || !destination) return;
+    savePresets(savePreset(presets, { ...options, name, destination }));
+    setPresetName(name);
+    setNewPresetName('');
+    toast.success(t('modals.cardImport.presetSaved', { name }));
+  };
+
+  const handleImport = async () => {
+    if (!canImport) return;
+    const sourcePaths = photos.map((p) => p.path).filter((path) => selected.has(path));
+    close();
+    useProcessStore.getState().setImportState({ destination });
+    try {
+      await invoke(Invokes.ImportFiles, { destinationFolder: destination, settings: options, sourcePaths });
+    } catch (err) {
+      useProcessStore.getState().setImportState({ status: Status.Error, errorMessage: String(err) });
+      toast.error(t('modals.cardImport.failed', { error: String(err) }));
+    }
+  };
+
+  const toggle = (path: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+
+  if (!cardPath) return null;
+
+  const inputClass =
+    'w-full bg-bg-primary border border-surface rounded-md p-2 text-sm text-text-primary focus:ring-accent focus:border-accent';
+  const smallButton =
+    'px-2 py-1 bg-surface text-text-secondary text-xs rounded-md hover:bg-card-active transition-colors disabled:opacity-50';
+
+  return (
+    <div
+      aria-modal="true"
+      className="fixed inset-0 flex items-center justify-center z-50 bg-black/30 backdrop-blur-xs"
+      onClick={close}
+      role="dialog"
+    >
+      <div
+        className="bg-surface rounded-lg shadow-xl p-6 w-full max-w-2xl max-h-[90vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Text variant={TextVariants.title} className="mb-1">
+          {t('modals.cardImport.title')}
+        </Text>
+        <Text variant={TextVariants.small} className="mb-4 break-all">
+          {t('modals.cardImport.card', { path: cardPath })}
+        </Text>
+
+        <div className="space-y-4 text-sm overflow-y-auto pr-1">
+          <div>
+            <Text variant={TextVariants.heading} className="block mb-2">
+              {t('modals.cardImport.preset')}
+            </Text>
+            <div className="flex gap-2">
+              <select
+                aria-label={t('modals.cardImport.preset')}
+                className={inputClass}
+                onChange={(e) => choosePreset(e.target.value)}
+                value={presetName}
+              >
+                <option value="">{t('modals.cardImport.noPreset')}</option>
+                {presets.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className={smallButton}
+                disabled={!presetName}
+                onClick={() => {
+                  savePresets(deletePreset(presets, presetName));
+                  setPresetName('');
+                }}
+              >
+                {t('modals.cardImport.deletePreset')}
+              </button>
+            </div>
+            <div className="flex gap-2 mt-2">
+              <input
+                className={inputClass}
+                onChange={(e) => setNewPresetName(e.target.value)}
+                placeholder={t('modals.cardImport.presetName')}
+                type="text"
+                value={newPresetName}
+              />
+              <button
+                className={smallButton}
+                disabled={!newPresetName.trim() || !destination}
+                onClick={handleSavePreset}
+              >
+                {t('modals.cardImport.savePreset')}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <Text variant={TextVariants.heading} className="block mb-2">
+              {t('modals.cardImport.destination')}
+            </Text>
+            <div className="flex gap-2 items-center">
+              <span className="flex-1 truncate text-text-secondary" title={destination}>
+                {destination || t('modals.cardImport.noDestination')}
+              </span>
+              <button className={smallButton} onClick={() => void chooseDestination()}>
+                {t('modals.cardImport.chooseDestination')}
+              </button>
+            </div>
+            {destinationOnCard && (
+              <Text variant={TextVariants.small} className="mt-1 text-red-400">
+                {t('modals.cardImport.destinationOnCard')}
+              </Text>
+            )}
+          </div>
+
+          <div>
+            <Text variant={TextVariants.heading} className="block mb-2">
+              {t('modals.importSettings.fileNaming')}
+            </Text>
+            <input
+              aria-label={t('modals.importSettings.fileNaming')}
+              className={inputClass}
+              onChange={(e) => setOptions({ ...options, filenameTemplate: e.target.value })}
+              type="text"
+              value={options.filenameTemplate}
+            />
+            <div className="flex flex-wrap gap-2 mt-2">
+              {FILENAME_VARIABLES.map((variable) => (
+                <button
+                  className={smallButton}
+                  key={variable}
+                  onClick={() => setOptions({ ...options, filenameTemplate: options.filenameTemplate + variable })}
+                >
+                  {variable}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Switch
+              checked={options.organizeByDate}
+              label={t('modals.importSettings.organizeByDate')}
+              onChange={(organizeByDate) => setOptions({ ...options, organizeByDate })}
+            />
+            {options.organizeByDate && (
+              <input
+                aria-label={t('modals.importSettings.dateFormat')}
+                className={inputClass}
+                onChange={(e) => setOptions({ ...options, dateFolderFormat: e.target.value })}
+                placeholder={t('modals.importSettings.dateFormatPlaceholder')}
+                type="text"
+                value={options.dateFolderFormat}
+              />
+            )}
+            <Switch
+              checked={options.deleteAfterImport}
+              label={t('modals.importSettings.deleteAfterImport')}
+              onChange={(deleteAfterImport) => setOptions({ ...options, deleteAfterImport })}
+            />
+            {options.deleteAfterImport && (
+              <Text variant={TextVariants.small}>{t('modals.importSettings.deleteWarning')}</Text>
+            )}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-2 gap-2">
+              <Text variant={TextVariants.heading}>{t('modals.cardImport.photos')}</Text>
+              <div className="flex gap-2">
+                <button
+                  className={smallButton}
+                  disabled={phase !== 'ready'}
+                  onClick={() => setSelected(new Set(photos.map((p) => p.path)))}
+                >
+                  {t('modals.cardImport.selectAll')}
+                </button>
+                <button
+                  className={smallButton}
+                  disabled={phase !== 'ready'}
+                  onClick={() => setSelected(defaultSelection(photos, checks))}
+                >
+                  {t('modals.cardImport.selectNew')}
+                </button>
+              </div>
+            </div>
+            <Text variant={TextVariants.small} className="mb-2" data-testid="card-import-status">
+              {phase === 'listing' && t('modals.cardImport.listing')}
+              {phase === 'checking' && t('modals.cardImport.checking')}
+              {phase === 'error' && t('modals.cardImport.failed', { error })}
+              {phase === 'ready' &&
+                (photos.length === 0
+                  ? t('modals.cardImport.empty')
+                  : t('modals.cardImport.summary', {
+                      total: photos.length,
+                      imported: importedCount,
+                      selected: selected.size,
+                    }))}
+            </Text>
+            <ul className="max-h-60 overflow-y-auto rounded-md bg-bg-primary divide-y divide-surface">
+              {photos.map((photo) => {
+                const archivedAs = archived.get(photo.path);
+                return (
+                  <li className="flex items-center gap-2 px-2 py-1" key={photo.path}>
+                    <input
+                      aria-label={fileName(photo.path)}
+                      checked={selected.has(photo.path)}
+                      disabled={phase !== 'ready'}
+                      onChange={() => toggle(photo.path)}
+                      type="checkbox"
+                    />
+                    <span className="flex-1 truncate" title={photo.path}>
+                      {fileName(photo.path)}
+                    </span>
+                    {archivedAs && (
+                      <span
+                        className="text-xs text-text-secondary"
+                        title={t('modals.cardImport.alreadyImportedTooltip', { path: archivedAs })}
+                      >
+                        {t('modals.cardImport.alreadyImported')}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-3 mt-6">
+          <button
+            className="px-4 py-2 rounded-md text-text-secondary hover:bg-surface transition-colors"
+            onClick={close}
+          >
+            {t('modals.importSettings.cancel')}
+          </button>
+          <button
+            className="px-4 py-2 rounded-md bg-accent shadow-shiny text-button-text font-semibold hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canImport}
+            onClick={() => void handleImport()}
+          >
+            {t('modals.cardImport.importSelected')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,13 @@
+{
+  "id": "import-from-card-dialog",
+  "title": "Import from card: RapidRoom offers to import when a card is inserted, skips photos imported before, and saves import presets",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7", "on370"],
+  "source": "RapidReady (on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, views/import by Ole N), adapted by yojen7 with Claude Code",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "**Import from card**: insert a memory card and RapidRoom offers to import it. Photos you imported before are unticked, every copy is verified, and destinations and naming can be saved as presets.",
+  "notes": "New Import from card dialog, opened from the home screen or from the prompt that appears when a card is mounted (Linux; Settings > General can turn the watching off). It lists the photos under the card's DCIM folder, checks them against the import index and the destination folder, and unticks the ones already imported (hover shows where they are). Presets save the destination, file naming, date folders and delete-after-import. The destination may not be on the card. The import itself is RapidRoom's existing verified, no-overwrite import. Not yet: pausing when a card is pulled mid-import, per-file thumbnails, transfer speed and time left, and title or copyright at import."
+}

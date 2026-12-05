@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
   Rows3,
   MemoryStick,
+  HardDriveDownload,
   Presentation,
 } from 'lucide-react';
 import CullingView from './library/CullingView';
@@ -53,6 +54,7 @@ import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
+import { openCardImport } from '../../store/useCardImportStore';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -468,6 +470,15 @@ export default function MainLibrary(props: MainLibraryProps) {
                           size="lg"
                         >
                           <MemoryStick size={20} className="mr-2" /> {t('library.cardMode.browse')}
+                        </Button>
+                      )}
+                      {!props.isAndroid && (
+                        <Button
+                          className="rounded-md h-11 w-full flex justify-center items-center bg-surface text-text-primary shadow-md transition-transform duration-200 hover:scale-[1.01] active:scale-[.98]"
+                          onClick={() => void openCardImport()}
+                          size="lg"
+                        >
+                          <HardDriveDownload size={20} className="mr-2" /> {t('modals.cardImport.title')}
                         </Button>
                       )}
                     </div>

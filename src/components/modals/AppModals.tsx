@@ -15,6 +15,7 @@ import RenameFileModal from './RenameFileModal';
 import { RenameOptions } from '../../utils/batchRename';
 import ConfirmModal from './ConfirmModal';
 import ImportSettingsModal from './ImportSettingsModal';
+import CardImportModal from './CardImportModal';
 import CullingModal from './CullingModal';
 import CollageModal from './CollageModal';
 import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
@@ -249,6 +250,7 @@ export default function AppModals(props: AppModalsProps) {
         onClose={() => setUI({ isImportModalOpen: false })}
         onSave={props.handleStartImport}
       />
+      <CardImportModal />
       <CullingModal
         isOpen={cullingModalState.isOpen}
         onClose={() => setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } })}
