@@ -9,5 +9,5 @@
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": false,
-  "notes": "In a RAW+JPEG pair IMG_0001.xmp belongs to the raw and the JPEG uses IMG_0001.JPG.xmp. Deleting only the raw now sends IMG_0001.xmp to the trash with it, and moving only the raw moves it, so the JPEG left behind no longer picks up the raw's keywords and rating. Moving only the JPEG moves IMG_0001.JPG.xmp and leaves IMG_0001.xmp with the raw. IMG_0001.xmp stays whenever another raw of the same name remains (ARW and DNG) or a photo whose name differs in case or a file in a format RapidRoom does not know. A lone photo and every darktable-style name (IMG_0001.ARW.xmp) behave as before. Copying and card import are unchanged."
+  "notes": "In a RAW+JPEG pair IMG_0001.xmp belongs to the raw and the JPEG uses IMG_0001.JPG.xmp. Deleting only the raw now sends IMG_0001.xmp to the trash with it, and moving only the raw moves it, so the JPEG left behind no longer picks up the raw's keywords and rating. Moving only the JPEG moves IMG_0001.JPG.xmp and leaves IMG_0001.xmp with the raw. IMG_0001.xmp stays whenever another raw of the same name remains (ARW and DNG) or a photo whose name differs in case or a video or a file in a format RapidRoom does not know. A lone photo and every darktable-style name (IMG_0001.ARW.xmp) behave as before."
 }
