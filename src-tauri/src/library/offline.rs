@@ -228,14 +228,6 @@ fn read_snapshot(directory: &Path, path: &str, recursive: bool) -> Option<Folder
     Some(snapshot)
 }
 
-pub(crate) fn load_snapshot(
-    app_handle: &AppHandle,
-    path: &str,
-    recursive: bool,
-) -> Option<FolderSnapshot> {
-    read_snapshot(&snapshot_dir(app_handle).ok()?, path, recursive)
-}
-
 fn exif_summary(exif: &HashMap<String, String>) -> HashMap<String, String> {
     EXIF_FIELDS
         .iter()
@@ -1242,10 +1234,14 @@ mod tests {
     fn thumbnail_keys_find_only_existing_cache_files() {
         let cache = tempfile::tempdir().unwrap();
         let thumbs = tempfile::tempdir().unwrap();
-        fs::write(thumbs.path().join("k1_small.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
+        fs::write(
+            thumbs.path().join("k1_small.jpg"),
+            [0xFF, 0xD8, 0, 0, 0xFF, 0xD9],
+        )
+        .unwrap();
         fs::write(
             thumbs.path().join("k1_medium.jpg"),
-            [0xFF, 0xD8, 0xFF, 0xD9],
+            [0xFF, 0xD8, 0, 0, 0xFF, 0xD9],
         )
         .unwrap();
         write_thumbnail_keys(
@@ -1307,5 +1303,86 @@ mod tests {
         // A live listing of the parent means the share is back.
         mark_online("/mnt/build/tmp/747/guard-test");
         assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
+    }
+
+    /// Listing cost on a local folder of 2,000 photos:
+    /// `cargo test --lib offline::tests::listing_overhead -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn listing_overhead() {
+        let folder = std::env::var("RR_BENCH_DIR").map_or_else(
+            |_| std::env::temp_dir().join("rr-offline-bench"),
+            PathBuf::from,
+        );
+        fs::create_dir_all(&folder).unwrap();
+        for index in 0..2_000 {
+            let file = folder.join(format!("IMG_{index:04}.ARW"));
+            if !file.exists() {
+                fs::write(&file, [0u8; 1024]).unwrap();
+            }
+        }
+        let path = folder.to_string_lossy().into_owned();
+        let scan = || {
+            fs::read_dir(&folder)
+                .unwrap()
+                .filter_map(Result::ok)
+                .map(|entry| {
+                    let metadata = entry.metadata().unwrap();
+                    let mut image = image(&entry.path().to_string_lossy(), 0);
+                    image.size = metadata.len();
+                    image
+                })
+                .collect::<Vec<_>>()
+        };
+        fn time(label: &str, runs: u32, mut work: impl FnMut()) {
+            let start = std::time::Instant::now();
+            for _ in 0..runs {
+                work();
+            }
+            println!("{label}: {:?} per run", start.elapsed() / runs);
+        }
+        time("read_dir + stat of 2,000 files", 20, || drop(scan()));
+        let rows = scan();
+        let cache = tempfile::tempdir().unwrap();
+        time(
+            "on the listing path: resolve + clone for the background save",
+            20,
+            || {
+                let Resolved::Live(rows) = resolve_listing_in(
+                    cache.path(),
+                    &path,
+                    false,
+                    Ok(rows.clone()),
+                    &AppSettings::default(),
+                    Vec::new,
+                ) else {
+                    panic!()
+                };
+                drop(rows.to_vec());
+            },
+        );
+        time("clone alone (baseline for the line above)", 20, || {
+            drop(rows.clone())
+        });
+        let mut at_secs = 1;
+        time("background snapshot save, unchanged", 20, || {
+            at_secs += 1;
+            save_snapshot_at(
+                cache.path(),
+                &path,
+                false,
+                local(),
+                rows.clone(),
+                at(at_secs),
+            )
+            .unwrap();
+        });
+        let mut rating = 0;
+        time("background snapshot save, changed", 5, || {
+            rating = (rating + 1) % 5;
+            let mut changed = rows.clone();
+            changed[0].rating = rating;
+            save_snapshot_at(cache.path(), &path, false, local(), changed, at(1_000)).unwrap();
+        });
     }
 }
