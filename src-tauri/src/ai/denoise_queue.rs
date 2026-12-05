@@ -911,7 +911,7 @@ pub async fn run(
                                 item_identity,
                                 recipe_context.as_ref(),
                             )?;
-                            denoise_image_with_settings(
+                            denoise_for_save(
                                 path,
                                 &internal,
                                 &app,
@@ -920,12 +920,6 @@ pub async fn run(
                                 frozen_settings.clone(),
                                 recipe.as_ref(),
                             )
-                            .map(|(image, _, raw)| {
-                                raw.map_or_else(
-                                    || DenoisedOutput::Image(image),
-                                    DenoisedOutput::Raw,
-                                )
-                            })
                         },
                     )
                 })();

@@ -1,0 +1,12 @@
+{
+  "id": "tree-denoise-queue",
+  "title": "Skip unused RAW previews during queued and batch Tree denoise",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Queued and batch Best/Fast denoise save the same sensor DNG without developing either preview. The single-photo dialog still develops both previews."
+}
