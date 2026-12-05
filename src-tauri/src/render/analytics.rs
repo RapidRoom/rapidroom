@@ -340,12 +340,9 @@ impl WaveformBins {
             &mut self.vector,
         ] {
             for bin in plane.iter_mut() {
-                *bin = if weight_sum == 0 {
-                    0
-                } else {
-                    ((*bin as u64 * pixels + weight_sum / 2) / weight_sum).min(u32::MAX as u64)
-                        as u32
-                };
+                *bin = (*bin as u64 * pixels + weight_sum / 2)
+                    .checked_div(weight_sum)
+                    .map_or(0, |v| v.min(u32::MAX as u64) as u32);
             }
         }
     }
