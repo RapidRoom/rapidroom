@@ -114,7 +114,7 @@ With stock RapidRAW installed:
 - [ ] Both apps can run at the same time; starting one doesn't just focus the other.
 - [ ] The taskbar/dock shows the RapidRoom icon for RapidRoom's window, on X11 and on Wayland (`xprop WM_CLASS` shows `"RapidRoom", "RapidRoom"`).
 - [ ] AI masks work (ONNX Runtime loads from `/usr/lib/RapidRoom/resources`), film LUTs list, and lens correction finds lenses.
-- [ ] All three packages contain the verified OpenVINO runtime (CPU and Intel GPU plugins), six notices and five relative symlinks; real Fast denoise selects the bundled ORT/OpenVINO provider and completes without initialization fallback. On a machine with Intel's compute runtime, Okeinla and Best use the GPU (log line `OpenVINO GPU`); with GPU Acceleration off, or without OpenCL, they use the CPU.
+- [ ] All three packages contain the verified OpenVINO runtime (CPU and Intel GPU plugins), six notices and five relative symlinks; real Fast denoise selects the bundled ORT/OpenVINO provider and completes without initialization fallback. On a machine with Intel's compute runtime, Okeinla uses the GPU (cache identity `OpenVINO GPU FP32`); with GPU Acceleration off, or without OpenCL, they use the CPU.
 - [ ] A machine without OpenCL (a Debian container with `apt install --no-install-recommends`) installs the .deb and runs Fast denoise on the CPU.
 - [ ] All three packages contain an executable stdio adapter; AI control initially has no endpoint/listener, and enable/cancel/disable work. Start Claude/Codex uses the installed adapter and a real client edit reaches the slider and preview.
 - [ ] The AppImage runs on its own (`chmod +x`, run it) with the same checks.

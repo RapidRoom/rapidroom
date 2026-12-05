@@ -20,7 +20,13 @@ use std::{
 use tauri::Emitter;
 use tauri::Manager;
 
-/// OpenVINO GPU precision for the float16 TreeNet graphs.
+/// Best, Fast and DeepSharpen stay on the CPU. Measured on the Arc 140V iGPU (Lunar Lake), whole
+/// denoise of a 24 MP raw: Best 70-82 s on the GPU and 53-96 s on the CPU, so no gain; Fast
+/// 50-62 s on the GPU and 17-28 s on the CPU, so 2-3x slower. The GPU path, its precision and the
+/// CPU retry work for these graphs, so flip this to try another GPU. Okeinla, which is far
+/// heavier, is 2x faster on the GPU and uses it.
+const TREE_MODELS_ON_GPU: bool = false;
+/// OpenVINO GPU precision for the float16 TreeNet graphs, when `TREE_MODELS_ON_GPU` is set.
 const TREE_GPU_PRECISION: &str = "FP16";
 const TILE: usize = 256;
 const OVERLAP: usize = 64;
@@ -344,7 +350,7 @@ async fn models_with_download(
         }
         job.check().map_err(anyhow::Error::msg)?;
         let path = dir.join(model.file);
-        let allow_gpu = crate::ai::models::gpu_acceleration_enabled(app);
+        let allow_gpu = TREE_MODELS_ON_GPU && crate::ai::models::gpu_acceleration_enabled(app);
         let session = tokio::task::spawn_blocking(move || {
             model_session_on(&path, allow_gpu, TREE_GPU_PRECISION)
         })
