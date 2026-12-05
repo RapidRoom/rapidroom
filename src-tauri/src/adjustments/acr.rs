@@ -245,7 +245,9 @@ fn u64_at(bytes: &[u8], offset: usize) -> u64 {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use filetime::{FileTime, set_file_mtime};
     use std::fs;
+
     pub(crate) fn container(objects: &[Vec<u8>]) -> (Vec<u8>, Vec<String>) {
         let mut bytes = b"ACR\0".to_vec();
         bytes.extend(1u32.to_le_bytes());
@@ -279,6 +281,8 @@ pub(crate) mod tests {
         let path = dir.path().join("photo.acr");
         let (bytes, refs) = container(&[vec![1, 2, 3], vec![9, 8, 7, 6]]);
         fs::write(&path, &bytes).unwrap();
+        // Same-length writes can share an mtime on a coarse filesystem.
+        set_file_mtime(&path, FileTime::from_unix_time(1_500_000_000, 0)).unwrap();
         let mut reader = AcrFile::open(&path).unwrap();
         assert_eq!(
             reader.read_object(&refs[1].to_uppercase()).unwrap(),
@@ -288,6 +292,7 @@ pub(crate) mod tests {
         let mut corrupt = bytes.clone();
         corrupt[84] ^= 1;
         fs::write(&path, corrupt).unwrap();
+        set_file_mtime(&path, FileTime::from_unix_time(1_500_000_010, 0)).unwrap();
         assert_eq!(reader.read_object(&refs[0]), Err(AcrError::SourceChanged));
         assert_eq!(
             AcrFile::open(&path).unwrap().read_object(&refs[0]),

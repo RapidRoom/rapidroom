@@ -30,6 +30,7 @@ macro_rules! commands {
             crate::library::file_ops::instagram_export_folder,
             crate::library::file_ops::open_export_folder,
             crate::platform::terminal::open_terminal_here,
+            crate::platform::terminal::lock_terminal_for_cloud_session,
             crate::platform::terminal::is_terminal_supported,
             #[cfg(all(
                 feature = "terminal",

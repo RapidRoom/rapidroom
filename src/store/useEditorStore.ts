@@ -108,6 +108,9 @@ interface EditorState {
   isAutoStraightening: boolean;
   isWbPickerActive: boolean;
   mixerPickerProperty: HslMixerProperty | null;
+  isPointColorPickerActive: boolean;
+  pointColorPickerMaskId: string | null;
+  selectedPointColorId: string | null;
   isRelightPickerActive: boolean;
   activeRelightLightId: string | null;
   activeCenterMarker: CenterMarker | null;
@@ -221,7 +224,12 @@ export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustme
 
 type CanvasToolState = Pick<
   EditorState,
-  'isWbPickerActive' | 'isRelightPickerActive' | 'activeCenterMarker' | 'mixerPickerProperty' | 'keyPickerMaskId'
+  | 'isWbPickerActive'
+  | 'isRelightPickerActive'
+  | 'activeCenterMarker'
+  | 'mixerPickerProperty'
+  | 'isPointColorPickerActive'
+  | 'keyPickerMaskId'
 >;
 
 export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): CanvasToolState => ({
@@ -229,6 +237,7 @@ export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): Canv
   isRelightPickerActive: false,
   activeCenterMarker: null,
   mixerPickerProperty: null,
+  isPointColorPickerActive: false,
   keyPickerMaskId: null,
   ...activeTool,
 });
@@ -290,6 +299,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isAutoStraightening: false,
   isWbPickerActive: false,
   mixerPickerProperty: null,
+  isPointColorPickerActive: false,
+  pointColorPickerMaskId: null,
+  selectedPointColorId: null,
   isRelightPickerActive: false,
   activeRelightLightId: null,
   activeCenterMarker: null,
