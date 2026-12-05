@@ -919,8 +919,9 @@ mod tests {
 
     /// Real model on a small crop. The model is 117 MB and is not fetched in CI:
     /// RAPIDROOM_OKEINLA_MODEL=<model_bayer.onnx> RAPIDROOM_OKEINLA_RAW=<Bayer raw>
-    /// [RAPIDROOM_OKEINLA_ORT=<libonnxruntime.so with OpenVINO, for the GPU>]
-    /// [RAPIDROOM_OKEINLA_OUT=<dir for the DNG>], run under the GPU lock.
+    /// [RAPIDROOM_OKEINLA_OUT=<dir for the DNG>], plus either ORT_DYLIB_PATH=<libonnxruntime.so>
+    /// for the CPU or RAPIDROOM_OKEINLA_ORT=<an onnxruntime-openvino libonnxruntime.so whose
+    /// directory has the OpenVINO GPU plugin> for the GPU. Run the GPU case under the GPU lock.
     #[test]
     #[ignore = "Local model integration; see the doc comment"]
     fn real_model_crop_smoke() {
