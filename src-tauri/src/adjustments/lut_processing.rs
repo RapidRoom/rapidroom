@@ -917,18 +917,23 @@ fn list_luts_in_cache() -> anyhow::Result<Vec<LutEntry>> {
 }
 
 #[tauri::command]
-pub fn import_luts(
+pub async fn import_luts(
     app_handle: AppHandle,
     source_paths: Vec<String>,
 ) -> Result<Vec<LutEntry>, String> {
-    let data_dir = app_handle
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?;
-    let luts_dir = get_luts_dir(&data_dir).map_err(|e| e.to_string())?;
-    import_luts_to_dir(&luts_dir, &source_paths).map_err(|e| e.to_string())?;
+    // Every file is parsed in full to validate it: a folder of film LUTs must not freeze the window.
+    tokio::task::spawn_blocking(move || {
+        let data_dir = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?;
+        let luts_dir = get_luts_dir(&data_dir).map_err(|e| e.to_string())?;
+        import_luts_to_dir(&luts_dir, &source_paths).map_err(|e| e.to_string())?;
 
-    list_luts(app_handle)
+        list_luts(app_handle)
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?
 }
 
 #[tauri::command]

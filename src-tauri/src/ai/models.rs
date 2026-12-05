@@ -920,6 +920,56 @@ pub(crate) fn get_models_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf> {
 
 type Cancelled<'a> = &'a (dyn Fn() -> bool + Sync);
 
+const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Streams `url` into `tmp_path`. A connection that goes silent fails after `stall` instead of holding
+/// `ai_init_lock` (and every other AI call behind it) forever. The partial file is removed on any error.
+async fn fetch_to_file(
+    url: &str,
+    tmp_path: &Path,
+    stall: Duration,
+    cancelled: Cancelled<'_>,
+    report: impl Fn(u64, u64),
+) -> Result<u64> {
+    let written = async {
+        let client = reqwest::Client::builder()
+            .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+            .build()?;
+        let mut response = tokio::time::timeout(stall, client.get(url).send())
+            .await
+            .map_err(|_| anyhow::anyhow!("Download stalled: no response from the server"))??
+            .error_for_status()?;
+        let total = response.content_length().unwrap_or(0);
+        let mut file = fs::File::create(tmp_path)?;
+        let mut written = 0u64;
+        let mut last_progress = Instant::now();
+        while let Some(chunk) = tokio::time::timeout(stall, response.chunk())
+            .await
+            .map_err(|_| anyhow::anyhow!("Download stalled: no data received"))??
+        {
+            if cancelled() {
+                anyhow::bail!("Download cancelled");
+            }
+            file.write_all(&chunk)?;
+            written += chunk.len() as u64;
+            if total > 0 && last_progress.elapsed() >= Duration::from_millis(200) {
+                last_progress = Instant::now();
+                report(written, total);
+            }
+        }
+        if total > 0 {
+            report(written, total);
+        }
+        file.sync_all()?;
+        anyhow::Ok(written)
+    }
+    .await;
+    written.inspect_err(|_| {
+        let _ = fs::remove_file(tmp_path);
+    })
+}
+
 async fn download_model(
     app_handle: &tauri::AppHandle,
     asset: &ModelAsset,
@@ -939,39 +989,20 @@ async fn download_model(
         .ok_or_else(|| anyhow::anyhow!("Invalid downloaded asset path {}", dest.display()))?;
     let tmp_path = dest.with_file_name(format!(".{}.download", file_name));
 
-    let written = async {
-        let mut response = reqwest::get(asset.url.as_ref()).await?.error_for_status()?;
-        let total = response.content_length().unwrap_or(0);
-        let mut file = fs::File::create(&tmp_path)?;
-        let mut written = 0u64;
-        let mut last_progress = Instant::now();
-        let report = |current: u64| {
-            let _ = app_handle.emit(
-                "ai-model-download-progress",
-                serde_json::json!({ "name": asset.name, "current": current, "total": total }),
-            );
-        };
-        while let Some(chunk) = response.chunk().await? {
-            if cancelled() {
-                anyhow::bail!("Download cancelled");
-            }
-            file.write_all(&chunk)?;
-            written += chunk.len() as u64;
-            if total > 0 && last_progress.elapsed() >= Duration::from_millis(200) {
-                last_progress = Instant::now();
-                report(written);
-            }
-        }
-        if total > 0 {
-            report(written);
-        }
-        file.sync_all()?;
-        anyhow::Ok(written)
-    }
-    .await;
-    let written = written.inspect_err(|_| {
-        let _ = fs::remove_file(&tmp_path);
-    })?;
+    let report = |current: u64, total: u64| {
+        let _ = app_handle.emit(
+            "ai-model-download-progress",
+            serde_json::json!({ "name": asset.name, "current": current, "total": total }),
+        );
+    };
+    let written = fetch_to_file(
+        asset.url.as_ref(),
+        &tmp_path,
+        DOWNLOAD_STALL_TIMEOUT,
+        cancelled,
+        report,
+    )
+    .await?;
     if written == 0 {
         let _ = fs::remove_file(&tmp_path);
         return Err(anyhow::anyhow!(
@@ -1733,5 +1764,49 @@ mod runtime_compatibility_tests {
         )
         .unwrap();
         println!("{report}");
+    }
+}
+
+#[cfg(test)]
+mod download_stall_tests {
+    use super::*;
+    use std::io::Write as _;
+    use std::net::TcpListener;
+
+    /// Answers with the headers and a few bytes of a 1000-byte body, then goes silent.
+    fn stalling_server() -> (String, std::thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model.onnx", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = std::io::Read::read(&mut stream, &mut request);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nabcdefghij")
+                .unwrap();
+            stream.flush().unwrap();
+            std::thread::sleep(Duration::from_secs(8));
+        });
+        (url, handle)
+    }
+
+    #[tokio::test]
+    async fn a_stalled_download_fails_and_removes_its_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let tmp_path = dir.path().join(".model.onnx.download");
+        let (url, _server) = stalling_server();
+        let started = Instant::now();
+        let error = fetch_to_file(
+            &url,
+            &tmp_path,
+            Duration::from_millis(300),
+            &|| false,
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("stalled"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(!tmp_path.exists());
     }
 }
