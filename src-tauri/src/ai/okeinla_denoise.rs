@@ -53,15 +53,15 @@ pub fn okeinla_model_installed(app_handle: tauri::AppHandle) -> Result<bool, Str
     installed(&dir.join(MODEL.file)).map_err(|e| e.to_string())
 }
 
-/// OpenVINO on the GPU in FP32 (FP16 gave NaN for the RawNIND family), when the OpenVINO runtime
-/// is staged and finds a GPU plugin; otherwise the same CPU choice as Best and Fast.
+/// OpenVINO on the GPU in FP32 (FP16 gave NaN for the RawNIND family), when the staged OpenVINO
+/// runtime has a GPU plugin next to it; otherwise the same CPU choice as Best and Fast.
 fn model_session(path: &Path, allow_gpu: bool) -> Result<ModelSession> {
     #[cfg(all(
         feature = "native-openvino",
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    if allow_gpu && crate::ai::openvino_runtime::selected() {
+    if allow_gpu && crate::ai::openvino_runtime::gpu_plugin() {
         match openvino_session(path, "GPU") {
             Ok(session) => {
                 return Ok(ModelSession {

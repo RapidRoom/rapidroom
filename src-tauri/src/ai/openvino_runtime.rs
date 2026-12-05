@@ -173,6 +173,27 @@ pub(crate) fn selected() -> bool {
     }
 }
 
+/// The staged runtime ships only the CPU plugin; a GPU plugin placed next to the core is used
+/// by models that ask for the GPU (Okeinla). Checked first so a missing plugin logs no ORT error.
+pub(crate) fn gpu_plugin() -> bool {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        RUNTIME
+            .get()
+            .and_then(Option::as_ref)
+            .is_some_and(|runtime| {
+                runtime
+                    .core
+                    .with_file_name("libopenvino_intel_gpu_plugin.so")
+                    .is_file()
+            })
+    }
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    {
+        false
+    }
+}
+
 pub(crate) fn fingerprint() -> Option<&'static str> {
     RUNTIME
         .get()
