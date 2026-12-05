@@ -9,7 +9,8 @@ import { useUIStore } from '../store/useUIStore';
 import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
-import { LibraryViewMode } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
+import { cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { computeSortedLibrary } from './useSortedLibrary';
@@ -29,8 +30,13 @@ const resolveTargetPaths = (paths?: string[]) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
   const selectedImage = photoEditorImage();
 
+  const inCullingPanes =
+    useUIStore.getState().activeView === 'library' &&
+    useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
+  const shownSelection = inCullingPanes ? cullingPanePaths(multiSelectedPaths) : multiSelectedPaths;
+
   const selectedPaths = (
-    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : [])
+    paths || (shownSelection.length > 0 ? shownSelection : selectedImage ? [selectedImage.path] : [])
   ).filter((path) => !isProjectPath(path));
 
   const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';

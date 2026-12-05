@@ -318,7 +318,7 @@ struct MoveReceipt {
 }
 
 #[cfg(windows)]
-fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
+pub(crate) fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::{
         Foundation::HANDLE,
@@ -1149,7 +1149,7 @@ where
     let mut text = String::new();
     write!(text, "{}", date.format_with_items(items.into_iter()))
         .map_err(|_| format!("Invalid date folder format: {format:?}"))?;
-    let subfolder = PathBuf::from(text);
+    let subfolder = PathBuf::from(&text);
     if subfolder
         .components()
         .any(|component| !matches!(component, Component::Normal(_)))
@@ -1158,7 +1158,8 @@ where
             "Date folder format must stay inside the destination: {format:?}"
         ));
     }
-    Ok(subfolder)
+    // Same component cleanup as export folders, so names stay valid on Windows and SMB shares.
+    Ok(crate::library::file_naming::portable_relative_dir(&text))
 }
 
 /// Imports one source into the destination folder: resolves the date-based
@@ -1285,10 +1286,10 @@ fn resolve_import_stem(
     let fallback = source_path
         .file_stem()
         .and_then(|s| s.to_str())
-        .map(str::trim)
-        .unwrap_or("");
-    if crate::library::file_naming::validate_stem(fallback).is_ok() && !fallback.starts_with('.') {
-        return Ok(fallback.to_string());
+        .map(|s| crate::library::file_naming::portable_stem(s, '_'))
+        .unwrap_or_default();
+    if !fallback.is_empty() {
+        return Ok(fallback);
     }
 
     Err(format!(

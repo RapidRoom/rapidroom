@@ -6,11 +6,12 @@ use crate::metadata::sidecar::{
 };
 use crate::metadata::xmp_dom;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use std::ffi::OsStr;
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 /// How XMP sidecars are named and how edits on both sides are merged.
 #[derive(Clone, Copy, Default, Debug)]
@@ -147,17 +148,10 @@ fn resolve_xmp_path_with(image_path: &Path, policy: XmpPolicy) -> Option<PathBuf
         named_xmp(parent, name)
     };
     if adobe.is_none() && darktable.is_none() {
-        for candidate in fs::read_dir(parent)
-            .ok()?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|candidate| is_xmp_sidecar_path(candidate))
-        {
-            if candidate.file_stem() == Some(stem) {
-                adobe.get_or_insert(candidate);
-            } else if candidate.file_stem() == Some(name) {
-                darktable.get_or_insert(candidate);
-            }
-        }
+        (adobe, darktable) = with_folder_xmps(parent, |xmps| {
+            let darktable = (name != stem).then(|| xmps.get(name).cloned()).flatten();
+            (xmps.get(stem).cloned(), darktable)
+        })?;
     }
     match (adobe, darktable) {
         (Some(adobe), Some(darktable)) => {
@@ -170,6 +164,67 @@ fn resolve_xmp_path_with(image_path: &Path, policy: XmpPolicy) -> Option<PathBuf
         }
         (adobe, darktable) => adobe.or(darktable),
     }
+}
+
+/// The first `.Xmp`-style sidecar for each stem, in directory order.
+fn scan_folder_xmps(folder: &Path) -> Option<HashMap<OsString, PathBuf>> {
+    let mut by_stem = HashMap::new();
+    for path in fs::read_dir(folder)
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+    {
+        if is_xmp_sidecar_path(&path)
+            && let Some(stem) = path.file_stem()
+        {
+            by_stem.entry(stem.to_os_string()).or_insert(path);
+        }
+    }
+    Some(by_stem)
+}
+
+struct FolderXmps {
+    modified: SystemTime,
+    by_stem: HashMap<OsString, PathBuf>,
+}
+
+const CACHED_XMP_FOLDERS: usize = 64;
+/// A scan made this soon after the folder last changed may have missed a
+/// change in the same timestamp tick (2 s on FAT cards), so it is not kept.
+const SETTLED_FOLDER_AGE: Duration = Duration::from_secs(3);
+
+static FOLDER_XMPS: LazyLock<Mutex<HashMap<PathBuf, FolderXmps>>> = LazyLock::new(Default::default);
+
+/// Mixed-case sidecars (`IMG.Xmp`, `IMG.ARW.xMP`) need a folder scan. A folder
+/// load asks once or twice per photo without an exact-case sidecar, and on a
+/// network share each scan of a big folder takes over a second, so a folder's
+/// scan is reused until the folder changes. Adding, removing or renaming a
+/// sidecar changes the folder's mtime. `None` when the folder cannot be listed.
+fn with_folder_xmps<T>(
+    folder: &Path,
+    read: impl FnOnce(&HashMap<OsString, PathBuf>) -> T,
+) -> Option<T> {
+    let Some(modified) = fs::metadata(folder).and_then(|m| m.modified()).ok() else {
+        return Some(read(&scan_folder_xmps(folder)?));
+    };
+    let cache = || FOLDER_XMPS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(folder_xmps) = cache().get(folder).filter(|f| f.modified == modified) {
+        return Some(read(&folder_xmps.by_stem));
+    }
+    let by_stem = scan_folder_xmps(folder)?;
+    let found = read(&by_stem);
+    let settled = SystemTime::now()
+        .duration_since(modified)
+        .is_ok_and(|age| age >= SETTLED_FOLDER_AGE);
+    let mut cache = cache();
+    if settled {
+        if cache.len() >= CACHED_XMP_FOLDERS {
+            cache.clear();
+        }
+        cache.insert(folder.to_path_buf(), FolderXmps { modified, by_stem });
+    } else {
+        cache.remove(folder);
+    }
+    Some(found)
 }
 
 fn new_xmp_path(image_path: &Path, policy: XmpPolicy) -> PathBuf {
@@ -1177,6 +1232,80 @@ fn agreement_after_write(
         label: (packet_label(written).unwrap_or_default() == label)
             .then_some(label)
             .or_else(|| base.label.clone()),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod folder_xmp_scan_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+
+    fn age(folder: &Path) {
+        let past = SystemTime::now() - Duration::from_secs(60);
+        fs::File::open(folder).unwrap().set_modified(past).unwrap();
+    }
+
+    fn readable(folder: &Path, yes: bool) {
+        let mode = if yes { 0o755 } else { 0o311 };
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// A folder load used to list the whole folder for every photo without an
+    /// `.xmp`. Here the folder stops being listable after the first lookup, as a
+    /// stand-in for a slow share; stat and the direct checks still work.
+    #[test]
+    fn one_folder_scan_serves_every_photo_until_the_folder_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("shoot");
+        fs::create_dir(&folder).unwrap();
+        for name in ["a.ARW", "b.ARW", "c.ARW", "d.ARW", "b.Xmp", "d.ARW.xMp"] {
+            fs::write(folder.join(name), b"x").unwrap();
+        }
+        age(&folder);
+        let photo = |name: &str| folder.join(name);
+
+        assert_eq!(resolve_xmp_path(&photo("a.ARW")), None);
+        readable(&folder, false);
+        if fs::read_dir(&folder).is_ok() {
+            readable(&folder, true);
+            return; // running as root: permissions cannot stop the listing
+        }
+        assert_eq!(resolve_xmp_path(&photo("b.ARW")), Some(photo("b.Xmp")));
+        assert_eq!(resolve_xmp_path(&photo("c.ARW")), None);
+        assert_eq!(resolve_xmp_path(&photo("d.ARW")), Some(photo("d.ARW.xMp")));
+
+        // Exact-case sidecars are still checked live, so one that appears
+        // while the scan is cached wins at once.
+        fs::write(folder.join("b.xmp"), b"x").unwrap();
+        assert_eq!(resolve_xmp_path(&photo("b.ARW")), Some(photo("b.xmp")));
+        fs::write(folder.join("c.XMP"), b"x").unwrap();
+        assert_eq!(resolve_xmp_path(&photo("c.ARW")), Some(photo("c.XMP")));
+
+        // A new mixed-case sidecar changes the folder's mtime: scanned again.
+        readable(&folder, true);
+        fs::write(folder.join("a.xMP"), b"x").unwrap();
+        age(&folder);
+        assert_eq!(resolve_xmp_path(&photo("a.ARW")), Some(photo("a.xMP")));
+        fs::remove_file(folder.join("a.xMP")).unwrap();
+        assert_eq!(resolve_xmp_path(&photo("a.ARW")), None);
+    }
+
+    /// A folder that changed moments ago may change again within the same
+    /// timestamp tick, so its scan is not reused.
+    #[test]
+    fn a_folder_that_just_changed_is_scanned_every_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("d.ARW");
+        fs::write(&photo, b"x").unwrap();
+        assert_eq!(resolve_xmp_path(&photo), None);
+        let modified = fs::metadata(dir.path()).unwrap().modified().unwrap();
+        fs::write(dir.path().join("d.Xmp"), b"x").unwrap();
+        fs::File::open(dir.path())
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(resolve_xmp_path(&photo), Some(dir.path().join("d.Xmp")));
     }
 }
 
