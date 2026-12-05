@@ -216,6 +216,10 @@ Terminal dock containment, compact header and stepped native layout checks: orig
 
 24 Lightroom XMP starter presets adapted from [pch/rawmakase](https://github.com/pch/rawmakase/commit/a0bda901ada403fc48d926960f3dce8016670bcb), copyright 2026 RAWmakase contributors, MIT. The original licence, per-file hashes and exclusions are retained in `src-tauri/resources/starter-presets/`. Piotr Chmolowski authored the source. Both Creative presets naming Adobe Standard are excluded. The React browser and Rust XMP export are original RapidRoom implementations.
 
+### RAWmakase freedesktop thumbnailer
+
+The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thumbnail --size %s %i %o` subcommand comes from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e2) (MIT, copyright 2026 RAWmakase contributors; Piotr Chmolowski authored the source). No RAWmakase code is copied: the command, MIME list and packaging are original RapidRoom work reusing RapidRoom's own embedded-preview reader.
+
 ### AutoShade assistant text boundaries
 
 The data-only envelope, bounded UTF-8 text, shared free-text budget and assistant-output projection pattern were studied in [AutoShade by skymanbp](https://github.com/skymanbp/autoshade/tree/cbca12b5a903ff8d71faf25a3966ed3712e839ba/src/advisor), under the [MIT licence](rapidroom/LICENSES/autoshade-MIT.txt). RapidRoom’s MCP, terminal context, secret-pattern redaction and edit-name preservation integration are original adaptations. These deterministic boundaries reduce injection exposure; they do not establish immunity of a remote model to hostile instructions.

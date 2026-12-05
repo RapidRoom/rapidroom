@@ -4,6 +4,9 @@ pub(crate) fn handle_cli(args: &[String]) {
     if args.first().map(String::as_str) == Some("denoise-selective") {
         std::process::exit(crate::ai::denoise_selective::run_cli(&args[1..]));
     }
+    if args.first().map(String::as_str) == Some("thumbnail") {
+        std::process::exit(crate::rapidroom::thumbnail_cli::run_cli(&args[1..]));
+    }
     #[cfg(unix)]
     if args.first().map(String::as_str) == Some("denoise") {
         unsafe {
