@@ -289,13 +289,13 @@ async fn models_with_download(
     let mut result = Vec::new();
     for model in wanted {
         job.check().map_err(anyhow::Error::msg)?;
-        if let Some(session) = state
+        let cached = state
             .ai_state
             .lock()
             .unwrap()
             .as_ref()
-            .and_then(|s| s.tree_models.get(model.file).cloned())
-        {
+            .and_then(|s| s.tree_models.get(model.file).cloned());
+        if let Some(session) = cached {
             let session = tokio::task::spawn_blocking(move || usable(session)).await??;
             state
                 .ai_state

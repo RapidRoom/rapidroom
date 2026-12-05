@@ -76,13 +76,13 @@ pub async fn model(
             _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => { job.check().map_err(anyhow::Error::msg)?; }
         }
     };
-    if let Some(session) = state
+    let cached = state
         .ai_state
         .lock()
         .unwrap()
         .as_ref()
-        .and_then(|s| s.tree_models.get(MODEL.file).cloned())
-    {
+        .and_then(|s| s.tree_models.get(MODEL.file).cloned());
+    if let Some(session) = cached {
         // A session that ran on a GPU which has failed since is replaced by its CPU twin.
         let session =
             tokio::task::spawn_blocking(move || crate::ai::tree_denoise::usable(session)).await??;
