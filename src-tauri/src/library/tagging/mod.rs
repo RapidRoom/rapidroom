@@ -455,6 +455,9 @@ pub async fn start_background_indexing(
             }
         };
 
+        // New photos get their tags first; embedding-only jobs for tagged photos come after.
+        let mut image_paths = image_paths;
+        image_paths.sort_by_key(|job| !job.needs_tags);
         let total_images = image_paths.len();
         if total_images == 0 {
             *app_handle_clone

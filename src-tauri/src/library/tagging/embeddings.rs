@@ -224,6 +224,7 @@ pub fn rank<K>(
             let score = vector.iter().zip(query).map(|(a, b)| a * b).sum::<f32>();
             (key, score)
         })
+        .filter(|(_, score)| score.is_finite())
         .collect();
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     scored.truncate(limit);

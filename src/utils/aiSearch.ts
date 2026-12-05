@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import i18n from 'i18next';
 import { Invokes } from '../types/invokes';
 import { SimilaritySearch, useLibraryStore } from '../store/useLibraryStore';
+import { isPhotoFile } from '../store/videoIntegration';
 
 interface SimilarityResults {
   matches: Array<{ path: string; score: number }>;
@@ -35,13 +36,26 @@ function reportError(err: unknown) {
   );
 }
 
+/** The photos in view (videos never get an embedding), and a check that the view hasn't changed
+ * while the backend was working, so late results don't land on another folder or album. */
+function currentView() {
+  const { imageList, currentFolderPath, activeAlbumId } = useLibraryStore.getState();
+  const paths = imageList.map((image) => image.path).filter(isPhotoFile);
+  const unchanged = () => {
+    const now = useLibraryStore.getState();
+    return now.currentFolderPath === currentFolderPath && now.activeAlbumId === activeAlbumId;
+  };
+  return { paths, unchanged };
+}
+
 /** Ranks the photos in the current view by how well they match `query`. Runs on this machine. */
 export async function searchByDescription(query: string): Promise<boolean> {
   const trimmed = query.trim();
   if (!trimmed) return false;
-  const paths = useLibraryStore.getState().imageList.map((image) => image.path);
+  const { paths, unchanged } = currentView();
   try {
     const results = await invoke<SimilarityResults>(Invokes.SearchImagesByText, { query: trimmed, paths });
+    if (!unchanged()) return false;
     useLibraryStore.setState({ similaritySearch: toSimilaritySearch('text', trimmed, results) });
     return true;
   } catch (err) {
@@ -52,9 +66,10 @@ export async function searchByDescription(query: string): Promise<boolean> {
 
 /** Shows the photos in the current view that look like `path`, most similar first. */
 export async function findSimilar(path: string): Promise<boolean> {
-  const paths = useLibraryStore.getState().imageList.map((image) => image.path);
+  const { paths, unchanged } = currentView();
   try {
     const results = await invoke<SimilarityResults>(Invokes.FindSimilarImages, { path, paths });
+    if (!unchanged()) return false;
     useLibraryStore.setState({ similaritySearch: toSimilaritySearch('image', path, results) });
     return true;
   } catch (err) {

@@ -113,15 +113,24 @@ fn cache_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
     app_handle.path().app_cache_dir().map_err(|e| e.to_string())
 }
 
+/// AI search is part of AI tagging: with tagging off, both commands refuse, even when
+/// embeddings from an earlier pass are still in the cache.
+fn require_ai_tagging(app_handle: &AppHandle) -> Result<(), String> {
+    let settings = crate::app::settings::load_settings(app_handle.clone())?;
+    if settings.enable_ai_tagging.unwrap_or(false) {
+        Ok(())
+    } else {
+        Err(AI_SEARCH_UNAVAILABLE.to_string())
+    }
+}
+
 /// The CLIP model, only when AI tagging is on and the model is already downloaded.
 async fn local_clip_models(
     app_handle: &AppHandle,
     state: &State<'_, AppState>,
 ) -> Result<std::sync::Arc<crate::ai::models::ClipModels>, String> {
-    let settings = crate::app::settings::load_settings(app_handle.clone())?;
-    if !settings.enable_ai_tagging.unwrap_or(false)
-        || !crate::ai::models::clip_models_downloaded(app_handle)
-    {
+    require_ai_tagging(app_handle)?;
+    if !crate::ai::models::clip_models_downloaded(app_handle) {
         return Err(AI_SEARCH_UNAVAILABLE.to_string());
     }
     crate::ai::models::get_or_init_clip_models(app_handle, &state.ai_state, &state.ai_init_lock)
@@ -160,6 +169,7 @@ pub async fn find_similar_images(
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SimilarityResults, String> {
+    require_ai_tagging(&app_handle)?;
     let cache_dir = cache_dir(&app_handle)?;
     let stored = Lookup::new(&cache_dir).embedding(&path);
     let query = match stored {
