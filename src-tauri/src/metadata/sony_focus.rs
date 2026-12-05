@@ -3,10 +3,10 @@
 //! The metres are shown in the metadata panel. They are not written to
 //! `SubjectDistance`, which lens correction already reads.
 
-/// Exiftool `Decipher` for tags 0x2010 and 0x94xx: byte `b` becomes `(b³ mod 249)`,
-/// and bytes 249–255 stay put. Built the same way as `Sony.pm`'s translation table.
 use crate::decode::rapidroom_image_loader::RawBytes;
 
+/// Exiftool `Decipher` for tags 0x2010 and 0x94xx: byte `b` becomes `(b³ mod 249)`,
+/// and bytes 249–255 stay put. Built the same way as `Sony.pm`'s translation table.
 const DECIPHER: [u8; 256] = decipher_table();
 
 const fn decipher_table() -> [u8; 256] {

@@ -75,9 +75,13 @@ pub fn read_raw_header<T: std::fmt::Debug>(
 /// 256 KB (then 1, 4, 16 MB) followed by filler, so header lookups do not
 /// pull the raw data over the network. Rawler checks that the raw data lies
 /// inside the file even when it does not decode it, which a bare prefix
-/// fails. The answer counts only when the parse succeeds without a rawler
-/// warning and gives the same result with zero and with 0xFF filler, so it
-/// cannot depend on bytes that were not read. Otherwise the whole file is read.
+/// fails. The answer counts only when both parses log no rawler warning and
+/// agree with zero and with 0xFF filler. The warning check is what catches
+/// most lookups that reach the filler: an IFD read from zeros is a valid empty
+/// IFD, and an invalid AsShotNeutral or DefaultCrop is dropped with a warning
+/// whatever the filler holds. So when warnings cannot be seen (no logger), or
+/// no prefix gives a clean answer, the whole file is read. Bytes already read
+/// are kept, so the whole file is read only once.
 pub(crate) fn read_raw_header_from<T: std::fmt::Debug>(
     file: &crate::decode::rapidroom_image_loader::RawFile,
     read: impl Fn(&[u8]) -> Option<T>,
@@ -87,31 +91,46 @@ pub(crate) fn read_raw_header_from<T: std::fmt::Debug>(
         return read(bytes);
     }
     let total = usize::try_from(file.len()).ok()?;
-    let attempt = |bytes: &[u8]| {
-        READING_PREFIX.with(|reading| reading.set(true));
-        PREFIX_WARNED.with(|warned| warned.set(false));
-        let found = catch_unwind(AssertUnwindSafe(|| read(bytes)));
-        READING_PREFIX.with(|reading| reading.set(false));
-        found
-            .ok()
-            .flatten()
-            .filter(|_| !PREFIX_WARNED.with(Cell::get))
-    };
-    let mut len = 256 * 1024;
-    while len < total && len <= 16 * 1024 * 1024 {
-        let prefix = file.range(0, len as u64)?;
-        let mut padded = vec![0u8; total];
-        padded[..len].copy_from_slice(&prefix);
-        if let Some(found) = attempt(&padded) {
-            padded[len..].fill(0xFF);
-            if attempt(&padded).is_some_and(|other| format!("{other:?}") == format!("{found:?}")) {
-                return Some(found);
+    let mut bytes = Vec::new();
+    if prefix_warnings_seen() {
+        let attempt = |bytes: &[u8]| {
+            READING_PREFIX.with(|reading| reading.set(true));
+            PREFIX_WARNED.with(|warned| warned.set(false));
+            let found = catch_unwind(AssertUnwindSafe(|| read(bytes)));
+            READING_PREFIX.with(|reading| reading.set(false));
+            found
+                .ok()
+                .flatten()
+                .filter(|_| !PREFIX_WARNED.with(Cell::get))
+        };
+        let mut len = 256 * 1024;
+        while len < total && len <= 16 * 1024 * 1024 {
+            bytes.extend_from_slice(&file.range(bytes.len() as u64, (len - bytes.len()) as u64)?);
+            let mut padded = bytes.clone();
+            padded.resize(total, 0);
+            if let Some(found) = attempt(&padded) {
+                padded[len..].fill(0xFF);
+                if attempt(&padded)
+                    .is_some_and(|other| format!("{other:?}") == format!("{found:?}"))
+                {
+                    return Some(found);
+                }
             }
+            len *= 4;
         }
-        len *= 4;
     }
-    let found = read(&file.range(0, file.len())?);
-    found.filter(|_| !file.read_failed())
+    bytes.extend_from_slice(&file.range(bytes.len() as u64, (total - bytes.len()) as u64)?);
+    read(&bytes).filter(|_| !file.read_failed())
+}
+
+/// Whether a rawler warning logged during a prefix read reaches
+/// `swallow_prefix_log`, which needs the app logger.
+fn prefix_warnings_seen() -> bool {
+    READING_PREFIX.with(|reading| reading.set(true));
+    PREFIX_WARNED.with(|warned| warned.set(false));
+    log::warn!(target: "rawler::prefix_check", "prefix read check");
+    READING_PREFIX.with(|reading| reading.set(false));
+    PREFIX_WARNED.with(Cell::get)
 }
 
 pub fn read_from_prefix<B, T>(file_bytes: &B, read: impl Fn(&[u8], bool) -> Option<T>) -> Option<T>
