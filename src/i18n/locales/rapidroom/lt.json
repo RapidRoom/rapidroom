@@ -736,5 +736,14 @@
     "tools": "Develop tools",
     "transform": "Transform",
     "treatment": "Treatment"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Kaukė",
+      "tooltips": {
+        "scopeSelectedMask": "Skopai: tik pasirinkta kaukė",
+        "scopeWholeImage": "Skopai: visas vaizdas"
+      }
+    }
   }
 }

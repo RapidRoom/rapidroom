@@ -812,5 +812,14 @@
       "speed_other": "變更速度",
       "transition_other": "編輯轉場"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "遮罩",
+      "tooltips": {
+        "scopeSelectedMask": "示波器：僅所選遮罩",
+        "scopeWholeImage": "示波器：整張影像"
+      }
+    }
   }
 }

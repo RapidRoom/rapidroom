@@ -1,5 +1,19 @@
 use crate::render::color_space::{OutputColorSpace, srgb_encode};
+use image::GrayImage;
 use rayon::prelude::*;
+
+/// Scopes weighed by a mask: each pixel counts by its mask value (0-255) instead of once.
+/// Adapted from Greycard's note 189, "The scopes weighed by a mask"
+/// (from jessolmstead/greycard@01621b2525158c01f7532fd1616eff55aee6cd41, GPL-3.0-or-later).
+pub type ScopeWeights = std::sync::Arc<GrayImage>;
+
+/// The weights for `frame`, or `None` when there are none or they are not the frame's size.
+fn weights_for<'a>(
+    frame: &AnalyticsFrame,
+    weights: Option<&'a GrayImage>,
+) -> Option<&'a GrayImage> {
+    weights.filter(|w| w.dimensions() == (frame.width, frame.height))
+}
 
 pub struct HistogramData {
     red: Vec<f32>,
@@ -66,26 +80,45 @@ impl AnalyticsFrame {
     }
 }
 
-pub fn calculate_histogram(frame: &AnalyticsFrame) -> Result<HistogramData, String> {
+pub fn calculate_histogram(
+    frame: &AnalyticsFrame,
+    weights: Option<&GrayImage>,
+) -> Result<HistogramData, String> {
+    let weights = weights_for(frame, weights);
     let width = frame.width as usize;
-    let empty = || [[0u32; 256]; 4];
+    let empty = || [[0u64; 256]; 4];
+    let add = |acc: &mut [[u64; 256]; 4], px: &[u8; 4], weight: u64| {
+        let r = px[0] as usize;
+        let g = px[1] as usize;
+        let b = px[2] as usize;
+
+        acc[0][r] += weight;
+        acc[1][g] += weight;
+        acc[2][b] += weight;
+
+        let luma = (r * 218 + g * 732 + b * 74) >> 10;
+        acc[3][luma.min(255)] += weight;
+    };
 
     let counts = (0..frame.height as usize)
         .into_par_iter()
         .with_min_len(16)
         .fold(empty, |mut acc, y| {
             let first = (y * width) & 1;
-            for px in frame.row(y).iter().skip(first).step_by(2) {
-                let r = px[0] as usize;
-                let g = px[1] as usize;
-                let b = px[2] as usize;
-
-                acc[0][r] += 1;
-                acc[1][g] += 1;
-                acc[2][b] += 1;
-
-                let luma = (r * 218 + g * 732 + b * 74) >> 10;
-                acc[3][luma.min(255)] += 1;
+            match weights {
+                None => {
+                    for px in frame.row(y).iter().skip(first).step_by(2) {
+                        add(&mut acc, px, 1);
+                    }
+                }
+                Some(weights) => {
+                    let mask = &weights.as_raw()[y * width..(y + 1) * width];
+                    for (px, &weight) in frame.row(y).iter().zip(mask).skip(first).step_by(2) {
+                        if weight != 0 {
+                            add(&mut acc, px, weight as u64);
+                        }
+                    }
+                }
             }
             acc
         })
@@ -287,16 +320,45 @@ impl WaveformBins {
             (&mut self.vector, &other.vector),
         ] {
             for (a_bin, b_bin) in a.iter_mut().zip(b.iter()) {
-                *a_bin += b_bin;
+                *a_bin = a_bin.saturating_add(*b_bin);
             }
         }
         self
     }
+
+    /// Brings weighted bins back to the frame's pixel mass: a bin of `n` weight steps becomes
+    /// `n * pixels / weight_sum`, rounded. A selection then draws as bright as the whole frame,
+    /// a mask of 255 everywhere gives exactly the unweighted bins, and an empty mask gives none.
+    /// Faint feather pixels round to nothing rather than lighting a cell (Greycard note 189).
+    fn normalize(&mut self, pixels: u64, weight_sum: u64) {
+        for plane in [
+            &mut self.red,
+            &mut self.green,
+            &mut self.blue,
+            &mut self.luma,
+            &mut self.parade,
+            &mut self.vector,
+        ] {
+            for bin in plane.iter_mut() {
+                *bin = if weight_sum == 0 {
+                    0
+                } else {
+                    ((*bin as u64 * pixels + weight_sum / 2) / weight_sum).min(u32::MAX as u64)
+                        as u32
+                };
+            }
+        }
+    }
 }
+
+/// Rows per weighted band, so a band's bins stay within `u32` even if every pixel lands
+/// in one bin at full weight.
+const WEIGHTED_BAND_MAX_PIXELS: usize = u32::MAX as usize / 255;
 
 pub fn calculate_waveform(
     frame: &AnalyticsFrame,
     active_channel: Option<&str>,
+    weights: Option<&GrayImage>,
 ) -> Result<WaveformData, String> {
     const W: usize = WAVEFORM_W;
     const H: usize = WAVEFORM_H;
@@ -305,6 +367,7 @@ pub fn calculate_waveform(
     if orig_w == 0 || orig_h == 0 {
         return Err("Image has zero dimensions.".to_string());
     }
+    let weights = weights_for(frame, weights);
 
     let do_rgb = active_channel.is_none() || active_channel == Some("rgb");
     let do_luma =
@@ -330,21 +393,26 @@ pub fn calculate_waveform(
     }
 
     let peak = frame.peak;
-    let process_pixel =
-        |bins: &mut WaveformBins, r: u8, g: u8, b: u8, out_x: usize, orig_x: usize| {
+    // A macro rather than a closure: the closure is not inlined once it has two call sites,
+    // which made the unweighted waveform about a fifth slower.
+    macro_rules! process_pixel {
+        ($bins:expr, $px:expr, $out_x:expr, $orig_x:expr, $w:expr) => {{
+            let bins: &mut WaveformBins = $bins;
+            let [r, g, b, _] = *$px;
+            let (out_x, orig_x, w): (usize, usize, u32) = ($out_x, $orig_x, $w);
             if do_rgb {
-                bins.red[(255 - r as usize) * W + out_x] += 1;
-                bins.green[(255 - g as usize) * W + out_x] += 1;
-                bins.blue[(255 - b as usize) * W + out_x] += 1;
+                bins.red[(255 - r as usize) * W + out_x] += w;
+                bins.green[(255 - g as usize) * W + out_x] += w;
+                bins.blue[(255 - b as usize) * W + out_x] += w;
             }
             if do_luma {
                 let l = ((r as u32 * 218 + g as u32 * 732 + b as u32 * 74) >> 10).min(255) as usize;
-                bins.luma[(255 - l) * W + out_x] += 1;
+                bins.luma[(255 - l) * W + out_x] += w;
             }
             if do_parade {
-                bins.parade[(255 - r as usize) * W + x_buckets_parade_r[orig_x]] += 1;
-                bins.parade[(255 - g as usize) * W + x_buckets_parade_g[orig_x]] += 1;
-                bins.parade[(255 - b as usize) * W + x_buckets_parade_b[orig_x]] += 1;
+                bins.parade[(255 - r as usize) * W + x_buckets_parade_r[orig_x]] += w;
+                bins.parade[(255 - g as usize) * W + x_buckets_parade_g[orig_x]] += w;
+                bins.parade[(255 - b as usize) * W + x_buckets_parade_b[orig_x]] += w;
             }
             if do_vectorscope {
                 let [r_f, g_f, b_f] = [r, g, b].map(|c| (c as f32 * peak).min(255.0));
@@ -361,28 +429,59 @@ pub fn calculate_waveform(
 
                 let vx = (cb + 128.0).clamp(0.0, 255.0) as usize;
                 let vy = (128.0 - cr).clamp(0.0, 255.0) as usize;
-                bins.vector[vy * W + vx] += 1;
+                bins.vector[vy * W + vx] += w;
             }
-        };
+        }};
+    }
 
     let height = orig_h as usize;
+    let width = orig_w as usize;
+    let min_bands = if weights.is_some() {
+        (width * height).div_ceil(WEIGHTED_BAND_MAX_PIXELS)
+    } else {
+        1
+    };
     let bands = rayon::current_num_threads()
         .clamp(1, WAVEFORM_MAX_BANDS)
+        .max(min_bands)
         .min(height);
     let rows_per_band = height.div_ceil(bands);
-    let bins = (0..bands)
+    let (bins, weight_sum) = (0..bands)
         .into_par_iter()
         .map(|band| {
             let mut bins = WaveformBins::new(do_rgb, do_luma, do_parade, do_vectorscope);
+            let mut weight_sum = 0u64;
             for y in band * rows_per_band..((band + 1) * rows_per_band).min(height) {
-                for (x, px) in frame.row(y).iter().enumerate() {
-                    process_pixel(&mut bins, px[0], px[1], px[2], x_buckets[x], x);
+                match weights {
+                    None => {
+                        for (x, px) in frame.row(y).iter().enumerate() {
+                            process_pixel!(&mut bins, px, x_buckets[x], x, 1);
+                        }
+                    }
+                    Some(weights) => {
+                        let mask = &weights.as_raw()[y * width..(y + 1) * width];
+                        for (x, (px, &weight)) in frame.row(y).iter().zip(mask).enumerate() {
+                            if weight != 0 {
+                                weight_sum += weight as u64;
+                                process_pixel!(&mut bins, px, x_buckets[x], x, weight as u32);
+                            }
+                        }
+                    }
                 }
             }
-            bins
+            (bins, weight_sum)
         })
-        .reduce_with(WaveformBins::merge)
-        .unwrap_or_else(|| WaveformBins::new(do_rgb, do_luma, do_parade, do_vectorscope));
+        .reduce_with(|(a, a_sum), (b, b_sum)| (a.merge(b), a_sum + b_sum))
+        .unwrap_or_else(|| {
+            (
+                WaveformBins::new(do_rgb, do_luma, do_parade, do_vectorscope),
+                0,
+            )
+        });
+    let mut bins = bins;
+    if weights.is_some() {
+        bins.normalize((width * height) as u64, weight_sum);
+    }
     let WaveformBins {
         red: red_bins,
         green: green_bins,
@@ -524,4 +623,155 @@ pub fn calculate_waveform(
         width: W as u32,
         height: H as u32,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A horizontal ramp with a hue that changes down the frame, so every scope has spread.
+    fn ramp(width: u32, height: u32) -> AnalyticsFrame {
+        let mut data = Vec::with_capacity((width * height * 4) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let v = (x * 255 / (width - 1).max(1)) as u8;
+                let t = (y * 255 / (height - 1).max(1)) as u8;
+                data.extend_from_slice(&[v, t, 255 - v / 2, 255]);
+            }
+        }
+        AnalyticsFrame {
+            data: AnalyticsPixels::Owned(data),
+            width,
+            height,
+            row_stride: width as usize * 4,
+            peak: 1.0,
+            space: OutputColorSpace::Srgb,
+        }
+    }
+
+    fn mask(width: u32, height: u32, value: impl Fn(u32, u32) -> u8) -> GrayImage {
+        GrayImage::from_fn(width, height, |x, y| image::Luma([value(x, y)]))
+    }
+
+    fn planes(w: &WaveformData) -> [&Vec<u8>; 4] {
+        [&w.rgb, &w.luma, &w.parade, &w.vectorscope]
+    }
+
+    #[test]
+    fn a_full_mask_gives_the_unweighted_scopes() {
+        let frame = ramp(97, 61);
+        let full = mask(97, 61, |_, _| 255);
+        let plain = calculate_waveform(&frame, None, None).unwrap();
+        let weighted = calculate_waveform(&frame, None, Some(&full)).unwrap();
+        assert_eq!(planes(&plain), planes(&weighted));
+
+        let plain = calculate_histogram(&frame, None).unwrap();
+        let weighted = calculate_histogram(&frame, Some(&full)).unwrap();
+        for (a, b) in [
+            (&plain.red, &weighted.red),
+            (&plain.green, &weighted.green),
+            (&plain.blue, &weighted.blue),
+            (&plain.luma, &weighted.luma),
+        ] {
+            for (a, b) in a.iter().zip(b) {
+                assert!((a - b).abs() < 1e-5, "{a} != {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_empty_mask_gives_empty_scopes() {
+        let frame = ramp(64, 32);
+        let none = mask(64, 32, |_, _| 0);
+        let waveform = calculate_waveform(&frame, None, Some(&none)).unwrap();
+        // The vectorscope keeps its graticule; nothing else may be lit.
+        for plane in [&waveform.rgb, &waveform.luma, &waveform.parade] {
+            assert!(plane.iter().all(|&v| v == 0));
+        }
+        let graticule =
+            |px: &[u8; 4]| px[3] == 0 || px[..3] == [255, 255, 255] || px[..3] == [255, 200, 150];
+        assert!(
+            waveform
+                .vectorscope
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(graticule)
+        );
+        let lit = calculate_waveform(&frame, None, None).unwrap();
+        assert!(!lit.vectorscope.as_chunks::<4>().0.iter().all(graticule));
+
+        let histogram = calculate_histogram(&frame, Some(&none)).unwrap();
+        assert!(histogram.luma.iter().all(|&v| v == 0.0));
+        assert!(histogram.red.iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn a_left_mask_shows_only_the_left_of_a_ramp() {
+        // The ramp's red rises left to right; a mask on the left quarter must leave the
+        // top of the red histogram and the right of the waveform empty.
+        let frame = ramp(256, 16);
+        let left = mask(256, 16, |x, _| if x < 64 { 255 } else { 0 });
+        let histogram = calculate_histogram(&frame, Some(&left)).unwrap();
+        assert!(histogram.red[..60].iter().any(|&v| v > 0.5));
+        assert!(histogram.red[80..].iter().all(|&v| v == 0.0));
+
+        let waveform = calculate_waveform(&frame, Some("luma"), Some(&left)).unwrap();
+        let lit_columns: Vec<usize> = (0..WAVEFORM_W)
+            .filter(|&x| (0..WAVEFORM_H).any(|y| waveform.luma[(y * WAVEFORM_W + x) * 4 + 3] > 0))
+            .collect();
+        assert_eq!(lit_columns, (0..64).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn weighted_bins_keep_the_frames_mass() {
+        // A fifth of a full step counts a fifth, and the normalised bins add up to the
+        // frame's pixel count however small the selection.
+        let mut bins = WaveformBins::new(false, true, false, false);
+        bins.luma[0] = 51 * 10;
+        bins.luma[1] = 255 * 10;
+        bins.normalize(120, 51 * 10 + 255 * 10);
+        assert_eq!(bins.luma[0], 20);
+        assert_eq!(bins.luma[1], 100);
+
+        let mut empty = WaveformBins::new(false, true, false, false);
+        empty.normalize(120, 0);
+        assert!(empty.luma.iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn weights_of_another_size_are_ignored() {
+        let frame = ramp(40, 20);
+        let other = mask(20, 10, |_, _| 0);
+        let plain = calculate_waveform(&frame, None, None).unwrap();
+        let weighted = calculate_waveform(&frame, None, Some(&other)).unwrap();
+        assert_eq!(planes(&plain), planes(&weighted));
+    }
+
+    /// Timing on a 24 MP frame: `cargo test --release --lib scope_timing -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn scope_timing_24mp() {
+        let (w, h) = (6000, 4000);
+        let frame = ramp(w, h);
+        let sky = mask(w, h, |_, y| {
+            if y < h / 3 {
+                255
+            } else {
+                (255 * (h - y) / h) as u8 / 4
+            }
+        });
+        let time = |weights: Option<&GrayImage>| {
+            let runs = 10;
+            let start = std::time::Instant::now();
+            for _ in 0..runs {
+                std::hint::black_box(calculate_histogram(&frame, weights).unwrap());
+                std::hint::black_box(calculate_waveform(&frame, None, weights).unwrap());
+            }
+            start.elapsed() / runs
+        };
+        time(None);
+        println!("24 MP scopes, whole frame: {:?}", time(None));
+        println!("24 MP scopes, weighed by a mask: {:?}", time(Some(&sky)));
+    }
 }

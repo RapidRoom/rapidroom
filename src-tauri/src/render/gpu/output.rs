@@ -477,6 +477,7 @@ fn process_and_get_dynamic_image_inner(
                     },
                     compute_waveform: analytics.compute_waveform,
                     active_waveform_channel: analytics.active_waveform_channel,
+                    scope_weights: analytics.scope_weights,
                 });
             } else {
                 log::warn!("Skipping analytics for a high-precision CPU readback");

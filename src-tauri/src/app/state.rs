@@ -267,6 +267,7 @@ pub struct PreviewJob {
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
     pub influence: Option<crate::rapidroom::influence::Influence>,
+    pub scope_mask: Option<String>,
     pub responder: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
 }
 
@@ -310,6 +311,7 @@ pub struct AnalyticsJob {
     pub frame: AnalyticsFrame,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
+    pub scope_weights: Option<crate::render::analytics::ScopeWeights>,
 }
 
 pub struct AnalyticsConfig {
@@ -317,6 +319,7 @@ pub struct AnalyticsConfig {
     pub path: String,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
+    pub scope_weights: Option<crate::render::analytics::ScopeWeights>,
     pub sender: Sender<AnalyticsJob>,
     pub space: OutputColorSpace,
 }

@@ -850,5 +850,14 @@
       "transition_one": "Edit Transition",
       "transition_other": "Edit Transition"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mặt nạ",
+      "tooltips": {
+        "scopeSelectedMask": "Biểu đồ: chỉ mặt nạ đã chọn",
+        "scopeWholeImage": "Biểu đồ: toàn bộ ảnh"
+      }
+    }
   }
 }

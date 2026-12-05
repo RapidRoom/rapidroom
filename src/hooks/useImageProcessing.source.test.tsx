@@ -292,3 +292,54 @@ it('drops a trailing crop refresh after switching sources', async () => {
     vi.useRealTimers();
   }
 });
+
+it('weighs the scopes by the selected mask only while the toggle is on and the mask is selected', async () => {
+  const calls: Array<{ scopeMask?: string | null }> = [];
+  mockCommand(Invokes.ApplyAdjustments, (args) => {
+    calls.push(args as { scopeMask?: string | null });
+    return new TextEncoder().encode('WGPU_RENDER').buffer;
+  });
+  const adjustments = {
+    ...INITIAL_ADJUSTMENTS,
+    masks: [{ id: 'sky' }, { id: 'face' }],
+  } as unknown as typeof INITIAL_ADJUSTMENTS;
+  useEditorStore.setState({ selectedImage: image('/photos/A.ARW', 1), adjustments, activeMaskContainerId: 'sky' });
+  useUIStore.setState({ activePanel: Panel.Masks });
+  let processing: ReturnType<typeof useImageProcessing>;
+  function Harness() {
+    processing = useImageProcessing(createRef(), createRef(), {
+      previewJobIdRef: { current: 0 },
+      latestRenderedJobIdRef: { current: 0 },
+      currentResRef: { current: 0 },
+    });
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  const lastMask = async () => {
+    await act(async () => processing!.executeApplyAdjustments(adjustments));
+    return calls[calls.length - 1].scopeMask;
+  };
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    expect(await lastMask()).toBeNull();
+
+    await act(async () => useEditorStore.setState({ scopesFollowMask: true }));
+    expect(await lastMask()).toBe('sky');
+
+    await act(async () => useEditorStore.setState({ activeMaskContainerId: 'gone' }));
+    expect(await lastMask()).toBeNull();
+
+    await act(async () => useEditorStore.setState({ activeMaskContainerId: 'face' }));
+    await act(async () => useUIStore.setState({ activePanel: Panel.Adjustments }));
+    expect(await lastMask()).toBeNull();
+
+    await act(async () => useUIStore.setState({ activePanel: Panel.Masks }));
+    expect(await lastMask()).toBe('face');
+
+    const influence = { kind: 'tone', index: 0, label: 'Highlights' } as const;
+    await act(async () => useEditorStore.setState({ influence }));
+    expect(await lastMask()).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
