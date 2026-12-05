@@ -675,7 +675,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       } catch (err) {
         console.error('Failed to load album images:', err);
         if (smartRules) {
-          setLibrary({ imageList: [], imageRatings: {}, exifByPath: {}, smartAlbumError: 'folderUnavailable' });
+          if (isCurrentAlbum()) {
+            setLibrary({ imageList: [], imageRatings: {}, exifByPath: {}, smartAlbumError: 'folderUnavailable' });
+          }
         } else {
           toast.error(`Failed to load album: ${err}`);
         }

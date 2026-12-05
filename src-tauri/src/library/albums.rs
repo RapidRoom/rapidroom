@@ -559,8 +559,12 @@ pub async fn list_smart_album_images(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    validate_smart_album_scope(&path)?;
-    crate::library::listing::list_images_recursive(path, app_handle).await
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_smart_album_scope(&path)?;
+        crate::library::listing::list_images_recursive_blocking(path, app_handle)
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 #[cfg(test)]

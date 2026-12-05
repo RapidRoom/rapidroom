@@ -1115,6 +1115,42 @@ describe('smart album scopes', () => {
     }
   });
 
+  it('ignores a late listing failure after another folder was opened', async () => {
+    const album = smartFixture('/offline/trip');
+    setup(album);
+    let fail!: () => void;
+    mockCommand(
+      Invokes.ListSmartAlbumImages,
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error('folder does not exist'));
+        }),
+    );
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let pending!: Promise<boolean | undefined>;
+      await act(async () => {
+        pending = navigation.handleSelectAlbum(album.id, album.name, []);
+      });
+      useLibraryStore.setState({
+        currentFolderPath: '/other',
+        activeAlbumId: null,
+        imageList: [{ path: '/other/a.jpg' } as ImageFile],
+        smartAlbumError: null,
+      });
+      await act(async () => {
+        fail();
+        await pending;
+      });
+
+      expect(useLibraryStore.getState().imageList).toHaveLength(1);
+      expect(useLibraryStore.getState().smartAlbumError).toBeNull();
+    } finally {
+      await unmount();
+    }
+  });
+
   it('loads the recursive scope and applies the saved rules', async () => {
     const album = smartFixture('/photos/trip');
     setup(album);
