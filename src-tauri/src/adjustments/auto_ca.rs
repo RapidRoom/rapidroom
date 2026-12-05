@@ -64,18 +64,19 @@ struct Shift {
 /// no measurable lateral chromatic aberration. `pixels` are linear camera values;
 /// radii are measured from `centre`, in fractions of the image's width and height.
 pub fn estimate(pixels: &[[f32; 3]], width: u32, height: u32, centre: [f32; 2]) -> Option<AutoCa> {
-    let (fit, largest, half) = fit_shifts(pixels, width, height, centre)?;
+    let (fit, largest, half, _) = fit_shifts(pixels, width, height, centre)?;
     (largest >= MIN_SHIFT * half / 3606.).then_some(fit)
 }
 
-/// The fit, the largest shift it makes in pixels and the half diagonal in pixels,
-/// before the threshold that skips corrections too small to matter.
+/// The fit, the largest shift it makes in pixels, the half diagonal in pixels and
+/// whether the measurements were plentiful and spread wide enough to trust a "clean"
+/// result, before the threshold that skips corrections too small to matter.
 fn fit_shifts(
     pixels: &[[f32; 3]],
     width: u32,
     height: u32,
     centre: [f32; 2],
-) -> Option<(AutoCa, f32, f32)> {
+) -> Option<(AutoCa, f32, f32, bool)> {
     let (w, h) = (width as usize, height as usize);
     if w < 64 || h < 64 || pixels.len() != w * h {
         return None;
@@ -96,7 +97,12 @@ fn fit_shifts(
         .map(|i| reach * i as f32 / 16.)
         .map(|r| shift(r, r))
         .fold(shift(reach, 1.), f32::max);
-    Some((AutoCa { red, blue, reach }, largest, half))
+    Some((
+        AutoCa { red, blue, reach },
+        largest,
+        half,
+        well_spread(&shifts),
+    ))
 }
 
 /// Scale minus one at radius `r`: k0 + k1 r² + k2 r⁴.
@@ -340,6 +346,14 @@ fn solve3(m: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
     Some(out)
 }
 
+/// Enough measurements, over enough of the radius, to fit every term, and so to say a
+/// photo is free of aberration rather than that its corners were barely sampled.
+fn well_spread(shifts: &[Shift]) -> bool {
+    let spread = shifts.iter().map(|s| s.r).fold(0f32, f32::max)
+        - shifts.iter().map(|s| s.r).fold(1f32, f32::min);
+    shifts.len() >= 150 && spread > 0.5
+}
+
 /// Robust weighted fit of channel `c`'s shifts as ρ·(k0 + k1 r² + k2 r⁴): returns the
 /// coefficients, or `None` with too few measurements.
 fn fit_scale(shifts: &[Shift], c: usize) -> Option<[f32; 3]> {
@@ -349,7 +363,7 @@ fn fit_scale(shifts: &[Shift], c: usize) -> Option<[f32; 3]> {
     // Fewer terms when the measurements cover the radius poorly.
     let spread = shifts.iter().map(|s| s.r).fold(0f32, f32::max)
         - shifts.iter().map(|s| s.r).fold(1f32, f32::min);
-    let terms = if shifts.len() >= 150 && spread > 0.5 {
+    let terms = if well_spread(shifts) {
         3
     } else if shifts.len() >= 60 && spread > 0.3 {
         2
@@ -421,6 +435,18 @@ fn cache() -> &'static Mutex<HashMap<String, Entry>> {
     CACHE.get_or_init(Default::default)
 }
 
+/// What the cache keeps for a measurement. Too little to correct counts as "measured
+/// clean" ([`AutoCa::NONE`]) only when the measurements were plentiful and wide-spread;
+/// a thin one (few corner edges) says nothing, so the lens table's CA is left alone.
+fn verdict(measured: Option<(AutoCa, f32, f32, bool)>) -> Option<AutoCa> {
+    let (fit, largest, half, solid) = measured?;
+    if largest >= MIN_SHIFT * half / 3606. {
+        Some(fit)
+    } else {
+        solid.then_some(AutoCa::NONE)
+    }
+}
+
 /// Measures `image` for the source file `path` and keeps the result. An image no
 /// larger than one already measured for the file is not measured again, and a larger
 /// one replaces a measurement made on a reduced copy.
@@ -444,13 +470,7 @@ pub fn prime(path: &str, image: &image::DynamicImage) {
     };
     let pixels: &[[f32; 3]] = bytemuck::cast_slice(rgb.as_raw());
     let (w, h) = (rgb.width(), rgb.height());
-    let fit = fit_shifts(pixels, w, h, [0.5, 0.5]).map(|(fit, largest, half)| {
-        if largest >= MIN_SHIFT * half / 3606. {
-            fit
-        } else {
-            AutoCa::NONE
-        }
-    });
+    let fit = verdict(fit_shifts(pixels, w, h, [0.5, 0.5]));
     let mut cache = cache().lock().unwrap();
     if cache.len() >= CACHE_LIMIT {
         cache.clear();
@@ -466,7 +486,8 @@ pub fn prime_for_edit(path: &str, image: &image::DynamicImage, adjustments: &ser
 }
 
 /// The measurement [`prime`] made for `path`: [`AutoCa::NONE`] when the photo shows no
-/// aberration worth correcting, `None` when it could not be measured.
+/// aberration worth correcting, `None` when it could not be measured or too thinly to
+/// say it is clean.
 pub fn measured(path: &str) -> Option<AutoCa> {
     cache().lock().unwrap().get(path)?.fit
 }
@@ -574,7 +595,7 @@ mod tests {
             let (w, h) = image.dimensions();
             let pixels: &[[f32; 3]] = bytemuck::cast_slice(image.as_raw());
             match fit_shifts(pixels, w, h, CENTRE) {
-                Some((fit, largest, half)) => {
+                Some((fit, largest, half, _)) => {
                     let at = |c: usize| (fit.scale(c, 0.7) - 1.0) * 0.7 * half;
                     println!(
                         "MEASURE {path} {w}x{h} red {:+.3} px blue {:+.3} px largest {largest:.3} px",
@@ -652,15 +673,36 @@ mod tests {
     }
 
     #[test]
-    fn a_clean_photo_is_cached_as_measured_free_of_aberration() {
-        let (w, h) = (1500, 1000);
-        let rgb: Vec<f32> = scene(w, h, 1., 1.).iter().flatten().copied().collect();
-        let image = image::DynamicImage::ImageRgb32F(
-            image::ImageBuffer::from_raw(w, h, rgb).expect("buffer"),
-        );
-        prime("clean-photo-for-test", &image);
-        assert_eq!(measured("clean-photo-for-test"), Some(AutoCa::NONE));
-        forget("clean-photo-for-test");
+    fn only_a_solid_measurement_can_call_a_photo_clean() {
+        let fit = AutoCa {
+            red: [0.001, 0.0, 0.0],
+            blue: [0.0; 3],
+            reach: 0.8,
+        };
+        let half = 3606.;
+        // Corrections of 0.5 px are kept; of 0.01 px are clean when solid, unknown when thin.
+        assert_eq!(verdict(Some((fit, 0.5, half, false))), Some(fit));
+        assert_eq!(verdict(Some((fit, 0.5, half, true))), Some(fit));
+        assert_eq!(verdict(Some((fit, 0.01, half, true))), Some(AutoCa::NONE));
+        assert_eq!(verdict(Some((fit, 0.01, half, false))), None);
+        assert_eq!(verdict(None), None);
+    }
+
+    #[test]
+    fn a_thin_measurement_does_not_count_as_clean() {
+        let mk = |n: usize, r0: f32, r1: f32| -> Vec<Shift> {
+            (0..n)
+                .map(|i| Shift {
+                    r: r0 + (r1 - r0) * i as f32 / n as f32,
+                    rho: 1.0,
+                    shift: [0.0; 2],
+                    weight: [1.0; 2],
+                })
+                .collect()
+        };
+        assert!(well_spread(&mk(400, 0.1, 0.9)));
+        assert!(!well_spread(&mk(100, 0.1, 0.9)), "few tiles");
+        assert!(!well_spread(&mk(400, 0.6, 0.9)), "only the corners");
     }
 
     #[test]
