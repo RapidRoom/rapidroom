@@ -7,6 +7,7 @@ import {
   SortDirection,
   Album,
   AlbumItem,
+  SearchCriteria,
   FolderNode,
   ColumnWidths,
 } from '../types/library';
@@ -17,12 +18,6 @@ export interface NavHistoryItem {
   path: string;
   albumName?: string;
   images?: string[];
-}
-
-interface SearchCriteria {
-  tags: string[];
-  text: string;
-  mode: 'AND' | 'OR';
 }
 
 /** Results of a CLIP text search or "Find similar", ranked by the backend. */
@@ -53,6 +48,7 @@ interface LibraryState {
   // Albums
   albumTree: AlbumItem[];
   activeAlbumId: string | null;
+  smartAlbumError: 'folderUnavailable' | 'unsupportedVersion' | null;
   expandedAlbumGroups: Set<string>;
 
   // Images & Selection
@@ -105,6 +101,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
 
   albumTree: [],
   activeAlbumId: null,
+  smartAlbumError: null,
   expandedAlbumGroups: new Set<string>(),
 
   imageList: [],
@@ -173,12 +170,20 @@ export const useLibraryStore = create<LibraryState>((set) => ({
     }),
 }));
 
-export const findAlbum = (items: Array<AlbumItem>, id: string): Album | null => {
+export const findAlbumItem = (items: Array<AlbumItem>, id: string): AlbumItem | null => {
   for (const item of items) {
-    const found = item.type === 'album' ? (item.id === id ? item : null) : findAlbum(item.children, id);
-    if (found) return found;
+    if (item.id === id) return item;
+    if (item.type === 'group') {
+      const found = findAlbumItem(item.children, id);
+      if (found) return found;
+    }
   }
   return null;
+};
+
+export const findAlbum = (items: Array<AlbumItem>, id: string): Album | null => {
+  const item = findAlbumItem(items, id);
+  return item?.type === 'album' ? item : null;
 };
 
 export const selectionWith = (path: string) => {

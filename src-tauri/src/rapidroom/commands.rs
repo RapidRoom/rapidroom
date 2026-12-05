@@ -28,6 +28,7 @@ macro_rules! commands {
             crate::library::file_ops::get_last_rename,
             crate::library::file_ops::undo_last_rename,
             crate::library::albums::get_albums_snapshot,
+            crate::library::albums::list_smart_album_images,
             crate::library::file_ops::instagram_export_folder,
             crate::library::file_ops::open_export_folder,
             crate::platform::terminal::open_terminal_here,

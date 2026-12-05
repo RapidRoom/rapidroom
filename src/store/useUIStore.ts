@@ -602,6 +602,7 @@ export interface UIState extends RapidRoomUIState {
   libraryRefreshHandler: (() => Promise<void>) | null;
   setLibraryRefreshHandler: (handler: (() => Promise<void>) | null) => void;
   searchFocusRequest: number;
+  smartAlbumEditRequest: number;
   requestSearchFocus: () => void;
   toggleFullScreen: () => void;
   toggleViewerWindow: () => void;
@@ -842,6 +843,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   libraryRefreshHandler: null,
   setLibraryRefreshHandler: (handler) => set({ libraryRefreshHandler: handler }),
   searchFocusRequest: 0,
+  smartAlbumEditRequest: 0,
   requestSearchFocus: () => set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })),
 }));
 

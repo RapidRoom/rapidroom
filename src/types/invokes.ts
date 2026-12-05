@@ -189,6 +189,7 @@ enum UpstreamInvokes {
   AddToAlbum = 'add_to_album',
   SetOpenedAlbum = 'set_opened_album',
   GetAlbumImages = 'get_album_images',
+  ListSmartAlbumImages = 'list_smart_album_images',
   TetherListCameras = 'tether_list_cameras',
   TetherConnect = 'tether_connect',
   TetherGetSettings = 'tether_get_settings',
