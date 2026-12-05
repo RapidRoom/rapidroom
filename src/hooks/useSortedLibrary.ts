@@ -48,10 +48,23 @@ const parseFocalLength = (val: string | undefined): number => {
 
 const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
+// Folder tree order: compare folder names level by level, so a folder comes
+// right before its sub-folders and "2024-02" sorts before "2024-10".
+export const compareFolders = (pathA: string, pathB: string): number => {
+  const folderOf = (path: string) => path.split('?vc=')[0].split(/[\\/]/).slice(0, -1);
+  const a = folderOf(pathA);
+  const b = folderOf(pathB);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const order = nameCollator.compare(a[i], b[i]);
+    if (order !== 0) return order;
+  }
+  return a.length - b.length;
+};
+
 const normalizeExifDate = (val: string | undefined): string =>
   val ? val.trim().replace(/^(\d{4})[:-](\d{2})[:-](\d{2})[T ]?/, '$1-$2-$3 ') : '';
 
-const EXIF_SORT_KEYS = new Set(['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
+const EXIF_SORT_KEYS = new Set(['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
 const EXIF_QUERY_FIELDS = new Set([
   'iso',
   'aperture',
@@ -317,7 +330,8 @@ function computeGroupedLibrary(
   for (const image of list) {
     names.set(image, image.path.split(/[\\/]/).pop() || image.path);
     values.set(image, getNumericSortValue(image));
-    if (key === 'date_taken') dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
+    if (key === 'date_taken' || key === 'folder_date')
+      dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
   }
   const compareNames = (a: ImageFile, b: ImageFile) => {
     const nameA = names.get(a)!;
@@ -325,24 +339,30 @@ function computeGroupedLibrary(
     return nameCollator.compare(nameA, nameB) || nameA.localeCompare(nameB);
   };
 
+  const compareCapture = (a: ImageFile, b: ImageFile) => {
+    const exifA = exifByPath[a.path] ?? a.exif;
+    const exifB = exifByPath[b.path] ?? b.exif;
+    const dateA = dates.get(a)!;
+    const dateB = dates.get(b)!;
+    const timeA = captureSortTime(exifA);
+    const timeB = captureSortTime(exifB);
+    if (timeA !== null && timeB !== null) return timeA - timeB || a.modified - b.modified;
+    if (timeA === null && timeB !== null) return dateA ? 1 : -1;
+    if (timeB === null && timeA !== null) return dateB ? -1 : 1;
+    if (dateA !== dateB) return dateA < dateB ? -1 : 1;
+    return a.modified - b.modified;
+  };
+
   list.sort((a, b) => {
     let comparison: number;
 
     switch (key) {
-      case 'date_taken': {
-        const exifA = exifByPath[a.path] ?? a.exif;
-        const exifB = exifByPath[b.path] ?? b.exif;
-        const dateA = dates.get(a)!;
-        const dateB = dates.get(b)!;
-        const timeA = captureSortTime(exifA);
-        const timeB = captureSortTime(exifB);
-        if (timeA !== null && timeB !== null) comparison = timeA - timeB || a.modified - b.modified;
-        else if (timeA === null && timeB !== null) comparison = dateA ? 1 : -1;
-        else if (timeB === null && timeA !== null) comparison = dateB ? -1 : 1;
-        else if (dateA !== dateB) comparison = dateA < dateB ? -1 : 1;
-        else comparison = a.modified - b.modified;
+      case 'date_taken':
+        comparison = compareCapture(a, b);
         break;
-      }
+      case 'folder_date':
+        comparison = compareFolders(a.path, b.path) || compareCapture(a, b);
+        break;
       case 'iso':
       case 'shutter_speed':
       case 'aperture':

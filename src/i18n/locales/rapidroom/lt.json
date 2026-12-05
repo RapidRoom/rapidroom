@@ -358,6 +358,9 @@
       "previous": "Ankstesnė nuotrauka",
       "seconds": "{{seconds}} s",
       "title": "Pateiktis"
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {

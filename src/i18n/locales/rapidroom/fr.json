@@ -442,6 +442,9 @@
       "previous": "Photo précédente",
       "seconds": "{{seconds}} s",
       "title": "Présentation"
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

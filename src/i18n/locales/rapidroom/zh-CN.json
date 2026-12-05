@@ -426,6 +426,9 @@
       "previous": "上一张照片",
       "seconds": "{{seconds}} 秒",
       "title": "演示"
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

@@ -147,3 +147,39 @@ describe('capture-date ordering', () => {
     expect(result.map((image) => image.path)).toEqual(['/trip/japan.jpg', '/trip/hawaii.jpg']);
   });
 });
+
+describe('Folder & Date Taken sort (#637)', () => {
+  const taken = (path: string, when: string) => ({ ...makeImage(path, 0), exif: { DateTimeOriginal: when } });
+  const photos = [
+    taken('/lib/2024-10/B.ARW', '2024:10:02 09:00:00'),
+    taken('/lib/2024-2/sub/D.ARW', '2024:02:09 08:00:00'),
+    taken('/lib/2024-2/C.ARW', '2024:02:03 15:00:00'),
+    taken('/lib/2024-2/A.ARW', '2024:02:03 09:00:00'),
+    taken('/lib/2024-10/E.ARW', '2024:10:01 09:00:00'),
+  ];
+  const sorted = (order: string) =>
+    computeSortedLibrary(
+      {
+        imageList: photos,
+        imageRatings: {},
+        filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
+        searchCriteria: { tags: [], text: '', mode: 'AND' },
+        sortCriteria: { key: 'folder_date', order },
+      },
+      { appSettings: {} },
+    ).map((image) => image.path.replace('/lib/', ''));
+
+  it('lists folders in tree order with numbers compared as numbers, then capture time inside each folder', () => {
+    expect(sorted('asc')).toEqual([
+      '2024-2/A.ARW',
+      '2024-2/C.ARW',
+      '2024-2/sub/D.ARW',
+      '2024-10/E.ARW',
+      '2024-10/B.ARW',
+    ]);
+  });
+
+  it('reverses the whole order for descending', () => {
+    expect(sorted('desc')).toEqual(sorted('asc').reverse());
+  });
+});

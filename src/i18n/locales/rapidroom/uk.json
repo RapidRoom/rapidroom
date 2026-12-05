@@ -360,6 +360,9 @@
       "previous": "Попереднє фото",
       "seconds": "{{seconds}} с",
       "title": "Презентація"
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {

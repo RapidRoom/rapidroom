@@ -418,6 +418,9 @@
       "previous": "Previous photo",
       "seconds": "{{seconds}} s",
       "title": "Presentation"
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {

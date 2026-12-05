@@ -431,6 +431,9 @@
       "previous": "Ảnh trước",
       "seconds": "{{seconds}} giây",
       "title": "Trình chiếu"
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

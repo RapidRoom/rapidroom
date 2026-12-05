@@ -426,6 +426,9 @@
       "previous": "前の写真",
       "seconds": "{{seconds}} 秒",
       "title": "プレゼンテーション"
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
