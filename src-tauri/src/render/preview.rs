@@ -112,6 +112,11 @@ pub fn prepare_preview_source(
     let target_w = ((full_w_px as f64 * target_scale).round() as u32).max(1);
     let target_h = ((full_h_px as f64 * target_scale).round() as u32).max(1);
 
+    crate::adjustments::auto_ca::prime_for_edit(
+        loaded_image.lens_path(),
+        &loaded_image.image,
+        adjustments,
+    );
     let geometry = get_geometry_params_from_json(loaded_image.lens_path(), adjustments);
     let warp = (!is_geometry_identity(&geometry)).then_some(geometry);
     let texture_scale =

@@ -118,6 +118,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   negativeRedWeight: 'Red channel balance for removing the film base cast; 1 is neutral. Negative conversion only.',
   negativeGreenWeight: 'Green channel balance for removing the film base cast; 1 is neutral. Negative conversion only.',
   negativeBlueWeight: 'Blue channel balance for removing the film base cast; 1 is neutral. Negative conversion only.',
+  autoLateralCa:
+    "Remove Chromatic Aberration (Lightroom's `crs:AutoLateralCA`): measures red and blue against green in the photo itself and corrects the lateral CA through the lens warp, with no lens data. Replaces the lens profile's and camera's own lateral CA, so they never apply twice. Off by default; measured from the full-size photo.",
   chromaticAberrationRedCyan:
     'Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies.',
   chromaticAberrationBlueYellow: 'Scales the blue channel against green by up to 1 %. Try both signs, as above.',

@@ -485,6 +485,7 @@ pub(super) fn adjustments_schema() -> Value {
         "baselineExposure",
         "cameraExposureCompensation",
         "aiDenoiseEnabled",
+        "autoLateralCa",
         "negativeConversionEnabled",
         "lensBlurEnabled",
         "lensDistortionEnabled",
