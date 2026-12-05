@@ -156,11 +156,20 @@ fn resolve_xmp_path_with(image_path: &Path, policy: XmpPolicy) -> Option<PathBuf
             (folder.xmps.get(stem).cloned(), darktable)
         })?;
     }
-    if adobe.is_some() && pairs_with_raw(image_path) {
+    // One folder scan answers both: is there a raw, and this photo's own name.
+    if adobe.is_some()
+        && name != stem
+        && !crate::decode::formats::is_raw_file(image_path)
+        && let Some(own) = with_folder_xmps(parent, |folder| {
+            folder
+                .raw_stems
+                .contains(stem)
+                .then(|| folder.xmps.get(name).cloned())
+        })
+        .flatten()
+    {
         adobe = None;
-        if darktable.is_none() {
-            darktable = with_folder_xmps(parent, |folder| folder.xmps.get(name).cloned()).flatten();
-        }
+        darktable = darktable.or(own);
     }
     match (adobe, darktable) {
         (Some(adobe), Some(darktable)) => {

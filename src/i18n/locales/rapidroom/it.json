@@ -842,5 +842,14 @@
       "transition_one": "Modifica transizione",
       "transition_other": "Modifica transizione"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Maschera",
+      "tooltips": {
+        "scopeSelectedMask": "Scope: solo la maschera selezionata",
+        "scopeWholeImage": "Scope: immagine intera"
+      }
+    }
   }
 }

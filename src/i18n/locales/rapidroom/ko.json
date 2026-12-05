@@ -811,5 +811,14 @@
       "speed_other": "속도 변경",
       "transition_other": "전환 효과 편집"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "마스크",
+      "tooltips": {
+        "scopeSelectedMask": "스코프: 선택한 마스크만",
+        "scopeWholeImage": "스코프: 전체 이미지"
+      }
+    }
   }
 }

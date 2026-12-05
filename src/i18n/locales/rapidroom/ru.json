@@ -862,5 +862,14 @@
       "transition_one": "Изменить переход",
       "transition_other": "Изменить переход"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Маска",
+      "tooltips": {
+        "scopeSelectedMask": "Скопы: только выбранная маска",
+        "scopeWholeImage": "Скопы: всё изображение"
+      }
+    }
   }
 }

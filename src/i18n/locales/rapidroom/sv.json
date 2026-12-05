@@ -853,5 +853,14 @@
       "transition_one": "Redigera övergång",
       "transition_other": "Redigera övergång"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mask",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: endast vald mask",
+        "scopeWholeImage": "Scopes: hela bilden"
+      }
+    }
   }
 }

@@ -800,5 +800,14 @@
       "transition_one": "Upravit přechod",
       "transition_other": "Upravit přechod"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Maska",
+      "tooltips": {
+        "scopeSelectedMask": "Scopy: jen vybraná maska",
+        "scopeWholeImage": "Scopy: celý obrázek"
+      }
+    }
   }
 }

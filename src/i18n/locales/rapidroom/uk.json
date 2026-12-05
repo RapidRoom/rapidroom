@@ -742,5 +742,14 @@
     "tools": "Develop tools",
     "transform": "Transform",
     "treatment": "Treatment"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Маска",
+      "tooltips": {
+        "scopeSelectedMask": "Скопи: лише вибрана маска",
+        "scopeWholeImage": "Скопи: усе зображення"
+      }
+    }
   }
 }

@@ -806,5 +806,14 @@
       "transition_one": "Overgang bewerken",
       "transition_other": "Overgang bewerken"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Masker",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: alleen geselecteerd masker",
+        "scopeWholeImage": "Scopes: hele afbeelding"
+      }
+    }
   }
 }
