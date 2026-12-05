@@ -731,6 +731,34 @@ fn scan_recursive(
     (images, sidecars_by_path)
 }
 
+/// Folders whose stale lock files were already tried this session.
+static LOCK_CLEANUP_TRIED: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<PathBuf>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// Removes the stale lock files a listing saw, off the listing's path: on a NAS each one costs
+/// several round trips, and the listing never shows them. Tried once per folder per session, so a
+/// folder where it cannot work (no write access, locks unsupported) is not retried by every
+/// listing. Returns the worker, or `None` when there is nothing to do or the folder was tried.
+fn clean_stale_lock_files_in_background(
+    dir: &Path,
+    lock_files: Vec<PathBuf>,
+) -> Option<thread::JoinHandle<usize>> {
+    if lock_files.is_empty() {
+        return None;
+    }
+    let first_try = LOCK_CLEANUP_TRIED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(dir.to_path_buf());
+    first_try.then(|| {
+        thread::Builder::new()
+            .name("stale-lock-cleanup".into())
+            .spawn(move || remove_stale_lock_files(&lock_files))
+            .ok()
+    })?
+}
+
 pub fn list_images_in_dir_blocking(
     path: String,
     app_handle: AppHandle,
@@ -741,7 +769,7 @@ pub fn list_images_in_dir_blocking(
     let (images, sidecars_by_path, lock_files) =
         scan_dir(&path, &|| *videos_supported).map_err(|e| e.to_string())?;
     // Older versions left a hidden lock file next to every photo they listed.
-    remove_stale_lock_files(&lock_files);
+    clean_stale_lock_files_in_background(Path::new(&path), lock_files);
 
     Ok(collect_image_files(
         images,
@@ -1091,6 +1119,31 @@ mod no_lock_files_tests {
             crate::metadata::sidecar::load_sidecar(&dir.path().join("a.jpg.rrdata")).rating,
             4
         );
+    }
+
+    #[test]
+    fn stale_lock_files_are_cleaned_in_the_background_once_per_folder() {
+        use super::clean_stale_lock_files_in_background as clean;
+        let dir = tempfile::tempdir().unwrap();
+        let stale = |name: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, b"").unwrap();
+            path
+        };
+        assert!(clean(dir.path(), Vec::new()).is_none());
+        let first = stale(".a.jpg.rrdata.rapidroom-lock");
+        assert_eq!(
+            clean(dir.path(), vec![first.clone()])
+                .unwrap()
+                .join()
+                .unwrap(),
+            1
+        );
+        assert!(!first.exists());
+        // The same folder is not tried again this session.
+        let second = stale(".b.jpg.rrdata.rapidroom-lock");
+        assert!(clean(dir.path(), vec![second.clone()]).is_none());
+        assert!(second.exists());
     }
 
     #[test]
