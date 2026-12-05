@@ -133,13 +133,28 @@ pub(crate) fn has_remaining_sidecar_owner(
     let Some(parent) = sidecar_path.parent() else {
         return true;
     };
-    let stem = sidecar_path
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_lowercase();
+    let exact_stem = sidecar_path.file_stem().unwrap_or_default();
+    let stem = exact_stem.to_string_lossy().to_lowercase();
+    // `IMG.xmp` belongs to the raw of a RAW+JPEG pair: the JPEG has its own
+    // `IMG.JPG.xmp`. So once that raw is affected, a remaining photo of the same
+    // exact stem no longer keeps the file. Any other remaining file does: another
+    // raw, a name that differs in case, a format this build doesn't know.
+    let raw_owns = !exact_stem.is_empty()
+        && !crate::decode::formats::is_supported_image_file(&stem)
+        && affected_files.iter().any(|file| {
+            file.parent() == Some(parent)
+                && file.file_stem() == Some(exact_stem)
+                && file.file_name() != Some(exact_stem)
+                && crate::decode::formats::is_raw_file(file)
+        });
     has_remaining_owner_in_dir(parent, &stem, &|path| {
-        path == sidecar_path || affected_files.contains(path)
+        path == sidecar_path
+            || affected_files.contains(path)
+            || (raw_owns
+                && path.file_stem() == Some(exact_stem)
+                && path.file_name() != Some(exact_stem)
+                && crate::decode::formats::is_supported_image_file(path)
+                && !crate::decode::formats::is_raw_file(path))
     })
 }
 
