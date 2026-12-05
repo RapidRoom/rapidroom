@@ -47,6 +47,7 @@ import {
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
 import { toggleAfPoints } from './useAfPoints';
+import { nextVariantPath } from '../utils/photoVariants';
 import {
   isPresentationImage,
   presentationAction,
@@ -676,6 +677,14 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           toggleAfPoints();
+        },
+      },
+      cycle_variant: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage && !programCanvas(),
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          const path = nextVariantPath(s.library.imageList, s.editor.selectedImage!.path);
+          if (path) handleImageSelect(path, true);
         },
       },
       show_original: {

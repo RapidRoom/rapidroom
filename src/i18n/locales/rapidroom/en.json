@@ -702,7 +702,8 @@
         "toggle_before_after": "Before / After",
         "open_develop": "Develop module",
         "toggle_clipping": "Toggle clipping warnings",
-        "open_library": "Library module"
+        "open_library": "Library module",
+        "cycle_variant": "Switch between RAW and JPEG of a shot"
       }
     },
     "processing": {

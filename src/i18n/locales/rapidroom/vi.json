@@ -742,6 +742,7 @@
       "actions": {
         "cycle_lights_out": "Cycle Lights Out",
         "cycle_lights_out_reverse": "Cycle Lights Out backward",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",

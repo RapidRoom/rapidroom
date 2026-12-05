@@ -224,6 +224,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'view',
   },
   {
+    action: 'cycle_variant',
+    description: 'settings.keybinds.actions.cycle_variant',
+    defaultCombo: ['KeyO'],
+    section: 'view',
+  },
+  {
     action: 'show_original',
     description: 'settings.keybinds.actions.show_original',
     tooltip: 'settings.keybinds.tips.show_original',

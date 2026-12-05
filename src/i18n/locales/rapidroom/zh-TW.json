@@ -713,6 +713,7 @@
       "actions": {
         "cycle_lights_out": "循環切換熄燈模式",
         "cycle_lights_out_reverse": "反向循環切換熄燈模式",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "標記為留用",
         "flag_reject": "標記為拒絕",
         "toggle_af_points": "Toggle AF points",

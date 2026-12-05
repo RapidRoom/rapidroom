@@ -733,6 +733,7 @@
       "actions": {
         "cycle_lights_out": "Canvia el mode Lights Out",
         "cycle_lights_out_reverse": "Canvia el mode Lights Out enrere",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marca com a seleccionada",
         "flag_reject": "Marca com a rebutjada",
         "toggle_af_points": "Toggle AF points",

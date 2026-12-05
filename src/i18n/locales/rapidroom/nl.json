@@ -703,6 +703,7 @@
       "actions": {
         "cycle_lights_out": "Lights Out doorlopen",
         "cycle_lights_out_reverse": "Lights Out achteruit doorlopen",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
