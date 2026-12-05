@@ -36,6 +36,7 @@ impl ExportRecords {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn fingerprint(
         &self,
         source_path: &Path,

@@ -623,7 +623,7 @@ pub(crate) async fn export_images_impl(
                                 &export_xmp,
                             )
                         });
-                    Ok((sidecar, js_adjustments, framing, export_xmp, fingerprint))
+                    Ok((js_adjustments, framing, export_xmp, fingerprint))
                 };
 
                 let is_unchanged = |fingerprint: &Option<String>| {
@@ -636,7 +636,7 @@ pub(crate) async fn export_images_impl(
                 let mut loaded = None;
                 if outputs_exist && on_conflict == ConflictAction::OverwriteIfChanged {
                     let prepared = load_adjustments()?;
-                    if is_unchanged(&prepared.4) {
+                    if is_unchanged(&prepared.3) {
                         return skip();
                     }
                     loaded = Some(prepared);
@@ -650,7 +650,7 @@ pub(crate) async fn export_images_impl(
                     loaded = None;
                 }
 
-                let (sidecar, js_adjustments, framing, export_xmp, fingerprint) = match loaded {
+                let (js_adjustments, framing, export_xmp, fingerprint) = match loaded {
                     Some(prepared) => prepared,
                     None => load_adjustments()?,
                 };
