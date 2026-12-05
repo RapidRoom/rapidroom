@@ -327,6 +327,14 @@ pub fn launch_terminal_agent(
     )
 }
 
+/// The frontend calls this before it loads Cloud sign-in, which runs script from a remote host
+/// inside this webview. It closes every shell and refuses new ones until RapidRoom restarts.
+/// There is no unlock command, so script that loads afterwards cannot undo it.
+#[tauri::command]
+pub fn lock_terminal_for_cloud_session(app_handle: AppHandle) {
+    crate::rapidroom::plugins::lock_terminal_sessions(&app_handle);
+}
+
 #[tauri::command]
 pub fn open_terminal_here(path: String, app_handle: AppHandle) -> Result<String, String> {
     let dir = Path::new(&path);
