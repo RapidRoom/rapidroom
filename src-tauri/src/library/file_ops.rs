@@ -785,6 +785,13 @@ pub fn delete_files_by_choice(
     expected_files: Vec<String>,
     app_handle: AppHandle,
 ) -> Result<DeleteOutcome, String> {
+    // Immich photos go through the plain delete, which also trashes the remote asset.
+    if paths
+        .iter()
+        .any(|path| crate::integrations::immich::is_remote(&parse_virtual_path(path).0))
+    {
+        return Err("Delete choices do not apply to Immich photos. Nothing was deleted.".into());
+    }
     let index = crate::export::derivatives::DerivativeIndex::load();
     let plan = crate::library::delete_choices::confirm_delete_choice(
         &paths,
@@ -792,10 +799,18 @@ pub fn delete_files_by_choice(
         &expected_files,
         &index,
     )?;
-    let files = plan.files.into_iter().map(PathBuf::from).collect();
-    let outcome = trash_planned_files(&app_handle, files, plan.deletions);
-    crate::export::derivatives::prune_missing();
-    outcome
+    let files: Vec<PathBuf> = plan.files.iter().map(PathBuf::from).collect();
+    let outcome = trash_planned_files(&app_handle, files.clone(), plan.deletions)?;
+    let trashed: Vec<PathBuf> = files
+        .into_iter()
+        .filter(|file| {
+            !outcome
+                .not_trashed
+                .contains(&file.to_string_lossy().into_owned())
+        })
+        .collect();
+    crate::export::derivatives::forget(&trashed);
+    Ok(outcome)
 }
 
 /// Permanent delete for the files the trash refused, after the user said yes.

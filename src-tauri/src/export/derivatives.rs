@@ -25,6 +25,46 @@ pub enum DerivativeKind {
 pub struct DerivativeRecord {
     pub source: String,
     pub kind: DerivativeKind,
+    /// Size and modification time of the output when it was written: a file that later takes
+    /// its place (overwritten by another program, a new file at the same path) is not it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_stamp: Option<Stamp>,
+    /// Size of the source then: a different photo at the source's path is not that source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_len: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Stamp {
+    pub len: u64,
+    pub modified_ns: Option<u64>,
+}
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let meta = std::fs::metadata(path).ok().filter(|meta| meta.is_file())?;
+    Some(Stamp {
+        len: meta.len(),
+        modified_ns: meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|age| u64::try_from(age.as_nanos()).ok()),
+    })
+}
+
+impl DerivativeRecord {
+    /// The recorded output is still the file RapidRoom wrote.
+    fn output_is_current(&self, output: &Path) -> bool {
+        match (&self.output_stamp, stamp(output)) {
+            (Some(recorded), Some(now)) => *recorded == now,
+            (None, now) => now.is_some(),
+            (_, None) => false,
+        }
+    }
+
+    fn source_matches(&self, source_len: Option<u64>) -> bool {
+        self.source_len.is_none() || self.source_len == source_len
+    }
 }
 
 pub fn init(app_handle: &tauri::AppHandle) {
@@ -45,9 +85,30 @@ pub fn record_all(entries: &[(PathBuf, PathBuf, DerivativeKind)]) {
     store_entries(entries);
 }
 
-/// Drops the records of files that are gone (after a delete).
-pub fn prune_missing() {
-    store_entries(&[]);
+/// Drops the records of outputs that were just deleted.
+pub fn forget(outputs: &[PathBuf]) {
+    let Some(file) = STORE.get() else {
+        return;
+    };
+    if let Err(e) = forget_into(file, outputs) {
+        log::warn!("Failed to update {}: {}", file.display(), e);
+    }
+}
+
+pub(crate) fn forget_into(file: &Path, outputs: &[PathBuf]) -> std::io::Result<()> {
+    if outputs.is_empty() || !file.exists() {
+        return Ok(());
+    }
+    let _guard = WRITE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut records = read_store(file);
+    let before = records.len();
+    for output in outputs {
+        records.remove(&record_key(output));
+    }
+    if records.len() == before {
+        return Ok(());
+    }
+    write_store(file, &records)
 }
 
 fn store_entries(entries: &[(PathBuf, PathBuf, DerivativeKind)]) {
@@ -67,7 +128,7 @@ pub(crate) fn record_into(
     file: &Path,
     entries: &[(PathBuf, PathBuf, DerivativeKind)],
 ) -> std::io::Result<()> {
-    if entries.is_empty() && !file.exists() {
+    if entries.is_empty() {
         return Ok(());
     }
     let _guard = WRITE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
@@ -77,21 +138,28 @@ pub(crate) fn record_into(
         if output == source {
             continue;
         }
+        let output_stamp = stamp(Path::new(&output));
+        if output_stamp.is_none() {
+            continue;
+        }
+        let source_len = stamp(Path::new(&source)).map(|stamp| stamp.len);
         records.insert(
             output,
             DerivativeRecord {
                 source,
                 kind: *kind,
+                output_stamp,
+                source_len,
             },
         );
     }
-    // A record whose file is gone is dropped, unless its whole folder is unreachable (an
-    // unmounted share), so a later file at that path is never mistaken for the old output.
-    records.retain(|output, _| {
-        let output = Path::new(output);
-        output.exists() || output.parent().is_some_and(|parent| !parent.exists())
-    });
-    let json = serde_json::to_vec(&records).map_err(std::io::Error::other)?;
+    // Nothing else is checked here: stat-ing every old record on each export would wake (or
+    // hang on) every share ever exported to. Stale records are ignored when read (stamps).
+    write_store(file, &records)
+}
+
+fn write_store(file: &Path, records: &BTreeMap<String, DerivativeRecord>) -> std::io::Result<()> {
+    let json = serde_json::to_vec(records).map_err(std::io::Error::other)?;
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -115,7 +183,8 @@ fn record_key(path: &Path) -> String {
 /// Recorded derivatives by source, for planning deletes.
 #[derive(Debug, Default)]
 pub struct DerivativeIndex {
-    by_source: HashMap<PathBuf, Vec<PathBuf>>,
+    by_source: HashMap<PathBuf, Vec<(PathBuf, DerivativeRecord)>>,
+    by_output: HashMap<PathBuf, DerivativeRecord>,
 }
 
 impl DerivativeIndex {
@@ -130,12 +199,22 @@ impl DerivativeIndex {
         let mut index = Self::default();
         for (output, record) in read_store(file) {
             index
+                .by_output
+                .insert(PathBuf::from(&output), record.clone());
+            index
                 .by_source
-                .entry(PathBuf::from(record.source))
+                .entry(PathBuf::from(&record.source))
                 .or_default()
-                .push(PathBuf::from(output));
+                .push((PathBuf::from(output), record));
         }
         index
+    }
+
+    /// The file is one RapidRoom wrote from another photo (and nothing has replaced it since).
+    pub fn is_recorded_output(&self, path: &Path) -> bool {
+        self.by_output
+            .get(&PathBuf::from(record_key(path)))
+            .is_some_and(|record| record.output_is_current(path))
     }
 
     /// Every existing file recorded as written from one of `sources`, and from those in turn
@@ -151,8 +230,15 @@ impl DerivativeIndex {
         let mut found = Vec::new();
         let mut seen = HashSet::new();
         while let Some(source) = queue.pop_front() {
-            for output in self.by_source.get(&source).into_iter().flatten() {
-                if output.is_file() && seen.insert(output.clone()) {
+            let Some(outputs) = self.by_source.get(&source) else {
+                continue;
+            };
+            let source_len = stamp(&source).map(|stamp| stamp.len);
+            for (output, record) in outputs {
+                if record.source_matches(source_len)
+                    && record.output_is_current(output)
+                    && seen.insert(output.clone())
+                {
                     found.push(output.clone());
                     if visited.insert(output.clone()) {
                         queue.push_back(output.clone());
@@ -201,11 +287,51 @@ mod tests {
         );
 
         std::fs::remove_file(&reexport).unwrap();
-        record_into(&store, &[]).unwrap();
-        assert_eq!(read_store(&store).len(), 1);
         assert_eq!(
             DerivativeIndex::from_file(&store).derivatives_of([raw.as_path()]),
-            vec![export]
+            vec![export.clone()]
         );
+        forget_into(&store, std::slice::from_ref(&reexport)).unwrap();
+        assert_eq!(read_store(&store).len(), 1);
+    }
+
+    #[test]
+    fn a_replaced_output_or_a_different_source_at_the_same_path_is_not_a_derivative() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = dir.path().join(STORE_FILE);
+        let raw = dir.path().join("DSC_0001.ARW");
+        let export = dir.path().join("Share").join("photo.jpg");
+        std::fs::create_dir_all(export.parent().unwrap()).unwrap();
+        std::fs::write(&raw, b"first photo").unwrap();
+        std::fs::write(&export, b"export").unwrap();
+        record_into(
+            &store,
+            &[(export.clone(), raw.clone(), DerivativeKind::Export)],
+        )
+        .unwrap();
+        let index = || DerivativeIndex::from_file(&store);
+        assert_eq!(
+            index().derivatives_of([raw.as_path()]),
+            vec![export.clone()]
+        );
+        assert!(index().is_recorded_output(&export));
+
+        // Another program writes a different file at the output's path.
+        std::fs::write(&export, b"an unrelated screenshot").unwrap();
+        assert!(index().derivatives_of([raw.as_path()]).is_empty());
+        assert!(!index().is_recorded_output(&export));
+
+        // A different photo lands at the source's path (re-import with a reused number).
+        std::fs::write(&export, b"export").unwrap();
+        record_into(
+            &store,
+            &[(export.clone(), raw.clone(), DerivativeKind::Export)],
+        )
+        .unwrap();
+        std::fs::remove_file(&raw).unwrap();
+        std::fs::write(&raw, b"a different, longer photo").unwrap();
+        assert!(index().derivatives_of([raw.as_path()]).is_empty());
+        // The export is still known as something RapidRoom made.
+        assert!(index().is_recorded_output(&export));
     }
 }

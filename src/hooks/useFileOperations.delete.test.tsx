@@ -220,6 +220,8 @@ describe('delete choices for a shot (#748)', () => {
       ],
     ]);
     expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'delete_files_from_disk')).toBe(false);
+    // RAW only keeps the selected JPEG: the selection stays on it.
+    expect(useLibraryStore.getState().libraryActivePath).toBe('/p/IMG.JPG');
   });
 
   it('keeps the plain confirmation when only "this file only" applies', async () => {

@@ -94,13 +94,16 @@ export function useFileOperations(
       // Determine the active path based on the current view
       const activePath = selectedImage && activeView === 'editor' ? selectedImage.path : libraryActivePath;
       let nextImagePath: string | null = null;
+      // A delete choice (#748) trashes the files its dialog listed, which can keep the selected
+      // photo (RAW only, derivatives only) and take others.
+      const removedPaths = options.choice ? (options.expectedFiles ?? []) : pathsToDelete;
       // Deleting an image also deletes its virtual copies.
-      const isDeleted = (path: string) => pathsToDelete.includes(path) || pathsToDelete.includes(path.split('?vc=')[0]);
+      const isDeleted = (path: string) => removedPaths.includes(path) || removedPaths.includes(path.split('?vc=')[0]);
       const isNextCandidate = (path: string) => !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
       if (activePath) {
         const physicalPath = activePath.split('?vc=')[0];
-        const isActiveImageDeleted = pathsToDelete.some((p) => p === activePath || p === physicalPath);
+        const isActiveImageDeleted = removedPaths.some((p) => p === activePath || p === physicalPath);
 
         if (isActiveImageDeleted) {
           const currentIndex = sortedImageList.findIndex((img) => img.path === activePath);
@@ -130,7 +133,7 @@ export function useFileOperations(
         let kept: Array<string> = [];
         let keptCount = 0;
         await followProjectDelete(
-          pathsToDelete,
+          removedPaths,
           async () => {
             const result = await trashOrAskPermanent(
               'files',
@@ -151,7 +154,7 @@ export function useFileOperations(
             kept = result.unfinishedRequests;
             keptCount = result.keptCount;
           },
-          () => pathsToDelete.filter((path) => !kept.includes(path)),
+          () => removedPaths.filter((path) => !kept.includes(path)),
         );
         await refreshAlbumTree();
         await refreshImageList();
@@ -164,7 +167,7 @@ export function useFileOperations(
 
         if (selectedImage && activeView === 'editor') {
           const physicalPath = selectedImage.path.split('?vc=')[0];
-          const isFileBeingEditedDeleted = pathsToDelete.some((p) => p === selectedImage.path || p === physicalPath);
+          const isFileBeingEditedDeleted = removedPaths.some((p) => p === selectedImage.path || p === physicalPath);
 
           if (isFileBeingEditedDeleted) {
             if (nextImagePath) {
@@ -182,7 +185,7 @@ export function useFileOperations(
 
           if (selectedImage) {
             const physicalPath = selectedImage.path.split('?vc=')[0];
-            if (pathsToDelete.some((p) => p === selectedImage.path || p === physicalPath)) {
+            if (removedPaths.some((p) => p === selectedImage.path || p === physicalPath)) {
               useEditorStore.getState().setEditor({ selectedImage: null });
             }
           }

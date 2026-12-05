@@ -58,24 +58,36 @@ pub struct ChoiceSummary {
 }
 
 /// The choices beyond "selected only" apply to existing local photos, not to virtual copies,
-/// video projects or remote items.
+/// video projects or remote items (an Immich original is a local cached file, but deleting it
+/// must also trash the remote asset, which only the plain delete does).
 fn is_plain_photo(path: &str) -> bool {
     !path.contains("?vc=")
         && Path::new(path).is_absolute()
+        && !crate::integrations::immich::is_remote(Path::new(path))
         && Path::new(path).is_file()
         && is_supported_image_file(path)
         && !is_video_project_file(path)
 }
 
-fn shot_members(photo: &Path) -> BTreeSet<PathBuf> {
+/// The camera files of the photo's shot. A file RapidRoom wrote (an export) is never part of a
+/// shot by its name: selecting it never reaches same-stem camera files next to it, and it is
+/// found as a derivative of its own source instead.
+fn shot_members(photo: &Path, index: &DerivativeIndex) -> BTreeSet<PathBuf> {
     let mut members = BTreeSet::from([photo.to_path_buf()]);
+    if index.is_recorded_output(photo) {
+        return members;
+    }
     let (Some(parent), Some(stem)) = (photo.parent(), photo.file_stem()) else {
         return members;
     };
     if let Ok(entries) = fs::read_dir(parent) {
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
-            if path.file_stem() == Some(stem) && path.is_file() && is_supported_image_file(&path) {
+            if path.file_stem() == Some(stem)
+                && path.is_file()
+                && is_supported_image_file(&path)
+                && !index.is_recorded_output(&path)
+            {
                 members.insert(path);
             }
         }
@@ -125,7 +137,7 @@ pub fn plan_delete_choice(
     // One entry per shot, so two selected files of the same pair count once.
     let mut shots: BTreeMap<BTreeSet<PathBuf>, ()> = BTreeMap::new();
     for path in paths {
-        shots.insert(shot_members(Path::new(path)), ());
+        shots.insert(shot_members(Path::new(path), index), ());
     }
 
     let mut images = BTreeSet::new();
@@ -135,9 +147,7 @@ pub fn plan_delete_choice(
             .derivatives_of(members.iter().map(PathBuf::as_path))
             .into_iter()
             .collect();
-        // A file of the pair that RapidRoom itself wrote (an export next to its raw) is a
-        // derivative, not a camera original.
-        let originals: BTreeSet<PathBuf> = members.difference(&derivatives).cloned().collect();
+        let originals = members;
         let everything: BTreeSet<PathBuf> = members.union(&derivatives).cloned().collect();
         let going: BTreeSet<PathBuf> = match choice {
             DeleteChoice::Selected => unreachable!(),
@@ -147,11 +157,18 @@ pub fn plan_delete_choice(
                 .filter(|p| is_raw_file(p))
                 .cloned()
                 .collect(),
-            DeleteChoice::DerivativesOnly => derivatives.clone(),
+            // A derivative that other recorded files were made from (a denoised DNG, an
+            // edit-in TIFF) is a working file, not a throwaway: it stays, its exports go.
+            DeleteChoice::DerivativesOnly => derivatives
+                .iter()
+                .filter(|path| index.derivatives_of([path.as_path()]).is_empty())
+                .cloned()
+                .collect(),
         };
         let staying: BTreeSet<PathBuf> = everything.difference(&going).cloned().collect();
-        // A "keep" choice never removes the last file of a shot.
-        if choice != DeleteChoice::WholeShot && staying.is_empty() {
+        // A "keep" choice never removes the last camera file of a shot; an export elsewhere
+        // does not count as keeping the shot.
+        if choice != DeleteChoice::WholeShot && originals.is_subset(&going) {
             continue;
         }
         images.extend(going);
@@ -166,11 +183,21 @@ pub fn plan_delete_choice(
 
     let (mut files, mut deletions) = plan_for_images(&images)?;
     if choice == DeleteChoice::WholeShot {
-        // Also what "Delete with associated files" takes: every same-stem file of the folder.
-        let (shot_files, shot_deletions) = plan_associated_deletions(paths)?;
-        files.extend(shot_files);
-        deletions.extend(shot_deletions);
+        // Also what "Delete with associated files" takes: every same-stem file of the folder,
+        // for the selected camera files (an export's folder may hold another shot's stem).
+        let camera_paths: Vec<String> = paths
+            .iter()
+            .filter(|path| !index.is_recorded_output(Path::new(path)))
+            .cloned()
+            .collect();
+        if !camera_paths.is_empty() {
+            let (shot_files, shot_deletions) = plan_associated_deletions(&camera_paths)?;
+            files.extend(shot_files);
+            deletions.extend(shot_deletions);
+        }
     }
+    // In a mixed selection one shot's derivative can be another selected item.
+    let kept: BTreeSet<PathBuf> = kept.difference(&images).cloned().collect();
     Ok(ChoicePlan {
         available: true,
         files: sorted_strings(&files),
@@ -451,17 +478,19 @@ mod tests {
         let f = Fixture::pair_with_derivatives();
         let plan = f.plan(&["IMG_0001.ARW"], DeleteChoice::DerivativesOnly);
         assert!(plan.available);
+        // The denoised DNG is the source of the print: it stays with its edits.
         assert_eq!(
             f.names(&plan.files),
             [
                 "Export/IMG_0001-web.jpg",
-                "IMG_0001_Denoised.dng",
-                "IMG_0001_Denoised.dng.rrdata",
                 "JPEG/IMG_0001.jpg",
                 "Prints/IMG_0001_Denoised.tif",
             ]
         );
-        assert_eq!(f.names(&plan.kept)[..2], ["IMG_0001.ARW", "IMG_0001.JPG"]);
+        assert_eq!(
+            f.names(&plan.kept),
+            ["IMG_0001.ARW", "IMG_0001.JPG", "IMG_0001_Denoised.dng"]
+        );
         assert_untouched(&f, &plan);
     }
 
@@ -470,8 +499,17 @@ mod tests {
         let f = Fixture::new();
         f.file("IMG.ARW");
         f.derived("IMG.jpg", "IMG.ARW", DerivativeKind::Export);
+        // The raw is the shot's last camera file: RAW only would leave just the export.
         let raw_only = f.plan(&["IMG.ARW"], DeleteChoice::RawOnly);
-        assert_eq!(f.names(&raw_only.files), ["IMG.ARW"]);
+        assert!(!raw_only.available && raw_only.files.is_empty());
+        // Selecting the export never reaches the raw through its name.
+        for choice in [DeleteChoice::WholeShot, DeleteChoice::RawOnly] {
+            let plan = f.plan(&["IMG.jpg"], choice);
+            assert!(
+                !f.names(&plan.files).contains(&"IMG.ARW".to_string()),
+                "{choice:?}"
+            );
+        }
         let derivatives = f.plan(&["IMG.ARW"], DeleteChoice::DerivativesOnly);
         assert_eq!(f.names(&derivatives.files), ["IMG.jpg"]);
         assert_eq!(f.names(&derivatives.kept), ["IMG.ARW"]);
