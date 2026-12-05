@@ -445,6 +445,9 @@
       "kinds": {
         "searchIndex": "搜索索引"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

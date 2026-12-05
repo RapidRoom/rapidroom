@@ -377,6 +377,9 @@
       "kinds": {
         "searchIndex": "Paieškos indeksas"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {

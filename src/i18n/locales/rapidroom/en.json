@@ -437,6 +437,9 @@
       "kinds": {
         "searchIndex": "Search index"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {

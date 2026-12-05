@@ -472,6 +472,9 @@
       "kinds": {
         "searchIndex": "Поисковый индекс"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

@@ -275,6 +275,7 @@ export default function MainLibrary(props: MainLibraryProps) {
       { key: 'date', label: t('library.sort.dateModified') },
       { key: 'rating', label: t('library.sort.rating') },
       { key: 'date_taken', label: t('library.sort.dateTaken') },
+      { key: 'folder_date', label: t('library.sort.folderDate') },
       { key: 'focal_length', label: t('library.sort.focalLength') },
       { key: 'iso', label: t('library.sort.iso') },
       { key: 'shutter_speed', label: t('library.sort.shutterSpeed') },

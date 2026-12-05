@@ -148,6 +148,63 @@ describe('capture-date ordering', () => {
   });
 });
 
+describe('Folder & Date Taken sort (#637)', () => {
+  const taken = (path: string, when: string) => ({ ...makeImage(path, 0), exif: { DateTimeOriginal: when } });
+  const photos = [
+    taken('/lib/2024-10/B.ARW', '2024:10:02 09:00:00'),
+    taken('/lib/2024-2/sub/D.ARW', '2024:02:09 08:00:00'),
+    taken('/lib/2024-2/C.ARW', '2024:02:03 15:00:00'),
+    taken('/lib/2024-2/A.ARW', '2024:02:03 09:00:00'),
+    taken('/lib/2024-10/E.ARW', '2024:10:01 09:00:00'),
+  ];
+  const sorted = (order: string) =>
+    computeSortedLibrary(
+      {
+        imageList: photos,
+        imageRatings: {},
+        filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
+        searchCriteria: { tags: [], text: '', mode: 'AND' },
+        sortCriteria: { key: 'folder_date', order },
+      },
+      { appSettings: {} },
+    ).map((image) => image.path.replace('/lib/', ''));
+
+  it('lists folders in tree order with numbers compared as numbers, then capture time inside each folder', () => {
+    expect(sorted('asc')).toEqual([
+      '2024-2/A.ARW',
+      '2024-2/C.ARW',
+      '2024-2/sub/D.ARW',
+      '2024-10/E.ARW',
+      '2024-10/B.ARW',
+    ]);
+  });
+
+  it('keeps two folders whose names only differ in leading zeros apart', () => {
+    const mixed = [
+      taken('/lib/Trip 1/B.ARW', '2024:01:01 10:00:00'),
+      taken('/lib/Trip 01/C.ARW', '2024:01:01 11:00:00'),
+      taken('/lib/Trip 1/A.ARW', '2024:01:01 12:00:00'),
+      taken('/lib/Trip 01/D.ARW', '2024:01:01 13:00:00'),
+    ];
+    const folders = computeSortedLibrary(
+      {
+        imageList: mixed,
+        imageRatings: {},
+        filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
+        searchCriteria: { tags: [], text: '', mode: 'AND' },
+        sortCriteria: { key: 'folder_date', order: 'asc' },
+      },
+      { appSettings: {} },
+    ).map((image) => image.path.split('/')[2]);
+    expect(folders[0]).toBe(folders[1]);
+    expect(folders[2]).toBe(folders[3]);
+  });
+
+  it('reverses the whole order for descending', () => {
+    expect(sorted('desc')).toEqual(sorted('asc').reverse());
+  });
+});
+
 describe('AI similarity search', () => {
   const photos = ['/lib/beach.jpg', '/lib/dog.jpg', '/lib/street.jpg', '/lib/zebra.jpg'].map((path, i) =>
     makeImage(path, i),

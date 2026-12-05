@@ -445,6 +445,9 @@
       "kinds": {
         "searchIndex": "검색 색인"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

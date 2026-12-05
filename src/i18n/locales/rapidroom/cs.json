@@ -415,6 +415,9 @@
       "kinds": {
         "searchIndex": "Vyhledávací index"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

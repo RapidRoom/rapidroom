@@ -96,7 +96,7 @@ const loadExifForImages = async (
   canCommit = () => useLibraryStore.getState().currentFolderPath === expectedFolderPath,
   readOnly = false,
 ) => {
-  const exifSortKeys = ['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
+  const exifSortKeys = ['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
   const isExifSortActive = exifSortKeys.includes(sortKey);
   const generation = ++exifLoadGeneration;
   const isCurrent = () => generation === exifLoadGeneration && canCommit();

@@ -379,6 +379,9 @@
       "kinds": {
         "searchIndex": "Пошуковий індекс"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "modals": {

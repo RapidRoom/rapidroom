@@ -450,6 +450,9 @@
       "kinds": {
         "searchIndex": "Chỉ mục tìm kiếm"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

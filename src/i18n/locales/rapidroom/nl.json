@@ -436,6 +436,9 @@
       "kinds": {
         "searchIndex": "Zoekindex"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {

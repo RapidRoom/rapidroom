@@ -472,6 +472,9 @@
       "kinds": {
         "searchIndex": "Indeks wyszukiwania"
       }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
     }
   },
   "lightroomWorkspace": {
