@@ -365,11 +365,15 @@ fn prune_search_index_stores_with_mounts(
         if !folder.is_absolute() || path != embeddings::store_path(cache_dir, &folder) {
             continue;
         }
-        match folder.try_exists() {
-            Ok(false) => {}
-            Ok(true) | Err(_) => continue,
+        // `symlink_metadata`, not `try_exists`: a link to an unplugged drive is still there.
+        match folder.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => continue,
         }
-        let Some(parent) = folder.parent().filter(|parent| parent.is_dir()) else {
+        // An empty parent may be the mount point of a share that isn't mounted right now.
+        let Some(parent) = folder.parent().filter(|parent| {
+            fs::read_dir(parent).is_ok_and(|mut entries| entries.next().is_some())
+        }) else {
             continue;
         };
         let Ok(parent) = parent.canonicalize() else {
@@ -514,6 +518,32 @@ mod search_index_pruning_tests {
         assert!(!embeddings::store_path(&cache, &deleted).exists());
         assert!(embeddings::store_path(&cache, &missing_parent).exists());
         assert!(embeddings::store_path(&cache, &remote_deleted).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pruning_keeps_stores_when_the_folder_may_only_be_unreachable() {
+        let temp = tempfile::tempdir().unwrap();
+        let cache = temp.path().join("cache");
+        // A link to a drive that is unplugged: the link is there, its target is not.
+        let library = temp.path().join("library");
+        fs::create_dir_all(&library).unwrap();
+        fs::create_dir_all(library.join("sibling")).unwrap();
+        let dangling = library.join("external");
+        std::os::unix::fs::symlink(temp.path().join("unplugged"), &dangling).unwrap();
+        // A folder directly under a mount point that is not mounted: the parent is empty.
+        let share = temp.path().join("share");
+        let on_share = share.join("photos");
+        fs::create_dir_all(&share).unwrap();
+
+        let store = FolderEmbeddings::default();
+        for folder in [&dangling, &on_share] {
+            embeddings::save(&cache, folder, &store).unwrap();
+        }
+        let mounts = vec![mount(temp.path(), "ext4")];
+        prune_search_index_stores_with_mounts(&cache, Some(&mounts));
+        assert!(embeddings::store_path(&cache, &dangling).exists());
+        assert!(embeddings::store_path(&cache, &on_share).exists());
     }
 
     #[test]

@@ -49,10 +49,10 @@ export function useSearchIndexJob() {
 
     let editorOpen = !!useEditorStore.getState().selectedImage;
     const syncPause = () => {
-      if (jobId)
-        useProcessStore.getState().updateJob(jobId, {
-          status: editorOpen ? JobStatus.Paused : JobStatus.Running,
-        });
+      const { jobs, updateJob } = useProcessStore.getState();
+      // A job that is already cancelling stays so until the backend confirms it.
+      if (jobId && (jobs[jobId]?.status === JobStatus.Running || jobs[jobId]?.status === JobStatus.Paused))
+        updateJob(jobId, { status: editorOpen ? JobStatus.Paused : JobStatus.Running });
       invoke(Invokes.SetSearchIndexPaused, { paused: editorOpen }).catch((err) =>
         console.error('Failed to pause the search index:', err),
       );

@@ -74,3 +74,13 @@ it('pauses the backfill while the editor is open and shows the paused state', ()
   expect(searchJobs()[0]).toMatchObject({ status: JobStatus.Running, finishedAt: null });
   act(() => root.unmount());
 });
+
+it('keeps a cancelling job cancelling when the editor opens or closes', async () => {
+  const root = mount();
+  emit('search-index-started', { current: 0, total: 5, folder: '/a' });
+  await cancelSearchIndex(searchJobs()[0].id);
+  act(() => useEditorStore.setState({ selectedImage: { path: '/a.ARW' } as never }));
+  act(() => useEditorStore.setState({ selectedImage: null }));
+  expect(searchJobs()[0].status).toBe(JobStatus.Cancelling);
+  act(() => root.unmount());
+});
