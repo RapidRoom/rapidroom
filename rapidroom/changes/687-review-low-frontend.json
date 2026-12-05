@@ -1,0 +1,12 @@
+{
+  "id": "review-687-low-frontend",
+  "title": "Small input and shortcut fixes: stale guided-perspective results, collage export size, star keys in video projects and the culling view",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (code review 2026-12)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A slower, older guided-perspective result can no longer replace a newer one or the next photo's matrix. The collage export size is limited to 1-16384 pixels and Save is disabled for other values. Star keys in a video project rate the selected clips like the flag keys do. In the culling view the star and flag keys act on the photos shown in the panes, not on the whole selection."
+}

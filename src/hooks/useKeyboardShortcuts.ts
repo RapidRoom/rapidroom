@@ -115,11 +115,6 @@ export const useKeyboardShortcuts = ({
   } = useEditorActions();
   const { handleRate, handleSetFlag, handleToggleFlag, handleSetColorLabel, handleClearSelection } =
     useLibraryActions();
-  const rate = (rating: number) => {
-    const media = projectMediaRating();
-    if (media) media.rate(rating);
-    else handleRate(rating);
-  };
   const toggleFlag = (flag: ImageFlag) => {
     const target = presentationTarget();
     if (target) return handleToggleFlag(flag, target);
@@ -220,6 +215,11 @@ export const useKeyboardShortcuts = ({
       const s = getStoreState();
       if (s.ui.libraryPresentation) {
         handleRate(rating, presentationTarget());
+        return;
+      }
+      const media = projectMediaRating();
+      if (media) {
+        media.rate(rating);
         return;
       }
       const list = sortedListRef.current;
