@@ -109,6 +109,7 @@ const ThumbnailComponent = ({
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `image-${path}`,
     data: { type: 'library-image', path },
+    disabled: useLibraryStore.getState().offlineFolder !== null,
   });
 
   const baseName = useMemo(() => libraryName(path), [path]);
@@ -505,6 +506,7 @@ const ListItemComponent = ({
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `image-${path}`,
     data: { type: 'library-image', path },
+    disabled: useLibraryStore.getState().offlineFolder !== null,
   });
 
   const baseName = useMemo(() => libraryName(path), [path]);

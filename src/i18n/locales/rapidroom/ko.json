@@ -448,6 +448,12 @@
     },
     "sort": {
       "folderDate": "Folder & Date Taken"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: showing the last known list from {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry"
     }
   },
   "lightroomWorkspace": {
@@ -668,7 +674,8 @@
       "logsDesc": "문제 해결을 위해 애플리케이션 로그 파일을 봅니다. 로그 위치:",
       "modals": {
         "confirmCacheTitle": "캐시 삭제 확인",
-        "confirmClearCache": "캐시 지우기"
+        "confirmClearCache": "캐시 지우기",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "resetLayoutButton": "레이아웃 초기화",
       "statuses": {
@@ -687,14 +694,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Keep bounded folder lists and metadata in the app data directory for read-only browsing when a drive or share is unavailable."
     },
     "general": {
       "autoAdvance": "평가 후 자동으로 다음",

@@ -1,0 +1,14 @@
+{
+  "id": "747-offline-browsing",
+  "title": "Browse unavailable folders from cached data",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; offline album and archive ideas from Lap and Greycard, GPL-3.0-or-later)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Keep browsing cached thumbnails and metadata with a clear read-only banner when a drive or NAS is offline.",
+  "notes": "Successful folder listings create bounded local snapshots with ratings, labels, tags, sort/search EXIF and thumbnail keys. Offline browsing is cache-only and disables source-dependent actions. The 5,000-row/8 MiB per-folder and 128-file/64 MiB total limits evict old snapshots. The setting can disable or clear snapshots. Existing 1:1 preview retention and album behavior are unchanged."
+}

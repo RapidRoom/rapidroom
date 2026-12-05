@@ -1,6 +1,17 @@
 import { useRef, useCallback, useMemo, useEffect } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, convertFileSrc } from '@tauri-apps/api/core';
 import debounce from 'lodash.debounce';
+import { useLibraryStore } from '../store/useLibraryStore';
+import { useProcessStore } from '../store/useProcessStore';
+import { useSettingsStore } from '../store/useSettingsStore';
+import { Invokes } from '../types/invokes';
+import { LibraryViewMode } from '../types/settings';
+
+interface CachedThumbnail {
+  path: string;
+  thumbnailPath: string;
+  previewPath: string;
+}
 
 export function useThumbnails() {
   const generatedRef = useRef<Set<string>>(new Set());
@@ -32,6 +43,32 @@ export function useThumbnails() {
 
   const requestThumbnails = useCallback(
     (visiblePaths: string[]) => {
+      const offlineFolder = useLibraryStore.getState().offlineFolder;
+      if (offlineFolder) {
+        const paths = visiblePaths.filter((path) => !generatedRef.current.has(path));
+        paths.forEach((path) => generatedRef.current.add(path));
+        if (paths.length === 0) return;
+        void invoke<CachedThumbnail[]>(Invokes.GetCachedThumbnails, {
+          paths,
+          folderPath: offlineFolder.path,
+          recursive: useSettingsStore.getState().appSettings?.libraryViewMode === LibraryViewMode.Recursive,
+        })
+          .then((cached) => {
+            if (useLibraryStore.getState().offlineFolder?.path !== offlineFolder.path) return;
+            useProcessStore.getState().setProcess((state) => {
+              const thumbnails = { ...state.thumbnails };
+              const mediumThumbnails = { ...state.mediumThumbnails };
+              for (const item of cached) {
+                thumbnails[item.path] = convertFileSrc(item.thumbnailPath.replace(/\\/g, '/'));
+                mediumThumbnails[item.path] = convertFileSrc(item.previewPath.replace(/\\/g, '/'));
+              }
+              return { thumbnails, mediumThumbnails };
+            });
+          })
+          .catch((error) => console.error('Failed to load cached offline thumbnails:', error));
+        return;
+      }
+
       let addedToQueue = false;
 
       visiblePaths.forEach((p) => {

@@ -1,4 +1,5 @@
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
+import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { editorDraftWrite } from '../utils/savedHistory';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
@@ -749,6 +750,7 @@ export function useEditorActions() {
 
   const handleResetAdjustments = useCallback(
     (paths?: string[], toNeutral = false) => {
+      if (!guardOfflineCommand(Invokes.ResetAdjustmentsForPaths)) return;
       const { multiSelectedPaths, setLibrary } = useLibraryStore.getState();
       const selectedImage = photoEditorImage();
       const pathsToReset = paths || multiSelectedPaths;
@@ -933,6 +935,7 @@ export function useEditorActions() {
   );
 
   const handleCopyAdjustments = useCallback(async (pathOrEvent?: string | SyntheticEvent) => {
+    if (!guardOfflineCommand(Invokes.LoadMetadata)) return;
     if (routeLookCopy()) return;
     const request = ++copyRequest;
     const pathOverride = typeof pathOrEvent === 'string' ? pathOrEvent : undefined;
@@ -1010,6 +1013,7 @@ export function useEditorActions() {
 
   const handlePasteAdjustments = useCallback(
     (paths?: string[]) => {
+      if (!guardOfflineCommand(Invokes.ApplyAdjustmentsToPaths)) return;
       if (routeLookPaste()) return;
       const editorState = useEditorStore.getState();
       const { copiedAdjustments, selectedImage, adjustments } = editorState;

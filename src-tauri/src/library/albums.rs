@@ -513,6 +513,7 @@ pub async fn get_album_images(
             .filter_map(|virtual_path| {
                 let (source_path, sidecar_path) = parse_virtual_path(&virtual_path);
                 let metadata = fs::metadata(&source_path).ok()?;
+                let size = metadata.len();
                 let modified = modified_secs(Ok(metadata), &source_path);
                 let is_cloud_placeholder = is_cloud_placeholder(&source_path);
 
@@ -524,6 +525,7 @@ pub async fn get_album_images(
                     &sidecar_path,
                     true,
                     modified,
+                    size,
                     is_cloud_placeholder,
                     read_only,
                 ))

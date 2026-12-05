@@ -86,6 +86,8 @@ export interface ImageFile {
   stack?: StackMember | null;
   is_edited: boolean;
   modified: number;
+  size?: number;
+  thumbnail_key?: string | null;
   path: string;
   rating: number;
   flag: ImageFlag | null;
@@ -245,6 +247,17 @@ export interface AlbumGroup {
   children: AlbumItem[];
 }
 
+export interface FolderListing {
+  images: ImageFile[];
+  offline: boolean;
+  snapshotAt: number | null;
+}
+
+export interface OfflineFolder {
+  path: string;
+  snapshotAt: number;
+}
+
 export interface FolderNode {
   children: FolderNode[];
   isDir: boolean;
@@ -254,6 +267,7 @@ export interface FolderNode {
   hasSubdirs?: boolean;
   modified?: number;
   created?: number;
+  offline?: boolean;
 }
 
 export interface ColumnWidths {

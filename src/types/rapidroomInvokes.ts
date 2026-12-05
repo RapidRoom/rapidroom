@@ -1,5 +1,8 @@
 export enum RapidRoomInvokes {
   BatchDenoiseImages = 'batch_denoise_images',
+  ClearOfflineSnapshots = 'clear_offline_snapshots',
+  GetCachedThumbnails = 'get_cached_thumbnails',
+  GetOfflineSnapshotUsage = 'get_offline_snapshot_usage',
   CancelDenoise = 'cancel_denoise',
   ComputeFocusMap = 'compute_focus_map',
   GetAfAreas = 'get_af_areas',
