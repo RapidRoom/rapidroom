@@ -202,6 +202,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -736,6 +738,7 @@
         "cycle_lights_out_reverse": "Переключить Lights Out назад",
         "flag_pick": "Отметить как «выбрано»",
         "flag_reject": "Отметить как «отклонено»",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "Переключить эталонный вид",

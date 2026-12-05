@@ -193,6 +193,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -697,6 +699,7 @@
         "cycle_lights_out_reverse": "ライトアウトを逆方向に切り替え",
         "flag_pick": "採用フラグを付ける",
         "flag_reject": "除外フラグを付ける",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_reference_view": "参照ビューの切り替え",

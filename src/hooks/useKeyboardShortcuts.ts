@@ -4,7 +4,7 @@ import { toast } from 'react-toastify';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ImageFile, ImageFlag } from '../types/library';
 import { Panel } from '../types/ui';
-import { ExifOverlay, LibraryViewMode } from '../types/settings';
+import { ExifOverlay, LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ToolType } from '../types/masks';
 import { comboCandidates, comboMapFor, normalizeCombo, refreshKeyboardLayout } from '../utils/keyboardUtils';
 import {
@@ -46,6 +46,7 @@ import {
 } from '../store/videoIntegration';
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
+import { toggleAfPoints } from './useAfPoints';
 import {
   isPresentationImage,
   presentationAction,
@@ -666,6 +667,15 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           toggleFocusPeaking();
+        },
+      },
+      toggle_af_points: {
+        shouldFire: (s: StoreState) =>
+          (s.ui.activeView === 'editor' && !!s.editor.selectedImage && !programCanvas()) ||
+          (s.ui.activeView === 'library' && s.settings.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull),
+        execute: (e: KeyboardEvent) => {
+          e.preventDefault();
+          toggleAfPoints();
         },
       },
       show_original: {

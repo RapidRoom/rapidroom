@@ -205,6 +205,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -678,6 +680,7 @@
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
         "save_preset_xmp": "Save new XMP preset",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_dock_height": "Expand or restore AI panel",
         "toggle_focus_peaking": "Toggle Focus Peaking",

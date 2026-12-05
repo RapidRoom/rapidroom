@@ -5,6 +5,7 @@ macro_rules! commands {
             crate::library::culling_preview::begin_culling_preview_batch,
             crate::library::culling_preview::set_culling_retain_path,
             crate::rapidroom::focus_map::compute_focus_map,
+            crate::metadata::af_points::get_af_areas,
             crate::render::commands::generate_culling_preview_for_path,
             crate::render::commands::warm_culling_decode,
             crate::integrations::mcp_control::mcp_control_status,

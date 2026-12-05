@@ -286,3 +286,7 @@ Counter-based noise, clipping/quantization controls, star/LED fixtures and the
 RapidRoom integration design are original work by Yojen with Codex. No donor
 estimator, fitted tables, candidate shader, photographs or model weights are
 included.
+
+## Autofocus points overlay
+
+The Canon and Nikon reading rules (AF image frame, Y direction, selected and in-focus points, the Expeed 7 `AFInfo2` layout, area validation and the EXIF orientation table) are adapted from [julyx10/lap@c306fc9c](https://github.com/julyx10/lap/commit/c306fc9c9aa3b00f6773497ad39b81b076253fca), `src-tauri/src/t_af_area.rs` by fmontagut, GPL-3.0-or-later. Lap reads the tags through an ExifTool port; RapidRoom decodes the same maker-note bytes itself, following ExifTool's `Canon.pm` and `Nikon.pm` tables. Sony support (`FocusLocation`, `FocusFrameSize`, the RX100 focal-plane points) and the overlay are original work by Yojen, checked against ExifTool on ILCE-7CM2 and DSC-RX100M7 raws and on CC0 samples from raw.pixls.us.

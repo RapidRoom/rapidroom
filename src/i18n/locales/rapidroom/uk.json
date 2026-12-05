@@ -150,6 +150,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -586,6 +588,7 @@
     },
     "keybinds": {
       "actions": {
+        "toggle_af_points": "Toggle AF points",
         "toggle_focus_peaking": "Toggle Focus Peaking",
         "toggle_window_fullscreen": "Перемкнути повноекранний режим"
       }
