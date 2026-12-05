@@ -47,7 +47,7 @@ afterEach(async () => {
   debouncedSetHistory.cancel();
 });
 
-it('tracks the dragged item, so hover previews stay off while dragging', async () => {
+const renderPanel = async () => {
   useEditorStore.getState().resetHistory({ ...INITIAL_ADJUSTMENTS });
   useEditorStore.setState({
     selectedImage: { path: '/review.raw', isReady: true, exif: {} } as NonNullable<
@@ -62,9 +62,21 @@ it('tracks the dragged item, so hover previews stay off while dragging', async (
   document.body.append(container);
   root = createRoot(container);
   await act(async () => root!.render(<PresetsPanel onNavigateToCommunity={() => {}} />));
-  await act(async () => fixtures.dnd.props!.onDragStart!({ active: { id: 'warm' } } as never));
+  return [...container.querySelectorAll('[role=button]')].find((e) => e.textContent === 'Cool')!;
+};
 
-  const other = [...container.querySelectorAll('[role=button]')].find((e) => e.textContent === 'Cool')!;
+it('tracks the dragged item, so hover previews stay off while dragging', async () => {
+  const other = await renderPanel();
+  await act(async () => fixtures.dnd.props!.onDragStart!({ active: { id: 'warm' } } as never));
   await act(async () => other.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
   expect(useEditorStore.getState().previewOverride).toBeNull();
+});
+
+it('lets hover previews work again after a drag is cancelled', async () => {
+  const other = await renderPanel();
+  await act(async () => fixtures.dnd.props!.onDragStart!({ active: { id: 'warm' } } as never));
+  await act(async () => fixtures.dnd.props!.onDragCancel!({ active: { id: 'warm' } } as never));
+  await act(async () => other.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 400)));
+  expect(useEditorStore.getState().previewOverride).not.toBeNull();
 });
