@@ -348,6 +348,29 @@ pub(crate) fn numbered_name(destination: &Path, n: usize) -> PathBuf {
     numbered(destination, n, false)
 }
 
+/// Asks the kernel to forget a synced file's cached pages, so the verification that follows
+/// reads the copy back from the disk or share instead of from RAM. Best effort: without it the
+/// check still compares the bytes, just possibly from the cache.
+pub(crate) fn drop_cached_pages(file: &fs::File) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        // SAFETY: a valid open file descriptor; the call only drops clean cached pages.
+        unsafe {
+            libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = file;
+}
+
+pub(crate) fn copy_mismatch(source: &Path) -> io::Error {
+    io::Error::other(format!(
+        "Copy check failed: the copy of {} does not match the original (the card or disk may be failing, or the file changed while copying). Nothing was published and the original is kept",
+        source.display()
+    ))
+}
+
 fn numbered(destination: &Path, index: usize, in_place: bool) -> PathBuf {
     let mut name = destination.file_stem().unwrap_or_default().to_os_string();
     name.push(if in_place {
@@ -430,10 +453,9 @@ fn transfer_with_publish_hook(
                 )?;
                 copy(&member.source, temp.path())?;
                 temp.as_file_mut().sync_all()?;
+                drop_cached_pages(temp.as_file());
                 let Some(hash) = identical_hash(&member.source, temp.path())? else {
-                    return Err(io::Error::other(
-                        "Source changed while copying; source retained",
-                    ));
+                    return Err(copy_mismatch(&member.source));
                 };
                 files.push(CopiedFile {
                     source: member.source.clone(),
@@ -582,6 +604,35 @@ mod tests {
             b"other"
         );
         assert_eq!((summary.completed, summary.renamed), (3, 2));
+    }
+
+    #[test]
+    fn a_copy_that_reads_back_wrong_is_never_published_and_says_so() {
+        // A failing card reader or disk: the copy has the right size but one wrong byte.
+        let root = tempfile::tempdir().unwrap();
+        let (card, dest) = (root.path().join("card"), root.path().join("dest"));
+        fs::create_dir(&card).unwrap();
+        fs::create_dir(&dest).unwrap();
+        let photo = card.join("DSC00001.ARW");
+        fs::write(&photo, [7u8; 4096]).unwrap();
+
+        let result = transfer_with(&photo, &dest.join("DSC00001.ARW"), false, |from, to| {
+            let mut bytes = fs::read(from)?;
+            bytes[2048] ^= 1;
+            fs::write(to, bytes)
+        });
+
+        let Err(error) = result else {
+            panic!("a mismatched copy must fail")
+        };
+        assert!(error.contains("does not match the original"), "{error}");
+        assert!(error.contains("original is kept"), "{error}");
+        assert_eq!(
+            fs::read_dir(&dest).unwrap().count(),
+            0,
+            "no copy or temp file left"
+        );
+        assert_eq!(fs::read(&photo).unwrap(), [7u8; 4096]);
     }
 
     #[test]
