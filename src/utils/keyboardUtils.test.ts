@@ -14,6 +14,7 @@ describe('KEYBIND_DEFINITIONS', () => {
     const seen = new Map<string, string>();
     for (const def of KEYBIND_DEFINITIONS) {
       const combo = def.defaultCombo.join('+');
+      if (!combo) continue;
       const slot = `${keybindContext(def)}:${combo}`;
       expect(seen.get(slot), `${def.action} reuses ${combo}`).toBeUndefined();
       seen.set(slot, def.action);

@@ -6,9 +6,15 @@ import '../../i18n';
 import { mockCommand } from '../../test/tauriMock';
 import { useUIStore } from '../../store/useUIStore';
 import { Invokes } from '../../types/invokes';
-import { KEYBIND_DEFINITIONS, comboMapFor } from '../../utils/keyboardUtils';
+import {
+  KEYBIND_DEFINITIONS,
+  comboMapFor,
+  getDefaultCombo,
+  setLightroomKeymapEnabled,
+} from '../../utils/keyboardUtils';
 import { clearAfAreaCache, toggleAfPoints, useAfAreas } from '../../hooks/useAfPoints';
 import type { AfArea, AfFrameRect, ViewTransform } from '../../utils/afPoints';
+import { presentationAction } from '../../utils/libraryPresentation';
 import { EditorAfOverlay } from './AfPointsOverlay';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,6 +60,31 @@ describe('AF points toggle and overlay', () => {
         (entry) => entry.defaultCombo.join('+') === 'KeyH' && entry.action !== 'toggle_af_points',
       ),
     ).toHaveLength(0);
+  });
+
+  it('keeps H unique in every keymap, platform and context, and out of the slideshow', () => {
+    try {
+      for (const lightroom of [false, true]) {
+        setLightroomKeymapEnabled(lightroom);
+        for (const platform of ['linux', 'macos']) {
+          const claimed = KEYBIND_DEFINITIONS.filter((entry) => getDefaultCombo(entry, platform).join('+') === 'KeyH');
+          expect(claimed.map((entry) => entry.action)).toEqual(['toggle_af_points']);
+          for (const context of ['photo', 'video', 'media'] as const) {
+            const owner = comboMapFor(context, undefined, platform).get('KeyH');
+            expect([undefined, 'toggle_af_points']).toContain(owner);
+          }
+        }
+      }
+    } finally {
+      setLightroomKeymapEnabled(false);
+    }
+    const slideshow = presentationAction(
+      new KeyboardEvent('keydown', { code: 'KeyH', key: 'h' }),
+      comboMapFor('photo', undefined, 'linux'),
+      undefined,
+      'linux',
+    );
+    expect(slideshow).toBeUndefined();
   });
 
   it('toggles the store flag', () => {

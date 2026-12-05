@@ -317,12 +317,13 @@ export function deleteHistorySnapshot(id: string) {
 /** Restoring adds an editable step; the snapshot itself never changes. */
 export function restoreHistorySnapshot(id: string) {
   const snapshot = useSavedHistoryStore.getState().snapshots.find((item) => item.id === id);
-  if (!snapshot) return;
+  const editor = useEditorStore.getState();
+  if (!snapshot || !editor.selectedImage?.isReady || editor.selectedImage.path !== useSavedHistoryStore.getState().path)
+    return;
   debouncedSetHistory.flush();
   const adjustments = normalizeLoadedAdjustments(structuredClone(snapshot.adjustments));
-  const editor = useEditorStore.getState();
-  editor.pushHistory(adjustments, `Snapshot: ${snapshot.name}`);
   editor.setEditor({ adjustments });
+  editor.pushHistory(adjustments, `Snapshot: ${snapshot.name}`);
 }
 
 /** Before a background AI result lands: record any pending user step first. */

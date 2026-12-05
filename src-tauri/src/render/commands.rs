@@ -1,5 +1,5 @@
 use crate::app::perf_trace;
-use crate::app::settings::load_settings;
+use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, PreviewJob, PreviewSelection, PreviewTarget, PreviewTask};
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::{
@@ -13,11 +13,15 @@ use crate::masks::generation::{
     get_cached_or_generate_masks, parse_mask_definitions,
 };
 use crate::render::adjustment_utils::hydrate_adjustments;
-use crate::render::cache_utils::{calculate_effects_hash, calculate_transform_hash};
+use crate::render::cache_utils::{
+    DecodeFlights, DecodedImageCache, calculate_effects_hash, calculate_transform_hash,
+};
 use crate::render::geometry::{get_geometry_params_from_json, is_geometry_identity};
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::display::DisplayLayer;
-use crate::render::gpu::output::process_and_get_dynamic_image;
+use crate::render::gpu::output::{
+    process_and_get_dynamic_image, process_and_get_dynamic_image_oneshot,
+};
 use crate::render::gpu::processor::RenderRequest;
 use crate::render::image_processing::downscale_f32_image;
 use crate::render::options::{resolve_render_options, resolve_render_options_from_handle};
@@ -26,9 +30,7 @@ use crate::render::preview::{
 };
 use crate::render::source::{Frame, RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
-#[cfg(feature = "mcp")]
-use image::DynamicImage;
-use image::{GenericImageView, ImageBuffer, Luma};
+use image::{DynamicImage, GenericImageView, ImageBuffer, Luma};
 use imgref::ImgRef;
 use mozjpeg_rs::{Encoder, Preset};
 use rgb::FromSlice;
@@ -37,8 +39,9 @@ use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{
     Manager,
     ipc::{Channel, Response},
@@ -521,6 +524,43 @@ pub async fn generate_culling_preview_for_path(
     }
 }
 
+#[tauri::command]
+pub async fn warm_culling_decode(
+    path: String,
+    generation: usize,
+    app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    let token = Some(culling_preview::token(generation));
+    let semaphore = app_handle.state::<AppState>().decode_permit.clone();
+    let permit = culling_preview::acquire_decode_permit(semaphore, &token).await?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        culling_preview::ensure_current(&token)?;
+        let state = app_handle.state::<AppState>();
+        let (source, _) = parse_virtual_path(&path);
+        if !state
+            .decoded_image_cache
+            .lock()
+            .unwrap()
+            .retains_culling_path(&source.to_string_lossy())
+        {
+            return Ok(());
+        }
+
+        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        decode_reusable_pristine(
+            &state.decoded_image_cache,
+            &state.decode_flights,
+            &source,
+            &settings,
+            token,
+        )?;
+        Ok(())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
 #[derive(Default)]
 struct PreviewRenderOptions {
     reuse_decoded: bool,
@@ -631,6 +671,24 @@ pub(crate) async fn generate_measurement_pixels_for_path(
     }
 }
 
+fn decode_reusable_pristine(
+    decoded_cache: &Mutex<DecodedImageCache>,
+    decode_flights: &DecodeFlights,
+    source_path: &Path,
+    settings: &AppSettings,
+    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
+) -> Result<Arc<DynamicImage>, String> {
+    Ok(image_loader::get_or_decode_pristine_in(
+        decoded_cache,
+        decode_flights,
+        source_path,
+        settings,
+        cancel_token,
+        PristineCachePolicy::StoreCulling,
+    )?
+    .0)
+}
+
 async fn render_preview_for_path(
     path: String,
     js_adjustments: Value,
@@ -669,185 +727,188 @@ async fn render_preview_for_path(
         let is_raw = is_raw_file(&source_path_str);
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
 
-        let load_span = perf_trace::span("full.decode_raw");
-        let decoded = if reuse_decoded && !read_only {
-            Some(
-                image_loader::get_or_decode_pristine(
-                    &state,
+        let final_image = {
+            let load_span = perf_trace::span("full.decode_raw");
+            let decoded = if reuse_decoded && !read_only {
+                Some(decode_reusable_pristine(
+                    &state.decoded_image_cache,
+                    &state.decode_flights,
                     &source_path,
                     &settings,
                     cancel_token.clone(),
-                    PristineCachePolicy::Store,
-                )?
-                .0,
-            )
-        } else {
-            None
-        };
-        let (base_image, base_scale) = if let Some(decoded) = &decoded {
-            let prepared = prepare_base_image(decoded, &source_path_str, &js_adjustments)
-                .map_err(|e| e.to_string())?;
-            let scale = crate::ai::upscale::scale_between(decoded, &prepared);
-            (prepared, scale)
-        } else {
-            let (img, scale) = match read_file_mapped(&source_path) {
-                Ok(mmap) => (if read_only {
-                    crate::decode::rapidroom_image_loader::load_and_composite_read_only
-                } else {
-                    load_and_composite
-                })(
-                    &mmap,
-                    &source_path_str,
-                    &js_adjustments,
-                    false,
-                    &settings,
-                    cancel_token.clone(),
-                )
-                .map_err(|e| e.to_string())?,
-                Err(e) => {
-                    log::warn!(
-                        "Failed to memory-map file '{}': {}. Falling back to standard read.",
-                        source_path_str,
-                        e
-                    );
-                    let bytes = fs::read(&source_path).map_err(|io_err| io_err.to_string())?;
-                    (if read_only {
+                )?)
+            } else {
+                None
+            };
+            let (base_image, base_scale) = if let Some(decoded) = &decoded {
+                let prepared = prepare_base_image(decoded, &source_path_str, &js_adjustments)
+                    .map_err(|e| e.to_string())?;
+                let scale = crate::ai::upscale::scale_between(decoded, &prepared);
+                (prepared, scale)
+            } else {
+                let (img, scale) = match read_file_mapped(&source_path) {
+                    Ok(mmap) => (if read_only {
                         crate::decode::rapidroom_image_loader::load_and_composite_read_only
                     } else {
                         load_and_composite
                     })(
-                        &bytes,
+                        &mmap,
                         &source_path_str,
                         &js_adjustments,
                         false,
                         &settings,
                         cancel_token.clone(),
                     )
-                    .map_err(|e| e.to_string())?
-                }
+                    .map_err(|e| e.to_string())?,
+                    Err(e) => {
+                        log::warn!(
+                            "Failed to memory-map file '{}': {}. Falling back to standard read.",
+                            source_path_str,
+                            e
+                        );
+                        let bytes = fs::read(&source_path).map_err(|io_err| io_err.to_string())?;
+                        (if read_only {
+                            crate::decode::rapidroom_image_loader::load_and_composite_read_only
+                        } else {
+                            load_and_composite
+                        })(
+                            &bytes,
+                            &source_path_str,
+                            &js_adjustments,
+                            false,
+                            &settings,
+                            cancel_token.clone(),
+                        )
+                        .map_err(|e| e.to_string())?
+                    }
+                };
+                (Cow::Owned(img), scale)
             };
-            (Cow::Owned(img), scale)
-        };
 
-        culling_preview::ensure_current(&cancel_token)?;
-        drop(load_span);
-        let (fitted, fit_scale) = crate::render::source::fit_to_gpu(&context, &base_image);
-        let scale = fit_scale * base_scale;
-        let source = RenderSource::edited(
-            &fitted,
-            crate::render::source::source_id("preview-for-path", &source_path_str, &js_adjustments),
-            &path,
-            &js_adjustments,
-        )
-        .scaled(scale);
-        let crop_offset = source.crop_offset();
-        let (img_w, img_h) = source.size();
-        if raw_pixels && u64::from(img_w) * u64::from(img_h) > 100_000_000 {
-            return Err("Measurement source exceeds 100 million rendered pixels".into());
-        }
-        if let Some((x, y, width, height)) = native_region
-            && (width == 0
-                || height == 0
-                || width > 2048
-                || height > 2048
-                || x.checked_add(width).is_none_or(|end| end > img_w)
-                || y.checked_add(height).is_none_or(|end| end > img_h))
-        {
-            return Err(
-                "Native region must fit the rendered image and be at most 2048 pixels per edge"
-                    .into(),
-            );
-        }
-        let mask_definitions: Vec<MaskDefinition> = parse_mask_definitions(&js_adjustments);
+            culling_preview::ensure_current(&cancel_token)?;
+            drop(load_span);
+            let (fitted, fit_scale) = crate::render::source::fit_to_gpu(&context, &base_image);
+            let scale = fit_scale * base_scale;
+            let source = RenderSource::edited(
+                &fitted,
+                crate::render::source::source_id(
+                    "preview-for-path",
+                    &source_path_str,
+                    &js_adjustments,
+                ),
+                &path,
+                &js_adjustments,
+            )
+            .scaled(scale);
+            let crop_offset = source.crop_offset();
+            let (img_w, img_h) = source.size();
+            if raw_pixels && u64::from(img_w) * u64::from(img_h) > 100_000_000 {
+                return Err("Measurement source exceeds 100 million rendered pixels".into());
+            }
+            if let Some((x, y, width, height)) = native_region
+                && (width == 0
+                    || height == 0
+                    || width > 2048
+                    || height > 2048
+                    || x.checked_add(width).is_none_or(|end| end > img_w)
+                    || y.checked_add(height).is_none_or(|end| end > img_h))
+            {
+                return Err(
+                    "Native region must fit the rendered image and be at most 2048 pixels per edge"
+                        .into(),
+                );
+            }
+            let mask_definitions: Vec<MaskDefinition> = parse_mask_definitions(&js_adjustments);
 
-        #[cfg(feature = "mcp")]
-        if let Some(mask_id) = mask_id {
-            let definition = mask_definitions
-                .iter()
-                .find(|m| m.id == mask_id)
-                .ok_or("Mask id not found")?;
-            let warped = build_warped_image_for_masks(
+            #[cfg(feature = "mcp")]
+            if let Some(mask_id) = mask_id {
+                let definition = mask_definitions
+                    .iter()
+                    .find(|m| m.id == mask_id)
+                    .ok_or("Mask id not found")?;
+                let warped = build_warped_image_for_masks(
+                    &base_image,
+                    base_scale,
+                    is_raw,
+                    &path,
+                    &js_adjustments,
+                    std::slice::from_ref(definition),
+                );
+                let matte = generate_mask_bitmap(
+                    definition,
+                    img_w,
+                    img_h,
+                    scale,
+                    crop_offset,
+                    warped.as_deref(),
+                )
+                .unwrap_or_else(|| image::GrayImage::new(img_w, img_h));
+                let matte = DynamicImage::ImageLuma8(matte);
+                return Ok(RenderedPreview::Pixels(
+                    if img_w > target_resolution || img_h > target_resolution {
+                        matte.thumbnail(target_resolution, target_resolution)
+                    } else {
+                        matte
+                    },
+                ));
+            }
+
+            let warped_image = build_warped_image_for_masks(
                 &base_image,
                 base_scale,
                 is_raw,
                 &path,
                 &js_adjustments,
-                std::slice::from_ref(definition),
+                &mask_definitions,
             );
-            let matte = generate_mask_bitmap(
-                definition,
-                img_w,
-                img_h,
-                scale,
-                crop_offset,
-                warped.as_deref(),
-            )
-            .unwrap_or_else(|| image::GrayImage::new(img_w, img_h));
-            let matte = DynamicImage::ImageLuma8(matte);
-            return Ok(RenderedPreview::Pixels(
-                if img_w > target_resolution || img_h > target_resolution {
-                    matte.thumbnail(target_resolution, target_resolution)
-                } else {
-                    matte
+            let mask_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = mask_definitions
+                .iter()
+                .filter_map(|def| {
+                    generate_mask_bitmap(
+                        def,
+                        img_w,
+                        img_h,
+                        scale,
+                        crop_offset,
+                        warped_image.as_deref(),
+                    )
+                })
+                .collect();
+
+            let render = resolve_render_options(&settings, is_raw);
+            let mut all_adjustments = get_all_adjustments_from_json(
+                &js_adjustments,
+                is_raw,
+                crate::decode::as_shot::as_shot(&source_path_str),
+                render,
+            );
+            all_adjustments.global.show_clipping = 0;
+            let lut_path = js_adjustments["lutPath"].as_str();
+            let lut = lut_path
+                .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok());
+            culling_preview::ensure_current(&cancel_token)?;
+            process_and_get_dynamic_image_oneshot(
+                &context,
+                &state,
+                &source,
+                RenderRequest {
+                    adjustments: all_adjustments,
+                    mask_bitmaps: &mask_bitmaps,
+                    mask_cache_key: None,
+                    lut,
+                    roi: None,
+                    hsl_probe: false,
+                    motion_blur: crate::effects::motion_blur::MotionBlurs::new(
+                        &path,
+                        &js_adjustments,
+                        (img_w, img_h),
+                        crop_offset,
+                        base_image.width().max(base_image.height()) as f32 * fit_scale,
+                    ),
                 },
-            ));
-        }
-
-        let warped_image = build_warped_image_for_masks(
-            &base_image,
-            base_scale,
-            is_raw,
-            &path,
-            &js_adjustments,
-            &mask_definitions,
-        );
-        let mask_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = mask_definitions
-            .iter()
-            .filter_map(|def| {
-                generate_mask_bitmap(
-                    def,
-                    img_w,
-                    img_h,
-                    scale,
-                    crop_offset,
-                    warped_image.as_deref(),
-                )
-            })
-            .collect();
-
-        let render = resolve_render_options(&settings, is_raw);
-        let mut all_adjustments = get_all_adjustments_from_json(
-            &js_adjustments,
-            is_raw,
-            crate::decode::as_shot::as_shot(&source_path_str),
-            render,
-        );
-        all_adjustments.global.show_clipping = 0;
-        let lut_path = js_adjustments["lutPath"].as_str();
-        let lut = lut_path
-            .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok());
-        culling_preview::ensure_current(&cancel_token)?;
-        let final_image = process_and_get_dynamic_image(
-            &context,
-            &state,
-            &source,
-            RenderRequest {
-                adjustments: all_adjustments,
-                mask_bitmaps: &mask_bitmaps,
-                mask_cache_key: None,
-                lut,
-                roi: None,
-                hsl_probe: false,
-                motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                    &path,
-                    &js_adjustments,
-                    (img_w, img_h),
-                    crop_offset,
-                    base_image.width().max(base_image.height()) as f32 * fit_scale,
-                ),
-            },
-            "generate_preview_for_path",
-        )?;
+                "generate_preview_for_path",
+            )?
+        };
 
         let finished_dimensions = final_image.dimensions();
         let (width, height) = finished_dimensions;
@@ -880,4 +941,84 @@ async fn render_preview_for_path(
     })
     .await
     .map_err(|e| format!("Task execution failed: {}", e))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::cache_utils::DecodeFingerprint;
+    use std::collections::HashMap;
+
+    #[test]
+    fn culling_preview_decode_reuses_cache_without_storing_new_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let first_path = dir.path().join("first.png");
+        let second_path = dir.path().join("second.png");
+        image::RgbImage::from_pixel(4, 3, image::Rgb([12, 34, 56]))
+            .save(&first_path)
+            .unwrap();
+        image::RgbImage::from_pixel(5, 4, image::Rgb([90, 120, 150]))
+            .save(&second_path)
+            .unwrap();
+
+        let settings = AppSettings::default();
+        let first_fp = DecodeFingerprint::for_file(&first_path, &settings).unwrap();
+        let second_fp = DecodeFingerprint::for_file(&second_path, &settings).unwrap();
+        let first_str = first_path.to_string_lossy().to_string();
+        let second_str = second_path.to_string_lossy().to_string();
+
+        let cache = Mutex::new(DecodedImageCache::new(5));
+        let flights = DecodeFlights::default();
+
+        // A culling preview miss decodes the file without inserting it into the editor cache.
+        let decoded =
+            decode_reusable_pristine(&cache, &flights, &first_path, &settings, None).unwrap();
+        assert_eq!(decoded.dimensions(), (4, 3));
+        assert!(
+            !cache.lock().unwrap().contains(&first_str, &first_fp),
+            "culling preview decode must not populate the editor decoded-image cache"
+        );
+
+        // When the editor already cached a photo at full precision, culling reuses that exact Arc
+        // without changing cache order or inserting another photo's decode.
+        let cached_arc = Arc::new(DynamicImage::ImageRgb32F(image::Rgb32FImage::from_pixel(
+            4,
+            3,
+            image::Rgb([0.2, 0.3, 0.4]),
+        )));
+        cache.lock().unwrap().insert(
+            first_str.clone(),
+            first_fp.clone(),
+            Arc::clone(&cached_arc),
+            HashMap::new(),
+        );
+        let reused =
+            decode_reusable_pristine(&cache, &flights, &first_path, &settings, None).unwrap();
+        assert!(Arc::ptr_eq(&reused, &cached_arc));
+        drop(reused);
+
+        let second_decoded =
+            decode_reusable_pristine(&cache, &flights, &second_path, &settings, None).unwrap();
+        assert_eq!(second_decoded.dimensions(), (5, 4));
+        assert!(!cache.lock().unwrap().contains(&second_str, &second_fp));
+        assert!(cache.lock().unwrap().contains(&first_str, &first_fp));
+
+        // The selected decode is available to the editor until the selection changes.
+        cache
+            .lock()
+            .unwrap()
+            .set_culling_retain_path(Some(second_str.clone()));
+        let retained_decoded =
+            decode_reusable_pristine(&cache, &flights, &second_path, &settings, None).unwrap();
+        assert_eq!(retained_decoded.dimensions(), (5, 4));
+        assert!(cache.lock().unwrap().contains(&second_str, &second_fp));
+
+        cache
+            .lock()
+            .unwrap()
+            .set_culling_retain_path(Some("/other/photo.ARW".into()));
+        assert!(!cache.lock().unwrap().contains(&second_str, &second_fp));
+        // Editor-owned first_path remains untouched.
+        assert!(cache.lock().unwrap().contains(&first_str, &first_fp));
+    }
 }

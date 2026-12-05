@@ -68,6 +68,10 @@ export interface RapidRoomUIState {
   cycleLightsOut: (direction?: 1 | -1) => void;
 }
 
+export function discardDenoiseJob(jobId: number | null) {
+  if (jobId !== null) invoke(Invokes.CancelDenoise, { jobId }).catch(console.error);
+}
+
 export function createRapidRoomSlices(
   set: StoreApi<UIState>['setState'],
   get: StoreApi<UIState>['getState'],
@@ -99,6 +103,7 @@ export function createRapidRoomSlices(
     openDenoiseModal: (paths, isRaw) =>
       set((state) => {
         if (state.denoiseModalState.isProcessing) return state;
+        discardDenoiseJob(state.denoiseModalState.jobId);
         return {
           denoiseModalState: {
             isOpen: true,
@@ -115,8 +120,7 @@ export function createRapidRoomSlices(
       }),
     closeDenoiseModal: () =>
       set((state) => {
-        const { isProcessing, jobId } = state.denoiseModalState;
-        if (isProcessing && jobId !== null) invoke(Invokes.CancelDenoise, { jobId }).catch(console.error);
+        discardDenoiseJob(state.denoiseModalState.jobId);
         return {
           denoiseModalState: {
             ...state.denoiseModalState,

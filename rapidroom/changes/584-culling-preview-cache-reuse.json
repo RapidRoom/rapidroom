@@ -1,0 +1,13 @@
+{
+  "id": "culling-preview-cache-reuse",
+  "title": "Keep culling preview decodes from filling the editor decoded-image cache",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Culling retains the currently selected photo's full decode for a fast editor open. Changing selection evicts the previous culling-only entry. Other culling previews reuse existing decodes without inserting into the editor cache."
+}

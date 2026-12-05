@@ -58,7 +58,7 @@ else:print('mock mutation only')
 
 
 class GateTests(unittest.TestCase):
-    def run_case(self, *, engine=True, unknown_filter=False, reference_change=False, **scenario):
+    def run_case(self, *, engine=True, unknown_filter=False, reference_change=False, regression_edit=None, **scenario):
         with tempfile.TemporaryDirectory(prefix="upstream-sync-test-") as folder:
             temp = Path(folder)
             repo = temp / "repo"
@@ -74,6 +74,10 @@ class GateTests(unittest.TestCase):
                 text = (ROOT / ".github/workflows" / wf).read_text()
                 if unknown_filter and wf == "regression.yml":
                     text = text.replace("      - 'src-tauri/**'", "      - 'src-tauri/**'\n      - 'another-renderer/**'")
+                if regression_edit and wf == "regression.yml":
+                    old, new = regression_edit
+                    assert old in text, old
+                    text = text.replace(old, new, 1)
                 dest.write_text(text)
             ref = repo / "rapidroom/regression/ci-reference.json"
             ref.parent.mkdir(parents=True)
@@ -169,6 +173,33 @@ class GateTests(unittest.TestCase):
         result, _, merged, _ = self.run_case(engine=False, reg_missing=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(merged)
+
+    TYPES = "    types: [opened, synchronize, reopened, ready_for_review]\n"
+
+    def test_exact_ready_for_review_types_line_keeps_proven_skip(self):
+        result, _, merged, _ = self.run_case(engine=False, reg_missing=True, regression_edit=(self.TYPES, self.TYPES))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(merged)
+
+    def test_pre_change_filter_without_types_line_keeps_proven_skip(self):
+        result, _, merged, _ = self.run_case(engine=False, reg_missing=True, regression_edit=(self.TYPES, ""))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(merged)
+
+    def test_different_types_line_cannot_skip(self):
+        for line in [
+            "    types: [opened, synchronize, reopened]\n",
+            "    types: [opened, synchronize, reopened, ready_for_review, labeled]\n",
+        ]:
+            with self.subTest(line=line.strip()):
+                result, _, merged, _ = self.run_case(engine=False, reg_missing=True, regression_edit=(self.TYPES, line))
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(merged)
+
+    def test_extra_key_in_pull_request_block_cannot_skip(self):
+        result, _, merged, _ = self.run_case(engine=False, reg_missing=True, regression_edit=(self.TYPES, self.TYPES + "    branches: [main]\n"))
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(merged)
 
     def test_unknown_filter_cannot_skip(self):
         result, _, merged, _ = self.run_case(engine=False, unknown_filter=True, reg_missing=True)

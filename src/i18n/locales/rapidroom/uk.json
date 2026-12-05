@@ -204,6 +204,17 @@
     },
     "viewer": {
       "windowTitle": "Переглядач RapidRoom"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Ваші правки збережено. Відновіть інтерфейс, щоб продовжити без перезапуску.",
+    "restore": "Відновити інтерфейс",
+    "title": {
+      "app": "В інтерфейсі сталася помилка",
+      "editor": "В редакторі сталася помилка",
+      "library": "У бібліотеці сталася помилка",
+      "timeline": "На часовій шкалі сталася помилка"
     }
   },
   "export": {
@@ -324,6 +335,18 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Закрити презентацію",
+      "interval": "Інтервал між слайдами",
+      "loop": "Повторювати показ слайдів",
+      "next": "Наступне фото",
+      "pause": "Призупинити показ слайдів",
+      "play": "Запустити показ слайдів",
+      "previewUnavailable": "Попередній перегляд недоступний",
+      "previous": "Попереднє фото",
+      "seconds": "{{seconds}} с",
+      "title": "Презентація"
     }
   },
   "modals": {
@@ -465,6 +488,27 @@
       "undone": "Rename undone"
     }
   },
+  "permanentDelete": {
+    "confirm": "Delete Permanently",
+    "files": {
+      "local": "The system trash could not take {{items}} item(s): {{error}}\n\nDelete permanently? This can't be undone.",
+      "network": "This is on a network share without a trash ({{items}} item(s)). Delete permanently? This can't be undone."
+    },
+    "folder": {
+      "local": "The system trash could not take this folder: {{error}}\n\nDelete it permanently? This can't be undone.",
+      "network": "This folder is on a network share without a trash. Delete permanently? This can't be undone."
+    },
+    "kept_few": "Kept {{count}} items that could not be moved to the trash.",
+    "kept_many": "Kept {{count}} items that could not be moved to the trash.",
+    "kept_one": "Kept {{count}} item that could not be moved to the trash.",
+    "kept_other": "Kept {{count}} items that could not be moved to the trash.",
+    "networkNote": "This is on a network share. If the share has no trash, you will be asked before anything is deleted permanently.",
+    "partial_few": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "partial_many": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "partial_one": "{{count}} other item was moved to the trash. Nothing else has been deleted.",
+    "partial_other": "{{count}} other items were moved to the trash. Nothing else has been deleted.",
+    "title": "Can't Move to Trash"
+  },
   "settings": {
     "categories": {
       "view": "View"
@@ -491,7 +535,11 @@
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
-      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars."
+      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
+      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
+      "workspacePreset": "Workspace preset",
+      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom."
     },
     "processing": {
       "ai": {
@@ -531,7 +579,8 @@
     "keybinds": {
       "actions": {
         "toggle_af_points": "Toggle AF points",
-        "toggle_focus_peaking": "Toggle Focus Peaking"
+        "toggle_focus_peaking": "Toggle Focus Peaking",
+        "toggle_window_fullscreen": "Перемкнути повноекранний режим"
       }
     }
   },
@@ -630,5 +679,44 @@
     "compacted_one": "+{{count}} earlier step compacted",
     "branch_other": "New edits replace {{count}} later steps",
     "compacted_other": "+{{count}} earlier steps compacted"
+  },
+  "lightroomWorkspace": {
+    "agxProfile": "RapidRoom AgX",
+    "basic": "Basic",
+    "basicProfile": "RapidRoom Basic",
+    "beforeAfter": "Before / After",
+    "bw": "B&W",
+    "calibration": "Calibration",
+    "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
+    "clarity": "Clarity",
+    "collections": "Folders / Collections",
+    "color": "Color",
+    "crop": "Crop",
+    "curve": "Tone Curve",
+    "dehaze": "Dehaze",
+    "detail": "Detail",
+    "develop": "Develop",
+    "effects": "Effects",
+    "extra": "Extra RapidRoom controls",
+    "fit": "Fit",
+    "grading": "Color Grading",
+    "healing": "Healing",
+    "lens": "Lens Corrections",
+    "library": "Library",
+    "masks": "Masks",
+    "mixer": "Color Mixer",
+    "modules": "Modules",
+    "navigator": "Navigator",
+    "presence": "Presence",
+    "presets": "Presets",
+    "profile": "Profile",
+    "profileLabel": "Rendering profile",
+    "quickDevelop": "Quick Develop",
+    "selectPhoto": "Select a photo to use Quick Develop.",
+    "snapshotsHistory": "Snapshots / History",
+    "texture": "Texture",
+    "tools": "Develop tools",
+    "transform": "Transform",
+    "treatment": "Treatment"
   }
 }

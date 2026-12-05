@@ -1,0 +1,12 @@
+{
+  "id": "video-timeline-offline-ripple",
+  "title": "Video timeline: offline clips keep their trim and slip, ripple delete keeps linked pairs together",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A clip whose media could not be probed (offline file) was treated as a 0 long source, so trimming its end shrank it to 2 frames and slipping reset its in-point. Unknown length now means no limit. Ripple delete on an overlay or audio track now shifts a linked item's partners on other tracks by the same amount. Both are timeline edit maths only. The third finding of the issue (frame-rate export drift) changes exported cut timing and is left for the maintainer."
+}

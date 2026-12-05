@@ -32,6 +32,7 @@ import { TextColors, TextVariants, TextWeights } from '../../../types/typography
 import { useCullingPreviewPrefetch } from '../../../hooks/useCullingPreviewPrefetch';
 import { cullingPreviewKey } from '../../../utils/cullingPreviewQueue';
 import { useImageRenderSize } from '../../../hooks/useImageRenderSize';
+import { useUIStore } from '../../../store/useUIStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
@@ -1160,10 +1161,11 @@ export default function CullingView(props: any) {
     .map((p: string) => imageList.find((img: ImageFile) => img.path === p))
     .filter(Boolean);
   const displayCount = displayImages.length;
+  const presentationOpen = useUIStore((state) => state.libraryPresentation !== null);
   const previewFailures = useCullingPreviewPrefetch(
-    imageList.map((image: ImageFile) => image.path),
-    displayPaths,
-    activePath,
+    presentationOpen ? [] : imageList.map((image: ImageFile) => image.path),
+    presentationOpen ? [] : displayPaths,
+    presentationOpen ? null : activePath,
   );
 
   const handleSidebarEmptyClick = (e: React.MouseEvent) => {
