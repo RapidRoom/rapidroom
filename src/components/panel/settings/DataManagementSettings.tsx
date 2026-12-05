@@ -436,10 +436,8 @@ export default function DataManagementSettings({
           const videoPart = VIDEO_CACHE_PARTS[key];
           if (videoPart) restoreAfterCacheClear(videoPart);
           if (key === 'thumbnails') onLibraryRefresh();
-          if (key === 'offlineSnapshots') {
-            useLibraryStore.getState().setLibrary({ offlineFolder: null });
-            onLibraryRefresh();
-          }
+          // Keep the banner and guards until the refresh shows the folder live.
+          if (key === 'offlineSnapshots') onLibraryRefresh();
           return clearActions[key].success;
         }),
     });
@@ -648,10 +646,7 @@ export default function DataManagementSettings({
                 onChange={async (enabled) => {
                   if (!appSettings) return;
                   await onSettingsChange({ ...appSettings, enableOfflineBrowsing: enabled });
-                  if (!enabled && useLibraryStore.getState().offlineFolder) {
-                    useLibraryStore.getState().setLibrary({ offlineFolder: null });
-                    onLibraryRefresh();
-                  }
+                  if (!enabled && useLibraryStore.getState().offlineFolder) onLibraryRefresh();
                 }}
               />
             }

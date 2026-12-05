@@ -179,7 +179,8 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
       const settings = useSettingsStore.getState().appSettings;
       const command =
         settings?.libraryViewMode === LibraryViewMode.Recursive ? Invokes.ListImagesRecursive : Invokes.ListImagesInDir;
-      const files = normalizeFolderListing(await invoke<FolderListing | ImageFile[]>(command, { path: folder })).images;
+      const listing = normalizeFolderListing(await invoke<FolderListing | ImageFile[]>(command, { path: folder }));
+      const files = listing.images;
       if (!current()) return;
       const state = useLibraryStore.getState();
       const needsRoot = !state.rootPaths.some((root) => isPathInCardRoot(folder, root));
@@ -209,6 +210,10 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
         contextGeneration = ++libraryContextGenerationRef.current;
         useLibraryStore.getState().setLibrary((state) => ({
           currentFolderPath: folder,
+          offlineFolder:
+            listing.offline && listing.snapshotAt !== null
+              ? { path: folder, snapshotAt: listing.snapshotAt, truncated: listing.truncated }
+              : null,
           activeAlbumId: null,
           rootPaths: needsRoot ? [...state.rootPaths, folder] : state.rootPaths,
           folderTrees: tree ? [...state.folderTrees, tree] : state.folderTrees,

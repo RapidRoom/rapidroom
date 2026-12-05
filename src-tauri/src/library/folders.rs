@@ -225,15 +225,19 @@ fn get_folder_tree_with_snapshot(
             offline: true,
         }
     };
+    let live = |node: FolderNode| {
+        crate::library::offline::mark_online(&node.path, &[]);
+        Ok(node)
+    };
     match get_folder_tree_sync(path.clone(), expanded_folders, show_image_counts) {
         Ok(node) if node.children.is_empty() && !node.has_subdirs => {
             // An empty root may be the bare mountpoint of a share that is gone.
             match crate::library::offline::offline_folder_rows(app_handle, &path, false) {
                 Some(count) => Ok(offline_node(path, count)),
-                None => Ok(node),
+                None => live(node),
             }
         }
-        Ok(node) => Ok(node),
+        Ok(node) => live(node),
         Err(error) => match crate::library::offline::offline_folder_rows(app_handle, &path, true) {
             Some(count) => Ok(offline_node(path, count)),
             None => Err(error),

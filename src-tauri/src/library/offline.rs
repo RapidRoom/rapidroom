@@ -60,10 +60,12 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "apply_photo_stacks",
     "batch_denoise_images",
     "clear_ai_tags",
+    "clear_all_sidecars",
     "clear_all_tags",
     "copy_files",
     "create_denoise_job",
     "create_folder",
+    "create_mcp_virtual_copy",
     "create_virtual_copy",
     "cull_images",
     "delete_files_from_disk",
@@ -85,6 +87,7 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "rename_folder",
     "reset_adjustments_for_paths",
     "run_denoise_queue",
+    "save_applied_preset",
     "save_collage",
     "save_denoised_image",
     "save_instagram_framing",
@@ -94,10 +97,17 @@ const BLOCKED_COMMANDS: &[&str] = &[
     "set_color_label_for_paths",
     "set_denoise_mark",
     "set_flag_for_paths",
+    "set_mcp_image_metadata",
     "set_rating_for_paths",
     "start_background_indexing",
+    "tether_capture",
     "undo_jpeg_metadata_write",
     "update_exif_fields",
+    "video_export",
+    "video_export_frame",
+    "video_rename_project",
+    "video_save_project",
+    "video_write_subtitles",
     "write_jpeg_metadata_for_paths",
 ];
 
@@ -800,7 +810,7 @@ pub(crate) fn resolve_listing(
         read_mount_table,
     ) {
         Resolved::Live(images) => {
-            mark_online(path);
+            mark_online(path, &images);
             record_snapshot(app_handle, path, recursive, &images);
             Ok(FolderListing::live(images))
         }
@@ -832,8 +842,13 @@ pub(crate) fn offline_folder_rows(
     let directory = snapshot_dir(app_handle).ok()?;
     let snapshot =
         read_snapshot(&directory, path, false).or_else(|| read_snapshot(&directory, path, true))?;
-    (listing_failed || is_bare_mountpoint(path, &snapshot, &read_mount_table()))
-        .then_some(snapshot.images.len())
+    let offline = listing_failed || is_bare_mountpoint(path, &snapshot, &read_mount_table());
+    if offline {
+        // The tree shows it offline, so the backend guard must refuse writes there too
+        // (e.g. Import or New folder from the tree onto a bare mountpoint).
+        mark_offline(path);
+    }
+    offline.then_some(snapshot.images.len())
 }
 
 fn mark_offline(path: &str) {
@@ -847,8 +862,10 @@ fn mark_offline(path: &str) {
     ANY_OFFLINE.store(true, Ordering::Relaxed);
 }
 
-/// A live listing of `path` means the folders above and below it are reachable again.
-fn mark_online(path: &str) {
+/// A live listing of `path` means it, the folders above it and the folders holding its rows
+/// are reachable again. Other folders below it stay offline: a share or drive mounted below a
+/// local folder can still be gone (a recursive walk skips what it can't read).
+pub(crate) fn mark_online(path: &str, images: &[ImageFile]) {
     if !ANY_OFFLINE.load(Ordering::Relaxed) {
         return;
     }
@@ -856,7 +873,12 @@ fn mark_online(path: &str) {
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     let path = Path::new(path);
-    folders.retain(|folder| !folder.starts_with(path) && !path.starts_with(folder));
+    folders.retain(|folder| {
+        !path.starts_with(folder)
+            && !images
+                .iter()
+                .any(|image| Path::new(&image.path).starts_with(folder))
+    });
     ANY_OFFLINE.store(!folders.is_empty(), Ordering::Relaxed);
 }
 
@@ -1300,8 +1322,18 @@ mod tests {
             serde_json::json!({ "paths": ["/mnt/build/tmp/747/guard-test/offline2/a.arw"] });
         assert_eq!(offline_refusal("set_rating_for_paths", &sibling), None);
 
-        // A live listing of the parent means the share is back.
-        mark_online("/mnt/build/tmp/747/guard-test");
+        // A live listing of the parent (a local folder above a mountpoint) proves nothing...
+        mark_online("/mnt/build/tmp/747/guard-test", &[]);
+        assert_eq!(
+            offline_refusal("set_rating_for_paths", &rating),
+            Some(OFFLINE_REASON)
+        );
+        // ...unless its recursive rows reach into the folder.
+        mark_online("/mnt/build/tmp/747/guard-test", &[image(&file, 0)]);
+        assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
+        // A live listing of the folder itself, or of one inside it, also means it is back.
+        mark_offline(folder);
+        mark_online(&format!("{folder}/sub"), &[]);
         assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
     }
 
