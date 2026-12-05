@@ -1007,6 +1007,22 @@ impl Drop for SourceClaim {
     }
 }
 
+/// The marker is deleted before its lock is released, so a queue that opened it just before that holds a lock
+/// on a file nobody else will see: it only owns the photo if the path still names the file it locked.
+#[cfg(unix)]
+fn claim_is_current(claim: &File, path: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (claim.metadata(), fs::metadata(path)) {
+        (Ok(held), Ok(named)) => held.dev() == named.dev() && held.ino() == named.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn claim_is_current(_claim: &File, _path: &std::path::Path) -> bool {
+    true
+}
+
 #[cfg(test)]
 fn run_item(
     path: &str,
@@ -1046,6 +1062,9 @@ fn run_item_with_context(
     claim
         .try_lock()
         .map_err(|_| "Source is already being denoised by another queue".to_string())?;
+    if !claim_is_current(&claim, &claim_path) {
+        return Err("Source is already being denoised by another queue".to_string());
+    }
     let _claim = SourceClaim(claim, claim_path);
     let metadata = strict_json(&sidecar)?;
     let mut item_identity = ident.clone();
