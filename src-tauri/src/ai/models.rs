@@ -1709,7 +1709,7 @@ mod runtime_compatibility_tests {
             let model = session(CLIP_MODEL_FILENAME, CLIP_MODEL_SHA256);
             let tokenizer =
                 tokenizers::Tokenizer::from_file(root.join(CLIP_TOKENIZER_FILENAME)).unwrap();
-            let tags = crate::library::tagging::generate_tags_with_clip(
+            let (tags, embedding) = crate::library::tagging::generate_tags_and_embedding_with_clip(
                 &image,
                 &model,
                 &tokenizer,
@@ -1723,6 +1723,7 @@ mod runtime_compatibility_tests {
             )
             .unwrap();
             assert!(!tags.is_empty());
+            assert_eq!(embedding.len(), 512);
             rows.push(serde_json::json!({"feature":"CLIP tags","seconds":started.elapsed().as_secs_f64(),"tags":tags}));
         }
         let report = serde_json::json!({"runtime":ort::info(),"fixtures":"deterministic RGB only; no camera-quality claim","rows":rows});

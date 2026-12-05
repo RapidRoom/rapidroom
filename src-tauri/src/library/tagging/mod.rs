@@ -238,23 +238,6 @@ fn run_clip(
     })
 }
 
-pub fn generate_tags_with_clip(
-    image: &DynamicImage,
-    clip_session_mutex: &Mutex<Session>,
-    tokenizer: &Tokenizer,
-    custom_tags: Option<Vec<String>>,
-    max_tags: usize,
-) -> Result<Vec<String>> {
-    generate_tags_and_embedding_with_clip(
-        image,
-        clip_session_mutex,
-        tokenizer,
-        custom_tags,
-        max_tags,
-    )
-    .map(|(tags, _)| tags)
-}
-
 /// Tags for `image` and its CLIP image embedding, from the same model run.
 pub fn generate_tags_and_embedding_with_clip(
     image: &DynamicImage,

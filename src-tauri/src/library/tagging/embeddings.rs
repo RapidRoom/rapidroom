@@ -56,10 +56,12 @@ pub fn normalize(vector: &mut [f32]) {
 }
 
 impl FolderEmbeddings {
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -144,8 +146,10 @@ impl FolderEmbeddings {
             };
             let raw = reader.take(EMBEDDING_DIM * 2)?;
             let embedding = raw
-                .chunks_exact(2)
-                .map(|pair| f16::from_bits(u16::from_le_bytes([pair[0], pair[1]])))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| f16::from_bits(u16::from_le_bytes(*pair)))
                 .collect();
             entries.insert(
                 name,
