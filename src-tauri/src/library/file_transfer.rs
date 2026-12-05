@@ -1,7 +1,8 @@
 //! Collision-safe photo transfers. A photo is published only after its sidecars
 //! have been staged; existing destination files are never replaced.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
@@ -335,6 +336,74 @@ fn numbered(destination: &Path, index: usize, in_place: bool) -> PathBuf {
     destination.with_file_name(name)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedFileMove {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BundleMovePlan {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+    pub files: Vec<PlannedFileMove>,
+}
+
+pub fn move_path_key(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
+fn numbered_move(destination: &Path, index: usize) -> PathBuf {
+    let mut name = destination.file_stem().unwrap_or_default().to_os_string();
+    name.push(format!("_{index}"));
+    if let Some(extension) = destination.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    destination.with_file_name(name)
+}
+
+pub fn plan_move(
+    source: &Path,
+    destination: &Path,
+    reserved: &HashMap<String, PathBuf>,
+) -> Result<BundleMovePlan, String> {
+    let bundle = members(source)?;
+    let mut candidate = destination.to_path_buf();
+    let mut index = 1usize;
+    loop {
+        let targets: Vec<PathBuf> = bundle.iter().map(|m| target(m, &candidate)).collect();
+        let available = bundle.iter().zip(&targets).all(|(member, path)| {
+            if occupied(path) {
+                return false;
+            }
+            reserved
+                .get(&move_path_key(path))
+                .is_none_or(|source| source == &member.source)
+        });
+        if available {
+            return Ok(BundleMovePlan {
+                source: source.to_path_buf(),
+                destination: candidate,
+                files: bundle
+                    .iter()
+                    .zip(targets)
+                    .map(|(member, destination)| PlannedFileMove {
+                        source: member.source.clone(),
+                        destination,
+                    })
+                    .collect(),
+            });
+        }
+        candidate = numbered_move(destination, index);
+        index = index
+            .checked_add(1)
+            .ok_or("No available destination filename")?;
+    }
+}
+
 pub fn transfer(
     source: &Path,
     destination: &Path,
@@ -358,6 +427,17 @@ fn transfer_with_publish_hook(
     source: &Path,
     destination: &Path,
     in_place: bool,
+    copy: impl FnMut(&Path, &Path) -> io::Result<()>,
+    published_hook: impl FnMut(&Path),
+) -> Result<TransferOutcome, String> {
+    transfer_with_publish_hook_options(source, destination, in_place, false, copy, published_hook)
+}
+
+fn transfer_with_publish_hook_options(
+    source: &Path,
+    destination: &Path,
+    in_place: bool,
+    exact: bool,
     mut copy: impl FnMut(&Path, &Path) -> io::Result<()>,
     mut published_hook: impl FnMut(&Path),
 ) -> Result<TransferOutcome, String> {
@@ -374,7 +454,8 @@ fn transfer_with_publish_hook(
     // A concurrently-created destination is handled by the same no-clobber
     // retry as a collision found before staging. Never use exists()+fs::copy.
     loop {
-        if !in_place
+        if !exact
+            && !in_place
             && occupied(&candidate)
             && bundle
                 .iter()
@@ -388,6 +469,12 @@ fn transfer_with_publish_hook(
             let dest = target(m, &candidate);
             occupied(&dest) && !(m.stem_sidecar && identical(&m.source, &dest).unwrap_or(false))
         }) {
+            if exact {
+                return Err(format!(
+                    "Destination changed after the move preview: {}",
+                    candidate.display()
+                ));
+            }
             candidate = numbered(destination, index, in_place);
             index += 1;
             continue;
@@ -425,6 +512,12 @@ fn transfer_with_publish_hook(
                         fs::remove_file(path)?;
                     }
                     if error.error.kind() == io::ErrorKind::AlreadyExists {
+                        if exact {
+                            return Err(io::Error::new(
+                                io::ErrorKind::AlreadyExists,
+                                "Destination changed after the move preview",
+                            ));
+                        }
                         return Ok(None);
                     }
                     return Err(error.error);
@@ -448,6 +541,35 @@ fn transfer_with_publish_hook(
             Err(e) => return Err(format!("{}: {e}", source.display())),
         }
     }
+}
+
+pub fn execute_move(
+    plan: &BundleMovePlan,
+    remove: impl FnMut(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let bundle = members(&plan.source)?;
+    let current: Vec<PlannedFileMove> = bundle
+        .iter()
+        .map(|member| PlannedFileMove {
+            source: member.source.clone(),
+            destination: target(member, &plan.destination),
+        })
+        .collect();
+    if current != plan.files {
+        return Err("The photo or its sidecars changed after the move preview".into());
+    }
+    let outcome = transfer_with_publish_hook_options(
+        &plan.source,
+        &plan.destination,
+        false,
+        true,
+        |from, to| fs::copy(from, to).map(|_| ()),
+        |_| {},
+    )?;
+    let TransferOutcome::Copied { files, .. } = outcome else {
+        return Err("An exact move cannot skip an existing destination".into());
+    };
+    remove_import_sources(&files, remove)
 }
 
 #[cfg(target_os = "android")]

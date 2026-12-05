@@ -54,6 +54,7 @@ import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
+import { dateDiffersFromFolder } from '../../utils/captureTime';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -202,6 +203,17 @@ export default function MainLibrary(props: MainLibraryProps) {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
   const totalPhotos = useLibraryStore((state) => state.imageList.length);
+  const dateMismatchCount = useLibraryStore(
+    (state) =>
+      state.imageList.filter((image) =>
+        dateDiffersFromFolder(
+          image.path,
+          state.exifByPath[image.path] ?? image.exif,
+          props.appSettings?.folderCaptureTimeShiftMinutes,
+          image.capture_time_override,
+        ),
+      ).length,
+  );
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const hasFilters =
     hasSimilaritySearch ||
@@ -212,7 +224,8 @@ export default function MainLibrary(props: MainLibraryProps) {
     (!!filterCriteria.rawStatus && filterCriteria.rawStatus !== RawStatus.All) ||
     (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
-    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all');
+    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    !!filterCriteria.dateMismatch;
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
   const matchingPhotos = props.matchingPhotoCount ?? props.imageList.length;
   const hasUnfilteredImages = useLibraryStore((state) => state.imageList.length > 0);
@@ -595,6 +608,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               total: totalPhotos,
             })}
             {props.libraryViewMode === LibraryViewMode.Recursive && ` ${t('library.photoCounts.recursive')}`}
+            {dateMismatchCount > 0 && ` · ${t('library.items.dateMismatchCount', { count: dateMismatchCount })}`}
           </p>
           {isCardFolder && (
             <div

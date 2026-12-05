@@ -8,7 +8,7 @@ use crate::decode::formats::is_video_project_file;
 use crate::library::albums::finalize_rename_albums;
 use crate::library::batch_rename::{
     RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan_with_intent,
-    finalize_undo_record, plan_rename, undo_from_journal_with_intent, undo_info,
+    finalize_undo_record, plan_rename_with_shifts, undo_from_journal_with_intent, undo_info,
 };
 #[cfg(test)]
 use crate::library::file_ops::write_file_atomic;
@@ -1325,8 +1325,15 @@ pub fn preview_rename_files(
     paths: Vec<String>,
     name_template: String,
     options: Option<RenameOptions>,
+    capture_shifts: Option<HashMap<String, i32>>,
 ) -> Result<RenamePreview, String> {
-    Ok(plan_rename(&paths, &name_template, &options.unwrap_or_default())?.preview)
+    Ok(plan_rename_with_shifts(
+        &paths,
+        &name_template,
+        &options.unwrap_or_default(),
+        capture_shifts.as_ref(),
+    )?
+    .preview)
 }
 
 static RENAME_LOCK: Mutex<()> = Mutex::new(());
@@ -1345,6 +1352,10 @@ pub fn rename_files(
         &name_template,
         &options.unwrap_or_default(),
         Some(&intent_path),
+        crate::app::settings::load_settings(app_handle.clone())
+            .unwrap_or_default()
+            .folder_capture_time_shift_minutes
+            .as_ref(),
     )?;
     recover_rename(&app_handle, &intent_path)
         .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
@@ -1448,7 +1459,7 @@ pub(crate) fn rename_files_on_disk(
     name_template: &str,
     options: &RenameOptions,
 ) -> Result<RenameOutcome, String> {
-    rename_files_on_disk_with_intent(paths, name_template, options, None)
+    rename_files_on_disk_with_intent(paths, name_template, options, None, None)
 }
 
 fn rename_files_on_disk_with_intent(
@@ -1456,12 +1467,16 @@ fn rename_files_on_disk_with_intent(
     name_template: &str,
     options: &RenameOptions,
     intent_path: Option<&Path>,
+    capture_shifts: Option<&HashMap<String, i32>>,
 ) -> Result<RenameOutcome, String> {
     ensure_card_writable_for_paths(paths)?;
     if paths.is_empty() {
         return Ok(RenameOutcome::default());
     }
-    apply_plan_with_intent(&plan_rename(paths, name_template, options)?, intent_path)
+    apply_plan_with_intent(
+        &plan_rename_with_shifts(paths, name_template, options, capture_shifts)?,
+        intent_path,
+    )
 }
 #[cfg(test)]
 pub(crate) mod card_mode_test_support {

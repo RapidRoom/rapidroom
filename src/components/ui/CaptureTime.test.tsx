@@ -110,3 +110,37 @@ it.each(['different folder', 'cancel and reopen same folder'])(
     expect(invoke).toHaveBeenCalledOnce();
   },
 );
+
+it('saves and clears a sidecar-only photo date when EXIF is missing', async () => {
+  useSettingsStore.setState({ appSettings: {} as AppSettings });
+  invoke.mockResolvedValueOnce('2025-01-02T03:04:05');
+  await act(async () => root.render(<CaptureTime path="/scans/a.tif" exif={null} editable />));
+  const edit = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+    button.textContent?.includes('captureTime.photoOverride'),
+  )!;
+  await act(async () => edit.click());
+  const input = document.querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '2025-01-02T03:04:05');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () =>
+    document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+  );
+  expect(invoke).toHaveBeenCalledWith(Invokes.SetCaptureTimeOverride, {
+    path: '/scans/a.tif',
+    captureTimeOverride: '2025-01-02T03:04:05',
+  });
+  expect(container.textContent).toContain('2025-01-02 03:04:05');
+  await act(async () => edit.click());
+  const clear = [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+    button.textContent?.includes('captureTime.clearOverride'),
+  )!;
+  invoke.mockResolvedValueOnce(null);
+  await act(async () => clear.click());
+  expect(invoke).toHaveBeenLastCalledWith(Invokes.SetCaptureTimeOverride, {
+    path: '/scans/a.tif',
+    captureTimeOverride: null,
+  });
+  expect(container.textContent).toContain('-');
+});

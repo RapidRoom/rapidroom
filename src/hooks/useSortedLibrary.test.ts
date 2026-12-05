@@ -122,7 +122,7 @@ describe('stacks under an Unrated filter', () => {
 });
 
 describe('capture-date ordering', () => {
-  it('uses recorded UTC instants and ignores folder display shifts', () => {
+  it('uses recorded UTC instants with folder shifts', () => {
     const photos: ImageFile[] = [
       {
         ...makeImage('/trip/hawaii.jpg', 1),
@@ -245,5 +245,68 @@ describe('AI similarity search', () => {
 
   it('leaves the normal sort alone without a similarity search', () => {
     expect(run(null)).toEqual(['/lib/zebra.jpg', '/lib/street.jpg', '/lib/dog.jpg', '/lib/beach.jpg']);
+  });
+});
+
+describe('effective capture dates and folder mismatch filter (#745)', () => {
+  it('applies folder shifts and per-photo overrides to capture sorting', () => {
+    const early = {
+      ...makeImage('/a/early.raw', 0),
+      exif: { DateTimeOriginal: '2026:10:19 01:00:00' },
+    };
+    const late = {
+      ...makeImage('/b/late.raw', 0),
+      exif: { DateTimeOriginal: '2026:10:19 02:00:00' },
+    };
+    const sorted = (images: ImageFile[]) =>
+      computeSortedLibrary(
+        {
+          imageList: images,
+          imageRatings: {},
+          filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
+          searchCriteria: { tags: [], text: '', mode: 'AND' },
+          sortCriteria: { key: 'date_taken', order: 'asc' },
+        },
+        { appSettings: { folderCaptureTimeShiftMinutes: { '/a': 120 } } },
+      ).map((image) => image.path);
+    expect(sorted([early, late])).toEqual(['/b/late.raw', '/a/early.raw']);
+    expect(sorted([{ ...early, capture_time_override: '2026-10-19T00:30:00' }, late])).toEqual([
+      '/b/late.raw',
+      '/a/early.raw',
+    ]);
+    expect(sorted([{ ...early, capture_time_override: '2025-01-01T00:30:00' }, late])).toEqual([
+      '/a/early.raw',
+      '/b/late.raw',
+    ]);
+  });
+
+  it('filters to effective dates that differ from the folder', () => {
+    const photos = [
+      {
+        ...makeImage('/lib/2026-10-19/good.raw', 0),
+        exif: { DateTimeOriginal: '2026:10:19 12:00:00' },
+      },
+      {
+        ...makeImage('/lib/2026-10-19/bad.raw', 1),
+        exif: { DateTimeOriginal: '2026:10:20 12:00:00' },
+      },
+      {
+        ...makeImage('/lib/2026-10-19/fixed.raw', 2),
+        exif: { DateTimeOriginal: '2026:10:20 12:00:00' },
+        capture_time_override: '2026-10-19T08:00:00',
+      },
+    ];
+    expect(
+      computeSortedLibrary(
+        {
+          imageList: photos,
+          imageRatings: {},
+          filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All, dateMismatch: true },
+          searchCriteria: { tags: [], text: '', mode: 'AND' },
+          sortCriteria: { key: 'name', order: 'asc' },
+        },
+        { appSettings: {} },
+      ).map((image) => image.path),
+    ).toEqual(['/lib/2026-10-19/bad.raw']);
   });
 });

@@ -1,5 +1,6 @@
 pub mod albums;
 pub mod batch_rename;
+pub mod capture_dates;
 pub mod culling;
 pub mod culling_preview;
 pub mod file_naming;

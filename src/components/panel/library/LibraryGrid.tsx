@@ -13,6 +13,7 @@ import { TextColors, TextVariants, TextWeights, TEXT_COLOR_KEYS } from '../../..
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useThumbnailRequestQueue } from '../../../hooks/useThumbnailRequestQueue';
+import { dateDiffersFromFolder } from '../../../utils/captureTime';
 
 const ListRow = (props: React.ComponentProps<typeof Row>): React.ReactElement => <Row {...props} />;
 
@@ -256,6 +257,8 @@ export default function LibraryGrid(props: any) {
   const gridObserverRef = useRef<ResizeObserver | null>(null);
   const loadedThumbnailsRef = useRef(new Set<string>());
   const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
+  const captureShifts = useSettingsStore((s) => s.appSettings?.folderCaptureTimeShiftMinutes);
+  const exifByPath = useLibraryStore((s) => s.exifByPath);
   const showExifCols = exifOverlay !== ExifOverlay.Off;
 
   const isClickSelectionRef = useRef(false);
@@ -397,7 +400,15 @@ export default function LibraryGrid(props: any) {
         if (group.images.length === 0) return;
 
         const isExpanded = !collapsedRecursiveFolders.has(group.path);
-        rows.push({ type: 'header', path: group.path, count: group.images.length, isExpanded });
+        const dateMismatchCount = group.images.filter((image: ImageFile) =>
+          dateDiffersFromFolder(
+            image.path,
+            exifByPath[image.path] ?? image.exif,
+            captureShifts,
+            image.capture_time_override,
+          ),
+        ).length;
+        rows.push({ type: 'header', path: group.path, count: group.images.length, dateMismatchCount, isExpanded });
 
         if (isExpanded) {
           if (isJustified) {
@@ -454,6 +465,8 @@ export default function LibraryGrid(props: any) {
     thumbnailSizeOptions,
     thumbnailAspectRatio,
     ratioMapVersion,
+    exifByPath,
+    captureShifts,
   ]);
 
   const visibleImagePaths = useMemo(() => (gridData ? getVisibleImagePaths(gridData.rows) : []), [gridData]);

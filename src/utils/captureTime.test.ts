@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   captureClock,
   captureSortTime,
+  dateDiffersFromFolder,
   displayCaptureClock,
   folderCaptureShift,
+  folderDateForPath,
+  normalizeCaptureOverride,
   parseCaptureOffset,
 } from './captureTime';
 
@@ -50,5 +53,42 @@ describe('capture clock and recorded zones', () => {
     expect(folderCaptureShift('C:\\photos\\a.ARW', shifts)).toBe(30);
     expect(folderCaptureShift('/trip/a.ARW', { '/trip': Infinity })).toBe(0);
     expect(folderCaptureShift('/trip/a.ARW', { '/trip': 2881 })).toBe(0);
+  });
+});
+
+describe('folder dates and per-photo overrides (#745)', () => {
+  it('detects every supported path layout and chooses the nearest dated folder', () => {
+    expect(folderDateForPath('/library/2026/a.ARW')).toEqual({ precision: 'year', value: '2026' });
+    expect(folderDateForPath('/library/2026-10/a.ARW')).toEqual({ precision: 'month', value: '2026-10' });
+    expect(folderDateForPath('/library/Trip 2026-10-19/a.ARW')).toEqual({ precision: 'day', value: '2026-10-19' });
+    expect(folderDateForPath('/library/2026/10/19/a.ARW')).toEqual({ precision: 'day', value: '2026-10-19' });
+    expect(folderDateForPath('/library/2026/2026-10/a.ARW')).toEqual({ precision: 'month', value: '2026-10' });
+    expect(folderDateForPath('/library/2026/2026-10/nested/a.ARW')).toEqual({ precision: 'month', value: '2026-10' });
+    expect(folderDateForPath('/library/holiday/a.ARW')).toBeNull();
+    expect(folderDateForPath('/library/2026-02-30/a.ARW')).toBeNull();
+  });
+
+  it('uses override, then original, and applies the folder shift afterward, even without EXIF', () => {
+    const original = { DateTimeOriginal: '2026:10:19 23:30:00', OffsetTimeOriginal: '-10:00' };
+    const override = '2025-01-02T03:04:05';
+    expect(displayCaptureClock(original, 60, override)).toEqual({
+      date: '2025-01-02',
+      time: '04:04:05',
+      zone: 'UTC-10:00',
+    });
+    expect(displayCaptureClock(original, 60)).toMatchObject({ date: '2026-10-20', time: '00:30:00' });
+    expect(displayCaptureClock(undefined, -60, override)).toMatchObject({ date: '2025-01-02', time: '02:04:05' });
+    expect(displayCaptureClock(undefined, 60)).toBeNull();
+    expect(normalizeCaptureOverride('2025-01-02T03:04')).toBe('2025-01-02T03:04:00');
+    expect(normalizeCaptureOverride('2025-02-30T03:04')).toBeNull();
+    expect(original.DateTimeOriginal).toBe('2026:10:19 23:30:00');
+  });
+
+  it('compares at folder precision and uses the effective shifted override', () => {
+    const exif = { DateTimeOriginal: '2026:11:01 00:30:00' };
+    expect(dateDiffersFromFolder('/lib/2026/a.jpg', exif, undefined)).toBe(false);
+    expect(dateDiffersFromFolder('/lib/2026-10/a.jpg', exif, undefined)).toBe(true);
+    expect(dateDiffersFromFolder('/lib/2026-10-31/a.jpg', exif, { '/lib/2026-10-31': -120 })).toBe(false);
+    expect(dateDiffersFromFolder('/lib/2025-01-02/a.jpg', exif, undefined, '2025-01-02T03:04:05')).toBe(false);
   });
 });

@@ -65,7 +65,18 @@ fn encode_user_comment(comment: &str) -> Vec<u8> {
     }
 }
 
-fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, String>) {
+fn expand_copyright_year(value: String, capture_year: Option<i32>) -> String {
+    match capture_year {
+        Some(year) => value.replace("{year}", &year.to_string()),
+        None => value,
+    }
+}
+
+fn apply_sidecar_field_overrides(
+    metadata: &mut Metadata,
+    map: &HashMap<String, String>,
+    capture_year: Option<i32>,
+) {
     let clean_s = |s: &String| s.replace('"', "").trim().to_string();
     let is_user_edit = |s: &str| !s.is_empty() && s != "...";
 
@@ -82,6 +93,7 @@ fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, 
     match map.get("Copyright").map(clean_s) {
         Some(val) => {
             if is_user_edit(&val) {
+                let val = expand_copyright_year(val, capture_year);
                 metadata.set_tag(ExifTag::Copyright(val));
             }
         }
@@ -297,6 +309,30 @@ pub fn write_image_with_metadata(
     dpi: Option<u16>,
     is_srgb: bool,
 ) -> Result<(), String> {
+    let capture_year =
+        crate::library::capture_dates::effective_capture_year(Path::new(original_path_str), None);
+    write_image_with_metadata_and_year(
+        image_bytes,
+        original_path_str,
+        output_format,
+        strip_gps,
+        xmp,
+        dpi,
+        is_srgb,
+        capture_year,
+    )
+}
+
+pub fn write_image_with_metadata_and_year(
+    image_bytes: &mut Vec<u8>,
+    original_path_str: &str,
+    output_format: &str,
+    strip_gps: bool,
+    xmp: &ExportXmp,
+    dpi: Option<u16>,
+    is_srgb: bool,
+    capture_year: Option<i32>,
+) -> Result<(), String> {
     let file_type = match output_format.to_lowercase().as_str() {
         "jpg" | "jpeg" => FileExtension::JPEG,
         "png" => FileExtension::PNG {
@@ -317,6 +353,7 @@ pub fn write_image_with_metadata(
         strip_gps,
         dpi,
         is_srgb,
+        capture_year,
     )?;
     embed_xmp(image_bytes, original_path_str, file_type, strip_gps, xmp);
 
@@ -330,6 +367,7 @@ fn write_exif_metadata(
     strip_gps: bool,
     dpi: Option<u16>,
     is_srgb: bool,
+    capture_year: Option<i32>,
 ) -> Result<(), String> {
     let dimensions = if matches!(file_type, FileExtension::JXL) {
         jxl_oxide::JxlImage::builder()
@@ -343,9 +381,13 @@ fn write_exif_metadata(
             .and_then(|reader| reader.into_dimensions().ok())
     };
 
-    let Some(mut metadata) =
-        collect_metadata_from_source(original_path_str, strip_gps, dimensions, is_srgb)
-    else {
+    let Some(mut metadata) = collect_metadata_from_source_with_year(
+        original_path_str,
+        strip_gps,
+        dimensions,
+        is_srgb,
+        capture_year,
+    ) else {
         return Ok(());
     };
 
@@ -377,6 +419,24 @@ pub fn collect_metadata_from_source(
     strip_gps: bool,
     dimensions: Option<(u32, u32)>,
     is_srgb: bool,
+) -> Option<Metadata> {
+    let capture_year =
+        crate::library::capture_dates::effective_capture_year(Path::new(original_path_str), None);
+    collect_metadata_from_source_with_year(
+        original_path_str,
+        strip_gps,
+        dimensions,
+        is_srgb,
+        capture_year,
+    )
+}
+
+pub fn collect_metadata_from_source_with_year(
+    original_path_str: &str,
+    strip_gps: bool,
+    dimensions: Option<(u32, u32)>,
+    is_srgb: bool,
+    capture_year: Option<i32>,
 ) -> Option<Metadata> {
     let original_path = Path::new(original_path_str);
     if !original_path.exists() {
@@ -446,7 +506,10 @@ pub fn collect_metadata_from_source(
             metadata.set_tag(ExifTag::Artist(clean_s(val)));
         }
         if let Some(val) = map.get("Copyright") {
-            metadata.set_tag(ExifTag::Copyright(clean_s(val)));
+            metadata.set_tag(ExifTag::Copyright(expand_copyright_year(
+                clean_s(val),
+                capture_year,
+            )));
         }
         if let Some(val) = map.get("UserComment") {
             metadata.set_tag(ExifTag::UserComment(encode_user_comment(&clean_s(val))));
@@ -606,7 +669,7 @@ pub fn collect_metadata_from_source(
     }
 
     if full_exif_copied && let Some(map) = read_rrexif_sidecar(original_path) {
-        apply_sidecar_field_overrides(&mut metadata, &map);
+        apply_sidecar_field_overrides(&mut metadata, &map, capture_year);
     }
 
     metadata.set_tag(ExifTag::Software("RapidRAW".to_string()));
@@ -1413,5 +1476,36 @@ mod xmp_keyword_tests {
         let parsed = crate::metadata::xmp_dom::metadata(&packet);
         assert_eq!(parsed.tags, ["Places", "Europe", "Paris", "beach"]);
         assert_eq!(parsed.hierarchy, ["Places|Europe|Paris"]);
+    }
+}
+
+#[cfg(test)]
+mod copyright_year_tests {
+    use super::*;
+
+    fn copyright(year: Option<i32>) -> (HashMap<String, String>, Metadata) {
+        let map = HashMap::from([("Copyright".into(), "© {year} Archive".into())]);
+        let mut metadata = Metadata::new();
+        apply_sidecar_field_overrides(&mut metadata, &map, year);
+        (map, metadata)
+    }
+
+    #[test]
+    fn copyright_year_is_expanded_only_in_the_export_value() {
+        let (map, metadata) = copyright(Some(2025));
+        assert_eq!(map["Copyright"], "© {year} Archive");
+        assert!(matches!(
+            metadata
+                .get_tag(&ExifTag::Copyright(String::new()))
+                .next(),
+            Some(ExifTag::Copyright(value)) if value == "© 2025 Archive"
+        ));
+        let (_, metadata) = copyright(None);
+        assert!(matches!(
+            metadata
+                .get_tag(&ExifTag::Copyright(String::new()))
+                .next(),
+            Some(ExifTag::Copyright(value)) if value == "© {year} Archive"
+        ));
     }
 }

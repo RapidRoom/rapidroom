@@ -517,6 +517,7 @@ export function ViewOptionsDropdown({
     (filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    !!filterCriteria.dateMismatch ||
     (filterCriteria.colors && filterCriteria.colors.length > 0);
 
   const lastClickedColor = useRef<string | null>(null);
@@ -647,6 +648,16 @@ export function ViewOptionsDropdown({
                 }))
               }
               triggerClassName="bg-bg-primary w-full"
+            />
+          </ViewOptionSection>
+
+          <ViewOptionSection title={t('library.filters.dateMismatch')}>
+            <Switch
+              id="date-mismatch-filter"
+              label={t('library.filters.dateMismatch')}
+              checked={!!filterCriteria.dateMismatch}
+              onChange={(checked) => setFilterCriteria({ dateMismatch: checked })}
+              trackClassName="bg-surface"
             />
           </ViewOptionSection>
 
