@@ -418,6 +418,28 @@
       "seconds": "{{seconds}} s",
       "title": "Presentatie"
     },
+    "aiSearch": {
+      "button": "Zoeken op beschrijving",
+      "buttonTooltip": "Zoeken op beschrijving met AI op dit apparaat (Shift+Enter)",
+      "findSimilar": "Vergelijkbare zoeken",
+      "textBanner": "Foto’s die passen bij ‘{{query}}’",
+      "similarBanner": "Foto’s vergelijkbaar met {{name}}",
+      "indexed": "{{indexed}} van {{total}} foto’s geïndexeerd",
+      "clear": "Wissen",
+      "unavailable": "Zet eerst AI-tagging aan in Instellingen. Foto’s worden tijdens het taggen geïndexeerd om te zoeken.",
+      "failed": "AI-zoekopdracht mislukt: {{error}}",
+      "stopIndex": "Stoppen met het opbouwen van de zoekindex",
+      "noCloseMatches": "Geen goede overeenkomsten voor ‘{{query}}’. De meest gelijkende foto’s worden getoond.",
+      "englishHint": "Beschrijvingen werken het best in het Engels."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Zoekindex"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
+    },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
@@ -707,6 +729,9 @@
       "actions": {
         "cycle_lights_out": "Lights Out doorlopen",
         "cycle_lights_out_reverse": "Lights Out achteruit doorlopen",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -807,6 +832,15 @@
       "speed_other": "Snelheid wijzigen",
       "transition_one": "Overgang bewerken",
       "transition_other": "Overgang bewerken"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Masker",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: alleen geselecteerd masker",
+        "scopeWholeImage": "Scopes: hele afbeelding"
+      }
     }
   }
 }

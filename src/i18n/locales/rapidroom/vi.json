@@ -432,6 +432,28 @@
       "seconds": "{{seconds}} giây",
       "title": "Trình chiếu"
     },
+    "aiSearch": {
+      "button": "Tìm theo mô tả",
+      "buttonTooltip": "Tìm theo mô tả bằng AI trên thiết bị (Shift+Enter)",
+      "findSimilar": "Tìm ảnh tương tự",
+      "textBanner": "Ảnh khớp với “{{query}}”",
+      "similarBanner": "Ảnh tương tự {{name}}",
+      "indexed": "Đã lập chỉ mục {{indexed}}/{{total}} ảnh",
+      "clear": "Xóa",
+      "unavailable": "Hãy bật gắn thẻ AI trong Cài đặt trước. Ảnh được lập chỉ mục để tìm kiếm khi gắn thẻ AI chạy.",
+      "failed": "Tìm kiếm AI thất bại: {{error}}",
+      "stopIndex": "Dừng tạo chỉ mục tìm kiếm",
+      "noCloseMatches": "Không có kết quả gần với “{{query}}”. Đang hiển thị các ảnh gần nhất.",
+      "englishHint": "Mô tả bằng tiếng Anh cho kết quả tốt nhất."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Chỉ mục tìm kiếm"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
+    },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
@@ -746,9 +768,12 @@
       "actions": {
         "cycle_lights_out": "Cycle Lights Out",
         "cycle_lights_out_reverse": "Cycle Lights Out backward",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "save_preset_xmp": "Save new XMP preset",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
@@ -853,6 +878,15 @@
       "speed_other": "Change Speed",
       "transition_one": "Edit Transition",
       "transition_other": "Edit Transition"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mặt nạ",
+      "tooltips": {
+        "scopeSelectedMask": "Biểu đồ: chỉ mặt nạ đã chọn",
+        "scopeWholeImage": "Biểu đồ: toàn bộ ảnh"
+      }
     }
   }
 }

@@ -1,0 +1,14 @@
+{
+  "id": "raw-jpeg-variant-key",
+  "title": "O switches between the RAW and the JPEG of a shot in the editor",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "idea from RapidReady (on370, MIT); implemented in RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Press O in the editor to flip between the RAW and the JPEG of the same shot.",
+  "notes": "Uses the same file pairing as grouping (same folder and file name), so it works with grouping on or off. Order is RAW first, then the other files by name, and it wraps. The zoom percentage carries over like it does for the arrow keys; the picture is re-centred. Rebindable in the shortcut settings."
+}

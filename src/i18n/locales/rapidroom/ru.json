@@ -454,6 +454,28 @@
       "seconds": "{{seconds}} с",
       "title": "Презентация"
     },
+    "aiSearch": {
+      "button": "Искать по описанию",
+      "buttonTooltip": "Искать по описанию с помощью ИИ на устройстве (Shift+Enter)",
+      "findSimilar": "Найти похожие",
+      "textBanner": "Фото по запросу «{{query}}»",
+      "similarBanner": "Фото, похожие на {{name}}",
+      "indexed": "Проиндексировано {{indexed}} из {{total}} фото",
+      "clear": "Сбросить",
+      "unavailable": "Сначала включите ИИ-теги в настройках. Фото индексируются для поиска во время расстановки тегов.",
+      "failed": "Ошибка ИИ-поиска: {{error}}",
+      "stopIndex": "Остановить построение поискового индекса",
+      "noCloseMatches": "Нет близких совпадений для «{{query}}». Показаны самые похожие фото.",
+      "englishHint": "Описания лучше всего работают на английском."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Поисковый индекс"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
+    },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
@@ -753,8 +775,11 @@
       "actions": {
         "cycle_lights_out": "Переключить Lights Out",
         "cycle_lights_out_reverse": "Переключить Lights Out назад",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Отметить как «выбрано»",
         "flag_reject": "Отметить как «отклонено»",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -863,6 +888,15 @@
       "transition_many": "Изменить переход",
       "transition_one": "Изменить переход",
       "transition_other": "Изменить переход"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Маска",
+      "tooltips": {
+        "scopeSelectedMask": "Скопы: только выбранная маска",
+        "scopeWholeImage": "Скопы: всё изображение"
+      }
     }
   }
 }

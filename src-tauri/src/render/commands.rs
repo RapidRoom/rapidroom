@@ -380,6 +380,7 @@ pub async fn apply_adjustments(
     compute_waveform: bool,
     active_waveform_channel: Option<String>,
     influence: Option<crate::rapidroom::influence::Influence>,
+    scope_mask: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<Response, String> {
     let source = {
@@ -417,6 +418,7 @@ pub async fn apply_adjustments(
                 compute_waveform,
                 active_waveform_channel,
                 influence,
+                scope_mask,
                 responder: tx,
             };
             worker_tx

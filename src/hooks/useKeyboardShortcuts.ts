@@ -47,6 +47,8 @@ import {
 import { deleteActivePenPoint, hasActivePenPoint } from '../components/panel/editor/overlays/ShapeMaskOverlay';
 import { toggleFocusPeaking } from './useRapidRoomFocusPeaking';
 import { toggleAfPoints } from './useAfPoints';
+import { nextVariantPath } from '../utils/photoVariants';
+import { neighbourFolderPhoto } from '../utils/folderNavigation';
 import {
   isPresentationImage,
   presentationAction,
@@ -194,6 +196,13 @@ export const useKeyboardShortcuts = ({
         handleImageSelect(path, true);
         return;
       }
+    };
+
+    const selectNeighbourFolder = (s: StoreState, direction: 1 | -1) => {
+      const current = s.editor.selectedImage?.path;
+      if (!current) return;
+      const path = neighbourFolderPhoto(sortedListRef.current, current, direction, canOpenInEditor);
+      if (path) handleImageSelect(path, true);
     };
 
     const getImagePathsForCopy = (s: StoreState): Array<string> => {
@@ -466,6 +475,20 @@ export const useKeyboardShortcuts = ({
           } else selectAdjacentImage(s, 1);
         },
       },
+      preview_prev_folder: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          selectNeighbourFolder(s, -1);
+        },
+      },
+      preview_next_folder: {
+        shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          selectNeighbourFolder(s, 1);
+        },
+      },
       zoom_in_step: {
         shouldFire: (s: StoreState) => s.ui.activeView === 'editor' && !!s.editor.selectedImage,
         execute: (e: KeyboardEvent, s: StoreState) => {
@@ -676,6 +699,20 @@ export const useKeyboardShortcuts = ({
         execute: (e: KeyboardEvent) => {
           e.preventDefault();
           toggleAfPoints();
+        },
+      },
+      cycle_variant: {
+        // The crop panel uses O for its overlay shortcut.
+        shouldFire: (s: StoreState) =>
+          s.ui.activeView === 'editor' &&
+          !!s.editor.selectedImage &&
+          !programCanvas() &&
+          s.ui.activePanel !== Panel.Crop,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          if (e.repeat) return;
+          const path = nextVariantPath(s.library.imageList, s.editor.selectedImage!.path);
+          if (path) handleImageSelect(path, true);
         },
       },
       show_original: {

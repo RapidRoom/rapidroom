@@ -35,6 +35,7 @@ import {
   Star,
   SquaresUnite,
   Palette,
+  ScanSearch,
   Tag,
   Trash2,
   Undo,
@@ -72,6 +73,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { findSimilar } from '../utils/aiSearch';
 import { useTranslation } from 'react-i18next';
 import { describeLightroomSettings, type LightroomSettingReport } from '../utils/lightroomImportReport';
 import { useContextMenu } from '../context/ContextMenuContext';
@@ -1719,6 +1721,16 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
             },
           ],
         },
+        ...(appSettings?.enableAiTagging && isPhotoFile(path)
+          ? [
+              {
+                label: t('library.aiSearch.findSimilar'),
+                icon: ScanSearch,
+                disabled: !isSingleSelection,
+                onClick: () => void findSimilar(finalSelection[0]),
+              },
+            ]
+          : []),
         { type: OPTION_SEPARATOR },
         ...(isImmichAlbumId(activeAlbumId)
           ? []

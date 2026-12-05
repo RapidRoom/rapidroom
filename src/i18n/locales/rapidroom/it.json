@@ -443,6 +443,28 @@
       "seconds": "{{seconds}} s",
       "title": "Presentazione"
     },
+    "aiSearch": {
+      "button": "Cerca per descrizione",
+      "buttonTooltip": "Cerca per descrizione con l’IA sul dispositivo (Maiusc+Invio)",
+      "findSimilar": "Trova simili",
+      "textBanner": "Foto corrispondenti a «{{query}}»",
+      "similarBanner": "Foto simili a {{name}}",
+      "indexed": "{{indexed}} di {{total}} foto indicizzate",
+      "clear": "Cancella",
+      "unavailable": "Attiva prima il tagging IA nelle Impostazioni. Le foto vengono indicizzate per la ricerca durante il tagging.",
+      "failed": "Ricerca IA non riuscita: {{error}}",
+      "stopIndex": "Interrompi la creazione dell’indice di ricerca",
+      "noCloseMatches": "Nessuna corrispondenza vicina per «{{query}}». Vengono mostrate le foto più simili.",
+      "englishHint": "Le descrizioni funzionano meglio in inglese."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Indice di ricerca"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
+    },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
@@ -737,8 +759,11 @@
       "actions": {
         "cycle_lights_out": "Cambia modalità Lights Out",
         "cycle_lights_out_reverse": "Cambia Lights Out all'indietro",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Contrassegna come Scelta",
         "flag_reject": "Contrassegna come Rifiutata",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -843,6 +868,15 @@
       "transition_many": "Modifica transizione",
       "transition_one": "Modifica transizione",
       "transition_other": "Modifica transizione"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Maschera",
+      "tooltips": {
+        "scopeSelectedMask": "Scope: solo la maschera selezionata",
+        "scopeWholeImage": "Scope: immagine intera"
+      }
     }
   }
 }

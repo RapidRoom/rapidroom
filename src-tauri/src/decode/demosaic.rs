@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use image::Rgb32FImage;
@@ -624,6 +624,7 @@ impl<'a> Mosaic<'a> {
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         );
         let mut uploaded = 0;
+        let mut last = None;
 
         let base = self.params();
         for y0 in (0..crop_h).step_by(inner_h as usize) {
@@ -709,15 +710,21 @@ impl<'a> Mosaic<'a> {
                 drop(pass);
                 x0 += cols;
             }
-            queue.submit(Some(encoder.finish()));
+            last = Some(queue.submit(Some(encoder.finish())));
         }
-        drop(scratch);
+        drop((scratch, raw));
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index: last,
+                timeout: Some(Duration::from_secs(60)),
+            })
+            .map_err(|e| anyhow!("Demosaic poll failed: {}", e))?;
         let encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Develop Encoder"),
         });
         let developed =
             crate::decode::develop::finish(context, encoder, &cam, crop_w, crop_h, finish);
-        release((cam, raw));
+        release(cam);
         developed
     }
 }

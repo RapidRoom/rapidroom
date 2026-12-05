@@ -443,6 +443,28 @@
       "seconds": "{{seconds}} s",
       "title": "Presentació"
     },
+    "aiSearch": {
+      "button": "Cerca per descripció",
+      "buttonTooltip": "Cerca per descripció amb IA al dispositiu (Maj+Retorn)",
+      "findSimilar": "Troba’n de semblants",
+      "textBanner": "Fotos que coincideixen amb «{{query}}»",
+      "similarBanner": "Fotos semblants a {{name}}",
+      "indexed": "{{indexed}} de {{total}} fotos indexades",
+      "clear": "Esborra",
+      "unavailable": "Activa primer l’etiquetatge amb IA a la configuració. Les fotos s’indexen per a la cerca mentre s’etiqueten.",
+      "failed": "Ha fallat la cerca amb IA: {{error}}",
+      "stopIndex": "Atura la creació de l’índex de cerca",
+      "noCloseMatches": "No hi ha coincidències properes per a «{{query}}». Es mostren les fotos més semblants.",
+      "englishHint": "Les descripcions funcionen millor en anglès."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Índex de cerca"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
+    },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
@@ -737,8 +759,11 @@
       "actions": {
         "cycle_lights_out": "Canvia el mode Lights Out",
         "cycle_lights_out_reverse": "Canvia el mode Lights Out enrere",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marca com a seleccionada",
         "flag_reject": "Marca com a rebutjada",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -843,6 +868,15 @@
       "transition_many": "Editar la transició",
       "transition_one": "Editar la transició",
       "transition_other": "Editar la transició"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Màscara",
+      "tooltips": {
+        "scopeSelectedMask": "Àmbits: només la màscara seleccionada",
+        "scopeWholeImage": "Àmbits: imatge sencera"
+      }
     }
   }
 }

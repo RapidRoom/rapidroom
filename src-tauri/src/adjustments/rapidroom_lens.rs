@@ -47,11 +47,12 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
     }
     // Old .rrexif/.rrdata caches may predate retention of Sony's tables.
     // Read the bounded source TIFF tags, not possibly stale sidecar strings.
-    let data = crate::library::file_ops::read_file_mapped(path)
+    let data = crate::decode::rapidroom_image_loader::RawFile::open(path)
         .ok()
-        .and_then(|bytes| {
+        .and_then(|file| {
             let mut fields = HashMap::from([("Make".into(), "SONY".into())]);
-            for (tag, values) in crate::metadata::exif_processing::sony_correction_metadata(&bytes)
+            for (tag, values) in
+                crate::metadata::exif_processing::sony_correction_metadata_in(&file)
             {
                 fields.insert(
                     tag.to_string(),

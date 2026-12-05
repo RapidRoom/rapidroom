@@ -1,0 +1,13 @@
+{
+  "id": "412-culling-paused-behind-editor",
+  "title": "Stop the hidden Culling view from re-rendering photos behind the editor",
+  "category": "performance",
+  "landed": "2026-12-05",
+  "authors": ["elhigu", "yojen7"],
+  "source": "Idea and original commit from elhigu/RapidRAW@1a8bd607; re-implemented for RapidRoom's culling preview queue with Claude Code",
+  "commits": ["https://github.com/elhigu/RapidRAW/commit/1a8bd607636fbce06964ddc10cb3b9616ac3a14a"],
+  "upstream_issues": [],
+  "upstream_prs": ["CyberTimon/RapidRAW#2048"],
+  "rendering_change": false,
+  "notes": "The library stays mounted behind the editor. With the library in Culling mode, every edit regenerated the photo's thumbnail and the hidden Culling view rendered that photo again at full resolution, competing with the editor's own GPU work (one render per edit). The culling preview queue now pauses while the editor shows a photo and renders the latest edit once when the library is shown again. The retained culling decode that opening the editor reuses is kept."
+}

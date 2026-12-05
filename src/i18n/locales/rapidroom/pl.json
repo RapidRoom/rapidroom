@@ -454,6 +454,28 @@
       "seconds": "{{seconds}} s",
       "title": "Prezentacja"
     },
+    "aiSearch": {
+      "button": "Szukaj według opisu",
+      "buttonTooltip": "Szukaj według opisu z AI na tym urządzeniu (Shift+Enter)",
+      "findSimilar": "Znajdź podobne",
+      "textBanner": "Zdjęcia pasujące do „{{query}}”",
+      "similarBanner": "Zdjęcia podobne do {{name}}",
+      "indexed": "Zindeksowano {{indexed}} z {{total}} zdjęć",
+      "clear": "Wyczyść",
+      "unavailable": "Najpierw włącz tagowanie AI w Ustawieniach. Zdjęcia są indeksowane do wyszukiwania podczas tagowania.",
+      "failed": "Wyszukiwanie AI nie powiodło się: {{error}}",
+      "stopIndex": "Zatrzymaj budowanie indeksu wyszukiwania",
+      "noCloseMatches": "Brak bliskich dopasowań do „{{query}}”. Pokazano najbardziej podobne zdjęcia.",
+      "englishHint": "Opisy działają najlepiej po angielsku."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Indeks wyszukiwania"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken"
+    },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
@@ -753,8 +775,11 @@
       "actions": {
         "cycle_lights_out": "Przełączaj Lights Out",
         "cycle_lights_out_reverse": "Przełączaj Lights Out wstecz",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Oznacz jako wybrane",
         "flag_reject": "Oznacz jako odrzucone",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -863,6 +888,15 @@
       "transition_many": "Edytuj przejście",
       "transition_one": "Edytuj przejście",
       "transition_other": "Edytuj przejście"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Maska",
+      "tooltips": {
+        "scopeSelectedMask": "Wykresy: tylko wybrana maska",
+        "scopeWholeImage": "Wykresy: cały obraz"
+      }
     }
   }
 }

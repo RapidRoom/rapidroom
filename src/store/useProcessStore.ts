@@ -47,6 +47,7 @@ export enum JobKind {
   Import = 'import',
   ModelDownload = 'modelDownload',
   Move = 'move',
+  SearchIndex = 'searchIndex',
 }
 
 export enum JobStatus {
