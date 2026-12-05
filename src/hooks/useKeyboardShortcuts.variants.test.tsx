@@ -6,6 +6,7 @@ import { useKeyboardShortcuts } from './useKeyboardShortcuts';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
+import { Panel } from '../types/ui';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { type SelectedImage } from '../types/editor';
 import { type ImageFile } from '../types/library';
@@ -90,6 +91,16 @@ it('O does nothing for a photo with no other file, or in the library', async () 
     imageList: [image('/test.raw', true, '/test'), image('/test.jpg', false, '/test')],
   });
   await act(async () => useUIStore.setState({ activeView: 'library' }));
+  await press('KeyO');
+  expect(callbacks.handleImageSelect).not.toHaveBeenCalled();
+});
+
+it('O leaves the photo alone while the crop panel is open (O cycles its overlay there)', async () => {
+  useLibraryStore.setState({
+    ...library,
+    imageList: [image('/test.raw', true, '/test'), image('/test.jpg', false, '/test')],
+  });
+  await act(async () => useUIStore.setState({ activePanel: Panel.Crop }));
   await press('KeyO');
   expect(callbacks.handleImageSelect).not.toHaveBeenCalled();
 });
