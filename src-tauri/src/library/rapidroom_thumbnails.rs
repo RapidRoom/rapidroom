@@ -253,7 +253,7 @@ pub(crate) fn invalidate_renamed_thumbnails(
 fn can_use_embedded_preview(
     adjustments: &serde_json::Value,
     settings: &AppSettings,
-    file_bytes: &[u8],
+    raw_dimensions: impl FnOnce() -> Option<(u32, u32, bool)>,
     source_path: &Path,
 ) -> bool {
     if adjustments.is_null() {
@@ -274,10 +274,27 @@ fn can_use_embedded_preview(
     let Ok(crop) = serde_json::from_value::<Crop>(adjustments["crop"].clone()) else {
         return false;
     };
-    let Some((w, h, _)) = crate::decode::raw_processing::get_raw_dimensions(file_bytes) else {
+    let Some((w, h, _)) = raw_dimensions() else {
         return false;
     };
     full_size_crop(&crop, w, h)
+}
+
+fn embedded_thumbnail_with(
+    adjustments: &serde_json::Value,
+    settings: &AppSettings,
+    path: &Path,
+    raw_dimensions: impl FnOnce() -> Option<(u32, u32, bool)>,
+    preview: impl FnOnce(u32) -> Option<DynamicImage>,
+) -> Option<DynamicImage> {
+    if settings.always_decode_raw_thumbnails.unwrap_or(false)
+        || !can_use_embedded_preview(adjustments, settings, raw_dimensions, path)
+    {
+        return None;
+    }
+    let resolution = settings.medium_thumbnail_resolution.unwrap_or(1280);
+    let preview = preview(resolution)?;
+    (preview.width().max(preview.height()) >= (resolution as f32 * 0.95) as u32).then_some(preview)
 }
 
 pub(crate) fn thumbnail_embedded_preview(
@@ -286,14 +303,38 @@ pub(crate) fn thumbnail_embedded_preview(
     file_bytes: &[u8],
     path: &str,
 ) -> Option<DynamicImage> {
-    if settings.always_decode_raw_thumbnails.unwrap_or(false)
-        || !can_use_embedded_preview(adjustments, settings, file_bytes, Path::new(path))
-    {
-        return None;
+    embedded_thumbnail_with(
+        adjustments,
+        settings,
+        Path::new(path),
+        || crate::decode::raw_processing::get_raw_dimensions(file_bytes),
+        |resolution| image_loader::safe_embedded_preview(file_bytes, path, Some(resolution)),
+    )
+}
+
+/// The thumbnail-sized embedded preview of a raw file. On a network share
+/// the file is read range by range instead of mapped.
+pub(crate) fn embedded_thumbnail(
+    adjustments: &serde_json::Value,
+    settings: &AppSettings,
+    path: &Path,
+) -> Option<DynamicImage> {
+    if !crate::library::file_ops::on_network_share(path) {
+        let mmap = crate::library::file_ops::read_file_mapped(path).ok()?;
+        return thumbnail_embedded_preview(adjustments, settings, &mmap, &path.to_string_lossy());
     }
-    let resolution = settings.medium_thumbnail_resolution.unwrap_or(1280);
-    let preview = image_loader::safe_embedded_preview(file_bytes, path, Some(resolution))?;
-    (preview.width().max(preview.height()) >= (resolution as f32 * 0.95) as u32).then_some(preview)
+    embedded_thumbnail_with(
+        adjustments,
+        settings,
+        path,
+        || crate::decode::raw_processing::get_raw_dimensions(&fs::read(path).ok()?),
+        |resolution| {
+            crate::decode::rapidroom_image_loader::safe_embedded_preview_from_file(
+                path,
+                Some(resolution),
+            )
+        },
+    )
 }
 
 fn full_size_crop(crop: &Crop, width: u32, height: u32) -> bool {
@@ -725,7 +766,7 @@ mod tests {
             assert!(can_use_embedded_preview(
                 &value,
                 &settings,
-                b"",
+                || None,
                 Path::new("photo.ARW")
             ));
         }
@@ -740,7 +781,7 @@ mod tests {
             serde_json::json!(7),
         ] {
             assert!(
-                !can_use_embedded_preview(&value, &settings, b"", Path::new("photo.ARW")),
+                !can_use_embedded_preview(&value, &settings, || None, Path::new("photo.ARW")),
                 "{value}"
             );
         }

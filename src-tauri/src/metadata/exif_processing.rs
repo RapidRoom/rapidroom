@@ -314,6 +314,7 @@ pub fn read_image_rating<R: Read + Seek>(reader: &mut R) -> Option<u8> {
 
 pub fn read_embedded_rating(path: &Path) -> Option<u8> {
     let mut file = fs::File::open(path).ok()?;
+    file_ops::advise_random_access(&file);
     read_image_rating(&mut file)
 }
 
