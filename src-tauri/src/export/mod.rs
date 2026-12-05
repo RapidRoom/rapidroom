@@ -1,4 +1,5 @@
 pub mod atomic_export;
+pub mod derivatives;
 pub mod encode;
 pub mod export_framing;
 pub mod export_recipes;
@@ -885,6 +886,11 @@ pub(crate) async fn export_images_impl(
                 })();
 
                 if result.is_ok() {
+                    export_records.record_output(&output_path, &source_path);
+                    if export_original {
+                        export_records
+                            .record_output(&original_output_path(&output_path), &source_path);
+                    }
                     match fingerprint {
                         Some(fingerprint) => export_records.record(&output_path, fingerprint),
                         None => export_records.forget(&output_path),
