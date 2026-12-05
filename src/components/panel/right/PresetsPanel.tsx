@@ -755,6 +755,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
 
   const handleDragStart = (event: DragStartEvent) => {
     hoverPreview.show(null);
+    setActiveItem(allItemsMap.get(String(event.active.id)) ?? null);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
