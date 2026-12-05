@@ -677,10 +677,10 @@ pub async fn list_images_in_dir(
 
 type SidecarIndex = HashMap<PathBuf, Vec<Option<String>>>;
 
-fn scan_dir(
-    path: &str,
-    videos_supported: &impl Fn() -> bool,
-) -> std::io::Result<(Vec<(fs::DirEntry, String)>, SidecarIndex, Vec<PathBuf>)> {
+/// Media files, their sidecars, and the lock-file-looking names seen in one folder.
+type DirScan = (Vec<(fs::DirEntry, String)>, SidecarIndex, Vec<PathBuf>);
+
+fn scan_dir(path: &str, videos_supported: &impl Fn() -> bool) -> std::io::Result<DirScan> {
     let mut images = Vec::new();
     let mut sidecars_by_path = SidecarIndex::new();
     let mut lock_files = Vec::new();
