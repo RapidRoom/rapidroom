@@ -116,4 +116,18 @@ describe('CardImportModal', () => {
     expect(importButton().disabled).toBe(true);
     expect(invoke).not.toHaveBeenCalledWith(Invokes.ImportFiles, expect.anything());
   });
+
+  it('says so when the already-imported check fails, instead of quietly ticking everything', async () => {
+    invoke.mockImplementation(async (command: string) => {
+      if (command === Invokes.ListCardPhotos) return photos;
+      if (command === Invokes.CheckAlreadyImported) throw new Error('file is not a database');
+      return null;
+    });
+    await mountFor(CARD);
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('modals.cardImport.checkFailed');
+    expect(alert?.textContent).toContain('file is not a database');
+    expect(photos.every((p) => checkbox(p.path.split('/').pop()!).checked)).toBe(true);
+  });
 });

@@ -633,7 +633,8 @@
       "selectAll": "Select all",
       "selectNew": "Only new photos",
       "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
-      "title": "Import from card"
+      "title": "Import from card",
+      "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
     }
   },
   "permanentDelete": {

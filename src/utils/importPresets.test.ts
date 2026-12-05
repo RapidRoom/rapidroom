@@ -42,6 +42,12 @@ describe('import presets', () => {
     ]);
     expect(deletePreset(presets, 'TRIPS').map((p) => p.name)).toEqual(['weddings']);
   });
+
+  it('never keeps delete-after-import in a preset', () => {
+    const saved = savePreset([], { ...preset('Cards'), deleteAfterImport: true });
+    expect(saved[0].deleteAfterImport).toBe(false);
+    expect(readPresets([{ ...preset('Old'), deleteAfterImport: true }])[0].deleteAfterImport).toBe(false);
+  });
 });
 
 describe('card photo selection', () => {

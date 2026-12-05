@@ -83,6 +83,7 @@ export default function CardImportModal() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [phase, setPhase] = useState<Phase>('listing');
   const [error, setError] = useState('');
+  const [checkError, setCheckError] = useState('');
 
   // A new card: start from the first preset, or the library folder unless it is on the card.
   useEffect(() => {
@@ -123,6 +124,7 @@ export default function CardImportModal() {
     }
     let cancelled = false;
     setPhase('checking');
+    setCheckError('');
     invoke<ImportCheck[]>(Invokes.CheckAlreadyImported, {
       paths: photos.map((p) => p.path),
       archiveFolder: destination || null,
@@ -137,6 +139,7 @@ export default function CardImportModal() {
         if (cancelled) return;
         console.error('Already-imported check failed:', err);
         setChecks([]);
+        setCheckError(String(err));
         setPhase('ready');
       });
     return () => {
@@ -378,6 +381,11 @@ export default function CardImportModal() {
                       selected: selected.size,
                     }))}
             </Text>
+            {phase === 'ready' && checkError && (
+              <Text variant={TextVariants.small} className="mb-2 text-red-400" role="alert">
+                {t('modals.cardImport.checkFailed', { error: checkError })}
+              </Text>
+            )}
             <ul className="max-h-60 overflow-y-auto rounded-md bg-bg-primary divide-y divide-surface">
               {photos.map((photo) => {
                 const archivedAs = archived.get(photo.path);

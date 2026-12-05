@@ -9,6 +9,8 @@ export interface ImportOptions {
   deleteAfterImport: boolean;
 }
 
+// "Delete after import" is never saved in a preset: it trashes card files, so it is chosen for each
+// import and a preset picked automatically on card insert can't turn it on.
 export interface ImportPreset extends ImportOptions {
   name: string;
   destination: string;
@@ -54,7 +56,7 @@ export function readPresets(raw: unknown): ImportPreset[] {
           typeof p.dateFolderFormat === 'string' && p.dateFolderFormat.trim()
             ? p.dateFolderFormat
             : DEFAULT_IMPORT_OPTIONS.dateFolderFormat,
-        deleteAfterImport: p.deleteAfterImport === true,
+        deleteAfterImport: false,
       },
     ];
   });
@@ -62,7 +64,7 @@ export function readPresets(raw: unknown): ImportPreset[] {
 
 /** Adds a preset, replacing one with the same name (case-insensitive); keeps the list sorted. */
 export function savePreset(presets: ImportPreset[], preset: ImportPreset): ImportPreset[] {
-  const named = { ...preset, name: preset.name.trim() };
+  const named = { ...preset, name: preset.name.trim(), deleteAfterImport: false };
   return [...presets.filter((p) => !sameName(p.name, named.name)), named].sort((a, b) => a.name.localeCompare(b.name));
 }
 

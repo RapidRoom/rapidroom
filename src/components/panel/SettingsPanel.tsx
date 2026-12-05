@@ -1365,7 +1365,7 @@ export default function SettingsPanel({
                         </AnimatePresence>
                       </div>
 
-                      {osPlatform !== 'android' && (
+                      {osPlatform === 'linux' && (
                         <SettingItem
                           inline
                           label={t('settings.general.cardDetection')}
