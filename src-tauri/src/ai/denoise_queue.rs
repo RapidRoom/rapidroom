@@ -1489,7 +1489,8 @@ mod tests {
         let file = File::create_new(&path).unwrap();
         file.lock().unwrap();
         let inherited = file.try_clone().unwrap();
-        let claim = SourceClaim(file);
+        // Not the marker's path: this test reopens `path` after the claim is gone.
+        let claim = SourceClaim(file, dir.path().join("no-marker"));
         drop(claim);
         let contender = OpenOptions::new()
             .read(true)

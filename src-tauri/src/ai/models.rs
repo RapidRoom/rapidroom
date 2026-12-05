@@ -1770,7 +1770,6 @@ mod runtime_compatibility_tests {
 #[cfg(test)]
 mod download_stall_tests {
     use super::*;
-    use std::io::Write as _;
     use std::net::TcpListener;
 
     /// Answers with the headers and a few bytes of a 1000-byte body, then goes silent.
