@@ -234,6 +234,7 @@ enum DenoiseModels {
         fast: bool,
         sharpen: bool,
     },
+    Okeinla(crate::ai::tree_denoise::ModelSession),
 }
 
 struct DenoiseOptions {
@@ -241,6 +242,8 @@ struct DenoiseOptions {
     method: String,
     sharpen: bool,
     exposure_policies: HashMap<String, serde_json::Value>,
+    /// The person agreed to download a model that needs explicit consent (Okeinla).
+    allow_model_download: bool,
 }
 
 fn selected_exposure_policy(
@@ -254,12 +257,19 @@ fn selected_exposure_policy(
 }
 
 async fn denoise_session(
-    method: &str,
-    sharpen: bool,
+    options: &DenoiseOptions,
     job: &DenoiseJob,
     app_handle: &AppHandle,
     state: &AppState,
 ) -> Result<DenoiseModels, String> {
+    let (method, sharpen) = (options.method.as_str(), options.sharpen);
+    if method == "okeinla" {
+        let session =
+            crate::ai::okeinla_denoise::model(app_handle, state, job, options.allow_model_download)
+                .await
+                .map_err(|e| e.to_string())?;
+        return Ok(DenoiseModels::Okeinla(session));
+    }
     if matches!(method, "tree_best" | "tree_fast") {
         let fast = method == "tree_fast";
         let sessions = crate::ai::tree_denoise::models(app_handle, state, fast, sharpen, job)
@@ -332,6 +342,7 @@ pub async fn apply_denoising(
     method: String,
     sharpen: Option<bool>,
     exposure_policies: Option<HashMap<String, serde_json::Value>>,
+    allow_model_download: Option<bool>,
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
@@ -349,6 +360,7 @@ pub async fn apply_denoising(
             method,
             sharpen: sharpen.unwrap_or(true),
             exposure_policies: exposure_policies.unwrap_or_default(),
+            allow_model_download: allow_model_download.unwrap_or(false),
         },
         app_handle,
         &state,
@@ -368,8 +380,7 @@ async fn run_single_denoise(
     app_handle: AppHandle,
     state: &AppState,
 ) -> Result<(), String> {
-    let ai_session =
-        denoise_session(&options.method, options.sharpen, &job, &app_handle, state).await?;
+    let ai_session = denoise_session(&options, &job, &app_handle, state).await?;
     let (source_path, _) = parse_virtual_path(&path);
     let path_str = source_path.to_string_lossy().to_string();
     let denoise_result_handle = state.denoise_result.clone();
@@ -411,6 +422,7 @@ pub async fn batch_denoise_images(
     method: String,
     sharpen: Option<bool>,
     exposure_policies: Option<HashMap<String, serde_json::Value>>,
+    allow_model_download: Option<bool>,
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
@@ -428,6 +440,7 @@ pub async fn batch_denoise_images(
             method,
             sharpen: sharpen.unwrap_or(true),
             exposure_policies: exposure_policies.unwrap_or_default(),
+            allow_model_download: allow_model_download.unwrap_or(false),
         },
         app_handle,
         &state,
@@ -448,8 +461,7 @@ async fn run_batch_denoise(
     state: &AppState,
 ) -> Result<Vec<String>, String> {
     crate::library::file_ops::ensure_card_writable_for_paths(&paths)?;
-    let ai_session =
-        denoise_session(&options.method, options.sharpen, &job, &app_handle, state).await?;
+    let ai_session = denoise_session(&options, &job, &app_handle, state).await?;
 
     tokio::task::spawn_blocking(move || {
         run_batch(&job, &paths, |path| {
@@ -869,16 +881,23 @@ fn denoise_for_save(
     settings: crate::app::settings::AppSettings,
     recipe: Option<&queue::RenderedRecipe>,
 ) -> Result<DenoisedOutput, String> {
+    let source_bytes = || {
+        let (source, _) = parse_virtual_path(path);
+        if !source.exists() {
+            return Err("File not found".to_string());
+        }
+        job.progress("Loading image...");
+        fs::read(source).map_err(|e| e.to_string())
+    };
     prepare_output_for_save(
         models,
         |sessions, fast, sharpen| {
-            let (source, _) = parse_virtual_path(path);
-            if !source.exists() {
-                return Err("File not found".into());
-            }
-            job.progress("Loading image...");
-            let source_bytes = fs::read(source).map_err(|e| e.to_string())?;
-            let (_, dng) = read_tree_dng(&source_bytes, app_handle, sessions, fast, sharpen, job)?;
+            let (_, dng) =
+                read_tree_dng(&source_bytes()?, app_handle, sessions, fast, sharpen, job)?;
+            Ok(dng)
+        },
+        |session| {
+            let (_, dng) = read_okeinla_dng(&source_bytes()?, app_handle, session, job)?;
             Ok(dng)
         },
         |models| {
@@ -888,9 +907,11 @@ fn denoise_for_save(
     )
 }
 
+/// Best, Fast and Okeinla save their DNG as is; the other methods save a developed image.
 fn prepare_output_for_save(
     models: DenoiseModels,
     tree_dng: impl FnOnce(&crate::ai::tree_denoise::Models, bool, bool) -> Result<Vec<u8>, String>,
+    okeinla_dng: impl FnOnce(&crate::ai::tree_denoise::ModelSession) -> Result<Vec<u8>, String>,
     develop: impl FnOnce(DenoiseModels) -> Result<DynamicImage, String>,
 ) -> Result<DenoisedOutput, String> {
     match models {
@@ -899,6 +920,7 @@ fn prepare_output_for_save(
             fast,
             sharpen,
         } => tree_dng(&sessions, fast, sharpen).map(DenoisedOutput::Raw),
+        DenoiseModels::Okeinla(session) => okeinla_dng(&session).map(DenoisedOutput::Raw),
         other => develop(other).map(DenoisedOutput::Image),
     }
 }
@@ -914,6 +936,26 @@ fn read_tree_dng(
     job.check()?;
     let cached = crate::ai::tree_denoise::cached_sensor(source, app, fast, sharpen, sessions, job)
         .map_err(|e| {
+            if job.is_cancelled() {
+                DENOISE_CANCELLED.to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
+    job.check()?;
+    Ok((cached, bytes))
+}
+
+fn read_okeinla_dng(
+    source: &[u8],
+    app: &AppHandle,
+    session: &crate::ai::tree_denoise::ModelSession,
+    job: &DenoiseJob,
+) -> Result<(PathBuf, Vec<u8>), String> {
+    job.check()?;
+    let cached =
+        crate::ai::okeinla_denoise::cached_linear(source, app, session, job).map_err(|e| {
             if job.is_cancelled() {
                 DENOISE_CANCELLED.to_string()
             } else {
@@ -951,7 +993,12 @@ fn denoise_image_with_settings(
     job.check()?;
 
     let mut original_settings = settings.clone();
-    if method == "raw9" || matches!(ai_session, DenoiseModels::Tree { .. }) {
+    if method == "raw9"
+        || matches!(
+            ai_session,
+            DenoiseModels::Tree { .. } | DenoiseModels::Okeinla(_)
+        )
+    {
         original_settings.use_apple_raw9 = Some(false);
     }
 
@@ -990,14 +1037,25 @@ fn denoise_image_with_settings(
     };
 
     let mut raw_output = None;
-    let mut out_dynamic = if let DenoiseModels::Tree {
-        sessions,
-        fast,
-        sharpen,
-    } = &ai_session
-    {
-        let (cached, bytes) =
-            read_tree_dng(&file_bytes, app_handle, sessions, *fast, *sharpen, job)?;
+    let sensor = match &ai_session {
+        DenoiseModels::Tree {
+            sessions,
+            fast,
+            sharpen,
+        } => Some(read_tree_dng(
+            &file_bytes,
+            app_handle,
+            sessions,
+            *fast,
+            *sharpen,
+            job,
+        )?),
+        DenoiseModels::Okeinla(session) => {
+            Some(read_okeinla_dng(&file_bytes, app_handle, session, job)?)
+        }
+        _ => None,
+    };
+    let mut out_dynamic = if let Some((cached, bytes)) = sensor {
         let developed = load_base_image_from_bytes(
             &bytes,
             &cached.to_string_lossy(),
@@ -2104,6 +2162,7 @@ mod tests {
                     assert!(!sharpen);
                     Ok(output.to_vec())
                 },
+                |_| Err("not Okeinla".into()),
                 |_| {
                     developments += 1;
                     Err("Batch Tree output should not be developed".into())

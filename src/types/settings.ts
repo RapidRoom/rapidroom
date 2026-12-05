@@ -164,6 +164,8 @@ export interface AppSettings {
   captureSharpening?: number;
   enableXmpSync?: boolean;
   createXmpIfMissing?: boolean;
+  xmpNaming?: 'adobe' | 'darktable';
+  xmpNewestWins?: boolean;
   writeJpegMetadata?: boolean;
   isWaveformVisible?: boolean;
   waveformHeight?: number;

@@ -18,6 +18,9 @@
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
       "quickNoiseReduction": "Quick noise reduction (basic)"
+    },
+    "effects": {
+      "relightLimit": "Relight uses up to {{max}} lights."
     }
   },
   "captureTime": {
@@ -184,7 +187,7 @@
     "done": "Denoised",
     "errors": "Errors",
     "filter": "Denoise status",
-    "hint": "Runs one photo at a time in the background and skips valid results. Fast/Best retain RAW edits; other methods require unedited RAWs. Install AI models in the Denoise dialog first.",
+    "hint": "Runs one photo at a time in the background and skips valid results. Best, Fast and Okeinla retain RAW edits; other methods require unedited RAWs. Install AI models in the Denoise dialog first.",
     "mark": "Mark for denoise",
     "marked": "Marked for denoise",
     "method": "Method",
@@ -193,6 +196,7 @@
       "bm3d": "Basic · TIFF / PNG",
       "fast": "Fast · sensor DNG",
       "nind": "NIND · TIFF / PNG",
+      "okeinla": "Okeinla 1.1 · linear DNG",
       "raw9": "Apple RAW 9 · TIFF"
     },
     "recursive": "Include subfolders",
@@ -444,11 +448,14 @@
       "methodLabel": "Method",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
       "moreMethods": "More methods",
+      "okeinlaConsent": "Download the Okeinla 1.1 model now: about 117 MB from Hugging Face (huggingface.co), once. Only the model file is fetched; nothing about your photos is sent.",
+      "okeinlaHint": "Denoises and demosaics the Bayer RAW in one pass and saves an editable linear DNG. Trained on one camera, the Sony A7C II. Model licence GPL-3.0.",
       "openInEditor": "Open in Editor",
       "original": "Original",
       "panZoomEnabled": "Pan & Zoom enabled",
       "presetBest": "Best",
       "presetFast": "Fast",
+      "presetOkeinla": "Okeinla 1.1 (Sony A7C II)",
       "processingFailed": "Processing Failed",
       "qualityTileSizeLabel": "Quality / Tile Size",
       "rawHint": "Denoise the original Bayer RAW. Save creates an editable DNG. Models download on first use.",
@@ -670,7 +677,13 @@
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "lightroomKeymap": "Lightroom shortcuts",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom."
+      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "xmpNaming": "XMP File Names",
+      "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
+      "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
+      "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
+      "xmpNewestWins": "Take the Latest Change",
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other."
     },
     "keybinds": {
       "actions": {

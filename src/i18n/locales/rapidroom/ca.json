@@ -28,6 +28,9 @@
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
       "quickNoiseReduction": "Quick noise reduction (basic)"
+    },
+    "effects": {
+      "relightLimit": "Relight uses up to {{max}} lights."
     }
   },
   "captureTime": {
@@ -187,6 +190,7 @@
       "bm3d": "Basic · TIFF / PNG",
       "fast": "Fast · sensor DNG",
       "nind": "NIND · TIFF / PNG",
+      "okeinla": "Okeinla 1.1 · linear DNG",
       "raw9": "Apple RAW 9 · TIFF"
     },
     "recursive": "Include subfolders",
@@ -507,11 +511,14 @@
       "methodLabel": "Mètode",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
       "moreMethods": "More methods",
+      "okeinlaConsent": "Download the Okeinla 1.1 model now: about 117 MB from Hugging Face (huggingface.co), once. Only the model file is fetched; nothing about your photos is sent.",
+      "okeinlaHint": "Denoises and demosaics the Bayer RAW in one pass and saves an editable linear DNG. Trained on one camera, the Sony A7C II. Model licence GPL-3.0.",
       "openInEditor": "Obrir a l'editor",
       "original": "Original",
       "panZoomEnabled": "Desplaçament i zoom activats",
       "presetBest": "Best",
       "presetFast": "Fast",
+      "presetOkeinla": "Okeinla 1.1 (Sony A7C II)",
       "processingFailed": "El processament ha fallat",
       "qualityTileSizeLabel": "Qualitat / Mida del mosaic",
       "rawHint": "Denoise the original Bayer RAW. Save creates an editable DNG. Models download on first use.",
@@ -714,7 +721,13 @@
       "workspacePreset": "Workspace preset",
       "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
-      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars."
+      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
+      "xmpNaming": "XMP File Names",
+      "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
+      "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
+      "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
+      "xmpNewestWins": "Take the Latest Change",
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other."
     },
     "keybinds": {
       "actions": {

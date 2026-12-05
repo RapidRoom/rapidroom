@@ -165,7 +165,7 @@ jobs:
           deb_paths="$(dpkg-deb --fsys-tarfile "$deb" | tar -tf - | sed -e 's|^\./|/|' -e 's|/$||')"
           rpm_paths="$(rpm -qpl "$rpm")"
           for paths in "$deb_paths" "$rpm_paths"; do
-            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/share/thumbnailers/rapidroom.thumbnailer /usr/lib/RapidRoom/resources/libonnxruntime.so; do
+            for path in /usr/bin/rapidroom /usr/bin/rapidroom-mcp-stdio /usr/share/applications/RapidRoom.desktop /usr/share/thumbnailers/rapidroom.thumbnailer /usr/lib/RapidRoom/resources/libonnxruntime.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_cpu_plugin.so /usr/lib/RapidRoom/resources/openvino-cpu/runtime/libopenvino_intel_gpu_plugin.so; do
               if ! grep -Fxq "$path" <<< "$paths"; then
                 echo "::error::Package is missing $path"
                 exit 1
@@ -180,6 +180,20 @@ jobs:
               exit 1
             fi
           done
+          # The GPU plugin's OpenCL dependencies are optional: weak in both formats, never hard.
+          dpkg-deb --field "$deb" Recommends Suggests
+          grep -Fq 'ocl-icd-libopencl1' <<< "$(dpkg-deb --field "$deb" Recommends)"
+          grep -Fq 'intel-opencl-icd' <<< "$(dpkg-deb --field "$deb" Suggests)"
+          if dpkg-deb --field "$deb" Depends | grep -Eiq 'opencl|ocl-icd'; then
+            echo "::error::.deb must not hard-depend on OpenCL"
+            exit 1
+          fi
+          grep -Fq 'libOpenCL.so.1()(64bit)' <<< "$(rpm -qp --recommends "$rpm")"
+          grep -Fq 'intel-opencl' <<< "$(rpm -qp --suggests "$rpm")"
+          if rpm -qp --requires "$rpm" | grep -Fiq 'libOpenCL'; then
+            echo "::error::.rpm must not hard-require OpenCL"
+            exit 1
+          fi
           (cd release-assets && sha256sum * > SHA256SUMS)
           cat release-assets/SHA256SUMS
 

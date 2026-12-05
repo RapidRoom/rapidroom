@@ -367,21 +367,11 @@ fn describe(path: String) -> RecentProject {
 }
 
 fn sanitized_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let trimmed = cleaned.trim_matches(|c: char| c.is_whitespace() || c == '.');
-    if trimmed.is_empty() {
+    let name = crate::library::file_naming::portable_stem(name, '_');
+    if name.is_empty() {
         "Untitled".to_string()
     } else {
-        trimmed.to_string()
+        name
     }
 }
 

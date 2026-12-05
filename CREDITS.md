@@ -6,6 +6,8 @@ Filter-exit Undo is adapted from [CyberTimon’s RapidRAW commit 4eb6b2da](https
 
 The interface error boundary and its Restore interface card are adapted from `src/components/ui/AppErrorBoundary.tsx` in [RapidReady](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src/components/ui/AppErrorBoundary.tsx) at `013c5bfcb19d210d413a531bd241aac64afdafbf` (MIT; the README says "MIT License. Created by Ole N"). Yojen adapted it to RapidRoom's views and edit autosave.
 
+XMP interop with Lightroom and darktable (issue #647) follows RapidReady's `src-tauri/crates/rapidready-core/src/culling_xmp.rs` at [`013c5bfc`](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src-tauri/crates/rapidready-core/src/culling_xmp.rs) by Ole N (on370) and sebastian-xyz (MIT, same README line): the `darktable:colorlabels` numbers 0-4 for red, yellow, green, blue and purple, reading both `IMG.xmp` and darktable's `IMG.ARW.xmp` with the newer file winning, the naming option, and newest-wins sync between the RapidRoom sidecar and the XMP. Yojen wrote RapidRoom's version on its XMP DOM writer, with Claude Code: hierarchical keywords, the darktable label list and the three-way merge are new.
+
 ## Optional Lightroom workspace
 
 Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
@@ -44,6 +46,8 @@ The typed mask/crop schemas, single-id edit tools and nested local-default norma
 ## AI raw denoise
 
 The native preprocessing and model contract are adapted from [RawForge](https://github.com/rymuelle/RawForge/commit/79f17700c29765b28a4cf5bd1b6d90bc7e3eb7f2) and RawHandler by rymuelle (MIT), overlap masks from blended-tiling-numpy by ProGamerGov (MIT), and Malvar kernels from colour-demosaicing by Colour Developers (BSD-3-Clause). Adapted for RapidRoom by yojen7 with Codex. [Licence check and retained notices](rapidroom/DENOISE.md). No model weights are bundled.
+
+The optional Okeinla 1.1 method (#627) runs the [Okeinla 1.1 weights by Ayéda Okambawa](https://huggingface.co/AyedaOk/okeinla/tree/699e832c7af22515b7d746b23ad2fce9c678608d), GPL-3.0-only, a NAFNet (Liangyu Chen, Xiaojie Chu, Xiangyu Zhang and Jian Sun; MIT) fine-tuned from RawNIND (Benoit Brummer and Christophe De Vleeschouwer). Its training data, RawNIND and the Okeinla dataset v1, is CC BY-SA 4.0 and is not redistributed. The packed-Bayer tiling contract follows [Okeinla `benchmark/benchmark.py`](https://github.com/AyedaOk/okeinla/tree/8ce1e395) (GPL-3.0); the per-tile gain-and-offset fit and the LinearRaw DNG output are RapidRoom work by yojen7 with Claude. The DNG tag set was checked against agriggio's greycard-denoise-raw (GPL-3.0); no code was imported from it. The weights are downloaded from the pinned revision only after the user agrees, never bundled. Notices: `src-tauri/resources/raw-denoise-licenses/Okeinla-GPL-3.0.txt` and `NAFNet-MIT.txt`.
 
 ## Harvested changes
 

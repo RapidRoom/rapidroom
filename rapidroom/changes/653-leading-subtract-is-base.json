@@ -1,0 +1,12 @@
+{
+  "id": "653-leading-subtract-is-base",
+  "title": "The first component of a mask is its base, whatever its mode says",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "A Subtract or Intersect component in first position used to leave the whole mask empty. It now selects its own area, so saved masks in that state change from selecting nothing to selecting that area."
+}

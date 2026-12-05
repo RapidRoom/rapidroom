@@ -5,6 +5,7 @@ export enum RapidRoomInvokes {
   GetAfAreas = 'get_af_areas',
   CreateDenoiseJob = 'create_denoise_job',
   ApplyDenoising = 'apply_denoising',
+  OkeinlaModelInstalled = 'okeinla_model_installed',
   GetLastRename = 'get_last_rename',
   GetAlbumsSnapshot = 'get_albums_snapshot',
   GetExportRecipes = 'get_export_recipes',
