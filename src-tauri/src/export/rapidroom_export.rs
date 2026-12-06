@@ -103,7 +103,31 @@ pub(crate) fn process_source_view(
                 "Rendered RAW denoise source {width}x{height} exceeds GPU image limit {limit} for depth effects"
             ));
         }
-        let (cropped, offset) = prepare_source_view(base_image, path, js_adjustments, Some(limit))?;
+        let retouched = if crate::retouch::live::patches_of(js_adjustments).is_empty() {
+            None
+        } else {
+            // Repair the source before cropping. The CPU warp below applies the
+            // lens vignette and chromatic correction to the baked pixels.
+            let mut repair_adjustments = js_adjustments.clone();
+            repair_adjustments["lensVignetteEnabled"] = false.into();
+            repair_adjustments["lensTcaEnabled"] = false.into();
+            crate::retouch::inpainting::retouched_base(
+                context,
+                base_image,
+                path,
+                &repair_adjustments,
+                is_raw,
+            )
+            .map_err(|e| format!("Cannot composite source repairs: {e}"))?
+        };
+        let (cropped, offset) = match &retouched {
+            Some(base) => {
+                let (cropped, offset) =
+                    prepare_source_view(base, path, js_adjustments, Some(limit))?;
+                (Cow::Owned(cropped.into_owned()), offset)
+            }
+            None => prepare_source_view(base_image, path, js_adjustments, Some(limit))?,
+        };
         (cropped, 1.0, Some(offset))
     } else {
         let (fitted, fit_scale) = fit_to_gpu(context, base_image);
@@ -118,7 +142,10 @@ pub(crate) fn process_source_view(
             Default::default(),
         )
     } else {
-        RenderSource::edited(&fitted, options.job_hash, path, js_adjustments).scaled(scale)
+        let source =
+            RenderSource::edited(&fitted, options.job_hash, path, js_adjustments).scaled(scale);
+        let crop_offset = source.crop_offset();
+        source.retouched(scale, crop_offset, is_raw)
     };
     let crop_offset = baked_crop.unwrap_or_else(|| source.crop_offset());
     let (img_w, img_h) = source.size();

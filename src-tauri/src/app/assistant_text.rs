@@ -181,6 +181,8 @@ fn opaque(key: &str, value: &str) -> bool {
             | "all"
             | "color"
             | "luminance"
+            | "vertical"
+            | "horizontal"
             | "quick-eraser"
             | "clone"
             | "heal"
@@ -202,6 +204,9 @@ fn opaque(key: &str, value: &str) -> bool {
         && matches!(value, "linear" | "zoom" | "spin" | "smooth" | "shutter"))
         || (key == "motionBlurLayer" && matches!(value, "auto" | "subject" | "panning" | "uniform"))
     {
+        return true;
+    }
+    if key == "primaries" && value == "rec2020" {
         return true;
     }
     if key == "parts" && crate::masks::face::FacePart::from_id(value).is_some() {
@@ -240,7 +245,9 @@ fn trusted_key(key: &str) -> bool {
             keys.insert(section.to_string());
             keys.extend(tools.iter().map(|tool| tool.to_string()));
         }
-        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation anchor sourceWarp mirrored from to enhance".split_whitespace().map(str::to_owned));
+        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation anchor cameraLensCorrectionVersion sourceWarp mirrored from to enhance primaries removal".split_whitespace().map(str::to_owned));
+        // Bitmap anchors serialize GeometryParams and LensProfile inside sourceWarp.
+        keys.extend("distortion vertical horizontal rotate aspect scale x_offset y_offset lens_distortion_amount lens_vignette_amount lens_tca_amount lens_distortion_enabled lens_tca_enabled lens_vignette_enabled lens sony_distortion guided_lines guided_perspective_enabled tca vignetting distortion_scale vignetting_scale p1 p2".split_whitespace().map(str::to_owned));
         keys.extend("maskId subMaskId coordinateSpace originalGeometry kind viewRect samples sharedRender renderWidth renderHeight region whiteBalanceSuggestion neutralRGBGainSuggestion available applied assumption warning whiteBalanceAdvice".split_whitespace().map(str::to_owned));
         if let Ok(schema) = serde_json::from_str::<Value>(include_str!("../../../rapidroom/adjustment-schema.json"))
             && let Some(parameters) = schema["parameters"].as_object() {
@@ -627,6 +634,21 @@ mod tests {
         for id in ids {
             assert!(trusted_key(id), "{id} must stay a trusted activeTools key");
         }
+    }
+
+    #[test]
+    fn projected_bitmap_warp_survives_exhausted_text_budget() {
+        use crate::render::geometry::GeometryParams;
+
+        let geometry = GeometryParams {
+            lens: Some(crate::adjustments::lens_correction::LensProfile::default()),
+            sony_distortion: Some(Default::default()),
+            ..Default::default()
+        };
+        let warp = json!({ "from": geometry, "to": null });
+        let descriptions = vec![json!({ "description": "x".repeat(1024) }); 4];
+        let result = project(&json!({ "entries": descriptions, "sourceWarp": warp }));
+        assert_eq!(result["sourceWarp"], warp);
     }
 
     #[test]

@@ -512,20 +512,15 @@ impl RenderedRecipe {
         }
         let state = app.state::<AppState>();
         let context = crate::render::gpu::context::get_or_init_gpu_context(&state, app)?;
-        // AI patches are live GPU ops upstream: bake them into the source like generative fill does.
         let adjustments = crate::masks::anchor::anchored(
             &self.snapshot.adjustments,
             path,
             image::GenericImageView::dimensions(image),
         );
-        let retouched =
-            crate::retouch::inpainting::retouched_base(&context, image, path, &adjustments, true)
-                .map_err(|e| format!("Cannot composite source repairs: {e}"))?;
-        let base = retouched.as_ref().unwrap_or(image);
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         self.identity_hash.hash(&mut hash);
         path.hash(&mut hash);
-        base.as_bytes().hash(&mut hash);
+        image.as_bytes().hash(&mut hash);
         let options = crate::export::SourceViewOptions {
             render: crate::render::options::resolve_render_options(settings, true),
             as_shot: self.as_shot,
@@ -534,11 +529,10 @@ impl RenderedRecipe {
             output_precision: crate::render::gpu::processor::RenderOutputPrecision::SixteenBit,
             require_gpu_render: true,
         };
-        let base_scale = crate::ai::upscale::scale_between(image, base);
         let view = crate::export::process_source_view(
             path,
-            base,
-            base_scale,
+            image,
+            1.0,
             &adjustments,
             &context,
             &state,

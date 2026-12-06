@@ -31,6 +31,7 @@ const ANCHOR_KEYS = [
   'lensDistortionAmount',
   'lensDistortionEnabled',
   'lensCorrectionMode',
+  'cameraLensCorrectionVersion',
   'lensMaker',
   'lensModel',
   'guidedPerspective',

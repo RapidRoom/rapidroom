@@ -144,6 +144,9 @@ describe('AI mask results', () => {
 
   it('keep what the user changed while the model ran', async () => {
     openPhoto('/a.raw', { grow: 0, feather: 0 });
+    useEditorStore.setState(({ adjustments }) => ({
+      adjustments: { ...adjustments, lensCorrectionMode: 'auto', cameraLensCorrectionVersion: 1 },
+    }));
     let answer!: (value: unknown) => void;
     mockCommand(
       Invokes.GenerateAiSkyMask,
@@ -166,7 +169,7 @@ describe('AI mask results', () => {
       grow: 7,
       feather: 3,
       maskDataBase64: 'sky-of-a',
-      anchor: expect.any(Object),
+      anchor: expect.objectContaining({ lensCorrectionMode: 'auto', cameraLensCorrectionVersion: 1 }),
     });
     await unmount();
   });
