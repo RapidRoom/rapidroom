@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Menu,
   Clapperboard,
+  ListFilter,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
@@ -44,7 +45,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { AlbumItem, AlbumGroup, Album, SortDirection, type FolderNode } from '../../../types/library';
+import { AlbumItem, AlbumGroup, SortDirection, type FolderNode } from '../../../types/library';
 import { FolderTreeSort } from '../../../types/settings';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { useShortcut } from '../../../hooks/useShortcuts';
@@ -156,7 +157,7 @@ const filterAlbumTree = (node: AlbumItem | null, query: string): AlbumItem | nul
   const lowerCaseQuery = query.toLowerCase();
   const isMatch = node.name.toLowerCase().includes(lowerCaseQuery);
 
-  if (node.type === 'album') {
+  if (node.type !== 'group') {
     return isMatch ? node : null;
   }
 
@@ -447,13 +448,19 @@ function AlbumTreeNode({
   const { setNodeRef, isOver, active } = useDroppable({
     id: `album-${sectionId}-${item.id}`,
     data: { type: 'album', id: item.id },
-    disabled: isGroup || isLayoutDragging,
+    disabled: item.type !== 'album' || isLayoutDragging,
   });
 
   const isImageDrag = active?.data?.current?.type === 'library-image';
-  const isDropTarget = isOver && isImageDrag && !isGroup;
+  const isDropTarget = isOver && isImageDrag && item.type === 'album';
 
-  let ItemIcon: LucideIcon = isGroup ? (isExpanded ? FolderOpen : Folder) : AlbumIcon;
+  let ItemIcon: LucideIcon = isGroup
+    ? isExpanded
+      ? FolderOpen
+      : Folder
+    : item.type === 'smart'
+      ? ListFilter
+      : AlbumIcon;
   if (item.icon && ALBUM_ICONS[item.icon]) {
     ItemIcon = ALBUM_ICONS[item.icon];
   }
@@ -463,14 +470,16 @@ function AlbumTreeNode({
 
   const iconKey = isDropTarget
     ? 'drop-target'
-    : item.icon || (isGroup ? (isExpanded ? 'group-open' : 'group-closed') : 'album');
+    : item.icon || (isGroup ? (isExpanded ? 'group-open' : 'group-closed') : item.type === 'smart' ? 'smart' : 'album');
 
   return (
     <Text as="div" color={TextColors.primary} weight={TextWeights.medium}>
       <div
         ref={setNodeRef}
         className={rowClassName(isSelected, isDropTarget)}
-        onClick={() => (isGroup ? onToggle(item.id) : onSelectAlbum(item.id, item.name, (item as Album).images))}
+        onClick={() =>
+          isGroup ? onToggle(item.id) : onSelectAlbum(item.id, item.name, item.type === 'album' ? item.images : [])
+        }
         onContextMenu={(e) => onContextMenu(e, item)}
       >
         <div className="relative w-5 h-5 flex items-center justify-center p-0.5 rounded-sm text-text-secondary shrink-0">

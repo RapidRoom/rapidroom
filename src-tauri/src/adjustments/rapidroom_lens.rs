@@ -21,6 +21,26 @@ type SourceCache = VecDeque<(SourceKey, Option<SonyCameraData>)>;
 static SOURCE_CACHE: once_cell::sync::Lazy<Mutex<SourceCache>> =
     once_cell::sync::Lazy::new(|| Mutex::new(VecDeque::new()));
 
+fn source_key(path: &Path) -> Option<SourceKey> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((
+        path.to_path_buf(),
+        metadata.len(),
+        metadata.modified().ok()?,
+    ))
+}
+
+/// The table of a Sony ARW already read in this session, for the price of one `stat`.
+fn cached_source_data(path: &Path) -> Option<Option<SonyCameraData>> {
+    let key = source_key(path)?;
+    SOURCE_CACHE
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(stamp, _)| *stamp == key)
+        .map(|(_, data)| data.clone())
+}
+
 fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCameraData> {
     if !path
         .extension()
@@ -31,12 +51,7 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
     {
         return None;
     }
-    let metadata = std::fs::metadata(path).ok()?;
-    let key = (
-        path.to_path_buf(),
-        metadata.len(),
-        metadata.modified().ok()?,
-    );
+    let key = source_key(path)?;
     if let Some((_, data)) = SOURCE_CACHE
         .lock()
         .unwrap()
@@ -47,11 +62,12 @@ fn source_data(path: &Path, exif: &HashMap<String, String>) -> Option<SonyCamera
     }
     // Old .rrexif/.rrdata caches may predate retention of Sony's tables.
     // Read the bounded source TIFF tags, not possibly stale sidecar strings.
-    let data = crate::library::file_ops::read_file_mapped(path)
+    let data = crate::decode::rapidroom_image_loader::RawFile::open(path)
         .ok()
-        .and_then(|bytes| {
+        .and_then(|file| {
             let mut fields = HashMap::from([("Make".into(), "SONY".into())]);
-            for (tag, values) in crate::metadata::exif_processing::sony_correction_metadata(&bytes)
+            for (tag, values) in
+                crate::metadata::exif_processing::sony_correction_metadata_in(&file)
             {
                 fields.insert(
                     tag.to_string(),
@@ -89,6 +105,10 @@ pub(crate) fn distortion_for_source(path: &str, adjustments: &Value) -> Option<[
         .is_some_and(|ext| ext.eq_ignore_ascii_case("arw"))
     {
         return None;
+    }
+    // Only Sony files get an entry, so a hit answers without reading the sidecar.
+    if let Some(data) = cached_source_data(&source) {
+        return data?.distortion;
     }
     let exif = crate::metadata::exif_processing::read_exif_for_query(&sidecar, &source)?;
     validated_distortion(&source, &exif)
@@ -399,11 +419,9 @@ mod tests {
         assert!(
             profile.distortion.is_none() && profile.vignetting.is_none() && profile.tca.is_none()
         );
-        let status = crate::adjustments::lens_correction::get_lens_correction_info(
-            path.clone(),
-            camera_auto(),
-        )
-        .unwrap();
+        let status =
+            crate::adjustments::lens_correction::lens_correction_info(path.clone(), camera_auto())
+                .unwrap();
         assert!(
             serde_json::to_value(status).unwrap()["distortion"]
                 .as_bool()
@@ -456,6 +474,21 @@ mod tests {
 
     fn camera_auto() -> Value {
         json!({"lensCorrectionMode":"auto","cameraLensCorrectionVersion":1})
+    }
+
+    #[test]
+    fn a_table_read_once_is_served_without_the_sidecar() {
+        let (dir, path) = sony_fixture([1024; SONY_KNOTS]);
+        let first = get_geometry_params_from_json(&path, &camera_auto());
+        assert_eq!(first.sony_distortion, Some([1024; SONY_KNOTS]));
+        // Only the raw stays: a repeat lookup must not need the cached EXIF or any sidecar.
+        std::fs::remove_file(crate::metadata::exif_processing::get_rrexif_path(
+            Path::new(&path),
+        ))
+        .unwrap();
+        let again = get_geometry_params_from_json(&path, &camera_auto());
+        assert_eq!(again.sony_distortion, Some([1024; SONY_KNOTS]));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

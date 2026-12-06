@@ -139,6 +139,18 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'library',
   },
   {
+    action: 'preview_prev_folder',
+    description: 'settings.keybinds.actions.preview_prev_folder',
+    defaultCombo: ['PageUp'],
+    section: 'library',
+  },
+  {
+    action: 'preview_next_folder',
+    description: 'settings.keybinds.actions.preview_next_folder',
+    defaultCombo: ['PageDown'],
+    section: 'library',
+  },
+  {
     action: 'zoom_in_step',
     description: 'settings.keybinds.actions.zoom_in_step',
     defaultCombo: ['ArrowUp'],
@@ -221,6 +233,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     action: 'toggle_af_points',
     description: 'settings.keybinds.actions.toggle_af_points',
     defaultCombo: ['KeyH'],
+    section: 'view',
+  },
+  {
+    action: 'cycle_variant',
+    description: 'settings.keybinds.actions.cycle_variant',
+    defaultCombo: ['KeyO'],
     section: 'view',
   },
   {

@@ -1,0 +1,13 @@
+{
+  "id": "412-bench-culling-phase",
+  "title": "Time culling selection changes in rapidraw bench",
+  "category": "ci",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Adds `culling` and `culling-cold` phases to the headless pipeline bench. They call the Culling view's full-resolution preview command with the decode retained or with an empty decoded-image cache, so culling speed work can be measured without the UI. Measurement only."
+}

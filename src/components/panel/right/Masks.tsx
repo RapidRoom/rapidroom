@@ -16,6 +16,7 @@ import {
   Spline,
   MopSparkles,
   PenTool,
+  Pentagon,
   Square,
   TextSearch,
   ScanFace,
@@ -63,6 +64,7 @@ export const MASK_ICON_MAP: Record<Mask, LucideIcon> = {
   [Mask.Linear]: TriangleRight,
   [Mask.Luminance]: Sun,
   [Mask.Pen]: PenTool,
+  [Mask.Polygon]: Pentagon,
   [Mask.QuickEraser]: Eraser,
   [Mask.Radial]: Circle,
   [Mask.Rectangle]: Square,
@@ -100,6 +102,7 @@ export const MASK_BASIC_TYPES: Array<MaskType> = [
   { disabled: false, icon: Circle, name: 'Radial', type: Mask.Radial },
   { disabled: false, icon: Square, name: 'Rectangle', type: Mask.Rectangle },
   { disabled: false, icon: PenTool, name: 'Pen', type: Mask.Pen },
+  { disabled: false, icon: Pentagon, name: 'Polygon', type: Mask.Polygon },
   { disabled: false, icon: Droplets, name: 'Flow', type: Mask.Flow },
   { disabled: false, icon: Magnet, name: 'Match Brush', type: Mask.MatchBrush },
 ];
@@ -190,6 +193,12 @@ export const AI_GENERATIVE_CREATION_TYPES: Array<MaskType> = [
     icon: PenTool,
     name: 'Pen',
     type: Mask.Pen,
+  },
+  {
+    disabled: false,
+    icon: Pentagon,
+    name: 'Polygon',
+    type: Mask.Polygon,
   },
 ];
 
