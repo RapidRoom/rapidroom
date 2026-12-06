@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "Adds a default+terminal clippy pass to the required clippy job while retaining the existing terminal-filtered tests in the headless job. Agent build check mode runs the same terminal clippy command and the filtered tests. Both reuse their existing Cargo target directories."
+  "notes": "Adds a default+terminal clippy pass to the required clippy job while retaining the existing terminal-filtered tests in the headless job. Agent build check mode runs the same terminal clippy command and the filtered tests. Both reuse their existing Cargo target directories. MCP-only assistant-text projection and name-echo helpers are gated to mcp or tests so terminal-only clippy stays clean without suppressions."
 }
