@@ -21,7 +21,7 @@ Binaries are hosted `agent-build.yml` release builds:
 ## Attribution
 
 - The upstream-only change (38903c11 → 7a8b5d0d) gives the same per-case deltas as main → sync. For example, R50 busy-agx shows max 19233 and mean 982.3 in both, and a7c2-33mp busy-tone shows max 37527 and mean 871.7 in both.
-- The sync renders of both busy sets are **byte-identical to upstream 7a8b5d0d** (40/40). The neutral set already differed from upstream because RapidRoom's defaults differ. Upstream's own neutral R50 change goes the same way (dE00 mean 2.78).
+- The sync renders of both busy sets are **byte-identical to upstream 7a8b5d0d** in 38 of 40 cases. The other two are `sony-a7cr-18mp-lossless-s`, which RapidRoom already rendered differently from upstream before this sync (upstream 38903c11 vs main a8156b4d: busy-agx dE00 mean 8.72, busy-tone 16.53), and the gap is the same after it (8.72, 16.87). Its main → sync change follows upstream's own 38903c11 → 7a8b5d0d change (busy-tone dE00 mean 1.40 vs 1.22). The neutral set already differed from upstream because RapidRoom's defaults differ. Upstream's own neutral R50 change goes the same way (dE00 mean 2.78).
 - Nothing in the diff comes from RapidRoom's conflict resolution.
 
 ## Crops
