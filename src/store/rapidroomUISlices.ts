@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { StoreApi } from 'zustand';
 import { Invokes } from '../types/invokes';
+import { Panel } from '../types/ui';
 import type { UIState } from './useUIStore';
 
 export type LightsOutMode = 'off' | 'dim' | 'black';
@@ -63,6 +64,8 @@ export interface RapidRoomUIState {
   openDenoiseModal: (paths: string[], isRaw: boolean) => void;
   closeDenoiseModal: () => void;
   presetCreationRequested: boolean;
+  presetSearchFocusRequest: number;
+  requestPresetSearchFocus: () => void;
   focusPeaking: boolean;
   afPoints: boolean;
   cycleLightsOut: (direction?: 1 | -1) => void;
@@ -135,6 +138,11 @@ export function createRapidRoomSlices(
         };
       }),
     presetCreationRequested: false,
+    presetSearchFocusRequest: 0,
+    requestPresetSearchFocus: () => {
+      get().setPanel(Panel.Presets);
+      set((state) => ({ presetSearchFocusRequest: state.presetSearchFocusRequest + 1 }));
+    },
     focusPeaking: false,
     afPoints: false,
     cycleLightsOut: (direction = 1) =>

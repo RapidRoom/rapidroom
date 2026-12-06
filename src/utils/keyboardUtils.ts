@@ -363,6 +363,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'panels',
   },
   {
+    action: 'focus_preset_search',
+    description: 'settings.keybinds.actions.focus_preset_search',
+    defaultCombo: ['ctrl', 'shift', 'KeyP'],
+    section: 'panels',
+  },
+  {
     action: 'toggle_metadata',
     description: 'settings.keybinds.actions.toggle_metadata',
     defaultCombo: ['KeyI'],

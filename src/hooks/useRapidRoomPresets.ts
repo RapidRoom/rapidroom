@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
@@ -7,11 +7,48 @@ import { useUIStore } from '../store/useUIStore';
 import type { Preset, SelectedImage } from '../types/editor';
 import type { Adjustments } from '../utils/adjustments';
 import { commitPresetApplication, prepareStyleRemoval } from '../utils/presetApplication';
+import { createDelayedHoverPreview, registerHoverPreviewClearer } from '../utils/presetHoverPreview';
+import { resolveRecentPresets, useRecentPresetsStore } from '../utils/rapidroom/recentPresets';
 import { debouncedSetHistory, type useHoverPreview } from './useEditorActions';
+import type { UserPreset } from './usePresets';
 import { useAppliedPreset } from './useAppliedPreset';
 
 type HoverPreview = ReturnType<typeof useHoverPreview>;
+type HoverBuild = (adjustments: Adjustments) => Adjustments;
 type SetAdjustments = (updater: (prev: Adjustments) => Adjustments, label?: string) => void;
+
+// Delays hover-preview start so sweeping across preset rows does not trigger a render per row.
+export function useRapidRoomDelayedHoverPreview(hoverPreview: HoverPreview): HoverPreview {
+  const baseRef = useRef(hoverPreview);
+  baseRef.current = hoverPreview;
+
+  const controller = useMemo(
+    () =>
+      createDelayedHoverPreview<HoverBuild>({
+        show: (build) => baseRef.current.show(build),
+        leave: () => baseRef.current.leave(),
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    const unregister = registerHoverPreviewClearer(controller.cancel);
+    return () => {
+      unregister();
+      controller.cancel();
+    };
+  }, [controller]);
+
+  return useMemo(() => ({ show: controller.show, leave: controller.leave }), [controller]);
+}
+
+export function useRapidRoomRecentPresets(visiblePresets: UserPreset[], deletingItemId: string | null): Preset[] {
+  const recentPresetIds = useRecentPresetsStore((s) => s.recentPresetIds);
+  return useMemo(
+    () => resolveRecentPresets(recentPresetIds, visiblePresets, deletingItemId),
+    [recentPresetIds, visiblePresets, deletingItemId],
+  );
+}
 
 // The applied preset or style stack for the open photo, and the Applied Styles section's open state.
 export function useRapidRoomAppliedPresets() {

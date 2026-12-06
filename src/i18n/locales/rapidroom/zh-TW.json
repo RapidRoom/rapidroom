@@ -251,6 +251,7 @@
       "favorites": "收藏",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "最近使用",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "加入收藏",
@@ -833,6 +834,7 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "標記為留用",
         "flag_reject": "標記為拒絕",
+        "focus_preset_search": "聚焦預設搜尋框",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",

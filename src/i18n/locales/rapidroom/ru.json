@@ -260,6 +260,7 @@
       "favorites": "Избранное",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Недавно использованные",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Добавить в избранное",
@@ -869,6 +870,7 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Отметить как «выбрано»",
         "flag_reject": "Отметить как «отклонено»",
+        "focus_preset_search": "Перейти к поиску пресетов",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
