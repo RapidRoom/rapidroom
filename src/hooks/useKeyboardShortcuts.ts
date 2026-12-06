@@ -776,6 +776,14 @@ export const useKeyboardShortcuts = ({
           s.ui.setPanel(Panel.Presets);
         },
       },
+      focus_preset_search: {
+        shouldFire: (s: StoreState) =>
+          (s.ui.activeView === 'library' || s.ui.activeView === 'editor') && !s.ui.isFullScreen,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          s.ui.requestPresetSearchFocus();
+        },
+      },
       toggle_metadata: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent, s: StoreState) => {

@@ -248,6 +248,7 @@
       "favorites": "Favorieten",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Recent gebruikt",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Toevoegen aan favorieten",
@@ -820,6 +821,7 @@
       "actions": {
         "cycle_lights_out": "Lights Out doorlopen",
         "cycle_lights_out_reverse": "Lights Out achteruit doorlopen",
+        "focus_preset_search": "Zoekveld voor voorinstellingen activeren",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",

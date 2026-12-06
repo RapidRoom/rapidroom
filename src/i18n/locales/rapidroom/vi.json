@@ -256,6 +256,7 @@
       "favorites": "Favorites",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Dùng gần đây",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Add to favorites",
@@ -863,6 +864,7 @@
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "focus_preset_search": "Đưa con trỏ vào ô tìm preset",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "save_preset_xmp": "Save new XMP preset",

@@ -10,7 +10,8 @@ import type { Preset } from '../../../types/editor';
 import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
-import { clearPresetHoverPreview } from '../../../utils/presetHoverPreview';
+import { PRESET_HOVER_INTENT_DELAY_MS, clearPresetHoverPreview } from '../../../utils/presetHoverPreview';
+import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
 import { debouncedSetHistory } from '../../../hooks/useEditorActions';
 import PresetsPanel from './PresetsPanel';
 const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
@@ -38,6 +39,7 @@ afterEach(async () => {
   fixtures.presets[0].preset.cameraModelRestriction = undefined;
   fixtures.presets.splice(1);
   clearPresetHoverPreview();
+  useRecentPresetsStore.getState().clearRecentPresets();
   debouncedSetHistory.cancel();
 });
 
@@ -182,6 +184,9 @@ it('does not mark a hover-only preset preview', async () => {
   photo(path);
   await mount();
   await act(async () => row().dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, PRESET_HOVER_INTENT_DELAY_MS + 25));
+  });
   expect(useEditorStore.getState().previewOverride?.exposure).toBe(2);
   expect(container!.querySelector('[data-applied-preset]')).toBeNull();
   expect(persisted.has(path)).toBe(false);
