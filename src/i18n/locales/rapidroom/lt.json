@@ -701,7 +701,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite."
+        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite.",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "storage": {
         "searchIndex": "Paieškos indeksas",
@@ -722,10 +723,7 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Programos podėlyje laikyti ribotus aplankų sąrašus, metaduomenis (be GPS) ir miniatiūrų raktus, kad būtų galima naršyti tik skaitymo režimu, kai diskas ar bendrinamas aplankas nepasiekiamas.",
-      "modals": {
-        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
-      }
+      "offlineBrowsingDesc": "Programos podėlyje laikyti ribotus aplankų sąrašus, metaduomenis (be GPS) ir miniatiūrų raktus, kad būtų galima naršyti tik skaitymo režimu, kai diskas ar bendrinamas aplankas nepasiekiamas."
     },
     "keybinds": {
       "actions": {

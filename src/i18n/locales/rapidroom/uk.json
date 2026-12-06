@@ -705,7 +705,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття."
+        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття.",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "storage": {
         "searchIndex": "Пошуковий індекс",
@@ -726,10 +727,7 @@
       "workspace": "Workspace Layout",
       "workspaceDesc": "Panel layout for photo editing.",
       "offlineBrowsing": "Offline folder browsing",
-      "offlineBrowsingDesc": "Зберігати обмежені списки папок, метадані (без GPS) і ключі мініатюр у кеші застосунку для перегляду лише для читання, коли диск або спільна папка недоступні.",
-      "modals": {
-        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
-      }
+      "offlineBrowsingDesc": "Зберігати обмежені списки папок, метадані (без GPS) і ключі мініатюр у кеші застосунку для перегляду лише для читання, коли диск або спільна папка недоступні."
     },
     "keybinds": {
       "actions": {
