@@ -670,6 +670,44 @@ mod tests {
     }
 
     #[test]
+    fn preview_skips_videos_video_projects_and_missing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.jpg");
+        let second = dir.path().join("second.jpg");
+        let video = dir.path().join("clip.mp4");
+        let project = dir.path().join("project.rrproj");
+        let missing = dir.path().join("missing.jpg");
+        for path in [&first, &second, &video, &project] {
+            std::fs::write(path, b"fixture").unwrap();
+        }
+        for (path, date) in [
+            (&first, "2026:10:12 12:00:00"),
+            (&second, "2026:10:12 12:00:01"),
+        ] {
+            let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+            std::fs::write(
+                sidecar,
+                serde_json::to_vec(&serde_json::json!({
+                    "exif": {"DateTimeOriginal": date, "ExposureTime": "1/100"}
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        let paths = [first.clone(), video, project, missing, second.clone()]
+            .map(|path| path.to_string_lossy().into_owned())
+            .into();
+        let groups = tauri::async_runtime::block_on(preview_photo_stacks(paths, 1.0)).unwrap();
+        assert_eq!(
+            groups,
+            vec![vec![
+                first.to_string_lossy().into_owned(),
+                second.to_string_lossy().into_owned(),
+            ]]
+        );
+    }
+
+    #[test]
     fn stack_edits_still_reject_videos() {
         let dir = tempfile::tempdir().unwrap();
         let photo = dir.path().join("a.jpg");
