@@ -232,6 +232,14 @@ impl FolderCache {
         self.entries.insert(name, Entry { fingerprint, score });
         self.dirty = true;
     }
+
+    fn retain_names(&mut self, names: &HashSet<String>) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|name, _| names.contains(name));
+        let removed = self.entries.len() != before;
+        self.dirty |= removed;
+        removed
+    }
 }
 
 fn split(source: &Path) -> Option<(PathBuf, String)> {
@@ -258,9 +266,26 @@ fn cache_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
-fn cached_score(scorer: &mut Scorer, cache_dir: &Path, source: &Path) -> Option<Option<Measured>> {
+pub fn clear_disk_cache(cache_dir: &Path) -> std::io::Result<()> {
+    let mut scorer = SCORER.0.lock().unwrap_or_else(PoisonError::into_inner);
+    scorer.caches.clear();
+    scorer.queue.clear();
+    drop(scorer);
+    match std::fs::remove_dir_all(cache_dir.join("focus-scores")) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+fn cached_score(
+    scorer: &mut Scorer,
+    cache_dir: &Path,
+    source: &Path,
+    fingerprint: Option<Fingerprint>,
+) -> Option<Option<Measured>> {
     let (folder, name) = split(source)?;
-    let fingerprint = Fingerprint::read(source)?;
+    let fingerprint = fingerprint?;
     scorer
         .caches
         .entry(folder.clone())
@@ -416,28 +441,45 @@ pub async fn request_focus_scores(
     let cache_dir = cache_dir(&app_handle)?;
     tauri::async_runtime::spawn_blocking(move || {
         let (lock, signal) = &*SCORER;
+        let front = front.unwrap_or(false);
         let mut known = HashMap::new();
-        let mut missing = Vec::new();
+        let mut prepared = Vec::new();
+        let mut requested: HashMap<PathBuf, HashSet<String>> = HashMap::new();
         let mut seen = HashSet::new();
+        for path in paths {
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let (source, _) = parse_virtual_path(&path);
+            if is_video_file(&source) {
+                known.insert(path, None);
+                continue;
+            }
+            let fingerprint = Fingerprint::read(&source);
+            if !front && let Some((folder, name)) = split(&source) {
+                requested.entry(folder).or_default().insert(name);
+            }
+            prepared.push((path, source, fingerprint));
+        }
         {
             let mut scorer = lock.lock().unwrap_or_else(PoisonError::into_inner);
-            for path in paths {
-                if !seen.insert(path.clone()) {
-                    continue;
-                }
-                let (source, _) = parse_virtual_path(&path);
-                if is_video_file(&source) {
-                    known.insert(path, None);
-                    continue;
-                }
-                match cached_score(&mut scorer, &cache_dir, &source) {
+            for (folder, names) in requested {
+                scorer
+                    .caches
+                    .entry(folder.clone())
+                    .or_insert_with(|| FolderCache::load(&cache_dir, &folder))
+                    .retain_names(&names);
+            }
+            let mut missing = Vec::new();
+            for (path, source, fingerprint) in prepared {
+                match cached_score(&mut scorer, &cache_dir, &source, fingerprint) {
                     Some(score) => {
                         known.insert(path, score.map(FocusScore::from));
                     }
                     None => missing.push(path),
                 }
             }
-            if front.unwrap_or(false) {
+            if front {
                 scorer.queue.retain(|path| !seen.contains(path));
                 for path in missing.into_iter().rev() {
                     scorer.queue.push_front(path);
@@ -445,7 +487,8 @@ pub async fn request_focus_scores(
             } else {
                 scorer.queue = missing.into();
             }
-            if !scorer.queue.is_empty() && !scorer.running {
+            let needs_flush = scorer.caches.values().any(|cache| cache.dirty);
+            if (!scorer.queue.is_empty() || needs_flush) && !scorer.running {
                 scorer.running = true;
                 let handle = app_handle.clone();
                 let dir = cache_dir.clone();
@@ -571,7 +614,10 @@ mod tests {
             focus: 900.0,
         };
         let mut scorer = Scorer::default();
-        assert_eq!(cached_score(&mut scorer, &cache_dir, &photo), None);
+        assert_eq!(
+            cached_score(&mut scorer, &cache_dir, &photo, Fingerprint::read(&photo)),
+            None
+        );
         let (folder, name) = split(&photo).unwrap();
         let mut cache = FolderCache::load(&cache_dir, &folder);
         cache.store(name, Fingerprint::read(&photo).unwrap(), Some(measured));
@@ -581,13 +627,16 @@ mod tests {
 
         let mut scorer = Scorer::default();
         assert_eq!(
-            cached_score(&mut scorer, &cache_dir, &photo),
+            cached_score(&mut scorer, &cache_dir, &photo, Fingerprint::read(&photo)),
             Some(Some(measured))
         );
 
         std::fs::write(&photo, b"second, longer").unwrap();
         let mut scorer = Scorer::default();
-        assert_eq!(cached_score(&mut scorer, &cache_dir, &photo), None);
+        assert_eq!(
+            cached_score(&mut scorer, &cache_dir, &photo, Fingerprint::read(&photo)),
+            None
+        );
 
         let file = std::fs::File::options().write(true).open(&photo).unwrap();
         let mut scorer = Scorer::default();
@@ -595,13 +644,60 @@ mod tests {
         let mut cache = FolderCache::load(&cache_dir, &folder);
         cache.store(name, Fingerprint::read(&photo).unwrap(), None);
         cache.save(&cache_dir).unwrap();
-        assert_eq!(cached_score(&mut scorer, &cache_dir, &photo), Some(None));
+        assert_eq!(
+            cached_score(&mut scorer, &cache_dir, &photo, Fingerprint::read(&photo)),
+            Some(None)
+        );
         file.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000))
             .unwrap();
         let mut scorer = Scorer::default();
-        assert_eq!(cached_score(&mut scorer, &cache_dir, &photo), None);
+        assert_eq!(
+            cached_score(&mut scorer, &cache_dir, &photo, Fingerprint::read(&photo)),
+            None
+        );
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn folder_cache_prunes_deleted_names_and_saves_the_pruned_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = dir.path().join("photos");
+        let cache_dir = dir.path().join("cache");
+        std::fs::create_dir_all(&photos).unwrap();
+        let keep = photos.join("keep.jpg");
+        let gone = photos.join("gone.jpg");
+        std::fs::write(&keep, b"keep").unwrap();
+        std::fs::write(&gone, b"gone").unwrap();
+        let measured = Measured {
+            sharpness: 61.5,
+            focus: 900.0,
+        };
+        let mut cache = FolderCache::load(&cache_dir, &photos);
+        for path in [&keep, &gone] {
+            let (_, name) = split(path).unwrap();
+            cache.store(name, Fingerprint::read(path).unwrap(), Some(measured));
+        }
+        cache.save(&cache_dir).unwrap();
+
+        assert!(cache.retain_names(&HashSet::from(["keep.jpg".to_string()])));
+        assert!(cache.dirty);
+        cache.save(&cache_dir).unwrap();
+        let saved = FolderCache::load(&cache_dir, &photos);
+        assert!(saved.entries.contains_key("keep.jpg"));
+        assert!(!saved.entries.contains_key("gone.jpg"));
+        assert!(!cache.retain_names(&HashSet::from(["keep.jpg".to_string()])));
+    }
+
+    #[test]
+    fn clear_disk_cache_removes_focus_scores() {
+        let dir = tempfile::tempdir().unwrap();
+        let scores = dir.path().join("focus-scores");
+        std::fs::create_dir_all(&scores).unwrap();
+        std::fs::write(scores.join("folder.json"), b"cache").unwrap();
+        clear_disk_cache(dir.path()).unwrap();
+        assert!(!scores.exists());
+        clear_disk_cache(dir.path()).unwrap();
     }
 
     #[test]

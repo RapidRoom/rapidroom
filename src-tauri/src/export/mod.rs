@@ -921,6 +921,7 @@ pub(crate) async fn export_images_impl(
             }
         }
 
+        crate::integrations::immich::finish_export(Path::new(&output_folder_path));
         let records = Arc::clone(&export_records);
         let _ = tokio::task::spawn_blocking(move || records.save()).await;
 
