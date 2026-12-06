@@ -40,14 +40,13 @@ pub(super) fn definitions() -> Vec<Value> {
         "imagePath":{"type":"string"},
         "expectedRevision":{"type":"string"},
         "enable":{"type":"boolean","default":false},
-        "regenerate":{"type":"boolean","default":false},
         "maxDimension":{"type":"integer","minimum":64,"maximum":512,"default":256},
         "label":{"type":"string","minLength":1,"maxLength":160},
         "verbose":{"type":"boolean","default":false}});
     let schema = json!({"type":"object","additionalProperties":false,"properties":properties,"required":["imagePath"]});
     [
-        ("generate_relight_normal_map", "Run the same local surface-normal model as the GUI's Relight panel and store the map for this photo (`relightNormalMap`). Call it before placing `relightLights`: Relight does nothing without the map. Pass `enable: true` to also turn `relightEnabled` on in the same undoable step. Reuses the photo's existing map unless `regenerate` is true. Returns a small preview of the map in source space (the space `relightLights` x/y use). Uses existing verified GUI model downloads if missing; no cloud inference. May take several minutes on first use."),
-        ("generate_fog_depth_map", "Run the same local depth model as the GUI's Fog panel and store the map for this photo (`fogDepthMap`). Call it before setting the fog controls: Fog does nothing without the map. Pass `enable: true` to also turn `fogEnabled` on in the same undoable step. Reuses the photo's existing map unless `regenerate` is true. Returns a small preview of the depth map (white = near). Uses existing verified GUI model downloads if missing; no cloud inference. May take several minutes on first use."),
+        ("generate_relight_normal_map", "Run the same local surface-normal model as the GUI's Relight panel and store the map for this photo (`relightNormalMap`). Call it before placing `relightLights`: Relight does nothing without the map. Pass `enable: true` to also turn `relightEnabled` on in the same undoable step. Reuses the photo's existing map. Returns a small preview of the map in source space (the space `relightLights` x/y use). Uses existing verified GUI model downloads if missing; no cloud inference. May take several minutes on first use."),
+        ("generate_fog_depth_map", "Run the same local depth model as the GUI's Fog panel and store the map for this photo (`fogDepthMap`). Call it before setting the fog controls: Fog does nothing without the map. Pass `enable: true` to also turn `fogEnabled` on in the same undoable step. Reuses the photo's existing map. Returns a small preview of the depth map (white = near). Uses existing verified GUI model downloads if missing; no cloud inference. May take several minutes on first use."),
     ]
     .into_iter()
     .map(|(name, description)| json!({"name":name,"description":description,"inputSchema":schema}))
@@ -56,7 +55,6 @@ pub(super) fn definitions() -> Vec<Value> {
 
 struct Options {
     enable: bool,
-    regenerate: bool,
     max_dimension: u32,
     title: String,
     verbose: bool,
@@ -70,7 +68,6 @@ fn options(args: &Value, effect: &Effect) -> Result<Options, String> {
         .ok_or("maxDimension must be an integer from 64 to 512")? as u32;
     Ok(Options {
         enable: preview::option(args, "enable")?,
-        regenerate: preview::option(args, "regenerate")?,
         max_dimension,
         title: tools::history_label(args)?
             .unwrap_or_else(|| format!("AI: Generate {} map", effect.name)),
@@ -173,7 +170,7 @@ pub(super) async fn call(app: &AppHandle, name: &str, args: &Value) -> Result<Va
         .ok_or("Unable to identify the loaded image; no edit was applied")?;
 
     let existing = &before["adjustments"][effect.map_key];
-    let reused = !options.regenerate && is_current_for(existing, effect, &source_id);
+    let reused = is_current_for(existing, effect, &source_id);
     let reference = if reused {
         existing.as_str().unwrap_or_default().to_owned()
     } else {
@@ -253,7 +250,7 @@ mod tests {
         let parsed = options(&json!({"imagePath":"/a.raw"}), effect).unwrap();
         assert_eq!(parsed.max_dimension, 256);
         assert_eq!(parsed.title, "AI: Generate Relight map");
-        assert!(!parsed.enable && !parsed.regenerate && !parsed.verbose);
+        assert!(!parsed.enable && !parsed.verbose);
         let custom = options(
             &json!({"label":"Start relight","enable":true,"maxDimension":64}),
             effect,
@@ -266,7 +263,6 @@ mod tests {
             json!({"maxDimension":513}),
             json!({"maxDimension":"256"}),
             json!({"enable":"yes"}),
-            json!({"regenerate":1}),
             json!({"label":""}),
         ] {
             assert!(options(&bad, effect).is_err(), "{bad}");
