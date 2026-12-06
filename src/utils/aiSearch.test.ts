@@ -9,7 +9,7 @@ import { toast } from 'react-toastify';
 import { findSimilar, searchByDescription, toSimilaritySearch } from './aiSearch';
 import { useLibraryStore } from '../store/useLibraryStore';
 
-const image = (path: string) => ({ path }) as never;
+const image = (path: string, modified = 0) => ({ path, modified }) as never;
 
 describe('AI search helpers', () => {
   it('turns backend matches into a score map', () => {
@@ -33,11 +33,20 @@ describe('AI search helpers', () => {
   });
 
   it('searches the photos in view and keeps the result for that folder only', async () => {
-    useLibraryStore.setState({ imageList: [image('/f/a.jpg'), image('/f/b.jpg')], currentFolderPath: '/f' });
+    useLibraryStore.setState({
+      imageList: [image('/f/a.jpg', 1700000000), image('/f/b.jpg', 1700000050)],
+      currentFolderPath: '/f',
+    });
     vi.mocked(invoke).mockResolvedValueOnce({ matches: [{ path: '/f/b.jpg', score: 0.3 }], indexed: 2, total: 2 });
 
     expect(await searchByDescription('  red car ')).toBe(true);
-    expect(invoke).toHaveBeenCalledWith('search_images_by_text', { query: 'red car', paths: ['/f/a.jpg', '/f/b.jpg'] });
+    expect(invoke).toHaveBeenCalledWith('search_images_by_text', {
+      query: 'red car',
+      photos: [
+        { path: '/f/a.jpg', modified: 1700000000 },
+        { path: '/f/b.jpg', modified: 1700000050 },
+      ],
+    });
     expect(useLibraryStore.getState().similaritySearch?.scores).toEqual({ '/f/b.jpg': 0.3 });
 
     useLibraryStore.setState({ currentFolderPath: '/g' });

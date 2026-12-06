@@ -173,6 +173,14 @@ async fn run(
     result
 }
 
+fn partial_path(path: &Path, asset_id: &str) -> Result<PathBuf, String> {
+    let parent = path.parent().ok_or("Invalid cache path")?;
+    let name = path.file_name().ok_or("Invalid cache path")?;
+    // A hash, not the name itself, so a long server file name can't exceed NAME_MAX.
+    let hash = blake3::hash(name.as_encoded_bytes()).to_hex();
+    Ok(parent.join(format!(".{asset_id}.{}{PARTIAL}", &hash[..16])))
+}
+
 async fn fetch(
     app_handle: &AppHandle,
     session: &Session,
@@ -207,7 +215,7 @@ async fn fetch(
             })
             .unwrap_or_default(),
     };
-    let partial = parent.join(format!(".{asset_id}{PARTIAL}"));
+    let partial = partial_path(path, asset_id)?;
     let mut reported: Option<Instant> = None;
     let mut progress = |current: u64, total: Option<u64>| {
         if reported.is_some_and(|at| at.elapsed() < PROGRESS_INTERVAL) {
@@ -416,5 +424,21 @@ fn prune_cache(cache_dir: &Path, limit_bytes: u64, kept: impl FnOnce() -> Kept) 
         if file.used <= an_hour_ago && std::fs::remove_file(&file.path).is_ok() {
             total = total.saturating_sub(file.size);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_downloads_are_unique_to_the_target_file_name() {
+        let id = "00000000-0000-0000-0000-000000000001";
+        let first = partial_path(Path::new("/cache/asset/First.ARW"), id).unwrap();
+        let second = partial_path(Path::new("/cache/asset/Second.ARW"), id).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(first.parent(), Some(Path::new("/cache/asset")));
+        let long = partial_path(&Path::new("/cache/asset").join("x".repeat(250)), id).unwrap();
+        assert!(long.file_name().unwrap().len() < 255);
     }
 }

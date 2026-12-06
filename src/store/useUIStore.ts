@@ -85,6 +85,11 @@ interface CullingModalState {
   pathsToCull: Array<string>;
 }
 
+interface DuplicatesModalState {
+  isOpen: boolean;
+  paths: Array<string>;
+}
+
 export type WorkspaceMode = 'photo' | 'video';
 export type VideoLayout = 'landscape' | 'portrait';
 export type LayoutSlot = WorkspaceMode | 'videoPortrait';
@@ -591,6 +596,7 @@ export interface UIState extends RapidRoomUIState {
   confirmModalState: ConfirmModalState;
   mergeModalState: MergeModalState;
   cullingModalState: CullingModalState;
+  duplicatesModalState: DuplicatesModalState;
   collageModalState: CollageModalState;
   openModals: number;
 
@@ -689,6 +695,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   confirmModalState: { isOpen: false },
   mergeModalState: CLOSED_MERGE_MODAL_STATE,
   cullingModalState: { isOpen: false, pathsToCull: [] },
+  duplicatesModalState: { isOpen: false, paths: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
 

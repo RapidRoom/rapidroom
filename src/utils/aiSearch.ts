@@ -39,11 +39,15 @@ function reportError(err: unknown) {
   );
 }
 
-/** The photos in view (videos never get an embedding), and a check that the view hasn't changed
- * while the backend was working, so late results don't land on another folder or album. */
+/** The photos in view (videos never get an embedding), each with the modified time the listing shows
+ * so the backend ignores an embedding made from another file of the same name, and a check that the
+ * view hasn't changed while the backend was working, so late results don't land on another folder
+ * or album. */
 function currentView(generation: number) {
   const { imageList, currentFolderPath, activeAlbumId } = useLibraryStore.getState();
-  const paths = imageList.map((image) => image.path).filter(isPhotoFile);
+  const photos = imageList
+    .filter((image) => isPhotoFile(image.path))
+    .map((image) => ({ path: image.path, modified: image.modified }));
   const unchanged = () => {
     const now = useLibraryStore.getState();
     return (
@@ -52,16 +56,16 @@ function currentView(generation: number) {
       now.activeAlbumId === activeAlbumId
     );
   };
-  return { paths, unchanged };
+  return { photos, unchanged };
 }
 
 /** Ranks the photos in the current view by how well they match `query`. Runs on this machine. */
 export async function searchByDescription(query: string): Promise<boolean> {
   const trimmed = query.trim();
   if (!trimmed) return false;
-  const { paths, unchanged } = currentView(++searchGeneration);
+  const { photos, unchanged } = currentView(++searchGeneration);
   try {
-    const results = await invoke<SimilarityResults>(Invokes.SearchImagesByText, { query: trimmed, paths });
+    const results = await invoke<SimilarityResults>(Invokes.SearchImagesByText, { query: trimmed, photos });
     if (!unchanged()) return false;
     useLibraryStore.setState({ similaritySearch: toSimilaritySearch('text', trimmed, results) });
     return true;
@@ -73,9 +77,9 @@ export async function searchByDescription(query: string): Promise<boolean> {
 
 /** Shows the photos in the current view that look like `path`, most similar first. */
 export async function findSimilar(path: string): Promise<boolean> {
-  const { paths, unchanged } = currentView(++searchGeneration);
+  const { photos, unchanged } = currentView(++searchGeneration);
   try {
-    const results = await invoke<SimilarityResults>(Invokes.FindSimilarImages, { path, paths });
+    const results = await invoke<SimilarityResults>(Invokes.FindSimilarImages, { path, photos });
     if (!unchanged()) return false;
     useLibraryStore.setState({ similaritySearch: toSimilaritySearch('image', path, results) });
     return true;

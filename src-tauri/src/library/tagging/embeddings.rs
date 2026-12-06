@@ -22,6 +22,11 @@ pub struct Fingerprint {
 }
 
 impl Fingerprint {
+    /// The modification time in whole seconds, as the library listing reports it.
+    pub fn modified_secs(&self) -> u64 {
+        self.modified_ns / 1_000_000_000
+    }
+
     pub fn of(path: &Path) -> Option<Self> {
         let meta = fs::metadata(path).ok()?;
         let modified_ns = meta
@@ -73,13 +78,30 @@ impl FolderEmbeddings {
             .is_some_and(|entry| entry.fingerprint == fingerprint)
     }
 
-    /// The stored embedding, unit length. Searches skip the fingerprint check so a big folder
-    /// on a network share needs no per-file `stat`; indexing replaces stale entries.
-    pub fn get(&self, name: &str) -> Option<Vec<f32>> {
-        let entry = self.entries.get(name)?;
+    fn vector(entry: &Entry) -> Vec<f32> {
         let mut vector: Vec<f32> = entry.embedding.iter().map(|v| v.to_f32()).collect();
         normalize(&mut vector);
-        Some(vector)
+        vector
+    }
+
+    /// The stored embedding, unit length, when it was made from this exact version of the file.
+    pub fn get_current(&self, name: &str, fingerprint: Fingerprint) -> Option<Vec<f32>> {
+        let entry = self
+            .entries
+            .get(name)
+            .filter(|entry| entry.fingerprint == fingerprint)?;
+        Some(Self::vector(entry))
+    }
+
+    /// The stored embedding, unit length, when its file has the modification time (whole
+    /// seconds) the library listing shows now. Searches use this, so a big folder on a network
+    /// share needs no per-file `stat`; the listing has no size, so only the time is compared.
+    pub fn get_listed(&self, name: &str, modified_secs: u64) -> Option<Vec<f32>> {
+        let entry = self
+            .entries
+            .get(name)
+            .filter(|entry| entry.fingerprint.modified_secs() == modified_secs)?;
+        Some(Self::vector(entry))
     }
 
     pub fn insert(&mut self, name: String, fingerprint: Fingerprint, embedding: &[f32]) {
@@ -98,8 +120,10 @@ impl FolderEmbeddings {
     }
 
     /// Drops entries for files that are no longer in the folder.
-    pub fn retain_names(&mut self, keep: impl Fn(&str) -> bool) {
+    pub fn retain_names(&mut self, keep: impl Fn(&str) -> bool) -> bool {
+        let before = self.entries.len();
         self.entries.retain(|name, _| keep(name));
+        self.entries.len() != before
     }
 
     pub fn encode(&self, folder: &Path) -> Vec<u8> {
@@ -251,11 +275,27 @@ pub fn rank<K>(
     scored
 }
 
-/// Keeps the results that score close to the best one. Text-to-image cosine scores from CLIP sit
-/// in a narrow band (about 0.15 to 0.35), so a fixed cut-off would be wrong for some queries.
-pub fn keep_close_to_best<K>(mut ranked: Vec<(K, f32)>, margin: f32) -> Vec<(K, f32)> {
+/// Keeps the results that score within `relative_margin` (a fraction of the best score, e.g.
+/// `0.12` for 12%) of the best positive match. Whenever the best match clears `floor`, the
+/// cut-off never drops below `floor`, preventing borderline queries from pulling in the noise
+/// tail.
+pub fn keep_within_relative_margin<K>(
+    mut ranked: Vec<(K, f32)>,
+    relative_margin: f32,
+    floor: f32,
+) -> Vec<(K, f32)> {
     if let Some(best) = ranked.first().map(|(_, score)| *score) {
-        ranked.retain(|(_, score)| *score >= best - margin);
+        let relative_cut = if best > 0.0 {
+            best * (1.0 - relative_margin)
+        } else {
+            best
+        };
+        let cutoff = if best >= floor {
+            relative_cut.max(floor)
+        } else {
+            relative_cut
+        };
+        ranked.retain(|(_, score)| *score >= cutoff);
     }
     ranked
 }
@@ -295,7 +335,7 @@ mod tests {
         assert_eq!(decoded.len(), 2);
         assert!(decoded.is_current("a.ARW", fp(10)));
         assert!(!decoded.is_current("a.ARW", fp(11)));
-        let restored = decoded.get("b.jpg").unwrap();
+        let restored = decoded.get_current("b.jpg", fp(20)).unwrap();
         let cosine: f32 = restored.iter().zip(unit(2)).map(|(a, b)| a * b).sum();
         assert!(cosine > 0.9999, "f16 storage kept cosine {cosine}");
     }
@@ -361,9 +401,20 @@ mod tests {
     }
 
     #[test]
-    fn close_to_best_drops_the_long_tail() {
-        let ranked = vec![("a", 0.31), ("b", 0.29), ("c", 0.22)];
-        let kept = keep_close_to_best(ranked, 0.05);
+    fn relative_margin_scales_with_best_and_respects_floor() {
+        // Strong match (0.34): 12% margin cuts at 0.2992, keeping 0.305 and dropping 0.29.
+        let strong = vec![("a", 0.34), ("b", 0.305), ("c", 0.29)];
+        let kept = keep_within_relative_margin(strong, 0.12, 0.25);
+        assert_eq!(kept.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["a", "b"]);
+
+        // Borderline match (0.26 >= 0.25): 12% would be 0.2288, clamped up to the 0.25 floor.
+        let borderline = vec![("a", 0.26), ("b", 0.252), ("c", 0.24)];
+        let kept = keep_within_relative_margin(borderline, 0.12, 0.25);
+        assert_eq!(kept.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["a", "b"]);
+
+        // Weak match (0.23 < 0.25): floor does not hide the nearest fallback photos.
+        let weak = vec![("a", 0.23), ("b", 0.21), ("c", 0.19)];
+        let kept = keep_within_relative_margin(weak, 0.12, 0.25);
         assert_eq!(kept.iter().map(|(k, _)| *k).collect::<Vec<_>>(), ["a", "b"]);
     }
 
@@ -389,7 +440,7 @@ mod tests {
         let candidates: Vec<(String, Vec<f32>)> = (0..5000)
             .map(|i| {
                 let name = format!("DSC{i:05}.ARW");
-                let vector = loaded.get(&name).unwrap();
+                let vector = loaded.get_current(&name, fp(i)).unwrap();
                 (name, vector)
             })
             .collect();
@@ -407,8 +458,9 @@ mod tests {
         let mut store = FolderEmbeddings::default();
         store.insert("keep.jpg".into(), fp(1), &unit(1));
         store.insert("gone.jpg".into(), fp(1), &unit(2));
-        store.retain_names(|name| name == "keep.jpg");
+        assert!(store.retain_names(|name| name == "keep.jpg"));
+        assert!(!store.retain_names(|name| name == "keep.jpg"));
         assert_eq!(store.len(), 1);
-        assert!(store.get("gone.jpg").is_none());
+        assert!(!store.is_current("gone.jpg", fp(1)));
     }
 }

@@ -1,0 +1,12 @@
+{
+  "id": "778-backend-review-fixes",
+  "title": "Harden library caches and Immich exports",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Focus-score caches are managed and pruned; search-index pruning is dirty-tracking and listing-safe; focus metadata reads move outside the scorer lock; failed Immich exports retain output and completed batches release empty folders; Immich sessions and cache paths handle races and server names safely; empty panorama observations return an error instead of panicking."
+}
