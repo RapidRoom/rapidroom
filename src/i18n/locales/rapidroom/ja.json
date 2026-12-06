@@ -46,6 +46,7 @@
     "notMoved": "Not moved (the date differs, but moving isn't safe):",
     "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
     "skip": {
+      "folderClockShift": "this folder has a clock shift, which stays with the folder; set the photo's own date first",
       "folderNotMappable": "the folder's date can't be replaced safely",
       "nameTaken": "a different file already has this name: {{destination}}",
       "noCaptureDate": "no capture date",

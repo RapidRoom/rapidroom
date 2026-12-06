@@ -15,6 +15,8 @@ import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useThumbnailRequestQueue } from '../../../hooks/useThumbnailRequestQueue';
 import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDates';
 
+const NO_COUNTS: Record<string, number> = {};
+
 const ListRow = (props: React.ComponentProps<typeof Row>): React.ReactElement => <Row {...props} />;
 
 function ListHeader({ widths, setWidths, containerRef, sortCriteria, onSortChange }: any) {
@@ -464,7 +466,9 @@ export default function LibraryGrid(props: any) {
   const isRecursiveView = libraryViewMode === LibraryViewMode.Recursive;
   const dateMismatchCounts = useMemo(
     () =>
-      isRecursiveView ? countDateMismatches(imageList, folderDateWindows, exifByPath, captureShifts).byFolder : {},
+      isRecursiveView
+        ? countDateMismatches(imageList, folderDateWindows, exifByPath, captureShifts).byFolder
+        : NO_COUNTS,
     [isRecursiveView, imageList, folderDateWindows, exifByPath, captureShifts],
   );
 

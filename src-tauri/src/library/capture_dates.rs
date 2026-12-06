@@ -169,6 +169,8 @@ enum PieceKind {
     YearMonthDay,
     MonthNumber,
     DayNumber,
+    /// `MM-DD` under a year folder: the import's default `YYYY/MM-DD` layout.
+    MonthDay,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,6 +259,15 @@ fn component_date(component: &str) -> Found {
                 (end, precision, kind) = (end + 3, Precision::Day, PieceKind::YearMonthDay);
             }
         }
+        // `2024_06_15`, `2024.06.15`, `15.06.2024`: a date written another way. Reading only the
+        // year would rename it to a made-up date (`2025_06_15`), so it counts as no date.
+        let joined = |at: usize, next: usize| {
+            matches!(bytes.get(at), Some(b'-' | b'_' | b'.'))
+                && bytes.get(next).is_some_and(u8::is_ascii_digit)
+        };
+        if (i >= 2 && joined(i - 1, i - 2)) || joined(end, end + 1) {
+            return Found::Ambiguous;
+        }
         let Some(date) = date else {
             return Found::Ambiguous;
         };
@@ -300,8 +311,47 @@ fn whole(component: usize, part: &str, kind: PieceKind) -> Piece {
     }
 }
 
-/// The date at component `i`: a `YYYY/MM/DD` or `YYYY/MM` tree ending there, or a date in its name.
+/// `MM-DD` at the start of a folder name, then the end or a non-digit (`06-15`, `06-15 Party`).
+fn month_day(part: &str) -> Option<(u32, u32)> {
+    let bytes = part.as_bytes();
+    let digits = |range: std::ops::Range<usize>| bytes[range].iter().all(u8::is_ascii_digit);
+    if bytes.len() < 5
+        || !digits(0..2)
+        || bytes[2] != b'-'
+        || !digits(3..5)
+        || bytes
+            .get(5)
+            .is_some_and(|b| b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return None;
+    }
+    Some((part[0..2].parse().ok()?, part[3..5].parse().ok()?))
+}
+
+/// The date at component `i`: a `YYYY/MM/DD`, `YYYY/MM-DD` or `YYYY/MM` tree ending there, or a
+/// date in its name.
 fn date_at(parts: &[String], i: usize) -> Found {
+    if i >= 1
+        && let Some((month, day)) = month_day(&parts[i])
+        && let Some(year) = pure_year(&parts[i - 1])
+    {
+        return NaiveDate::from_ymd_opt(year, month, day).map_or(Found::Ambiguous, |date| {
+            Found::Date(DateMatch {
+                date,
+                precision: Precision::Day,
+                pieces: vec![
+                    whole(i - 1, &parts[i - 1], PieceKind::Year),
+                    Piece {
+                        component: i,
+                        start: 0,
+                        end: 5,
+                        kind: PieceKind::MonthDay,
+                    },
+                ],
+                top: i - 1,
+            })
+        });
+    }
     if let Some(last) = pure_number(&parts[i], 2) {
         if i >= 2
             && let Some(month) = pure_number(&parts[i - 1], 2)
@@ -460,6 +510,7 @@ fn render_piece(kind: PieceKind, date: NaiveDate) -> String {
         PieceKind::YearMonthDay => "%Y-%m-%d",
         PieceKind::MonthNumber => "%m",
         PieceKind::DayNumber => "%d",
+        PieceKind::MonthDay => "%m-%d",
     })
     .to_string()
 }
@@ -468,6 +519,25 @@ fn render_piece(kind: PieceKind, date: NaiveDate) -> String {
 /// subfolders stay. `None` when that can't be done safely, e.g. `2024 Trips/2024-12-31 NYE`
 /// for a 2025 photo, where "2024 Trips" would become wrong too.
 fn destination_folder(folder: &FolderDate, captured: NaiveDate) -> Option<PathBuf> {
+    // Below a year or month folder, a subfolder may name a smaller period the parser can't read
+    // (`2024/June`, `2024-06/15 Party`); keeping it would file the photo under the wrong one.
+    let lowest = folder
+        .main
+        .pieces
+        .iter()
+        .map(|piece| piece.component)
+        .max()?;
+    let below = &folder.parts[lowest + 1..];
+    let unsafe_below = match folder.main.precision {
+        Precision::Year => !below.is_empty(),
+        Precision::Month => below
+            .iter()
+            .any(|part| part.bytes().any(|b| b.is_ascii_digit())),
+        Precision::Day => false,
+    };
+    if unsafe_below {
+        return None;
+    }
     let mut pieces = folder.main.pieces.clone();
     for ancestor in &folder.ancestors {
         let Found::Date(found) = ancestor else {
@@ -538,6 +608,10 @@ pub enum SkippedReason {
     NameTaken { destination: PathBuf },
     /// No capture date (Immich placeholders have none until downloaded).
     NoCaptureDate,
+    /// The folder has a display clock shift. It is stored per folder, so it would not follow
+    /// the photo: in its new folder the photo would show the camera time again and be flagged
+    /// back. Setting the photo's own date makes the time final and lets it move.
+    FolderClockShift,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -646,6 +720,12 @@ pub fn plan_date_folder_moves(
             source: source.clone(),
             reason,
         };
+        if photos.iter().any(|photo| {
+            folder_capture_shift(photo, shifts) != 0 && photo_capture_override(photo).is_none()
+        }) {
+            preview.skipped.push(skip(SkippedReason::FolderClockShift));
+            continue;
+        }
         if walls
             .iter()
             .any(|other| other.is_some_and(|other| other.date() != wall.date()))
@@ -702,6 +782,22 @@ pub fn plan_date_folder_moves(
     Ok(preview)
 }
 
+/// Creates the confirmed new folders that `destination` needs, parents first.
+fn create_planned_folders(
+    planned: &[PathBuf],
+    destination: &Path,
+    created: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    for folder in planned {
+        if destination.starts_with(folder) && !folder.exists() {
+            fs::create_dir(folder)
+                .map_err(|e| format!("Cannot create {}: {e}", folder.display()))?;
+            created.push(folder.clone());
+        }
+    }
+    Ok(())
+}
+
 fn same_plan(a: &DateFolderMovePreview, b: &DateFolderMovePreview) -> bool {
     a.moves == b.moves && a.folders_to_create == b.folders_to_create
 }
@@ -713,7 +809,10 @@ fn execute_preview_with(
     preview: &DateFolderMovePreview,
     roots: &[PathBuf],
     shifts: Option<&HashMap<String, i32>>,
-    mut move_group: impl FnMut(&[String], &Path) -> Result<HashMap<String, String>, String>,
+    mut move_group: impl FnMut(
+        &[String],
+        &Path,
+    ) -> Result<crate::library::rapidroom_file_ops::MoveOutcome, String>,
 ) -> Result<crate::library::rapidroom_file_ops::MoveOutcome, String> {
     let paths: Vec<String> = preview
         .moves
@@ -727,10 +826,6 @@ fn execute_preview_with(
     }
     for folder in &preview.folders_to_create {
         crate::library::file_ops::ensure_card_writable(folder)?;
-    }
-    for folder in &preview.folders_to_create {
-        fs::create_dir_all(folder)
-            .map_err(|e| format!("Cannot create {}: {e}", folder.display()))?;
     }
     let mut groups: Vec<(&Path, Vec<String>)> = Vec::new();
     for planned in &preview.moves {
@@ -746,15 +841,35 @@ fn execute_preview_with(
             None => groups.push((&planned.destination, photos.collect())),
         }
     }
+    // Each group's new folders are made just before its move. After a failure, the folders this
+    // run made that are still empty are removed again; `remove_dir` never removes a full one.
     let mut moved = HashMap::new();
     let mut error = None;
+    let mut created = Vec::new();
     for (destination, group) in groups {
+        if let Err(create_error) =
+            create_planned_folders(&preview.folders_to_create, destination, &mut created)
+        {
+            error = Some(create_error);
+            break;
+        }
         match move_group(&group, destination) {
-            Ok(group_moved) => moved.extend(group_moved),
+            Ok(outcome) => {
+                moved.extend(outcome.moved);
+                if outcome.error.is_some() {
+                    error = outcome.error;
+                    break;
+                }
+            }
             Err(group_error) => {
                 error = Some(group_error);
                 break;
             }
+        }
+    }
+    if error.is_some() {
+        for folder in created.iter().rev() {
+            let _ = fs::remove_dir(folder);
         }
     }
     Ok(crate::library::rapidroom_file_ops::MoveOutcome { moved, error })
@@ -863,7 +978,7 @@ pub async fn move_photos_to_date_folders(
             &to_roots(&roots),
             settings.folder_capture_time_shift_minutes.as_ref(),
             |group, destination| {
-                let outcome = crate::library::rapidroom_file_ops::move_files_and_update_references(
+                crate::library::rapidroom_file_ops::move_files_and_update_references(
                     group,
                     &destination.to_string_lossy(),
                     &receipts,
@@ -875,11 +990,7 @@ pub async fn move_photos_to_date_folders(
                             None,
                         )
                     },
-                )?;
-                match outcome.error {
-                    None => Ok(outcome.moved),
-                    Some(error) => Err(error),
-                }
+                )
             },
         )
     })
@@ -972,6 +1083,33 @@ mod tests {
             "2023-05-05",
             Some("/lib/trip-2023"),
         ),
+        // The import's default `YYYY/MM-DD` layout.
+        (
+            "/lib/2024/12-31",
+            Some(("2024-12-31T00:00:00", "2025-01-01T04:00:00")),
+            "2025-01-01",
+            Some("/lib/2025/01-01"),
+        ),
+        (
+            "/lib/2024/06-15 Party",
+            Some(("2024-06-15T00:00:00", "2024-06-16T04:00:00")),
+            "2024-06-20",
+            Some("/lib/2024/06-20 Party"),
+        ),
+        // A subfolder below a year or month folder may be a period the parser can't read:
+        // flag, don't move.
+        (
+            "/lib/2024/June",
+            Some(("2024-01-01T00:00:00", "2025-01-01T04:00:00")),
+            "2025-03-01",
+            None,
+        ),
+        (
+            "/lib/2024/06/15 Party",
+            Some(("2024-06-01T00:00:00", "2024-07-01T04:00:00")),
+            "2024-07-01",
+            None,
+        ),
         // The year folder above would be wrong too, and it has a name: flag, don't move.
         (
             "/lib/2024 Trips/2024-12-31 NYE",
@@ -997,6 +1135,11 @@ mod tests {
         ),
         ("/lib/2023-2024 season", None, "2025-01-01", None),
         ("/lib/20240601", None, "2025-01-01", None),
+        // Dates written another way: reading only the year would make up a date.
+        ("/lib/2024/2024_06_15", None, "2025-01-01", None),
+        ("/lib/2024.06.15", None, "2025-01-01", None),
+        ("/lib/15.06.2024", None, "2025-01-01", None),
+        ("/lib/15-06-2024", None, "2025-01-01", None),
         ("/lib/2024-02-30", None, "2025-01-01", None),
         ("/lib/2024/13", None, "2025-01-01", None),
         ("/lib/holiday", None, "2025-01-01", None),
@@ -1209,7 +1352,7 @@ mod tests {
         let receipts = root.path().join("receipts");
         let mut album_changes = None;
         let outcome = execute_preview_with(&preview, &roots, None, |group, destination| {
-            let outcome = crate::library::rapidroom_file_ops::move_files_and_update_references(
+            crate::library::rapidroom_file_ops::move_files_and_update_references(
                 group,
                 &destination.to_string_lossy(),
                 &receipts,
@@ -1217,8 +1360,7 @@ mod tests {
                     album_changes = Some(changes.clone());
                     Ok(())
                 },
-            )?;
-            outcome.error.map_or(Ok(outcome.moved), Err)
+            )
         })
         .unwrap();
         assert_eq!(outcome.error, None);
@@ -1240,7 +1382,12 @@ mod tests {
             assert!(!wrong.join(name).exists(), "left behind {name}");
         }
 
-        let stale = execute_preview_with(&preview, &roots, None, |_, _| Ok(HashMap::new()));
+        let stale = execute_preview_with(&preview, &roots, None, |_, _| {
+            Ok(crate::library::rapidroom_file_ops::MoveOutcome {
+                moved: HashMap::new(),
+                error: None,
+            })
+        });
         assert!(stale.is_err(), "a changed plan must not run");
     }
 
@@ -1263,13 +1410,12 @@ mod tests {
         assert_eq!(preview.moves.len(), 1);
         let receipts = root.path().join("receipts");
         let outcome = execute_preview_with(&preview, &roots, None, |group, destination| {
-            let outcome = crate::library::rapidroom_file_ops::move_files_and_update_references(
+            crate::library::rapidroom_file_ops::move_files_and_update_references(
                 group,
                 &destination.to_string_lossy(),
                 &receipts,
                 |_| Ok(()),
-            )?;
-            outcome.error.map_or(Ok(outcome.moved), Err)
+            )
         })
         .unwrap();
         assert_eq!(outcome.error, None);
@@ -1280,5 +1426,71 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["photo.ARW", "photo.ARW.rrdata", "photo.xmp"]);
+    }
+
+    #[test]
+    fn a_folder_clock_shift_blocks_the_move_until_the_photo_has_its_own_date() {
+        let root = tempfile::tempdir().unwrap();
+        let tokyo = root.path().join("2024-06-01 Tokyo");
+        let photo = write_photo(&tokyo, "p.ARW", "2024:06:01 20:00:00");
+        let roots = [root.path().to_path_buf()];
+        let shifts = HashMap::from([(tokyo.to_string_lossy().replace('\\', "/"), 600)]);
+        let paths = [photo.to_string_lossy().into_owned()];
+        let preview = plan_date_folder_moves(&paths, &roots, Some(&shifts)).unwrap();
+        assert!(preview.moves.is_empty());
+        assert_eq!(
+            preview.skipped,
+            [SkippedPhoto {
+                source: photo.clone(),
+                reason: SkippedReason::FolderClockShift
+            }]
+        );
+        set_photo_capture_override(&paths[0], Some("2024-06-02 06:00")).unwrap();
+        let preview = plan_date_folder_moves(&paths, &roots, Some(&shifts)).unwrap();
+        assert_eq!(
+            preview.moves[0].destination,
+            root.path().join("2024-06-02 Tokyo")
+        );
+    }
+
+    #[test]
+    fn a_failed_group_keeps_earlier_moves_and_removes_its_empty_new_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let a = write_photo(
+            &root.path().join("2026-01-01"),
+            "a.ARW",
+            "2026:01:02 12:00:00",
+        );
+        let b = write_photo(
+            &root.path().join("2026-02-01"),
+            "b.ARW",
+            "2026:02:02 12:00:00",
+        );
+        let roots = [root.path().to_path_buf()];
+        let paths = [a, b].map(|path| path.to_string_lossy().into_owned());
+        let preview = plan_date_folder_moves(&paths, &roots, None).unwrap();
+        assert_eq!(preview.folders_to_create.len(), 2);
+        let receipts = root.path().join("receipts");
+        let mut calls = 0;
+        let outcome = execute_preview_with(&preview, &roots, None, |group, destination| {
+            calls += 1;
+            if calls == 2 {
+                return Ok(crate::library::rapidroom_file_ops::MoveOutcome {
+                    moved: HashMap::new(),
+                    error: Some("network gone".into()),
+                });
+            }
+            crate::library::rapidroom_file_ops::move_files_and_update_references(
+                group,
+                &destination.to_string_lossy(),
+                &receipts,
+                |_| Ok(()),
+            )
+        })
+        .unwrap();
+        assert_eq!(outcome.error.as_deref(), Some("network gone"));
+        assert_eq!(outcome.moved.len(), 1);
+        assert!(root.path().join("2026-01-02/a.ARW").is_file());
+        assert!(!root.path().join("2026-02-02").exists());
     }
 }

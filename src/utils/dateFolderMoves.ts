@@ -10,7 +10,8 @@ export type SkippedReason =
   | { reason: 'folderNotMappable' }
   | { reason: 'pairDatesDiffer' }
   | { reason: 'nameTaken'; destination: string }
-  | { reason: 'noCaptureDate' };
+  | { reason: 'noCaptureDate' }
+  | { reason: 'folderClockShift' };
 
 export interface DateFolderMovePreview {
   moves: Array<{
