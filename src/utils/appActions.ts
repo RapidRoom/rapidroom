@@ -1,4 +1,5 @@
 import { KEYBIND_DEFINITIONS, type KeybindDefinition } from './keyboardUtils';
+import { guardOfflineAppAction } from './offlinePolicy';
 
 export const APP_ACTION_DEFINITIONS: KeybindDefinition[] = [
   ...KEYBIND_DEFINITIONS,
@@ -45,6 +46,7 @@ export function isAppActionAvailable(id: string): boolean {
 }
 
 export function executeAppAction(id: string): boolean {
+  if (!guardOfflineAppAction(id)) return false;
   const handler = handlers[id];
   if (!handler?.available()) return false;
   handler.execute();

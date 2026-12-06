@@ -160,6 +160,7 @@ export interface AppSettings {
   adjustmentLayout?: AdjustmentLayout;
   adjustmentDensity?: 'comfortable' | 'compact';
   enableFolderImageCounts?: boolean;
+  enableOfflineBrowsing?: boolean;
   displayEditIcon?: boolean;
   removeHotPixels?: boolean;
   captureSharpening?: number;

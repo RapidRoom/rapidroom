@@ -65,6 +65,7 @@ import {
 import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } from '../../immich/ImmichExportOptions';
 import { prepareImmichExport } from '../../../utils/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
+import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import { watermarkExportSettings } from '../../../utils/watermark';
 
 interface ExportPanelProps {
@@ -564,6 +565,7 @@ export default function ExportPanel({
     </>
   );
   const handleExport = async () => {
+    if (!guardOfflineCommand(Invokes.ExportImages)) return;
     if (
       numImages === 0 ||
       submittingExport.current ||

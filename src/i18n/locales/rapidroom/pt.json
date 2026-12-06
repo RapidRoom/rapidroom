@@ -510,6 +510,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: a mostrar a lista vista pela última vez em {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Apenas parte desta pasta foi guardada para navegação offline."
     }
   },
   "lightroomWorkspace": {
@@ -784,7 +791,8 @@
       "modals": {
         "searchIndexMessage": "Tem certeza de que deseja limpar o índice de pesquisa?\n\nO índice de cada pasta será reconstruído em segundo plano na próxima vez que você abri-la.",
         "confirmCacheTitle": "Confirmar Exclusão de Cache",
-        "confirmClearCache": "Limpar Cache"
+        "confirmClearCache": "Limpar Cache",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "resetLayoutButton": "Redefinir layout",
       "statuses": {
@@ -805,14 +813,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Manter listas de pastas limitadas, metadados (sem GPS) e chaves de miniaturas na cache da aplicação para navegação só de leitura quando uma unidade ou partilha não está disponível."
     },
     "general": {
       "autoAdvance": "Avançar após classificar",

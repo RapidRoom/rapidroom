@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import { Invokes } from '../../../types/invokes';
+import { guardOfflineCommand } from '../../../utils/offlinePolicy';
 import FlagToggles from '../library/FlagToggles';
 import { getImageFlag } from '../../../utils/imageFlags';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
@@ -415,6 +416,7 @@ export default function MetadataPanel() {
       : null;
 
   const handleAddTag = async (tagToAdd: string) => {
+    if (!guardOfflineCommand(Invokes.AddTagForPaths)) return;
     const newTagValue = tagToAdd.trim().toLowerCase();
     // The active photo having the keyword says nothing about the other selected photos or group members.
     const pathsToUpdate = getPathsToUpdate();
@@ -433,6 +435,7 @@ export default function MetadataPanel() {
   };
 
   const handleRemoveTag = async (tagToRemove: { tag: string; isUser: boolean }) => {
+    if (!guardOfflineCommand(Invokes.RemoveTagForPaths)) return;
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();

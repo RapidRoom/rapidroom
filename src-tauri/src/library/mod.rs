@@ -13,6 +13,7 @@ pub mod jpeg_culling;
 pub mod linux_mounts;
 pub mod listing;
 pub mod lrtemplate;
+pub mod offline;
 pub mod photo_stacks;
 pub mod preset_application;
 pub mod preset_converter;

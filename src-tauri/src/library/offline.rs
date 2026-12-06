@@ -1,0 +1,1420 @@
+//! Read-only browsing of folders whose drive or share is unavailable.
+//!
+//! A live listing leaves a bounded snapshot of its rows in the app cache. When a later listing
+//! fails because the volume is gone (or the share's bare mountpoint is all that is left), the
+//! snapshot is shown instead and file-writing commands under that folder are refused.
+//! Nothing here writes beside the photos.
+
+use crate::app::settings::AppSettings;
+use crate::library::linux_mounts::{
+    MountEntry, find_mount_for, is_remote_mount_entry, read_mount_table, resolve_existing,
+};
+use crate::library::listing::ImageFile;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Manager};
+
+const SNAPSHOT_VERSION: u32 = 2;
+const SNAPSHOT_DIR: &str = "folder-snapshots";
+const KEYS_DIR: &str = "thumbnail-keys";
+const MAX_FOLDER_IMAGES: usize = 5_000;
+const MAX_FOLDER_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_SNAPSHOT_FILES: usize = 128;
+const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_KEY_FILES: usize = 1_024;
+const MAX_KEY_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_EXIF_VALUE_CHARS: usize = 512;
+const FLUSH_DELAY: Duration = Duration::from_secs(2);
+const EXIF_FIELDS: &[&str] = &[
+    "DateTimeOriginal",
+    "SubSecTimeOriginal",
+    "PhotographicSensitivity",
+    "ISOSpeedRatings",
+    "ExposureTime",
+    "FNumber",
+    "FocalLength",
+    "Make",
+    "Model",
+    "Lens",
+    "LensMake",
+    "LensModel",
+];
+pub(crate) const OFFLINE_REASON: &str =
+    "This folder is offline. Reconnect it to edit, export, or change files.";
+
+/// Commands that write to photo folders (or start work on their files). They are refused when
+/// any path in their arguments lies under a folder that is being shown from a snapshot.
+const BLOCKED_COMMANDS: &[&str] = &[
+    "add_tag_for_paths",
+    "apply_adjustments_to_paths",
+    "apply_auto_adjustments_to_paths",
+    "apply_auto_lens_correction_to_paths",
+    "apply_auto_straighten_to_paths",
+    "apply_denoising",
+    "apply_photo_stacks",
+    "batch_denoise_images",
+    "clear_ai_tags",
+    "clear_all_sidecars",
+    "clear_all_tags",
+    "copy_files",
+    "create_denoise_job",
+    "create_folder",
+    "create_mcp_virtual_copy",
+    "create_virtual_copy",
+    "cull_images",
+    "delete_files_from_disk",
+    "delete_files_permanently",
+    "delete_files_with_associated",
+    "delete_folder",
+    "delete_folder_permanently",
+    "duplicate_file",
+    "edit_in_app",
+    "edit_photo_stack",
+    "export_images",
+    "import_files",
+    "import_matching_xmp_sidecars_in_folder",
+    "import_xmp_adjustments_for_image",
+    "move_files",
+    "queue_ai_jobs",
+    "remove_tag_for_paths",
+    "rename_files",
+    "rename_folder",
+    "reset_adjustments_for_paths",
+    "run_denoise_queue",
+    "save_applied_preset",
+    "save_collage",
+    "save_denoised_image",
+    "save_instagram_framing",
+    "save_merge",
+    "save_metadata_and_edit_history",
+    "save_metadata_and_update_thumbnail",
+    "set_color_label_for_paths",
+    "set_denoise_mark",
+    "set_flag_for_paths",
+    "set_mcp_image_metadata",
+    "set_rating_for_paths",
+    "start_background_indexing",
+    "tether_capture",
+    "undo_jpeg_metadata_write",
+    "update_exif_fields",
+    "video_export",
+    "video_export_frame",
+    "video_rename_project",
+    "video_save_project",
+    "video_write_subtitles",
+    "write_jpeg_metadata_for_paths",
+];
+
+static SNAPSHOT_WRITES: Mutex<()> = Mutex::new(());
+static ENABLED: AtomicBool = AtomicBool::new(false);
+static ANY_OFFLINE: AtomicBool = AtomicBool::new(false);
+static OFFLINE_FOLDERS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static PENDING: LazyLock<Mutex<Pending>> = LazyLock::new(Default::default);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FolderSnapshot {
+    version: u32,
+    pub path: String,
+    pub recursive: bool,
+    pub captured_at: u64,
+    pub(crate) network: bool,
+    /// Mount point of the volume that held the folder, unless that was the root filesystem.
+    #[serde(default)]
+    mount_point: Option<String>,
+    #[serde(default)]
+    truncated: bool,
+    pub images: Vec<ImageFile>,
+    /// When a live listing last matched this snapshot (the file's mtime). Not stored.
+    #[serde(skip)]
+    seen_at: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderListing {
+    pub images: Vec<ImageFile>,
+    pub offline: bool,
+    pub snapshot_at: Option<u64>,
+    pub truncated: bool,
+}
+
+impl FolderListing {
+    pub(crate) fn live(images: Vec<ImageFile>) -> Self {
+        Self {
+            images,
+            offline: false,
+            snapshot_at: None,
+            truncated: false,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct ThumbnailKeys {
+    dir: String,
+    keys: BTreeMap<String, String>,
+}
+
+#[derive(Default)]
+struct Pending {
+    directory: Option<PathBuf>,
+    exif: HashMap<(String, bool), HashMap<String, HashMap<String, String>>>,
+    keys: HashMap<String, String>,
+    scheduled: bool,
+}
+
+fn secs(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn snapshot_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app_handle
+        .path()
+        .app_cache_dir()
+        .map_err(|error| error.to_string())?
+        .join(SNAPSHOT_DIR))
+}
+
+fn snapshot_file(directory: &Path, path: &str, recursive: bool) -> PathBuf {
+    let mode = if recursive { "recursive" } else { "flat" };
+    directory.join(format!(
+        "{}-{mode}.json",
+        blake3::hash(path.as_bytes()).to_hex()
+    ))
+}
+
+fn keys_file(directory: &Path, folder: &Path) -> PathBuf {
+    directory.join(KEYS_DIR).join(format!(
+        "{}.json",
+        blake3::hash(folder.to_string_lossy().as_bytes()).to_hex()
+    ))
+}
+
+/// Reads a JSON cache file. A missing, unreadable or corrupt file counts as absent, so a torn
+/// write or an old format is replaced by the next live listing instead of blocking it.
+fn read_json<T: for<'de> Deserialize<'de>>(file: &Path) -> Option<(T, u64)> {
+    let bytes = match fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            log::warn!("Could not read offline cache {}: {error}", file.display());
+            return None;
+        }
+    };
+    let seen = fs::metadata(file)
+        .and_then(|metadata| metadata.modified())
+        .map_or(0, secs);
+    match serde_json::from_slice(&bytes) {
+        Ok(value) => Some((value, seen)),
+        Err(error) => {
+            log::warn!(
+                "Ignoring unreadable offline cache {}: {error}",
+                file.display()
+            );
+            None
+        }
+    }
+}
+
+fn read_snapshot(directory: &Path, path: &str, recursive: bool) -> Option<FolderSnapshot> {
+    let (mut snapshot, seen): (FolderSnapshot, u64) =
+        read_json(&snapshot_file(directory, path, recursive))?;
+    if snapshot.version != SNAPSHOT_VERSION
+        || snapshot.path != path
+        || snapshot.recursive != recursive
+    {
+        return None;
+    }
+    snapshot.seen_at = seen.max(snapshot.captured_at);
+    Some(snapshot)
+}
+
+fn exif_summary(exif: &HashMap<String, String>) -> HashMap<String, String> {
+    EXIF_FIELDS
+        .iter()
+        .filter_map(|key| {
+            let value = exif.get(*key)?;
+            let value = value.chars().take(MAX_EXIF_VALUE_CHARS).collect::<String>();
+            (!value.is_empty()).then(|| ((*key).to_string(), value))
+        })
+        .collect()
+}
+
+/// Keeps EXIF read earlier for files whose size and modification time haven't changed.
+fn merge_previous_exif(images: &mut [ImageFile], previous: Option<&FolderSnapshot>) {
+    let Some(previous) = previous else {
+        return;
+    };
+    let old = previous
+        .images
+        .iter()
+        .filter_map(|image| {
+            let exif = image.exif.as_ref()?;
+            Some(((image.path.as_str(), image.modified, image.size), exif))
+        })
+        .collect::<HashMap<_, _>>();
+    for image in images {
+        if image.exif.is_none()
+            && let Some(exif) = old.get(&(image.path.as_str(), image.modified, image.size))
+        {
+            image.exif = Some((*exif).clone());
+        }
+    }
+}
+
+fn bounded_bytes(
+    snapshot: &mut FolderSnapshot,
+    max_images: usize,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
+    snapshot
+        .images
+        .sort_by(|left, right| left.path.cmp(&right.path));
+    if snapshot.images.len() > max_images {
+        snapshot.images.truncate(max_images);
+        snapshot.truncated = true;
+    }
+    for image in &mut snapshot.images {
+        if let Some(exif) = image.exif.take() {
+            let summary = exif_summary(&exif);
+            image.exif = (!summary.is_empty()).then_some(summary);
+        }
+    }
+
+    let mut bytes = serde_json::to_vec(snapshot).map_err(|error| error.to_string())?;
+    while bytes.len() as u64 > max_bytes && !snapshot.images.is_empty() {
+        let allowed = ((snapshot.images.len() as u64 * max_bytes) / bytes.len() as u64)
+            .max(1)
+            .min(snapshot.images.len() as u64 - 1) as usize;
+        snapshot.images.truncate(allowed);
+        snapshot.truncated = true;
+        bytes = serde_json::to_vec(snapshot).map_err(|error| error.to_string())?;
+    }
+    if bytes.len() as u64 > max_bytes {
+        return Err("A folder snapshot row exceeds the per-folder cache bound".to_string());
+    }
+    Ok(bytes)
+}
+
+fn publish(file: &Path, bytes: &[u8], now: SystemTime) -> Result<(), String> {
+    let directory = file.parent().ok_or("Snapshot file has no parent")?;
+    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(|error| error.to_string())?;
+    temp.write_all(bytes).map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
+    let persisted = temp
+        .persist(file)
+        .map_err(|error| error.error.to_string())?;
+    let _ = persisted.set_modified(now);
+    Ok(())
+}
+
+fn touch(file: &Path, now: SystemTime) {
+    let _ = fs::File::options()
+        .write(true)
+        .open(file)
+        .and_then(|file| file.set_modified(now));
+}
+
+/// Removes the least recently seen cache files (by mtime) until both bounds hold.
+/// Only `*.json` files in `directory` are considered, never `current`.
+fn enforce_limits(
+    directory: &Path,
+    current: &Path,
+    max_files: usize,
+    max_bytes: u64,
+) -> Result<(), String> {
+    let read_dir = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    };
+    let mut entries = read_dir
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let file = entry.path();
+            if file.extension().and_then(|value| value.to_str()) != Some("json") {
+                return None;
+            }
+            let metadata = entry.metadata().ok()?;
+            metadata
+                .is_file()
+                .then(|| (metadata.modified().map_or(0, secs), metadata.len(), file))
+        })
+        .collect::<Vec<_>>();
+    entries.sort();
+    let mut total = entries.iter().map(|(_, bytes, _)| bytes).sum::<u64>();
+    let mut count = entries.len();
+    for (_, bytes, file) in entries {
+        if count <= max_files && total <= max_bytes {
+            break;
+        }
+        if file == current {
+            continue;
+        }
+        fs::remove_file(&file).map_err(|error| error.to_string())?;
+        count -= 1;
+        total = total.saturating_sub(bytes);
+    }
+    Ok(())
+}
+
+struct Volume {
+    network: bool,
+    mount_point: Option<String>,
+}
+
+fn volume_of(path: &str, mounts: &[MountEntry]) -> Volume {
+    match find_mount_for(mounts, &resolve_existing(Path::new(path))) {
+        Some(mount) => Volume {
+            network: is_remote_mount_entry(mount),
+            mount_point: (mount.mount_point != Path::new("/"))
+                .then(|| mount.mount_point.to_string_lossy().into_owned()),
+        },
+        None => Volume {
+            network: false,
+            mount_point: None,
+        },
+    }
+}
+
+fn save_snapshot_at(
+    directory: &Path,
+    path: &str,
+    recursive: bool,
+    volume: Volume,
+    mut images: Vec<ImageFile>,
+    now: SystemTime,
+) -> Result<(), String> {
+    let _guard = SNAPSHOT_WRITES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let file = snapshot_file(directory, path, recursive);
+    let previous = read_snapshot(directory, path, recursive);
+    merge_previous_exif(&mut images, previous.as_ref());
+    let mut snapshot = FolderSnapshot {
+        version: SNAPSHOT_VERSION,
+        path: path.to_string(),
+        recursive,
+        captured_at: secs(now),
+        network: volume.network,
+        mount_point: volume.mount_point,
+        truncated: false,
+        images,
+        seen_at: 0,
+    };
+    let bytes = bounded_bytes(&mut snapshot, MAX_FOLDER_IMAGES, MAX_FOLDER_BYTES)?;
+    if let Some(previous) = previous
+        && previous.network == snapshot.network
+        && previous.mount_point == snapshot.mount_point
+        && previous.truncated == snapshot.truncated
+        && serde_json::to_vec(&previous.images).ok() == serde_json::to_vec(&snapshot.images).ok()
+    {
+        // Unchanged: only record that the folder was seen now.
+        touch(&file, now);
+        return Ok(());
+    }
+    publish(&file, &bytes, now)?;
+    enforce_limits(directory, &file, MAX_SNAPSHOT_FILES, MAX_TOTAL_BYTES)
+}
+
+/// Saves the snapshot of a successful live listing on a background thread, so the grid
+/// never waits for it.
+pub(crate) fn record_snapshot(
+    app_handle: &AppHandle,
+    path: &str,
+    recursive: bool,
+    images: &[ImageFile],
+) {
+    let Ok(directory) = snapshot_dir(app_handle) else {
+        return;
+    };
+    let path = path.to_string();
+    let images = images.to_vec();
+    std::thread::spawn(move || {
+        let volume = volume_of(&path, &read_mount_table());
+        if let Err(error) = save_snapshot_at(
+            &directory,
+            &path,
+            recursive,
+            volume,
+            images,
+            SystemTime::now(),
+        ) {
+            log::warn!("Could not save offline folder snapshot: {error}");
+        }
+    });
+}
+
+fn schedule_flush(directory: PathBuf, add: impl FnOnce(&mut Pending)) {
+    let mut pending = PENDING.lock().unwrap_or_else(|error| error.into_inner());
+    pending.directory = Some(directory);
+    add(&mut pending);
+    if !pending.scheduled {
+        pending.scheduled = true;
+        std::thread::spawn(|| {
+            std::thread::sleep(FLUSH_DELAY);
+            flush_pending();
+        });
+    }
+}
+
+fn flush_pending() {
+    let (directory, exif, keys) = {
+        let mut pending = PENDING.lock().unwrap_or_else(|error| error.into_inner());
+        pending.scheduled = false;
+        (
+            pending.directory.clone(),
+            std::mem::take(&mut pending.exif),
+            std::mem::take(&mut pending.keys),
+        )
+    };
+    let Some(directory) = directory else {
+        return;
+    };
+    for ((folder, recursive), updates) in exif {
+        if let Err(error) = apply_exif_updates(&directory, &folder, recursive, &updates) {
+            log::warn!("Could not update offline folder EXIF: {error}");
+        }
+    }
+    if let Err(error) = write_thumbnail_keys(&directory, keys, SystemTime::now()) {
+        log::warn!("Could not record offline thumbnail keys: {error}");
+    }
+}
+
+/// Queues EXIF read for a listed folder. All chunks of one folder land in one write.
+pub(crate) fn queue_snapshot_exif(
+    app_handle: &AppHandle,
+    folder: &str,
+    recursive: bool,
+    updates: &HashMap<String, HashMap<String, String>>,
+) {
+    if updates.is_empty() || !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Ok(directory) = snapshot_dir(app_handle) else {
+        return;
+    };
+    schedule_flush(directory, |pending| {
+        let entry = pending
+            .exif
+            .entry((folder.to_string(), recursive))
+            .or_default();
+        for (path, exif) in updates {
+            entry.insert(path.clone(), exif_summary(exif));
+        }
+    });
+}
+
+fn apply_exif_updates(
+    directory: &Path,
+    path: &str,
+    recursive: bool,
+    updates: &HashMap<String, HashMap<String, String>>,
+) -> Result<(), String> {
+    let _guard = SNAPSHOT_WRITES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some(mut snapshot) = read_snapshot(directory, path, recursive) else {
+        return Ok(());
+    };
+    let mut changed = false;
+    for image in &mut snapshot.images {
+        let Some(update) = updates.get(&image.path) else {
+            continue;
+        };
+        let summary = (!update.is_empty()).then(|| update.clone());
+        if image.exif != summary {
+            image.exif = summary;
+            changed = true;
+        }
+    }
+    if !changed {
+        return Ok(());
+    }
+    let bytes = bounded_bytes(&mut snapshot, MAX_FOLDER_IMAGES, MAX_FOLDER_BYTES)?;
+    publish(
+        &snapshot_file(directory, path, recursive),
+        &bytes,
+        SystemTime::now(),
+    )
+}
+
+/// Called whenever the thumbnail pipeline produces or finds a thumbnail, so offline browsing
+/// can find it again later without touching the original or its sidecar.
+pub(crate) fn note_thumbnail(app_handle: &AppHandle, path: &str, small_thumbnail_path: &str) {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(key) = Path::new(small_thumbnail_path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix("_small.jpg"))
+    else {
+        return;
+    };
+    let Ok(directory) = snapshot_dir(app_handle) else {
+        return;
+    };
+    let (path, key) = (path.to_string(), key.to_string());
+    schedule_flush(directory, |pending| {
+        pending.keys.insert(path, key);
+    });
+}
+
+fn source_folder(path: &str) -> PathBuf {
+    let (source, _) = crate::library::sidecars::parse_virtual_path(path);
+    source.parent().map(Path::to_path_buf).unwrap_or_default()
+}
+
+fn write_thumbnail_keys(
+    directory: &Path,
+    keys: HashMap<String, String>,
+    now: SystemTime,
+) -> Result<(), String> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    let mut by_folder: HashMap<PathBuf, Vec<(String, String)>> = HashMap::new();
+    for (path, key) in keys {
+        by_folder
+            .entry(source_folder(&path))
+            .or_default()
+            .push((path, key));
+    }
+    let _guard = SNAPSHOT_WRITES
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let mut last = None;
+    for (folder, entries) in by_folder {
+        let file = keys_file(directory, &folder);
+        let mut stored = read_json::<ThumbnailKeys>(&file)
+            .map(|(stored, _)| stored)
+            .filter(|stored| Path::new(&stored.dir) == folder)
+            .unwrap_or_else(|| ThumbnailKeys {
+                dir: folder.to_string_lossy().into_owned(),
+                keys: BTreeMap::new(),
+            });
+        let mut changed = false;
+        for (path, key) in entries {
+            changed |= stored.keys.insert(path, key.clone()).as_ref() != Some(&key);
+        }
+        if changed {
+            let bytes = serde_json::to_vec(&stored).map_err(|error| error.to_string())?;
+            publish(&file, &bytes, now)?;
+        } else {
+            touch(&file, now);
+        }
+        last = Some(file);
+    }
+    if let Some(last) = last {
+        enforce_limits(
+            &directory.join(KEYS_DIR),
+            &last,
+            MAX_KEY_FILES,
+            MAX_KEY_BYTES,
+        )?;
+    }
+    Ok(())
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedThumbnail {
+    path: String,
+    thumbnail_path: String,
+    preview_path: String,
+}
+
+fn cached_thumbnails_in(
+    directory: &Path,
+    thumbnail_dir: &Path,
+    paths: Vec<String>,
+) -> Vec<CachedThumbnail> {
+    let mut folders: HashMap<PathBuf, Option<ThumbnailKeys>> = HashMap::new();
+    let mut found = Vec::new();
+    for path in paths {
+        let folder = source_folder(&path);
+        let stored = folders.entry(folder.clone()).or_insert_with(|| {
+            read_json::<ThumbnailKeys>(&keys_file(directory, &folder))
+                .map(|(stored, _)| stored)
+                .filter(|stored| Path::new(&stored.dir) == folder)
+        });
+        let Some(key) = stored.as_ref().and_then(|stored| stored.keys.get(&path)) else {
+            continue;
+        };
+        let small = thumbnail_dir.join(format!("{key}_small.jpg"));
+        let medium = thumbnail_dir.join(format!("{key}_medium.jpg"));
+        let has_small = crate::library::rapidroom_thumbnails::cached_thumbnail(&small);
+        let has_medium = crate::library::rapidroom_thumbnails::cached_thumbnail(&medium);
+        if !has_small && !has_medium {
+            continue;
+        }
+        let thumbnail = if has_small { &small } else { &medium };
+        let preview = if has_medium { &medium } else { &small };
+        found.push(CachedThumbnail {
+            path,
+            thumbnail_path: thumbnail.to_string_lossy().into_owned(),
+            preview_path: preview.to_string_lossy().into_owned(),
+        });
+    }
+    found
+}
+
+/// Cache-only thumbnail lookup for offline rows. Never opens, generates or queues an original.
+#[tauri::command]
+pub async fn get_cached_thumbnails(
+    paths: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<Vec<CachedThumbnail>, String> {
+    let directory = snapshot_dir(&app_handle)?;
+    let thumbnail_dir = crate::library::thumbnails::resolve_thumbnail_cache_dir(&app_handle)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        cached_thumbnails_in(&directory, &thumbnail_dir, paths)
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+fn configured_root(path: &str, settings: &AppSettings) -> bool {
+    fn normalize(value: &str) -> &str {
+        value.trim_end_matches(['/', '\\'])
+    }
+    let path = normalize(path);
+    settings
+        .root_folders
+        .iter()
+        .chain(settings.pinned_folders.iter())
+        .chain(settings.last_root_path.iter())
+        .any(|root| normalize(root) == path)
+}
+
+fn on_network(path: &str, mounts: &[MountEntry]) -> bool {
+    find_mount_for(mounts, &resolve_existing(Path::new(path))).is_some_and(is_remote_mount_entry)
+}
+
+/// The volume the snapshot came from is no longer mounted.
+fn volume_unmounted(snapshot: &FolderSnapshot, mounts: &[MountEntry]) -> bool {
+    snapshot.mount_point.as_deref().is_some_and(|mount_point| {
+        !mounts.is_empty()
+            && !mounts
+                .iter()
+                .any(|mount| mount.mount_point == Path::new(mount_point))
+    })
+}
+
+fn is_offline_error(
+    path: &str,
+    error: &std::io::Error,
+    snapshot: &FolderSnapshot,
+    settings: &AppSettings,
+    mounts: &[MountEntry],
+) -> bool {
+    if snapshot.network || on_network(path, mounts) || volume_unmounted(snapshot, mounts) {
+        return true;
+    }
+    if error.kind() != std::io::ErrorKind::NotFound {
+        return true;
+    }
+    if configured_root(path, settings) {
+        return true;
+    }
+    Path::new(path)
+        .parent()
+        .is_none_or(|parent| !parent.is_dir() || fs::read_dir(parent).is_err())
+}
+
+/// An empty listing of a folder whose share or drive was mounted there: only the bare
+/// mountpoint directory is left, so the old rows must not be replaced by an empty list.
+fn is_bare_mountpoint(path: &str, snapshot: &FolderSnapshot, mounts: &[MountEntry]) -> bool {
+    !snapshot.images.is_empty()
+        && (volume_unmounted(snapshot, mounts) || (snapshot.network && !on_network(path, mounts)))
+}
+
+pub(crate) enum Resolved {
+    Live(Vec<ImageFile>),
+    Offline(FolderListing),
+    Failed(String),
+}
+
+/// Decides what a listing shows: the live rows, the snapshot (offline) or the error.
+fn resolve_listing_in(
+    directory: &Path,
+    path: &str,
+    recursive: bool,
+    live: std::io::Result<Vec<ImageFile>>,
+    settings: &AppSettings,
+    mounts: impl FnOnce() -> Vec<MountEntry>,
+) -> Resolved {
+    let offline = |snapshot: FolderSnapshot| {
+        Resolved::Offline(FolderListing {
+            snapshot_at: Some(snapshot.seen_at),
+            truncated: snapshot.truncated,
+            images: snapshot.images,
+            offline: true,
+        })
+    };
+    match live {
+        Ok(images) if images.is_empty() => {
+            if let Some(snapshot) = read_snapshot(directory, path, recursive)
+                && is_bare_mountpoint(path, &snapshot, &mounts())
+            {
+                return offline(snapshot);
+            }
+            Resolved::Live(images)
+        }
+        Ok(images) => Resolved::Live(images),
+        Err(error) => match read_snapshot(directory, path, recursive) {
+            Some(snapshot) if is_offline_error(path, &error, &snapshot, settings, &mounts()) => {
+                offline(snapshot)
+            }
+            _ => Resolved::Failed(error.to_string()),
+        },
+    }
+}
+
+/// Turns a live listing result into what the library shows, recording or using the snapshot.
+pub(crate) fn resolve_listing(
+    app_handle: &AppHandle,
+    path: &str,
+    recursive: bool,
+    live: std::io::Result<Vec<ImageFile>>,
+    settings: &AppSettings,
+) -> Result<FolderListing, String> {
+    let enabled = settings.enable_offline_browsing.unwrap_or(true);
+    ENABLED.store(enabled, Ordering::Relaxed);
+    let directory = match snapshot_dir(app_handle) {
+        Ok(directory) if enabled => directory,
+        _ => {
+            clear_offline_folders();
+            return live.map(FolderListing::live).map_err(|e| e.to_string());
+        }
+    };
+    match resolve_listing_in(
+        &directory,
+        path,
+        recursive,
+        live,
+        settings,
+        read_mount_table,
+    ) {
+        Resolved::Live(images) => {
+            mark_online(path, &images);
+            record_snapshot(app_handle, path, recursive, &images);
+            Ok(FolderListing::live(images))
+        }
+        Resolved::Offline(listing) => {
+            mark_offline(path);
+            Ok(listing)
+        }
+        Resolved::Failed(error) => Err(error),
+    }
+}
+
+/// For the folder tree: the snapshot's row count when `path` should show as an offline folder,
+/// either because reading it failed or because it is an empty, bare mountpoint.
+pub(crate) fn offline_folder_rows(
+    app_handle: &AppHandle,
+    path: &str,
+    listing_failed: bool,
+) -> Option<usize> {
+    let enabled = crate::app::settings::load_settings(app_handle.clone())
+        .ok()?
+        .enable_offline_browsing
+        .unwrap_or(true);
+    if !enabled
+        || (!listing_failed
+            && !fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none()))
+    {
+        return None;
+    }
+    let directory = snapshot_dir(app_handle).ok()?;
+    let snapshot =
+        read_snapshot(&directory, path, false).or_else(|| read_snapshot(&directory, path, true))?;
+    let offline = listing_failed || is_bare_mountpoint(path, &snapshot, &read_mount_table());
+    if offline {
+        // The tree shows it offline, so the backend guard must refuse writes there too
+        // (e.g. Import or New folder from the tree onto a bare mountpoint).
+        mark_offline(path);
+    }
+    offline.then_some(snapshot.images.len())
+}
+
+fn mark_offline(path: &str) {
+    let mut folders = OFFLINE_FOLDERS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let path = PathBuf::from(path);
+    if !folders.contains(&path) {
+        folders.push(path);
+    }
+    ANY_OFFLINE.store(true, Ordering::Relaxed);
+}
+
+/// A live listing of `path` means it, the folders above it and the folders holding its rows
+/// are reachable again. Other folders below it stay offline: a share or drive mounted below a
+/// local folder can still be gone (a recursive walk skips what it can't read).
+pub(crate) fn mark_online(path: &str, images: &[ImageFile]) {
+    if !ANY_OFFLINE.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut folders = OFFLINE_FOLDERS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let path = Path::new(path);
+    folders.retain(|folder| {
+        !path.starts_with(folder)
+            && !images
+                .iter()
+                .any(|image| Path::new(&image.path).starts_with(folder))
+    });
+    ANY_OFFLINE.store(!folders.is_empty(), Ordering::Relaxed);
+}
+
+fn clear_offline_folders() {
+    if ANY_OFFLINE.swap(false, Ordering::Relaxed) {
+        OFFLINE_FOLDERS
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
+    }
+}
+
+fn collect_strings<'a>(value: &'a serde_json::Value, out: &mut Vec<&'a str>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text),
+        serde_json::Value::Array(items) => items.iter().for_each(|item| collect_strings(item, out)),
+        serde_json::Value::Object(map) => map.values().for_each(|item| collect_strings(item, out)),
+        _ => {}
+    }
+}
+
+/// The backend guard: refuses a file-writing command whose arguments name a path inside a
+/// folder that is being shown from its offline snapshot. Costs one atomic load when no folder
+/// is offline.
+pub(crate) fn offline_refusal(command: &str, args: &serde_json::Value) -> Option<&'static str> {
+    if !ANY_OFFLINE.load(Ordering::Relaxed) || !BLOCKED_COMMANDS.contains(&command) {
+        return None;
+    }
+    let folders = OFFLINE_FOLDERS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let mut strings = Vec::new();
+    collect_strings(args, &mut strings);
+    strings
+        .iter()
+        .map(|text| crate::library::sidecars::parse_virtual_path(text).0)
+        .any(|path| folders.iter().any(|folder| path.starts_with(folder)))
+        .then_some(OFFLINE_REASON)
+}
+
+pub(crate) fn refuse_offline_invoke<R: tauri::Runtime>(
+    message: &tauri::ipc::InvokeMessage<R>,
+) -> Option<&'static str> {
+    if !ANY_OFFLINE.load(Ordering::Relaxed) {
+        return None;
+    }
+    match message.payload() {
+        tauri::ipc::InvokeBody::Json(args) => offline_refusal(message.command(), args),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+pub async fn clear_offline_snapshots(app_handle: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = SNAPSHOT_WRITES
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        clear_offline_folders();
+        let directory = snapshot_dir(&app_handle)?;
+        match fs::remove_dir_all(directory) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::linux_mounts::parse_mountinfo;
+
+    const ROOT_ONLY: &str = "22 1 259:2 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p3 rw\n";
+
+    fn mounts_with_share(share: &Path) -> Vec<MountEntry> {
+        parse_mountinfo(&format!(
+            "{ROOT_ONLY}40 22 0:36 / {} rw,relatime shared:80 - cifs //nas/photos rw\n",
+            share.display()
+        ))
+    }
+
+    fn image(path: &str, rating: u8) -> ImageFile {
+        let mut image = ImageFile::placeholder(path.to_string(), 123);
+        image.size = 456;
+        image.rating = rating;
+        image
+    }
+
+    fn at(seconds: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(seconds)
+    }
+
+    fn share_volume(share: &Path) -> Volume {
+        Volume {
+            network: true,
+            mount_point: Some(share.to_string_lossy().into_owned()),
+        }
+    }
+
+    fn local() -> Volume {
+        Volume {
+            network: false,
+            mount_point: None,
+        }
+    }
+
+    fn not_found() -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::NotFound, "missing")
+    }
+
+    #[test]
+    fn unmounted_share_mountpoint_lists_offline_and_keeps_its_snapshot() {
+        let cache = tempfile::tempdir().unwrap();
+        let share = tempfile::tempdir().unwrap();
+        let path = share.path().to_string_lossy().into_owned();
+        let rows = vec![image(&format!("{path}/a.arw"), 4)];
+        save_snapshot_at(
+            cache.path(),
+            &path,
+            false,
+            share_volume(share.path()),
+            rows,
+            at(10),
+        )
+        .unwrap();
+        let file = snapshot_file(cache.path(), &path, false);
+        let before = fs::read(&file).unwrap();
+
+        // The share is gone: the directory is the bare, empty mountpoint.
+        assert_eq!(fs::read_dir(&path).unwrap().count(), 0);
+        let resolved = resolve_listing_in(
+            cache.path(),
+            &path,
+            false,
+            Ok(Vec::new()),
+            &AppSettings::default(),
+            || parse_mountinfo(ROOT_ONLY),
+        );
+        let Resolved::Offline(listing) = resolved else {
+            panic!("an unmounted share must list offline, not live and empty");
+        };
+        assert_eq!(listing.images.len(), 1);
+        assert_eq!(listing.images[0].rating, 4);
+        assert_eq!(fs::read(&file).unwrap(), before);
+
+        // Still mounted and really empty: live, so the empty list replaces the old one.
+        let resolved = resolve_listing_in(
+            cache.path(),
+            &path,
+            false,
+            Ok(Vec::new()),
+            &AppSettings::default(),
+            || mounts_with_share(share.path()),
+        );
+        assert!(matches!(resolved, Resolved::Live(images) if images.is_empty()));
+    }
+
+    #[test]
+    fn deleted_folder_is_an_error_but_unplugged_volumes_are_offline() {
+        let cache = tempfile::tempdir().unwrap();
+        let parent = tempfile::tempdir().unwrap();
+        let deleted = parent.path().join("deleted").to_string_lossy().into_owned();
+        save_snapshot_at(
+            cache.path(),
+            &deleted,
+            false,
+            local(),
+            vec![image(&format!("{deleted}/a.jpg"), 0)],
+            at(1),
+        )
+        .unwrap();
+        let resolve = |settings: &AppSettings, error: std::io::Error| {
+            resolve_listing_in(cache.path(), &deleted, false, Err(error), settings, || {
+                parse_mountinfo(ROOT_ONLY)
+            })
+        };
+        assert!(matches!(
+            resolve(&AppSettings::default(), not_found()),
+            Resolved::Failed(_)
+        ));
+        let root_settings = AppSettings {
+            root_folders: vec![deleted.clone()],
+            ..AppSettings::default()
+        };
+        assert!(matches!(
+            resolve(&root_settings, not_found()),
+            Resolved::Offline(_)
+        ));
+        assert!(matches!(
+            resolve(
+                &AppSettings::default(),
+                std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unreadable")
+            ),
+            Resolved::Offline(_)
+        ));
+
+        // A USB drive: its mount point vanished, but the parent is readable.
+        let drive = parent.path().join("EXT");
+        let photos = drive.join("photos").to_string_lossy().into_owned();
+        save_snapshot_at(
+            cache.path(),
+            &photos,
+            false,
+            Volume {
+                network: false,
+                mount_point: Some(drive.to_string_lossy().into_owned()),
+            },
+            vec![image(&format!("{photos}/a.jpg"), 0)],
+            at(1),
+        )
+        .unwrap();
+        assert!(matches!(
+            resolve_listing_in(
+                cache.path(),
+                &photos,
+                false,
+                Err(not_found()),
+                &AppSettings::default(),
+                || parse_mountinfo(ROOT_ONLY)
+            ),
+            Resolved::Offline(_)
+        ));
+    }
+
+    #[test]
+    fn corrupt_snapshot_is_replaced_not_a_blocker() {
+        let cache = tempfile::tempdir().unwrap();
+        let path = "/mnt/share/photos";
+        let file = snapshot_file(cache.path(), path, false);
+        fs::create_dir_all(cache.path()).unwrap();
+        fs::write(&file, b"{\"version\":2,\"path\":\"/mnt/sh").unwrap();
+        assert!(read_snapshot(cache.path(), path, false).is_none());
+
+        save_snapshot_at(
+            cache.path(),
+            path,
+            false,
+            local(),
+            vec![image("/mnt/share/photos/a.jpg", 3)],
+            at(5),
+        )
+        .unwrap();
+        let stored = read_snapshot(cache.path(), path, false).unwrap();
+        assert_eq!(stored.images[0].rating, 3);
+    }
+
+    #[test]
+    fn unchanged_listing_updates_last_seen_and_keeps_exif() {
+        let cache = tempfile::tempdir().unwrap();
+        let path = "/mnt/share/exif";
+        let mut first = image("/mnt/share/exif/a.jpg", 1);
+        first.exif = Some(HashMap::from([
+            (
+                "DateTimeOriginal".to_string(),
+                "2026:12:05 10:00:00".to_string(),
+            ),
+            ("GPSLatitude".to_string(), "private".to_string()),
+        ]));
+        save_snapshot_at(cache.path(), path, false, local(), vec![first], at(10)).unwrap();
+        // A relisting carries no EXIF yet; the stored EXIF stays because size and mtime match.
+        save_snapshot_at(
+            cache.path(),
+            path,
+            false,
+            local(),
+            vec![image("/mnt/share/exif/a.jpg", 1)],
+            at(500),
+        )
+        .unwrap();
+        let stored = read_snapshot(cache.path(), path, false).unwrap();
+        assert_eq!(stored.captured_at, 10);
+        assert_eq!(stored.seen_at, 500);
+        let exif = stored.images[0].exif.as_ref().unwrap();
+        assert_eq!(exif["DateTimeOriginal"], "2026:12:05 10:00:00");
+        assert!(!exif.contains_key("GPSLatitude"));
+
+        // A replaced file (new size) drops the stale EXIF.
+        let mut replaced = image("/mnt/share/exif/a.jpg", 1);
+        replaced.size = 999;
+        save_snapshot_at(cache.path(), path, false, local(), vec![replaced], at(600)).unwrap();
+        assert!(
+            read_snapshot(cache.path(), path, false).unwrap().images[0]
+                .exif
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn big_folders_are_marked_truncated_and_eviction_uses_last_seen() {
+        let mut bounded = FolderSnapshot {
+            version: SNAPSHOT_VERSION,
+            path: "/bounded".to_string(),
+            recursive: false,
+            captured_at: 1,
+            network: false,
+            mount_point: None,
+            truncated: false,
+            images: vec![
+                image("/bounded/c.jpg", 0),
+                image("/bounded/a.jpg", 0),
+                image("/bounded/b.jpg", 0),
+            ],
+            seen_at: 0,
+        };
+        bounded_bytes(&mut bounded, 2, MAX_FOLDER_BYTES).unwrap();
+        assert!(bounded.truncated);
+        assert_eq!(bounded.images.len(), 2);
+
+        let cache = tempfile::tempdir().unwrap();
+        for (index, name) in ["old", "middle", "new"].iter().enumerate() {
+            let path = format!("/{name}");
+            let rows = vec![image(&format!("{path}/a.jpg"), 0)];
+            save_snapshot_at(
+                cache.path(),
+                &path,
+                false,
+                local(),
+                rows,
+                at(index as u64 + 1),
+            )
+            .unwrap();
+        }
+        // "old" was seen again most recently, so "middle" is the least recently seen.
+        save_snapshot_at(
+            cache.path(),
+            "/old",
+            false,
+            local(),
+            vec![image("/old/a.jpg", 0)],
+            at(10),
+        )
+        .unwrap();
+        let current = snapshot_file(cache.path(), "/new", false);
+        enforce_limits(cache.path(), &current, 2, MAX_TOTAL_BYTES).unwrap();
+        assert!(read_snapshot(cache.path(), "/middle", false).is_none());
+        assert!(read_snapshot(cache.path(), "/old", false).is_some());
+        assert!(read_snapshot(cache.path(), "/new", false).is_some());
+    }
+
+    #[test]
+    fn exif_chunks_merge_into_one_snapshot() {
+        let cache = tempfile::tempdir().unwrap();
+        let path = "/mnt/share/chunks";
+        let rows = vec![
+            image("/mnt/share/chunks/a.jpg", 0),
+            image("/mnt/share/chunks/b.jpg", 0),
+        ];
+        save_snapshot_at(cache.path(), path, false, local(), rows, at(1)).unwrap();
+        let updates = HashMap::from([
+            (
+                "/mnt/share/chunks/a.jpg".to_string(),
+                HashMap::from([("Model".to_string(), "ILCE-7CM2".to_string())]),
+            ),
+            (
+                "/mnt/share/chunks/b.jpg".to_string(),
+                HashMap::from([("Model".to_string(), "DSC-RX100M7".to_string())]),
+            ),
+        ]);
+        apply_exif_updates(cache.path(), path, false, &updates).unwrap();
+        let stored = read_snapshot(cache.path(), path, false).unwrap();
+        assert_eq!(
+            stored.images[0].exif.as_ref().unwrap()["Model"],
+            "ILCE-7CM2"
+        );
+        assert_eq!(
+            stored.images[1].exif.as_ref().unwrap()["Model"],
+            "DSC-RX100M7"
+        );
+    }
+
+    #[test]
+    fn thumbnail_keys_find_only_existing_cache_files() {
+        let cache = tempfile::tempdir().unwrap();
+        let thumbs = tempfile::tempdir().unwrap();
+        fs::write(
+            thumbs.path().join("k1_small.jpg"),
+            [0xFF, 0xD8, 0, 0, 0xFF, 0xD9],
+        )
+        .unwrap();
+        fs::write(
+            thumbs.path().join("k1_medium.jpg"),
+            [0xFF, 0xD8, 0, 0, 0xFF, 0xD9],
+        )
+        .unwrap();
+        write_thumbnail_keys(
+            cache.path(),
+            HashMap::from([
+                ("/mnt/share/k/a.arw".to_string(), "k1".to_string()),
+                ("/mnt/share/k/b.arw".to_string(), "k2".to_string()),
+                ("/mnt/share/k/a.arw?vc=1".to_string(), "k1".to_string()),
+            ]),
+            at(1),
+        )
+        .unwrap();
+        let found = cached_thumbnails_in(
+            cache.path(),
+            thumbs.path(),
+            vec![
+                "/mnt/share/k/a.arw".to_string(),
+                "/mnt/share/k/b.arw".to_string(),
+                "/mnt/share/k/a.arw?vc=1".to_string(),
+                "/mnt/share/other/c.arw".to_string(),
+            ],
+        );
+        let paths = found
+            .iter()
+            .map(|item| item.path.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(paths, ["/mnt/share/k/a.arw", "/mnt/share/k/a.arw?vc=1"]);
+        assert!(found[0].preview_path.ends_with("k1_medium.jpg"));
+    }
+
+    #[test]
+    fn backend_guard_refuses_writes_inside_offline_folders_only() {
+        let folder = "/mnt/build/tmp/747/guard-test/offline";
+        let file = format!("{folder}/a.arw");
+        let rating = serde_json::json!({ "paths": [file], "rating": 3 });
+        assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
+
+        mark_offline(folder);
+        assert_eq!(
+            offline_refusal("set_rating_for_paths", &rating),
+            Some(OFFLINE_REASON)
+        );
+        let import = serde_json::json!({ "sourcePaths": ["/home/u/card/b.arw"], "destinationFolder": folder });
+        assert_eq!(
+            offline_refusal("import_files", &import),
+            Some(OFFLINE_REASON)
+        );
+        let virtual_copy = serde_json::json!({ "sourceVirtualPath": format!("{file}?vc=2") });
+        assert_eq!(
+            offline_refusal("create_virtual_copy", &virtual_copy),
+            Some(OFFLINE_REASON)
+        );
+        // Reads, and writes elsewhere, still go through.
+        assert_eq!(offline_refusal("load_metadata", &rating), None);
+        let sibling =
+            serde_json::json!({ "paths": ["/mnt/build/tmp/747/guard-test/offline2/a.arw"] });
+        assert_eq!(offline_refusal("set_rating_for_paths", &sibling), None);
+
+        // A live listing of the parent (a local folder above a mountpoint) proves nothing...
+        mark_online("/mnt/build/tmp/747/guard-test", &[]);
+        assert_eq!(
+            offline_refusal("set_rating_for_paths", &rating),
+            Some(OFFLINE_REASON)
+        );
+        // ...unless its recursive rows reach into the folder.
+        mark_online("/mnt/build/tmp/747/guard-test", &[image(&file, 0)]);
+        assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
+        // A live listing of the folder itself, or of one inside it, also means it is back.
+        mark_offline(folder);
+        mark_online(&format!("{folder}/sub"), &[]);
+        assert_eq!(offline_refusal("set_rating_for_paths", &rating), None);
+    }
+
+    /// Listing cost on a local folder of 2,000 photos:
+    /// `cargo test --lib offline::tests::listing_overhead -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn listing_overhead() {
+        let folder = std::env::var("RR_BENCH_DIR").map_or_else(
+            |_| std::env::temp_dir().join("rr-offline-bench"),
+            PathBuf::from,
+        );
+        fs::create_dir_all(&folder).unwrap();
+        for index in 0..2_000 {
+            let file = folder.join(format!("IMG_{index:04}.ARW"));
+            if !file.exists() {
+                fs::write(&file, [0u8; 1024]).unwrap();
+            }
+        }
+        let path = folder.to_string_lossy().into_owned();
+        let scan = || {
+            fs::read_dir(&folder)
+                .unwrap()
+                .filter_map(Result::ok)
+                .map(|entry| {
+                    let metadata = entry.metadata().unwrap();
+                    let mut image = image(&entry.path().to_string_lossy(), 0);
+                    image.size = metadata.len();
+                    image
+                })
+                .collect::<Vec<_>>()
+        };
+        fn time(label: &str, runs: u32, mut work: impl FnMut()) {
+            let start = std::time::Instant::now();
+            for _ in 0..runs {
+                work();
+            }
+            println!("{label}: {:?} per run", start.elapsed() / runs);
+        }
+        time("read_dir + stat of 2,000 files", 20, || drop(scan()));
+        let rows = scan();
+        let cache = tempfile::tempdir().unwrap();
+        time(
+            "on the listing path: resolve + clone for the background save",
+            20,
+            || {
+                let Resolved::Live(rows) = resolve_listing_in(
+                    cache.path(),
+                    &path,
+                    false,
+                    Ok(rows.clone()),
+                    &AppSettings::default(),
+                    Vec::new,
+                ) else {
+                    panic!()
+                };
+                drop(rows.to_vec());
+            },
+        );
+        time("clone alone (baseline for the line above)", 20, || {
+            drop(rows.clone())
+        });
+        let mut at_secs = 1;
+        time("background snapshot save, unchanged", 20, || {
+            at_secs += 1;
+            save_snapshot_at(
+                cache.path(),
+                &path,
+                false,
+                local(),
+                rows.clone(),
+                at(at_secs),
+            )
+            .unwrap();
+        });
+        let mut rating = 0;
+        time("background snapshot save, changed", 5, || {
+            rating = (rating + 1) % 5;
+            let mut changed = rows.clone();
+            changed[0].rating = rating;
+            save_snapshot_at(cache.path(), &path, false, local(), changed, at(1_000)).unwrap();
+        });
+    }
+}

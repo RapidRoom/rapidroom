@@ -47,6 +47,7 @@ interface BottomBarProps {
   isPasted: boolean;
   isPasteDisabled: boolean;
   isRatingDisabled?: boolean;
+  disabledReason?: string;
   flag?: ImageFlag | null;
   isResetDisabled?: boolean;
   isResizing?: boolean;
@@ -89,11 +90,12 @@ const COLLAPSED_TIMELINE_HEIGHT = 56;
 
 interface StarRatingProps {
   disabled: boolean;
+  disabledReason?: string;
   onRate(rate: number): void;
   rating: number;
 }
 
-const StarRating = ({ rating, onRate, disabled }: StarRatingProps) => {
+const StarRating = ({ rating, onRate, disabled, disabledReason }: StarRatingProps) => {
   const { t } = useTranslation();
   const shortcut = useShortcuts();
 
@@ -109,7 +111,7 @@ const StarRating = ({ rating, onRate, disabled }: StarRatingProps) => {
             onClick={() => !disabled && onRate(starValue)}
             data-tooltip={
               disabled
-                ? t('ui.bottomBar.tooltips.selectToRate')
+                ? disabledReason || t('ui.bottomBar.tooltips.selectToRate')
                 : t('ui.bottomBar.tooltips.rateStars', { count: starValue })
             }
             {...shortcut(disabled ? null : `rate_${starValue}`)}
@@ -275,6 +277,7 @@ export default function BottomBar({
   isPasted,
   isPasteDisabled,
   isRatingDisabled = false,
+  disabledReason,
   flag = null,
   isResizing,
   multiSelectedPaths = [],
@@ -403,7 +406,12 @@ export default function BottomBar({
                   priority={PRIORITY.rating}
                   menu={() => [{ ...ratingMenu(t, onRate), disabled: isRatingDisabled }]}
                 >
-                  <StarRating rating={rating} onRate={onRate} disabled={isRatingDisabled} />
+                  <StarRating
+                    rating={rating}
+                    onRate={onRate}
+                    disabled={isRatingDisabled}
+                    disabledReason={disabledReason}
+                  />
                 </OverflowItem>
                 <OverflowItem
                   priority={PRIORITY.flags}
@@ -415,6 +423,7 @@ export default function BottomBar({
                     onToggle={(option) => handleToggleFlag(option)}
                     inactiveClassName="text-text-secondary hover:text-accent"
                     disabled={isRatingDisabled}
+                    disabledReason={disabledReason}
                     showShortcuts
                   />
                   <div className="h-5 w-px bg-surface" />
@@ -446,7 +455,7 @@ export default function BottomBar({
                 done={isCopied}
                 disabled={isCopyDisabled}
                 onClick={onCopy}
-                tooltip={t('ui.bottomBar.tooltips.copySettings')}
+                tooltip={disabledReason && isCopyDisabled ? disabledReason : t('ui.bottomBar.tooltips.copySettings')}
                 shortcut={['video_copy_adjustments', 'copy_adjustments']}
               />
               <ClipboardButton
@@ -454,7 +463,7 @@ export default function BottomBar({
                 done={isPasted}
                 disabled={isPasteDisabled}
                 onClick={onPaste}
-                tooltip={t('ui.bottomBar.tooltips.pasteSettings')}
+                tooltip={disabledReason && isPasteDisabled ? disabledReason : t('ui.bottomBar.tooltips.pasteSettings')}
                 shortcut="paste_adjustments"
               />
             </OverflowItem>

@@ -428,6 +428,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Офлайн: показано список, переглянутий {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Для офлайн-перегляду збережено лише частину цієї папки."
     }
   },
   "modals": {
@@ -698,7 +705,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття."
+        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття.",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "storage": {
         "searchIndex": "Пошуковий індекс",
@@ -708,14 +716,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Зберігати обмежені списки папок, метадані (без GPS) і ключі мініатюр у кеші застосунку для перегляду лише для читання, коли диск або спільна папка недоступні."
     },
     "keybinds": {
       "actions": {

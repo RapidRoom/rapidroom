@@ -16,6 +16,8 @@ import { ImageFile } from '../../types/library';
 import { LibraryViewMode, ThumbnailAspectRatio, ThumbnailSize } from '../../types/settings';
 import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import { getImageFlag } from '../../utils/imageFlags';
+import { guardOfflineCommand, offlineReason } from '../../utils/offlinePolicy';
+import { Invokes } from '../../types/invokes';
 
 interface LibraryViewProps {
   sortedImageList: ImageFile[];
@@ -90,6 +92,7 @@ export default function LibraryView({
     rootPaths,
     cardBrowseRoot,
     currentFolderPath,
+    offlineFolder,
     libraryActivePath,
     multiSelectedPaths,
     imageList,
@@ -101,6 +104,7 @@ export default function LibraryView({
       rootPaths: state.rootPaths,
       cardBrowseRoot: state.cardBrowseRoot,
       currentFolderPath: state.currentFolderPath,
+      offlineFolder: state.offlineFolder,
       libraryActivePath: state.libraryActivePath,
       multiSelectedPaths: state.multiSelectedPaths,
       imageList: state.imageList,
@@ -134,6 +138,8 @@ export default function LibraryView({
     [handleImportClick, currentFolderPath],
   );
   const handleNavigateToCommunity = useCallback(() => setUI({ activeView: 'community' }), [setUI]);
+  const isOffline = offlineFolder !== null;
+  const disabledReason = isOffline ? offlineReason() : undefined;
 
   return (
     <div className="flex flex-row grow h-full min-h-0">
@@ -194,19 +200,23 @@ export default function LibraryView({
           <div className="lights-out-chrome shrink-0">
             <BottomBar
               isCopied={isCopied}
-              isCopyDisabled={multiSelectedPaths.length === 0}
-              isExportDisabled={multiSelectedPaths.length === 0}
+              isCopyDisabled={isOffline || multiSelectedPaths.length === 0}
+              isExportDisabled={isOffline || multiSelectedPaths.length === 0}
               isLibraryView={true}
               layoutMode={layoutMode}
               isPasted={isPasted}
-              isPasteDisabled={useEditorStore.getState().copiedAdjustments === null || multiSelectedPaths.length === 0}
-              isRatingDisabled={multiSelectedPaths.length === 0}
-              isResetDisabled={multiSelectedPaths.length === 0}
+              isPasteDisabled={
+                isOffline || useEditorStore.getState().copiedAdjustments === null || multiSelectedPaths.length === 0
+              }
+              isRatingDisabled={isOffline || multiSelectedPaths.length === 0}
+              isResetDisabled={isOffline || multiSelectedPaths.length === 0}
+              disabledReason={disabledReason}
               multiSelectedPaths={multiSelectedPaths}
               onCopy={handleCopyAdjustments}
-              onExportClick={() =>
-                setUI((state) => ({ isLibraryExportPanelVisible: !state.isLibraryExportPanelVisible }))
-              }
+              onExportClick={() => {
+                if (!guardOfflineCommand(Invokes.ExportImages)) return;
+                setUI((state) => ({ isLibraryExportPanelVisible: !state.isLibraryExportPanelVisible }));
+              }}
               onOpenCopyPasteSettings={() => setUI({ isCopyPasteSettingsModalOpen: true })}
               onPaste={() => handlePasteAdjustments()}
               onRate={handleRate}

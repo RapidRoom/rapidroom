@@ -14,7 +14,7 @@ import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/vi
 import { Invokes } from '../types/invokes';
 import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { Panel } from '../types/ui';
-import { ImageFile, type FolderNode } from '../types/library';
+import { ImageFile, type FolderListing, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { loadImage } from '../utils/backendPayload';
@@ -36,6 +36,8 @@ import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
+import { normalizeFolderListing } from '../utils/folderListing';
+import { guardOfflineCommand, isOfflineBrowsing } from '../utils/offlinePolicy';
 import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
 
 interface CachedEditorState {
@@ -50,7 +52,7 @@ interface CachedEditorState {
 
 interface PreloadedLibraryData {
   currentPath?: string;
-  images?: Promise<ImageFile[]>;
+  images?: Promise<FolderListing | ImageFile[]>;
   rootPaths?: string[];
   trees?: Promise<FolderNode[]>;
 }
@@ -111,13 +113,18 @@ const loadExifForImages = async (
   if (!isCurrent()) return;
 
   const previousExif = useLibraryStore.getState().exifByPath;
+  const offline = useLibraryStore.getState().offlineFolder?.path === expectedFolderPath;
+  const snapshotArgs = {
+    folderPath: expectedFolderPath,
+    recursive: useSettingsStore.getState().appSettings?.libraryViewMode === LibraryViewMode.Recursive,
+  };
   const knownExif: Record<string, Record<string, string>> = {};
   for (const file of files) {
     const exif = previousExif[file.path] || file.exif;
     if (exif) knownExif[file.path] = exif;
   }
 
-  if (files.length === 0) {
+  if (files.length === 0 || offline) {
     setLibrary({ imageList: files, exifByPath: knownExif });
     return;
   }
@@ -131,6 +138,7 @@ const loadExifForImages = async (
         const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
           paths: chunk,
           readOnly,
+          ...snapshotArgs,
         });
         Object.assign(knownExif, chunkExif);
       } catch (err) {
@@ -153,6 +161,7 @@ const loadExifForImages = async (
             const chunkExif = await invoke<Record<string, Record<string, string>>>(Invokes.ReadExifForPaths, {
               paths: chunk,
               readOnly,
+              ...snapshotArgs,
             });
             if (!isCurrent()) break;
             setLibrary((state) => mergeExifChunkIntoLibrary(state, chunkExif));
@@ -192,6 +201,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       rootPaths: [],
       ...rapidRoomHomeState,
       currentFolderPath: null,
+      offlineFolder: null,
       activeAlbumId: null,
       smartAlbumError: null,
       imageList: [],
@@ -255,6 +265,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
   const handleImageSelect = useCallback(
     async (path: string, openInEditor: boolean = true) => {
+      if (isOfflineBrowsing()) {
+        if (openInEditor) {
+          guardOfflineCommand(Invokes.LoadImage);
+        } else {
+          useLibraryStore.getState().setLibrary({
+            libraryActivePath: path,
+            multiSelectedPaths: [path],
+            selectionAnchorPath: path,
+          });
+        }
+        return;
+      }
       if (routeLibraryOpen(path, openInEditor)) return;
       rapidRoom.invalidateExternalOpens();
       const { selectedImage, resetHistory, stashHistory, setEditor } = useEditorStore.getState();
@@ -490,7 +512,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     async (
       path: string | null,
       isNewRoot = false,
-      preloadedImages?: ImageFile[],
+      preloadedImages?: FolderListing | ImageFile[],
       expandParents = true,
       preserveEditor = false,
       skipHistory = false,
@@ -511,6 +533,10 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       }
 
       const projectPath = preserveEditor ? null : enterLibrary();
+      // A refresh (Retry) of a folder shown offline keeps its guards and banner until a live
+      // listing has actually arrived; the snapshot rows stay on screen meanwhile.
+      const previousOffline = useLibraryStore.getState().offlineFolder;
+      const keptOffline = preserveEditor && previousOffline?.path === path ? previousOffline : null;
 
       if (!preserveEditor) {
         await invoke('cancel_thumbnail_generation');
@@ -518,6 +544,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         setLibrary({
           isViewLoading: true,
           activeAlbumId: null,
+          offlineFolder: null,
           smartAlbumError: null,
           smartAlbumGrouping: null,
           libraryScrollTop: 0,
@@ -529,6 +556,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         setLibrary({
           isViewLoading: true,
           activeAlbumId: null,
+          offlineFolder: keptOffline,
           smartAlbumError: null,
           smartAlbumGrouping: null,
         });
@@ -570,6 +598,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
         setLibrary({
           currentFolderPath: path,
+          offlineFolder: keptOffline,
           expandedFolders: newExpandedFolders,
           ...(preserveEditor ? {} : { imageList: [], multiSelectedPaths: [], libraryActivePath: null }),
         });
@@ -585,13 +614,28 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         const command =
           libraryViewMode === LibraryViewMode.Recursive ? Invokes.ListImagesRecursive : Invokes.ListImagesInDir;
 
-        let files: ImageFile[];
+        let listing: FolderListing;
         if (preloadedImages) {
-          files = preloadedImages;
+          listing = normalizeFolderListing(preloadedImages);
         } else {
-          files = await invoke(command, { path });
+          listing = normalizeFolderListing(await invoke<FolderListing | ImageFile[]>(command, { path }));
           if (!isCurrentRequest() || useLibraryStore.getState().currentFolderPath !== path) return;
         }
+        const files = listing.images;
+        if (keptOffline && !listing.offline) {
+          // Back online: thumbnails marked as handled from the cache must be requested again,
+          // and files replaced while offline need fresh ones.
+          clearThumbnailQueue();
+          setProcess({ thumbnails: {}, mediumThumbnails: {} });
+          globalImageCache.clear();
+        }
+        setLibrary({
+          offlineFolder:
+            listing.offline && listing.snapshotAt !== null && path
+              ? { path, snapshotAt: listing.snapshotAt, truncated: listing.truncated }
+              : null,
+          ...(listing.offline ? { similaritySearch: null } : {}),
+        });
 
         const initialRatings: Record<string, number> = {};
         files.forEach((f) => {
@@ -603,7 +647,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
         await loadExifForImages(files, path, sortCriteria.key, setLibrary, isCurrentRequest);
 
-        if (!preserveEditor && isCurrentRequest() && rapidRoom.mayIndexFolder()) {
+        if (!preserveEditor && !listing.offline && isCurrentRequest() && rapidRoom.mayIndexFolder()) {
           invoke(Invokes.StartBackgroundIndexing, { folderPath: path }).catch((err) => {
             console.error('Failed to start background indexing:', err);
           });
@@ -660,6 +704,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       setLibrary({
         isViewLoading: true,
         currentFolderPath: albumFolderPath,
+        offlineFolder: null,
         activeAlbumId: albumId,
         smartAlbumError: null,
         ...(isSmartAlbum ? { imageList: [], imageRatings: {}, exifByPath: {} } : { smartAlbumGrouping: null }),
@@ -849,7 +894,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         setLibrary({ isTreeLoading: false });
       }
 
-      let preloadedImages: ImageFile[] | undefined = undefined;
+      let preloadedImages: FolderListing | ImageFile[] | undefined = undefined;
       const preloadedData = preloadedDataRef.current;
       if (preloadedData && preloadedData.currentPath === pathToSelect && preloadedData.images) {
         try {

@@ -1,6 +1,9 @@
 macro_rules! commands {
-    ($($upstream:tt)*) => {
-        tauri::generate_handler![
+    ($($upstream:tt)*) => {{
+        fn typed<F: Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static>(f: F) -> F {
+            f
+        }
+        let handler = typed(tauri::generate_handler![
             $($upstream)*
             crate::library::culling_preview::begin_culling_preview_batch,
             crate::library::culling_preview::set_culling_retain_path,
@@ -110,8 +113,17 @@ macro_rules! commands {
             crate::integrations::mcp::clear_editor_session,
             #[cfg(feature = "mcp")]
             crate::integrations::mcp::mcp_status,
-        ]
-    };
+        ]);
+        // Backend guard for offline browsing: file-writing commands that name a path inside a
+        // folder shown from its offline snapshot are refused before they run.
+        move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+            if let Some(reason) = crate::library::offline::refuse_offline_invoke(&invoke.message) {
+                invoke.resolver.reject(reason);
+                return true;
+            }
+            handler(invoke)
+        }
+    }};
 }
 
 pub(crate) use commands;

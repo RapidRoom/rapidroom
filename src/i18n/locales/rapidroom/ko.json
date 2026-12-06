@@ -494,6 +494,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "오프라인: {{date}}에 마지막으로 확인한 목록을 표시합니다",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "이 폴더는 오프라인 탐색용으로 일부만 저장되었습니다."
     }
   },
   "lightroomWorkspace": {
@@ -761,7 +768,8 @@
       "modals": {
         "searchIndexMessage": "검색 색인을 지우시겠습니까?\n\n각 폴더의 색인은 다음에 폴더를 열 때 백그라운드에서 다시 작성됩니다.",
         "confirmCacheTitle": "캐시 삭제 확인",
-        "confirmClearCache": "캐시 지우기"
+        "confirmClearCache": "캐시 지우기",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
       },
       "resetLayoutButton": "레이아웃 초기화",
       "statuses": {
@@ -782,14 +790,18 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "드라이브나 공유 폴더를 사용할 수 없을 때 읽기 전용으로 탐색할 수 있도록 제한된 폴더 목록, 메타데이터(GPS 제외), 썸네일 키를 앱 캐시에 보관합니다."
     },
     "general": {
       "autoAdvance": "평가 후 자동으로 다음",
