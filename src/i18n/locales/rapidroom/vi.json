@@ -689,7 +689,8 @@
       "stage": {
         "size": "Đang so sánh kích thước tệp…",
         "head": "Đang so sánh phần đầu của mỗi tệp…",
-        "full": "Đang so sánh toàn bộ tệp…"
+        "full": "Đang so sánh toàn bộ tệp…",
+        "sidecars": "Đang đo các tệp phụ…"
       },
       "slowNote": "Thư mục trên ổ chia sẻ mạng có thể mất một lúc.",
       "groupHeader": "{{copies}} bản giống hệt · mỗi bản {{size}}",

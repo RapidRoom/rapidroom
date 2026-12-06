@@ -18,6 +18,7 @@ import ConfirmModal from './ConfirmModal';
 import ImportSettingsModal from './ImportSettingsModal';
 import CullingModal from './CullingModal';
 import DuplicatesModal from './DuplicatesModal';
+import { markExtrasRejected } from '../../utils/duplicateMarking';
 import CollageModal from './CollageModal';
 import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
 import LightroomImportModal from './LightroomImportModal';
@@ -49,7 +50,7 @@ export interface AppModalsProps {
   handleSaveRename: (nameTemplate: string, options: RenameOptions) => Promise<void>;
   handleUndoRename: () => Promise<void>;
   handleStartImport: (settings: any) => Promise<void>;
-  handleSetFlag: (flag: ImageFlag | null, paths?: string[]) => void;
+  handleSetFlag: (flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => void;
   handleRate: (rating: number, paths?: string[], toggle?: boolean) => void;
   executeDelete: (paths: string[], options: any) => Promise<void>;
   handleSaveCollage: (base64Data: string, firstPath: string) => Promise<string>;
@@ -273,14 +274,27 @@ export default function AppModals(props: AppModalsProps) {
         onClose={() => setUI({ duplicatesModalState: { isOpen: false, paths: [] } })}
         imagePaths={duplicatesModalState.paths}
         onMarkRejected={(paths) => {
-          props.handleSetFlag(ImageFlag.Reject, paths);
+          const undo = markExtrasRejected(useLibraryStore.getState().imageList, paths, props.handleSetFlag);
           toast.info(
-            t('modals.duplicates.markedToast', {
-              extras: paths.length,
-              rejected: t('library.filters.flag.rejected'),
-              deleteRejected: t('contextMenus.library.deleteRejected'),
-            }),
-            { autoClose: 10000 },
+            <div className="flex items-center gap-3">
+              <span>
+                {t('modals.duplicates.markedToast', {
+                  extras: paths.length,
+                  rejected: t('library.filters.flag.rejected'),
+                  deleteRejected: t('contextMenus.library.deleteRejected'),
+                })}
+              </span>
+              <button
+                className="shrink-0 underline"
+                onClick={() => {
+                  undo();
+                  toast.dismiss('duplicates-marked');
+                }}
+              >
+                {t('library.filterExit.undo')}
+              </button>
+            </div>,
+            { autoClose: 15000, toastId: 'duplicates-marked' },
           );
           setUI({ duplicatesModalState: { isOpen: false, paths: [] } });
         }}

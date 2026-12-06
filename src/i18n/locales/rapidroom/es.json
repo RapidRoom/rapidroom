@@ -679,7 +679,8 @@
       "stage": {
         "size": "Comparando tamaños de archivo…",
         "head": "Comparando el inicio de cada archivo…",
-        "full": "Comparando archivos completos…"
+        "full": "Comparando archivos completos…",
+        "sidecars": "Midiendo archivos auxiliares…"
       },
       "slowNote": "Las carpetas en una unidad de red pueden tardar un rato.",
       "groupHeader": "{{copies}} copias idénticas · {{size}} cada una",

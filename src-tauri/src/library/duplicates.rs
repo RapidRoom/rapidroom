@@ -9,7 +9,9 @@
 
 use crate::app::state::{AiTaskGuard, AppState};
 use crate::decode::formats::{is_supported_image_file, is_video_file};
-use crate::library::file_ops::{find_files_owned_by_photo, is_cloud_placeholder};
+use crate::library::file_ops::{
+    advise_random_access, find_files_owned_by_photo_in, is_cloud_placeholder, list_files_in,
+};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -59,6 +61,7 @@ pub enum ScanStage {
     Size,
     Head,
     Full,
+    Sidecars,
 }
 
 #[derive(Serialize, Clone)]
@@ -92,9 +95,10 @@ fn file_identity(_metadata: &fs::Metadata) -> Option<(u64, u64)> {
 
 fn head_hash(path: &Path) -> io::Result<blake3::Hash> {
     let mut head = Vec::with_capacity(HEAD_BYTES as usize);
-    fs::File::open(path)?
-        .take(HEAD_BYTES)
-        .read_to_end(&mut head)?;
+    let file = fs::File::open(path)?;
+    // Only the start is read; without this a share's read-ahead fetches megabytes more per file.
+    advise_random_access(&file);
+    file.take(HEAD_BYTES).read_to_end(&mut head)?;
     Ok(blake3::hash(&head))
 }
 
@@ -104,8 +108,15 @@ fn full_hash(path: &Path) -> io::Result<blake3::Hash> {
     Ok(hasher.finalize())
 }
 
-fn sidecar_bytes(path: &Path) -> u64 {
-    find_files_owned_by_photo(path)
+/// `folders` holds each folder's file list, read once however many duplicates it has.
+fn sidecar_bytes(path: &Path, folders: &mut HashMap<PathBuf, Vec<PathBuf>>) -> u64 {
+    let Some(folder) = path.parent() else {
+        return 0;
+    };
+    let listing = folders
+        .entry(folder.to_path_buf())
+        .or_insert_with(|| list_files_in(folder));
+    find_files_owned_by_photo_in(path, listing)
         .unwrap_or_default()
         .iter()
         .filter(|owned| owned.as_path() != path)
@@ -246,26 +257,33 @@ pub(crate) fn find_duplicates(
     )?;
     confirmed.extend(whole);
 
-    scan.groups = confirmed
-        .into_iter()
-        .map(|(hash, bucket)| {
-            let mut files: Vec<DuplicateFile> = bucket
-                .into_iter()
-                .map(|entry| DuplicateFile {
-                    sidecar_bytes: sidecar_bytes(&entry.path),
-                    path: entry.path.to_string_lossy().into_owned(),
-                    size: entry.size,
-                    modified: entry.modified,
-                })
-                .collect();
-            files.sort_by(|a, b| a.path.cmp(&b.path));
-            DuplicateGroup {
-                hash: hash.to_hex().to_string(),
-                size: files[0].size,
-                files,
+    // Each folder is listed once, however many duplicates it holds; on a share a listing is the
+    // expensive part.
+    let total = confirmed.iter().map(|(_, bucket)| bucket.len()).sum();
+    let mut done = 0;
+    let mut folders = HashMap::new();
+    for (hash, bucket) in confirmed {
+        let mut files = Vec::with_capacity(bucket.len());
+        for entry in bucket {
+            if cancelled() {
+                return Err("Duplicate scan cancelled".to_string());
             }
-        })
-        .collect();
+            files.push(DuplicateFile {
+                sidecar_bytes: sidecar_bytes(&entry.path, &mut folders),
+                path: entry.path.to_string_lossy().into_owned(),
+                size: entry.size,
+                modified: entry.modified,
+            });
+            done += 1;
+            progress(ScanStage::Sidecars, done, total);
+        }
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        scan.groups.push(DuplicateGroup {
+            hash: hash.to_hex().to_string(),
+            size: files[0].size,
+            files,
+        });
+    }
     scan.groups.sort_by(|a, b| {
         b.size
             .cmp(&a.size)
@@ -409,6 +427,39 @@ mod tests {
         assert!(result.groups.is_empty());
         assert_eq!(result.scanned, 200);
         assert!(stages.iter().all(|stage| *stage == ScanStage::Size));
+    }
+
+    #[test]
+    fn cancel_stops_the_sidecar_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = photo(2_000, 13);
+        let paths: Vec<String> = ["a/1.jpg", "b/1.jpg", "c/1.jpg"]
+            .iter()
+            .map(|name| write(dir.path(), name, &bytes))
+            .collect();
+        let reached = std::cell::Cell::new(false);
+        let result = find_duplicates(&paths, &|| reached.get(), &mut |stage, _, _| {
+            if stage == ScanStage::Sidecars {
+                reached.set(true);
+            }
+        });
+        assert!(result.is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_listing_keeps_files_and_file_links_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = write(dir.path(), "a.jpg", b"x");
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        std::os::unix::fs::symlink(&file, dir.path().join("link.jpg")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("sub"), dir.path().join("dirlink")).unwrap();
+        let mut names: Vec<String> = list_files_in(dir.path())
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["a.jpg", "link.jpg"]);
     }
 
     #[test]

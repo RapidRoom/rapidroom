@@ -665,7 +665,8 @@
       "stage": {
         "size": "Dateigrößen werden verglichen…",
         "head": "Dateianfänge werden verglichen…",
-        "full": "Ganze Dateien werden verglichen…"
+        "full": "Ganze Dateien werden verglichen…",
+        "sidecars": "Sidecar-Dateien werden gemessen…"
       },
       "slowNote": "Ordner auf einer Netzwerkfreigabe können eine Weile dauern.",
       "groupHeader": "{{copies}} identische Kopien · je {{size}}",

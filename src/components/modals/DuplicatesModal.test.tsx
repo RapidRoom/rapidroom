@@ -84,6 +84,61 @@ const button = (prefix: string) => {
   return found;
 };
 
+const scanAndOpen = async (imageList: ImageFile[], groups: unknown[]) => {
+  invoke.mockImplementation(async () => ({ scanned: 4, failed: [], groups }));
+  useLibraryStore.setState({ imageList, imageRatings: {} });
+  const onMarkRejected = vi.fn();
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  const paths = imageList.filter((i) => !i.is_virtual_copy).map((i) => i.path);
+  await act(async () => {
+    root?.render(<DuplicatesModal isOpen onClose={vi.fn()} imagePaths={paths} onMarkRejected={onMarkRejected} />);
+  });
+  await act(async () => {
+    button('modals.duplicates.start').click();
+  });
+  return onMarkRejected;
+};
+
+describe('DuplicatesModal worked copies', () => {
+  it('starts a group unticked when two copies were both worked on', async () => {
+    const onMarkRejected = await scanAndOpen(
+      [
+        image('/a/IMG.jpg', { rating: 2 }),
+        image('/b/IMG.jpg', { is_edited: true }),
+        image('/c/X.jpg'),
+        image('/d/X.jpg'),
+      ],
+      [
+        { hash: 'w', size: 1000, files: [file('/a/IMG.jpg', 10), file('/b/IMG.jpg', 20)] },
+        { hash: 'x', size: 1000, files: [file('/c/X.jpg', 10), file('/d/X.jpg', 20)] },
+      ],
+    );
+    const boxes = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+    expect(boxes.map((box) => box.checked)).toEqual([false, true]);
+    await act(async () => {
+      button('modals.duplicates.markRejected').click();
+    });
+    expect(onMarkRejected).toHaveBeenCalledWith(['/d/X.jpg']);
+  });
+
+  it('keeps a copy whose virtual copy carries edits', async () => {
+    const onMarkRejected = await scanAndOpen(
+      [
+        image('/a/IMG.jpg'),
+        image('/b/IMG.jpg'),
+        image('/b/IMG.jpg?vc=abc', { is_virtual_copy: true, is_edited: true }),
+      ],
+      [{ hash: 'v', size: 1000, files: [file('/a/IMG.jpg', 10), file('/b/IMG.jpg', 20)] }],
+    );
+    await act(async () => {
+      button('modals.duplicates.markRejected').click();
+    });
+    expect(onMarkRejected).toHaveBeenCalledWith(['/a/IMG.jpg']);
+  });
+});
+
 describe('DuplicatesModal', () => {
   it('scans, keeps the worked copy, and only asks to flag the extras', async () => {
     const onMarkRejected = vi.fn();

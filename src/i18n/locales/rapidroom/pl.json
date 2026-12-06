@@ -693,7 +693,8 @@
       "stage": {
         "size": "Porównywanie rozmiarów plików…",
         "head": "Porównywanie początku każdego pliku…",
-        "full": "Porównywanie całych plików…"
+        "full": "Porównywanie całych plików…",
+        "sidecars": "Mierzenie plików pomocniczych…"
       },
       "slowNote": "Foldery w udziale sieciowym mogą trochę potrwać.",
       "groupHeader": "Identyczne kopie: {{copies}} · po {{size}}",

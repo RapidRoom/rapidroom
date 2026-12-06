@@ -636,7 +636,8 @@
       "stage": {
         "size": "Porovnávání velikostí souborů…",
         "head": "Porovnávání začátku každého souboru…",
-        "full": "Porovnávání celých souborů…"
+        "full": "Porovnávání celých souborů…",
+        "sidecars": "Měření doprovodných souborů…"
       },
       "slowNote": "Složky na síťovém úložišti mohou chvíli trvat.",
       "groupHeader": "Identické kopie: {{copies}} · každá {{size}}",

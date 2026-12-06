@@ -63,7 +63,7 @@ interface DuplicateScan {
 }
 
 interface ScanProgress {
-  stage: 'size' | 'head' | 'full';
+  stage: 'size' | 'head' | 'full' | 'sidecars';
   current: number;
   total: number;
 }
@@ -119,9 +119,21 @@ export default function DuplicatesModal({ isOpen, onClose, imagePaths, onMarkRej
     return () => clearTimeout(timer);
   }, [isOpen]);
 
-  const pickKeepers = (groups: DuplicateGroup[], settings: KeepRuleSettings) => {
+  // A copy counts as worked on when it has edits, a rating, a pick, tags or a virtual copy.
+  const workedLookup = () => {
     const { imageList, imageRatings } = useLibraryStore.getState();
     const byPath = new Map(imageList.map((image) => [image.path, image]));
+    const withVirtualCopy = new Set(
+      imageList.filter((image) => image.is_virtual_copy).map((image) => image.path.split('?vc=')[0]),
+    );
+    return {
+      byPath,
+      isWorkedPath: (path: string) => withVirtualCopy.has(path) || isWorked(byPath.get(path), imageRatings[path]),
+    };
+  };
+
+  const pickKeepers = (groups: DuplicateGroup[], settings: KeepRuleSettings) => {
+    const { byPath, isWorkedPath } = workedLookup();
     return groups.map((group) =>
       chooseKeeper(
         group.files.map((file) => {
@@ -130,7 +142,7 @@ export default function DuplicatesModal({ isOpen, onClose, imagePaths, onMarkRej
             path: file.path,
             modified: file.modified,
             isRaw: image?.is_raw ?? false,
-            worked: isWorked(image, imageRatings[file.path]),
+            worked: isWorkedPath(file.path),
           };
         }),
         settings,
@@ -140,12 +152,9 @@ export default function DuplicatesModal({ isOpen, onClose, imagePaths, onMarkRej
 
   const workedPaths = useMemo(() => {
     if (!scan) return new Set<string>();
-    const { imageList, imageRatings } = useLibraryStore.getState();
-    const byPath = new Map(imageList.map((image) => [image.path, image]));
+    const { isWorkedPath } = workedLookup();
     return new Set(
-      scan.groups
-        .flatMap((group) => group.files.map((file) => file.path))
-        .filter((path) => isWorked(byPath.get(path), imageRatings[path])),
+      scan.groups.flatMap((group) => group.files.map((file) => file.path)).filter((path) => isWorkedPath(path)),
     );
   }, [scan]);
 
@@ -168,7 +177,9 @@ export default function DuplicatesModal({ isOpen, onClose, imagePaths, onMarkRej
       if (run !== runId.current) return;
       setScan(result);
       setKeepers(pickKeepers(result.groups, rules));
-      setSelected(result.groups.map(() => true));
+      // Two copies you both worked on need your eye: that group starts unticked.
+      const { isWorkedPath } = workedLookup();
+      setSelected(result.groups.map((group) => group.files.filter((file) => isWorkedPath(file.path)).length < 2));
       setStage('results');
     } catch (err) {
       if (run !== runId.current) return;

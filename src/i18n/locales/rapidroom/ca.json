@@ -679,7 +679,8 @@
       "stage": {
         "size": "S’estan comparant les mides dels fitxers…",
         "head": "S’està comparant l’inici de cada fitxer…",
-        "full": "S’estan comparant els fitxers sencers…"
+        "full": "S’estan comparant els fitxers sencers…",
+        "sidecars": "S’estan mesurant els fitxers auxiliars…"
       },
       "slowNote": "Les carpetes en una unitat de xarxa poden trigar una estona.",
       "groupHeader": "{{copies}} còpies idèntiques · {{size}} cadascuna",

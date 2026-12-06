@@ -553,7 +553,8 @@
       "stage": {
         "size": "Lyginami failų dydžiai…",
         "head": "Lyginama kiekvieno failo pradžia…",
-        "full": "Lyginami visi failai…"
+        "full": "Lyginami visi failai…",
+        "sidecars": "Matuojami šalutiniai failai…"
       },
       "slowNote": "Tinklo aplankai gali užtrukti.",
       "groupHeader": "Vienodos kopijos: {{copies}} · kiekviena {{size}}",

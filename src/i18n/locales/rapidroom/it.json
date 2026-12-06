@@ -679,7 +679,8 @@
       "stage": {
         "size": "Confronto delle dimensioni dei file…",
         "head": "Confronto dell’inizio di ogni file…",
-        "full": "Confronto dei file interi…"
+        "full": "Confronto dei file interi…",
+        "sidecars": "Misurazione dei file collaterali…"
       },
       "slowNote": "Le cartelle su una condivisione di rete possono richiedere tempo.",
       "groupHeader": "{{copies}} copie identiche · {{size}} ciascuna",

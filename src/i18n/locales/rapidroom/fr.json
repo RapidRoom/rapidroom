@@ -679,7 +679,8 @@
       "stage": {
         "size": "Comparaison des tailles de fichier…",
         "head": "Comparaison du début de chaque fichier…",
-        "full": "Comparaison des fichiers entiers…"
+        "full": "Comparaison des fichiers entiers…",
+        "sidecars": "Mesure des fichiers annexes…"
       },
       "slowNote": "Les dossiers sur un partage réseau peuvent prendre du temps.",
       "groupHeader": "{{copies}} copies identiques · {{size}} chacune",

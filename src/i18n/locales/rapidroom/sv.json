@@ -691,7 +691,8 @@
       "stage": {
         "size": "Jämför filstorlekar…",
         "head": "Jämför början av varje fil…",
-        "full": "Jämför hela filer…"
+        "full": "Jämför hela filer…",
+        "sidecars": "Mäter sidofiler…"
       },
       "slowNote": "Mappar på en nätverksresurs kan ta en stund.",
       "groupHeader": "{{copies}} identiska kopior · {{size}} vardera",

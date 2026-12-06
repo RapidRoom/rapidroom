@@ -26,7 +26,7 @@ import {
   getPendingLibraryVisibleOrder,
 } from '../utils/libraryMetadataWrites';
 
-const resolveTargetPaths = (paths?: string[]) => {
+const resolveTargetPaths = (paths?: string[], exact = false) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
   const selectedImage = photoEditorImage();
 
@@ -38,6 +38,9 @@ const resolveTargetPaths = (paths?: string[]) => {
   const selectedPaths = (
     paths || (shownSelection.length > 0 ? shownSelection : selectedImage ? [selectedImage.path] : [])
   ).filter((path) => !isProjectPath(path));
+
+  // `exact`: the caller named every file it means, so RAW+JPEG groups and stacks are not widened.
+  if (exact) return { selectedPaths, applyToStack: false, expandedPaths: [...new Set(selectedPaths)] };
 
   const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
@@ -234,8 +237,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     });
   }, []);
 
-  const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[]) => {
-    const { expandedPaths, applyToStack } = resolveTargetPaths(paths);
+  const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
+    const { expandedPaths, applyToStack } = resolveTargetPaths(paths, options?.exact);
     if (expandedPaths.length === 0) return;
 
     const { setLibrary } = useLibraryStore.getState();

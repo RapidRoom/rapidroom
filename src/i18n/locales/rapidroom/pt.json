@@ -679,7 +679,8 @@
       "stage": {
         "size": "Comparando tamanhos de arquivo…",
         "head": "Comparando o início de cada arquivo…",
-        "full": "Comparando arquivos inteiros…"
+        "full": "Comparando arquivos inteiros…",
+        "sidecars": "Medindo arquivos auxiliares…"
       },
       "slowNote": "Pastas em um compartilhamento de rede podem demorar.",
       "groupHeader": "{{copies}} cópias idênticas · {{size}} cada",

@@ -651,7 +651,8 @@
       "stage": {
         "size": "Bestandsgroottes vergelijken…",
         "head": "Begin van elk bestand vergelijken…",
-        "full": "Hele bestanden vergelijken…"
+        "full": "Hele bestanden vergelijken…",
+        "sidecars": "Sidecar-bestanden meten…"
       },
       "slowNote": "Mappen op een netwerkshare kunnen even duren.",
       "groupHeader": "{{copies}} identieke kopieën · elk {{size}}",

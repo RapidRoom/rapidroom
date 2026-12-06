@@ -637,7 +637,8 @@
       "stage": {
         "size": "Comparing file sizes…",
         "head": "Comparing the start of each file…",
-        "full": "Comparing whole files…"
+        "full": "Comparing whole files…",
+        "sidecars": "Measuring sidecar files…"
       },
       "slowNote": "Folders on a network share can take a while.",
       "groupHeader": "{{copies}} identical copies · {{size}} each",
