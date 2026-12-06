@@ -13,6 +13,7 @@ interface SimilarityResults {
 }
 
 const AI_SEARCH_UNAVAILABLE = 'ai-search-unavailable';
+let searchGeneration = 0;
 
 export function toSimilaritySearch(
   kind: SimilaritySearch['kind'],
@@ -40,12 +41,16 @@ function reportError(err: unknown) {
 
 /** The photos in view (videos never get an embedding), and a check that the view hasn't changed
  * while the backend was working, so late results don't land on another folder or album. */
-function currentView() {
+function currentView(generation: number) {
   const { imageList, currentFolderPath, activeAlbumId } = useLibraryStore.getState();
   const paths = imageList.map((image) => image.path).filter(isPhotoFile);
   const unchanged = () => {
     const now = useLibraryStore.getState();
-    return now.currentFolderPath === currentFolderPath && now.activeAlbumId === activeAlbumId;
+    return (
+      generation === searchGeneration &&
+      now.currentFolderPath === currentFolderPath &&
+      now.activeAlbumId === activeAlbumId
+    );
   };
   return { paths, unchanged };
 }
@@ -54,7 +59,7 @@ function currentView() {
 export async function searchByDescription(query: string): Promise<boolean> {
   const trimmed = query.trim();
   if (!trimmed) return false;
-  const { paths, unchanged } = currentView();
+  const { paths, unchanged } = currentView(++searchGeneration);
   try {
     const results = await invoke<SimilarityResults>(Invokes.SearchImagesByText, { query: trimmed, paths });
     if (!unchanged()) return false;
@@ -68,7 +73,7 @@ export async function searchByDescription(query: string): Promise<boolean> {
 
 /** Shows the photos in the current view that look like `path`, most similar first. */
 export async function findSimilar(path: string): Promise<boolean> {
-  const { paths, unchanged } = currentView();
+  const { paths, unchanged } = currentView(++searchGeneration);
   try {
     const results = await invoke<SimilarityResults>(Invokes.FindSimilarImages, { path, paths });
     if (!unchanged()) return false;
@@ -81,5 +86,6 @@ export async function findSimilar(path: string): Promise<boolean> {
 }
 
 export function clearSimilaritySearch() {
+  searchGeneration++;
   useLibraryStore.setState({ similaritySearch: null });
 }

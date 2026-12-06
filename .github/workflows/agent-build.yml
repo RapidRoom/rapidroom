@@ -62,7 +62,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: agent-build-ubuntu-22.04
+          shared-key: agent-build-ubuntu-22.04-${{ inputs.repo }}
 
       - uses: actions/setup-node@v4
         with:
