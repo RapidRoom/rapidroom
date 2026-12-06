@@ -1,0 +1,14 @@
+{
+  "id": "ci-terminal-feature",
+  "title": "Run terminal feature checks in required CI jobs",
+  "category": "ci",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves the terminal-filtered library tests from the draft-skipped headless job into the required clippy job and adds a terminal-only clippy pass. Agent build check mode runs the same two commands. Both jobs reuse their existing Cargo target directories."
+}
