@@ -32,7 +32,7 @@ import {
 import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
-import { computeSortedLibrary } from './useSortedLibrary';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
@@ -234,10 +234,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
     const lastActivePath = projectPath ?? selectedImage?.path ?? null;
     const isStillVisible =
-      lastActivePath !== null &&
-      computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).some(
-        (img) => img.path === lastActivePath,
-      );
+      lastActivePath !== null && computeCurrentSortedLibrary().some((img) => img.path === lastActivePath);
 
     if (isStillVisible) {
       setLibrary({ libraryActivePath: lastActivePath });
@@ -518,12 +515,23 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       if (!preserveEditor) {
         await invoke('cancel_thumbnail_generation');
         clearThumbnailQueue();
-        setLibrary({ isViewLoading: true, activeAlbumId: null, smartAlbumError: null, libraryScrollTop: 0 });
+        setLibrary({
+          isViewLoading: true,
+          activeAlbumId: null,
+          smartAlbumError: null,
+          smartAlbumGrouping: null,
+          libraryScrollTop: 0,
+        });
         setProcess({ thumbnails: {}, mediumThumbnails: {} });
         globalImageCache.clear();
         setUI({ activeView: 'library' });
       } else {
-        setLibrary({ isViewLoading: true, activeAlbumId: null, smartAlbumError: null });
+        setLibrary({
+          isViewLoading: true,
+          activeAlbumId: null,
+          smartAlbumError: null,
+          smartAlbumGrouping: null,
+        });
       }
 
       try {
@@ -622,6 +630,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       skipHistory = false,
       readOnly = false,
       expectedCardRoot?: string | null,
+      preserveSmartAlbumRules = false,
     ) => {
       if (!preserveEditor && !(await confirmProjectLeave())) return;
       rapidRoom.invalidateLibraryAndExternal();
@@ -647,23 +656,26 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       const albumFolderPath = `Album: ${albumName}`;
       const isCurrentAlbum = () => rapidRoom.isCurrentAlbumContext(albumFolderPath, albumId, expectedCardRoot);
 
-      if (smartRules) applySmartAlbumRules(smartRules);
+      if (smartRules && !preserveSmartAlbumRules) applySmartAlbumRules(smartRules);
       setLibrary({
         isViewLoading: true,
         currentFolderPath: albumFolderPath,
         activeAlbumId: albumId,
         smartAlbumError: null,
-        ...(isSmartAlbum ? { imageList: [], imageRatings: {}, exifByPath: {} } : {}),
+        ...(isSmartAlbum ? { imageList: [], imageRatings: {}, exifByPath: {} } : { smartAlbumGrouping: null }),
       });
 
       if (isSmartAlbum && !smartRules) {
-        setLibrary({ isViewLoading: false, smartAlbumError: 'unsupportedVersion' });
+        setLibrary({ isViewLoading: false, smartAlbumError: 'unsupportedVersion', smartAlbumGrouping: null });
         return false;
       }
 
       try {
         const files: ImageFile[] = smartRules
-          ? await invoke(Invokes.ListSmartAlbumImages, { path: smartRules.scope.path })
+          ? await invoke(Invokes.ListSmartAlbumImages, {
+              path: smartRules.scope.path,
+              recursive: smartRules.scope.recursive !== false,
+            })
           : isImmichAlbumId(albumId)
             ? await getImmichAlbumImages(albumId)
             : await invoke(Invokes.GetAlbumImages, { paths: imagePaths, readOnly });

@@ -82,7 +82,7 @@ import { DEFAULT_FPS, frameTicks, secondsToTicks, snapTicks, ticksToSeconds } fr
 import { debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
 import { canvasToolState, useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
-import { computeSortedLibrary } from '../hooks/useSortedLibrary';
+import { computeCurrentSortedLibrary } from '../hooks/useSortedLibrary';
 import { useProcessStore } from './useProcessStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -1593,12 +1593,7 @@ export const projectMedia = (paths: Array<string>) => {
 };
 
 const inLibraryOrder = (paths: Array<string>) => {
-  const order = new Map(
-    computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).map((image, index) => [
-      image.path,
-      index,
-    ]),
-  );
+  const order = new Map(computeCurrentSortedLibrary().map((image, index) => [image.path, index]));
   return paths
     .map((path, index) => ({ path, index, rank: order.get(path) ?? Number.MAX_SAFE_INTEGER }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)

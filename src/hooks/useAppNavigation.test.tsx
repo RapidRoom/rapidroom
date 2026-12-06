@@ -1181,7 +1181,10 @@ describe('smart album scopes', () => {
       });
 
       expect(result).toBe(false);
-      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, { path: '/offline/trip' });
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/offline/trip',
+        recursive: true,
+      });
       expect(useLibraryStore.getState()).toMatchObject({
         activeAlbumId: album.id,
         currentFolderPath: 'Album: Saved rules',
@@ -1262,15 +1265,69 @@ describe('smart album scopes', () => {
       });
 
       expect(result).toBe(true);
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/photos/trip',
+        recursive: true,
+      });
       expect(useLibraryStore.getState()).toMatchObject({
         activeAlbumId: album.id,
         smartAlbumError: null,
+        smartAlbumGrouping: 'raw',
         imageList: files,
         filterCriteria: { rating: 4 },
         searchCriteria: { tags: ['iso>=1600'], mode: 'AND' },
         sortCriteria: { key: 'iso', order: 'desc' },
       });
-      expect(useSettingsStore.getState().appSettings?.grouping).toBe('raw');
+      expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');
+      expect(invoke.mock.calls.some(([command]) => command === Invokes.SaveSettings)).toBe(false);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('uses a flat listing when the saved folder scope is not recursive', async () => {
+    const album = smartFixture('/photos/trip');
+    album.rules.scope.recursive = false;
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => []);
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      await act(async () => navigation.handleSelectAlbum(album.id, album.name, []));
+
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/photos/trip',
+        recursive: false,
+      });
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('keeps unsaved view tweaks when refreshing a smart album', async () => {
+    const album = smartFixture('/photos/trip');
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => []);
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      await act(async () => navigation.handleSelectAlbum(album.id, album.name, []));
+      useLibraryStore.getState().setFilterCriteria({ rating: 2, colors: ['blue'] });
+      useLibraryStore.getState().setSearchCriteria({ text: 'unsaved search' });
+      useLibraryStore.getState().setSortCriteria({ key: 'name', order: 'asc' });
+      useLibraryStore.setState({ smartAlbumGrouping: 'jpeg' });
+
+      await act(async () =>
+        navigation.handleSelectAlbum(album.id, album.name, [], true, false, false, undefined, true),
+      );
+
+      expect(useLibraryStore.getState()).toMatchObject({
+        filterCriteria: { rating: 2, colors: ['blue'] },
+        searchCriteria: { text: 'unsaved search' },
+        sortCriteria: { key: 'name', order: 'asc' },
+        smartAlbumGrouping: 'jpeg',
+      });
+      expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');
     } finally {
       await unmount();
     }
