@@ -1343,11 +1343,26 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
 }
 
 fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    // `load_settings` re-reads a file that failed to parse on every call, so reuse an
+    // identical backup instead of writing a new one each time.
+    let prefix = format!("{name}.corrupt-");
+    if let Some(dir) = path.parent()
+        && let Ok(entries) = fs::read_dir(dir)
+    {
+        for entry in entries.flatten() {
+            let candidate = entry.path();
+            if entry.file_name().to_string_lossy().starts_with(&prefix)
+                && fs::read(&candidate).is_ok_and(|bytes| bytes == content.as_bytes())
+            {
+                return Ok(candidate);
+            }
+        }
+    }
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|error| error.to_string())?
         .as_millis();
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
     let backup = path.with_file_name(format!("{name}.corrupt-{timestamp}"));
     fs::write(&backup, content).map_err(|error| error.to_string())?;
     Ok(backup)
@@ -1606,5 +1621,23 @@ mod rapidroom_tests {
         assert_eq!(fs::read(&backups[0]).unwrap(), original);
         assert!(error.contains(backups[0].to_string_lossy().as_ref()));
         assert_eq!(fs::read(&path).unwrap(), original);
+
+        // Every later read of the same broken file reuses that backup.
+        for _ in 0..3 {
+            read_settings_file(&path).unwrap_err();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let count = fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains(".corrupt-")
+            })
+            .count();
+        assert_eq!(count, 1);
     }
 }
