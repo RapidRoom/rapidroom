@@ -383,9 +383,9 @@ pub fn straighten_adjustments(image: &DynamicImage, source_path: &str, adjustmen
 }
 
 #[tauri::command]
-pub fn calculate_auto_straighten(
+pub async fn calculate_auto_straighten(
     js_adjustments: Value,
-    state: tauri::State<AppState>,
+    state: tauri::State<'_, AppState>,
 ) -> Result<Option<f64>, String> {
     let (image, path, is_raw) = {
         let guard = state.original_image.lock().unwrap();
@@ -394,7 +394,9 @@ pub fn calculate_auto_straighten(
             .ok_or("No image loaded for auto straighten")?;
         (loaded.image.clone(), loaded.path.clone(), loaded.is_raw)
     };
-    Ok(rotation_for_image(&image, &path, is_raw, &js_adjustments))
+    tokio::task::spawn_blocking(move || rotation_for_image(&image, &path, is_raw, &js_adjustments))
+        .await
+        .map_err(|e| format!("Task execution failed: {}", e))
 }
 
 #[cfg(test)]

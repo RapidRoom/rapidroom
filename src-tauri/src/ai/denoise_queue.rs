@@ -7,6 +7,8 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 const PIPELINE: &str = "rapidroom-denoise-queue-v3";
+/// Tree pipeline version recorded in receipts of methods that do not use it (frozen at v2).
+const LEGACY_TREE_PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v2";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Options {
@@ -23,15 +25,25 @@ impl Default for Options {
         }
     }
 }
+/// Methods that write an editable DNG from the Bayer RAW and keep the source's RAW edits.
+fn sensor_dng(method: Option<&str>) -> bool {
+    matches!(method, Some("best" | "fast" | "okeinla"))
+}
+
 impl Options {
     fn internal(&self) -> Result<DenoiseOptions, String> {
         let method = match self.method.as_str() {
             "best" => "tree_best",
             "fast" => "tree_fast",
+            "okeinla" => "okeinla",
             "nind" => "ai",
             "bm3d" => "bm3d",
             "raw9" if cfg!(target_os = "macos") => "raw9",
-            _ => return Err("Method must be best, fast, nind, bm3d or raw9 (macOS only)".into()),
+            _ => {
+                return Err(
+                    "Method must be best, fast, okeinla, nind, bm3d or raw9 (macOS only)".into(),
+                );
+            }
         };
         if !self.strength.is_finite() || !(0. ..=100.).contains(&self.strength) {
             return Err("Strength must be between 0 and 100".into());
@@ -41,13 +53,15 @@ impl Options {
         }
         Ok(DenoiseOptions {
             method: method.into(),
-            intensity: if matches!(self.method.as_str(), "best" | "fast") {
+            intensity: if sensor_dng(Some(self.method.as_str())) {
                 1.0
             } else {
                 self.strength / 100.0
             },
             sharpen: self.sharpen,
             exposure_policies: HashMap::new(),
+            // Unattended runs never download; the Denoise dialog asks first.
+            allow_model_download: false,
         })
     }
 }
@@ -90,7 +104,7 @@ pub fn parse_args(args: &[String]) -> Result<Cli, String> {
         }
     }
     if result.folder.is_empty() {
-        return Err("Usage: rapidroom denoise --marked <folder> [--recursive] [--method best|fast|nind|bm3d|raw9] [--strength 0..100] [--sharpen] [--dry-run]".into());
+        return Err("Usage: rapidroom denoise --marked <folder> [--recursive] [--method best|fast|okeinla|nind|bm3d|raw9] [--strength 0..100] [--sharpen] [--dry-run]".into());
     }
     result.options.internal()?;
     Ok(result)
@@ -213,50 +227,71 @@ fn mark_status(paths: Vec<String>) -> HashMap<String, MarkStatus> {
         .collect()
 }
 
-pub fn discover(folder: &str, recursive: bool) -> Result<Vec<String>, String> {
+/// The marked photos to run, plus a message for every marked entry that could not be used.
+/// One bad sidecar or one photo that is gone must not stop the others from running.
+#[derive(Debug, Default, serde::Serialize)]
+pub struct Discovery {
+    pub paths: Vec<String>,
+    pub skipped: Vec<String>,
+}
+
+pub fn discover(folder: &str, recursive: bool) -> Result<Discovery, String> {
     let root = Path::new(folder);
     if !root.is_dir() {
         return Err("Marked folder is not a directory".into());
     }
-    let mut result = Vec::new();
+    let mut found = Discovery::default();
     for entry in walkdir::WalkDir::new(root)
         .follow_links(false)
         .max_depth(if recursive { usize::MAX } else { 1 })
     {
-        let entry = entry.map_err(|e| e.to_string())?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                found.skipped.push(format!("Could not read a folder: {e}"));
+                continue;
+            }
+        };
         if !entry.file_type().is_file()
             || entry.path().extension().and_then(|e| e.to_str()) != Some("rrdata")
         {
             continue;
         }
-        let value = strict_json(entry.path())?;
-        if queue(&value)?["marked"] != true {
-            continue;
+        match marked_source(entry.path()) {
+            Ok(Some(path)) => found.paths.push(path),
+            Ok(None) => {}
+            Err(e) => found.skipped.push(e),
         }
-        let name = entry
-            .file_name()
-            .to_str()
-            .ok_or("Non-UTF8 sidecar filename")?
-            .strip_suffix(".rrdata")
-            .unwrap();
-        let direct = entry.path().with_file_name(name);
-        let path = if direct.is_file() {
-            direct.to_string_lossy().into_owned()
-        } else {
-            let (base, vc) = name
-                .rsplit_once('.')
-                .ok_or("Missing source for marked sidecar")?;
-            let source = entry.path().with_file_name(base);
-            if !source.is_file() {
-                return Err(format!("Missing source for {}", entry.path().display()));
-            }
-            format!("{}?vc={vc}", source.to_string_lossy())
-        };
-        result.push(path);
     }
-    result.sort();
-    result.dedup();
-    Ok(result)
+    found.paths.sort();
+    found.paths.dedup();
+    Ok(found)
+}
+
+/// The photo a marked sidecar belongs to, `None` when the sidecar is not marked.
+fn marked_source(sidecar: &Path) -> Result<Option<String>, String> {
+    let describe = |e: String| format!("{}: {e}", sidecar.display());
+    let value = strict_json(sidecar).map_err(describe)?;
+    if queue(&value).map_err(describe)?["marked"] != true {
+        return Ok(None);
+    }
+    let name = sidecar
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.strip_suffix(".rrdata"))
+        .ok_or_else(|| describe("Non-UTF8 sidecar filename".into()))?;
+    let direct = sidecar.with_file_name(name);
+    if direct.is_file() {
+        return Ok(Some(direct.to_string_lossy().into_owned()));
+    }
+    let (base, vc) = name
+        .rsplit_once('.')
+        .ok_or_else(|| describe("Missing source for marked sidecar".into()))?;
+    let source = sidecar.with_file_name(base);
+    if !source.is_file() {
+        return Err(describe("Missing source for marked sidecar".into()));
+    }
+    Ok(Some(format!("{}?vc={vc}", source.to_string_lossy())))
 }
 
 fn hash_file(path: &Path) -> Result<String, String> {
@@ -314,7 +349,7 @@ fn source_baseline_eligible(adjustments: &Value) -> bool {
 }
 
 fn rendered_raw(source: &Path, ident: &Value) -> bool {
-    is_raw_file(source) && !matches!(ident["method"].as_str(), Some("best" | "fast"))
+    is_raw_file(source) && !sensor_dng(ident["method"].as_str())
 }
 
 struct RecipeSnapshot {
@@ -613,7 +648,7 @@ fn save_result_edits_with_context(
     {
         source_edits["exif"] = json!(exif);
     }
-    if is_raw_file(source_image) && !matches!(ident["method"].as_str(), Some("best" | "fast")) {
+    if is_raw_file(source_image) && !sensor_dng(ident["method"].as_str()) {
         // Source development, WB, geometry, masks and repairs are already baked.
         // The encoded TIFF starts neutral and can receive its own raster edits.
         source_edits["adjustments"] = json!({"toneMapper":"basic","baselineExposure":false});
@@ -720,20 +755,29 @@ fn identity(models: &DenoiseModels, options: &Options, settings: &Value) -> Valu
             .iter()
             .map(|s| s.profile.clone())
             .collect::<Vec<_>>(),
+        DenoiseModels::Okeinla(session) => vec![session.profile.clone()],
         DenoiseModels::LegacyAi(_) => vec![format!("CPU:{}", ort::info())],
         DenoiseModels::Basic => vec!["CPU".into()],
     };
     let model = match options.method.as_str() {
         "best" => crate::ai::tree_denoise::BEST.sha256,
         "fast" => crate::ai::tree_denoise::FAST.sha256,
+        "okeinla" => crate::ai::okeinla_denoise::MODEL.sha256,
         "nind" => crate::ai::models::DENOISE_SHA256,
         _ => "builtin",
     };
-    json!({ "pipeline":PIPELINE, "treePipeline":crate::ai::tree_denoise::PIPELINE, "method":options.method, "strength":if matches!(options.method.as_str(),"best"|"fast") {0.} else {options.strength}, "sharpen":options.sharpen, "model":model, "sharpenModel":options.sharpen.then_some(crate::ai::tree_denoise::SHARPEN.sha256), "runtime":profiles, "settings":settings })
+    // Only Best/Fast depend on the tree pipeline. Other methods keep the value their receipts were
+    // written with, so a tree pipeline bump does not re-queue photos denoised by NIND or BM3D.
+    let tree_pipeline = match options.method.as_str() {
+        "best" | "fast" => crate::ai::tree_denoise::PIPELINE,
+        "okeinla" => crate::ai::okeinla_denoise::PIPELINE,
+        _ => LEGACY_TREE_PIPELINE,
+    };
+    json!({ "pipeline":PIPELINE, "treePipeline":tree_pipeline, "method":options.method, "strength":if sensor_dng(Some(options.method.as_str())) {0.} else {options.strength}, "sharpen":options.sharpen, "model":model, "sharpenModel":options.sharpen.then_some(crate::ai::tree_denoise::SHARPEN.sha256), "runtime":profiles, "settings":settings })
 }
 
 fn processing_identity(settings: &crate::app::settings::AppSettings, options: &Options) -> Value {
-    if matches!(options.method.as_str(), "best" | "fast") {
+    if sensor_dng(Some(options.method.as_str())) {
         return json!({});
     }
     // Whitelist processing controls; never persist library paths, terminal settings or credentials.
@@ -759,6 +803,10 @@ fn require_models(app: &AppHandle, options: &Options) -> Result<(), String> {
         "fast" => wanted.push((
             crate::ai::tree_denoise::FAST.file,
             crate::ai::tree_denoise::FAST.sha256,
+        )),
+        "okeinla" => wanted.push((
+            crate::ai::okeinla_denoise::MODEL.file,
+            crate::ai::okeinla_denoise::MODEL.sha256,
         )),
         "nind" => wanted.push((
             crate::ai::models::DENOISE_FILENAME,
@@ -819,7 +867,10 @@ pub async fn run(
         }
         let frozen_settings = load_settings(app.clone())?;
         if frozen_settings.ai_provider.as_deref() == Some("ai-free")
-            && matches!(options.method.as_str(), "best" | "fast" | "nind")
+            && matches!(
+                options.method.as_str(),
+                "best" | "fast" | "okeinla" | "nind"
+            )
         {
             return Err("AI-Free mode allows only Basic or Apple RAW 9 denoise".into());
         }
@@ -838,6 +889,11 @@ pub async fn run(
                 fast: options.method == "fast",
                 sharpen: options.sharpen,
             },
+            "okeinla" => DenoiseModels::Okeinla(
+                crate::ai::okeinla_denoise::model(&app, &state, &job, false)
+                    .await
+                    .map_err(|e| e.to_string())?,
+            ),
             "nind" => DenoiseModels::LegacyAi(
                 crate::ai::models::cached_denoise_model(&app, &state.ai_state, &state.ai_init_lock)
                     .await
@@ -881,7 +937,7 @@ pub async fn run(
                                 item_identity,
                                 recipe_context.as_ref(),
                             )?;
-                            denoise_image_with_settings(
+                            denoise_for_save(
                                 path,
                                 &internal,
                                 &app,
@@ -890,12 +946,6 @@ pub async fn run(
                                 frozen_settings.clone(),
                                 recipe.as_ref(),
                             )
-                            .map(|(image, _, raw)| {
-                                raw.map_or_else(
-                                    || DenoisedOutput::Image(image),
-                                    DenoisedOutput::Raw,
-                                )
-                            })
                         },
                     )
                 })();
@@ -946,13 +996,31 @@ pub async fn run(
     }
 }
 
-struct SourceClaim(File);
+struct SourceClaim(File, PathBuf);
 
 impl Drop for SourceClaim {
     fn drop(&mut self) {
+        // The marker file must not stay next to the photo: remove it while the lock is still held.
+        let _ = fs::remove_file(&self.1);
         // A concurrent fork can briefly inherit the description even with CLOEXEC.
         let _ = self.0.unlock();
     }
+}
+
+/// The marker is deleted before its lock is released, so a queue that opened it just before that holds a lock
+/// on a file nobody else will see: it only owns the photo if the path still names the file it locked.
+#[cfg(unix)]
+fn claim_is_current(claim: &File, path: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (claim.metadata(), fs::metadata(path)) {
+        (Ok(held), Ok(named)) => held.dev() == named.dev() && held.ino() == named.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn claim_is_current(_claim: &File, _path: &std::path::Path) -> bool {
+    true
 }
 
 #[cfg(test)]
@@ -980,20 +1048,24 @@ fn run_item_with_context(
     }
     let source = fs::canonicalize(source).map_err(|e| e.to_string())?;
     // Lock the canonical source, independently of the short metadata lock.
+    let claim_path = source.with_file_name(format!(
+        ".{}.denoise-lock",
+        source.file_name().unwrap().to_string_lossy()
+    ));
     let claim = OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
-        .open(source.with_file_name(format!(
-            ".{}.denoise-lock",
-            source.file_name().unwrap().to_string_lossy()
-        )))
+        .open(&claim_path)
         .map_err(|e| e.to_string())?;
     claim
         .try_lock()
         .map_err(|_| "Source is already being denoised by another queue".to_string())?;
-    let _claim = SourceClaim(claim);
+    if !claim_is_current(&claim, &claim_path) {
+        return Err("Source is already being denoised by another queue".to_string());
+    }
+    let _claim = SourceClaim(claim, claim_path);
     let metadata = strict_json(&sidecar)?;
     let mut item_identity = ident.clone();
     if is_raw_file(&source) && ident["method"] == "nind" {
@@ -1036,13 +1108,13 @@ fn run_item_with_context(
         return Ok((output.to_string_lossy().into_owned(), true));
     }
     let raw = is_raw_file(&source);
-    if matches!(ident["method"].as_str(), Some("best" | "fast")) && !raw {
+    if sensor_dng(ident["method"].as_str()) && !raw {
         return Err(
-            "Best and Fast require a Bayer RAW source; choose another method for rendered photos"
+            "Best, Fast and Okeinla require a Bayer RAW source; choose another method for rendered photos"
                 .into(),
         );
     }
-    let ext = if matches!(ident["method"].as_str(), Some("best" | "fast")) {
+    let ext = if sensor_dng(ident["method"].as_str()) {
         "dng"
     } else if raw {
         "tiff"
@@ -1133,19 +1205,22 @@ pub async fn headless(session: Cli, app: AppHandle) -> i32 {
     unsafe {
         libc::setpriority(libc::PRIO_PROCESS, 0, 10);
     }
-    let paths = match discover(&session.folder, session.recursive) {
-        Ok(p) => p,
+    let Discovery { paths, skipped } = match discover(&session.folder, session.recursive) {
+        Ok(found) => found,
         Err(e) => {
             cli_eprintln!("Denoise: {e}");
             return 1;
         }
     };
     cli_println!("Denoise: {} marked photos", paths.len());
+    for problem in &skipped {
+        cli_eprintln!("Denoise skipped: {problem}");
+    }
     if session.dry_run {
         for p in paths {
             cli_println!("Marked: {p}");
         }
-        return 0;
+        return i32::from(!skipped.is_empty());
     }
     use tauri::Listener;
     let progress = app.listen("denoise-queue-progress", |event| {
@@ -1176,7 +1251,7 @@ pub async fn headless(session: Cli, app: AppHandle) -> i32 {
             );
             if s.cancelled {
                 130
-            } else if s.failed > 0 {
+            } else if s.failed > 0 || !skipped.is_empty() {
                 1
             } else {
                 0
@@ -1190,7 +1265,7 @@ pub async fn headless(session: Cli, app: AppHandle) -> i32 {
 }
 
 #[tauri::command]
-pub async fn denoise_queue_paths(folder: String, recursive: bool) -> Result<Vec<String>, String> {
+pub async fn denoise_queue_paths(folder: String, recursive: bool) -> Result<Discovery, String> {
     tokio::task::spawn_blocking(move || discover(&folder, recursive))
         .await
         .map_err(|e| e.to_string())?
@@ -1258,9 +1333,96 @@ mod tests {
         }
         assert_eq!(calls, 3);
         assert_eq!(
-            discover(dir.path().to_str().unwrap(), false).unwrap().len(),
+            discover(dir.path().to_str().unwrap(), false)
+                .unwrap()
+                .paths
+                .len(),
             5
         );
+    }
+
+    #[test]
+    fn one_bad_marked_entry_does_not_stop_the_other_marked_photos() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths = Vec::new();
+        for n in 0..5 {
+            let source = dir.path().join(format!("photo{n}.png"));
+            DynamicImage::new_rgb8(8, 6).save(&source).unwrap();
+            paths.push(source.to_string_lossy().into_owned());
+        }
+        set_denoise_mark(paths.clone(), true).unwrap();
+        let sidecar_of = |path: &str| parse_virtual_path(path).1;
+
+        // photo1: sidecar damaged; photo3: photo gone but its sidecar remains.
+        let damaged = sidecar_of(&paths[1]);
+        let damaged_bytes = b"{\"adjustments\": ".to_vec();
+        fs::write(&damaged, &damaged_bytes).unwrap();
+        fs::remove_file(&paths[3]).unwrap();
+        // photo4 has a sidecar from a newer schema: a denoise block with another version.
+        let newer = sidecar_of(&paths[4]);
+        let mut value: Value = serde_json::from_slice(&fs::read(&newer).unwrap()).unwrap();
+        value["denoise"] = json!({"version": 99, "marked": true, "completed": []});
+        fs::write(&newer, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
+        let newer_bytes = fs::read(&newer).unwrap();
+
+        let found = discover(dir.path().to_str().unwrap(), false).unwrap();
+        assert!(found.paths.contains(&paths[0]));
+        assert!(found.paths.contains(&paths[2]));
+        assert!(!found.paths.contains(&paths[1]));
+        assert!(!found.paths.contains(&paths[3]));
+        assert!(
+            found
+                .skipped
+                .iter()
+                .any(|m| m.contains("photo1.png.rrdata")),
+            "{:?}",
+            found.skipped
+        );
+        assert!(
+            found
+                .skipped
+                .iter()
+                .any(|m| m.contains("photo3.png.rrdata") && m.contains("Missing source")),
+            "{:?}",
+            found.skipped
+        );
+
+        assert_eq!(found.skipped.len(), 3, "{:?}", found.skipped);
+
+        // The good photos still run, and nothing about the bad entries is touched.
+        let job = DenoiseJob::testing();
+        for path in &found.paths {
+            let (out, skipped) = run_item(path, &ident(), &job, output).unwrap();
+            assert!(!skipped && Path::new(&out).is_file());
+        }
+        assert_eq!(found.paths.len(), 2);
+        assert_eq!(fs::read(&damaged).unwrap(), damaged_bytes);
+        assert_eq!(fs::read(&newer).unwrap(), newer_bytes);
+        assert!(sidecar_of(&paths[3]).exists());
+    }
+
+    #[test]
+    fn an_unreadable_subfolder_is_reported_and_the_rest_still_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.png");
+        DynamicImage::new_rgb8(8, 6).save(&source).unwrap();
+        let path = source.to_string_lossy().into_owned();
+        set_denoise_mark(vec![path.clone()], true).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = dir.path().join("locked");
+            fs::create_dir(&locked).unwrap();
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+            let found = discover(dir.path().to_str().unwrap(), true);
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+            let found = found.unwrap();
+            assert_eq!(found.paths, vec![path]);
+            // Running as root can read the folder anyway.
+            if unsafe { libc::geteuid() } != 0 {
+                assert_eq!(found.skipped.len(), 1, "{:?}", found.skipped);
+            }
+        }
     }
 
     #[test]
@@ -1346,7 +1508,8 @@ mod tests {
         let file = File::create_new(&path).unwrap();
         file.lock().unwrap();
         let inherited = file.try_clone().unwrap();
-        let claim = SourceClaim(file);
+        // Not the marker's path: this test reopens `path` after the claim is gone.
+        let claim = SourceClaim(file, dir.path().join("no-marker"));
         drop(claim);
         let contender = OpenOptions::new()
             .read(true)
@@ -1393,6 +1556,33 @@ mod tests {
     }
 
     #[test]
+    fn no_lock_marker_is_left_next_to_the_photo() {
+        let (dir, path) = fixture();
+        let job = DenoiseJob::testing();
+        let leftovers = || {
+            fs::read_dir(dir.path())
+                .unwrap()
+                .filter_map(|entry| entry.ok())
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .ends_with(".denoise-lock")
+                })
+                .count()
+        };
+        run_item(&path, &ident(), &job, output).unwrap();
+        assert_eq!(leftovers(), 0, "after a processed item");
+        // Skipped (already done) and failing items leave nothing behind either.
+        run_item(&path, &ident(), &job, output).unwrap();
+        assert_eq!(leftovers(), 0, "after a skipped item");
+        let mut changed = ident();
+        changed["strength"] = 30.into();
+        run_item(&path, &changed, &job, |_| Err("boom".to_string())).unwrap_err();
+        assert_eq!(leftovers(), 0, "after a failed item");
+    }
+
+    #[test]
     fn options_source_changes_missing_outputs_and_concurrent_claims_are_not_skipped() {
         let (_dir, path) = fixture();
         let job = DenoiseJob::testing();
@@ -1411,7 +1601,12 @@ mod tests {
             ".{}.denoise-lock",
             source.file_name().unwrap().to_str().unwrap()
         );
-        let claim = File::open(source.with_file_name(name)).unwrap();
+        let claim = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(source.with_file_name(name))
+            .unwrap();
         claim.lock().unwrap();
         assert!(
             run_item(&path, &ident(), &job, |_| panic!("must not run"))
@@ -1601,7 +1796,9 @@ mod tests {
             );
         }
         assert_eq!(
-            discover(Path::new(&path).parent().unwrap().to_str().unwrap(), false).unwrap(),
+            discover(Path::new(&path).parent().unwrap().to_str().unwrap(), false)
+                .unwrap()
+                .paths,
             vec![path.clone()]
         );
         set_denoise_mark(results, true).unwrap();
@@ -2263,6 +2460,36 @@ mod tests {
             b"real recipe, external lock, rating and neutral output assertions passed",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn tree_pipeline_bump_keeps_receipts_of_other_methods_current() {
+        // Identity as written by main before the tree pipeline moved to v3.
+        let options = Options {
+            method: "bm3d".into(),
+            ..Default::default()
+        };
+        let from_main = json!({"pipeline":PIPELINE,"treePipeline":"rawforge-bayer-malvar-f16-cpu-colour-cosine-v2","method":"bm3d","strength":options.strength,"sharpen":options.sharpen,"model":"builtin","sharpenModel":null,"runtime":["CPU"],"settings":{}});
+        assert_eq!(
+            identity(&DenoiseModels::Basic, &options, &json!({})),
+            from_main
+        );
+        let nind = Options {
+            method: "nind".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            identity(&DenoiseModels::Basic, &nind, &json!({}))["treePipeline"],
+            "rawforge-bayer-malvar-f16-cpu-colour-cosine-v2"
+        );
+        let best = Options {
+            method: "best".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            identity(&DenoiseModels::Basic, &best, &json!({}))["treePipeline"],
+            crate::ai::tree_denoise::PIPELINE
+        );
     }
 
     #[test]

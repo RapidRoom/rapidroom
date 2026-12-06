@@ -14,7 +14,7 @@ use tauri::Manager;
 
 pub const FACTOR: u32 = 2;
 const MODEL_TAG: &str = "upscale-v4";
-const GAMMA: f32 = 2.2;
+pub(super) const GAMMA: f32 = 2.2;
 const DETAIL_GAIN: f32 = 1.5;
 const DETAIL_NOISE_FLOOR: f32 = 2.0;
 const DETAIL_OVERSHOOT: f32 = 0.25;
@@ -535,19 +535,13 @@ fn input_for(
 }
 
 fn run_upscaler(
-    input: &Rgb32FImage,
+    mut input: Rgb32FImage,
     session: &Session,
     on_progress: &(dyn Fn(f32) + Sync),
 ) -> Result<Rgb32FImage, String> {
     let (w, h) = input.dimensions();
-    let mut encoded = input.clone();
-    encoded
-        .par_iter_mut()
-        .for_each(|v| *v = v.clamp(0.0, 1.0).powf(1.0 / GAMMA));
-
-    let mut output = crate::ai::tiling::run_ai_upscale(&encoded, session, FACTOR, on_progress)
+    let mut output = crate::ai::tiling::run_ai_upscale(&input, session, FACTOR, on_progress)
         .map_err(|e| e.to_string())?;
-    drop(encoded);
     if output.dimensions() != (w * FACTOR, h * FACTOR) {
         return Err(format!(
             "Upscale model returned {}x{} for a {}x{} input",
@@ -559,13 +553,19 @@ fn run_upscaler(
     }
     output.par_iter_mut().for_each(|v| *v = v.powf(GAMMA));
 
-    let excess: Vec<f32> = input
-        .as_raw()
-        .par_iter()
-        .map(|&v| v - v.clamp(0.0, 1.0))
-        .collect();
-    upsample_add(&mut output, &excess, w as usize, h as usize);
+    add_highlight_excess(&mut output, &mut input);
     Ok(output)
+}
+
+fn add_highlight_excess(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
+    // Inference is finished; the owned model input can hold the highlight excess.
+    input.par_iter_mut().for_each(|v| *v -= v.clamp(0.0, 1.0));
+    upsample_add(
+        output,
+        input,
+        input.width() as usize,
+        input.height() as usize,
+    );
 }
 
 async fn load_session(app_handle: tauri::AppHandle) -> Result<Session, String> {
@@ -610,7 +610,7 @@ pub fn ensure_generated(
             false,
             load_session(app_handle.clone()),
             move |session, base, progress| {
-                run_upscaler(&input_for(base, &path, input)?, &session, progress)
+                run_upscaler(input_for(base, &path, input)?, &session, progress)
             },
         );
         return;
@@ -651,7 +651,7 @@ pub fn generate_for_base(
             key(path, input),
             load_session(app_handle.clone()),
             |session, base, progress| {
-                run_upscaler(&input_for(base, path, input)?, &session, progress)
+                run_upscaler(input_for(base, path, input)?, &session, progress)
             },
         )?;
         if !generated {
@@ -664,4 +664,28 @@ pub fn generate_for_base(
 #[tauri::command]
 pub fn clear_ai_upscale_cache() -> Result<(), String> {
     CACHE.clear()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgb;
+
+    #[test]
+    fn upscale_reused_input_restores_the_same_highlight_excess_bits() {
+        for (width, height) in [(1, 1), (9, 7)] {
+            let mut input = Rgb32FImage::from_fn(width, height, |x, y| {
+                Rgb([x as f32 * 0.5 - 0.25, y as f32 * 0.33 + 1.0, 0.75])
+            });
+            let mut output =
+                Rgb32FImage::from_pixel(width * FACTOR, height * FACTOR, Rgb([0.375; 3]));
+            let mut expected = output.clone();
+            let excess: Vec<_> = input.iter().map(|&v| v - v.clamp(0.0, 1.0)).collect();
+            upsample_add(&mut expected, &excess, width as usize, height as usize);
+            add_highlight_excess(&mut output, &mut input);
+            for (actual, expected) in output.iter().zip(expected.iter()) {
+                assert_eq!(actual.to_bits(), expected.to_bits());
+            }
+        }
+    }
 }

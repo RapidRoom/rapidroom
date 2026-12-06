@@ -80,7 +80,7 @@ fn validate_image_path(path: &str) -> Result<(), String> {
         return Err("Invalid image path".into());
     }
     if let Some((_, id)) = path.split_once("?vc=")
-        && (id.len() != 6 || !id.bytes().all(|b| b.is_ascii_hexdigit()))
+        && !crate::library::sidecars::is_virtual_copy_id(&id.to_ascii_lowercase())
     {
         return Err("Invalid virtual copy ID".into());
     }

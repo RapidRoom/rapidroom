@@ -1,0 +1,13 @@
+{
+  "id": "lightroom-workspace-preset",
+  "title": "Optional Lightroom Classic workspace and shortcuts",
+  "category": "feature",
+  "landed": "2026-10-10",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Codex; design ideas from rawmakase, lightcraft and Redlamp)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Settings can arrange existing controls as Basic, Tone Curve, Color Mixer, Color Grading, Detail, Lens Corrections, Transform, Effects and primary-colour Calibration, with compact sliders, Histogram, module bar, Navigator, Presets and the existing History panel (named snapshots and edit steps) in the left sidebar. Library exposes Quick Develop and existing keyword/metadata controls. Previous custom workspace and filmstrip height restore when returning to RapidRoom. Optional Lightroom keys (G/D modules, Y side-by-side Before/After through the existing compare view, backslash Original, J clipping, K/R/E and colour labels) preserve custom bindings and do not fire in inputs or dialogs. Each regrouped section keeps its engine enable switch. Native primary-colour calibration and Basic/AgX profiles retain their RapidRoom meanings; Adobe DCP profiles and red-eye correction are not implemented; Adobe calibration/profile matching is unverified. No rendering algorithm or default adjustment changes."
+}

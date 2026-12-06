@@ -31,7 +31,9 @@ import Text from '../../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useCullingPreviewPrefetch } from '../../../hooks/useCullingPreviewPrefetch';
 import { cullingPreviewKey } from '../../../utils/cullingPreviewQueue';
+import { cullingPanePaths } from '../../../utils/cullingPanes';
 import { useImageRenderSize } from '../../../hooks/useImageRenderSize';
+import { useUIStore } from '../../../store/useUIStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
@@ -39,10 +41,16 @@ import { editLabel, isProjectPath, libraryName } from '../../../store/videoInteg
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
+import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
+import { toast } from 'react-toastify';
+import { getGroupingMode } from '../../../utils/groupingMode';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
 import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
+import { AfPointBoxes } from '../../rapidroom/AfPointsOverlay';
+import { useAfAreas } from '../../../hooks/useAfPoints';
+import { mapAfAreas } from '../../../utils/afPoints';
 
 const NOOP = () => {};
 
@@ -51,6 +59,11 @@ interface SyncViewport {
   zoom: number;
   pan: { x: number; y: number };
   isDragging: boolean;
+}
+
+function CullingShootingInfo({ image }: { image: ImageFile }) {
+  const exif = useLibraryStore((state) => state.exifByPath[image.path] ?? image.exif);
+  return <ShootingInfo exif={exif} className="px-3 py-1 text-center" />;
 }
 
 export function CullingPreview({
@@ -111,11 +124,7 @@ export function CullingPreview({
   const { handleRate, handleToggleFlag, handleSetColorLabel, handleTagsChanged } = useLibraryActions();
   const USER_TAG_PREFIX = 'user:';
   const getPathsToUpdate = () =>
-    expandGroupedPaths(
-      useLibraryStore.getState().imageList,
-      [image.path],
-      useSettingsStore.getState().appSettings?.grouping ?? 'off',
-    );
+    expandGroupedPaths(useLibraryStore.getState().imageList, [image.path], getGroupingMode());
 
   const currentColor = useMemo(() => {
     return image.tags?.find((t) => t.startsWith('color:'))?.substring(6) || null;
@@ -140,7 +149,7 @@ export function CullingPreview({
       .sort((a, b) => a.tag.localeCompare(b.tag));
   }, [image.tags]);
 
-  const imageExif = useLibraryStore((s) => s.exifByPath[image.path]);
+  const imageExif = useLibraryStore((s) => s.exifByPath[image.path] ?? image.exif);
   const { exifHeading, items, duration } = useMemo(() => {
     const facts = videoFacts(imageExif);
     return {
@@ -157,16 +166,17 @@ export function CullingPreview({
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
-    if (newTagValue && !currentTags.some((t) => t.tag === newTagValue)) {
+    const pathsToUpdate = getPathsToUpdate();
+    if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const pathsToUpdate = getPathsToUpdate();
-        await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-        const newTags = [...currentTags, { tag: newTagValue, isUser: true }];
-        handleTagsChanged([image.path], newTags);
+        const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+        const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+        handleTagsChanged([image.path], { add: prefixedTag }, failed);
         setTagInputValue('');
       } catch (err) {
         console.error(`Failed to add tag: ${err}`);
+        toast.error(`Failed to add keyword: ${err}`);
       }
     }
   };
@@ -175,11 +185,12 @@ export function CullingPreview({
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();
-      await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-      const newTags = currentTags.filter((t) => t.tag !== tagToRemove.tag);
-      handleTagsChanged([image.path], newTags);
+      const result = await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+      const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+      handleTagsChanged([image.path], { remove: prefixedTag }, failed);
     } catch (err) {
       console.error(`Failed to remove tag: ${err}`);
+      toast.error(`Failed to remove keyword: ${err}`);
     }
   };
 
@@ -393,6 +404,11 @@ export function CullingPreview({
 
   const knownDimensions = initialPreview?.thumbKey === safeThumbKey ? (initialPreview.dimensions ?? null) : null;
   const previewFrame = useImageRenderSize(containerRef, knownDimensions);
+  const afPointsOn = useUIStore((s) => s.afPoints);
+  const afAreas = useAfAreas(image.path, afPointsOn && !isVideo);
+  const [shownSize, setShownSize] = useState<{ width: number; height: number } | null>(null);
+  const afFrame = useImageRenderSize(containerRef, shownSize);
+  const afRects = useMemo(() => (afAreas && shownSize ? mapAfAreas(afAreas, shownSize) : []), [afAreas, shownSize]);
   const thumbnailFrameStyle: React.CSSProperties | undefined =
     previewFrame.containerWidth > 0 && previewFrame.containerHeight > 0 && knownDimensions
       ? {
@@ -465,7 +481,11 @@ export function CullingPreview({
           {highResSrc && (
             <motion.img
               ref={imageRef}
-              onLoad={updateFitScale}
+              onLoad={(event) => {
+                updateFitScale();
+                const { naturalWidth, naturalHeight } = event.currentTarget;
+                setShownSize(naturalWidth && naturalHeight ? { width: naturalWidth, height: naturalHeight } : null);
+              }}
               initial={wasCached.current ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.15 }}
@@ -475,6 +495,20 @@ export function CullingPreview({
               alt={t('library.culling.altCullingPreviewHighRes')}
               draggable={false}
             />
+          )}
+          {afRects.length > 0 && afFrame.containerWidth > 0 && afFrame.containerHeight > 0 && (
+            <div
+              className="absolute"
+              data-testid="culling-af-points"
+              style={{
+                left: `${(afFrame.offsetX / afFrame.containerWidth) * 100}%`,
+                top: `${(afFrame.offsetY / afFrame.containerHeight) * 100}%`,
+                width: `${(afFrame.width / afFrame.containerWidth) * 100}%`,
+                height: `${(afFrame.height / afFrame.containerHeight) * 100}%`,
+              }}
+            >
+              <AfPointBoxes rects={afRects} />
+            </div>
           )}
         </div>
       </div>
@@ -516,7 +550,7 @@ export function CullingPreview({
             </div>
 
             <div className="flex flex-col gap-4">
-              <CaptureTime path={image.path} exif={image.exif} />
+              <CaptureTime path={image.path} exif={imageExif} />
               {imageWidth && imageHeight && (
                 <div>
                   <Text
@@ -1120,15 +1154,16 @@ export default function CullingView(props: any) {
     ],
   );
 
-  const displayPaths = multiSelectedPaths.slice(-6);
+  const displayPaths = cullingPanePaths(multiSelectedPaths);
   const displayImages = displayPaths
     .map((p: string) => imageList.find((img: ImageFile) => img.path === p))
     .filter(Boolean);
   const displayCount = displayImages.length;
+  const presentationOpen = useUIStore((state) => state.libraryPresentation !== null);
   const previewFailures = useCullingPreviewPrefetch(
-    imageList.map((image: ImageFile) => image.path),
-    displayPaths,
-    activePath,
+    presentationOpen ? [] : imageList.map((image: ImageFile) => image.path),
+    presentationOpen ? [] : displayPaths,
+    presentationOpen ? null : activePath,
   );
 
   const handleSidebarEmptyClick = (e: React.MouseEvent) => {
@@ -1174,7 +1209,7 @@ export default function CullingView(props: any) {
                   ((displayCount === 3 && index === 2) || (displayCount === 5 && index === 4)) && 'col-span-2',
                 )}
               >
-                <ShootingInfo exif={img.exif} className="px-3 py-1 text-center" />
+                <CullingShootingInfo image={img} />
                 <CullingPreview
                   image={img}
                   failedPreviewKey={previewFailures[img.path]}

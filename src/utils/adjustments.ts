@@ -1,3 +1,4 @@
+import { normalizePointColors, type PointColor } from './pointColor';
 import type { ClipSettings } from '../types/video';
 import { Crop } from 'react-image-crop';
 import { v4 as uuidv4 } from 'uuid';
@@ -183,6 +184,9 @@ export enum Effect {
 export type MotionBlurType = 'linear' | 'zoom' | 'spin' | 'smooth' | 'shutter';
 export type MotionBlurLayer = 'auto' | 'subject' | 'panning' | 'uniform';
 
+// Keep in sync with MAX_RELIGHT_LIGHTS in the Relight renderer.
+export const MAX_RELIGHT_LIGHTS = 8;
+
 export interface RelightLight {
   id: string;
   type: 'point' | 'spot' | 'directional';
@@ -216,6 +220,27 @@ export const createRelightLight = (x: number, y: number): RelightLight => ({
   tint: 0,
   color: '#ffffff',
 });
+
+export function insertRelightLight<T extends Pick<Partial<Adjustments>, 'relightLights'>>(
+  adjustments: T,
+  light: RelightLight,
+  afterId?: string,
+): T {
+  const lights = adjustments.relightLights ?? [];
+  if (lights.length >= MAX_RELIGHT_LIGHTS) return adjustments;
+  const index = afterId === undefined ? lights.length : lights.findIndex((existing) => existing.id === afterId) + 1;
+  if (afterId !== undefined && index === 0) return adjustments;
+  return { ...adjustments, relightLights: [...lights.slice(0, index), light, ...lights.slice(index)] };
+}
+
+// The renderer draws the first MAX_RELIGHT_LIGHTS visible lights; the rest are kept in the edit but ignored.
+export const getRenderedRelightLightIds = (lights: Array<RelightLight>): Set<string> =>
+  new Set(
+    lights
+      .filter((light) => (light as RelightLight & { visible?: boolean }).visible !== false)
+      .slice(0, MAX_RELIGHT_LIGHTS)
+      .map((light) => light.id),
+  );
 
 export const getRelightLightColor = (light: RelightLight): string => {
   const hex = parseInt((light.color || '#ffffff').slice(1), 16);
@@ -348,6 +373,7 @@ export interface Adjustments {
   halationAmount: number;
   highlights: number;
   hsl: Hsl;
+  pointColor?: PointColor[];
   hue: number;
   lensBlurAmount: number;
   lensBlurDiffusion: number;
@@ -631,6 +657,7 @@ export interface MaskAdjustments {
   halationAmount: number;
   highlights: number;
   hsl: Hsl;
+  pointColor?: PointColor[];
   hue: number;
   id?: string;
   lumaNoiseReduction: number;
@@ -753,6 +780,7 @@ export const INITIAL_MASK_ADJUSTMENTS: MaskAdjustments = {
   glowAmount: 0,
   halationAmount: 0,
   highlights: 0,
+  pointColor: [],
   hsl: {
     aquas: { hue: 0, saturation: 0, luminance: 0 },
     blues: { hue: 0, saturation: 0, luminance: 0 },
@@ -923,6 +951,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
         halationAmount: containerAdjustments.halationAmount ?? INITIAL_MASK_ADJUSTMENTS.halationAmount,
         hue: containerAdjustments.hue ?? INITIAL_MASK_ADJUSTMENTS.hue,
         colorGrading: normalizeColorGrading(containerAdjustments.colorGrading),
+        pointColor: normalizePointColors(containerAdjustments.pointColor),
         hsl: normalizeHsl(containerAdjustments.hsl, INITIAL_MASK_ADJUSTMENTS.hsl),
         curves: containerAdjustments.curves ? deepCloneCurves(containerAdjustments.curves) : getDefaultCurves(),
         pointCurves: containerAdjustments.pointCurves
@@ -1027,6 +1056,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     transformYOffset: loadedAdjustments.transformYOffset ?? INITIAL_ADJUSTMENTS.transformYOffset,
     colorCalibration: { ...INITIAL_ADJUSTMENTS.colorCalibration, ...(loadedAdjustments.colorCalibration || {}) },
     colorGrading: normalizeColorGrading(loadedAdjustments.colorGrading),
+    pointColor: normalizePointColors(loadedAdjustments.pointColor),
     hsl: normalizeHsl(loadedAdjustments.hsl, INITIAL_ADJUSTMENTS.hsl),
     monochromeMix: { ...INITIAL_ADJUSTMENTS.monochromeMix, ...(loadedAdjustments.monochromeMix || {}) },
     monochromeToning: { ...INITIAL_ADJUSTMENTS.monochromeToning, ...(loadedAdjustments.monochromeToning || {}) },
@@ -1092,7 +1122,7 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
       keys: [ColorAdjustment.Hue],
     },
     { label: 'modals.copyPaste.groups.colorGrading', keys: [ColorAdjustment.ColorGrading] },
-    { label: 'modals.copyPaste.groups.colorMixer', keys: [ColorAdjustment.Hsl] },
+    { label: 'modals.copyPaste.groups.colorMixer', keys: [ColorAdjustment.Hsl, 'pointColor'] },
     { label: 'modals.copyPaste.groups.colorCalibration', keys: ['colorCalibration'] },
     {
       label: 'modals.copyPaste.groups.blackWhite',
@@ -1337,7 +1367,7 @@ export const pastePatch = (
     includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
   };
   const base = defaults ?? INITIAL_ADJUSTMENTS;
-  return Object.fromEntries(
+  const patch = Object.fromEntries(
     includedAdjustments
       .filter((key) => hasKey(copied, key))
       .map((key) => [key, copied[key as keyof Adjustments]] as const)
@@ -1346,6 +1376,15 @@ export const pastePatch = (
           mode !== PasteMode.Merge || JSON.stringify(value) !== JSON.stringify(base[key as keyof Adjustments]),
       ),
   ) as Partial<Adjustments>;
+  // The curves are one setting spread over four keys: keep them in step so the panel shows the curve that renders.
+  if (CURVE_ADJUSTMENT_KEYS.some((key) => hasKey(patch, key))) {
+    for (const key of CURVE_ADJUSTMENT_KEYS) {
+      if (includedAdjustments.includes(key) && hasKey(copied, key)) {
+        (patch as Record<string, unknown>)[key] = copied[key as keyof Adjustments];
+      }
+    }
+  }
+  return patch;
 };
 
 export const ADJUSTMENT_SECTIONS: Sections = {
@@ -1369,6 +1408,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     ColorAdjustment.WhiteBalance,
     ColorAdjustment.Vibrance,
     ColorAdjustment.Hsl,
+    'pointColor',
     ColorAdjustment.ColorGrading,
     'colorCalibration',
     ColorAdjustment.Hue,
@@ -1506,6 +1546,70 @@ export const omitTonalAdjustments = (adjustments: Adjustments): Adjustments => {
     }
   }
   return result as unknown as Adjustments;
+};
+
+const isSameMaskWithoutAdjustments = (a: MaskContainer, b: MaskContainer): boolean => {
+  if (a === b) return true;
+  const aRecord = a as unknown as Record<string, unknown>;
+  const bRecord = b as unknown as Record<string, unknown>;
+  let aCount = 0;
+  for (const key in aRecord) {
+    if (key === 'adjustments') continue;
+    aCount += 1;
+    if (!Object.prototype.hasOwnProperty.call(bRecord, key) || !Object.is(aRecord[key], bRecord[key])) {
+      return false;
+    }
+  }
+  let bCount = 0;
+  for (const key in bRecord) {
+    if (key !== 'adjustments') bCount += 1;
+  }
+  return aCount === bCount;
+};
+
+const areMasksWithoutAdjustmentsEqual = (
+  prev: Array<MaskContainer> | undefined,
+  next: Array<MaskContainer> | undefined,
+): boolean => {
+  if (Object.is(prev, next)) return true;
+  if (!prev || !next || prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    if (!isSameMaskWithoutAdjustments(prev[i], next[i])) return false;
+  }
+  return true;
+};
+
+export const areCanvasAdjustmentsEqual = (prev: Adjustments, next: Adjustments): boolean => {
+  if (prev === next) return true;
+  const prevRecord = prev as unknown as Record<string, unknown>;
+  const nextRecord = next as unknown as Record<string, unknown>;
+  for (const key in nextRecord) {
+    if (TONAL_ADJUSTMENT_KEYS.has(key)) continue;
+    if (key === 'masks') {
+      if (!areMasksWithoutAdjustmentsEqual(prev.masks, next.masks)) return false;
+      continue;
+    }
+    if (!Object.is(prevRecord[key], nextRecord[key])) return false;
+  }
+  for (const key in prevRecord) {
+    if (TONAL_ADJUSTMENT_KEYS.has(key)) continue;
+    if (!Object.prototype.hasOwnProperty.call(nextRecord, key)) return false;
+  }
+  return true;
+};
+
+export const createEditorAdjustmentsSelector = () => {
+  let cachedSource: Adjustments | undefined;
+  let cachedValue: Adjustments | undefined;
+  return (adjustments: Adjustments): Adjustments => {
+    if (cachedSource === adjustments && cachedValue) return cachedValue;
+    cachedSource = adjustments;
+    if (cachedValue && areCanvasAdjustmentsEqual(cachedValue, adjustments)) {
+      return cachedValue;
+    }
+    cachedValue = omitTonalAdjustments(adjustments);
+    return cachedValue;
+  };
 };
 
 const reconcileOrder = (defaultOrder: string[], order: string[] = []): string[] => {

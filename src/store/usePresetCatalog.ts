@@ -7,18 +7,26 @@ interface CatalogState {
   presets: UserPreset[];
   isLoading: boolean;
   loaded: boolean;
+  loadError: string | null;
 }
 
-export const usePresetCatalog = create<CatalogState>(() => ({ presets: [], isLoading: true, loaded: false }));
+export const usePresetCatalog = create<CatalogState>(() => ({
+  presets: [],
+  isLoading: true,
+  loaded: false,
+  loadError: null,
+}));
 let loading: Promise<void> | undefined;
 let saving: Promise<unknown> = Promise.resolve();
 
 export function setCatalogPresets(update: UserPreset[] | ((current: UserPreset[]) => UserPreset[])): void {
+  if (usePresetCatalog.getState().loadError) return;
   const presets = typeof update === 'function' ? update(usePresetCatalog.getState().presets) : update;
   usePresetCatalog.setState({ presets, loaded: true });
 }
 
 export const saveCatalogPresets = debounce((presets: UserPreset[]) => {
+  if (usePresetCatalog.getState().loadError) return;
   saving = saving.catch(() => undefined).then(() => invoke('save_presets', { presets }));
   void saving.catch((error) => console.error('Failed to save presets:', error));
 }, 500);
@@ -44,13 +52,19 @@ export function loadPresetCatalog(refresh = false): Promise<void> {
     const presets = await invoke<UserPreset[]>('load_presets');
     // A slow disk read must never overwrite a rename/delete made in the panel.
     if (usePresetCatalog.getState().presets === snapshot) {
-      setCatalogPresets(presets);
+      usePresetCatalog.setState({ presets, loaded: true });
       // The disk now matches the catalog, so an earlier failed save is no longer outstanding.
       if (saving === pending) saving = Promise.resolve();
     }
-  })().finally(() => {
-    usePresetCatalog.setState({ isLoading: false });
-    loading = undefined;
-  });
+    usePresetCatalog.setState({ loadError: null });
+  })()
+    .catch((error) => {
+      usePresetCatalog.setState({ loadError: String(error) });
+      throw error;
+    })
+    .finally(() => {
+      usePresetCatalog.setState({ isLoading: false });
+      loading = undefined;
+    });
   return loading;
 }

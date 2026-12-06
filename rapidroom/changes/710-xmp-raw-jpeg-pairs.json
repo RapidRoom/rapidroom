@@ -1,0 +1,13 @@
+{
+  "id": "710-xmp-raw-jpeg-pairs",
+  "title": "XMP sync: the JPEG of a RAW+JPEG pair keeps its own XMP instead of sharing the raw's",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (with Claude Code)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "IMG_0001.xmp belongs to the raw when IMG_0001.ARW and IMG_0001.JPG (or a HEIF) sit side by side, as in Lightroom Classic. The JPEG reads and writes only IMG_0001.JPG.xmp, the darktable and digiKam name, whichever naming setting is chosen. Before, both photos read and wrote IMG_0001.xmp, so a rating, label or keyword set on one reached the other (with 'Take the Latest Change' on, removals too). Nothing is renamed or lost: a JPEG keeps what it already loaded from the shared file and writes its own file on its next save (when creating XMP files is on). A JPEG with no raw next to it, and every raw, works as before. If a raw is added later next to a JPEG that already has IMG_0001.xmp, the raw takes that file over and adds its keywords, rating and label like any XMP it finds for the first time."
+}

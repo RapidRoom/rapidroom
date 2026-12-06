@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use image::Rgb32FImage;
@@ -17,6 +17,8 @@ use crate::decode::gpu_fallback::{Load, on_gpu, scoped};
 use crate::render::gpu::context::DecodeGpu;
 
 mod cpu;
+#[cfg(test)]
+mod tile_budget_tests;
 
 const SHADER: &str = include_str!("../shaders/demosaic.wgsl");
 const WORKGROUP: u32 = 8;
@@ -498,7 +500,7 @@ impl<'a> Mosaic<'a> {
         };
         let gpu = on_gpu(load, |context| {
             with_kernels(&context.device, |kernels| {
-                self.run(kernels, context, crop, finish)
+                self.run(kernels, context, crop, finish, TILE_BUDGET)
             })
         });
         let (processor, image) = match gpu {
@@ -566,6 +568,7 @@ impl<'a> Mosaic<'a> {
         context: &DecodeGpu,
         crop: Rect,
         finish: &Finish,
+        budget: u64,
     ) -> Result<Rgb32FImage> {
         let device = &*context.device;
         let queue = &*context.queue;
@@ -580,7 +583,7 @@ impl<'a> Mosaic<'a> {
         let texel = pattern.texel_bytes();
         let largest = texel.iter().copied().max().unwrap_or(4);
         let total: u64 = texel.iter().sum();
-        let texels = (binding_limit / largest).min(TILE_BUDGET / total);
+        let texels = (binding_limit / largest).min(budget / total);
         let side = ((texels as f64).sqrt() as u32).min(MAX_TILE) / WORKGROUP * WORKGROUP;
 
         let (crop_w, crop_h) = (crop.d.w as u32, crop.d.h as u32);
@@ -624,6 +627,7 @@ impl<'a> Mosaic<'a> {
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         );
         let mut uploaded = 0;
+        let mut last = None;
 
         let base = self.params();
         for y0 in (0..crop_h).step_by(inner_h as usize) {
@@ -709,15 +713,21 @@ impl<'a> Mosaic<'a> {
                 drop(pass);
                 x0 += cols;
             }
-            queue.submit(Some(encoder.finish()));
+            last = Some(queue.submit(Some(encoder.finish())));
         }
-        drop(scratch);
+        drop((scratch, raw));
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index: last,
+                timeout: Some(Duration::from_secs(60)),
+            })
+            .map_err(|e| anyhow!("Demosaic poll failed: {}", e))?;
         let encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Develop Encoder"),
         });
         let developed =
             crate::decode::develop::finish(context, encoder, &cam, crop_w, crop_h, finish);
-        release((cam, raw));
+        release(cam);
         developed
     }
 }

@@ -1,0 +1,12 @@
+{
+  "id": "thumbnail-source-fingerprint",
+  "title": "Rebuild thumbnails when source photos change",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": false
+}

@@ -1,3 +1,4 @@
+import { loadAlbumTree } from '../utils/albums';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { exit } from '@tauri-apps/plugin-process';
@@ -9,7 +10,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { confirmProjectLeave, isProjectPath } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
-import { Album, AlbumItem } from '../types/library';
+import { Album } from '../types/library';
 import { DEFAULT_HDR_HEADROOM, ExportColorSpace, ExportSettings, Status } from '../types/export';
 import { debouncedSave } from './useEditorActions';
 import { CARD_OPENED_ALBUM_ID, isPathInCardRoot } from '../utils/cardMode';
@@ -69,9 +70,7 @@ export function useExternalEditSession(
       } else {
         album = await invoke<Album>(Invokes.SetOpenedAlbum, { name: i18n.t('library.opened.title'), paths });
         if (!current() || album.images.length === 0) return;
-        const albumTree = await invoke<Array<AlbumItem>>(Invokes.GetAlbums);
-        if (!current()) return;
-        useLibraryStore.getState().setLibrary({ albumTree });
+        await loadAlbumTree();
       }
 
       if (album.images.length === 0 || !current()) return;

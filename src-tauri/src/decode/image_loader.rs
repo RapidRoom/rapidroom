@@ -15,7 +15,9 @@ use crate::masks::generation::{MaskDefinition, SubMask, generate_mask_bitmap};
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::{exif_processing, sidecar};
 use crate::render::adjustment_utils::effective_baseline_exposure;
-use crate::render::cache_utils::{DecodeFingerprint, FlightRole, clear_source_caches};
+use crate::render::cache_utils::{
+    DecodeFingerprint, DecodeFlights, DecodedImageCache, FlightRole, clear_source_caches,
+};
 use crate::render::color_space::{
     OutputColorSpace, fit_gamut, srgb_decode, srgb_encode, srgb_to_working, srgb_transfer,
     working_profile,
@@ -616,15 +618,17 @@ pub fn still_dimensions(source_path: &Path, settings: &AppSettings) -> Option<(u
     if crate::library::file_ops::is_cloud_placeholder(source_path) {
         return None;
     }
-    let bytes = read_file_mapped(source_path).ok()?;
     if is_raw_file(source_path) {
         if settings.use_apple_raw9.unwrap_or(false) {
             return None;
         }
-        return panic::catch_unwind(|| crate::decode::raw_processing::developed_dimensions(&bytes))
-            .ok()
-            .flatten();
+        return crate::decode::raw_processing::read_raw_header(source_path, |bytes| {
+            panic::catch_unwind(|| crate::decode::raw_processing::developed_dimensions(bytes))
+                .ok()
+                .flatten()
+        });
     }
+    let bytes = read_file_mapped(source_path).ok()?;
     if crate::decode::avif::is_avif(&bytes) || crate::decode::heic::is_heif(&bytes) {
         return None;
     }
@@ -651,6 +655,48 @@ fn source_profile(icc: Option<Vec<u8>>, exif: Option<&exif::Exif>) -> Option<Col
     }
 }
 
+/// Longest side the `image` decoders accept. JPEG tops out at 65535; stitched panoramas and scans stay far
+/// below 100000.
+const MAX_DECODE_SIDE: u32 = 100_000;
+
+/// Most pixels one still may claim: 2^30, about 1.07 gigapixels. Real files stay well under it (a 151 MP
+/// medium-format back, a 400 MP multi-shot, a stitched panorama of a few hundred MP). The decode needs 12 bytes
+/// per pixel for the float working copy plus the decoder's own buffer, so this is the point where one image
+/// alone no longer fits a normal machine. It is a ceiling for headers that cannot be true, not a size policy.
+const MAX_DECODE_PIXELS: u64 = 1 << 30;
+
+/// Largest pixel count per file byte a real image reaches. Deflate and LZW stop near 1000 pixels per byte for
+/// 8-bit samples (8000 for 1-bit), JPEG near 250. A header past this ratio is a decompression bomb: a 1 KB
+/// JPEG claiming 20000x20000 would otherwise be decoded into gigabytes of grey.
+const MAX_PIXELS_PER_BYTE: u64 = 1 << 16;
+
+/// Small files may claim this many pixels whatever their size, so tiny honest images are never in question.
+const PIXELS_ALWAYS_ALLOWED: u64 = 64 << 20;
+
+/// Limits for decoding a still through the `image` crate (never RAW): bounded sides and allocation, in place
+/// of `no_limits()`.
+fn decode_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_DECODE_SIDE);
+    limits.max_image_height = Some(MAX_DECODE_SIDE);
+    limits.max_alloc = Some(MAX_DECODE_PIXELS * 8);
+    limits
+}
+
+/// Reject a header whose claimed size cannot be real for a file this small, before anything is allocated.
+fn check_plausible_size(width: u32, height: u32, file_len: usize) -> Result<()> {
+    let pixels = width as u64 * height as u64;
+    let plausible = (file_len as u64)
+        .saturating_mul(MAX_PIXELS_PER_BYTE)
+        .clamp(PIXELS_ALWAYS_ALLOWED, MAX_DECODE_PIXELS);
+    if pixels > plausible {
+        return Err(anyhow!(
+            "Image claims {width}x{height} pixels, which is too large for a {file_len} byte file"
+        ));
+    }
+    Ok(())
+}
+
 fn decode_with_orientation(
     bytes: &[u8],
     cancel_token: &Option<(Arc<AtomicUsize>, usize)>,
@@ -666,6 +712,9 @@ fn decode_with_orientation(
 
     if crate::decode::avif::is_avif(bytes) {
         check_cancel()?;
+        if let Some((width, height)) = crate::decode::avif::dimensions(bytes) {
+            check_plausible_size(width, height, bytes.len())?;
+        }
         let avif = crate::decode::avif::decode(bytes)?;
         check_cancel()?;
         return Ok(decode_container(avif.rgb, avif.color));
@@ -673,6 +722,9 @@ fn decode_with_orientation(
 
     if crate::decode::heic::is_heif(bytes) {
         check_cancel()?;
+        if let Some((width, height)) = crate::decode::heic::dimensions(bytes) {
+            check_plausible_size(width, height, bytes.len())?;
+        }
         let heif = crate::decode::heic::decode(bytes)?;
         check_cancel()?;
         return Ok(decode_container(heif.rgb, heif.color));
@@ -683,11 +735,13 @@ fn decode_with_orientation(
         .with_guessed_format()
         .context("Failed to guess image format")?;
 
-    reader.no_limits();
+    reader.limits(decode_limits());
 
     check_cancel()?;
 
     let mut decoder = reader.into_decoder().context("Failed to decode image")?;
+    let (claimed_width, claimed_height) = decoder.dimensions();
+    check_plausible_size(claimed_width, claimed_height, bytes.len())?;
     let icc_profile = decoder.icc_profile().ok().flatten();
     let source_color = decoder.color_type();
     let image = DynamicImage::from_decoder(decoder).context("Failed to decode image")?;
@@ -807,8 +861,10 @@ pub fn decode_alpha(bytes: &[u8]) -> Option<ImageBuffer<Luma<f32>, Vec<f32>>> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
-    reader.no_limits();
+    reader.limits(decode_limits());
     let decoder = reader.into_decoder().ok()?;
+    let (width, height) = decoder.dimensions();
+    check_plausible_size(width, height, bytes.len()).ok()?;
     if !decoder.color_type().has_alpha() {
         return None;
     }
@@ -1312,7 +1368,20 @@ pub(crate) fn composite_patches_cow<'a>(
             };
 
             let (mask_bitmap, final_color) = if scale == 1.0 {
-                (mask_bitmap, final_color)
+                // The compositing loops index the colour image with the mask's width: bring them to one size
+                // (the reduced path below already does) so a damaged patch cannot panic or shear.
+                let (mask_w, mask_h) = mask_bitmap.dimensions();
+                if final_color.dimensions() == (mask_w, mask_h) {
+                    (mask_bitmap, final_color)
+                } else {
+                    let color = imageops::resize(
+                        &final_color,
+                        mask_w,
+                        mask_h,
+                        imageops::FilterType::Lanczos3,
+                    );
+                    (mask_bitmap, color)
+                }
             } else {
                 let (w, h) = mask_bitmap.dimensions();
                 let (sw, sh) = (scaled(w).max(1), scaled(h).max(1));
@@ -1679,12 +1748,30 @@ pub fn get_or_decode_pristine(
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
     policy: PristineCachePolicy,
 ) -> Result<crate::render::cache_utils::DecodedImageCacheHit, String> {
+    get_or_decode_pristine_in(
+        &state.decoded_image_cache,
+        &state.decode_flights,
+        source_path,
+        settings,
+        cancel_token,
+        policy,
+    )
+}
+
+pub(crate) fn get_or_decode_pristine_in(
+    decoded_cache: &std::sync::Mutex<DecodedImageCache>,
+    decode_flights: &DecodeFlights,
+    source_path: &Path,
+    settings: &AppSettings,
+    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
+    policy: PristineCachePolicy,
+) -> Result<crate::render::cache_utils::DecodedImageCacheHit, String> {
     let path_str = source_path.to_string_lossy().to_string();
     let fingerprint = DecodeFingerprint::for_file(source_path, settings);
     let cached = || {
         fingerprint
             .as_ref()
-            .and_then(|fp| rapidroom::lookup_pristine(state, &path_str, fp, policy))
+            .and_then(|fp| rapidroom::lookup_pristine(decoded_cache, &path_str, fp, policy))
     };
     loop {
         if let Some(hit) = cached() {
@@ -1693,11 +1780,11 @@ pub fn get_or_decode_pristine(
         if is_cancelled(&cancel_token) {
             return Err("Load cancelled".to_string());
         }
-        let flight = match state.decode_flights.begin(&path_str) {
+        let flight = match decode_flights.begin(&path_str) {
             FlightRole::Follower(flight) => {
                 flight.wait();
                 if let Some(hit) =
-                    rapidroom::follower_hit(state, &flight, &fingerprint, policy, &path_str)
+                    rapidroom::follower_hit(decoded_cache, &flight, &fingerprint, policy, &path_str)
                 {
                     return Ok(hit);
                 }
@@ -1711,7 +1798,7 @@ pub fn get_or_decode_pristine(
 
         let (image, exif) = decode_pristine(source_path, &path_str, settings, cancel_token)?;
         return Ok(rapidroom::publish_decode(
-            state,
+            decoded_cache,
             &flight,
             path_str,
             fingerprint,
@@ -1773,6 +1860,11 @@ pub async fn load_image(
             .unwrap()
             .set_pinned_path(None);
         clear_source_caches(&state);
+        state
+            .ai_bitmap_cache
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
         state
             .patch_cache
             .lock()
@@ -1879,4 +1971,208 @@ pub async fn load_image(
         source_exact,
         is_embedded_preview: is_embedded_preview(&source_path_str),
     })
+}
+
+#[cfg(test)]
+mod patch_size_tests {
+    use super::*;
+    use image::{Luma, Rgb, Rgb32FImage, RgbImage};
+    use std::io::Cursor;
+
+    fn png_base64(image: &DynamicImage) -> String {
+        let mut bytes = Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        general_purpose::STANDARD.encode(bytes.get_ref())
+    }
+
+    fn composite(color: RgbImage, mask_size: (u32, u32)) -> Rgb32FImage {
+        let mask = image::GrayImage::from_pixel(mask_size.0, mask_size.1, Luma([255]));
+        let adjustments = serde_json::json!({
+            "aiPatches": [{
+                "visible": true,
+                "patchData": {
+                    "color": png_base64(&DynamicImage::ImageRgb8(color)),
+                    "mask": png_base64(&DynamicImage::ImageLuma8(mask)),
+                    "offsetX": 0,
+                    "offsetY": 0,
+                    "isSrgbEncoded": true,
+                    "primaries": PATCH_PRIMARIES,
+                }
+            }]
+        });
+        let base = DynamicImage::ImageRgb32F(Rgb32FImage::new(4, 4));
+        composite_patches_cow(Cow::Owned(base), (4, 4), "photo.raw", &adjustments)
+            .unwrap()
+            .to_rgb32f()
+    }
+
+    #[test]
+    fn colour_smaller_than_mask_does_not_panic() {
+        let out = composite(RgbImage::from_pixel(2, 2, Rgb([255, 0, 0])), (4, 4));
+        assert!((out.get_pixel(3, 3)[0] - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn colour_wider_than_mask_is_not_sheared() {
+        // Row 0 red, row 1 blue: reading with the mask's stride would show red in row 1.
+        let color = RgbImage::from_fn(4, 2, |_, y| {
+            if y == 0 {
+                Rgb([255, 0, 0])
+            } else {
+                Rgb([0, 0, 255])
+            }
+        });
+        let out = composite(color, (2, 2));
+        assert!(out.get_pixel(0, 1)[2] > 0.9 && out.get_pixel(0, 1)[0] < 0.1);
+        assert!(out.get_pixel(1, 0)[0] > 0.9 && out.get_pixel(1, 0)[2] < 0.1);
+    }
+
+    fn jpeg_claiming(width: u16, height: u16) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .encode_image(&RgbImage::from_pixel(16, 16, Rgb([90, 120, 200])))
+            .unwrap();
+        let sof = bytes
+            .windows(2)
+            .position(|marker| marker == [0xFF, 0xC0])
+            .expect("baseline SOF marker");
+        bytes[sof + 5..sof + 7].copy_from_slice(&height.to_be_bytes());
+        bytes[sof + 7..sof + 9].copy_from_slice(&width.to_be_bytes());
+        bytes
+    }
+
+    #[cfg(target_os = "linux")]
+    fn peak_rss_kb() -> u64 {
+        std::fs::read_to_string("/proc/self/status")
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok())
+            .unwrap()
+    }
+
+    #[test]
+    fn header_only_bomb_is_refused_without_allocating() {
+        #[cfg(target_os = "linux")]
+        let before = peak_rss_kb();
+        for side in [20_000u16, 65_535] {
+            let bomb = jpeg_claiming(side, side);
+            assert!(bomb.len() < 2048);
+            let started = std::time::Instant::now();
+            let result = load_image_with_orientation(&bomb, None);
+            assert!(result.is_err(), "{side}x{side} header must be refused");
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            assert!(decode_alpha(&bomb).is_none());
+        }
+        #[cfg(target_os = "linux")]
+        assert!(
+            peak_rss_kb().saturating_sub(before) < 1_500_000,
+            "a 20000x20000 claim used gigabytes"
+        );
+    }
+
+    #[test]
+    fn ordinary_and_large_honest_sizes_still_pass_the_size_check() {
+        // 100 MP and 400 MP stills in files of plausible size, a stitched panorama, a tiny image.
+        assert!(check_plausible_size(11_648, 8_736, 60 << 20).is_ok());
+        assert!(check_plausible_size(23_200, 17_400, 200 << 20).is_ok());
+        assert!(check_plausible_size(60_000, 12_000, 100 << 20).is_ok());
+        assert!(check_plausible_size(16, 16, 300).is_ok());
+        // A blank 400 MP PNG is about 390 KB: highly compressed, still real.
+        assert!(check_plausible_size(20_000, 20_000, 388_871).is_ok());
+        // The bombs.
+        assert!(check_plausible_size(20_000, 20_000, 1_086).is_err());
+        assert!(check_plausible_size(65_535, 65_535, 50 << 20).is_err());
+    }
+
+    #[test]
+    fn a_normal_jpeg_still_decodes() {
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .encode_image(&RgbImage::from_pixel(64, 48, Rgb([10, 200, 30])))
+            .unwrap();
+        let (image, _) = load_image_with_orientation(&bytes, None).unwrap();
+        assert_eq!(image.dimensions(), (64, 48));
+    }
+
+    fn avif_bomb(side: u32) -> Vec<u8> {
+        let encoded = match side {
+            30_000 => {
+                "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAfAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAHUwAAB1MAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAnbWRhdAoJGDu6l/UvaAIAMhIYAAAAUAAACeq401IFGveH5VA="
+            }
+            65_535 => {
+                "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAfAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAP//AAD//wAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAnbWRhdAoJGD///7//mgCAMhIYAAAAUAAACeq401IFGveH5VA="
+            }
+            _ => panic!("unknown fixture"),
+        };
+        general_purpose::STANDARD.decode(encoded).unwrap()
+    }
+
+    fn assert_container_bomb_refused(bytes: &[u8], path: &str) {
+        assert!(bytes.len() < 1024);
+        for result in [
+            load_image_with_orientation(bytes, None).map(|_| ()),
+            load_display_image(bytes, path).map(|_| ()),
+        ] {
+            let error = result.unwrap_err();
+            assert!(
+                error.to_string().contains("too large for a"),
+                "unexpected error for {path}: {error:#}"
+            );
+        }
+    }
+
+    #[test]
+    fn avif_header_bombs_are_refused_before_decoding() {
+        for side in [65_535, 30_000] {
+            let bytes = avif_bomb(side);
+            assert_eq!(crate::decode::avif::dimensions(&bytes), Some((side, side)));
+            assert_container_bomb_refused(&bytes, "bomb.avif");
+        }
+    }
+
+    #[test]
+    fn heif_header_bombs_are_refused_before_decoding() {
+        for side in [65_535, 30_000] {
+            let mut bytes = avif_bomb(side);
+            bytes[8..12].copy_from_slice(b"heic");
+            bytes[16..20].copy_from_slice(b"heic");
+            assert_eq!(crate::decode::heic::dimensions(&bytes), Some((side, side)));
+            assert_container_bomb_refused(&bytes, "bomb.heic");
+        }
+    }
+
+    #[test]
+    fn a_normal_avif_still_decodes() {
+        let bytes = general_purpose::STANDARD.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAcAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAAQAAAAEAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAkbWRhdAoGGAz/2gCAMhIYAAAAUAAACeq401IFGveH5VA=").unwrap();
+        let (image, _) = load_image_with_orientation(&bytes, None).unwrap();
+        assert_eq!(image.dimensions(), (16, 16));
+    }
+
+    #[ignore]
+    #[test]
+    fn avif_heif_bomb_probe() {
+        let path = std::env::var("PROBE_FILE").unwrap();
+        let kind = std::env::var("PROBE_KIND").unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        #[cfg(target_os = "linux")]
+        let before = peak_rss_kb();
+        let started = std::time::Instant::now();
+        let result = match kind.as_str() {
+            "open" => load_image_with_orientation(&bytes, None).map(|_| ()),
+            "thumbnail" => load_display_image(&bytes, &path).map(|_| ()),
+            _ => panic!("unknown probe kind"),
+        };
+        println!(
+            "PROBE path={path} kind={kind} bytes={} elapsed={:?} result={result:?}",
+            bytes.len(),
+            started.elapsed()
+        );
+        #[cfg(target_os = "linux")]
+        println!(
+            "PROBE RSS before={before}kB after={}kB delta={}kB",
+            peak_rss_kb(),
+            peak_rss_kb().saturating_sub(before)
+        );
+    }
 }

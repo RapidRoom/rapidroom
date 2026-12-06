@@ -1,0 +1,12 @@
+{
+  "id": "fedora-rpm",
+  "title": "Fedora RPM in Linux releases",
+  "category": "platform",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Linux releases include the rapid-room RPM with the bundled OpenVINO CPU runtime. CI tests package installation on Fedora and Debian."
+}

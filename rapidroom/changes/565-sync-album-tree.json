@@ -1,0 +1,13 @@
+{
+  "id": "sync-album-tree-after-file-ops",
+  "title": "Keep the in-memory album tree in sync after moves, renames and deletes",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "sync_album_path_changes now emits an albums-changed event when albums.json is updated, and the frontend listens for it and refreshes albumTree after file/folder moves, renames, undo renames and deletes, before refreshing open album views, and before cloning the tree for SaveAlbums edits so stale store state cannot drop photos from albums."
+}

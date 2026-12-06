@@ -64,7 +64,12 @@ export interface RapidRoomUIState {
   closeDenoiseModal: () => void;
   presetCreationRequested: boolean;
   focusPeaking: boolean;
+  afPoints: boolean;
   cycleLightsOut: (direction?: 1 | -1) => void;
+}
+
+export function discardDenoiseJob(jobId: number | null) {
+  if (jobId !== null) invoke(Invokes.CancelDenoise, { jobId }).catch(console.error);
 }
 
 export function createRapidRoomSlices(
@@ -98,6 +103,7 @@ export function createRapidRoomSlices(
     openDenoiseModal: (paths, isRaw) =>
       set((state) => {
         if (state.denoiseModalState.isProcessing) return state;
+        discardDenoiseJob(state.denoiseModalState.jobId);
         return {
           denoiseModalState: {
             isOpen: true,
@@ -114,8 +120,7 @@ export function createRapidRoomSlices(
       }),
     closeDenoiseModal: () =>
       set((state) => {
-        const { isProcessing, jobId } = state.denoiseModalState;
-        if (isProcessing && jobId !== null) invoke(Invokes.CancelDenoise, { jobId }).catch(console.error);
+        discardDenoiseJob(state.denoiseModalState.jobId);
         return {
           denoiseModalState: {
             ...state.denoiseModalState,
@@ -131,6 +136,7 @@ export function createRapidRoomSlices(
       }),
     presetCreationRequested: false,
     focusPeaking: false,
+    afPoints: false,
     cycleLightsOut: (direction = 1) =>
       set((state) => {
         const modes: LightsOutMode[] = ['off', 'dim', 'black'];

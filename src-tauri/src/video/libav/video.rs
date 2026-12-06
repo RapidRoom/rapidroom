@@ -6,7 +6,8 @@ use std::sync::Mutex;
 use super::probe::{Orientation, rotation};
 use super::sys::types::*;
 use super::{
-    AGAIN, BufferRef, Codec, END, Frame, Graph, Input, Libav, NO_PTS, Packet, cstring, q2d, require,
+    AGAIN, BufferRef, Codec, Damage, END, Frame, Graph, Input, Libav, NO_PTS, Packet, cstring, q2d,
+    require,
 };
 
 #[derive(Clone, Copy)]
@@ -223,6 +224,7 @@ pub struct VideoPipe {
     source: Option<f64>,
     pending: bool,
     input_done: bool,
+    damage: Damage,
     decoder_flushed: bool,
     timing_flushed: bool,
     conversion_flushed: bool,
@@ -231,10 +233,12 @@ pub struct VideoPipe {
 
 unsafe impl Send for VideoPipe {}
 
-fn shared_device(libav: &Libav, device_type: AVHWDeviceType) -> Option<*mut AVBufferRef> {
+/// A new reference to the cached device, taken under the lock so that an eviction on
+/// another thread cannot free it first.
+fn shared_device(libav: &Libav, device_type: AVHWDeviceType) -> Option<BufferRef> {
     let mut devices = DEVICES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, device)) = devices.iter().find(|(kind, _)| *kind == device_type) {
-        return Some(device.0);
+        return device.share(libav);
     }
     let mut device = ptr::null_mut();
     let created = unsafe {
@@ -245,11 +249,13 @@ fn shared_device(libav: &Libav, device_type: AVHWDeviceType) -> Option<*mut AVBu
     if created < 0 {
         return None;
     }
-    devices.push((device_type, BufferRef(device)));
-    Some(device)
+    let device = BufferRef(device);
+    let shared = device.share(libav);
+    devices.push((device_type, device));
+    shared
 }
 
-pub(super) fn named_device(libav: &Libav, name: &str) -> Option<*mut AVBufferRef> {
+pub(super) fn named_device(libav: &Libav, name: &str) -> Option<BufferRef> {
     let name = cstring(name).ok()?;
     let device_type = unsafe { libav.util.av_hwdevice_find_type_by_name(name.as_ptr()) };
     if device_type == AV_HWDEVICE_TYPE_NONE {
@@ -271,6 +277,13 @@ pub fn warm_hardware() {
     {
         HARDWARE.iter().copied().any(create);
     }
+}
+
+fn evict_device_type(device_type: AVHWDeviceType) {
+    DEVICES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(kind, _)| *kind != device_type);
 }
 
 fn evict_device(decoder: &Codec) {
@@ -357,7 +370,7 @@ fn attach_hardware(
     codec: *const AVCodec,
     decoder: *mut AVCodecContext,
     order: &[&str],
-) -> bool {
+) -> Option<AVHWDeviceType> {
     for name in order {
         let device_type = device_type(libav, name);
         if !supports_device(libav, codec, device_type) {
@@ -365,13 +378,13 @@ fn attach_hardware(
         }
         if let Some(device) = shared_device(libav, device_type) {
             unsafe {
-                (*decoder).hw_device_ctx = libav.util.av_buffer_ref(device);
+                (*decoder).hw_device_ctx = device.into_raw();
                 (*decoder).extra_hw_frames = EXTRA_HARDWARE_FRAMES;
             }
-            return true;
+            return Some(device_type);
         }
     }
-    false
+    None
 }
 
 #[derive(Clone, Copy)]
@@ -407,18 +420,24 @@ fn open_decoder(
             (*decoder.0).skip_frame = AVDISCARD_NONKEY;
         }
     }
+    let mut attached = None;
     if hardware {
         let mut order = HARDWARE.to_vec();
         if options.scales_on_device {
             order.sort_by_key(|name| scaler_rank(name));
         }
-        if attach_hardware(libav, codec, decoder.0, &order) {
+        attached = attach_hardware(libav, codec, decoder.0, &order);
+        if attached.is_some() {
             unsafe { (*decoder.0).thread_count = HARDWARE_THREADS };
         }
     }
     let opened = unsafe { libav.codec.avcodec_open2(decoder.0, codec, ptr::null_mut()) };
     if opened < 0 {
-        evict_device(&decoder);
+        // A failed open has already released the decoder's device reference and cleared
+        // the field, so evict by the type that was attached, not by the decoder.
+        if let Some(device_type) = attached {
+            evict_device_type(device_type);
+        }
     }
     libav.check(opened, "Could not open the video decoder")?;
     Ok(decoder)
@@ -559,6 +578,7 @@ impl VideoPipe {
             source: None,
             pending: false,
             input_done: false,
+            damage: Damage::default(),
             decoder_flushed: false,
             timing_flushed: false,
             conversion_flushed: false,
@@ -886,11 +906,14 @@ impl VideoPipe {
                     .avcodec_receive_frame(self.decoder.0, self.decoded.0)
             };
             if received >= 0 {
+                self.damage.clear();
                 self.push_decoded()?;
             } else if received == AGAIN {
                 self.feed_decoder()?;
             } else if received != END && self.hardware() {
                 self.decode_in_software(received)?;
+            } else if received != END {
+                self.damage.tolerate(libav, received)?;
             } else if let Some(seek) = self.seek.take()
                 && self.retreat(seek, seek.at)
             {
@@ -926,9 +949,12 @@ impl VideoPipe {
             return Ok(());
         }
         let read = unsafe { libav.format.av_read_frame(self.input.0, self.packet.0) };
-        if read < 0 {
+        if read == END {
             self.input_done = true;
             return Ok(());
+        }
+        if read < 0 {
+            return self.damage.tolerate(libav, read);
         }
         let sent = if unsafe { (*self.packet.0).stream_index } == self.stream_index
             && !self.discard_unwanted()
@@ -1295,5 +1321,93 @@ impl VideoPipe {
         };
         libav.check(copied, "Could not copy a video frame")?;
         Ok((width as u32, height as u32))
+    }
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_device_outlives_its_eviction() {
+        let Some(_serial) = super::super::tests::lock() else {
+            eprintln!("skipped: the FFmpeg libraries are not available or were loaded already");
+            return;
+        };
+        let libav = super::super::libav();
+        // A plain buffer stands in for a hardware device, under a type the tests never open.
+        let kind = AV_HWDEVICE_TYPE_OHCODEC;
+        let cached = unsafe { libav.util.av_buffer_alloc(16) };
+        assert!(!cached.is_null());
+        let data = unsafe { (*cached).data };
+        let count =
+            |reference: &BufferRef| unsafe { libav.util.av_buffer_get_ref_count(reference.0) };
+        let evict = || {
+            DEVICES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|(cached_kind, _)| *cached_kind != kind)
+        };
+        DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((kind, BufferRef(cached)));
+
+        let first = shared_device(libav, kind).expect("the cached device");
+        let second = shared_device(libav, kind).expect("the cached device");
+        assert_ne!(first.0, cached);
+        assert_ne!(first.0, second.0);
+        assert_eq!(unsafe { (*first.0).data }, data);
+        assert_eq!(count(&first), 3);
+
+        evict();
+        assert_eq!(count(&first), 2);
+        assert_eq!(unsafe { (*second.0).data }, data);
+        drop(second);
+        assert_eq!(count(&first), 1);
+
+        let mut handed_over = first.into_raw();
+        assert_eq!(
+            unsafe { libav.util.av_buffer_get_ref_count(handed_over) },
+            1
+        );
+        unsafe { libav.util.av_buffer_unref(&mut handed_over) };
+        assert!(handed_over.is_null());
+    }
+
+    #[test]
+    fn a_failed_open_evicts_the_device_it_attached() {
+        let Some(_serial) = super::super::tests::lock() else {
+            eprintln!("skipped: the FFmpeg libraries are not available or were loaded already");
+            return;
+        };
+        let libav = super::super::libav();
+        // A plain buffer stands in for a hardware device, under a type the tests never open.
+        let kind = AV_HWDEVICE_TYPE_MEDIACODEC;
+        let cached = unsafe { libav.util.av_buffer_alloc(16) };
+        assert!(!cached.is_null());
+        let cached_kind = |kind: AVHWDeviceType| {
+            DEVICES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .any(|(cached_kind, _)| *cached_kind == kind)
+        };
+        DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((kind, BufferRef(cached)));
+
+        // Attach the device the way open_decoder does. A failed avcodec_open2 releases
+        // the decoder's reference and nulls the field, so nothing is left to read there.
+        let mut attached = shared_device(libav, kind)
+            .expect("the cached device")
+            .into_raw();
+        unsafe { libav.util.av_buffer_unref(&mut attached) };
+        assert!(attached.is_null());
+
+        assert!(cached_kind(kind));
+        evict_device_type(kind);
+        assert!(!cached_kind(kind));
     }
 }

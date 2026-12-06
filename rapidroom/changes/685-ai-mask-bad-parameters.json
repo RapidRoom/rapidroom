@@ -1,0 +1,14 @@
+{
+  "id": "ai-mask-bad-parameters",
+  "title": "A sidecar with malformed AI mask parameters no longer stops saving or the AI job worker",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "An AI mask whose parameters were not a JSON object (hand-edited or imported sidecar) panicked the AI job worker and poisoned the sidecar write lock. Such masks are now skipped with a warning (including when planning AI jobs and when the video look writes mask data), a panic in one AI job counts as a failed attempt instead of ending the worker, and the sidecar write lock recovers from a poisoned state."
+}

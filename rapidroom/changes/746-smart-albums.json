@@ -1,0 +1,14 @@
+{
+  "id": "746-smart-albums",
+  "title": "Smart albums from saved library filters",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "RapidRoom original implementation; smart-album idea from Lap (GPL-3.0-or-later)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Save filter, search, sort and grouping rules beside manual albums. Smart albums rescan one recursive folder scope, support edit/update/rename/group/delete, and never edit photo membership or files. No Lap code was ported.",
+  "highlight": "Save the current library view as a smart album that updates itself from its saved rules."
+}

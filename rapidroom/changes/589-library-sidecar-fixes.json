@@ -1,0 +1,13 @@
+{
+  "id": "589-library-sidecar-fixes",
+  "title": "Harden library sidecar operations",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Same-folder copies no longer inherit stack membership, stack metadata expansion tolerates unsupported files and unreadable neighbours, recursive listings skip hidden folders, and several blocking commands now run off the main thread. The tag and command offloading portions also apply upstream."
+}

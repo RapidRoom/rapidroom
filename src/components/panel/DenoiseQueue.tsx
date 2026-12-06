@@ -36,7 +36,7 @@ export default function DenoiseQueue() {
   const aiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const [method, setMethod] = useState(aiFree ? 'bm3d' : 'best');
   useEffect(() => {
-    if (aiFree && ['best', 'fast', 'nind'].includes(method)) setMethod('bm3d');
+    if (aiFree && ['best', 'fast', 'okeinla', 'nind'].includes(method)) setMethod('bm3d');
   }, [aiFree, method]);
   const [sharpen, setSharpen] = useState(false);
   const [strength, setStrength] = useState(50);
@@ -81,7 +81,12 @@ export default function DenoiseQueue() {
     useDenoiseQueueStore.setState({ starting: true, summary: null, progress: null, message: '' });
     let jobId: number | null = null;
     try {
-      const paths = await invoke<string[]>('denoise_queue_paths', { folder, recursive });
+      const { paths, skipped } = await invoke<{ paths: string[]; skipped: string[] }>('denoise_queue_paths', {
+        folder,
+        recursive,
+      });
+      if (skipped.length > 0)
+        toast.warning(`${skipped.length} marked item(s) cannot be run; the rest will. See Errors.`);
       jobId = await invoke<number>('create_denoise_job');
       useDenoiseQueueStore.setState({ jobId, starting: false, setupOpen: false });
       const summary = await invoke<DenoiseQueueSummary>('run_denoise_queue', {
@@ -89,7 +94,7 @@ export default function DenoiseQueue() {
         paths,
         options: { method, strength, sharpen: (method === 'best' || method === 'fast') && sharpen },
       });
-      useDenoiseQueueStore.setState({ summary });
+      useDenoiseQueueStore.setState({ summary: { ...summary, errors: [...skipped, ...summary.errors] } });
       await refreshDenoiseMarks(paths);
     } catch (error) {
       toast.error(String(error));
@@ -120,14 +125,14 @@ export default function DenoiseQueue() {
                   value={method}
                   onChange={(e) => setMethod(e.target.value)}
                 >
-                  {(['best', 'fast', 'nind', 'bm3d', 'raw9'] as const)
+                  {(['best', 'fast', 'okeinla', 'nind', 'bm3d', 'raw9'] as const)
                     .filter((value) => value !== 'raw9' || platform() === 'macos')
                     .map((value) => (
                       <option
                         className="bg-bg-secondary text-text-primary"
                         key={value}
                         value={value}
-                        disabled={aiFree && ['best', 'fast', 'nind'].includes(value)}
+                        disabled={aiFree && ['best', 'fast', 'okeinla', 'nind'].includes(value)}
                       >
                         {t(`denoiseQueue.methods.${value}`)}
                       </option>
@@ -145,7 +150,7 @@ export default function DenoiseQueue() {
                 <input type="checkbox" checked={sharpen} onChange={(e) => setSharpen(e.target.checked)} />{' '}
                 {t('denoiseQueue.sharpen')}
               </label>
-            ) : (
+            ) : method === 'okeinla' ? null : (
               <label className="flex justify-between">
                 {t('denoiseQueue.strength')}
                 <input

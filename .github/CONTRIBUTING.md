@@ -14,7 +14,8 @@ You can use any tools you like, including AI agents that write the whole change.
 
 Every PR, ours or harvested, needs:
 
-- **CI green:** the build, `npm run format:check`, `npm run lint`, `npm run i18n:check`, `cargo fmt --check` and `cargo clippy -D warnings` (the existing upstream workflows).
+- **CI green:** the build, `npm run format:check`, `npm run lint`, `npm run i18n:check`, `cargo fmt --check` and `cargo clippy -D warnings` (the existing upstream workflows). RapidRoom adds the Vitest job, which also fails on out-of-sync translation catalogs and repeated keys in a locale overlay, and the MCP unit tests job.
+  - **Drafts run only the 3 required checks** (Lint & Format, cargo clippy, Vitest). The rest (build, regression, CSP, MCP and the other path-filtered checks) run when you mark the PR ready for review, and a maintainer marks it ready before merging.
 - **Rendering unchanged, or changed on purpose.** A pixel-exact regression check on a small CC0 raw corpus is being added to CI. Until then, a maintainer runs it locally. A PR that changes rendered output on purpose says so and shows before/after images. Updating the reference renders needs sign-off from a human maintainer.
 - **A description a reviewer can check:** what changed, why, and how it was tested (OS, GPU, cameras). Mark anything untested as untested.
 - **One change per PR.** Small PRs get merged faster.
