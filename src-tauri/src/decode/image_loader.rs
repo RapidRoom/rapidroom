@@ -655,6 +655,49 @@ fn source_profile(icc: Option<Vec<u8>>, exif: Option<&exif::Exif>) -> Option<Col
     }
 }
 
+/// Longest side the `image` decoders accept. JPEG tops out at 65535; stitched panoramas and scans stay far
+/// below 100000.
+const MAX_DECODE_SIDE: u32 = 100_000;
+
+/// Most pixels one still may claim: 2^30, about 1.07 gigapixels. Real files stay well under it (a 151 MP
+/// medium-format back, a 400 MP multi-shot, a stitched panorama of a few hundred MP). The decode needs 12 bytes
+/// per pixel for the float working copy plus the decoder's own buffer, so this is the point where one image
+/// alone no longer fits a normal machine. It is a ceiling for headers that cannot be true, not a size policy.
+const MAX_DECODE_PIXELS: u64 = 1 << 30;
+
+/// Largest pixel count per file byte a real image reaches. Deflate and LZW stop near 1000 pixels per byte for
+/// 8-bit samples (8000 for 1-bit), JPEG near 250. A header past this ratio is a decompression bomb: a 1 KB
+/// JPEG claiming 20000x20000 would otherwise be decoded into gigabytes of grey.
+const MAX_PIXELS_PER_BYTE: u64 = 1 << 16;
+
+/// Small files may claim this many pixels whatever their size, so tiny honest images are never in question.
+const PIXELS_ALWAYS_ALLOWED: u64 = 64 << 20;
+
+/// Limits for decoding a still through the `image` crate (never RAW): bounded sides and allocation, in place
+/// of `no_limits()`.
+fn decode_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_DECODE_SIDE);
+    limits.max_image_height = Some(MAX_DECODE_SIDE);
+    limits.max_alloc = Some(MAX_DECODE_PIXELS * 8);
+    limits
+}
+
+/// Reject a header whose claimed size cannot be real for a file this small, before anything is allocated.
+fn check_plausible_size(width: u32, height: u32, file_len: usize) -> Result<()> {
+    let pixels = width as u64 * height as u64;
+    let plausible = (file_len as u64)
+        .saturating_mul(MAX_PIXELS_PER_BYTE)
+        .max(PIXELS_ALWAYS_ALLOWED)
+        .min(MAX_DECODE_PIXELS);
+    if pixels > plausible {
+        return Err(anyhow!(
+            "Image claims {width}x{height} pixels, which is too large for a {file_len} byte file"
+        ));
+    }
+    Ok(())
+}
+
 fn decode_with_orientation(
     bytes: &[u8],
     cancel_token: &Option<(Arc<AtomicUsize>, usize)>,
@@ -687,11 +730,13 @@ fn decode_with_orientation(
         .with_guessed_format()
         .context("Failed to guess image format")?;
 
-    reader.no_limits();
+    reader.limits(decode_limits());
 
     check_cancel()?;
 
     let mut decoder = reader.into_decoder().context("Failed to decode image")?;
+    let (claimed_width, claimed_height) = decoder.dimensions();
+    check_plausible_size(claimed_width, claimed_height, bytes.len())?;
     let icc_profile = decoder.icc_profile().ok().flatten();
     let source_color = decoder.color_type();
     let image = DynamicImage::from_decoder(decoder).context("Failed to decode image")?;
@@ -811,8 +856,10 @@ pub fn decode_alpha(bytes: &[u8]) -> Option<ImageBuffer<Luma<f32>, Vec<f32>>> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
-    reader.no_limits();
+    reader.limits(decode_limits());
     let decoder = reader.into_decoder().ok()?;
+    let (width, height) = decoder.dimensions();
+    check_plausible_size(width, height, bytes.len()).ok()?;
     if !decoder.color_type().has_alpha() {
         return None;
     }
@@ -1973,5 +2020,73 @@ mod patch_size_tests {
         let out = composite(color, (2, 2));
         assert!(out.get_pixel(0, 1)[2] > 0.9 && out.get_pixel(0, 1)[0] < 0.1);
         assert!(out.get_pixel(1, 0)[0] > 0.9 && out.get_pixel(1, 0)[2] < 0.1);
+    }
+
+    fn jpeg_claiming(width: u16, height: u16) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .encode_image(&RgbImage::from_pixel(16, 16, Rgb([90, 120, 200])))
+            .unwrap();
+        let sof = bytes
+            .windows(2)
+            .position(|marker| marker == [0xFF, 0xC0])
+            .expect("baseline SOF marker");
+        bytes[sof + 5..sof + 7].copy_from_slice(&height.to_be_bytes());
+        bytes[sof + 7..sof + 9].copy_from_slice(&width.to_be_bytes());
+        bytes
+    }
+
+    #[cfg(target_os = "linux")]
+    fn peak_rss_kb() -> u64 {
+        std::fs::read_to_string("/proc/self/status")
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("VmHWM:"))
+            .and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse().ok())
+            .unwrap()
+    }
+
+    #[test]
+    fn header_only_bomb_is_refused_without_allocating() {
+        #[cfg(target_os = "linux")]
+        let before = peak_rss_kb();
+        for side in [20_000u16, 65_535] {
+            let bomb = jpeg_claiming(side, side);
+            assert!(bomb.len() < 2048);
+            let started = std::time::Instant::now();
+            let result = load_image_with_orientation(&bomb, None);
+            assert!(result.is_err(), "{side}x{side} header must be refused");
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            assert!(decode_alpha(&bomb).is_none());
+        }
+        #[cfg(target_os = "linux")]
+        assert!(
+            peak_rss_kb().saturating_sub(before) < 1_500_000,
+            "a 20000x20000 claim used gigabytes"
+        );
+    }
+
+    #[test]
+    fn ordinary_and_large_honest_sizes_still_pass_the_size_check() {
+        // 100 MP and 400 MP stills in files of plausible size, a stitched panorama, a tiny image.
+        assert!(check_plausible_size(11_648, 8_736, 60 << 20).is_ok());
+        assert!(check_plausible_size(23_200, 17_400, 200 << 20).is_ok());
+        assert!(check_plausible_size(60_000, 12_000, 100 << 20).is_ok());
+        assert!(check_plausible_size(16, 16, 300).is_ok());
+        // A blank 400 MP PNG is about 390 KB: highly compressed, still real.
+        assert!(check_plausible_size(20_000, 20_000, 388_871).is_ok());
+        // The bombs.
+        assert!(check_plausible_size(20_000, 20_000, 1_086).is_err());
+        assert!(check_plausible_size(65_535, 65_535, 50 << 20).is_err());
+    }
+
+    #[test]
+    fn a_normal_jpeg_still_decodes() {
+        let mut bytes = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+            .encode_image(&RgbImage::from_pixel(64, 48, Rgb([10, 200, 30])))
+            .unwrap();
+        let (image, _) = load_image_with_orientation(&bytes, None).unwrap();
+        assert_eq!(image.dimensions(), (64, 48));
     }
 }
