@@ -210,8 +210,9 @@ export function SearchInput({ indexingProgress, isIndexing }: any) {
   };
 
   const runAiSearch = async () => {
-    if (await searchByDescription(text)) {
-      setSearchCriteria((prev) => ({ ...prev, text: '' }));
+    const query = text;
+    if (await searchByDescription(query)) {
+      setSearchCriteria((prev) => ({ ...prev, text: prev.text === query ? '' : prev.text }));
     }
   };
 

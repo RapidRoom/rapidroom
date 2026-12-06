@@ -53,6 +53,39 @@ describe('AI search helpers', () => {
     expect(useLibraryStore.getState().similaritySearch).toBeNull();
   });
 
+  it('keeps the latest request when concurrent searches finish out of order', async () => {
+    let finishDog!: (value: {
+      matches: Array<{ path: string; score: number }>;
+      indexed: number;
+      total: number;
+    }) => void;
+    let finishCat!: (value: {
+      matches: Array<{ path: string; score: number }>;
+      indexed: number;
+      total: number;
+    }) => void;
+    const dog = new Promise<{ matches: Array<{ path: string; score: number }>; indexed: number; total: number }>(
+      (resolve) => {
+        finishDog = resolve;
+      },
+    );
+    const cat = new Promise<{ matches: Array<{ path: string; score: number }>; indexed: number; total: number }>(
+      (resolve) => {
+        finishCat = resolve;
+      },
+    );
+    useLibraryStore.setState({ imageList: [image('/f/a.jpg')], currentFolderPath: '/f', activeAlbumId: null });
+    vi.mocked(invoke).mockReturnValueOnce(dog).mockReturnValueOnce(cat);
+
+    const first = searchByDescription('dog');
+    const second = searchByDescription('cat');
+    finishCat({ matches: [{ path: '/f/cat.jpg', score: 0.9 }], indexed: 1, total: 1 });
+    await expect(second).resolves.toBe(true);
+    finishDog({ matches: [{ path: '/f/dog.jpg', score: 0.8 }], indexed: 1, total: 1 });
+    await expect(first).resolves.toBe(false);
+    expect(useLibraryStore.getState().similaritySearch?.query).toBe('cat');
+  });
+
   it('reports a missing model without changing the view', async () => {
     useLibraryStore.setState({ similaritySearch: null });
     vi.mocked(invoke).mockRejectedValueOnce('ai-search-unavailable');
