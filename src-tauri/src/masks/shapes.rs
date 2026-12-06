@@ -1684,6 +1684,12 @@ mod pen_raster_reference_tests {
         ];
         let outside = [(-1e6, -1e6), (1e6, -1e6), (1e6, 1e6), (-1e6, 1e6)];
         let huge = [(-1e300, 0.0), (1e300, 0.0), (0.0, 1e300)];
+        let not_a_number = [(f64::NAN, 3.0), (80.0, 10.0), (50.0, 80.0), (10.0, 60.0)];
+        let infinite = [
+            (f64::NEG_INFINITY, 3.0),
+            (80.0, f64::INFINITY),
+            (50.0, 80.0),
+        ];
         let shapes: Vec<(&str, Vec<(f64, f64)>)> = vec![
             ("concave", concave.to_vec()),
             ("self-intersecting", bow_tie.to_vec()),
@@ -1693,6 +1699,8 @@ mod pen_raster_reference_tests {
             ("duplicates", duplicates.to_vec()),
             ("outside", outside.to_vec()),
             ("huge", huge.to_vec()),
+            ("nan", not_a_number.to_vec()),
+            ("infinite", infinite.to_vec()),
             ("empty", Vec::new()),
             ("single", vec![(1.0, 1.0)]),
         ];
@@ -1813,28 +1821,170 @@ mod pen_raster_reference_tests {
         }
     }
 
+    /// A hand-drawn-looking standing figure: 34 anchors, smooth handles, small jitter.
+    fn silhouette(width: f64, height: f64, handles: bool) -> Vec<PenPoint> {
+        const RIGHT: [(f64, f64); 18] = [
+            (0.50, 0.00),
+            (0.58, 0.03),
+            (0.60, 0.09),
+            (0.57, 0.15),
+            (0.55, 0.19),
+            (0.72, 0.23),
+            (0.80, 0.30),
+            (0.86, 0.52),
+            (0.82, 0.54),
+            (0.76, 0.38),
+            (0.72, 0.40),
+            (0.72, 0.60),
+            (0.68, 0.62),
+            (0.66, 0.80),
+            (0.68, 0.98),
+            (0.56, 0.98),
+            (0.53, 0.70),
+            (0.50, 0.66),
+        ];
+        let mut unit: Vec<(f64, f64)> = RIGHT.to_vec();
+        unit.extend(
+            RIGHT[1..RIGHT.len() - 1]
+                .iter()
+                .rev()
+                .map(|&(x, y)| (1.0 - x, y)),
+        );
+        let mut rng = Rng(0x5eed_f00d_cafe_1234);
+        let points: Vec<(f64, f64)> = unit
+            .iter()
+            .map(|&(x, y)| {
+                (
+                    4752.0 + (x - 0.5 + rng.range(-0.005, 0.005)) * width,
+                    3168.0 + (y - 0.5 + rng.range(-0.005, 0.005)) * height,
+                )
+            })
+            .collect();
+        (0..points.len())
+            .map(|index| {
+                let (x, y) = points[index];
+                let (px, py) = points[(index + points.len() - 1) % points.len()];
+                let (nx, ny) = points[(index + 1) % points.len()];
+                let (hx, hy) = if handles {
+                    ((nx - px) / 6.0, (ny - py) / 6.0)
+                } else {
+                    (0.0, 0.0)
+                };
+                PenPoint {
+                    x,
+                    y,
+                    in_x: -hx,
+                    in_y: -hy,
+                    out_x: hx,
+                    out_y: hy,
+                }
+            })
+            .collect()
+    }
+
+    fn circle(count: usize, radius: f64) -> Vec<(f64, f64)> {
+        (0..count)
+            .map(|index| {
+                let angle = index as f64 * std::f64::consts::TAU / count as f64;
+                (4752.0 + radius * angle.cos(), 3168.0 + radius * angle.sin())
+            })
+            .collect()
+    }
+
+    fn bench_params(name: &str, feather: f32) -> PenMaskParameters {
+        match name {
+            "circle r2400" => pen(&benchmark_shape("circle", 1000), feather),
+            "circle r300" => pen(&circle(1000, 300.0), feather),
+            "star" => pen(&benchmark_shape("star", 1000), feather),
+            "zigzag" => pen(&benchmark_shape("zigzag", 1000), feather),
+            "figure, polygon" => PenMaskParameters {
+                points: silhouette(2500.0, 5000.0, false),
+                closed: true,
+                feather,
+            },
+            "figure, curved pen" => PenMaskParameters {
+                points: silhouette(2500.0, 5000.0, true),
+                closed: true,
+                feather,
+            },
+            "small figure, curved pen" => PenMaskParameters {
+                points: silhouette(500.0, 1000.0, true),
+                closed: true,
+                feather,
+            },
+            _ => unreachable!(),
+        }
+    }
+
+    /// Which branch of `render_pen` the parameters take: the scanline path (feather up to
+    /// 16 px) or the coarse feather grid (which this PR leaves untouched).
+    fn raster_path(params: &PenMaskParameters, scale: f32) -> &'static str {
+        let polygon = flatten_pen(&params.points, scale, (0.0, 0.0));
+        let area = polygon
+            .iter()
+            .zip(polygon.iter().cycle().skip(1))
+            .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+            .sum::<f32>()
+            .abs()
+            / 2.0;
+        let feather = params.feather.clamp(0.0, 1.0) * area.sqrt();
+        if feather / FEATHER_GRID_STEPS > 1.0 {
+            "grid"
+        } else {
+            "scanline"
+        }
+    }
+
+    fn median(mut values: Vec<f64>) -> f64 {
+        values.sort_by(f64::total_cmp);
+        values[values.len() / 2]
+    }
+
     #[test]
     #[ignore]
     fn benchmark_pen_raster_against_original() {
-        println!("| size | 1000-point shape | feather | original | optimized | speedup |");
-        println!("| --- | --- | ---: | ---: | ---: | ---: |");
+        println!("| size | shape | feather | path | original | optimized | speedup |");
+        println!("| --- | --- | ---: | --- | ---: | ---: | ---: |");
         for (label, width, height) in [("60 MP", 9504, 6336), ("2560 px", 2560, 1707)] {
             let scale = width as f32 / 9504.0;
-            for name in ["circle", "star", "zigzag"] {
-                let points = benchmark_shape(name, 1000);
+            for name in [
+                "circle r2400",
+                "circle r300",
+                "star",
+                "zigzag",
+                "figure, polygon",
+                "figure, curved pen",
+                "small figure, curved pen",
+            ] {
                 for feather in [0.0, 0.02, 0.2, 1.0] {
-                    let params = pen(&points, feather);
-                    let start = Instant::now();
+                    let params = bench_params(name, feather);
                     let expected = render_pen_reference(&params, width, height, scale, (0.0, 0.0));
-                    let old_ms = start.elapsed().as_secs_f64() * 1000.0;
-                    std::hint::black_box(&expected);
-                    let start = Instant::now();
                     let actual = render_pen(&params, width, height, scale, (0.0, 0.0));
-                    let new_ms = start.elapsed().as_secs_f64() * 1000.0;
-                    std::hint::black_box(&actual);
                     assert_eq!(actual.as_raw(), expected.as_raw());
+                    drop((expected, actual));
+                    // One run of each decides how many interleaved repeats are affordable.
+                    let mut old = Vec::new();
+                    let mut new = Vec::new();
+                    let mut runs = 0;
+                    while runs < 3 || (runs < 9 && old[0] + new[0] < 600.0) {
+                        let start = Instant::now();
+                        std::hint::black_box(render_pen_reference(
+                            &params,
+                            width,
+                            height,
+                            scale,
+                            (0.0, 0.0),
+                        ));
+                        old.push(start.elapsed().as_secs_f64() * 1000.0);
+                        let start = Instant::now();
+                        std::hint::black_box(render_pen(&params, width, height, scale, (0.0, 0.0)));
+                        new.push(start.elapsed().as_secs_f64() * 1000.0);
+                        runs += 1;
+                    }
+                    let (old_ms, new_ms) = (median(old), median(new));
                     println!(
-                        "| {label} | {name} | {feather} | {old_ms:.1} ms | {new_ms:.1} ms | {:.2}x |",
+                        "| {label} | {name} | {feather} | {} | {old_ms:.1} ms | {new_ms:.1} ms | {:.2}x |",
+                        raster_path(&params, scale),
                         old_ms / new_ms
                     );
                 }
