@@ -89,6 +89,14 @@ jobs:
         working-directory: src-tauri
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: Clippy terminal feature
+        working-directory: src-tauri
+        run: cargo clippy --features terminal -- -D warnings
+
+      - name: Run terminal tests
+        working-directory: src-tauri
+        run: cargo test --lib --features terminal -- platform::terminal
+
   headless-cli:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     name: Headless CLI exit codes
@@ -129,7 +137,3 @@ jobs:
       - name: Run library tests
         working-directory: src-tauri
         run: cargo test --lib
-
-      - name: Run terminal tests
-        working-directory: src-tauri
-        run: cargo test --lib --features terminal -- platform::terminal
