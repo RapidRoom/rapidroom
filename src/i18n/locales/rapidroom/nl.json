@@ -223,6 +223,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Klik om hoekpunten toe te voegen. Klik op het eerste hoekpunt om de vorm te sluiten. Backspace verwijdert het laatste hoekpunt.",
+        "editHint": "Sleep een hoekpunt om het te verplaatsen. Klik op de omtrek om een hoekpunt toe te voegen; selecteer er een en druk op Delete, of klik er met de rechtermuisknop op, om het te verwijderen."
       }
     },
     "metadata": {
@@ -928,6 +932,11 @@
         "scopeSelectedMask": "Scopes: alleen geselecteerd masker",
         "scopeWholeImage": "Scopes: hele afbeelding"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Veelhoek"
     }
   }
 }

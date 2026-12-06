@@ -86,6 +86,53 @@ fn convert(point: Point, rect: [f64; 4], from: &str) -> Result<Point, String> {
         _ => Err("coordinate space must be view or mask".into()),
     }
 }
+/// Polygon components may give their corners as `viewPoints` (fractions of the cropped view)
+/// instead of mask pixels; store them as `points` before the patch is validated.
+pub(super) fn place_view_points(
+    mask: &mut Value,
+    rect: impl Fn() -> Result<[f64; 4], String>,
+) -> Result<(), String> {
+    let Some(sub_masks) = mask.get_mut("subMasks").and_then(Value::as_array_mut) else {
+        return Ok(());
+    };
+    let mut placed = None;
+    for sub_mask in sub_masks {
+        let Some(view) = sub_mask
+            .get_mut("parameters")
+            .and_then(Value::as_object_mut)
+            .and_then(|parameters| parameters.remove("viewPoints"))
+        else {
+            continue;
+        };
+        if sub_mask["type"] != "polygon" {
+            return Err("viewPoints is only for polygon sub-masks".into());
+        }
+        if sub_mask["parameters"].get("points").is_some() {
+            return Err("Give a polygon either points or viewPoints, not both".into());
+        }
+        let points: Vec<Point> =
+            serde_json::from_value(view).map_err(|e| format!("viewPoints: {e}"))?;
+        if !(3..=masks::MAX_VIEW_POINTS).contains(&points.len()) {
+            return Err(format!(
+                "viewPoints needs 3–{} points",
+                masks::MAX_VIEW_POINTS
+            ));
+        }
+        let rect = match placed {
+            Some(rect) => rect,
+            None => *placed.insert(rect().map_err(|e| {
+                format!("viewPoints need the image open in the editor ({e}); give points in original-image pixels instead")
+            })?),
+        };
+        let points = points
+            .into_iter()
+            .map(|p| convert(p, rect, "view").map(|p| json!({"x":p.x,"y":p.y})))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("viewPoints: {e}"))?;
+        sub_mask["parameters"]["points"] = Value::Array(points);
+    }
+    Ok(())
+}
 fn label(arguments: &Value, default: String) -> Result<String, String> {
     match arguments.get("label") {
         None => Ok(default),
@@ -121,7 +168,7 @@ fn loaded_rect(
     }
     Ok(view_rect(w, h, edit))
 }
-fn current_rect(app: &AppHandle, path: &str, edit: &Value) -> Result<[f64; 4], String> {
+pub(super) fn current_rect(app: &AppHandle, path: &str, edit: &Value) -> Result<[f64; 4], String> {
     let state = app.state::<AppState>();
     let image = state.original_image.lock().unwrap();
     loaded_rect(path, image.as_ref().ok_or("No loaded image")?, edit)
@@ -171,7 +218,11 @@ pub(super) async fn call(app: &AppHandle, name: &str, args: &Value) -> Result<Va
             )
         }
         "upsert_masks" => {
-            let changed = batch(&before["adjustments"]["masks"], &args["masks"])?;
+            let mut patches = args["masks"].clone();
+            for patch in patches.as_array_mut().into_iter().flatten() {
+                place_view_points(patch, || current_rect(app, &path, &before["adjustments"]))?;
+            }
+            let changed = batch(&before["adjustments"]["masks"], &patches)?;
             let names: Vec<_> = args["masks"]
                 .as_array()
                 .unwrap()
@@ -473,6 +524,79 @@ async fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn polygon_patch(parameters: Value) -> Value {
+        json!({"id":"window","subMasks":[{"id":"outline","type":"polygon","parameters":parameters}]})
+    }
+
+    #[test]
+    fn polygon_view_points_become_mask_pixels_inside_the_crop() {
+        let rect = [100.0, 200.0, 800.0, 1200.0];
+        let mut patch = polygon_patch(json!({"feather":0.05,
+            "viewPoints":[{"x":0,"y":0},{"x":1,"y":0},{"x":0.5,"y":0.25}]}));
+        place_view_points(&mut patch, || Ok(rect)).unwrap();
+        let parameters = &patch["subMasks"][0]["parameters"];
+        assert!(parameters.get("viewPoints").is_none());
+        assert_eq!(
+            parameters["points"],
+            json!([{"x":100.0,"y":200.0},{"x":900.0,"y":200.0},{"x":500.0,"y":500.0}])
+        );
+        let stored = masks::change_masks(&json!([]), Some(&patch), None).unwrap();
+        assert_eq!(stored[0]["subMasks"][0]["parameters"], *parameters);
+
+        // Polygons given in pixels, and other masks, never need the view.
+        let mut pixels =
+            polygon_patch(json!({"points":[{"x":1,"y":2},{"x":3,"y":4},{"x":5,"y":0}]}));
+        let unchanged = pixels.clone();
+        place_view_points(&mut pixels, || Err("no image".into())).unwrap();
+        assert_eq!(pixels, unchanged);
+    }
+
+    #[test]
+    fn polygon_view_points_are_bounded_finite_fractions() {
+        let corner = json!({"x":0.5,"y":0.5});
+        let place = |view: Value| {
+            let mut patch = polygon_patch(json!({ "viewPoints": view }));
+            place_view_points(&mut patch, || Ok([0.0, 0.0, 600.0, 400.0]))
+        };
+        assert!(place(json!([corner, corner, corner])).is_ok());
+        let max = masks::MAX_VIEW_POINTS;
+        assert!(place(json!(vec![corner.clone(); max])).is_ok());
+        for (view, why) in [
+            (json!([corner, corner]), "too few"),
+            (json!(vec![corner.clone(); max + 1]), "too many"),
+            (json!([corner, corner, {"x":1.5,"y":0.5}]), "above 1"),
+            (json!([corner, corner, {"x":0.5,"y":-0.01}]), "below 0"),
+            // JSON has no NaN; serde_json turns one into null.
+            (json!([corner, corner, {"x":f64::NAN,"y":0.5}]), "NaN"),
+            (json!([corner, corner, {"x":"0.5","y":0.5}]), "string"),
+            (json!([corner, corner, {"x":0.5}]), "missing y"),
+            (
+                json!([corner, corner, {"x":0.5,"y":0.5,"z":1}]),
+                "extra field",
+            ),
+            (json!("0,0 1,0 1,1"), "not a list"),
+        ] {
+            assert!(place(view).is_err(), "{why} must be refused");
+        }
+
+        let mut both = polygon_patch(json!({"points":[],"viewPoints":[corner, corner, corner]}));
+        assert!(place_view_points(&mut both, || Ok([0.0, 0.0, 1.0, 1.0])).is_err());
+        let mut radial = json!({"id":"m","subMasks":[{"id":"r","type":"radial",
+            "parameters":{"viewPoints":[corner, corner, corner]}}]});
+        assert!(place_view_points(&mut radial, || Ok([0.0, 0.0, 1.0, 1.0])).is_err());
+        let mut closed = polygon_patch(json!({"viewPoints":[corner, corner, corner]}));
+        let error = place_view_points(&mut closed, || Err("No loaded image".into())).unwrap_err();
+        assert!(error.contains("open in the editor"), "{error}");
+
+        // set_adjustments and the masks array never convert, so they refuse the field.
+        let raw = polygon_patch(json!({"viewPoints":[corner, corner, corner]}));
+        assert!(masks::change_masks(&json!([]), Some(&raw), None).is_err());
+        assert!(masks::validate_masks(&json!([raw])).is_err());
+        // Stored pixel points are bounded too.
+        let huge = polygon_patch(json!({"points":vec![json!({"x":1,"y":1}); 10_001]}));
+        assert!(masks::change_masks(&json!([]), Some(&huge), None).is_err());
+    }
 
     #[test]
     fn a_no_result_answer_is_reported_instead_of_stored_in_the_sub_mask() {

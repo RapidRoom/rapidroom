@@ -254,6 +254,8 @@ export const MASK_TYPE_NOTES: Record<string, string> = {
   'match-brush': 'Paints a selection refined against nearby colour, tone and texture. GUI only.',
   luminance: 'Selects tones like the pixel at `targetX`, `targetY`; picked in the GUI.',
   pen: 'Freeform vector path mask (`points`, `closed`, `feather` 0–1) drawn with Bezier handles in the GUI.',
+  polygon:
+    'Straight-edged outline: `points` `[{x, y}]` corners in image pixels, closed back to the first; renders from 3 points (non-zero fill), `feather` 0–1. Over MCP, `upsert_mask` also takes `viewPoints` (0–1 fractions of the cropped view) instead of `points`.',
   'quick-eraser': 'AI removal area for generative edits. GUI only.',
   radial:
     'Ellipse around `centerX`, `centerY` with `radiusX`, `radiusY` (pixels) and `rotation` (degrees); full effect inside. `feather` 0–1.',

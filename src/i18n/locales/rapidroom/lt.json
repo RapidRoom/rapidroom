@@ -182,6 +182,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Spustelėkite, kad pridėtumėte viršūnes. Spustelėkite pirmąją viršūnę, kad uždarytumėte figūrą. Backspace pašalina paskutinę viršūnę.",
+        "editHint": "Vilkite viršūnę, kad ją perkeltumėte. Spustelėkite kontūrą, kad pridėtumėte viršūnę; norėdami pašalinti, pasirinkite viršūnę ir paspauskite Delete arba spustelėkite ją dešiniuoju pelės mygtuku."
       }
     },
     "metadata": {
@@ -862,6 +866,11 @@
         "scopeSelectedMask": "Skopai: tik pasirinkta kaukė",
         "scopeWholeImage": "Skopai: visas vaizdas"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Daugiakampis"
     }
   }
 }

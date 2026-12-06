@@ -238,6 +238,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Click to add points. Click the first point to close the shape. Backspace removes the last point.",
+        "editHint": "Drag a point to move it. Click the outline to add a point; select a point and press Delete, or right-click it, to remove it."
       }
     },
     "metadata": {
@@ -986,6 +990,11 @@
         "scopeSelectedMask": "Scopes: selected mask only",
         "scopeWholeImage": "Scopes: whole image"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polygon"
     }
   }
 }

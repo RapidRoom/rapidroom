@@ -174,6 +174,7 @@ fn opaque(key: &str, value: &str) -> bool {
             | "ai-face"
             | "rectangle"
             | "pen"
+            | "polygon"
             | "match-brush"
             | "all"
             | "color"
