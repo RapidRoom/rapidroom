@@ -269,6 +269,7 @@ pub struct PreviewJob {
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
     pub influence: Option<crate::rapidroom::influence::Influence>,
+    pub scope_mask: Option<String>,
     pub responder: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
 }
 
@@ -312,6 +313,7 @@ pub struct AnalyticsJob {
     pub frame: AnalyticsFrame,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
+    pub scope_weights: Option<crate::render::analytics::ScopeWeights>,
 }
 
 pub struct AnalyticsConfig {
@@ -319,6 +321,7 @@ pub struct AnalyticsConfig {
     pub path: String,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
+    pub scope_weights: Option<crate::render::analytics::ScopeWeights>,
     pub sender: Sender<AnalyticsJob>,
     pub space: OutputColorSpace,
 }
@@ -332,6 +335,10 @@ pub struct ThumbnailManager {
     pub queue: Mutex<VecDeque<String>>,
     pub cvar: Condvar,
     pub processing_now: Mutex<HashSet<String>>,
+    /// Paths asked for again while a worker was already on them: run once more when it finishes.
+    pub rerun: Mutex<HashSet<String>>,
+    /// Paths whose result was thrown away as stale once already: the next result is kept.
+    pub retried: Mutex<HashSet<String>>,
     pub rotational_disk: AtomicBool,
     pub io_gate: Mutex<()>,
 }
@@ -342,6 +349,8 @@ impl ThumbnailManager {
             queue: Mutex::new(VecDeque::new()),
             cvar: Condvar::new(),
             processing_now: Mutex::new(HashSet::new()),
+            rerun: Mutex::new(HashSet::new()),
+            retried: Mutex::new(HashSet::new()),
             rotational_disk: AtomicBool::new(false),
             io_gate: Mutex::new(()),
         })

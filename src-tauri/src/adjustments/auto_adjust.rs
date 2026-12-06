@@ -287,10 +287,10 @@ pub fn auto_results_to_json(
 }
 
 #[tauri::command]
-pub fn calculate_auto_adjustments(
+pub async fn calculate_auto_adjustments(
     js_adjustments: serde_json::Value,
     mode: Option<AutoAdjustMode>,
-    state: tauri::State<AppState>,
+    state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
 ) -> Result<serde_json::Value, String> {
     let loaded_image = state
@@ -300,10 +300,13 @@ pub fn calculate_auto_adjustments(
         .clone()
         .ok_or("No image loaded for auto adjustments")?;
 
-    let render = resolve_render_options_from_handle(&app_handle, loaded_image.is_raw);
-    let exposure =
-        effective_baseline_exposure(&js_adjustments, loaded_image.as_shot, render.baseline);
-    let results = perform_auto_analysis(&loaded_image.image, exposure);
-
-    Ok(auto_results_to_json(&results, mode.unwrap_or_default()))
+    tokio::task::spawn_blocking(move || {
+        let render = resolve_render_options_from_handle(&app_handle, loaded_image.is_raw);
+        let exposure =
+            effective_baseline_exposure(&js_adjustments, loaded_image.as_shot, render.baseline);
+        let results = perform_auto_analysis(&loaded_image.image, exposure);
+        auto_results_to_json(&results, mode.unwrap_or_default())
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))
 }

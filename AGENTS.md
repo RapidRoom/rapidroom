@@ -73,7 +73,7 @@ Don't run full builds, clippy or the full test suite on a shared machine. Push t
 
 - **Agent build** (`.github/workflows/agent-build.yml`) is started by hand. It works on any branch, tag or commit of RapidRoom, or of a fork such as `yojen7/RapidRAW` (the `repo` input), so it also covers upstream-PR branches. It runs on Ubuntu 22.04, so the binary runs on newer glibc.
   - `mode=build` (the default) builds a release binary with `tauri build --no-bundle`. `features` adds Cargo features, for example `mcp`. It uploads `rapidroom` (and `rapidroom-mcp-stdio` when built), `BUILD.json` and `SHA256SUMS` as an artifact kept for 7 days.
-  - `mode=check` runs `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo test --lib`, and uploads nothing. It installs `rustfmt` and `clippy` itself, so a branch that pins its own toolchain still works.
+  - `mode=check` runs `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --lib`, a terminal-feature clippy pass and the terminal-filtered library tests, and uploads nothing. It installs `rustfmt` and `clippy` itself, so a branch that pins its own toolchain still works.
   - ```sh
     gh workflow run agent-build.yml -R RapidRoom/rapidroom -f ref=<branch|tag|sha> [-f repo=yojen7/RapidRAW] [-f features=mcp] [-f mode=check]
     gh run download <run-id> -R RapidRoom/rapidroom -n rapidroom-<label>

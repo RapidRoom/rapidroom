@@ -145,6 +145,15 @@ pub fn initialize_cache_dir(cache_dir: PathBuf) {
     *MAP_CACHE_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir);
 }
 
+/// Points the map cache at `dir` for one test at a time: the cache folder is process-wide.
+#[cfg(test)]
+pub(crate) fn lock_cache_dir_for_test(dir: PathBuf) -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    initialize_cache_dir(dir);
+    guard
+}
+
 pub fn set_disk_cache_limit_gb(limit_gb: u32) {
     let limit = u64::from(limit_gb.max(1)) * 1024 * 1024 * 1024;
     let dir = MAP_CACHE_DIR
@@ -163,6 +172,10 @@ fn map_file_name(kind: EffectMapKind, source_id: &str) -> String {
 }
 
 fn map_file_path(file_name: &str) -> Option<PathBuf> {
+    // A sidecar can carry any text after the prefix: only a bare file name stays inside the cache folder.
+    if Path::new(file_name).file_name() != Some(std::ffi::OsStr::new(file_name)) {
+        return None;
+    }
     MAP_CACHE_DIR
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -205,6 +218,20 @@ pub fn is_map_valid_for(value: &serde_json::Value, kind: EffectMapKind, source_i
         Some(map) => !map.is_empty(),
         None => false,
     }
+}
+
+#[cfg(feature = "mcp")]
+/// A small RGB picture of a stored map in source space, so an assistant can check its shape.
+pub fn preview_image(data_url: &str, max_size: u32) -> Option<DynamicImage> {
+    let map = decode_data_url(data_url)?;
+    let scale = (max_size as f32 / map.width().max(map.height()) as f32).min(1.0);
+    let fit = |side: u32| ((side as f32 * scale).round() as u32).max(1);
+    Some(DynamicImage::ImageRgb8(image::imageops::resize(
+        &map.to_rgb8(),
+        fit(map.width()),
+        fit(map.height()),
+        FilterType::Triangle,
+    )))
 }
 
 fn evict_map_disk_cache(dir: &Path, keep: Option<&Path>) {
@@ -537,4 +564,33 @@ fn cached_map<T>(
     cache_lock.push((key, Arc::clone(&map)));
 
     Some(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn map_references_cannot_leave_the_cache_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let _cache = lock_cache_dir_for_test(dir.path().to_path_buf());
+        let outside = dir.path().join("secret.png");
+        RgbaImage::new(2, 2).save(&outside).unwrap();
+
+        for name in [
+            "../secret.png",
+            "a/b.png",
+            "/etc/passwd",
+            outside.to_str().unwrap(),
+            "..",
+            "",
+        ] {
+            assert!(map_file_path(name).is_none(), "{name:?} must be refused");
+            assert!(decode_data_url(&format!("{MAP_REFERENCE_PREFIX}{name}")).is_none());
+        }
+
+        let name = map_file_name(EffectMapKind::Depth, "abc");
+        let path = map_file_path(&name).unwrap();
+        assert_eq!(path.parent().unwrap(), dir.path().join("ai_maps"));
+    }
 }

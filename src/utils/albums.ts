@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
 import { Invokes } from '../types/invokes';
 import type { AlbumItem } from '../types/library';
 
@@ -73,4 +73,28 @@ export async function editAlbumTree(
     }
   }
   throw new Error('Failed to save album changes after concurrent updates');
+}
+
+/**
+ * Takes `paths` out of a local album without touching the files on disk.
+ * Throws when the album or the selection changed since it was read.
+ */
+export async function removePathsFromAlbum(albumId: string, paths: string[]): Promise<void> {
+  const sortedTree = await editAlbumTree(
+    (tree) => {
+      const album = findAlbum(tree, albumId);
+      if (!album || !paths.every((path) => album.images.includes(path))) return false;
+      album.images = album.images.filter((path) => !paths.includes(path));
+      return true;
+    },
+    { retryOnConflict: false },
+  );
+  if (!sortedTree) throw new Error('The album or selection changed. Select the photos again and retry.');
+
+  const album = findAlbum(sortedTree, albumId);
+  if (album) {
+    useLibraryStore
+      .getState()
+      .setLibrary((state) => ({ imageList: state.imageList.filter((image) => album.images.includes(image.path)) }));
+  }
 }

@@ -1,0 +1,12 @@
+{
+  "id": "750-search-index-storage",
+  "title": "Storage: see, clear and safely prune the AI search index",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Settings > Storage shows the disk space used by CLIP search embeddings and can clear them. Opening a folder after a clear rebuilds its missing embeddings in the background. Startup pruning removes stores only when a missing folder has an accessible parent on a known local mount; network, unavailable and uncertain paths are kept. Turning AI tagging off stops the search-index backfill, and the Jobs menu shows when that backfill is paused. Search score cut-offs are unchanged."
+}

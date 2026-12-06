@@ -5,7 +5,7 @@ import { Grid, useGridCallbackRef } from 'react-window';
 import { useTranslation } from 'react-i18next';
 import { ImageFile, ImageFlag } from '../../types/library';
 import { SelectedImage } from '../../types/editor';
-import { ThumbnailAspectRatio, GroupingMode } from '../../types/settings';
+import { ThumbnailAspectRatio } from '../../types/settings';
 import FlagBadges from './library/FlagBadges';
 import StackBadge from '../ui/StackBadge';
 import { VideoBadge, VideoSkim, useVideoDuration } from './library/VideoOverlays';
@@ -18,6 +18,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { libraryName } from '../../store/videoIntegration';
 import { useDraggable } from '@dnd-kit/core';
 import { useCtrlClickMenuGuard } from '../../hooks/useCtrlClickMenuGuard';
+import { useGroupingMode } from '../../utils/groupingMode';
 
 const HORIZONTAL_PADDING = 4;
 const ITEM_GAP = 8;
@@ -706,7 +707,7 @@ interface FilmStripProps {
 }
 
 export function useFilmstripActivePath(selectedPath: string | undefined, imageList: ImageFile[]) {
-  const groupingMode: GroupingMode = useSettingsStore((s) => s.appSettings?.grouping) ?? 'off';
+  const groupingMode = useGroupingMode();
   const fullImageList = useLibraryStore((s) => (groupingMode === 'off' ? null : s.imageList));
 
   return useMemo(() => {

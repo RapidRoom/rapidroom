@@ -76,6 +76,10 @@ import {
 } from '../../hooks/useRapidRoomEditor';
 import { useRapidRoomFocusPeaking } from '../../hooks/useRapidRoomFocusPeaking';
 import FocusPeakingChip from '../rapidroom/FocusPeakingChip';
+import AfPointsChip from '../rapidroom/AfPointsChip';
+import { EditorAfOverlay } from '../rapidroom/AfPointsOverlay';
+import { useAfAreas } from '../../hooks/useAfPoints';
+import { mapAfAreas } from '../../utils/afPoints';
 import { preserveCompareViewport } from '../../utils/compareViewport';
 import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
@@ -250,8 +254,8 @@ export default function Editor({
   const overlayRotation = useEditorStore((s) => s.overlayRotation);
   const isStraightenActive = useEditorStore((s) => s.isStraightenActive);
   const isWbPickerActive = useEditorStore((s) => s.isWbPickerActive);
+  const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null || s.isPointColorPickerActive);
   const isRelightPickerActive = useEditorStore((s) => s.isRelightPickerActive);
-  const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null);
   const isKeyPickerActive = useEditorStore((s) => s.keyPickerMaskId !== null);
   const liveRotation = useEditorStore((s) => s.liveRotation);
   const brushSettings = useEditorStore((s) => s.brushSettings);
@@ -1812,6 +1816,31 @@ export default function Editor({
     adjustments,
     programCanvas !== null,
   );
+  const afPointsOn = useUIStore((s) => s.afPoints);
+  const afAreas = useAfAreas(selectedImage?.path, afPointsOn && programCanvas === null);
+  const afRects = useMemo(
+    () =>
+      selectedImage && afAreas
+        ? mapAfAreas(afAreas, {
+            width: selectedImage.width,
+            height: selectedImage.height,
+            orientationSteps: adjustments.orientationSteps,
+            flipHorizontal: adjustments.flipHorizontal,
+            flipVertical: adjustments.flipVertical,
+            rotation: adjustments.rotation,
+            crop: adjustments.crop,
+          })
+        : [],
+    [
+      afAreas,
+      selectedImage,
+      adjustments.orientationSteps,
+      adjustments.flipHorizontal,
+      adjustments.flipVertical,
+      adjustments.rotation,
+      adjustments.crop,
+    ],
+  );
   const wgpuStateRef = useRef<WgpuRenderState>({
     useWgpuRenderer: appSettings?.useWgpuRenderer,
     path: contentPath,
@@ -3027,12 +3056,22 @@ export default function Editor({
           )}
           {straightenOverlay}
           <FocusPeakingChip active={focusPeaking && !isCropping && !showOriginal} />
+          <AfPointsChip
+            active={afPointsOn && programCanvas === null && !isCropping && !showOriginal}
+            empty={afAreas !== null && afRects.length === 0}
+          />
           <InfluenceLabel />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}
           subscribeViewTransform={subscribeViewTransform}
           containerRef={imageContainerRef}
+          hidden={isCropping || isMasking || isAiEditing || showOriginal || activeCompareView !== 'off'}
+        />
+        <EditorAfOverlay
+          rects={afRects}
+          renderFrame={imageRenderSize}
+          subscribeViewTransform={subscribeViewTransform}
           hidden={isCropping || isMasking || isAiEditing || showOriginal || activeCompareView !== 'off'}
         />
         <SpeedEditOverlay />

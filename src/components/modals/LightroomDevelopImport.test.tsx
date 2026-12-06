@@ -23,6 +23,7 @@ const photo = (id: number, extra: Partial<DevelopPhoto> = {}): DevelopPhoto => (
   found: true,
   existingSidecar: false,
   existingEdits: false,
+  existingRating: false,
   rating: 3,
   adjustments: { exposure: 0.5 },
   sources: { exposure: 'catalogDevelopSettings', rating: 'catalogRating' },
@@ -43,7 +44,7 @@ const preview: DevelopPreview = {
       },
       sources: { exposure: 'catalogDevelopSettings', masks: 'catalogDevelopSettings', rating: 'catalogRating' },
     }),
-    photo(2, { existingSidecar: true, existingEdits: true }),
+    photo(2, { existingSidecar: true, existingEdits: true, existingRating: true }),
     photo(3, { found: false }),
     photo(4, { error: 'Unreadable saved edits' }),
   ],
@@ -66,8 +67,8 @@ function option(key: string) {
   if (!item) throw new Error(`Missing ${key}`);
   return item;
 }
-async function mount(isCardMode = false) {
-  mockCommand(Invokes.PreviewLightroomDevelop, () => preview);
+async function mount(isCardMode = false, initialPreview = preview) {
+  mockCommand(Invokes.PreviewLightroomDevelop, () => initialPreview);
   mockCommand(Invokes.ImportLightroomDevelop, () => ({ imported: 1, preserved: 0, virtualCopies: 0, errors: [] }));
   const onImported = vi.fn(async () => {}),
     onClose = vi.fn(),
@@ -109,6 +110,19 @@ describe('Lightroom catalog photo edits', () => {
     expect(props.onClose).toHaveBeenCalledOnce();
     expect(props.onBusyChange.mock.calls).toEqual([[true], [false]]);
   });
+  it('selects photos when only one kind of saved metadata needs preserving', async () => {
+    await mount(false, {
+      ...preview,
+      photos: [
+        photo(1, { existingSidecar: true, existingRating: true }),
+        photo(2, { existingSidecar: true, existingEdits: true }),
+        photo(3, { existingSidecar: true, existingEdits: true, existingRating: true }),
+      ],
+    });
+    expect(container.querySelectorAll('li input:checked')).toHaveLength(2);
+    await act(async () => button('apply').click());
+    expect(calls(Invokes.ImportLightroomDevelop)[0]).toMatchObject({ selections: [1, 2] });
+  });
   it('keeps edit and rating replacement independent, and excludes missing or malformed rows from select-all', async () => {
     await mount();
     await act(async () => button('selectAvailable').click());
@@ -145,7 +159,7 @@ describe('Lightroom catalog photo edits', () => {
     mockCommand(Invokes.PreviewLightroomDevelop, () => ({
       ...preview,
       fingerprint: 'snapshot-b',
-      photos: [photo(1, { existingSidecar: true }), photo(2)],
+      photos: [photo(1, { existingSidecar: true, existingEdits: true, existingRating: true }), photo(2)],
     }));
     await act(async () => button('apply').click());
     expect(props.onImported).toHaveBeenCalledOnce();

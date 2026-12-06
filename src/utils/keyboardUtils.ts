@@ -54,6 +54,30 @@ const videoKeybind = (
 
 export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
   {
+    action: 'toggle_before_after',
+    description: 'settings.keybinds.actions.toggle_before_after',
+    defaultCombo: [],
+    section: 'view',
+  },
+  {
+    action: 'open_library',
+    description: 'settings.keybinds.actions.open_library',
+    defaultCombo: [],
+    section: 'library',
+  },
+  {
+    action: 'open_develop',
+    description: 'settings.keybinds.actions.open_develop',
+    defaultCombo: [],
+    section: 'library',
+  },
+  {
+    action: 'toggle_clipping',
+    description: 'settings.keybinds.actions.toggle_clipping',
+    defaultCombo: [],
+    section: 'view',
+  },
+  {
     action: 'toggle_denoise_mark',
     description: 'settings.keybinds.actions.toggle_denoise_mark',
     defaultCombo: ['KeyQ'],
@@ -112,6 +136,18 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     action: 'preview_next',
     description: 'settings.keybinds.actions.preview_next',
     defaultCombo: ['ArrowRight'],
+    section: 'library',
+  },
+  {
+    action: 'preview_prev_folder',
+    description: 'settings.keybinds.actions.preview_prev_folder',
+    defaultCombo: ['PageUp'],
+    section: 'library',
+  },
+  {
+    action: 'preview_next_folder',
+    description: 'settings.keybinds.actions.preview_next_folder',
+    defaultCombo: ['PageDown'],
     section: 'library',
   },
   {
@@ -191,6 +227,18 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     action: 'toggle_focus_peaking',
     description: 'settings.keybinds.actions.toggle_focus_peaking',
     defaultCombo: ['KeyZ'],
+    section: 'view',
+  },
+  {
+    action: 'toggle_af_points',
+    description: 'settings.keybinds.actions.toggle_af_points',
+    defaultCombo: ['KeyH'],
+    section: 'view',
+  },
+  {
+    action: 'cycle_variant',
+    description: 'settings.keybinds.actions.cycle_variant',
+    defaultCombo: ['KeyO'],
     section: 'view',
   },
   {
@@ -562,8 +610,42 @@ const symMap: Record<string, string> = {
   PrintScreen: 'PrtSc',
 };
 
+// Optional Lightroom Classic defaults. They replace a definition's default only while the
+// setting is on; custom bindings still win because `comboMapFor` applies those last.
+const LIGHTROOM_COMBOS: Record<string, string[]> = {
+  toggle_before_after: ['KeyY'],
+  open_library: ['KeyG'],
+  open_develop: ['KeyD'],
+  open_image: ['KeyE'],
+  toggle_export: ['ctrl', 'shift', 'KeyE'],
+  toggle_adjustments: ['ctrl', 'shift', 'KeyD'],
+  toggle_masks: ['KeyK'],
+  toggle_ai: ['shift', 'KeyK'],
+  cycle_zoom: ['KeyZ'],
+  toggle_focus_peaking: ['shift', 'KeyZ'],
+  show_original: ['Backslash'],
+  toggle_clipping: ['KeyJ'],
+  toggle_reference_view: ['shift', 'KeyR'],
+  color_label_red: ['Digit6'],
+  color_label_yellow: ['Digit7'],
+  color_label_green: ['Digit8'],
+  color_label_blue: ['Digit9'],
+};
+
+let lightroomKeymapEnabled = false;
+
+/** Called by the settings store whenever `lightroomKeymap` changes. */
+export function setLightroomKeymapEnabled(enabled: boolean) {
+  lightroomKeymapEnabled = enabled;
+}
+
+export function lightroomDefaultCombo(def: KeybindDefinition, normal: string[], enabled: boolean): string[] {
+  return enabled && def.action in LIGHTROOM_COMBOS ? LIGHTROOM_COMBOS[def.action] : normal;
+}
+
 export function getDefaultCombo(def: KeybindDefinition, osPlatform?: string): string[] {
-  return (osPlatform === 'macos' && def.macDefaultCombo) || def.defaultCombo;
+  const normal = (osPlatform === 'macos' && def.macDefaultCombo) || def.defaultCombo;
+  return lightroomDefaultCombo(def, normal, lightroomKeymapEnabled);
 }
 
 export function getEffectiveCombo(

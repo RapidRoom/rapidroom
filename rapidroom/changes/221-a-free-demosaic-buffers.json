@@ -1,0 +1,15 @@
+{
+  "id": "221-a-free-demosaic-buffers",
+  "title": "GPU raw develop frees the demosaic scratch and raw buffers before develop allocates, lowering peak GPU memory",
+  "category": "performance",
+  "landed": "2026-12-05",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (with Claude Code)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The demosaic scratch buffers were dropped before develop, but wgpu only frees a buffer after the GPU has finished with it and the device is polled, so they stayed allocated through develop's largest allocations. The raw upload buffer was kept until develop finished. Both are now dropped and the queue is waited on before develop starts. Output is bit-identical. Part of #221."
+}

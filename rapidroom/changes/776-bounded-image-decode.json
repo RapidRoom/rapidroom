@@ -1,0 +1,12 @@
+{
+  "id": "bounded-image-decode",
+  "title": "Refuse decompression-bomb image headers and keep a bad file from stopping a thumbnail worker",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Still-image decodes (non-RAW) now run with image-crate limits instead of no_limits() and refuse a header that claims far more pixels than the file could hold, so a 1 KB JPEG declaring 65535x65535 returns an error instead of allocating gigabytes. The thumbnail worker runs each file inside catch_unwind, so a panic fails only that file. Valid images decode exactly as before."
+}

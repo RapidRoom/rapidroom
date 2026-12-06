@@ -29,6 +29,9 @@ jobs:
           node rapidroom/assist/generate-controls.mjs --check
           node --test rapidroom/assist/judge.test.mjs
 
+      - name: Check agent-build cache isolation
+        run: node --test rapidroom/agent-build-cache.test.mjs
+
       - name: Install dependencies
         run: npm ci
 

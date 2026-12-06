@@ -1,0 +1,13 @@
+{
+  "id": "589-export-metadata-fixes",
+  "title": "Preserve export metadata and honor explicit output formats",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Lightroom imports distinguish saved edits from saved ratings; JPEG exports retain essential XMP when a merged packet is oversized; focal length and high ISO metadata use the correct EXIF fields; explicit output paths resolve their format before rendering; overwrite fingerprints cover exported metadata and framing and are invalidated after partial failures. The focal-length, ISO, filename, and record fixes apply upstream; the source-XMP merge, Lightroom importer, and Instagram framing are RapidRoom-only."
+}

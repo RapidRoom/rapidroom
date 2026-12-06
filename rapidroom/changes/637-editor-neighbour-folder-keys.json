@@ -1,0 +1,14 @@
+{
+  "id": "editor-neighbour-folder-keys",
+  "title": "Page Up and Page Down in the editor jump to the previous or next folder in recursive views",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "idea from RapidReady (on370, MIT); implemented in RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "In a recursive view, Page Down opens the first photo of the next folder and Page Up the previous one.",
+  "notes": "Folders are taken in the order they appear in the current sort, and the keys stop at the first and last folder. They work on the photos in the open view (a recursive folder view or an album), not on folders outside it. The arrow keys stay as they are: Up and Down are zoom steps in the editor. Rebindable in the shortcut settings."
+}

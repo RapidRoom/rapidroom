@@ -1,0 +1,14 @@
+{
+  "id": "630-masked-scopes",
+  "title": "Scopes can show only the selected mask",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "Greycard design note 189 by jessolmstead (jessolmstead/greycard@01621b25, GPL-3.0-or-later), reimplemented for RapidRoom's CPU scopes with Claude Code",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "The scopes can show only the selected mask: pick a mask, hover the scope and turn on the mask button to judge a sky or skin on its own.",
+  "notes": "While a mask is selected in the Masks panel, a button on the scope's toolbar weighs the histogram, waveform, parade and vectorscope by that mask's value, so a feathered edge counts in part. The weighted scope keeps the whole photo's brightness, an empty mask shows empty scopes, and a label on the scope says when it is weighted. The toggle lasts for the session and is not saved. Scopes are display only; rendered and exported pixels do not change. With the toggle off the scopes cost the same as before."
+}

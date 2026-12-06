@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useSearchIndexJob } from './useSearchIndexJob';
 import { useSavedHistorySync } from './useRapidRoomHistory';
 import { showHistoryWarning } from '../utils/savedHistory';
 import { refreshAlbumTree } from '../utils/albums';
@@ -78,6 +79,7 @@ export function listen<P>(eventName: string, handler: (event: Event<P>) => void)
 
 export function useRapidRoomListeners() {
   useSavedHistorySync();
+  useSearchIndexJob();
   useEffect(() => {
     let isEffectActive = true;
 

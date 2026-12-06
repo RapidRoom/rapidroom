@@ -1,3 +1,5 @@
+import LightroomLibrarySidebar from './components/panel/right/LightroomLibrarySidebar';
+import LightroomSidebar from './components/panel/LightroomSidebar';
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -79,7 +81,7 @@ import {
   usableActivePanel,
   useUIStore,
 } from './store/useUIStore';
-import { findAlbum, useLibraryStore } from './store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from './store/useLibraryStore';
 import { canvasToolState, useEditorStore } from './store/useEditorStore';
 import { JobKind, useProcessStore } from './store/useProcessStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -113,6 +115,7 @@ import {
   RapidRoomTerminalPanel,
 } from './components/views/RapidRoomAppShell';
 import './i18n';
+import { useTranslation } from 'react-i18next';
 import AppErrorBoundary from './components/ui/AppErrorBoundary';
 
 import { Invokes } from './types/invokes';
@@ -126,6 +129,7 @@ import { isImmichAlbumId } from './utils/immichApi';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
+import { useFocusScoreEvents } from './hooks/useFocusScores';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -250,6 +254,7 @@ function ImageDragOverlayNode({ activeItem }: { activeItem: { path: string; path
 }
 
 function App() {
+  const { t } = useTranslation();
   const [activeImageDragItem, setActiveImageDragItem] = useState<{ path: string; paths: string[] } | null>(null);
   const [activeVideoDrag, setActiveVideoDrag] = useState<
     (Pick<VideoDragData, 'label' | 'icon'> & { tile: boolean }) | null
@@ -305,15 +310,17 @@ function App() {
     })),
   );
 
-  const { rootPaths, currentFolderPath, expandedFolders, multiSelectedPaths, setLibrary } = useLibraryStore(
-    useShallow((state) => ({
-      rootPaths: state.rootPaths,
-      currentFolderPath: state.currentFolderPath,
-      expandedFolders: state.expandedFolders,
-      multiSelectedPaths: state.multiSelectedPaths,
-      setLibrary: state.setLibrary,
-    })),
-  );
+  const { rootPaths, currentFolderPath, expandedFolders, multiSelectedPaths, libraryActivePath, setLibrary } =
+    useLibraryStore(
+      useShallow((state) => ({
+        rootPaths: state.rootPaths,
+        currentFolderPath: state.currentFolderPath,
+        expandedFolders: state.expandedFolders,
+        multiSelectedPaths: state.multiSelectedPaths,
+        libraryActivePath: state.libraryActivePath,
+        setLibrary: state.setLibrary,
+      })),
+    );
 
   const { selectedImage, activeMaskContainerId, activeAiPatchContainerId, wgpuPhase, setEditor } = useEditorStore(
     useShallow((state) => ({
@@ -512,8 +519,18 @@ function App() {
         const { activeAlbumId } = useLibraryStore.getState();
         if (activeAlbumId) {
           const albumTree = await refreshAlbumTree();
-          const album = findAlbum(albumTree, activeAlbumId);
-          if (album) await handleSelectAlbum(album.id, album.name, album.images, true);
+          const album = findAlbumItem(albumTree, activeAlbumId);
+          if (album)
+            await handleSelectAlbum(
+              album.id,
+              album.name,
+              album.type === 'album' ? album.images : [],
+              true,
+              false,
+              false,
+              undefined,
+              album.type === 'smart',
+            );
           else if (isImmichAlbumId(activeAlbumId))
             await handleSelectAlbum(activeAlbumId, currentFolderPath.slice('Album: '.length), [], true);
         }
@@ -588,6 +605,7 @@ function App() {
     handleImageSelect,
     handleBackToLibrary,
     handleLibraryRefresh,
+    handleSelectAlbum,
     handleRenameFiles,
     handleImportClick,
     refreshAllFolderTrees,
@@ -608,6 +626,7 @@ function App() {
   });
 
   useAndroidBackHandler();
+  useFocusScoreEvents();
 
   useKeyboardShortcuts({
     sortedImageList,
@@ -890,8 +909,8 @@ function App() {
   const renderAppPanel = useCallback(
     (panelId: Panel) => {
       switch (panelId) {
-        case Panel.FolderTree:
-          return (
+        case Panel.FolderTree: {
+          const tree = (
             <FolderTree
               isResizing={isResizing}
               onContextMenu={handleFolderTreeContextMenu}
@@ -906,6 +925,17 @@ function App() {
               isInstantTransition={isInstantTransition}
             />
           );
+          return appSettings?.workspacePreset === 'lightroom' && activeView === 'editor' ? (
+            <LightroomSidebar
+              onNavigateToCommunity={() => setUI({ activeView: 'community' })}
+              onZoom={handleZoomChange}
+            >
+              {tree}
+            </LightroomSidebar>
+          ) : (
+            tree
+          );
+        }
         case Panel.Export:
           return (
             <ExportPanel
@@ -921,7 +951,9 @@ function App() {
             />
           );
         case Panel.Adjustments:
-          return (
+          return appSettings?.workspacePreset === 'lightroom' && activeView === 'library' ? (
+            <LightroomLibrarySidebar />
+          ) : (
             <LookPanelFrame>
               <AdjustmentSliderResetProvider>
                 <LookSliderKeyframes>
@@ -992,6 +1024,8 @@ function App() {
       }
     },
     [
+      activeView,
+      handleZoomChange,
       isResizing,
       handleFolderTreeContextMenu,
       handleAlbumTreeContextMenu,
@@ -1130,6 +1164,8 @@ function App() {
 
     if (!isPoolTile && active.data.current?.type === 'library-image' && over?.data.current?.type === 'album') {
       const targetAlbumId = over.data.current.id;
+      const targetAlbum = findAlbumItem(useLibraryStore.getState().albumTree, targetAlbumId);
+      if (targetAlbum?.type === 'smart') return;
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
       invoke(Invokes.AddToAlbum, { albumId: targetAlbumId, paths: sourcePaths })
@@ -1227,6 +1263,38 @@ function App() {
             {appSettings?.decorations || (!isWindowFullScreen && <TitleBar />)}
           </div>
         )}
+        {appSettings?.workspacePreset === 'lightroom' &&
+          (activeView === 'library' || activeView === 'editor') &&
+          !isFullScreen && (
+            <nav
+              aria-label={t('lightroomWorkspace.modules')}
+              className="lights-out-chrome h-11 shrink-0 flex items-center justify-end gap-6 px-6 border-b border-surface"
+            >
+              <button
+                aria-current={activeView === 'library' ? 'page' : undefined}
+                onClick={handleBackToLibrary}
+                className={activeView === 'library' ? 'text-text-primary font-semibold' : 'text-text-secondary'}
+              >
+                {t('lightroomWorkspace.library')}
+              </button>
+              <button
+                aria-current={activeView === 'editor' ? 'page' : undefined}
+                disabled={!selectedImage && !libraryActivePath}
+                onClick={() => {
+                  const path =
+                    activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
+                  if (path && activeView !== 'editor') handleImageSelect(path, true);
+                }}
+                className={
+                  activeView === 'editor'
+                    ? 'text-text-primary font-semibold'
+                    : 'text-text-secondary disabled:opacity-40'
+                }
+              >
+                {t('lightroomWorkspace.develop')}
+              </button>
+            </nav>
+          )}
         <div
           className={clsx(
             'lights-out-content flex-1 flex flex-col min-h-0',

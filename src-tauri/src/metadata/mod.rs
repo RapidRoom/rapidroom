@@ -1,3 +1,4 @@
+pub mod af_points;
 pub mod exif_cache;
 pub mod exif_processing;
 pub mod export_metadata;

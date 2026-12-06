@@ -17,7 +17,7 @@ use crate::masks::match_brush::generate_match_brush_bitmap;
 use crate::masks::parametric::{generate_color_bitmap, generate_luminance_bitmap};
 use crate::masks::shapes::{
     generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_pen_bitmap,
-    generate_radial_bitmap, generate_rectangle_bitmap,
+    generate_polygon_bitmap, generate_radial_bitmap, generate_rectangle_bitmap,
 };
 use crate::masks::transform::{TransformParams, output_to_source};
 use crate::render::geometry::apply_geometry_warp;
@@ -213,6 +213,13 @@ fn generate_sub_mask_with_cache(
             scale,
             crop_offset,
         )),
+        "polygon" => Some(generate_polygon_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+        )),
         "brush" | "clone" | "heal" | "liquify" | "retouch" => Some(generate_brush_bitmap(
             &sub_mask.parameters,
             width,
@@ -330,7 +337,7 @@ fn generate_mask_with_cache(
 
     let mut final_mask = GrayImage::new(width, height);
 
-    for sub_mask in &mask_def.sub_masks {
+    for (index, sub_mask) in mask_def.sub_masks.iter().enumerate() {
         if let Some(mut sub_bitmap) = generate_sub_mask_with_cache(
             sub_mask,
             width,
@@ -342,7 +349,14 @@ fn generate_mask_with_cache(
         ) {
             let invert = sub_mask.invert;
             let opacity_multiplier = (sub_mask.opacity / 100.0).clamp(0.0, 1.0);
-            let mode = sub_mask.mode;
+            // The first component is the base: subtracting from, or intersecting with, an
+            // empty matte would leave the whole mask empty (a drag-reorder or deleting the
+            // first component can leave a Subtract or Intersect in front), so it adds.
+            let mode = if index == 0 {
+                SubMaskMode::Additive
+            } else {
+                sub_mask.mode
+            };
 
             final_mask
                 .par_iter_mut()
@@ -1036,19 +1050,27 @@ mod tests {
         assert_eq!(kept.get_pixel(50, 80)[0], 0);
     }
 
-    /// Observed behaviour: components run in list order from an empty matte,
-    /// so a subtract or intersect in first position removes nothing and
-    /// leaves the mask empty. The panel reaches this by dragging the first
-    /// component below a subtractive one.
+    /// The first component is the base of the mask, so a Subtract or Intersect in first
+    /// position (reachable by dragging a component to the top, or by deleting the first one)
+    /// selects its own area instead of leaving the whole mask empty (#653).
     #[test]
-    fn a_leading_subtract_or_intersect_leaves_an_empty_mask() {
+    fn a_leading_subtract_or_intersect_is_the_base_of_the_mask() {
         for mode in ["subtractive", "intersect"] {
-            let mask = compose(vec![
+            let base_only = compose(vec![disc("a", mode, 40.0, false)]);
+            assert_eq!(base_only.get_pixel(50, 80)[0], 255, "{mode} alone");
+
+            let with_add = compose(vec![
                 disc("a", mode, 40.0, false),
                 disc("b", "additive", 15.0, false),
             ]);
-            assert_eq!(mask.get_pixel(50, 80)[0], 0, "{mode}");
-            assert_eq!(mask.get_pixel(50, 50)[0], 255, "{mode} then add");
+            assert_eq!(with_add.get_pixel(50, 80)[0], 255, "{mode} then add");
+
+            let ring = compose(vec![
+                disc("a", mode, 40.0, false),
+                disc("b", "subtractive", 15.0, false),
+            ]);
+            assert_eq!(ring.get_pixel(50, 50)[0], 0, "{mode} then subtract");
+            assert_eq!(ring.get_pixel(50, 80)[0], 255, "{mode} then subtract");
         }
     }
 }

@@ -1,3 +1,4 @@
+import type { KeepRuleSettings } from '../utils/duplicateKeepRules';
 import type { CopyPasteSettings } from '../utils/adjustments';
 import type { WhiteBalanceMode } from '../utils/whiteBalance';
 import type { ExportPreset } from './export';
@@ -36,6 +37,7 @@ export enum ThumbnailAspectRatio {
 }
 
 export interface WorkspaceState {
+  bottomPanelHeight?: number;
   leftPanelWidth: number;
   rightPanelWidth: number;
   leftTopHeight: number;
@@ -99,6 +101,9 @@ export interface DevelopDefaultsSettings {
 }
 
 export interface AppSettings {
+  workspacePreset?: 'rapidroom' | 'lightroom';
+  rapidroomWorkspaceBackup?: WorkspaceState;
+  lightroomKeymap?: boolean;
   terminalSettings?: TerminalSettings;
   mcpEnabled?: boolean;
   aiCacheLimitGb?: number;
@@ -160,6 +165,8 @@ export interface AppSettings {
   captureSharpening?: number;
   enableXmpSync?: boolean;
   createXmpIfMissing?: boolean;
+  xmpNaming?: 'adobe' | 'darktable';
+  xmpNewestWins?: boolean;
   writeJpegMetadata?: boolean;
   isWaveformVisible?: boolean;
   waveformHeight?: number;
@@ -218,6 +225,7 @@ export interface AppSettings {
   videoExportPresets?: Array<CustomVideoExportPreset>;
   videoMediaPool?: Partial<MediaPoolView>;
   immich?: ImmichSettings;
+  duplicateKeepRules?: KeepRuleSettings;
 }
 
 export interface TerminalTab {

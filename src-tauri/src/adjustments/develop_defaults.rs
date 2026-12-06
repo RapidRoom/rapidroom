@@ -155,10 +155,10 @@ fn camera_cache() -> &'static Mutex<CameraCache> {
 
 fn read_camera(path: &Path) -> Option<Camera> {
     let exif = crate::metadata::exif_processing::read_rrexif_sidecar(path).or_else(|| {
-        let bytes = crate::library::file_ops::read_file_mapped(path).ok()?;
-        Some(crate::metadata::exif_processing::read_exif_data_from_bytes(
+        let file = crate::decode::rapidroom_image_loader::RawFile::open(path).ok()?;
+        Some(crate::metadata::exif_processing::read_exif_data_in(
             &path.to_string_lossy(),
-            &bytes,
+            &file,
         ))
     })?;
     let text = |key: &str| {

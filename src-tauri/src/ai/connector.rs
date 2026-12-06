@@ -39,7 +39,9 @@ struct CloudInpaintResponse {
     color: String,
 }
 
-pub fn generate_source_id(path_str: &str) -> Result<String> {
+/// Identifies what is uploaded, not just where it came from: the picture sent for a replace has the other
+/// patches applied, so two replaces on one file are different sources.
+pub fn generate_source_id(path_str: &str, image: &DynamicImage) -> Result<String> {
     let path = Path::new(path_str);
     let metadata = fs::metadata(path)?;
     let mod_time = metadata
@@ -51,6 +53,9 @@ pub fn generate_source_id(path_str: &str) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
     hasher.update(path_str.as_bytes());
     hasher.update(&mod_time.to_le_bytes());
+    hasher.update(&image.width().to_le_bytes());
+    hasher.update(&image.height().to_le_bytes());
+    hasher.update(image.as_bytes());
     Ok(hasher.finalize().to_hex().to_string())
 }
 
@@ -144,7 +149,7 @@ pub async fn process_inpainting(
     token: Option<&str>,
 ) -> Result<RgbaImage> {
     let client = Client::new();
-    let source_id = generate_source_id(source_path)?;
+    let source_id = generate_source_id(source_path, full_source_image)?;
     let mask_b64 = image_to_base64(mask_image)?;
     let (w, h) = full_source_image.dimensions();
 
@@ -221,4 +226,25 @@ pub async fn process_cloud_inpainting(
     let decoded = general_purpose::STANDARD.decode(&response.color)?;
 
     Ok(image::load_from_memory(&decoded)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_id_follows_the_uploaded_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.arw");
+        std::fs::write(&path, b"raw").unwrap();
+        let path = path.to_string_lossy().to_string();
+        let first = DynamicImage::new_rgb8(4, 4);
+        let mut patched = first.to_rgb8();
+        patched.put_pixel(1, 1, image::Rgb([200, 10, 10]));
+        let patched = DynamicImage::ImageRgb8(patched);
+        let id = generate_source_id(&path, &first).unwrap();
+        assert_eq!(id, generate_source_id(&path, &first.clone()).unwrap());
+        // A first replace has been applied: same file, same mtime, different picture.
+        assert_ne!(id, generate_source_id(&path, &patched).unwrap());
+    }
 }

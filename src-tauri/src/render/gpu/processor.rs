@@ -450,6 +450,7 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
             },
             compute_waveform: analytics.compute_waveform,
             active_waveform_channel: analytics.active_waveform_channel,
+            scope_weights: analytics.scope_weights,
         });
     }
 }
@@ -2110,6 +2111,10 @@ fn need_sharpness_blur(adjustments: &AllAdjustments) -> bool {
 #[cfg(test)]
 #[path = "../hsl_shader_tests.rs"]
 mod hsl_shader_tests;
+
+#[cfg(test)]
+#[path = "../point_color_shader_tests.rs"]
+mod point_color_shader_tests;
 
 #[cfg(test)]
 mod tests {

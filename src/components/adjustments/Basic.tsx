@@ -13,6 +13,7 @@ interface BasicAdjustmentsProps {
   isForMask?: boolean;
   onDragStateChange?: (isDragging: boolean) => void;
   appSettings?: AppSettings;
+  includeBrightness?: boolean;
 }
 
 interface ToneMapperSwitchProps {
@@ -115,6 +116,7 @@ function BasicAdjustments({
   isForMask = false,
   onDragStateChange,
   appSettings,
+  includeBrightness = true,
 }: BasicAdjustmentsProps) {
   const { t } = useTranslation();
 
@@ -223,17 +225,19 @@ function BasicAdjustments({
         onDragStateChange={onDragStateChange}
         influence={toneInfluence.blacks}
       />
-      <Slider
-        resetKey="brightness"
-        label={t('adjustments.basic.brightness')}
-        max={5}
-        min={-5}
-        onChange={(e) => handleAdjustmentChange(BasicAdjustment.Brightness, e.target.value)}
-        speedEditId={BasicAdjustment.Brightness}
-        step={0.01}
-        value={adjustments.brightness}
-        onDragStateChange={onDragStateChange}
-      />
+      {includeBrightness && (
+        <Slider
+          resetKey="brightness"
+          label={t('adjustments.basic.brightness')}
+          max={5}
+          min={-5}
+          onChange={(e) => handleAdjustmentChange(BasicAdjustment.Brightness, e.target.value)}
+          speedEditId={BasicAdjustment.Brightness}
+          step={0.01}
+          value={adjustments.brightness}
+          onDragStateChange={onDragStateChange}
+        />
+      )}
     </div>
   );
 }
