@@ -16,8 +16,11 @@ import {
   isSmoothPoint,
   moveHandle,
   nearestOnPen,
+  penAsPolygon,
   penSegments,
+  polygonAsPen,
   splitPen,
+  splitPolygon,
   toggleSmooth,
   translatePen,
 } from '../../../../utils/maskShapes';
@@ -280,7 +283,8 @@ interface HandleDrag {
   smooth: boolean;
 }
 
-export function PenMaskShape(props: ShapeMaskProps) {
+// `corners` edits a polygon: straight edges only, so no handles or smooth points.
+export function PenMaskShape({ corners = false, ...props }: ShapeMaskProps & { corners?: boolean }) {
   const { parameters: p, cropX, cropY, scale, zoomScale, isSelected, isToolActive, outline, onSelect } = props;
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
@@ -354,7 +358,9 @@ export function PenMaskShape(props: ShapeMaskProps) {
     if (!isPrimary(event)) return;
     const nearest = nearOutline(event);
     if (!nearest) return;
-    const next = splitPen(points, closed, nearest.index, nearest.t);
+    const next = corners
+      ? splitPolygon(points, nearest.index, nearest.t)
+      : splitPen(points, closed, nearest.index, nearest.t);
     select(next[nearest.index + 1].id);
     setInsertAt(null);
     props.onChange(withPoints(next));
@@ -390,11 +396,15 @@ export function PenMaskShape(props: ShapeMaskProps) {
     select(points[index].id);
     const curved = hasHandles(points[index]);
     showContextMenu(event.evt.clientX, event.evt.clientY, [
-      {
-        label: t(curved ? 'editor.masks.pen.makeCorner' : 'editor.masks.pen.makeSmooth'),
-        icon: curved ? TriangleRight : Spline,
-        onClick: () => props.onChange(withPoints(toggleSmooth(points, closed, index))),
-      },
+      ...(corners
+        ? []
+        : [
+            {
+              label: t(curved ? 'editor.masks.pen.makeCorner' : 'editor.masks.pen.makeSmooth'),
+              icon: curved ? TriangleRight : Spline,
+              onClick: () => props.onChange(withPoints(toggleSmooth(points, closed, index))),
+            },
+          ]),
       {
         label: t('editor.masks.pen.deletePoint'),
         icon: Trash2,
@@ -517,7 +527,9 @@ export function PenMaskShape(props: ShapeMaskProps) {
                 dragBoundFunc={moveAnchor.dragBoundFunc}
                 onMouseDown={(event) => pressAnchor(event, index)}
                 onTouchStart={(event) => pressAnchor(event, index)}
-                onClick={(event) => event.evt.altKey && props.onChange(withPoints(toggleSmooth(points, closed, index)))}
+                onClick={(event) =>
+                  !corners && event.evt.altKey && props.onChange(withPoints(toggleSmooth(points, closed, index)))
+                }
                 onContextMenu={(event) => openPointMenu(event, index)}
                 onDragStart={moveAnchor.start({ index, point })}
                 onDragMove={moveAnchor.onDragMove}
@@ -528,6 +540,24 @@ export function PenMaskShape(props: ShapeMaskProps) {
           );
         })}
     </Group>
+  );
+}
+
+// Stored as {points: [{x, y}], feather}; isInitialDraw stands in for the pen's `closed`.
+export function PolygonMaskShape(props: ShapeMaskProps) {
+  const { parameters: p } = props;
+  const asPolygon = ({ closed: _closed, ...next }: ShapeParameters): ShapeParameters => ({
+    ...next,
+    points: penAsPolygon(next.points ?? []),
+  });
+  return (
+    <PenMaskShape
+      {...props}
+      corners
+      parameters={{ ...p, closed: !p.isInitialDraw, points: polygonAsPen(p.points ?? []) }}
+      onLiveChange={(next) => props.onLiveChange(asPolygon(next))}
+      onChange={(next) => props.onChange(asPolygon(next))}
+    />
   );
 }
 

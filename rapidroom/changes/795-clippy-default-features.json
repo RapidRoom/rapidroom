@@ -1,0 +1,14 @@
+{
+  "id": "clippy-default-features",
+  "title": "Keep cargo clippy clean with default and no-default features",
+  "category": "ci",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Gates MCP/terminal-only items in assistant_text.rs (POLICY and display) and the MCP-only serde_json::Value test import in rapidroom_file_ops.rs on the features that use them, simplifies ort_library_path to avoid clippy::unnecessary_literal_unwrap when native-openvino is disabled or on non-x86_64-linux builds, and adds a default-features clippy step to the required clippy CI job so regressions are caught."
+}

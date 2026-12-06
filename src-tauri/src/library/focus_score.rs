@@ -277,9 +277,10 @@ fn cache_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn clear_disk_cache(cache_dir: &Path) -> std::io::Result<()> {
+    // Keep the queue: the library asked for those scores once and does not ask again, so
+    // dropping them would leave a sharpness sort or filter without scores until the view changes.
     let mut scorer = SCORER.0.lock().unwrap_or_else(PoisonError::into_inner);
     scorer.caches.clear();
-    scorer.queue.clear();
     drop(scorer);
     match std::fs::remove_dir_all(cache_dir.join("focus-scores")) {
         Ok(()) => Ok(()),

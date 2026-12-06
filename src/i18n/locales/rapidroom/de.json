@@ -229,6 +229,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Klicken, um Eckpunkte hinzuzufügen. Auf den ersten Eckpunkt klicken, um die Form zu schließen. Rücktaste entfernt den letzten Eckpunkt.",
+        "editHint": "Eckpunkt ziehen, um ihn zu verschieben. Auf die Kontur klicken, um einen Eckpunkt hinzuzufügen; zum Entfernen einen Eckpunkt auswählen und Entf drücken oder mit der rechten Maustaste anklicken."
       }
     },
     "metadata": {
@@ -944,6 +948,11 @@
         "scopeSelectedMask": "Scopes: nur ausgewählte Maske",
         "scopeWholeImage": "Scopes: ganzes Bild"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polygon"
     }
   }
 }

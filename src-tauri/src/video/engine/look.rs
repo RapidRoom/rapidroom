@@ -393,7 +393,7 @@ impl MaskWarp {
                 self.map_fields(parameters, "startX", "startY");
                 self.map_fields(parameters, "endX", "endY");
             }
-            "pen" => {
+            "pen" | "polygon" => {
                 if let Some(points) = parameters.get_mut("points").and_then(Value::as_array_mut) {
                     for point in points {
                         let (x, y) = Self::pair(point, "x", "y").unwrap_or_default();

@@ -226,6 +226,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "クリックして頂点を追加します。最初の頂点をクリックすると図形が閉じます。Backspace で最後の頂点を削除します。",
+        "editHint": "頂点をドラッグして移動します。輪郭をクリックすると頂点を追加できます。削除するには頂点を選択して Delete を押すか、右クリックします。"
       }
     },
     "metadata": {
@@ -933,6 +937,11 @@
         "scopeSelectedMask": "スコープ：選択したマスクのみ",
         "scopeWholeImage": "スコープ：画像全体"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "多角形"
     }
   }
 }

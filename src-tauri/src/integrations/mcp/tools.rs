@@ -226,7 +226,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
     for (name, description, property, value) in [
         (
             "upsert_mask",
-            "Create or deep-update one mask by id, preserving every sibling. Omitted fields retain existing values; subMasks replaces only that container's component array. New masks require subMasks. Uses normal GUI history/autosave. Coordinates are original-image pixels before crop.",
+            "Create or deep-update one mask by id, preserving every sibling. Omitted fields retain existing values; subMasks replaces only that container's component array. New masks require subMasks. Uses normal GUI history/autosave. Coordinates are original-image pixels before crop; a polygon may give viewPoints (0–1 fractions of the cropped view) instead.",
             "mask",
             mask_patch,
         ),
@@ -246,6 +246,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
         definitions.push(json!({"name":name,"description":description,"inputSchema":schema}));
     }
     definitions.extend(super::mask_tools::definitions());
+    definitions.extend(super::effect_map_tools::definitions());
     definitions.extend(super::measure::tool_definitions());
     for tool in &mut definitions {
         let property = match tool["name"].as_str() {
@@ -340,6 +341,9 @@ pub(super) async fn call_tool(
         "reset_adjustments" => reset_adjustments(app_handle, &arguments).await,
         "generate_ai_mask" | "render_mask" | "convert_coordinates" | "upsert_masks" => {
             super::mask_tools::call(app_handle, name, &arguments).await
+        }
+        name if super::effect_map_tools::is_effect_map_tool(name) => {
+            super::effect_map_tools::call(app_handle, name, &arguments).await
         }
         "upsert_mask" | "upsertMask" | "remove_mask" | "removeMask" => {
             mask_action(app_handle, name, &arguments).await
@@ -559,7 +563,11 @@ async fn mask_action(
     let mask = if remove {
         None
     } else {
-        Some(arguments.get("mask").ok_or("mask is required")?)
+        let mut mask = arguments.get("mask").ok_or("mask is required")?.clone();
+        super::mask_tools::place_view_points(&mut mask, || {
+            super::mask_tools::current_rect(app_handle, &path, &current["adjustments"])
+        })?;
+        Some(mask)
     };
     let id = if remove {
         let id = arguments["maskId"]
@@ -570,7 +578,7 @@ async fn mask_action(
     } else {
         None
     };
-    let changed = super::masks::change_masks(&current["adjustments"]["masks"], mask, id)?;
+    let changed = super::masks::change_masks(&current["adjustments"]["masks"], mask.as_ref(), id)?;
     let mut next = current["adjustments"].clone();
     next["masks"] = changed;
     let response = ui::request_ui(app_handle, "apply-adjustments", json!({

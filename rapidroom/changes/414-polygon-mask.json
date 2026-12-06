@@ -1,0 +1,14 @@
+{
+  "id": "polygon-mask",
+  "title": "Polygon mask: click corners to outline buildings, windows or signs, also over MCP",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["Orion-jada", "yojen7"],
+  "source": "Orion-jada/RapidRAW@37fb8798 (AGPL-3.0), adapted onto RapidRoom's pen mask",
+  "commits": ["https://github.com/Orion-jada/RapidRAW/commit/37fb8798aec87e27f7925a1b162c1254abfa1c06"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "New Polygon mask: click corners to outline straight-edged areas such as buildings, windows and signs.",
+  "notes": "New `polygon` sub-mask: corners in original-image pixels like the other shape masks, filled by the pen mask's rasteriser with straight edges (non-zero winding, so a self-crossing outline fills every loop; the fork used even-odd) and the pen's 0–1 feather. The pen overlay edits it in a corners-only mode: click to add, click the first corner to close, drag, click the outline to insert, Delete/Backspace or right-click to remove. Over MCP, `upsert_mask`/`upsert_masks` also take `viewPoints` (3–1000 fractions of the cropped view). Like the other shape masks on main, the outline does not yet follow later rotation, flip or straighten (#682). Existing masks render unchanged; older builds skip the unknown type."
+}
