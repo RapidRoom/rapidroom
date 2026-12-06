@@ -83,7 +83,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Find Duplicates"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -176,6 +177,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Find Duplicates in View"
     }
   },
   "denoiseQueue": {
@@ -644,6 +648,50 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Find Duplicate Files",
+      "scope": "Photos to check: {{total}}. Only files with exactly the same bytes count as duplicates.",
+      "keepRules": "Which copy to keep",
+      "rule": {
+        "worked": "A copy you edited, rated, picked, labelled or tagged always wins",
+        "preferredFolder": "Preferred folders",
+        "format": "File format",
+        "modified": "File date",
+        "shortestPath": "Shortest path"
+      },
+      "preferOlder": "Older",
+      "preferNewer": "Newer",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "removeRule": "Remove rule",
+      "removeFolder": "Remove folder",
+      "addFolder": "Add folder",
+      "addRule": "Add a rule",
+      "noPreferredFolders": "No folders yet. A copy in an earlier folder wins.",
+      "tieBreak": "Rules apply from top to bottom until one copy is left. A tie goes to the first path in alphabetical order.",
+      "marksOnly": "Nothing is deleted or moved. The extra copies only get the Rejected flag, which you can undo.",
+      "start": "Find Duplicates",
+      "stage": {
+        "size": "Comparing file sizes…",
+        "head": "Comparing the start of each file…",
+        "full": "Comparing whole files…",
+        "sidecars": "Measuring sidecar files…"
+      },
+      "slowNote": "Folders on a network share can take a while.",
+      "groupHeader": "{{copies}} identical copies · {{size}} each",
+      "keep": "Keep",
+      "extra": "Extra",
+      "worked": "Edited or rated",
+      "failed": "Duplicate search failed",
+      "noneFound": "No duplicates found",
+      "noneFoundDesc": "Checked {{total}} files. None has an identical copy.",
+      "resultsTitle": "Groups of identical files: {{groups}}",
+      "reclaimable": "Space the extras take, with their sidecars: {{size}}",
+      "markRejected": "Mark extras as rejected ({{extras}})",
+      "markedToast": "Extras marked as rejected: {{extras}}. They are still on disk. To remove them, filter by {{rejected}} and use {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

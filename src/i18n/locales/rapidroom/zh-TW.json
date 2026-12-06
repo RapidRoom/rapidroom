@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "尋找重複項目"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -164,6 +165,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "已保留現有編輯；未匯入支援的調整。"
+    },
+    "library": {
+      "findDuplicates": "在目前檢視中尋找重複項目"
     }
   },
   "denoiseQueue": {
@@ -667,6 +671,50 @@
       "undoLast_one": "復原上次重新命名（{{count}} 張照片）",
       "undoLast_other": "復原上次重新命名（{{count}} 張照片）",
       "undone": "已復原重新命名"
+    },
+    "duplicates": {
+      "title": "尋找重複檔案",
+      "scope": "待檢查相片：{{total}}。只有位元組完全相同的檔案才算重複。",
+      "keepRules": "保留哪個副本",
+      "rule": {
+        "worked": "已編輯、評分、挑選、加上色彩標籤或標籤的副本一律優先",
+        "preferredFolder": "偏好資料夾",
+        "format": "檔案格式",
+        "modified": "檔案日期",
+        "shortestPath": "最短路徑"
+      },
+      "preferOlder": "較舊",
+      "preferNewer": "較新",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "removeRule": "移除規則",
+      "removeFolder": "移除資料夾",
+      "addFolder": "新增資料夾",
+      "addRule": "新增規則",
+      "noPreferredFolders": "尚無資料夾。清單中較前面資料夾裡的副本優先。",
+      "tieBreak": "規則由上而下套用，直到只剩一個副本。若仍平手，依字母順序排在最前的路徑保留。",
+      "marksOnly": "不會刪除或移動任何檔案。多餘的副本只會標上「已拒絕」，可以復原。",
+      "start": "尋找重複項目",
+      "stage": {
+        "size": "正在比較檔案大小…",
+        "head": "正在比較每個檔案的開頭…",
+        "full": "正在比較整個檔案…",
+        "sidecars": "正在統計附屬檔案…"
+      },
+      "slowNote": "網路共用上的資料夾可能需要一些時間。",
+      "groupHeader": "{{copies}} 個相同副本 · 每個 {{size}}",
+      "keep": "保留",
+      "extra": "多餘",
+      "worked": "已編輯或已評分",
+      "failed": "尋找重複項目失敗",
+      "noneFound": "找不到重複項目",
+      "noneFoundDesc": "已檢查 {{total}} 個檔案，沒有相同的副本。",
+      "resultsTitle": "相同檔案群組：{{groups}}",
+      "reclaimable": "多餘副本（含附屬檔案）佔用的空間：{{size}}",
+      "markRejected": "將多餘副本標為已拒絕（{{extras}}）",
+      "markedToast": "已標為已拒絕：{{extras}}。檔案仍在磁碟上。如要刪除，請依「{{rejected}}」篩選，再使用「{{deleteRejected}}」。",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {

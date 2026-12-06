@@ -834,6 +834,7 @@ pub fn run() {
             library::tagging::add_tag_for_paths,
             library::tagging::remove_tag_for_paths,
             library::culling::cull_images,
+            library::duplicates::find_duplicate_files,
             adjustments::lens_correction::get_lensfun_makers,
             adjustments::lens_correction::get_lensfun_lenses_for_maker,
             adjustments::lens_correction::get_lens_correction_info,
