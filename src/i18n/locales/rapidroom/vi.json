@@ -231,6 +231,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Nhấp để thêm đỉnh. Nhấp vào đỉnh đầu tiên để đóng hình. Backspace xóa đỉnh cuối cùng.",
+        "editHint": "Kéo một đỉnh để di chuyển. Nhấp vào đường viền để thêm đỉnh; để xóa, chọn đỉnh rồi nhấn Delete hoặc nhấp chuột phải vào đỉnh."
       }
     },
     "metadata": {
@@ -974,6 +978,11 @@
         "scopeSelectedMask": "Biểu đồ: chỉ mặt nạ đã chọn",
         "scopeWholeImage": "Biểu đồ: toàn bộ ảnh"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Đa giác"
     }
   }
 }

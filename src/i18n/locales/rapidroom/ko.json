@@ -226,6 +226,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "클릭하여 꼭짓점을 추가합니다. 첫 번째 꼭짓점을 클릭하면 도형이 닫힙니다. Backspace 키로 마지막 꼭짓점을 제거합니다.",
+        "editHint": "꼭짓점을 드래그하여 이동합니다. 윤곽선을 클릭하면 꼭짓점이 추가됩니다. 제거하려면 꼭짓점을 선택하고 Delete 키를 누르거나 마우스 오른쪽 버튼으로 클릭하세요."
       }
     },
     "metadata": {
@@ -933,6 +937,11 @@
         "scopeSelectedMask": "스코프: 선택한 마스크만",
         "scopeWholeImage": "스코프: 전체 이미지"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "다각형"
     }
   }
 }

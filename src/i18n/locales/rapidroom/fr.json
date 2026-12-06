@@ -232,6 +232,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Cliquez pour ajouter des sommets. Cliquez sur le premier sommet pour fermer la forme. Retour arrière supprime le dernier sommet.",
+        "editHint": "Faites glisser un sommet pour le déplacer. Cliquez sur le contour pour en ajouter un ; sélectionnez-en un et appuyez sur Suppr, ou faites un clic droit dessus, pour le supprimer."
       }
     },
     "metadata": {
@@ -964,6 +968,11 @@
         "scopeSelectedMask": "Scopes : masque sélectionné uniquement",
         "scopeWholeImage": "Scopes : image entière"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polygone"
     }
   }
 }

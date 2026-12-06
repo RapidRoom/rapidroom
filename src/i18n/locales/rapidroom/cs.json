@@ -190,6 +190,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Kliknutím přidáte vrcholy. Kliknutím na první vrchol tvar uzavřete. Backspace odstraní poslední vrchol.",
+        "editHint": "Přetažením vrchol přesunete. Kliknutím na obrys přidáte vrchol; vrchol odstraníte tak, že ho vyberete a stisknete Delete, nebo na něj kliknete pravým tlačítkem."
       }
     },
     "metadata": {
@@ -922,6 +926,11 @@
         "scopeSelectedMask": "Scopy: jen vybraná maska",
         "scopeWholeImage": "Scopy: celý obrázek"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Mnohoúhelník"
     }
   }
 }
