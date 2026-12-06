@@ -117,7 +117,7 @@ export interface SearchCriteria {
 
 export interface SmartAlbumRules {
   version: number;
-  scope: { type: 'folder'; path: string; [key: string]: unknown };
+  scope: { type: 'folder'; path: string; recursive?: boolean; [key: string]: unknown };
   filter: FilterCriteria & { [key: string]: unknown };
   search: SearchCriteria & { [key: string]: unknown };
   sort: SortCriteria & { [key: string]: unknown };

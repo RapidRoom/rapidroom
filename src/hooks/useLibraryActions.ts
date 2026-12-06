@@ -25,6 +25,7 @@ import {
   enqueueLibraryMetadataWrite,
   getPendingLibraryVisibleOrder,
 } from '../utils/libraryMetadataWrites';
+import { getGroupingMode } from '../utils/groupingMode';
 
 const resolveTargetPaths = (paths?: string[]) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
@@ -39,7 +40,7 @@ const resolveTargetPaths = (paths?: string[]) => {
     paths || (shownSelection.length > 0 ? shownSelection : selectedImage ? [selectedImage.path] : [])
   ).filter((path) => !isProjectPath(path));
 
-  const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+  const groupingMode = getGroupingMode();
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
   const stackPaths = applyToStack ? expandStackPaths(imageList, selectedPaths) : selectedPaths;
   return {
@@ -324,7 +325,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
   const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {
     const { imageList } = useLibraryStore.getState();
-    const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+    const groupingMode = getGroupingMode();
     const failed = new Set(failedPaths);
     const pathsToUpdate = expandGroupedPaths(imageList, changedPaths, groupingMode).filter((path) => !failed.has(path));
     if (pathsToUpdate.length === 0) return;
