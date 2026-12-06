@@ -372,6 +372,17 @@ describe('MCP editor bridge review', () => {
     expect(useEditorStore.getState().history).toHaveLength(3);
   });
 
+  it('reports only a filesystem folder as the photographer-habits library scope', async () => {
+    useLibraryStore.setState({ currentFolderPath: '/photos/current' });
+    await mount();
+    await act(async () => emit('mcp-command', { requestId: 'folder', kind: 'library-scope', path: '' }));
+    expect(responses.at(-1)).toMatchObject({ response: { path: '/photos/current' }, error: null });
+
+    useLibraryStore.setState({ currentFolderPath: 'Album: Best' });
+    await act(async () => emit('mcp-command', { requestId: 'album', kind: 'library-scope', path: '' }));
+    expect(responses.at(-1)).toMatchObject({ response: { path: null }, error: null });
+  });
+
   it('reports an empty editor context before a photo is open', async () => {
     await mount();
     await act(async () => emit('mcp-command', { requestId: 'empty', kind: 'editor-context', path: '' }));

@@ -46,7 +46,7 @@ pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
     "whites",
 ];
 // Every `Mask` the GUI can add (src/types/masks.ts); a test keeps the two lists equal.
-const TYPES: &[&str] = &[
+pub(super) const TYPES: &[&str] = &[
     "all",
     "radial",
     "linear",

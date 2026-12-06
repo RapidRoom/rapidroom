@@ -286,6 +286,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
     }
     definitions.extend(super::presets::definitions());
     definitions.extend(super::library::definitions());
+    definitions.extend(super::habits::definitions());
     definitions
 }
 
@@ -335,6 +336,7 @@ pub(super) async fn call_tool(
         "history_list" | "undo" | "redo" => history_action(app_handle, name, &arguments).await,
         "get_editor_context" => editor_context(app_handle).await,
         "get_histogram_data" => get_histogram_data(app_handle, &arguments).await,
+        "photographer_habits" => super::habits::call(app_handle, &arguments).await,
         "set_adjustments" => set_adjustments(app_handle, &arguments).await,
         "update_adjustments" => update_adjustments(app_handle, &arguments).await,
         "reset_adjustments" => reset_adjustments(app_handle, &arguments).await,
@@ -1720,6 +1722,22 @@ mod tests {
             export["inputSchema"]["properties"]["exportSettings"]["properties"]["jpegQuality"]["maximum"],
             100
         );
+
+        let habits = definitions
+            .iter()
+            .find(|tool| tool["name"] == "photographer_habits")
+            .expect("photographer_habits tool");
+        assert_eq!(habits["annotations"]["readOnlyHint"], true);
+        assert_eq!(habits["annotations"]["destructiveHint"], false);
+        assert_eq!(
+            habits["inputSchema"]["properties"]["maxFiles"]["maximum"],
+            5000
+        );
+        assert_eq!(
+            habits["inputSchema"]["properties"]["groupBy"]["enum"],
+            json!(["none", "dayNight"])
+        );
+        assert!(habits["inputSchema"].get("required").is_none());
     }
 
     #[test]

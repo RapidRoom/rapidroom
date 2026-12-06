@@ -55,7 +55,8 @@ interface McpCommand {
     | 'history-list'
     | 'history-state'
     | 'revision-state'
-    | 'editor-context';
+    | 'editor-context'
+    | 'library-scope';
   path: string;
   adjustments?: Adjustments;
   baseAdjustments?: Adjustments;
@@ -282,6 +283,15 @@ export function useMcpBridge(
             throw new Error('Active image or edit changed; read the current revision and retry');
           return current;
         };
+        if (command.kind === 'library-scope') {
+          const path = useLibraryStore.getState().currentFolderPath;
+          await invoke('ui_response', {
+            requestId: command.requestId,
+            response: { path: path?.startsWith('Album: ') ? null : path },
+            error: null,
+          });
+          return;
+        }
         if (command.kind === 'adopt-virtual-copy') {
           const response = await adoptVirtualCopy(command, {
             open: (path, editor) => selectImageRef.current(path, editor),

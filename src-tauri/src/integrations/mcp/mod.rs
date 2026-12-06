@@ -1,4 +1,5 @@
 mod adjustments;
+mod habits;
 mod http;
 mod mask_tools;
 mod masks;

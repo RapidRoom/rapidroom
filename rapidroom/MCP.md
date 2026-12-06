@@ -126,6 +126,12 @@ Call `upsert_mask` with that recipe, then read the returned revision before furt
 
 The native `--mcp-masks` scenario records an installed Claude client adding a second mask, checks sibling preservation and filled local defaults, and verifies GUI Undo, shared Redo, sidecar reload and invalid-write refusal on an isolated CC0 photo.
 
+## Photographer mask habits
+
+`photographer_habits` is a read-only, local-only summary of the photographer's own RapidRoom `.rrdata` sidecars in an explicit folder or the current library folder. It counts each real mask component kind per container and per edited photo, and reports rounded means for eleven common local sliders without reading geometry, names, IDs or pixels. Optional day/night groups use stored EXIF (night: ISO ≥ 1600 or exposure ≥ 1 second). It does not read Lightroom catalogs, build a style index or retrieve similar edits.
+
+The scan defaults to 5,000 sidecars and refuses to exceed the requested 1–5,000 file bound; individual reads are limited to 16 MiB and malformed files are skipped. Results contain only the requested folder, static labels, counts, rounded statistics and a generated sentence, capped at 64 KiB. Like every MCP tool, it is behind the `mcp` feature and the existing default-off AI-control setting. See the [skill tool reference](plugin/skills/rapidroom/references/tools.md#photographer-mask-habits).
+
 ## Read-only measurements and comparisons
 
 `render_compare` renders 2–6 temporary patches or existing virtual copies of the active photo with independent crop/orientation/lens geometry and aspect ratios. A fractional region is selected from each native rendered variant before resizing, capped at 1:1. Contact sheets letterbox different aspects; separate images retain them. It returns a bounded, labelled PNG contact sheet, or separate PNGs with exact text labels. Copies use the current GUI label, including its `(VC)` suffix; named copies are separate future work. It reads an existing sidecar snapshot without repairing or writing metadata.
