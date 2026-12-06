@@ -33,41 +33,7 @@
       "relightLimit": "Relight uses up to {{max}} lights."
     }
   },
-  "dateMoves": {
-    "action": "Move to the folder for its date…",
-    "close": "Close",
-    "confirm": "Move Photos",
-    "failed": "Could not move photos to their date folders: {{error}}",
-    "foldersToCreate": "Folders that will be created:",
-    "moved_one": "Moved {{count}} photo to its date folder.",
-    "moved_other": "Moved {{count}} photos to their date folders.",
-    "moved": "Moved {{count}} photos to their date folders.",
-    "noMismatches": "No selected photos have a capture date that differs from their folder.",
-    "notMoved": "Not moved (the date differs, but moving isn't safe):",
-    "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
-    "skip": {
-      "folderClockShift": "this folder has a clock shift, which stays with the folder; set the photo's own date first",
-      "folderNotMappable": "the folder's date can't be replaced safely",
-      "nameTaken": "a different file already has this name: {{destination}}",
-      "noCaptureDate": "no capture date",
-      "pairDatesDiffer": "the photos of this RAW+JPEG pair have different dates"
-    },
-    "summary_one": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photo will move.",
-    "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
-    "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
-    "title": "Move photos to their date folders?",
-    "moved_few": "Moved {{count}} photos to their date folders.",
-    "moved_many": "Moved {{count}} photos to their date folders.",
-    "summary_few": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
-    "summary_many": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move."
-  },
   "captureTime": {
-    "clearOverride": "Remove photo override",
-    "overrideDescription": "Set this photo's capture date and time. It is final: the folder display shift isn't added to it. A RAW+JPEG pair and its virtual copies share it. Only RapidRoom sidecars change; the original files and their EXIF stay untouched.",
-    "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
-    "overrideValue": "Capture date and time",
-    "overridden": "photo date override",
-    "photoOverride": "Edit this photo's capture date…",
     "cameraZone": "Camera zone: {{zone}}",
     "cancel": "Cancel",
     "description": "Shift displayed capture times for photos directly in this folder. Original files, capture-time sorting and auto-stack stay unchanged. Enter 0 to reset.",
@@ -75,7 +41,13 @@
     "folderShift": "Folder display time shift…",
     "hours": "Hours to add",
     "save": "Save",
-    "shifted": "{{shift}} display shift"
+    "shifted": "{{shift}} display shift",
+    "clearOverride": "Remove photo override",
+    "overrideDescription": "Set this photo's capture date and time. It is final: the folder display shift isn't added to it. A RAW+JPEG pair and its virtual copies share it. Only RapidRoom sidecars change; the original files and their EXIF stay untouched.",
+    "overrideSaveFailed": "Could not save the capture-date override: {{error}}",
+    "overrideValue": "Capture date and time",
+    "overridden": "photo date override",
+    "photoOverride": "Edit this photo's capture date…"
   },
   "commandPalette": {
     "cropRatio": "Crop {{ratio}}",
@@ -270,6 +242,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Odległość ostrzenia"
+      },
+      "sharpness": {
+        "label": "Ostrość",
+        "measuring": "Pomiar…",
+        "none": "Brak wyniku"
       }
     },
     "presets": {
@@ -407,13 +384,26 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
-    "items": {
-      "dateMismatch": "Capture date differs from folder",
-      "dateMismatchCount_one": "{{count}} date mismatch",
-      "dateMismatchCount_other": "{{count}} date mismatches",
-      "dateMismatchCount": "{{count}} date mismatches",
-      "dateMismatchCount_few": "{{count}} date mismatches",
-      "dateMismatchCount_many": "{{count}} date mismatches"
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
     },
     "cardMode": {
       "badge": "Card mode · read-only",
@@ -426,7 +416,6 @@
       "opened": "Card opened read-only. RapidRoom won't change anything on it; import photos to keep your edits."
     },
     "filters": {
-      "dateMismatch": "Date differs from folder",
       "flag": {
         "unflagged": "Bez oznaczenia"
       },
@@ -437,7 +426,15 @@
         "oneOnly": "tylko 1",
         "threeOnly": "tylko 3",
         "twoOnly": "tylko 2"
-      }
+      },
+      "sharpness": {
+        "title": "Filtruj według ostrości",
+        "all": "Wszystkie",
+        "blurry": "Nieostre",
+        "sharp": "Ostre",
+        "hint": "Ostrość porównuje zdjęcia zrobione w podobnych warunkach: nocne zdjęcie z wysokim ISO dostaje niższy wynik niż dzienne."
+      },
+      "dateMismatch": "Date differs from folder"
     },
     "header": {
       "search": {
@@ -517,11 +514,20 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Ostrość"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "items": {
+      "dateMismatch": "Capture date differs from folder",
+      "dateMismatchCount_one": "{{count}} date mismatch",
+      "dateMismatchCount_other": "{{count}} date mismatches",
+      "dateMismatchCount": "{{count}} date mismatches",
+      "dateMismatchCount_few": "{{count}} date mismatches",
+      "dateMismatchCount_many": "{{count}} date mismatches"
     }
   },
   "lightroomWorkspace": {
@@ -753,6 +759,7 @@
       "logsButton": "Otwórz",
       "logsDesc": "Zobacz plik dziennika aplikacji w celu rozwiązywania problemów. Plik znajduje się w:",
       "modals": {
+        "searchIndexMessage": "Czy na pewno chcesz wyczyścić indeks wyszukiwania?\n\nIndeks każdego folderu zostanie odbudowany w tle przy następnym otwarciu.",
         "confirmCacheTitle": "Potwierdź wyczyszczenie pamięci",
         "confirmClearCache": "Wyczyść pamięć podręczną"
       },
@@ -768,6 +775,8 @@
         "resettingLayout": "Resetowanie obszaru roboczego..."
       },
       "storage": {
+        "searchIndex": "Indeks wyszukiwania",
+        "searchIndexDesc": "Używany przez wyszukiwanie AI. Jest odbudowywany w tle po ponownym otwarciu folderu.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -941,5 +950,33 @@
         "scopeWholeImage": "Wykresy: cały obraz"
       }
     }
+  },
+  "dateMoves": {
+    "action": "Move to the folder for its date…",
+    "close": "Close",
+    "confirm": "Move Photos",
+    "failed": "Could not move photos to their date folders: {{error}}",
+    "foldersToCreate": "Folders that will be created:",
+    "moved_one": "Moved {{count}} photo to its date folder.",
+    "moved_other": "Moved {{count}} photos to their date folders.",
+    "moved": "Moved {{count}} photos to their date folders.",
+    "noMismatches": "No selected photos have a capture date that differs from their folder.",
+    "notMoved": "Not moved (the date differs, but moving isn't safe):",
+    "partial": "Moved {{moved}} of {{total}} photos, then stopped: {{error}}",
+    "skip": {
+      "folderClockShift": "this folder has a clock shift, which stays with the folder; set the photo's own date first",
+      "folderNotMappable": "the folder's date can't be replaced safely",
+      "nameTaken": "a different file already has this name: {{destination}}",
+      "noCaptureDate": "no capture date",
+      "pairDatesDiffer": "the photos of this RAW+JPEG pair have different dates"
+    },
+    "summary_one": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photo will move.",
+    "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "title": "Move photos to their date folders?",
+    "moved_few": "Moved {{count}} photos to their date folders.",
+    "moved_many": "Moved {{count}} photos to their date folders.",
+    "summary_few": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
+    "summary_many": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move."
   }
 }

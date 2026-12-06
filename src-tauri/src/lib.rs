@@ -813,6 +813,7 @@ pub fn run() {
             library::sidecars::clear_all_sidecars,
             library::thumbnails::clear_thumbnail_cache,
             app::storage::get_storage_usage,
+            app::storage::clear_search_index,
             app::storage::clear_ai_maps_cache,
             app::storage::clear_metadata_cache,
             app::storage::clear_immich_cache,

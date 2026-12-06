@@ -65,6 +65,12 @@ impl SearchIndexControl {
         self.cancelled.store(true, Ordering::SeqCst);
     }
 
+    pub fn set_tagging_enabled(&self, enabled: bool) {
+        if !enabled {
+            self.cancel();
+        }
+    }
+
     pub fn is_paused(&self) -> bool {
         self.paused.load(Ordering::SeqCst)
     }
@@ -373,6 +379,16 @@ mod tests {
         assert!(control.should_stop(first), "an older run never resumes");
         control.set_paused(true);
         assert!(control.is_paused() && !control.should_stop(second));
+    }
+
+    #[test]
+    fn disabling_ai_tagging_stops_the_current_backfill() {
+        let control = SearchIndexControl::new();
+        let run = control.begin();
+        control.set_tagging_enabled(true);
+        assert!(!control.should_stop(run));
+        control.set_tagging_enabled(false);
+        assert!(control.should_stop(run));
     }
 
     #[test]

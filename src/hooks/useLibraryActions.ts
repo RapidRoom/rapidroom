@@ -670,7 +670,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         let actualTarget = albumActionTarget;
         if (actualTarget) {
           const targetNode = findNode(newTree, actualTarget);
-          if (targetNode && targetNode.type === 'album') {
+          if (targetNode && targetNode.type !== 'group') {
             const pId = findParentId(newTree, actualTarget, null);
             actualTarget = pId === undefined ? null : pId;
           }

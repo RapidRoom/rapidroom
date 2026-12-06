@@ -37,6 +37,8 @@ pub struct FilterCriteria {
     pub rating_exact: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating_operator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharpness_level: Option<String>,
 }
 
 impl Default for FilterCriteria {
@@ -50,6 +52,7 @@ impl Default for FilterCriteria {
             colors: Vec::new(),
             rating_exact: false,
             rating_operator: None,
+            sharpness_level: None,
         }
     }
 }
@@ -1469,6 +1472,8 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
         .unwrap()
         .set_capacity(cache_size);
     crate::app::storage::apply_cache_limits(&settings);
+    crate::library::tagging::search::SEARCH_INDEX
+        .set_tagging_enabled(settings.enable_ai_tagging.unwrap_or(false));
 
     if previous_gpu_acceleration != Some(settings.ai_gpu_acceleration) {
         crate::ai::models::reset_ai_sessions(&state.ai_state);

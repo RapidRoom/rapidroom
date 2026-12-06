@@ -467,6 +467,35 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
                 }
             }
 
+            "LUT_1D_SIZE" | "LUT_1D_INPUT_RANGE" => {
+                return Err(anyhow!(
+                    "1D and shaper LUTs are not supported (line {})",
+                    line_num
+                ));
+            }
+            "LUT_3D_INPUT_RANGE" => {
+                if parts.len() != 3 {
+                    return Err(anyhow!(
+                        "LUT_3D_INPUT_RANGE requires a minimum and a maximum on line {}",
+                        line_num
+                    ));
+                }
+                let mut range = [0.0f32; 2];
+                for (value, part) in range.iter_mut().zip(&parts[1..]) {
+                    *value = part
+                        .parse::<f32>()
+                        .map_err(|_| anyhow!("Invalid input range on line {}", line_num))?;
+                    if !value.is_finite() {
+                        return Err(anyhow!("Non-finite input range on line {}", line_num));
+                    }
+                }
+                if domain_min.replace([range[0]; 3]).is_some()
+                    || domain_max.replace([range[1]; 3]).is_some()
+                {
+                    return Err(anyhow!("Duplicate input range header on line {}", line_num));
+                }
+            }
+
             "LUT_3D_SIZE" => {
                 if parts.len() < 2 {
                     return Err(anyhow!(
@@ -518,6 +547,9 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
                             e
                         )
                     })?;
+                    if !(r.is_finite() && g.is_finite() && b.is_finite()) {
+                        return Err(anyhow!("Non-finite value on line {}: '{}'", line_num, line));
+                    }
                     data.push(r);
                     data.push(g);
                     data.push(b);
@@ -917,18 +949,23 @@ fn list_luts_in_cache() -> anyhow::Result<Vec<LutEntry>> {
 }
 
 #[tauri::command]
-pub fn import_luts(
+pub async fn import_luts(
     app_handle: AppHandle,
     source_paths: Vec<String>,
 ) -> Result<Vec<LutEntry>, String> {
-    let data_dir = app_handle
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?;
-    let luts_dir = get_luts_dir(&data_dir).map_err(|e| e.to_string())?;
-    import_luts_to_dir(&luts_dir, &source_paths).map_err(|e| e.to_string())?;
+    // Every file is parsed in full to validate it: a folder of film LUTs must not freeze the window.
+    tokio::task::spawn_blocking(move || {
+        let data_dir = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?;
+        let luts_dir = get_luts_dir(&data_dir).map_err(|e| e.to_string())?;
+        import_luts_to_dir(&luts_dir, &source_paths).map_err(|e| e.to_string())?;
 
-    list_luts(app_handle)
+        list_luts(app_handle)
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?
 }
 
 #[tauri::command]
@@ -1205,6 +1242,35 @@ mod domain_tests {
         }
         assert!(parse_cube(Cursor::new("LUT_3D_SIZE 0")).is_err());
         assert!(parse_cube(Cursor::new("LUT_3D_SIZE 4294967295")).is_err());
+    }
+    #[test]
+    fn cube_keyword_after_size_and_unsupported_or_non_finite_files() {
+        let rows = "0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n";
+        // DaVinci Resolve writes the input range after LUT_3D_SIZE.
+        let resolve = format!("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE -0.5 1.5\n{rows}");
+        let lut = parse_cube(Cursor::new(resolve)).unwrap();
+        assert_eq!(lut.domain_min, [-0.5; 3]);
+        assert_eq!(lut.domain_max, [1.5; 3]);
+        assert_eq!(lut.data.len(), 24);
+        // A 1D shaper before the 3D table must be refused, not silently dropped.
+        let shaper = format!("LUT_1D_SIZE 2\n0 0 0\n1 1 1\nLUT_3D_SIZE 2\n{rows}");
+        let error = parse_cube(Cursor::new(shaper)).unwrap_err().to_string();
+        assert!(error.contains("not supported"), "{error}");
+        // Non-finite samples never reach the 3D texture.
+        for bad in ["nan 0 0", "0 inf 0", "0 0 -inf"] {
+            let text =
+                format!("LUT_3D_SIZE 2\n{bad}\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n");
+            assert!(parse_cube(Cursor::new(text)).is_err(), "{bad}");
+        }
+        for headers in [
+            "LUT_3D_INPUT_RANGE 0",
+            "LUT_3D_INPUT_RANGE nan 1",
+            "LUT_3D_INPUT_RANGE 1 0",
+            "LUT_3D_INPUT_RANGE 0 1\nLUT_3D_INPUT_RANGE 0 1",
+            "DOMAIN_MIN 0 0 0\nLUT_3D_INPUT_RANGE 0 1",
+        ] {
+            assert!(parse_cube(Cursor::new(cube(headers))).is_err(), "{headers}");
+        }
     }
     #[test]
     fn ocio_baked_lustre_identity_preserves_asymmetric_colors() {

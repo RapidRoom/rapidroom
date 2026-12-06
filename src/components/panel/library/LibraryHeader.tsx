@@ -37,10 +37,16 @@ import {
   SortOrderButton,
   ViewOptionSection,
 } from './ViewOptionControls';
+import SharpnessFilterSection from './SharpnessFilterSection';
+import { sharpnessFilterActive } from '../../../utils/focusScores';
 
-function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56' }: any) {
+function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56', openRequest = 0 }: any) {
   const [isOpen, setOpen] = useState(false);
   const dropdownRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (openRequest > 0) setOpen(true);
+  }, [openRequest]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -510,6 +516,7 @@ export function ViewOptionsDropdown({
 
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
   const requireMatchingExif = appSettings?.requireMatchingExif ?? false;
+  const smartAlbumEditRequest = useUIStore((state) => state.smartAlbumEditRequest);
 
   const isFilterActive =
     filterCriteria.rating !== 0 ||
@@ -518,6 +525,7 @@ export function ViewOptionsDropdown({
     (filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
     !!filterCriteria.dateMismatch ||
+    sharpnessFilterActive(filterCriteria) ||
     (filterCriteria.colors && filterCriteria.colors.length > 0);
 
   const lastClickedColor = useRef<string | null>(null);
@@ -541,6 +549,7 @@ export function ViewOptionsDropdown({
       }
       buttonTitle={t('library.header.viewOptions.title')}
       contentClassName="library-view-options-menu w-[840px]"
+      openRequest={smartAlbumEditRequest}
     >
       <div className="library-view-options-content flex">
         <div className="library-view-options-section w-1/2 py-4 px-2 border-r border-border-color space-y-5">
@@ -561,7 +570,14 @@ export function ViewOptionsDropdown({
             <Dropdown
               options={sortOptions.map((opt) => ({ value: opt.key, label: opt.label, disabled: opt.disabled }))}
               value={sortCriteria.key}
-              onChange={(val) => setSortCriteria((prev: SortCriteria) => ({ ...prev, key: val }))}
+              onChange={(val) =>
+                setSortCriteria((prev: SortCriteria) => ({
+                  ...prev,
+                  key: val,
+                  // Sharpest first when picked from another sort.
+                  order: val === 'sharpness' && prev.key !== 'sharpness' ? SortDirection.Descending : prev.order,
+                }))
+              }
               triggerClassName="bg-bg-primary w-full"
             />
           </ViewOptionSection>
@@ -660,6 +676,7 @@ export function ViewOptionsDropdown({
               trackClassName="bg-surface"
             />
           </ViewOptionSection>
+          <SharpnessFilterSection filterCriteria={filterCriteria} setFilterCriteria={setFilterCriteria} />
 
           <ViewOptionSection title={t('library.header.viewOptions.filterByEdited', 'Filter by Edit Status')}>
             <SegmentedControl

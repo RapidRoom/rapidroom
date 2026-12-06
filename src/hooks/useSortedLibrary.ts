@@ -15,6 +15,13 @@ import {
 import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
+import { useFocusScoreStore } from '../store/useFocusScoreStore';
+import {
+  type FocusScores,
+  compareSharpness,
+  matchesSharpnessFilter,
+  sharpnessFilterActive,
+} from '../utils/focusScores';
 
 export const ADVANCED_QUERY_REGEX =
   /^(iso|aperture|f|shutter|s|focal|mm|rating|color|camera|make|model|lens)(?=\s*[:<>=])\s*(?::)?\s*(>=|<=|>|<|=)?\s*(.+)$/i;
@@ -82,6 +89,7 @@ const EXIF_QUERY_FIELDS = new Set([
 ]);
 const NO_EXIF: Record<string, Record<string, string>> = {};
 const NO_WINDOWS: Record<string, FolderDateWindow | null> = {};
+const NO_FOCUS_SCORES: FocusScores = {};
 
 function usesExif(sortCriteria: { key: string }, searchCriteria: { tags: string[] }): boolean {
   if (EXIF_SORT_KEYS.has(sortCriteria.key)) return true;
@@ -142,6 +150,7 @@ type LibrarySortState = Pick<
   expandedStacks?: Set<string>;
   exifByPath?: Record<string, Record<string, string>>;
   folderDateWindows?: Record<string, FolderDateWindow | null>;
+  focusScores?: FocusScores;
 };
 
 type SettingsSortState = {
@@ -159,12 +168,14 @@ function computeGroupedLibrary(
 ): GroupedLibrary {
   const { imageList, imageRatings, filterCriteria, searchCriteria, sortCriteria } = libraryState;
   const exifByPath: Record<string, Record<string, string>> = libraryState.exifByPath ?? NO_EXIF;
+  const focusScores = libraryState.focusScores ?? NO_FOCUS_SCORES;
   const { appSettings } = settingsState;
 
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
   const isGroupingActive = groupingMode !== 'off';
   const captureShifts = appSettings?.folderCaptureTimeShiftMinutes;
-  const folderDateWindows = libraryState.folderDateWindows ?? {};
+  // Callers that pass the raw library state (navigation, undo) read the loaded windows directly.
+  const folderDateWindows = libraryState.folderDateWindows ?? useFolderDateStore.getState().windows;
 
   const matchesFilter = (image: ImageFile): boolean => {
     if (filterCriteria.dateMismatch && !isDateMismatch(image, folderDateWindows, exifByPath, captureShifts))
@@ -191,6 +202,9 @@ function computeGroupedLibrary(
     }
 
     if (!matchesFlagFilter(image.flag, filterCriteria.flagStatus)) return false;
+
+    if (!matchesSharpnessFilter(focusScores[image.path], filterCriteria.sharpness, filterCriteria.sharpnessLevel))
+      return false;
 
     return matchesColorFilter(image.tags, filterCriteria.colors);
   };
@@ -376,6 +390,13 @@ function computeGroupedLibrary(
       // Best match first, whatever the sort setting; ties keep name order.
       return (similarityScores[b.path] ?? 0) - (similarityScores[a.path] ?? 0) || compareNames(a, b);
     }
+    if (key === 'sharpness') {
+      // Unscored photos stay last whichever way the sort runs.
+      return (
+        compareSharpness(focusScores[a.path], focusScores[b.path], order !== SortDirection.Ascending) ||
+        compareNames(a, b)
+      );
+    }
     let comparison: number;
 
     switch (key) {
@@ -440,6 +461,10 @@ export function useSortedLibrary() {
     (state) => usesExif(state.sortCriteria, state.searchCriteria) || !!state.filterCriteria.dateMismatch,
   );
   const exifByPath = useLibraryStore((state) => (needsExif ? state.exifByPath : NO_EXIF));
+  const needsFocusScores = useLibraryStore(
+    (state) => state.sortCriteria.key === 'sharpness' || sharpnessFilterActive(state.filterCriteria),
+  );
+  const focusScores = useFocusScoreStore((state) => (needsFocusScores ? state.scores : NO_FOCUS_SCORES));
 
   const groupingMode = useSettingsStore((state) => state.appSettings?.grouping ?? 'off');
   const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
@@ -463,6 +488,7 @@ export function useSortedLibrary() {
         expandedStacks,
         exifByPath,
         folderDateWindows,
+        focusScores,
       },
       { appSettings: { grouping: groupingMode, groupEditedFiles, folderCaptureTimeShiftMinutes } },
       { includeBadges: false },
@@ -481,6 +507,7 @@ export function useSortedLibrary() {
     denoiseStatuses,
     exifByPath,
     folderDateWindows,
+    focusScores,
   ]);
 
   const badges = useMemo(
