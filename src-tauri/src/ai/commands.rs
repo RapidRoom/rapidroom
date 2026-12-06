@@ -1186,6 +1186,7 @@ mod effect_map_source_tests {
             source_time: None,
             footage: false,
             lens_source: None,
+            lateral_ca: None,
         }
     }
 
@@ -1237,6 +1238,7 @@ mod mask_source_tests {
             source_time: None,
             footage: false,
             lens_source: None,
+            lateral_ca: None,
         }
     }
 

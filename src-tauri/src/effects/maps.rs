@@ -447,6 +447,7 @@ fn effect_map_geometry(geometry: Option<&GeometryParams>) -> Option<GeometryPara
     let mut params = geometry?.clone();
     params.lens_vignette_enabled = false;
     params.lens_tca_enabled = false;
+    params.decoded_lateral_ca = None;
     (!is_geometry_identity(&params)).then_some(params)
 }
 
