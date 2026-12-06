@@ -105,6 +105,16 @@ const SHAPES: SubMask[] = [
       { id: 'c', x: 2400, y: 2800, inX: 250, inY: 40, outX: -250, outY: -40 },
     ],
   }),
+  sub(Mask.Polygon, {
+    feather: 0,
+    points: [
+      { x: 3600, y: 900 },
+      { x: 5200, y: 1400 },
+      { x: 4700, y: 3100 },
+      { x: 4100, y: 2000 },
+      { x: 3300, y: 2600 },
+    ],
+  }),
   sub(Mask.Brush, {
     lines: [
       {
@@ -176,16 +186,21 @@ const field: Record<string, (p: Params, pt: Pt) => number> = {
         });
       }
     });
-    let inside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const a = polygon[i];
-      const b = polygon[j];
-      if (a.y > pt.y !== b.y > pt.y && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-    }
-    return inside ? 1 : 0;
+    return insidePolygon(polygon, pt);
   },
+  [Mask.Polygon]: (p, pt) => insidePolygon(p.points, pt),
   [Mask.Brush]: (p, pt) => strokeDistance(p, pt),
   [Mask.Flow]: (p, pt) => strokeDistance(p, pt),
+};
+
+const insidePolygon = (polygon: Pt[], pt: Pt) => {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (a.y > pt.y !== b.y > pt.y && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside ? 1 : 0;
 };
 
 const strokeDistance = (p: Params, pt: Pt) => {
@@ -203,7 +218,7 @@ const strokeDistance = (p: Params, pt: Pt) => {
   return best;
 };
 
-// Pen coverage is a hard 0/1, so stay away from its edge by sampling only where both sides agree
+// Pen and polygon coverage is a hard 0/1, so stay away from its edge by sampling only where both sides agree
 // on a margin: any point whose inside-ness differs between two nearby frames is a failure.
 const sampleSources = (count: number): Pt[] =>
   Array.from({ length: count }, () => ({ x: between(0, IMAGE.width), y: between(0, IMAGE.height) }));
@@ -219,7 +234,7 @@ const expectAttached = (shape: SubMask, from: FrameGeometry, to: FrameGeometry) 
   for (const source of sampleSources(60)) {
     const before = read(shape.parameters, toFromFrame(source.x, source.y));
     const after = read(moved.parameters, toToFrame(source.x, source.y));
-    expect(after).toBeCloseTo(before, shape.type === Mask.Pen ? 0 : 6);
+    expect(after).toBeCloseTo(before, shape.type === Mask.Pen || shape.type === Mask.Polygon ? 0 : 6);
   }
 };
 
@@ -341,11 +356,33 @@ describe('followGeometryChange', () => {
     expect(next.masks[1].subMasks[0].parameters.centerX).toBeCloseTo(6000 - 3300, 6);
   });
 
-  it('does not throw on corrupt pen points or brush lines', () => {
+  it('does not throw on corrupt pen or polygon points or brush lines', () => {
     const pen = sub(Mask.Pen, { closed: true, points: [null, { x: 10, y: 20, inX: 1, inY: 2, outX: 3, outY: 4 }] });
+    const polygon = sub(Mask.Polygon, { points: [null, { x: 10, y: 20 }] });
     const brush = sub(Mask.Brush, { lines: [null, { tool: 'brush', brushSize: 5, points: [null, { x: 1, y: 2 }] }] });
-    const prev = adjustments({ masks: [container([pen, brush])] });
+    const prev = adjustments({ masks: [container([pen, polygon, brush])] });
     expect(() => followGeometryChange(prev, { ...prev, orientationSteps: 1 } as Adjustments, IMAGE)).not.toThrow();
+  });
+
+  it('turns polygon corners with the photo and keeps them plain corners', () => {
+    const polygon = sub(Mask.Polygon, {
+      feather: 0.1,
+      points: [
+        { x: 1000, y: 500 },
+        { x: 2000, y: 500 },
+        { x: 1500, y: 1500 },
+      ],
+    });
+    const prev = adjustments({ masks: [container([polygon])] });
+    const next = followGeometryChange(prev, { ...prev, orientationSteps: 1 } as Adjustments, IMAGE);
+    const points = next.masks[0].subMasks[0].parameters.points;
+    // A quarter turn right sends (x, y) of the 6000 x 4000 photo to (4000 - y, x).
+    expect(points).toEqual([
+      { x: 3500, y: 1000 },
+      { x: 3500, y: 2000 },
+      { x: 2500, y: 1500 },
+    ]);
+    expect(next.masks[0].subMasks[0].parameters.feather).toBe(0.1);
   });
 
   it('ignores masks that are not shapes', () => {

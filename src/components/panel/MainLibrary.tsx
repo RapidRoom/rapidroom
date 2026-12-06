@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
   Rows3,
   MemoryStick,
+  Presentation,
 } from 'lucide-react';
 import CullingView from './library/CullingView';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -38,7 +39,7 @@ import { GroupBadgeInfo, GroupId } from '../../utils/imageGrouping';
 import { ImportState, Status } from '../../types/export';
 import Text from '../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
-import { useLibraryStore } from '../../store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from '../../store/useLibraryStore';
 import { Job, useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useShortcut } from '../../hooks/useShortcuts';
@@ -48,8 +49,14 @@ import LibraryGrid from './library/LibraryGrid';
 import EmptyFolderPhotos from '../ui/EmptyFolderPhotos';
 import { JobsMenu } from './library/JobsMenu';
 import { SearchInput, ViewOptionsDropdown } from './library/LibraryHeader';
+import SmartAlbumControls from './library/SmartAlbumControls';
+import AiSearchBanner from './library/AiSearchBanner';
 import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../utils/rapidroom';
+import { executeAppAction } from '../../utils/appActions';
+import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
+import { sharpnessFilterActive } from '../../utils/focusScores';
+import { useLibraryFocusScores } from '../../hooks/useFocusScores';
 
 interface MainLibraryProps {
   activePath: string | null;
@@ -171,7 +178,9 @@ export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
   const isCardFolder = isPathInCardRoot(props.currentFolderPath, props.cardBrowseRoot);
   const settingsShortcut = useShortcut('open_settings');
+  const presentationShortcut = useShortcut('toggle_fullscreen');
   const setUI = useUIStore((state) => state.setUI);
+  useLibraryFocusScores();
   const [appVersion, setAppVersion] = useState('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState('');
@@ -195,9 +204,11 @@ export default function MainLibrary(props: MainLibraryProps) {
   };
 
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
+  const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
   const totalPhotos = useLibraryStore((state) => state.imageList.length);
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const hasFilters =
+    hasSimilaritySearch ||
     searchCriteria.tags.length > 0 ||
     searchCriteria.text.trim() !== '' ||
     filterCriteria.rating !== 0 ||
@@ -205,8 +216,13 @@ export default function MainLibrary(props: MainLibraryProps) {
     (!!filterCriteria.rawStatus && filterCriteria.rawStatus !== RawStatus.All) ||
     (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
-    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all');
+    (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    sharpnessFilterActive(filterCriteria);
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
+  const activeAlbum = useLibraryStore((state) =>
+    state.activeAlbumId ? findAlbumItem(state.albumTree, state.activeAlbumId) : null,
+  );
+  const smartAlbumError = useLibraryStore((state) => state.smartAlbumError);
   const matchingPhotos = props.matchingPhotoCount ?? props.imageList.length;
   const hasUnfilteredImages = useLibraryStore((state) => state.imageList.length > 0);
   const isAlbumOpen = useLibraryStore((state) => state.activeAlbumId !== null);
@@ -268,11 +284,13 @@ export default function MainLibrary(props: MainLibraryProps) {
       { key: 'date', label: t('library.sort.dateModified') },
       { key: 'rating', label: t('library.sort.rating') },
       { key: 'date_taken', label: t('library.sort.dateTaken') },
+      { key: 'folder_date', label: t('library.sort.folderDate') },
       { key: 'focal_length', label: t('library.sort.focalLength') },
       { key: 'iso', label: t('library.sort.iso') },
       { key: 'shutter_speed', label: t('library.sort.shutterSpeed') },
       { key: 'aperture', label: t('library.sort.aperture') },
       { key: 'edited', label: t('library.sort.editedStatus') },
+      { key: 'sharpness', label: t('library.sort.sharpness') },
     ],
     [t],
   );
@@ -633,6 +651,17 @@ export default function MainLibrary(props: MainLibraryProps) {
           )}
         </div>
         <div className="flex items-center gap-4 shrink-0">
+          {props.imageList.some(isPresentationImage) && (
+            <Button
+              variant="ghost"
+              aria-label={t('library.presentation.title')}
+              data-tooltip={t('library.presentation.title')}
+              onClick={() => executeAppAction('toggle_fullscreen')}
+              {...presentationShortcut}
+            >
+              <Presentation size={18} />
+            </Button>
+          )}
           {props.importState.status === Status.Importing && (
             <Text as="div" color={TextColors.accent} className="flex items-center gap-2 animate-pulse">
               <FolderInput size={16} />
@@ -660,6 +689,7 @@ export default function MainLibrary(props: MainLibraryProps) {
 
           <div className="flex items-center bg-surface p-1 rounded-lg gap-1 border border-border-color/20">
             <SearchInput indexingProgress={props.aiTaggingJob?.progress} isIndexing={!!props.aiTaggingJob} />
+            <SmartAlbumControls />
             <ViewOptionsDropdown
               libraryViewMode={props.libraryViewMode}
               onSelectSize={props.onThumbnailSizeChange}
@@ -706,7 +736,25 @@ export default function MainLibrary(props: MainLibraryProps) {
         </div>
       </header>
 
-      {props.imageList.length > 0 ? (
+      <AiSearchBanner />
+
+      {activeAlbum?.type === 'smart' && smartAlbumError ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+          <AlertTriangle className="h-12 w-12 text-text-secondary mb-4" />
+          <Text variant={TextVariants.heading} color={TextColors.secondary}>
+            {t(
+              smartAlbumError === 'folderUnavailable'
+                ? 'library.smartAlbums.folderUnavailable'
+                : 'library.smartAlbums.unsupportedVersion',
+            )}
+          </Text>
+          <Text className="mt-2 max-w-sm" color={TextColors.secondary}>
+            {smartAlbumError === 'folderUnavailable'
+              ? t('library.smartAlbums.folderUnavailableDescription', { path: activeAlbum.rules.scope.path })
+              : t('library.smartAlbums.unsupportedVersionDescription')}
+          </Text>
+        </div>
+      ) : props.imageList.length > 0 ? (
         libraryDisplayMode === LibraryDisplayMode.Cull ? (
           <CullingView {...props} />
         ) : (
@@ -752,7 +800,7 @@ export default function MainLibrary(props: MainLibraryProps) {
             onShowSubfolders={() => props.setLibraryViewMode(LibraryViewMode.Recursive)}
           />
         </div>
-      ) : searchCriteria.tags.length > 0 || searchCriteria.text ? (
+      ) : hasSimilaritySearch || searchCriteria.tags.length > 0 || searchCriteria.text ? (
         <div
           className="flex-1 flex flex-col items-center justify-center text-text-secondary text-center"
           onContextMenu={props.onEmptyAreaContextMenu}

@@ -96,3 +96,19 @@ pub(crate) fn close_terminal_sessions(app_handle: &tauri::AppHandle) {
     any(target_os = "linux", target_os = "macos", target_os = "windows")
 )))]
 pub(crate) fn close_terminal_sessions(_app_handle: &tauri::AppHandle) {}
+
+#[cfg(all(
+    feature = "terminal",
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+))]
+pub(crate) fn lock_terminal_sessions(app_handle: &tauri::AppHandle) {
+    app_handle
+        .state::<crate::platform::terminal_pty::Sessions>()
+        .lock();
+}
+
+#[cfg(not(all(
+    feature = "terminal",
+    any(target_os = "linux", target_os = "macos", target_os = "windows")
+)))]
+pub(crate) fn lock_terminal_sessions(_app_handle: &tauri::AppHandle) {}

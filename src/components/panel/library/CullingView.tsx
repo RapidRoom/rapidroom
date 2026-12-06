@@ -31,7 +31,9 @@ import Text from '../../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useCullingPreviewPrefetch } from '../../../hooks/useCullingPreviewPrefetch';
 import { cullingPreviewKey } from '../../../utils/cullingPreviewQueue';
+import { cullingPanePaths } from '../../../utils/cullingPanes';
 import { useImageRenderSize } from '../../../hooks/useImageRenderSize';
+import { useUIStore } from '../../../store/useUIStore';
 import { useProcessStore } from '../../../store/useProcessStore';
 import { useLibraryStore } from '../../../store/useLibraryStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
@@ -41,9 +43,13 @@ import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
+import { getGroupingMode } from '../../../utils/groupingMode';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
+import { AfPointBoxes } from '../../rapidroom/AfPointsOverlay';
+import { useAfAreas } from '../../../hooks/useAfPoints';
+import { mapAfAreas } from '../../../utils/afPoints';
 
 const NOOP = () => {};
 
@@ -117,11 +123,7 @@ export function CullingPreview({
   const { handleRate, handleToggleFlag, handleSetColorLabel, handleTagsChanged } = useLibraryActions();
   const USER_TAG_PREFIX = 'user:';
   const getPathsToUpdate = () =>
-    expandGroupedPaths(
-      useLibraryStore.getState().imageList,
-      [image.path],
-      useSettingsStore.getState().appSettings?.grouping ?? 'off',
-    );
+    expandGroupedPaths(useLibraryStore.getState().imageList, [image.path], getGroupingMode());
 
   const currentColor = useMemo(() => {
     return image.tags?.find((t) => t.startsWith('color:'))?.substring(6) || null;
@@ -401,6 +403,11 @@ export function CullingPreview({
 
   const knownDimensions = initialPreview?.thumbKey === safeThumbKey ? (initialPreview.dimensions ?? null) : null;
   const previewFrame = useImageRenderSize(containerRef, knownDimensions);
+  const afPointsOn = useUIStore((s) => s.afPoints);
+  const afAreas = useAfAreas(image.path, afPointsOn && !isVideo);
+  const [shownSize, setShownSize] = useState<{ width: number; height: number } | null>(null);
+  const afFrame = useImageRenderSize(containerRef, shownSize);
+  const afRects = useMemo(() => (afAreas && shownSize ? mapAfAreas(afAreas, shownSize) : []), [afAreas, shownSize]);
   const thumbnailFrameStyle: React.CSSProperties | undefined =
     previewFrame.containerWidth > 0 && previewFrame.containerHeight > 0 && knownDimensions
       ? {
@@ -473,7 +480,11 @@ export function CullingPreview({
           {highResSrc && (
             <motion.img
               ref={imageRef}
-              onLoad={updateFitScale}
+              onLoad={(event) => {
+                updateFitScale();
+                const { naturalWidth, naturalHeight } = event.currentTarget;
+                setShownSize(naturalWidth && naturalHeight ? { width: naturalWidth, height: naturalHeight } : null);
+              }}
               initial={wasCached.current ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.15 }}
@@ -483,6 +494,20 @@ export function CullingPreview({
               alt={t('library.culling.altCullingPreviewHighRes')}
               draggable={false}
             />
+          )}
+          {afRects.length > 0 && afFrame.containerWidth > 0 && afFrame.containerHeight > 0 && (
+            <div
+              className="absolute"
+              data-testid="culling-af-points"
+              style={{
+                left: `${(afFrame.offsetX / afFrame.containerWidth) * 100}%`,
+                top: `${(afFrame.offsetY / afFrame.containerHeight) * 100}%`,
+                width: `${(afFrame.width / afFrame.containerWidth) * 100}%`,
+                height: `${(afFrame.height / afFrame.containerHeight) * 100}%`,
+              }}
+            >
+              <AfPointBoxes rects={afRects} />
+            </div>
           )}
         </div>
       </div>
@@ -1128,15 +1153,16 @@ export default function CullingView(props: any) {
     ],
   );
 
-  const displayPaths = multiSelectedPaths.slice(-6);
+  const displayPaths = cullingPanePaths(multiSelectedPaths);
   const displayImages = displayPaths
     .map((p: string) => imageList.find((img: ImageFile) => img.path === p))
     .filter(Boolean);
   const displayCount = displayImages.length;
+  const presentationOpen = useUIStore((state) => state.libraryPresentation !== null);
   const previewFailures = useCullingPreviewPrefetch(
-    imageList.map((image: ImageFile) => image.path),
-    displayPaths,
-    activePath,
+    presentationOpen ? [] : imageList.map((image: ImageFile) => image.path),
+    presentationOpen ? [] : displayPaths,
+    presentationOpen ? null : activePath,
   );
 
   const handleSidebarEmptyClick = (e: React.MouseEvent) => {

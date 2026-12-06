@@ -1,0 +1,13 @@
+{
+  "id": "618-rust-robustness",
+  "title": "Robustness: a stalled model download times out, no hidden denoise lock files next to photos, Sony lens table lookups skip the sidecar, auto straighten/adjust, LUT import and lens info no longer freeze the window, generative replace uploads are identified by their content",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (code review 2026-12)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": false,
+  "notes": "Low-severity items of the 2026-12 code review. No render change."
+}

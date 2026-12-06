@@ -1,7 +1,7 @@
 import type { Adjustments, AiPatch, MaskContainer } from './adjustments';
 import { Mask, type SubMask } from '../types/masks';
 
-// Shape masks (radial, linear, rectangle, pen, brush, flow) are saved in the oriented, straightened
+// Shape masks (radial, linear, rectangle, pen, polygon, brush, flow) are saved in the oriented, straightened
 // frame: the image after the 90 degree steps, the flips and the fine rotation, before the crop. When
 // that geometry changes, the saved numbers have to move with the photo, or the mask lands on other
 // content. Rust reads them in that frame (masks/shapes.rs), so only the saved numbers change here.
@@ -139,6 +139,10 @@ const remapShapeParameters = (type: Mask, p: Record<string, unknown>, map: Affin
         return { ...anchor, inX: inHandle.x, inY: inHandle.y, outX: outHandle.x, outY: outHandle.y };
       });
       return { ...p, points };
+    }
+    case Mask.Polygon: {
+      if (!Array.isArray(p.points)) return null;
+      return { ...p, points: p.points.map((point) => (point ? mapPoint(map, point) : point)) };
     }
     case Mask.Brush:
     case Mask.Flow: {

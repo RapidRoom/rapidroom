@@ -13,8 +13,9 @@ downloads finish. Alternatively, obtain a trusted copy of a compatible cache fro
 another installation. Keep the original filenames and respect each model's
 licence. This helper does not obtain or distribute weights.
 
-The included [registry](models/offline-registry.json) lists 13 assets totalling
-1,565,912,459 bytes (about 1.46 GiB), including optional Relight normals:
+The included [registry](models/offline-registry.json) lists 14 assets totalling
+1,683,091,692 bytes (about 1.57 GiB), including optional Relight normals and the
+optional Okeinla denoise model:
 
 | Feature                           | Files                                                 |
 | --------------------------------- | ----------------------------------------------------- |
@@ -23,8 +24,17 @@ The included [registry](models/offline-registry.json) lists 13 assets totalling
 | Remove                            | LaMa                                                  |
 | Relight normals                   | MoGe                                                  |
 | Denoise                           | NIND, Fast, Best, Sharpen                             |
+| Denoise, optional                 | Okeinla 1.1 (117,179,233 bytes, GPL-3.0)              |
 
-Twelve ONNX checksums match the application pins at the registry's source commit.
+Okeinla is marked `"optional": true`. A missing optional file does not make a
+check fail, and `--prepare` copies it only when the source directory has it. The
+app downloads it only after you agree in the Denoise dialog; to use it offline,
+download it there once while connected, or copy `okeinla-1.1-model_bayer.onnx`
+(the `onnx/model_bayer.onnx` file of the pinned Hugging Face revision, renamed)
+into the cache with `--prepare`.
+
+Thirteen ONNX checksums match the application pins at the registry's source commit
+(Okeinla's was added later, with #627).
 The tokenizer checksum records the compatible file used in an installed-app
 offline rehearsal; the application itself currently checks only that it exists.
 A mismatch needs investigation: do not replace registry hashes merely to make a

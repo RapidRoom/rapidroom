@@ -35,6 +35,7 @@ async function mount() {
   await act(async () => root!.render(createElement(CloudAuthProvider, null, createElement(Child))));
 }
 beforeEach(() => {
+  mockCommand(Invokes.LockTerminalForCloudSession, () => null);
   mocks.init.mockReset();
   mocks.provider.mockClear();
   mocks.token.mockReset();
@@ -91,6 +92,19 @@ describe('persisted cloud opt-in', () => {
     await act(async () => useSettingsStore.getState().setAppSettings(settings('cloud')));
     expect(mocks.init).toHaveBeenCalledTimes(1);
     expect(auth.isSignedIn).toBe(true);
+  });
+
+  it('does not initialize Clerk when the terminal cannot be locked first', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockCommand(Invokes.LockTerminalForCloudSession, () => {
+      throw new Error('backend unavailable');
+    });
+    useSettingsStore.getState().setAppSettings(settings('cloud'));
+    await mount();
+    expect(mocks.init).not.toHaveBeenCalled();
+    expect(mocks.provider).not.toHaveBeenCalled();
+    expect(useCloudStore.getState().authStatus).toBe('unavailable');
+    expect(auth.isSignedIn).toBe(false);
   });
 
   it('waits for a successful preference save before initializing cloud', async () => {

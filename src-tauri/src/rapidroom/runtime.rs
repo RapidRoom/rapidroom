@@ -18,14 +18,10 @@ pub(crate) fn ort_library_path(
         target_os = "linux",
         target_arch = "x86_64"
     ))]
-    let accelerated = crate::ai::openvino_runtime::configure(resource_path);
-    #[cfg(not(all(
-        feature = "native-openvino",
-        target_os = "linux",
-        target_arch = "x86_64"
-    )))]
-    let accelerated: Option<std::path::PathBuf> = None;
-    accelerated.unwrap_or_else(|| resource_path.join(library_name))
+    if let Some(accelerated) = crate::ai::openvino_runtime::configure(resource_path) {
+        return accelerated;
+    }
+    resource_path.join(library_name)
 }
 
 #[cfg(feature = "mcp")]

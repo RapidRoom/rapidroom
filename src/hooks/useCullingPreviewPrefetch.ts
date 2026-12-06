@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { useUIStore } from '../store/useUIStore';
@@ -84,13 +85,26 @@ export function useCullingPreviewPrefetch(
 ): Record<string, string> {
   const medium = useProcessStore((state) => state.mediumThumbnails);
   const small = useProcessStore((state) => state.thumbnails);
+  const hasEditorImage = useEditorStore((state) => !!state.selectedImage);
   const signature = JSON.stringify(
     cullingPreviewWindow(paths, visible, active).map((path) => ({
       path,
       thumbKey: cullingPreviewKey(medium[path] || small[path] || ''),
     })),
   );
+  // The library stays mounted behind the editor, where culling renders would only slow the editor down.
+  // Pause there and catch up with the latest edits when the library is shown again.
+  const hidden = useUIStore((state) => state.activeView === 'editor') && hasEditorImage;
   const retained = active && visible.includes(active) ? active : null;
+  // Keep the selected photo's request as it was when the editor opened. The editor may be waiting on that decode
+  // (load_image joins it); cancelling it would make the editor start the decode again. Edits don't change this key.
+  const selectedRequest = useRef('[]');
+  if (!hidden) {
+    selectedRequest.current = JSON.stringify(
+      (JSON.parse(signature) as CullingPreviewRequest[]).filter((request) => request.path === retained),
+    );
+  }
+  const wanted = hidden ? selectedRequest.current : signature;
   const [failures, setFailures] = useState<Record<string, string>>({});
   const queue = useMemo(
     () =>
@@ -102,8 +116,15 @@ export function useCullingPreviewPrefetch(
     [],
   );
   useEffect(() => setRetainedPath(retained), [retained]);
+  // load_image promotes the retained decode when the editor opens, which clears the backend's retained path.
+  // Send it again when the library comes back so the selected photo's warm decode is reused.
+  const wasHidden = useRef(false);
   useEffect(() => {
-    const requests = JSON.parse(signature) as CullingPreviewRequest[];
+    if (wasHidden.current && !hidden) setRetainedPath(retained);
+    wasHidden.current = hidden;
+  }, [hidden, retained]);
+  useEffect(() => {
+    const requests = JSON.parse(wanted) as CullingPreviewRequest[];
     setFailures((prior) =>
       Object.fromEntries(
         Object.entries(prior).filter(([path, key]) =>
@@ -112,7 +133,7 @@ export function useCullingPreviewPrefetch(
       ),
     );
     queue.update(requests, retained);
-  }, [queue, retained, signature]);
+  }, [queue, retained, wanted]);
   useEffect(
     () => () => {
       queue.stop();

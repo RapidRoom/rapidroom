@@ -1,0 +1,13 @@
+{
+  "id": "774-focus-score-stale-path",
+  "title": "Score a photo again when its file changed under the same name",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The library's sharpness scores were kept by path and never refreshed, so a photo that reused a deleted or renamed photo's name (or was replaced in place) showed the old score in the panel, the sort and the filter. Each score now remembers the listing's modified time, and a score whose photo has a different modified time is dropped and asked for again. The backend already checked size and mtime, so nothing new is read from the share. RapidRoom-only: upstream has no focus scores."
+}

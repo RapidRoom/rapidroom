@@ -1,0 +1,13 @@
+{
+  "id": "735-copy-import-pair-xmp",
+  "title": "Copying or importing only the JPEG of a RAW+JPEG pair no longer brings the raw's IMG.xmp",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (with Claude Code)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Follows the pair rule of #725: IMG_0001.xmp belongs to the raw and the JPEG uses IMG_0001.JPG.xmp. Copying or importing only the JPEG used to bring IMG_0001.xmp along, so the copy picked up the raw's rating and keywords. It now takes only IMG_0001.JPG.xmp. Importing the raw takes IMG_0001.xmp, and with 'remove sources' it no longer leaves it on the card beside the JPEG. IMG_0001.xmp stays on the card while another raw of the same name, a name that differs in case, or a file RapidRoom does not know remains. A lone photo, a raw, the other shared sidecars (.acr, .dop) and darktable-style names (IMG_0001.ARW.xmp) behave as before."
+}

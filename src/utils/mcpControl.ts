@@ -7,6 +7,7 @@ export interface McpControlStatus {
   available: boolean;
   enabled: boolean;
   port: number;
+  generation: number;
 }
 export const readMcpControl = () => invoke<McpControlStatus>(Invokes.McpControlStatus);
 

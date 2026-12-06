@@ -231,6 +231,31 @@ pub fn base_fingerprints(base: &DynamicImage) -> [u64; 2] {
     })
 }
 
+enum Attempt {
+    Busy,
+    Cached,
+    Ran(Result<(), String>),
+}
+
+struct PendingGuard<'a> {
+    cache: &'a BaseCache,
+    key: String,
+}
+
+impl Drop for PendingGuard<'_> {
+    fn drop(&mut self) {
+        self.cache.state().pending.remove(&self.key);
+    }
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string())
+}
+
 pub struct Job {
     pub key: String,
     pub source: String,
@@ -540,6 +565,10 @@ impl BaseCache {
         if !self.state().pending.insert(job.key.clone()) {
             return;
         }
+        let pending = PendingGuard {
+            cache: self,
+            key: job.key.clone(),
+        };
 
         let app_handle = app_handle.clone();
         let loaded_image = loaded_image.clone();
@@ -547,11 +576,10 @@ impl BaseCache {
         self.emit_progress(&app_handle, &path, 0.0);
 
         tauri::async_runtime::spawn(async move {
-            let key = job.key.clone();
             let result = self
                 .generate(&app_handle, loaded_image, job, refresh_thumbnail, load, run)
                 .await;
-            self.state().pending.remove(&key);
+            drop(pending);
             crate::ai::jobs::release_deferred(&path);
             if let Err(error) = &result {
                 log::error!("{} failed for {}: {}", self.label, path, error);
@@ -628,34 +656,69 @@ impl BaseCache {
         L: Future<Output = Result<S, String>>,
         R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
     {
+        let result = self.run_blocking(path, base, key, load, run, &|progress| {
+            self.emit_progress(app_handle, path, progress)
+        });
+        match result {
+            Attempt::Busy => Ok(false),
+            Attempt::Cached => Ok(true),
+            Attempt::Ran(result) => {
+                self.emit_result(app_handle, path, &result);
+                result.map(|()| true)
+            }
+        }
+    }
+
+    /// `Busy` means another caller already holds the key. The key is released
+    /// on every exit, including a panic in `load`, `run` or `store`, which is
+    /// turned into an `Err`. Failures are not cached: the next call retries.
+    fn run_blocking<S, L, R>(
+        &self,
+        path: &str,
+        base: &DynamicImage,
+        key: String,
+        load: L,
+        run: R,
+        progress: &(dyn Fn(f32) + Sync),
+    ) -> Attempt
+    where
+        L: Future<Output = Result<S, String>>,
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
+    {
         let source = source_string(path);
         if !self.state().pending.insert(key.clone()) {
-            return Ok(false);
+            return Attempt::Busy;
         }
+        let _pending = PendingGuard {
+            cache: self,
+            key: key.clone(),
+        };
 
         let fingerprints = base_fingerprints(base);
         if self.is_ready(&key, &source, fingerprints) {
-            self.state().pending.remove(&key);
-            return Ok(true);
+            return Attempt::Cached;
         }
 
-        self.emit_progress(app_handle, path, 0.0);
+        progress(0.0);
         let job = Job {
-            key: key.clone(),
+            key,
             source,
             fingerprint: fingerprints[0],
         };
-        let result = tauri::async_runtime::block_on(load).and_then(|session| {
-            let image = run(session, base, &|progress| {
-                self.emit_progress(app_handle, path, progress)
-            })?;
-            self.store(job, image);
-            Ok(())
-        });
-
-        self.state().pending.remove(&key);
-        self.emit_result(app_handle, path, &result);
-        result.map(|()| true)
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            tauri::async_runtime::block_on(load).and_then(|session| {
+                let image = run(session, base, progress)?;
+                self.store(job, image);
+                Ok(())
+            })
+        }));
+        Attempt::Ran(result.unwrap_or_else(|payload| {
+            Err(format!(
+                "{} generation panicked: {}",
+                self.label,
+                panic_message(payload.as_ref())
+            ))
+        }))
     }
 
     fn files(&self) -> Vec<PathBuf> {
@@ -686,5 +749,111 @@ impl BaseCache {
         state.entries.clear();
         state.epoch += 1;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pending_tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    static TEST_CACHE: BaseCache = BaseCache::new(
+        "pending-test",
+        "bin",
+        b"RRTESTA1",
+        b"RRTESTA0",
+        "pending-test",
+        "Pending test",
+    );
+
+    fn base() -> DynamicImage {
+        DynamicImage::ImageRgb32F(Rgb32FImage::new(4, 4))
+    }
+
+    fn attempt(
+        cache: &'static BaseCache,
+        key: &str,
+        run: impl FnOnce() -> Result<Rgb32FImage, String>,
+    ) -> Attempt {
+        cache.run_blocking(
+            "/tmp/pending-test.raw",
+            &base(),
+            key.to_string(),
+            async { Ok::<(), String>(()) },
+            |(), _, _| run(),
+            &|_| {},
+        )
+    }
+
+    fn panics_with_waiter(key: &'static str) -> (Attempt, Attempt) {
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let generator = std::thread::spawn(move || {
+            attempt(&TEST_CACHE, key, || {
+                started_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                panic!("boom");
+            })
+        });
+        started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(TEST_CACHE.is_pending(key));
+
+        let (waiter_tx, waiter_rx) = mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            let mut first = true;
+            loop {
+                let result = attempt(&TEST_CACHE, key, || Err("waiter generator failed".into()));
+                if matches!(result, Attempt::Busy) {
+                    if first {
+                        waiter_tx.send(()).unwrap();
+                        first = false;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                return result;
+            }
+        });
+        waiter_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        release_tx.send(()).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let join = |handle: std::thread::JoinHandle<Attempt>| {
+            while !handle.is_finished() {
+                assert!(Instant::now() < deadline, "timed out: key stuck in pending");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            handle.join().unwrap()
+        };
+        (join(generator), join(waiter))
+    }
+
+    #[test]
+    fn a_panicking_generator_releases_the_key_and_waiters_get_an_error() {
+        let (generator, waiter) = panics_with_waiter("panic-key");
+        match generator {
+            Attempt::Ran(Err(e)) => assert!(e.contains("boom"), "{e}"),
+            _ => panic!("the panic should come back as an error"),
+        }
+        assert!(matches!(waiter, Attempt::Ran(Err(e)) if e == "waiter generator failed"));
+        assert!(!TEST_CACHE.is_pending("panic-key"));
+    }
+
+    #[test]
+    fn a_request_after_a_panic_generates_again() {
+        let _ = panics_with_waiter("retry-key");
+        let result = attempt(&TEST_CACHE, "retry-key", || Ok(Rgb32FImage::new(4, 4)));
+        assert!(matches!(result, Attempt::Ran(Ok(()))));
+        assert!(!TEST_CACHE.is_pending("retry-key"));
+        let again = attempt(&TEST_CACHE, "retry-key", || panic!("already cached"));
+        assert!(matches!(again, Attempt::Cached));
+    }
+
+    #[test]
+    fn an_error_from_the_generator_also_releases_the_key() {
+        let result = attempt(&TEST_CACHE, "err-key", || Err("nope".into()));
+        assert!(matches!(result, Attempt::Ran(Err(e)) if e == "nope"));
+        assert!(!TEST_CACHE.is_pending("err-key"));
     }
 }

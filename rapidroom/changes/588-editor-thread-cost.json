@@ -1,0 +1,12 @@
+{
+  "id": "editor-thread-cost",
+  "title": "Reduce drawing listener churn and stop mirroring editor edits to disabled AI control",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Mouse drawing and picker use stable listeners. Touch tracking starts only for touch gestures. AI control mirrors the editor when its listener is enabled."
+}
