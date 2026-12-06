@@ -1,0 +1,14 @@
+{
+  "id": "788-flaky-unwritten-memo",
+  "title": "Make the unwritten-refresh memo capacity test deterministic",
+  "category": "ci",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "The bounded-insert logic now has a pure helper, and its capacity regression test uses a local map instead of the process-global memo shared by parallel tests. Application behavior is unchanged."
+}
