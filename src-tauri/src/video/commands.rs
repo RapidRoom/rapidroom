@@ -525,7 +525,7 @@ fn grade_filmstrip(
                 white_balance: None,
                 maps: &[],
                 follows: &[],
-                stamps: false,
+                retouch: false,
                 footage: true,
                 view: FrameView::default(),
                 grain_frame: index as u64,

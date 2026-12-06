@@ -856,7 +856,10 @@ mod tests {
                 64,
                 1.0,
                 (0.0, 0.0),
-                Some(&warped),
+                crate::masks::generation::MaskContent {
+                    image: Some(&warped),
+                    ..Default::default()
+                },
             );
             assert!(
                 rendered.is_some(),

@@ -31,7 +31,8 @@ use crate::export::settings::{
 };
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
-    MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap, parse_mask_definitions,
+    MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
+    parse_mask_definitions,
 };
 use crate::metadata::sidecar::ImageMetadata;
 use crate::render::adjustment_utils::{apply_spatial_transformations, is_effect_enabled};
@@ -141,7 +142,7 @@ pub(crate) fn process_source_view(
                 img_h,
                 scale,
                 crop_offset,
-                warped_image.as_deref(),
+                MaskContent::of(js_adjustments, warped_image.as_ref()),
             )
         })
         .collect();

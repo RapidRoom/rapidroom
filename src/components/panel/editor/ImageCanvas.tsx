@@ -81,7 +81,7 @@ import {
   ShapeParameters,
 } from './overlays/ShapeMaskOverlay';
 import { PenPoint, newPenPoint } from '../../../utils/maskShapes';
-import { countPatchesOfType, createSubMask, getStrokeCenter } from '../../../utils/maskUtils';
+import { countPatchesOfType, createSubMask, geometryAnchor, getStrokeCenter } from '../../../utils/maskUtils';
 import {
   calculateStraightenAngle,
   getCropViewLayout,
@@ -165,7 +165,7 @@ interface ImageCanvasProps {
   maskOverlay: MaskOverlayImage | null;
   onGenerateAiMask(id: string | null, start: Coord, end: Coord): void;
   onLiveMaskPreview?: (previewMaskDef: MaskContainer | AiPatch) => void;
-  onDirectPatch?(subMaskId: string, source?: Coord | null): Promise<void> | void;
+  onStampSource?(subMaskId: string): Promise<void> | void;
   onQuickErase(subMaskId: string | null, startPoint: Coord, endpoint: Coord): void;
   onSelectAiSubMask(id: string | null): void;
   onSelectMask(id: string | null): void;
@@ -1591,7 +1591,7 @@ const ImageCanvas = memo(
     maskOverlay,
     onGenerateAiMask,
     onLiveMaskPreview,
-    onDirectPatch,
+    onStampSource,
     onQuickErase,
     onSelectAiSubMask,
     onSelectMask,
@@ -1749,45 +1749,6 @@ const ImageCanvas = memo(
     }, [isWgpuHandoffFading]);
     const { t } = useTranslation();
 
-    const directPatchStateRef = useRef({
-      inFlight: false,
-      pending: false,
-      activeId: null as string | null,
-      source: null as Coord | null,
-    });
-
-    const triggerDirectPatch = useCallback(
-      async (activeId: string, source: Coord | null = null) => {
-        if (!onDirectPatch) return;
-
-        if (directPatchStateRef.current.inFlight) {
-          directPatchStateRef.current.pending = true;
-          directPatchStateRef.current.activeId = activeId;
-          directPatchStateRef.current.source = source;
-          return;
-        }
-
-        directPatchStateRef.current.inFlight = true;
-        directPatchStateRef.current.pending = false;
-
-        const storedParameters = getShownAiSubMask(activeId)?.parameters;
-        const storedSource =
-          storedParameters?.sourceX !== undefined && storedParameters?.sourceY !== undefined
-            ? { x: storedParameters.sourceX, y: storedParameters.sourceY }
-            : null;
-
-        try {
-          await onDirectPatch(activeId, source ?? storedSource);
-        } finally {
-          directPatchStateRef.current.inFlight = false;
-          if (directPatchStateRef.current.pending && directPatchStateRef.current.activeId) {
-            triggerDirectPatch(directPatchStateRef.current.activeId, directPatchStateRef.current.source);
-          }
-        }
-      },
-      [onDirectPatch],
-    );
-
     const cloneStrokeRef = useRef<{
       id: string;
       lines: Array<DrawnLine>;
@@ -1813,9 +1774,9 @@ const ImageCanvas = memo(
         updateSubMask(id, {
           parameters: { ...parameters, lines, ...(source && { sourceX: source.x, sourceY: source.y }) },
         });
-        triggerDirectPatch(id, source);
+        if (!source) onStampSource?.(id);
       },
-      [updateSubMask, triggerDirectPatch],
+      [updateSubMask, onStampSource],
     );
 
     const createCloneSpot = useCallback(
@@ -1845,24 +1806,15 @@ const ImageCanvas = memo(
       [selectedImage, setAdjustments, onSelectAiPatchContainer, onSelectAiSubMask, t],
     );
 
-    const handleCloneSourceDragEnd = useCallback(
+    const handleCloneSourceMove = useCallback(
       (source: Coord) => {
         const id = useEditorStore.getState().activeAiSubMaskId;
         const subMask = id ? getStoredAiSubMask(id) : undefined;
         if (!subMask || !id) return;
         const moved = storedAiParameters(id, { sourceX: source.x, sourceY: source.y });
         updateStoredSubMask(id, { parameters: { ...subMask.parameters, ...moved } });
-        triggerDirectPatch(id, source);
       },
-      [updateStoredSubMask, triggerDirectPatch],
-    );
-
-    const handleCloneSourceDrag = useCallback(
-      (source: Coord) => {
-        if (isVideoRetouch()) handleCloneSourceDragEnd(source);
-        else if (activeAiSubMaskId) triggerDirectPatch(activeAiSubMaskId, source);
-      },
-      [activeAiSubMaskId, triggerDirectPatch, handleCloneSourceDragEnd],
+      [updateStoredSubMask],
     );
 
     const viewportWidth = imageRenderSize.containerWidth;
@@ -2904,6 +2856,7 @@ const ImageCanvas = memo(
           newParams.flipHorizontal = adjustments.flipHorizontal || false;
           newParams.flipVertical = adjustments.flipVertical || false;
           newParams.orientationSteps = adjustments.orientationSteps || 0;
+          newParams.anchor = geometryAnchor(adjustments);
           delete newParams.isInitialDraw;
 
           const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
@@ -3030,10 +2983,6 @@ const ImageCanvas = memo(
               },
             });
 
-            if (isDirectPatchActive && activeId) {
-              triggerDirectPatch(activeId);
-            }
-
             lastBrushPoint.current = endImageSpace;
             isDrawing.current = false;
             currentLine.current = null;
@@ -3110,7 +3059,6 @@ const ImageCanvas = memo(
         createCloneSpot,
         activeLineFlow,
         strokeTransformParams,
-        triggerDirectPatch,
         isAiSubjectActive,
         isParametricActive,
         brushSettings,
@@ -3362,8 +3310,6 @@ const ImageCanvas = memo(
                 lines: existingLines,
               },
             });
-
-            triggerDirectPatch(activeId);
           } else if (activeSubMask && isBrushActive) {
             const { scale } = imageRenderSize;
 
@@ -3410,7 +3356,6 @@ const ImageCanvas = memo(
         isCloneOrHealActive,
         isLiquifyActive,
         isRetouchActive,
-        triggerDirectPatch,
         commitCloneLines,
         activeLineFlow,
         isAiSubjectActive,
@@ -3668,10 +3613,6 @@ const ImageCanvas = memo(
         if (lastPoint) {
           lastBrushPoint.current = lastPoint;
         }
-
-        if (isDirectPatchActive && activeId) {
-          triggerDirectPatch(activeId);
-        }
       }
     }, [
       isGuidedPerspectiveActive,
@@ -3693,8 +3634,6 @@ const ImageCanvas = memo(
       isCloneOrHealActive,
       isLiquifyActive,
       isRetouchActive,
-      isDirectPatchActive,
-      triggerDirectPatch,
       commitCloneLines,
       getCloneOffset,
       activeLineFlow,
@@ -4404,9 +4343,8 @@ const ImageCanvas = memo(
                       imageScale={imageRenderSize.scale}
                       zoom={effectiveZoomScale}
                       toScreen={toOverlayPoint}
-                      onSourceDrag={handleCloneSourceDrag}
+                      onSourceMove={handleCloneSourceMove}
                       onDragStateChange={(isDragging) => setEditor({ isSliderDragging: isDragging })}
-                      onSourceDragEnd={handleCloneSourceDragEnd}
                       tooltip={t('editor.ai.cloneHeal.dragSource')}
                     />
                   )}

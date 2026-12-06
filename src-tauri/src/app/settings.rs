@@ -199,6 +199,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "aiDenoiseDetail",
         "aiUpscaleEnabled",
         "aiUpscaleDetail",
+        "shakeReductionEnabled",
         "chromaticAberrationRedCyan",
         "chromaticAberrationBlueYellow",
         "negativeConversionEnabled",
@@ -672,6 +673,10 @@ pub fn default_ai_upscale_cache_limit_gb() -> u32 {
     25
 }
 
+pub fn default_ai_shake_reduction_cache_limit_gb() -> u32 {
+    25
+}
+
 pub fn default_thumbnail_cache_limit_gb() -> u32 {
     10
 }
@@ -834,6 +839,8 @@ pub struct AppSettings {
     pub ai_maps_cache_limit_gb: Option<u32>,
     #[serde(default)]
     pub ai_upscale_cache_limit_gb: Option<u32>,
+    #[serde(default)]
+    pub ai_shake_reduction_cache_limit_gb: Option<u32>,
     #[serde(default)]
     pub video_cache_limit_gb: Option<u32>,
     #[serde(default)]
@@ -1100,6 +1107,7 @@ impl Default for AppSettings {
             thumbnail_cache_limit_gb: Some(default_thumbnail_cache_limit_gb()),
             ai_maps_cache_limit_gb: Some(default_ai_maps_cache_limit_gb()),
             ai_upscale_cache_limit_gb: Some(default_ai_upscale_cache_limit_gb()),
+            ai_shake_reduction_cache_limit_gb: Some(default_ai_shake_reduction_cache_limit_gb()),
             video_cache_limit_gb: Some(default_video_cache_limit_gb()),
             export_worker_threads: None,
             export_memory_limit: None,

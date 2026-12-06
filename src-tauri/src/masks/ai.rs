@@ -3,7 +3,8 @@ use crate::ai::processing::{
 };
 
 use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather, gaussian_blur_mask};
-use crate::masks::transform::{TransformParams, transform_full_mask};
+use crate::masks::transform::{Remap, TransformParams, transform_full_mask};
+use crate::render::geometry::{GeometryParams, WarpModel};
 use base64::{Engine as _, engine::general_purpose};
 use image::GrayImage;
 use rayon::prelude::*;
@@ -69,27 +70,49 @@ fn cached_bitmap(cache: &Mutex<AiBitmapCache>, data_url: &str) -> Option<Arc<Gra
     Some(bitmap)
 }
 
-fn generate_ai_bitmap_from_full_mask(
-    full_mask_image: &GrayImage,
-    tf: &TransformParams,
-) -> GrayImage {
-    transform_full_mask(full_mask_image, tf, false)
+#[derive(Deserialize)]
+struct SourceWarp {
+    from: Option<GeometryParams>,
+    to: Option<GeometryParams>,
 }
 
-fn generate_ai_bitmap_from_base64(
+fn generate_ai_bitmap(
+    params_value: &Value,
     data_url: &str,
     tf: &TransformParams,
     cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
-    if let Some(cache) = cache {
-        let full_mask = cached_bitmap(cache, data_url)?;
-        Some(generate_ai_bitmap_from_full_mask(&full_mask, tf))
-    } else {
-        Some(generate_ai_bitmap_from_full_mask(
-            &decode_ai_bitmap(data_url)?,
-            tf,
-        ))
-    }
+    let full_mask_image = match cache {
+        Some(cache) => cached_bitmap(cache, data_url)?,
+        None => Arc::new(decode_ai_bitmap(data_url)?),
+    };
+    let dims = full_mask_image.dimensions();
+    let remap = params_value
+        .get("sourceWarp")
+        .and_then(|warp| SourceWarp::deserialize(warp).ok())
+        .map(|warp| {
+            let model = |params: &Option<GeometryParams>| {
+                params
+                    .as_ref()
+                    .map(|params| WarpModel::new(params, dims.0, dims.1))
+            };
+            Remap::new(model(&warp.from).as_ref(), model(&warp.to).as_ref(), dims)
+        });
+
+    Some(transform_full_mask(
+        &full_mask_image,
+        tf,
+        false,
+        remap.as_ref(),
+    ))
+}
+
+#[cfg(test)]
+fn generate_ai_bitmap_from_full_mask(
+    full_mask_image: &GrayImage,
+    tf: &TransformParams,
+) -> GrayImage {
+    transform_full_mask(full_mask_image, tf, false, None)
 }
 
 fn decode_ai_bitmap(data_url: &str) -> Option<GrayImage> {
@@ -124,7 +147,7 @@ pub fn generate_ai_sky_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf, cache)?;
+    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
 
     apply_grow_and_feather(
         &mut mask,
@@ -163,7 +186,7 @@ pub fn generate_ai_depth_bitmap(
         crop_offset,
     };
 
-    let mut depth_map = generate_ai_bitmap_from_base64(&data_url, &tf, cache)?;
+    let mut depth_map = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
     if mask_scale < 1.0 {
         depth_map = gaussian_blur_mask(&depth_map, tf.scale * UPSAMPLED_DEPTH_SMOOTHING);
     }
@@ -234,7 +257,7 @@ pub fn generate_ai_foreground_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf, cache)?;
+    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
 
     apply_grow_and_feather(
         &mut mask,
@@ -269,7 +292,7 @@ pub fn generate_ai_subject_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf, cache)?;
+    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
 
     apply_grow_and_feather(
         &mut mask,

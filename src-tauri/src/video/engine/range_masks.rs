@@ -2,7 +2,8 @@ use image::GrayImage;
 use wgpu::util::DeviceExt;
 
 use crate::masks::generation::{
-    MaskDefinition, SubMask, SubMaskMode, generate_mask_bitmap, generate_sub_mask_bitmap,
+    MaskContent, MaskDefinition, MaskSpace, SubMask, SubMaskMode, generate_mask_bitmap,
+    generate_sub_mask_bitmap,
 };
 use crate::masks::morphology::{feather_sigma, gaussian_kernel, grow_radius};
 use crate::masks::parametric::{RangeMask, RangeReference, range_mask};
@@ -56,13 +57,6 @@ struct Cutout {
     base: wgpu::TextureView,
     layers: (u32, u32),
     output: wgpu::TextureView,
-}
-
-#[derive(Clone, Copy)]
-pub struct MaskSpace {
-    pub size: (u32, u32),
-    pub scale: f32,
-    pub crop_offset: (f32, f32),
 }
 
 pub struct RangeMasks {
@@ -215,6 +209,7 @@ impl Container {
         layer: u32,
         definition: &MaskDefinition,
         space: MaskSpace,
+        content: MaskContent,
         statics: &mut Vec<GrayImage>,
     ) -> Option<Self> {
         let ranges: Vec<Option<RangeMask>> = definition
@@ -245,7 +240,7 @@ impl Container {
                             space.size.1,
                             space.scale,
                             space.crop_offset,
-                            None,
+                            content,
                         )?);
                         Source::Static(statics.len() as u32 - 1)
                     }
@@ -313,6 +308,7 @@ pub fn generate(
     context: &GpuContext,
     definitions: &[MaskDefinition],
     space: MaskSpace,
+    content: MaskContent,
 ) -> (Vec<Option<GrayImage>>, Option<RangeMasks>) {
     let MaskSpace {
         size,
@@ -332,7 +328,15 @@ pub fn generate(
             layer += 1;
             let planned = (layer <= MAX_MASKS as u32)
                 .then(|| {
-                    Container::plan(context, index, layer - 1, definition, space, &mut statics)
+                    Container::plan(
+                        context,
+                        index,
+                        layer - 1,
+                        definition,
+                        space,
+                        content,
+                        &mut statics,
+                    )
                 })
                 .flatten();
             match planned {
@@ -340,7 +344,9 @@ pub fn generate(
                     containers.push(container);
                     Some(GrayImage::new(size.0, size.1))
                 }
-                None => generate_mask_bitmap(definition, size.0, size.1, scale, crop_offset, None),
+                None => {
+                    generate_mask_bitmap(definition, size.0, size.1, scale, crop_offset, content)
+                }
             }
         })
         .collect();
