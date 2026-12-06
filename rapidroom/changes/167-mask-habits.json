@@ -1,0 +1,13 @@
+{
+  "id": "photographer-mask-habits",
+  "title": "Summarise mask habits from your own RapidRoom edits over MCP",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7", "skymanbp"],
+  "source": "rapidroom adaptation of skymanbp/autoshade mask-habit counts, slider means and bounded summary",
+  "commits": ["https://github.com/skymanbp/autoshade/commit/d07a240667fdedec888876ea9db3646b677a4f35"],
+  "upstream_issues": ["RapidRoom/rapidroom#167"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "First mask-habit part only. The opt-in read-only photographer_habits MCP tool scans bounded RapidRoom sidecars, with optional EXIF day/night groups and no names, geometry, individual photo paths or network access. Lightroom catalog input, style indexing, embeddings, similar-edit retrieval and look matching remain later work."
+}
