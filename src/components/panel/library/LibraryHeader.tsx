@@ -39,6 +39,7 @@ import {
 } from './ViewOptionControls';
 import SharpnessFilterSection from './SharpnessFilterSection';
 import { sharpnessFilterActive } from '../../../utils/focusScores';
+import { changeGroupingMode, useGroupingMode } from '../../../utils/groupingMode';
 
 function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56', openRequest = 0 }: any) {
   const [isOpen, setOpen] = useState(false);
@@ -514,7 +515,7 @@ export function ViewOptionsDropdown({
     })),
   );
 
-  const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
+  const groupingMode = useGroupingMode();
   const requireMatchingExif = appSettings?.requireMatchingExif ?? false;
   const smartAlbumEditRequest = useUIStore((state) => state.smartAlbumEditRequest);
 
@@ -692,9 +693,7 @@ export function ViewOptionsDropdown({
               options={groupingOptionKeys.map((o) => ({ id: o.key, label: t(o.labelKey) }))}
               value={groupingMode}
               onChange={async (val) => {
-                if (appSettings) {
-                  await handleSettingsChange({ ...appSettings, grouping: val });
-                }
+                await changeGroupingMode(val);
               }}
             />
             <AnimatePresence initial={false}>

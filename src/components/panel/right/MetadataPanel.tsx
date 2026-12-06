@@ -26,6 +26,7 @@ import { cameraDisplayName } from '../../../utils/developDefaults';
 import OpenStreetMapEmbed from './OpenStreetMapEmbed';
 import type { ParseKeys } from 'i18next';
 import SharpnessRow from './SharpnessRow';
+import { getGroupingMode } from '../../../utils/groupingMode';
 
 interface CameraSetting {
   format?(value: string): string | number;
@@ -290,7 +291,7 @@ export default function MetadataPanel() {
         : [];
   const getPathsToUpdate = () => {
     const { imageList } = useLibraryStore.getState();
-    const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+    const groupingMode = getGroupingMode();
     return expandGroupedPaths(imageList, targetPaths, groupingMode);
   };
 
