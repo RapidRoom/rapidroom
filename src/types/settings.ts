@@ -115,6 +115,7 @@ export interface AppSettings {
   aiGpuAcceleration?: boolean;
   aiProvider?: string;
   decorations?: boolean;
+  windowControls?: 'auto' | 'always' | 'hide';
   editorPreviewResolution?: number;
   smallThumbnailResolution?: number;
   mediumThumbnailResolution?: number;
