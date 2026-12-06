@@ -448,7 +448,10 @@ pub async fn preview_photo_stacks(
                 continue;
             }
             let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-            let meta = metadata(&sidecar).unwrap_or_default();
+            // Apply refuses a batch holding an unreadable sidecar, so such a photo is not offered.
+            let Ok(meta) = metadata(&sidecar) else {
+                continue;
+            };
             if meta.stack.is_some() {
                 continue;
             }
@@ -713,46 +716,48 @@ mod tests {
         );
     }
 
+    fn jpeg_taken_at(date: &str) -> Vec<u8> {
+        let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+        // IFD0: one entry, a pointer to the Exif IFD at offset 26.
+        tiff.extend([1, 0, 0x69, 0x87, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0]);
+        // Exif IFD: DateTimeOriginal, 20 ASCII bytes at offset 44.
+        tiff.extend([1, 0, 0x03, 0x90, 2, 0, 20, 0, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0]);
+        tiff.extend(date.as_bytes());
+        tiff.push(0);
+        let mut app1 = b"Exif\0\0".to_vec();
+        app1.extend(tiff);
+        let length = (app1.len() as u16 + 2).to_be_bytes();
+        let fixture = include_bytes!("../../tests/fixtures/jpeg-metadata/progressive.jpg");
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1, length[0], length[1]];
+        jpeg.extend(app1);
+        jpeg.extend(&fixture[2..]);
+        jpeg
+    }
+
     #[test]
-    fn preview_ignores_corrupt_sidecars_but_apply_stays_strict() {
+    fn preview_skips_corrupt_sidecars_and_apply_stays_strict() {
         let dir = tempfile::tempdir().unwrap();
         let first = dir.path().join("first.jpg");
         let second = dir.path().join("second.jpg");
         let broken = dir.path().join("broken.jpg");
-        for path in [&first, &second, &broken] {
-            std::fs::write(path, b"fixture").unwrap();
-        }
         for (path, date) in [
             (&first, "2026:10:12 12:00:00"),
+            (&broken, "2026:10:12 12:00:00"),
             (&second, "2026:10:12 12:00:01"),
         ] {
-            let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-            std::fs::write(
-                sidecar,
-                serde_json::to_vec(&serde_json::json!({
-                    "exif": {"DateTimeOriginal": date, "ExposureTime": "1/100"}
-                }))
-                .unwrap(),
-            )
-            .unwrap();
+            std::fs::write(path, jpeg_taken_at(date)).unwrap();
         }
         let (_, broken_sidecar) = parse_virtual_path(&broken.to_string_lossy());
         std::fs::write(broken_sidecar, b"{ broken").unwrap();
 
-        let paths = [first.clone(), broken.clone(), second.clone()]
-            .map(|path| path.to_string_lossy().into_owned())
-            .into();
+        let name = |path: &Path| path.to_string_lossy().into_owned();
+        let paths = [&first, &broken, &second].map(|path| name(path)).into();
         let groups = tauri::async_runtime::block_on(preview_photo_stacks(paths, 1.0)).unwrap();
-        assert_eq!(
-            groups,
-            vec![vec![
-                first.to_string_lossy().into_owned(),
-                second.to_string_lossy().into_owned(),
-            ]]
-        );
-        assert!(
-            apply_photo_stacks_on_disk(vec![vec![broken.to_string_lossy().into_owned()]]).is_err()
-        );
+        assert_eq!(groups, vec![vec![name(&first), name(&second)]]);
+        // Every group the preview offers can be applied.
+        assert_eq!(apply_photo_stacks_on_disk(groups).unwrap().len(), 2);
+        let refused = apply_photo_stacks_on_disk(vec![vec![name(&broken), name(&first)]]);
+        assert!(refused.unwrap_err().contains("Cannot read sidecar"));
     }
 
     #[test]

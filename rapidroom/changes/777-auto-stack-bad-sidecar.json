@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "A corrupt or unreadable sidecar is treated as absent during auto-stack preview, allowing the photo to use embedded EXIF and keeping the rest of the folder previewable. Applying stacks remains strict and rejects the bad sidecar."
+  "notes": "A photo whose sidecar is corrupt or unreadable is left out of the auto-stack preview instead of failing the whole folder, so every group the preview offers can be applied. Applying stacks stays strict and rejects such a sidecar."
 }
