@@ -1206,12 +1206,33 @@ pub fn import_source(
         return Ok(outcome);
     }
 
+    let (source_path, wanted, capture) = resolve_import_destination(
+        source_path_str,
+        index,
+        total_files,
+        destination_folder,
+        settings,
+    )?;
+    import_to(&source_path, &wanted, capture, settings, None)
+}
+
+/// Where one source would go before collision planning: the date folder and templated name, plus
+/// the capture time when the photo has one.
+pub(crate) fn resolve_import_destination(
+    source_path_str: &str,
+    index: usize,
+    total_files: usize,
+    destination_folder: &str,
+    settings: &ImportSettings,
+) -> Result<(PathBuf, PathBuf, Option<DateTime<Utc>>), String> {
     let (source_path, _source_sidecar) = parse_virtual_path(source_path_str);
     if !source_path.exists() {
         return Err(format!("Source file not found: {}", source_path_str));
     }
 
-    let file_date = exif_processing::get_creation_date_from_path(&source_path);
+    let capture = exif_processing::try_get_exif_creation_date(&source_path);
+    let file_date =
+        capture.unwrap_or_else(|| exif_processing::get_creation_date_from_path(&source_path));
 
     let mut final_dest_folder = PathBuf::from(destination_folder);
     if settings.organize_by_date {
@@ -1220,9 +1241,6 @@ pub fn import_source(
             &file_date.with_timezone(&Local),
         )?);
     }
-
-    fs::create_dir_all(&final_dest_folder)
-        .map_err(|e| format!("Failed to create destination folder: {}", e))?;
 
     let new_stem = resolve_import_stem(
         &settings.filename_template,
@@ -1241,8 +1259,56 @@ pub fn import_source(
         format!("{new_stem}.{extension}")
     };
     let dest_file_path = final_dest_folder.join(new_filename);
+    Ok((source_path, dest_file_path, capture))
+}
 
-    let outcome = transfer::transfer(&source_path, &dest_file_path, false)?;
+/// Copies one planned source (verified, never overwriting), records it in the import index, sets
+/// the copy's modification time to the capture time, and trashes the source when asked.
+pub(crate) fn import_to(
+    source_path: &Path,
+    dest_file_path: &Path,
+    capture: Option<DateTime<Utc>>,
+    settings: &ImportSettings,
+    index: Option<&crate::library::import_index::ImportIndex>,
+) -> Result<transfer::TransferOutcome, String> {
+    if let Some(folder) = dest_file_path.parent() {
+        fs::create_dir_all(folder)
+            .map_err(|e| format!("Failed to create destination folder: {}", e))?;
+    }
+
+    let outcome = transfer::transfer(source_path, dest_file_path, false)?;
+    if let transfer::TransferOutcome::Copied { files, .. } = &outcome
+        && let Some(image) = files.last()
+    {
+        if let Some(capture) = capture {
+            let mtime = filetime::FileTime::from_system_time(capture.into());
+            if let Err(error) = filetime::set_file_mtime(image.destination(), mtime) {
+                log::warn!(
+                    "Could not set the capture time on {}: {error}",
+                    image.destination().display()
+                );
+            }
+        }
+        if let (Some(index), Some(full)) = (index, image.hash()) {
+            let recorded = fs::metadata(source_path)
+                .map_err(|e| e.to_string())
+                .and_then(|meta| {
+                    let head = crate::library::import_index::head_hash(source_path)
+                        .map_err(|e| e.to_string())?;
+                    let name = source_path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy();
+                    index.record(meta.len(), &head, &full, &name, image.destination())
+                });
+            if let Err(error) = recorded {
+                log::warn!(
+                    "Could not add {} to the import index: {error}",
+                    source_path.display()
+                );
+            }
+        }
+    }
     if settings.delete_after_import
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
     {
@@ -2966,6 +3032,44 @@ mod associated_xmp_sidecar_tests {
                 "template {template:?} must not escape destination folder"
             );
         }
+    }
+
+    #[test]
+    fn verified_import_is_dated_by_capture_time_and_found_again_on_the_next_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let card = dir.path().join("card/DCIM/100MSDCF");
+        fs::create_dir_all(&card).unwrap();
+        let photo = card.join("DSC00001.ARW");
+        fs::write(&photo, vec![5u8; 100_000]).unwrap();
+        let index = crate::library::import_index::ImportIndex::open(
+            &dir.path().join("app/import_index.db"),
+        )
+        .unwrap();
+        // Camera clock in UTC+2: the file time must be the same instant, not 10:00 UTC.
+        let capture = DateTime::parse_from_rfc3339("2026-05-01T10:00:00+02:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        let dest = dir.path().join("archive/2026/05-01/DSC00001.ARW");
+
+        let outcome = import_to(
+            &photo,
+            &dest,
+            Some(capture),
+            &import_settings(""),
+            Some(&index),
+        )
+        .unwrap();
+
+        assert!(matches!(outcome, transfer::TransferOutcome::Copied { .. }));
+        let mtime: DateTime<Utc> = fs::metadata(&dest).unwrap().modified().unwrap().into();
+        assert_eq!(mtime, capture);
+        assert_eq!(fs::read(&photo).unwrap().len(), 100_000, "source kept");
+        let checks = crate::library::import_index::check_already_imported_in(
+            &index,
+            std::slice::from_ref(&photo),
+            None,
+        );
+        assert_eq!(checks[0].archived_as.as_deref(), Some(p(&dest).as_str()));
     }
 
     #[test]
