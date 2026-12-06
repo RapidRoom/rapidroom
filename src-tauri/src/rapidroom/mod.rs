@@ -1,3 +1,4 @@
+pub(crate) mod clipping_preview;
 mod commands;
 pub(crate) mod focus_map;
 pub(crate) mod influence;

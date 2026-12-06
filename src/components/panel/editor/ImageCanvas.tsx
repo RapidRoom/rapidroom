@@ -2,6 +2,7 @@ import { usePointColorPicker } from '../../../hooks/usePointColorPicker';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
+import ClippingPreviewFilter, { CLIPPING_PREVIEW_FILTER_ID } from '../../rapidroom/ClippingPreviewFilter';
 import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { Stage, Layer, Ellipse, Line, Transformer, Group, Circle, Rect, Arrow } from 'react-konva';
@@ -1619,6 +1620,8 @@ const ImageCanvas = memo(
     subscribeViewTransform,
   }: ImageCanvasProps) => {
     const interactivePatch = useEditorStore((state) => state.interactivePatch);
+    const clippingPreview = useEditorStore((state) => state.clippingPreview);
+    const previewShowsInfluence = useEditorStore((state) => state.previewShowsInfluence);
     const isVideoPlaying = useVideoPlaying();
     const liveStamps = useVideoRetouch() && isAiEditing;
     const maskContainer = isMasking
@@ -3984,6 +3987,9 @@ const ImageCanvas = memo(
             overflow: 'visible',
           };
 
+    const activeClippingMode =
+      !isWgpuActive && !isCropping && !showOriginal && !previewShowsInfluence ? (clippingPreview?.mode ?? null) : null;
+
     return (
       <div className="relative" style={{ width: '100%', height: '100%', cursor: effectiveCursor }}>
         <div
@@ -4003,47 +4009,50 @@ const ImageCanvas = memo(
           >
             <div className="absolute inset-0 w-full h-full">
               <svg className="pointer-events-none" style={imageBoxStyle}>
-                {displayState.base && (!isWgpuActive || isWgpuHandoffFading) && (
-                  <image
-                    href={displayState.base}
-                    x="0"
-                    y="0"
-                    width="100%"
-                    height="100%"
-                    style={{
-                      imageRendering: isMaxZoom ? 'pixelated' : 'auto',
-                      opacity: isWgpuActive ? 0 : 1,
-                      transition: isWgpuActive ? `opacity ${WGPU_HANDOFF_FADE_MS}ms ease-out` : 'none',
-                    }}
-                  />
-                )}
+                {activeClippingMode && <ClippingPreviewFilter mode={activeClippingMode} />}
+                <g filter={activeClippingMode ? `url(#${CLIPPING_PREVIEW_FILTER_ID})` : undefined}>
+                  {displayState.base && (!isWgpuActive || isWgpuHandoffFading) && (
+                    <image
+                      href={displayState.base}
+                      x="0"
+                      y="0"
+                      width="100%"
+                      height="100%"
+                      style={{
+                        imageRendering: isMaxZoom ? 'pixelated' : 'auto',
+                        opacity: isWgpuActive ? 0 : 1,
+                        transition: isWgpuActive ? `opacity ${WGPU_HANDOFF_FADE_MS}ms ease-out` : 'none',
+                      }}
+                    />
+                  )}
 
-                {displayState.fade && !isWgpuActive && (
-                  <image
-                    href={displayState.fade}
-                    x="0"
-                    y="0"
-                    width="100%"
-                    height="100%"
-                    style={{
-                      imageRendering: isMaxZoom ? 'pixelated' : 'auto',
-                      opacity: isFadingIn ? 1 : 0,
-                      transition: 'opacity 150ms ease-in-out',
-                    }}
-                  />
-                )}
+                  {displayState.fade && !isWgpuActive && (
+                    <image
+                      href={displayState.fade}
+                      x="0"
+                      y="0"
+                      width="100%"
+                      height="100%"
+                      style={{
+                        imageRendering: isMaxZoom ? 'pixelated' : 'auto',
+                        opacity: isFadingIn ? 1 : 0,
+                        transition: 'opacity 150ms ease-in-out',
+                      }}
+                    />
+                  )}
 
-                {visiblePatch && !isWgpuActive && (
-                  <image
-                    href={visiblePatch.url}
-                    x={`${visiblePatch.normX * 100}%`}
-                    y={`${visiblePatch.normY * 100}%`}
-                    width={`${visiblePatch.normW * 100}%`}
-                    height={`${visiblePatch.normH * 100}%`}
-                    preserveAspectRatio="none"
-                    style={{ imageRendering: isMaxZoom ? 'pixelated' : 'auto' }}
-                  />
-                )}
+                  {visiblePatch && !isWgpuActive && (
+                    <image
+                      href={visiblePatch.url}
+                      x={`${visiblePatch.normX * 100}%`}
+                      y={`${visiblePatch.normY * 100}%`}
+                      width={`${visiblePatch.normW * 100}%`}
+                      height={`${visiblePatch.normH * 100}%`}
+                      preserveAspectRatio="none"
+                      style={{ imageRendering: isMaxZoom ? 'pixelated' : 'auto' }}
+                    />
+                  )}
+                </g>
               </svg>
 
               {appSettings?.showInstagramGuide &&

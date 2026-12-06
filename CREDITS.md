@@ -39,6 +39,8 @@ Movable vignette and centré centres are adapted from [CyberTimon’s RapidRAW c
 
 Affected-area preview is adapted from [tybiboune’s RapidRAW commit 77872db12e](https://github.com/tybiboune/RapidRAW/commit/77872db12e14f5f6434f3e05854431340b88ace9), AGPL-3.0. Holding Alt on Highlights, Shadows, Whites, Blacks, a Colour Mixer slider, or a Colour Grading wheel shows where that control acts. Yojen kept Alt as a fine-adjustment modifier. The photo render is unchanged when the view is off.
 
+Alt-drag clipping preview (#800) follows Lightroom Classic parity and the threshold-side mapping and per-channel clipping view in [RAWmakase v0.12.0](https://github.com/pch/rawmakase/tree/0170c9c99395265da27c0d0ca5f93db7d367b9aa) (`crates/rawmakase-app/src/app/develop/clipping.rs` and `crates/rawmakase-engine/src/develop/threshold.rs`, MIT). Adapted for RapidRoom’s display-only WGPU shader and non-WGPU SVG transfer filter by yojen7.
+
 ## Bounded assistant judge policy
 
 The offline nondecreasing-score and bounded-round policy is adapted from skymanbp’s [autoshade@a1f3507808d1a9d61c44593244a5e6ee2c38cae3](https://github.com/skymanbp/autoshade/tree/a1f3507808d1a9d61c44593244a5e6ee2c38cae3), `src/pipeline.rs` and `src/advisor/judge.rs`, MIT copyright 2026 skymanbp. The notice is retained in `rapidroom/plugin/LICENSES/autoshade-MIT.txt`. Yojen adapted the policy with Codex; the closed move catalogue, generated RapidRoom range projection and local CLI are original integration. No remote model client or external dependency is imported.
