@@ -89,6 +89,10 @@ jobs:
         working-directory: src-tauri
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: Clippy terminal feature
+        working-directory: src-tauri
+        run: cargo clippy --features terminal -- -D warnings
+
   headless-cli:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     name: Headless CLI exit codes
