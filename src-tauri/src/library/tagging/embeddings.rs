@@ -98,8 +98,10 @@ impl FolderEmbeddings {
     }
 
     /// Drops entries for files that are no longer in the folder.
-    pub fn retain_names(&mut self, keep: impl Fn(&str) -> bool) {
+    pub fn retain_names(&mut self, keep: impl Fn(&str) -> bool) -> bool {
+        let before = self.entries.len();
         self.entries.retain(|name, _| keep(name));
+        self.entries.len() != before
     }
 
     pub fn encode(&self, folder: &Path) -> Vec<u8> {
@@ -434,7 +436,8 @@ mod tests {
         let mut store = FolderEmbeddings::default();
         store.insert("keep.jpg".into(), fp(1), &unit(1));
         store.insert("gone.jpg".into(), fp(1), &unit(2));
-        store.retain_names(|name| name == "keep.jpg");
+        assert!(store.retain_names(|name| name == "keep.jpg"));
+        assert!(!store.retain_names(|name| name == "keep.jpg"));
         assert_eq!(store.len(), 1);
         assert!(store.get("gone.jpg").is_none());
     }
