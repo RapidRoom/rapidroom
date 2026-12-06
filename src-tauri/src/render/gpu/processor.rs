@@ -2111,6 +2111,9 @@ fn need_sharpness_blur(adjustments: &AllAdjustments) -> bool {
 #[cfg(test)]
 #[path = "../hsl_shader_tests.rs"]
 mod hsl_shader_tests;
+#[cfg(test)]
+#[path = "../vignette_shader_tests.rs"]
+mod vignette_shader_tests;
 
 #[cfg(test)]
 #[path = "../point_color_shader_tests.rs"]
