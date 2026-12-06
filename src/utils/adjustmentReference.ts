@@ -16,6 +16,7 @@ import { Mask, SubMaskMode } from '../types/masks';
 import type { Curves, ParametricCurve } from './adjustments';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import { RELATIVE_RANGE } from './whiteBalance';
+import { RAW_WHITE_BALANCE_PRESETS } from './rapidroom/whiteBalancePresets';
 import { MAX_FINE_ROTATION } from './cropUtils';
 
 interface MaskPanelConfig {
@@ -303,6 +304,18 @@ const table = (rows: Row[]): string[] => [
   ),
 ];
 
+const whiteBalancePresetReference = (): string[] => [
+  '',
+  'The raw-photo GUI presets write the following absolute `whiteBalance` values and set both relative offsets to zero. As Shot instead writes `whiteBalance: null` and zero offsets. Non-raw photos expose only As Shot and Custom, and Auto is currently unavailable.',
+  '',
+  '| GUI preset | `whiteBalance.temperature` | `whiteBalance.tint` |',
+  '| --- | ---: | ---: |',
+  ...Object.entries(RAW_WHITE_BALANCE_PRESETS).map(
+    ([id, values]) => `| ${id[0].toUpperCase()}${id.slice(1)} | ${values.temperature} | ${values.tint} |`,
+  ),
+  '',
+];
+
 const maskSection = (maskConfig: Record<string, MaskPanelConfig>): string[] => {
   const lines = [
     '## Masks',
@@ -385,7 +398,13 @@ export const buildAdjustmentReference = (inputs: {
         seen.add(key);
         return byKey.get(key) ?? [];
       });
-      lines.push(`### ${lookup(inputs.enMessages, group.label)}`, '', ...table(groupRows), '');
+      lines.push(
+        `### ${lookup(inputs.enMessages, group.label)}`,
+        '',
+        ...table(groupRows),
+        ...(group.keys.includes('whiteBalance') ? whiteBalancePresetReference() : []),
+        '',
+      );
     }
   }
   const rest = [...byKey.keys()].filter((key) => !seen.has(key));

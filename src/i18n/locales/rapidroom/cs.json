@@ -10,6 +10,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "VB",
+        "history": "Vyvážení bílé: {{preset}}",
+        "asShot": "Jako při pořízení",
+        "custom": "Vlastní",
+        "daylight": "Denní světlo",
+        "cloudy": "Zataženo",
+        "shade": "Stín",
+        "tungsten": "Wolfram",
+        "fluorescent": "Zářivka",
+        "flash": "Blesk"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",

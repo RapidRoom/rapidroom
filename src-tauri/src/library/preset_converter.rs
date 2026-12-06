@@ -3351,6 +3351,28 @@ mod tests {
     }
 
     #[test]
+    fn named_preset_fixture_matches_absolute_sidecar_conversion() {
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../src/utils/rapidroom/lightroomWhiteBalancePresets.fixture.json"
+        ))
+        .unwrap();
+        for (name, fixture) in fixtures["presets"].as_object().unwrap() {
+            let source = &fixture["xmp"];
+            let expected = &fixture["adjustments"];
+            let xmp = format!(
+                r#"<rdf:Description crs:WhiteBalance="{}" crs:Temperature="{}" crs:Tint="{:+}" />"#,
+                source["whiteBalance"].as_str().unwrap(),
+                source["temperature"].as_i64().unwrap(),
+                source["tint"].as_i64().unwrap(),
+            );
+            let preset = convert_xmp_sidecar_to_preset(&xmp).unwrap();
+            for key in ["temperature", "tint", "whiteBalance"] {
+                assert_eq!(preset.adjustments[key], expected[key], "{name}: {key}");
+            }
+        }
+    }
+
+    #[test]
     fn clamps_absolute_sidecar_white_balance_to_renderer_limits() {
         for (temperature, tint, expected_k, expected_tint) in [
             ("1000", "-200", MIN_TEMPERATURE, -MAX_TINT),

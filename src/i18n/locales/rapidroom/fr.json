@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Balance des blancs : {{preset}}",
+        "asShot": "Tel que pris",
+        "custom": "Personnalisé",
+        "daylight": "Lumière du jour",
+        "cloudy": "Nuageux",
+        "shade": "Ombre",
+        "tungsten": "Tungstène",
+        "fluorescent": "Fluorescent",
+        "flash": "Flash"
+      },
       "toggleMixerExpanded": "Mélangeur de couleurs étendu"
     },
     "curves": {

@@ -10,6 +10,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "Witbalans: {{preset}}",
+        "asShot": "Zoals genomen",
+        "custom": "Aangepast",
+        "daylight": "Daglicht",
+        "cloudy": "Bewolkt",
+        "shade": "Schaduw",
+        "tungsten": "Gloeilamp",
+        "fluorescent": "Fluorescentie",
+        "flash": "Flitser"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",

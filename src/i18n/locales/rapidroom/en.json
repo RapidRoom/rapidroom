@@ -1,6 +1,18 @@
 {
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "White balance: {{preset}}",
+        "asShot": "As Shot",
+        "custom": "Custom",
+        "daylight": "Daylight",
+        "cloudy": "Cloudy",
+        "shade": "Shade",
+        "tungsten": "Tungsten",
+        "fluorescent": "Fluorescent",
+        "flash": "Flash"
+      },
       "toggleMixerExpanded": "Expanded Color Mixer"
     },
     "curves": {

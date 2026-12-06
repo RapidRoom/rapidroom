@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Balanç de blancs: {{preset}}",
+        "asShot": "Com a la presa",
+        "custom": "Personalitzat",
+        "daylight": "Llum de dia",
+        "cloudy": "Ennuvolat",
+        "shade": "Ombra",
+        "tungsten": "Tungstè",
+        "fluorescent": "Fluorescent",
+        "flash": "Flaix"
+      },
       "toggleMixerExpanded": "Mesclador de colors ampliat"
     },
     "curves": {

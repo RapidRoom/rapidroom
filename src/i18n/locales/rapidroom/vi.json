@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "CBT",
+        "history": "Cân bằng trắng: {{preset}}",
+        "asShot": "Như khi chụp",
+        "custom": "Tùy chỉnh",
+        "daylight": "Ánh sáng ban ngày",
+        "cloudy": "Trời âu",
+        "shade": "Bóng râm",
+        "tungsten": "Đèn sợi đốt",
+        "fluorescent": "Đèn huỳnh quang",
+        "flash": "Đèn flash"
+      },
       "toggleMixerExpanded": "Expanded Color Mixer"
     },
     "curves": {
