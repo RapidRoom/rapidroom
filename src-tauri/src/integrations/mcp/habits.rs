@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tauri::AppHandle;
@@ -9,6 +10,10 @@ use super::{masks, ui};
 
 const MAX_FILES: u64 = 5_000;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
+// The sidecar cap only counts `.rrdata` files; these bound the walk itself, so a huge
+// recursive scan of a NAS tree without sidecars cannot run unbounded.
+const MAX_ENTRIES: u64 = 250_000;
+const TIME_BUDGET: Duration = Duration::from_secs(30);
 const HABIT_SLIDERS: [&str; 11] = [
     "exposure",
     "highlights",
@@ -21,6 +26,13 @@ const HABIT_SLIDERS: [&str; 11] = [
     "temperature",
     "tint",
     "hue",
+];
+
+// UI range per slider (rapidroom/adjustment-schema.json): Exposure is ±5 and Hue ±180,
+// the rest ±100. The summary compares means relative to these so Exposure is not
+// always out-ranked by the ±100 sliders.
+const HABIT_SCALES: [f64; HABIT_SLIDERS.len()] = [
+    5.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 180.0,
 ];
 
 pub(super) fn definitions() -> Vec<Value> {
@@ -276,9 +288,20 @@ fn read_masks(adjustments: &Value, unknown_components: &mut u64) -> Option<Vec<M
         let mask = mask.as_object()?;
         let sub_masks = mask.get("subMasks")?.as_array()?;
         let (sliders, adjusted) = slider_values(mask.get("adjustments")?)?;
+        // A hidden mask does not affect the photo, so it is not a habit.
+        if mask.get("visible").and_then(Value::as_bool) == Some(false) {
+            continue;
+        }
         let mut kinds = HashSet::new();
         for sub_mask in sub_masks {
             let kind = sub_mask.get("type").and_then(Value::as_str)?;
+            // Hidden components and ones that only subtract from the mask (for example
+            // "everything but the subject") are not uses of that kind.
+            if sub_mask.get("visible").and_then(Value::as_bool) == Some(false)
+                || sub_mask.get("mode").and_then(Value::as_str) == Some("subtractive")
+            {
+                continue;
+            }
             if let Some(index) = masks::TYPES.iter().position(|candidate| *candidate == kind) {
                 kinds.insert(index);
             } else {
@@ -308,15 +331,39 @@ fn summarise_folder(
     max_files: u64,
     group_by_context: bool,
 ) -> Result<Value, String> {
+    summarise_folder_within(
+        folder,
+        recursive,
+        max_files,
+        group_by_context,
+        MAX_ENTRIES,
+        TIME_BUDGET,
+    )
+}
+
+fn summarise_folder_within(
+    folder: &Path,
+    recursive: bool,
+    max_files: u64,
+    group_by_context: bool,
+    max_entries: u64,
+    time_budget: Duration,
+) -> Result<Value, String> {
     if !folder.is_dir() {
         return Err("path is not a directory".into());
     }
     let mut stats = ScanStats::new();
+    let started = Instant::now();
+    let mut visited = 0_u64;
     for entry in WalkDir::new(folder)
         .follow_links(false)
         .max_depth(if recursive { usize::MAX } else { 1 })
         .sort_by_file_name()
     {
+        visited = visited.saturating_add(1);
+        if visited > max_entries || started.elapsed() >= time_budget {
+            return Err("folder scan exceeded its entry or time budget; narrow the folder".into());
+        }
         let entry = match entry {
             Ok(entry) => entry,
             Err(_) => {
@@ -481,7 +528,10 @@ fn mean_clause(stats: &KindStats) -> String {
         .iter()
         .enumerate()
         .map(|(index, sum)| (index, sum / stats.adjusted_mask_count as f64))
-        .max_by(|left, right| left.1.abs().total_cmp(&right.1.abs()))
+        .max_by(|left, right| {
+            (left.1.abs() / HABIT_SCALES[left.0])
+                .total_cmp(&(right.1.abs() / HABIT_SCALES[right.0]))
+        })
         .filter(|(_, mean)| rounded(*mean, 2) != 0.0)
     else {
         return String::new();
@@ -799,5 +849,95 @@ mod tests {
         assert_eq!(classify(&[("ExposureTime", "1 s")]), PhotoContext::Night);
         assert_eq!(classify(&[("ExposureTime", "bad")]), PhotoContext::Unknown);
         assert_eq!(photo_context(None), PhotoContext::Unknown);
+    }
+
+    #[test]
+    fn hidden_masks_and_subtractive_components_are_not_habits() {
+        let root = tempfile::tempdir().unwrap();
+        let mut hidden = mask("hidden", "ai-sky", json!({"highlights": -80}));
+        hidden["visible"] = json!(false);
+        let mut subtract = mask("sub", "radial", json!({"exposure": 1}));
+        subtract["subMasks"] = json!([
+            {"id": "s1", "type": "linear", "mode": "additive", "parameters": {}},
+            {"id": "s2", "type": "ai-subject", "mode": "subtractive", "parameters": {}},
+            {"id": "s3", "type": "brush", "visible": false, "parameters": {}},
+        ]);
+        write_sidecar(
+            root.path(),
+            "a.ARW",
+            json!({"masks": [hidden, subtract]}),
+            Value::Null,
+        );
+        let result = summarise_folder(root.path(), false, MAX_FILES, false).unwrap();
+        let all = group(&result, "all");
+        let names: Vec<_> = all["kinds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|kind| kind["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["linear"]);
+        assert_eq!(kind(all, "linear")["maskCount"], 1);
+    }
+
+    #[test]
+    fn summary_compares_means_relative_to_slider_range() {
+        let root = tempfile::tempdir().unwrap();
+        write_sidecar(
+            root.path(),
+            "a.ARW",
+            json!({"masks": [mask("a", "radial", json!({"exposure": -1.5, "highlights": 10}))]}),
+            Value::Null,
+        );
+        let result = summarise_folder(root.path(), false, MAX_FILES, false).unwrap();
+        assert_eq!(
+            result["summary"],
+            "1 of 1 edited shots use radial masks and pull Exposure about -1.50."
+        );
+    }
+
+    #[test]
+    fn walk_budget_bounds_directories_without_sidecars() {
+        let root = tempfile::tempdir().unwrap();
+        for index in 0..5 {
+            std::fs::write(root.path().join(format!("{index}.ARW")), b"x").unwrap();
+        }
+        let error = summarise_folder_within(
+            root.path(),
+            true,
+            MAX_FILES,
+            false,
+            3,
+            Duration::from_secs(60),
+        )
+        .unwrap_err();
+        assert!(error.contains("budget"));
+        assert!(
+            summarise_folder_within(root.path(), true, MAX_FILES, false, 100, Duration::ZERO)
+                .is_err()
+        );
+        assert!(summarise_folder(root.path(), true, MAX_FILES, false).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_folders_and_sidecars_are_not_followed() {
+        let outside = tempfile::tempdir().unwrap();
+        write_sidecar(
+            outside.path(),
+            "secret.ARW",
+            json!({"masks": [mask("s", "brush", json!({"exposure": 1}))]}),
+            Value::Null,
+        );
+        let root = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.path().join("linked-folder")).unwrap();
+        std::os::unix::fs::symlink(
+            outside.path().join("secret.ARW.rrdata"),
+            root.path().join("linked.ARW.rrdata"),
+        )
+        .unwrap();
+        let result = summarise_folder(root.path(), true, MAX_FILES, false).unwrap();
+        assert_eq!(result["sidecars"]["scanned"], 0);
+        assert_eq!(result["editedPhotos"], 0);
     }
 }
