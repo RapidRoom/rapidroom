@@ -105,6 +105,30 @@ describe('smart album persistence', () => {
     expect(parseSmartAlbumRules(legacy)?.scope.recursive).toBe(true);
   });
 
+  it("keeps a smart album's saved folder scope when updating it from the current view", async () => {
+    liveCriteria();
+    useSettingsStore.setState({ appSettings: { libraryViewMode: LibraryViewMode.Flat } as AppSettings });
+    const rules = (scope: Record<string, unknown>): SmartAlbum['rules'] => ({
+      version: 1,
+      scope: { type: 'folder', path: '/photos/trip', ...scope },
+      filter: { colors: [], rating: 0, rawStatus: RawStatus.All },
+      search: { tags: [], text: '', mode: 'AND' },
+      sort: { key: 'name', order: 'asc' },
+      grouping: 'off',
+    });
+    const readTree = mockAlbumPersistence([
+      { type: 'smart', id: 'v1', name: 'Saved before the flag', rules: rules({}) },
+      { type: 'smart', id: 'flat', name: 'Flat', rules: rules({ recursive: false }) },
+    ]);
+
+    await updateSmartAlbumFromCurrentView('v1');
+    await updateSmartAlbumFromCurrentView('flat');
+
+    const [v1, flat] = readTree() as SmartAlbum[];
+    expect(v1.rules).toMatchObject({ scope: { recursive: true } });
+    expect(flat.rules).toMatchObject({ scope: { recursive: false } });
+  });
+
   it('updates a nested smart album without discarding unknown fields or changing its scope', async () => {
     liveCriteria();
     const smart: SmartAlbum = {

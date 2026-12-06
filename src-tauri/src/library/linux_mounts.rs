@@ -192,6 +192,8 @@ pub fn is_network_path(path: &Path) -> bool {
 }
 
 /// An empty directory at a conventional mount root is unavailable when its volume is gone.
+/// Only the mount root itself counts (`/mnt/<name>`, `/media/<name>`, `/media/<user>/<name>`,
+/// `/run/media/<user>/<name>`), so an empty folder deeper on a local disk is still an empty folder.
 pub(crate) fn is_unmounted_mountpoint(path: &Path, mounts: &[MountEntry]) -> bool {
     let Some(mount) = find_mount_for(mounts, path) else {
         return false;
@@ -200,10 +202,14 @@ pub(crate) fn is_unmounted_mountpoint(path: &Path, mounts: &[MountEntry]) -> boo
         return true;
     }
 
-    ["/mnt", "/media", "/run/media"].iter().any(|root| {
-        let root = Path::new(root);
-        path.starts_with(root) && !mount.mount_point.starts_with(root)
-    })
+    [("/mnt", 1), ("/media", 1), ("/media", 2), ("/run/media", 2)]
+        .iter()
+        .any(|(root, depth)| {
+            let root = Path::new(root);
+            path.strip_prefix(root)
+                .is_ok_and(|rest| rest.components().count() == *depth)
+                && !mount.mount_point.starts_with(root)
+        })
 }
 
 #[cfg(test)]
@@ -336,6 +342,14 @@ mod tests {
         ));
         assert!(!is_unmounted_mountpoint(
             Path::new("/home/user/empty"),
+            &local_only
+        ));
+        assert!(!is_unmounted_mountpoint(
+            Path::new("/mnt/photos/2024"),
+            &local_only
+        ));
+        assert!(!is_unmounted_mountpoint(
+            Path::new("/run/media/user/nas/2024"),
             &local_only
         ));
 

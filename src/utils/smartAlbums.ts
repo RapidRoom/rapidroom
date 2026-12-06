@@ -84,7 +84,9 @@ export function parseSmartAlbumRules(value: unknown): SmartAlbumRules | null {
 export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules | null): SmartAlbumRules {
   const { filterCriteria, searchCriteria, sortCriteria } = useLibraryStore.getState();
   const grouping = getGroupingMode();
-  const recursive = useSettingsStore.getState().appSettings?.libraryViewMode !== LibraryViewMode.Flat;
+  const recursive = base
+    ? base.scope.recursive !== false
+    : useSettingsStore.getState().appSettings?.libraryViewMode !== LibraryViewMode.Flat;
   const filter = structuredClone(filterCriteria);
   const search = structuredClone(searchCriteria);
   const sort = structuredClone(sortCriteria);
