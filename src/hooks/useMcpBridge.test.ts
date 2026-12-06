@@ -7,6 +7,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import { debouncedSetHistory } from './useEditorActions';
 import { useMcpBridge } from './useMcpBridge';
+import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { usePresetCatalog, setCatalogPresets } from '../store/usePresetCatalog';
 import { listMcpPresets } from '../utils/mcpPresets';
 import { useAppliedPresetStore } from '../utils/appliedPreset';
@@ -241,6 +242,71 @@ describe('MCP editor bridge review', () => {
     expect(useEditorStore.getState().adjustments).toEqual(base);
     useEditorStore.getState().redo();
     expect(useEditorStore.getState().adjustments).toEqual(after.adjustments);
+  });
+
+  it.each([
+    ['relightNormalMap', 'relightEnabled', 'rrmap:normal-v1-0123456789abcdef.png', 'AI: Generate Relight map'],
+    ['fogDepthMap', 'fogEnabled', 'rrmap:depth-v1-0123456789abcdef.png', 'AI: Generate Fog map'],
+  ] as const)(
+    'keeps a generated %s reference with its enable flag as one undoable step, without regenerating',
+    async (mapKey, enabledKey, reference, label) => {
+      useEditorStore.setState({ selectedImage: image });
+      await mount();
+      renderChanges();
+      const base = useEditorStore.getState().adjustments;
+      await act(async () =>
+        emit('mcp-command', {
+          requestId: 'effect-map',
+          kind: 'apply-adjustments',
+          path,
+          adjustments: { ...base, [mapKey]: reference, [enabledKey]: true },
+          baseAdjustments: base,
+          label,
+        }),
+      );
+      const after = useEditorStore.getState();
+      expect(responses.at(-1)?.error).toBeNull();
+      expect(after.adjustments[mapKey]).toBe(reference);
+      expect(after.adjustments[enabledKey]).toBe(true);
+      expect(after.history).toHaveLength(2);
+      expect(after.historyDetails[1]?.label).toBe(label);
+      expect(
+        (responses.at(-1)?.response as { adjustments: Adjustments }).adjustments[mapKey],
+        'the editor state the assistant reads back keeps the map',
+      ).toBe(reference);
+      expect(prepareAdjustmentsPayload(after.adjustments).payload[mapKey]).toBe(reference);
+      const invoked = invoke.mock.calls.map(([name]) => name);
+      expect(invoked).not.toContain('generate_relight_normal_map');
+      expect(invoked).not.toContain('generate_full_image_depth_map');
+
+      after.undo();
+      expect(useEditorStore.getState().adjustments[mapKey]).toBeNull();
+      expect(useEditorStore.getState().adjustments[enabledKey]).toBe(false);
+      useEditorStore.getState().redo();
+      expect(useEditorStore.getState().adjustments[mapKey]).toBe(reference);
+    },
+  );
+
+  it('refuses a generated effect map after the user edited during inference, keeping their edit', async () => {
+    useEditorStore.setState({ selectedImage: image });
+    await mount();
+    const base = useEditorStore.getState().adjustments;
+    const edited = { ...base, exposure: 1 };
+    await act(async () => useEditorStore.setState({ adjustments: edited }));
+    debouncedSetHistory(edited);
+    await act(async () =>
+      emit('mcp-command', {
+        requestId: 'effect-map',
+        kind: 'apply-adjustments',
+        path,
+        adjustments: { ...base, relightNormalMap: 'rrmap:normal-v1-0123456789abcdef.png', relightEnabled: true },
+        baseAdjustments: base,
+        label: 'AI: Generate Relight map',
+      }),
+    );
+    expect(responses.at(-1)?.error).toMatch(/edit changed/);
+    expect(useEditorStore.getState().adjustments).toEqual(edited);
+    expect(useEditorStore.getState().adjustments.relightNormalMap).toBeNull();
   });
 
   it('rejects a queued single-mask snapshot after a user edit without overwriting it', async () => {

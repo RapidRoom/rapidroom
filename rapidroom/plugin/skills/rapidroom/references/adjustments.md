@@ -7,6 +7,7 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 - **Slider range** is what the editor slider shows. The MCP server validates against its own schema (`tools/list`), which is sometimes wider; stay inside the slider range so the user can see and adjust your value. Blank means there is no slider for it.
 - `<band>` is one of `aquas`, `blues`, `greens`, `magentas`, `oranges`, `purples`, `reds`, `yellows`. `<channel>` is one of `blue`, `green`, `luma`, `red`. `<primary>` is one of `red`, `green`, `blue` (for example `colorCalibration.redHue`).
 - `relightLights.<light>` describes one item in the `relightLights` array; its defaults apply to a newly placed light, while the array itself defaults to empty. Preserve other lights when replacing the array.
+- **Relight and Fog need a generated map.** `generate_relight_normal_map` and `generate_fog_depth_map` run the same local models as the editor and store the map for the open photo, as one undoable step. Call the tool first, then set `relightLights` or the fog controls; the effect does nothing without its map. They reuse the photo’s existing map, accept `enable: true` to switch the effect on in the same step, and return a small preview. First use may download the same verified weights as the GUI; no cloud inference. Never write `relightNormalMap` or `fogDepthMap` yourself: a map is only valid for the photo it was made for.
 - **Masks: yes** means a mask container has the key too, under `masks[i].adjustments`.
 - `update_adjustments` merges nested objects, so `{"hsl": {"blues": {"saturation": -20}}}` changes one value.
 
@@ -246,17 +247,17 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 
 ### Fog
 
-| Key              | Type    | Default | Slider range | Step | Masks | Notes                                                                |
-| ---------------- | ------- | ------- | ------------ | ---- | ----- | -------------------------------------------------------------------- |
-| `fogEnabled`     | boolean | `false` |              |      |       | Enables atmospheric fog using a generated depth map. Off by default. |
-| `fogAmount`      | number  | `50`    | 0 to 100     | 1    |       | Increases the fog blend strength; 0 leaves the image unchanged.      |
-| `fogStart`       | number  | `0`     | 0 to 100     | 1    |       | Moves the start of fog farther into the depth range.                 |
-| `fogDensity`     | number  | `50`    | 0 to 100     | 1    |       | Increases optical fog density.                                       |
-| `fogHeight`      | number  | `0`     | 0 to 100     | 1    |       | Controls the height-dependent fog distribution.                      |
-| `fogVariation`   | number  | `25`    | 0 to 100     | 1    |       | Increases spatial variation in the fog.                              |
-| `fogGlow`        | number  | `25`    | 0 to 100     | 1    |       | Increases light scattered into the fog.                              |
-| `fogTemperature` | number  | `0`     | -100 to 100  | 1    |       | + warms the fog colour; − cools it.                                  |
-| `fogTint`        | number  | `0`     | -100 to 100  | 1    |       | + magenta, − green, in the fog colour.                               |
+| Key              | Type    | Default | Slider range | Step | Masks | Notes                                                                                                    |
+| ---------------- | ------- | ------- | ------------ | ---- | ----- | -------------------------------------------------------------------------------------------------------- |
+| `fogEnabled`     | boolean | `false` |              |      |       | Enables atmospheric fog using a generated depth map. Off by default. Run `generate_fog_depth_map` first. |
+| `fogAmount`      | number  | `50`    | 0 to 100     | 1    |       | Increases the fog blend strength; 0 leaves the image unchanged.                                          |
+| `fogStart`       | number  | `0`     | 0 to 100     | 1    |       | Moves the start of fog farther into the depth range.                                                     |
+| `fogDensity`     | number  | `50`    | 0 to 100     | 1    |       | Increases optical fog density.                                                                           |
+| `fogHeight`      | number  | `0`     | 0 to 100     | 1    |       | Controls the height-dependent fog distribution.                                                          |
+| `fogVariation`   | number  | `25`    | 0 to 100     | 1    |       | Increases spatial variation in the fog.                                                                  |
+| `fogGlow`        | number  | `25`    | 0 to 100     | 1    |       | Increases light scattered into the fog.                                                                  |
+| `fogTemperature` | number  | `0`     | -100 to 100  | 1    |       | + warms the fog colour; − cools it.                                                                      |
+| `fogTint`        | number  | `0`     | -100 to 100  | 1    |       | + magenta, − green, in the fog colour.                                                                   |
 
 ### Motion Blur
 
@@ -282,7 +283,7 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 
 | Key                                 | Type    | Default     | Slider range | Step | Masks | Notes                                                                                                                          |
 | ----------------------------------- | ------- | ----------- | ------------ | ---- | ----- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `relightEnabled`                    | boolean | `false`     |              |      |       | Enables relight using a source-space normal map; the GUI generates it on explicit activation. Off by default.                  |
+| `relightEnabled`                    | boolean | `false`     |              |      |       | Enables relight using a source-space normal map. Off by default. Run `generate_relight_normal_map` first.                      |
 | `relightLights`                     | array   | `[]`        |              |      |       | Array of point, spot or directional lights. Replacing the array replaces all lights; preserve existing entries and stable IDs. |
 | `relightLights.<light>.id`          | string  | `"<uuid>"`  |              |      |       | Stable light ID. Retain it when editing an existing light; use a new UUID for a new light.                                     |
 | `relightLights.<light>.type`        | string  | `"point"`   |              |      |       | `point`, `spot` or `directional`; controls which geometry and aiming fields apply.                                             |
@@ -361,8 +362,8 @@ Not part of Copy & Paste; most are set by the editor itself.
 | `activeTools`          | object         | `{}`    |              |      | yes   | Per-tool boolean map; omitted keys are enabled. Set colorMixer or colorGrading to false to bypass that tool without losing its values. Applies to global and mask edits; legacy sectionVisibility sidecars are migrated on load. |
 | `aiPatches`            | array          | `[]`    |              |      |       | Generative edits made in the GUI. Leave alone.                                                                                                                                                                                   |
 | `lensBlurDepthMap`     | string \| null | `null`  |              |      |       | Depth map the GUI generates when lens blur is turned on. Without it the blur does nothing.                                                                                                                                       |
-| `relightNormalMap`     | string \| null | `null`  |              |      |       | Generated source-space normal map. Set by the GUI; leave its encoded data alone.                                                                                                                                                 |
-| `fogDepthMap`          | string \| null | `null`  |              |      |       | Generated source-space depth map. Set by the GUI; leave its encoded data alone.                                                                                                                                                  |
+| `relightNormalMap`     | string \| null | `null`  |              |      |       | Generated source-space normal map. Made by the GUI or `generate_relight_normal_map`; never write it by hand.                                                                                                                     |
+| `fogDepthMap`          | string \| null | `null`  |              |      |       | Generated source-space depth map. Made by the GUI or `generate_fog_depth_map`; never write it by hand.                                                                                                                           |
 | `motionBlurDepthMap`   | object \| null | `null`  |              |      |       | Generated source-space depth map. Set by the GUI; leave its encoded data alone.                                                                                                                                                  |
 | `lensDistortionParams` | object \| null | `null`  |              |      |       | Lens profile coefficients, filled by the GUI from the lens database. Leave alone.                                                                                                                                                |
 | `masks`                | array          | `[]`    |              |      |       | Mask containers; see [Masks](#masks). Replacing the array replaces every mask.                                                                                                                                                   |

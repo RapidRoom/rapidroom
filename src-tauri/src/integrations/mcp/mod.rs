@@ -1,4 +1,5 @@
 mod adjustments;
+mod effect_map_tools;
 mod habits;
 mod http;
 mod mask_tools;
