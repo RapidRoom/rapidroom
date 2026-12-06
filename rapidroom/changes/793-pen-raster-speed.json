@@ -1,0 +1,12 @@
+{
+  "id": "pen-raster-speed",
+  "title": "Faster pen and polygon mask rasterisation",
+  "category": "performance",
+  "landed": "2026-12-06",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Pen and polygon masks reuse active edge sets between adjacent scanlines instead of scanning and sorting every edge for every row. Random and adversarial reference tests require byte-identical bitmaps; non-finite and degenerate geometry retains the original path."
+}
