@@ -105,7 +105,7 @@ pub(super) fn place_view_points(
             continue;
         };
         if sub_mask["type"] != "polygon" {
-            return Err("viewPoints is only for polygon sub-masks".into());
+            return Err("viewPoints is only for sub-masks with type \"polygon\"".into());
         }
         if sub_mask["parameters"].get("points").is_some() {
             return Err("Give a polygon either points or viewPoints, not both".into());
@@ -678,6 +678,56 @@ mod tests {
         .unwrap();
         assert_eq!(matte.get_pixel(10, 30).0, [255]);
         assert_eq!(matte.get_pixel(30, 10).0, [0]);
+    }
+
+    #[test]
+    fn polygon_view_points_land_in_the_rendered_matte_after_geometry() {
+        let edit = json!({"orientationSteps":1,"rotation":10,"flipHorizontal":true,
+            "transformDistortion":20,"transformScale":100,
+            "crop":{"x":10,"y":20,"width":40,"height":60,"unit":"px"}});
+        let source = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            128,
+            96,
+            image::Rgb([90, 120, 150]),
+        ));
+        let (rendered, offset) =
+            crate::render::adjustment_utils::apply_all_transformations(&source, &edit);
+        assert_eq!(rendered.dimensions(), (40, 60));
+        // An L in the top-left of the view: a 0.1-0.6 x 0.1-0.4 box minus its top-right quarter.
+        let mut patch = polygon_patch(json!({"feather":0,"viewPoints":[
+            {"x":0.1,"y":0.1},{"x":0.35,"y":0.1},{"x":0.35,"y":0.25},
+            {"x":0.6,"y":0.25},{"x":0.6,"y":0.4},{"x":0.1,"y":0.4}]}));
+        place_view_points(&mut patch, || Ok(view_rect(128, 96, &edit))).unwrap();
+        let stored = masks::change_masks(&json!([]), Some(&patch), None).unwrap();
+        let mut definition = stored[0].clone();
+        definition["name"] = json!("window");
+        definition["visible"] = json!(true);
+        definition["invert"] = json!(false);
+        definition["opacity"] = json!(100);
+        definition["adjustments"] = json!({});
+        definition["subMasks"][0]["visible"] = json!(true);
+        let mask: crate::masks::generation::MaskDefinition =
+            serde_json::from_value(definition).unwrap();
+        let matte = crate::masks::generation::generate_mask_bitmap(
+            &mask,
+            rendered.width(),
+            rendered.height(),
+            1.0,
+            offset,
+            None,
+        )
+        .unwrap();
+        // View fractions times the 40x60 output: x 4-24, y 6-24, notch x 14-24, y 6-15.
+        for (x, y, expected) in [
+            (8, 10, 255),
+            (8, 20, 255),
+            (20, 20, 255),
+            (20, 10, 0),
+            (2, 2, 0),
+            (30, 40, 0),
+        ] {
+            assert_eq!(matte.get_pixel(x, y).0, [expected], "({x}, {y})");
+        }
     }
 
     #[test]
