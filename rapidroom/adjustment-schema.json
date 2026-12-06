@@ -2611,7 +2611,7 @@
   "controls": [
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 94,
+      "line": 101,
       "valueExpression": "exposureValue",
       "changeExpression": "(e) => onExposureChange(parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.basic.exposure')",
@@ -2622,7 +2622,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 149,
+      "line": 164,
       "valueExpression": "adjustments.exposure",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Exposure, e.target.value)",
       "labelExpression": "t('adjustments.basic.exposure')",
@@ -2633,7 +2633,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 169,
+      "line": 186,
       "valueExpression": "adjustments.contrast",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Contrast, e.target.value)",
       "labelExpression": "t('adjustments.basic.contrast')",
@@ -2644,7 +2644,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 180,
+      "line": 197,
       "valueExpression": "adjustments.highlights",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Highlights, e.target.value)",
       "labelExpression": "t('adjustments.basic.highlights')",
@@ -2655,7 +2655,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 192,
+      "line": 210,
       "valueExpression": "adjustments.shadows",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Shadows, e.target.value)",
       "labelExpression": "t('adjustments.basic.shadows')",
@@ -2666,7 +2666,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 204,
+      "line": 223,
       "valueExpression": "adjustments.whites",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Whites, e.target.value)",
       "labelExpression": "t('adjustments.basic.whites')",
@@ -2677,7 +2677,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 216,
+      "line": 236,
       "valueExpression": "adjustments.blacks",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Blacks, e.target.value)",
       "labelExpression": "t('adjustments.basic.blacks')",
@@ -2688,7 +2688,7 @@
     },
     {
       "source": "src/components/adjustments/Basic.tsx",
-      "line": 229,
+      "line": 250,
       "valueExpression": "adjustments.brightness",
       "changeExpression": "(e) => handleAdjustmentChange(BasicAdjustment.Brightness, e.target.value)",
       "labelExpression": "t('adjustments.basic.brightness')",

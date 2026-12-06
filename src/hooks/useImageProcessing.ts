@@ -33,6 +33,7 @@ import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { calculateTargetResolution, getVisibleImageRegion } from '../utils/previewResolution';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import { useInfluencePreview } from './rapidroom/useInfluencePreview';
+import { useClippingPreview } from './rapidroom/useClippingPreview';
 import { scopeMaskFor } from '../utils/rapidroom/scopeMask';
 
 const isWgpuRender = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer.slice(0, 11)) === 'WGPU_RENDER';
@@ -74,12 +75,15 @@ export function useImageProcessing(
   const isSliderDragging = useEditorStore((state) => state.isSliderDragging);
   const compareView = useEditorStore((state) => state.compareView);
   const influence = useEditorStore((state) => state.influence);
+  const clippingPreview = useEditorStore((state) => state.clippingPreview);
   const showOriginal = useEditorStore((state) => state.showOriginal);
   const referencePath = useEditorStore((state) => comparisonReferencePath(state.referenceView));
   const setEditor = useEditorStore((state) => state.setEditor);
 
   const activeView = useUIStore((state) => state.activeView);
   useInfluencePreview(activeView === 'editor');
+  useClippingPreview(activeView === 'editor');
+  const suppressShowClipping = !!clippingPreview && !!(previewOverride ?? adjustments).showClipping;
   const activePanel = useUIStore(usableActivePanel);
   const scopeMask = useEditorStore((state) => scopeMaskFor(state, activePanel));
   const isViewerOpen = useUIStore((state) => state.isViewerOpen);
@@ -224,7 +228,10 @@ export function useImageProcessing(
         return selected?.path === currentPath && selected.loadGeneration === loadGeneration;
       };
 
-      const { payload, markSent } = prepareAdjustmentsPayload(currentAdjustments);
+      const suppressOverlay = !!useEditorStore.getState().clippingPreview && currentAdjustments.showClipping;
+      const { payload, markSent } = prepareAdjustmentsPayload(
+        suppressOverlay ? { ...currentAdjustments, showClipping: false } : currentAdjustments,
+      );
 
       const jobId = ++previewJobIdRef.current;
       const roi = calculateROI();
@@ -289,7 +296,7 @@ export function useImageProcessing(
               const prevPatchUrl = state.interactivePatch?.url;
               if (prevPatchUrl) setTimeout(() => URL.revokeObjectURL(prevPatchUrl), 100);
               return {
-                ...(shown && { previewShowsInfluence: true }),
+                previewShowsInfluence: !!shown,
                 interactivePatch: {
                   url,
                   normX: patchX / fullW,
@@ -776,6 +783,7 @@ export function useImageProcessing(
     isWaveformVisible,
     displayRevision,
     influence,
+    suppressShowClipping,
     scopeMask,
   ]);
 

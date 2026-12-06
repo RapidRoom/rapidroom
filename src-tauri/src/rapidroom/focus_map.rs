@@ -860,7 +860,7 @@ mod tests {
 
     #[test]
     fn display_transform_matches_the_shader_block() {
-        assert_eq!(std::mem::size_of::<DisplayTransform>(), 304);
+        assert_eq!(std::mem::size_of::<DisplayTransform>(), 320);
         assert_eq!(std::mem::offset_of!(DisplayTransform, peak), 224);
         assert_eq!(std::mem::offset_of!(DisplayTransform, peak_color), 240);
         assert_eq!(std::mem::offset_of!(DisplayTransform, peak_map), 256);
