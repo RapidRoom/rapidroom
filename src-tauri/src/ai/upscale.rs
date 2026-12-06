@@ -559,7 +559,7 @@ fn run_upscaler(
 
 fn add_highlight_excess(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
     // Inference is finished; the owned model input can hold the highlight excess.
-    input.par_iter_mut().for_each(|v| *v -= v.clamp(0.0, 1.0));
+    input.par_iter_mut().for_each(|v| *v = (*v - 1.0).max(0.0));
     upsample_add(
         output,
         input,
@@ -680,7 +680,7 @@ mod tests {
             let mut output =
                 Rgb32FImage::from_pixel(width * FACTOR, height * FACTOR, Rgb([0.375; 3]));
             let mut expected = output.clone();
-            let excess: Vec<_> = input.iter().map(|&v| v - v.clamp(0.0, 1.0)).collect();
+            let excess: Vec<_> = input.iter().map(|&v| (v - 1.0).max(0.0)).collect();
             upsample_add(&mut expected, &excess, width as usize, height as usize);
             add_highlight_excess(&mut output, &mut input);
             for (actual, expected) in output.iter().zip(expected.iter()) {

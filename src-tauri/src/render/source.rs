@@ -187,6 +187,7 @@ pub struct RenderSource<'a> {
     pub transform: SourceTransform,
     pub stamps: Option<Arc<Stamps>>,
     pub footage: bool,
+    pub noise_key: u64,
 }
 
 impl<'a> RenderSource<'a> {
@@ -203,6 +204,7 @@ impl<'a> RenderSource<'a> {
             transform,
             stamps: None,
             footage: false,
+            noise_key: 0,
         }
     }
 
@@ -219,6 +221,7 @@ impl<'a> RenderSource<'a> {
             transform,
             stamps: None,
             footage: false,
+            noise_key: 0,
         }
     }
 
@@ -259,6 +262,10 @@ impl<'a> RenderSource<'a> {
 
     pub fn with_footage(self, footage: bool) -> Self {
         Self { footage, ..self }
+    }
+
+    pub fn with_noise_key(self, noise_key: u64) -> Self {
+        Self { noise_key, ..self }
     }
 
     pub fn scaled(mut self, scale: f32) -> Self {
