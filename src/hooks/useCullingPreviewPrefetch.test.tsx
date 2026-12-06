@@ -125,3 +125,31 @@ it('lets the selected photo finish decoding when the editor opens, so the editor
 
   await act(async () => root.unmount());
 });
+
+it('sends the retained path again when the editor closes, because opening the editor clears it', async () => {
+  function Harness() {
+    useCullingPreviewPrefetch(['A', 'B'], ['A'], 'A');
+    return null;
+  }
+  const retainCalls = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'set_culling_retain_path');
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<Harness />));
+  await settle();
+  expect(retainCalls()).toEqual([['set_culling_retain_path', { path: 'A' }]]);
+
+  await act(async () => {
+    useEditorStore.getState().setEditor({ selectedImage: { path: 'A' } as SelectedImage });
+    useUIStore.getState().setUI({ activeView: 'editor' });
+  });
+  await settle();
+  expect(retainCalls()).toHaveLength(1);
+
+  await act(async () => useUIStore.getState().setUI({ activeView: 'library' }));
+  await settle();
+  expect(retainCalls()).toEqual([
+    ['set_culling_retain_path', { path: 'A' }],
+    ['set_culling_retain_path', { path: 'A' }],
+  ]);
+
+  await act(async () => root.unmount());
+});
