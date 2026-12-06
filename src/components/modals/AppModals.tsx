@@ -15,6 +15,7 @@ import RenameFolderModal from './RenameFolderModal';
 import RenameFileModal from './RenameFileModal';
 import { RenameOptions } from '../../utils/batchRename';
 import ConfirmModal from './ConfirmModal';
+import DeleteChoicesModal from './DeleteChoicesModal';
 import ImportSettingsModal from './ImportSettingsModal';
 import CullingModal from './CullingModal';
 import DuplicatesModal from './DuplicatesModal';
@@ -84,6 +85,7 @@ export default function AppModals(props: AppModalsProps) {
     albumActionTarget,
     lightroomImportCatalog,
     confirmModalState,
+    deleteChoicesModalState,
     mergeModalState,
     denoiseModalState,
     closeDenoiseModal,
@@ -107,6 +109,7 @@ export default function AppModals(props: AppModalsProps) {
       albumActionTarget: state.albumActionTarget,
       lightroomImportCatalog: state.lightroomImportCatalog,
       confirmModalState: state.confirmModalState,
+      deleteChoicesModalState: state.deleteChoicesModalState,
       mergeModalState: state.mergeModalState,
       denoiseModalState: state.denoiseModalState,
       closeDenoiseModal: state.closeDenoiseModal,
@@ -248,6 +251,12 @@ export default function AppModals(props: AppModalsProps) {
         onUndo={props.handleUndoRename}
       />
       <ConfirmModal {...confirmModalState} onClose={closeConfirmModal} />
+      <DeleteChoicesModal
+        {...deleteChoicesModalState}
+        onClose={() =>
+          setUI((state) => ({ deleteChoicesModalState: { ...state.deleteChoicesModalState, isOpen: false } }))
+        }
+      />
       <ImportSettingsModal
         fileCount={importSourcePaths.length}
         isOpen={isImportModalOpen}

@@ -6,6 +6,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::app::settings::AppSettings;
+use crate::export::derivatives::DerivativeKind;
 use crate::export::export_framing::InstagramFraming;
 use crate::export::settings::{ExportSettings, WatermarkSource};
 use crate::metadata::export_metadata::ExportXmp;
@@ -19,6 +20,7 @@ pub struct ExportRecords {
     app_version: String,
     previous: HashMap<String, String>,
     updated: Mutex<HashMap<String, Option<String>>>,
+    written: Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 impl ExportRecords {
@@ -33,6 +35,7 @@ impl ExportRecords {
             file,
             app_version: app_handle.package_info().version.to_string(),
             updated: Mutex::default(),
+            written: Mutex::default(),
         }
     }
 
@@ -100,7 +103,22 @@ impl ExportRecords {
         }
     }
 
+    /// Remembers that `output_path` was written from `source_path`, for the delete choices.
+    pub fn record_output(&self, output_path: &Path, source_path: &Path) {
+        self.written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((output_path.to_path_buf(), source_path.to_path_buf()));
+    }
+
     pub fn save(&self) {
+        let written =
+            std::mem::take(&mut *self.written.lock().unwrap_or_else(PoisonError::into_inner));
+        let written: Vec<_> = written
+            .into_iter()
+            .map(|(output, source)| (output, source, DerivativeKind::Export))
+            .collect();
+        crate::export::derivatives::record_all(&written);
         let updated =
             std::mem::take(&mut *self.updated.lock().unwrap_or_else(PoisonError::into_inner));
         let Some(file) = self.file.as_deref().filter(|_| !updated.is_empty()) else {
@@ -202,6 +220,7 @@ mod tests {
             app_version: "test".into(),
             previous: HashMap::new(),
             updated: Mutex::default(),
+            written: Mutex::default(),
         };
         let settings: ExportSettings = serde_json::from_value(json!({
             "jpegQuality": 90,

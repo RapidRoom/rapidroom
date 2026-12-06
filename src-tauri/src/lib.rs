@@ -233,6 +233,7 @@ pub fn run() {
         })
         .setup(move |app| {
             platform::monitor::watch_screen_changes(app.handle());
+            export::derivatives::init(app.handle());
 
             #[cfg(feature = "tethering")]
             {
@@ -789,6 +790,8 @@ pub fn run() {
             library::file_ops::show_in_finder,
             library::file_ops::delete_files_from_disk,
             library::file_ops::delete_files_with_associated,
+            library::file_ops::plan_delete_choices,
+            library::file_ops::delete_files_by_choice,
             library::file_ops::delete_files_permanently,
             library::file_ops::paths_on_network_share,
             library::sidecars::save_metadata_and_update_thumbnail,
