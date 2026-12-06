@@ -316,6 +316,10 @@
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
     },
+    "metadata": {
+      "removePrivateMetadata": "プライベートメタデータを削除",
+      "removePrivateMetadataTooltip": "カメラ・レンズのシリアル番号、所有者名、固有の画像ID、MakerNote、コピーされたソースXMPを削除します。作成者、著作権、RapidRoomの評価とキーワードは保持されます。"
+    },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
       "label": "Replace existing exports",

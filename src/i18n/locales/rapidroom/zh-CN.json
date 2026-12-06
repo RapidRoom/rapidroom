@@ -316,6 +316,10 @@
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
     },
+    "metadata": {
+      "removePrivateMetadata": "移除隐私元数据",
+      "removePrivateMetadataTooltip": "移除相机和镜头序列号、所有者姓名、图像唯一 ID、MakerNote 以及复制的源 XMP。保留作者、版权以及 RapidRoom 的评分和关键词。"
+    },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
       "label": "Replace existing exports",

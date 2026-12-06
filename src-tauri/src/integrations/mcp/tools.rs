@@ -45,6 +45,7 @@ fn export_settings_schema() -> Value {
             "keepMetadata": { "type": "boolean", "default": true },
             "preserveTimestamps": { "type": "boolean", "default": false },
             "stripGps": { "type": "boolean", "default": true, "description": "Remove GPS metadata when keepMetadata is true." },
+            "stripPrivateMetadata": { "type": "boolean", "default": false, "description": "Remove camera/lens serial numbers, owner name, unique image ID, MakerNote, and copied source XMP when keepMetadata is true." },
             "filenameTemplate": {
                 "type": ["string", "null"],
                 "default": "{original_filename}_edited",
@@ -1029,6 +1030,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         "keepMetadata",
         "preserveTimestamps",
         "stripGps",
+        "stripPrivateMetadata",
         "filenameTemplate",
         "watermark",
         "exportMasks",
@@ -1052,6 +1054,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
     let keep_metadata = optional_bool(object, "keepMetadata", true)?;
     let preserve_timestamps = optional_bool(object, "preserveTimestamps", false)?;
     let strip_gps = optional_bool(object, "stripGps", true)?;
+    let strip_private_metadata = optional_bool(object, "stripPrivateMetadata", false)?;
     let filename_template = match object.get("filenameTemplate") {
         None | Some(Value::Null) => Some("{original_filename}_edited".to_string()),
         Some(value) => Some(
@@ -1115,6 +1118,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         keep_metadata,
         preserve_timestamps,
         strip_gps,
+        strip_private_metadata,
         filename_template,
         watermark,
         export_masks: optional_bool(object, "exportMasks", false)?,
@@ -1142,6 +1146,7 @@ fn default_export_settings() -> ExportSettings {
         keep_metadata: true,
         preserve_timestamps: false,
         strip_gps: true,
+        strip_private_metadata: false,
         filename_template: Some("{original_filename}_edited".to_string()),
         watermark: None,
         export_masks: false,
@@ -1760,6 +1765,13 @@ mod tests {
         assert!(settings.resize.is_some());
         assert!(settings.preserve_folders);
         assert_eq!(settings.tiff_bit_depth, TiffBitDepth::Sixteen);
+        assert!(!settings.strip_private_metadata);
+
+        let private_stripped = parse_export_settings(Some(&json!({
+            "stripPrivateMetadata": true
+        })))
+        .expect("valid stripPrivateMetadata export settings");
+        assert!(private_stripped.strip_private_metadata);
 
         let original_folder = parse_export_settings(Some(&json!({
             "tiffBitDepth": 8,

@@ -277,6 +277,10 @@
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
     },
+    "metadata": {
+      "removePrivateMetadata": "Odebrat soukromá metadata",
+      "removePrivateMetadataTooltip": "Odebere sériová čísla fotoaparátu a objektivu, jméno vlastníka, jedinečné ID snímku, MakerNote a zkopírovaný zdrojový XMP. Zachová autora, autorská práva a hodnocení i klíčová slova z RapidRoomu."
+    },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
       "label": "Replace existing exports",
