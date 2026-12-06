@@ -255,3 +255,97 @@ it('shows Recently used folder after apply, applies from it identically, and dro
     fixtures.presets = oldPresets;
   }
 });
+
+it('moving between rows never flashes the original between the two previews', async () => {
+  const oldPresets = fixtures.presets;
+  fixtures.presets = [
+    { preset: { id: 'warm', name: 'Warm', presetType: 'style', adjustments: { exposure: 2 } } as Preset },
+    { preset: { id: 'cool', name: 'Cool', presetType: 'style', adjustments: { contrast: 30 } } as Preset },
+  ];
+  const seen: Array<number | null> = [];
+  const unsubscribe = useEditorStore.subscribe((state, previous) => {
+    if (state.previewOverride !== previous.previewOverride) {
+      seen.push(state.previewOverride ? state.previewOverride.exposure || state.previewOverride.contrast : null);
+    }
+  });
+  try {
+    useEditorStore.getState().resetHistory({ ...INITIAL_ADJUSTMENTS });
+    useEditorStore.setState({
+      selectedImage: { path: '/switch.raw', isReady: true, exif: {} } as NonNullable<
+        ReturnType<typeof useEditorStore.getState>['selectedImage']
+      >,
+      previewOverride: null,
+      isSliderDragging: false,
+      showOriginal: false,
+    });
+    useUIStore.setState({ activeView: 'editor', presetCreationRequested: false });
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root!.render(<PresetsPanel onNavigateToCommunity={() => {}} />));
+    vi.useFakeTimers();
+    const row = (name: string) =>
+      [...container!.querySelectorAll('[role=button]')].find((e) => e.textContent === name)!;
+    const [warm, cool] = [row('Warm'), row('Cool')];
+    const fire = (el: Element, type: string, relatedTarget: Element | null) =>
+      act(async () => el.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget })));
+
+    await fire(warm, 'mouseover', null);
+    await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS));
+    await fire(warm, 'mouseout', cool);
+    await fire(cool, 'mouseover', warm);
+    await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 3));
+    expect(seen).toEqual([2, 30]);
+
+    await fire(cool, 'mouseout', null);
+    await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 3));
+    expect(seen).toEqual([2, 30, null]);
+  } finally {
+    unsubscribe();
+    fixtures.presets = oldPresets;
+  }
+});
+
+it('removing an applied style leaves Recently used alone and scrolling cancels a pending hover preview', async () => {
+  const oldPresets = fixtures.presets;
+  fixtures.presets = [
+    { preset: { id: 'warm', name: 'Warm', presetType: 'style', adjustments: { exposure: 2 } } as Preset },
+    { preset: { id: 'cool', name: 'Cool', presetType: 'style', adjustments: { contrast: 30 } } as Preset },
+  ];
+  try {
+    useEditorStore.getState().resetHistory({ ...INITIAL_ADJUSTMENTS });
+    useEditorStore.setState({
+      selectedImage: { path: '/remove.raw', isReady: true, exif: {} } as NonNullable<
+        ReturnType<typeof useEditorStore.getState>['selectedImage']
+      >,
+      previewOverride: null,
+      isSliderDragging: false,
+      showOriginal: false,
+    });
+    useUIStore.setState({ activeView: 'editor', presetCreationRequested: false });
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root!.render(<PresetsPanel onNavigateToCommunity={() => {}} />));
+    const click = async (el: Element) => act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    const catalogRow = (name: string) =>
+      [...container!.querySelectorAll('[role=button]')].find((e) => e.textContent?.startsWith(name))!;
+
+    await click(catalogRow('Warm'));
+    await click(catalogRow('Cool'));
+    expect(useRecentPresetsStore.getState().recentPresetIds).toEqual(['cool', 'warm']);
+    // A second click on an applied style removes it; that is not a use.
+    await click(catalogRow('Warm'));
+    expect(useRecentPresetsStore.getState().recentPresetIds).toEqual(['cool', 'warm']);
+
+    vi.useFakeTimers();
+    await act(async () => catalogRow('Warm').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS - 50));
+    const list = container.querySelector('.grow.overflow-y-auto')!;
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+    await act(async () => vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 2));
+    expect(useEditorStore.getState().previewOverride).toBeNull();
+  } finally {
+    fixtures.presets = oldPresets;
+  }
+});

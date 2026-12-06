@@ -196,4 +196,16 @@ describe('focus_preset_search shortcut', () => {
     expect(document.activeElement).toBe(input);
     expect(input.getAttribute('data-shortcut')).toBe('⇧⌘P');
   });
+
+  it('drops a focus request that no search box consumed, so opening the panel later does not grab focus', async () => {
+    vi.useFakeTimers();
+    try {
+      useUIStore.getState().requestPresetSearchFocus();
+      expect(useUIStore.getState().presetSearchFocusRequest).toBe(1);
+      vi.advanceTimersByTime(1000);
+      expect(useUIStore.getState().presetSearchFocusRequest).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

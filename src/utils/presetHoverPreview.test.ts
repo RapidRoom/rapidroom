@@ -4,6 +4,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { INITIAL_ADJUSTMENTS } from './adjustments';
 import {
   PRESET_HOVER_INTENT_DELAY_MS,
+  PRESET_HOVER_LEAVE_DELAY_MS,
   clearPresetHoverPreview,
   createDelayedHoverPreview,
   showPresetHoverPreview,
@@ -87,17 +88,17 @@ describe('preset hover-intent delay', () => {
   it('waits PRESET_HOVER_INTENT_DELAY_MS before starting preview and cancels on leave', () => {
     vi.useFakeTimers();
     const show = vi.fn();
-    const leave = vi.fn();
-    const delayed = createDelayedHoverPreview<string>({ show, leave });
+    const delayed = createDelayedHoverPreview<string>({ show });
 
     delayed.show('warm');
     vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS - 1);
     expect(show).not.toHaveBeenCalled();
 
     delayed.leave();
-    expect(leave).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 2);
-    expect(show).not.toHaveBeenCalled();
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenLastCalledWith(null);
+    show.mockClear();
 
     delayed.show('cool');
     vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS);
@@ -108,8 +109,7 @@ describe('preset hover-intent delay', () => {
   it('only previews the row rested on when sweeping across multiple presets', () => {
     vi.useFakeTimers();
     const show = vi.fn();
-    const leave = vi.fn();
-    const delayed = createDelayedHoverPreview<string>({ show, leave });
+    const delayed = createDelayedHoverPreview<string>({ show });
 
     delayed.show('first');
     vi.advanceTimersByTime(50);
@@ -129,8 +129,7 @@ describe('preset hover-intent delay', () => {
   it('cancels a pending enter when cleared immediately with show(null) or cancel()', () => {
     vi.useFakeTimers();
     const show = vi.fn();
-    const leave = vi.fn();
-    const delayed = createDelayedHoverPreview<string>({ show, leave });
+    const delayed = createDelayedHoverPreview<string>({ show });
 
     delayed.show('first');
     vi.advanceTimersByTime(60);
@@ -145,5 +144,24 @@ describe('preset hover-intent delay', () => {
     delayed.cancel();
     vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 2);
     expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the previous preview until the next row replaces it, with no clear in between', () => {
+    vi.useFakeTimers();
+    const show = vi.fn();
+    const delayed = createDelayedHoverPreview<string>({ show });
+
+    delayed.show('first');
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS);
+    delayed.leave();
+    delayed.show('second');
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 3);
+    expect(show.mock.calls).toEqual([['first'], ['second']]);
+
+    delayed.leave();
+    vi.advanceTimersByTime(PRESET_HOVER_LEAVE_DELAY_MS - 1);
+    expect(show).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1);
+    expect(show).toHaveBeenLastCalledWith(null);
   });
 });

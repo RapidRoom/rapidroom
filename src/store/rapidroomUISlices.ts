@@ -4,6 +4,8 @@ import { Invokes } from '../types/invokes';
 import { Panel } from '../types/ui';
 import type { UIState } from './useUIStore';
 
+const PRESET_SEARCH_FOCUS_REQUEST_TTL_MS = 1000;
+
 export type LightsOutMode = 'off' | 'dim' | 'black';
 
 export interface DenoiseModalState {
@@ -141,7 +143,13 @@ export function createRapidRoomSlices(
     presetSearchFocusRequest: 0,
     requestPresetSearchFocus: () => {
       get().setPanel(Panel.Presets);
-      set((state) => ({ presetSearchFocusRequest: state.presetSearchFocusRequest + 1 }));
+      const request = get().presetSearchFocusRequest + 1;
+      set({ presetSearchFocusRequest: request });
+      // A search box that is not mounted never consumes the request; expire it so that opening
+      // the panel later does not grab the keyboard.
+      setTimeout(() => {
+        if (get().presetSearchFocusRequest === request) set({ presetSearchFocusRequest: 0 });
+      }, PRESET_SEARCH_FOCUS_REQUEST_TTL_MS);
     },
     focusPeaking: false,
     afPoints: false,

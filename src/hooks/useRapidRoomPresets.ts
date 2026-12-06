@@ -26,7 +26,6 @@ export function useRapidRoomDelayedHoverPreview(hoverPreview: HoverPreview): Hov
     () =>
       createDelayedHoverPreview<HoverBuild>({
         show: (build) => baseRef.current.show(build),
-        leave: () => baseRef.current.leave(),
       }),
     [],
   );
