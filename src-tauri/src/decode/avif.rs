@@ -100,6 +100,10 @@ fn probe(bytes: &[u8]) -> Option<ImageInfo> {
         .ok()
 }
 
+pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    probe(bytes).map(|info| (info.width, info.height))
+}
+
 pub fn has_gain_map(bytes: &[u8]) -> bool {
     probe(bytes)
         .and_then(|info| info.gain_map)
