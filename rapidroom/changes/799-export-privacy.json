@@ -1,0 +1,14 @@
+{
+  "id": "export-remove-private-metadata",
+  "title": "Add \"Remove private metadata\" export option to strip serial numbers, owner names, unique IDs, MakerNote, and copied source XMP",
+  "category": "privacy",
+  "landed": "2026-12-06",
+  "authors": ["dpakkia", "yojen7"],
+  "source": "adapted from dpakkia/RapidRAW@bef45fa8cc (AGPL-3.0)",
+  "commits": ["https://github.com/dpakkia/RapidRAW/commit/bef45fa8cc788bd0a25f73f8a583364ec32e46e3"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "**Export privacy:** optional \"Remove private metadata\" toggle strips camera/lens serial numbers, owner names, ImageUniqueID, MakerNote, and copied source XMP while keeping artist, copyright, and RapidRoom ratings/keywords.",
+  "notes": "Adds stripPrivateMetadata (default OFF) to ExportSettings, ExportPreset, the export panel next to Remove GPS Data, and MCP export settings. Strips EXIF/TIFF/DNG tags 0x02BC, 0x927C, 0xA420, 0xA430, 0xA431, 0xA435, 0xC62F, 0xC65D, 0xFDE8, 0xFDE9 and skips copying source XMP packets across JPEG, TIFF, PNG, WebP, and JXL exports while preserving Artist, Copyright, and RapidRoom-authored XMP ratings, labels, and keywords."
+}

@@ -319,6 +319,10 @@
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
     },
+    "metadata": {
+      "removePrivateMetadata": "Xoá siêu dữ liệu riêng tư",
+      "removePrivateMetadataTooltip": "Xoá số sê-ri máy ảnh và ống kính, tên chủ sở hữu, ID ảnh duy nhất, MakerNote và XMP nguồn được sao chép. Giữ lại tác giả, bản quyền cùng xếp hạng và từ khoá từ RapidRoom."
+    },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
       "label": "Replace existing exports",

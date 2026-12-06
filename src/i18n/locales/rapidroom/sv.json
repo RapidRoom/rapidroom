@@ -319,6 +319,10 @@
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
     },
+    "metadata": {
+      "removePrivateMetadata": "Ta bort privat metadata",
+      "removePrivateMetadataTooltip": "Tar bort serienummer för kamera och objektiv, ägarnamn, unikt bild-ID, MakerNote och kopierad käll-XMP. Behåller fotograf, upphovsrätt samt betyg och nyckelord från RapidRoom."
+    },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
       "label": "Replace existing exports",
