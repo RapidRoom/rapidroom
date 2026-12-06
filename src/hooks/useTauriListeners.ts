@@ -133,7 +133,9 @@ export function useTauriListeners({
   const mediumThumbnailBuffer = useRef<Record<string, string>>({});
   const ratingBuffer = useRef<Record<string, number>>({});
   const editStatusBuffer = useRef<Record<string, boolean>>({});
-  const metadataBuffer = useRef<Record<string, { flag: any; tags: any; stack: any; needs_ai: boolean }>>({});
+  const metadataBuffer = useRef<
+    Record<string, { flag: any; tags: any; stack: any; needs_ai: boolean; capture_time_override: string | null }>
+  >({});
   const progressBuffer = useRef<{ current: number; total: number } | null>(null);
   const flushHandle = useRef<number | null>(null);
 
@@ -220,17 +222,27 @@ export function useTauriListeners({
           const tags = meta ? (meta.tags ?? img.tags) : img.tags;
           const stack = meta ? meta.stack : img.stack;
           const needsAi = meta ? meta.needs_ai : img.needs_ai;
+          const captureTimeOverride = meta ? meta.capture_time_override : img.capture_time_override;
           if (
             isEdited === img.is_edited &&
             flag === img.flag &&
             tags === img.tags &&
             stack === img.stack &&
-            needsAi === img.needs_ai
+            needsAi === img.needs_ai &&
+            captureTimeOverride === img.capture_time_override
           )
             continue;
           if (!nextImageList) nextImageList = list.slice();
           nextImageList[i] = meta
-            ? { ...img, flag, is_edited: isEdited, stack, tags, needs_ai: needsAi }
+            ? {
+                ...img,
+                flag,
+                is_edited: isEdited,
+                stack,
+                tags,
+                needs_ai: needsAi,
+                capture_time_override: captureTimeOverride,
+              }
             : { ...img, is_edited: isEdited };
         }
       }
@@ -317,11 +329,11 @@ export function useTauriListeners({
       }),
       listen('image-metadata-loaded', (event) => {
         if (!isEffectActive) return;
-        const { path, rating, flag, is_edited, tags, stack, needs_ai } = event.payload;
+        const { path, rating, flag, is_edited, tags, stack, needs_ai, capture_time_override } = event.payload;
 
         ratingBuffer.current[path] = rating;
         editStatusBuffer.current[path] = is_edited;
-        metadataBuffer.current[path] = { flag, tags, stack, needs_ai };
+        metadataBuffer.current[path] = { flag, tags, stack, needs_ai, capture_time_override };
         scheduleFlush();
       }),
       listen<string>('ai-model-download-start', (event) => {

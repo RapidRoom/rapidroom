@@ -31,6 +31,7 @@ pub(crate) struct ImageFileMetadata {
     pub(crate) is_raw: bool,
     pub(crate) stack: Option<crate::library::photo_stacks::StackMember>,
     pub(crate) needs_ai: bool,
+    pub(crate) capture_time_override: Option<String>,
 }
 
 pub fn rating_and_edited(path_str: &str, settings: &AppSettings) -> (u8, bool) {
@@ -89,6 +90,14 @@ pub(crate) fn resolve_image_metadata(
         stack: metadata.stack.clone(),
         is_raw,
         needs_ai,
+        // A virtual copy shows its original's photo date (#745).
+        capture_time_override: if sidecar_path
+            == crate::metadata::sidecar::get_primary_sidecar_path(image_path)
+        {
+            metadata.capture_time_override
+        } else {
+            crate::library::capture_dates::photo_capture_override(image_path)
+        },
     }
 }
 
@@ -102,6 +111,7 @@ fn emit_image_metadata_loaded(app_handle: &AppHandle, path: &str, metadata: &Ima
             "is_edited": metadata.is_edited,
             "tags": metadata.tags,
             "needs_ai": metadata.needs_ai,
+            "capture_time_override": metadata.capture_time_override,
             "stack": if path.contains("?vc=") { None } else { metadata.stack.as_ref() },
         }),
     );
@@ -198,6 +208,8 @@ pub struct ImageFile {
     stack: Option<crate::library::photo_stacks::StackMember>,
     #[serde(default)]
     needs_ai: bool,
+    #[serde(default)]
+    capture_time_override: Option<String>,
 }
 
 impl ImageFile {
@@ -221,6 +233,7 @@ impl ImageFile {
             group_id: None,
             stack: None,
             needs_ai: false,
+            capture_time_override: None,
         }
     }
 }
@@ -550,6 +563,7 @@ pub fn build_image_file(
                 stack: None,
                 is_raw: crate::decode::formats::is_raw_file(source_path),
                 needs_ai: false,
+                capture_time_override: None,
             }
         } else {
             resolve_image_metadata(
@@ -582,6 +596,7 @@ pub fn build_image_file(
         },
         is_cloud_placeholder,
         needs_ai: metadata.needs_ai,
+        capture_time_override: metadata.capture_time_override,
     }
 }
 

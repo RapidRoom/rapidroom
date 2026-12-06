@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   captureClock,
   captureSortTime,
+  dateDiffersFromFolder,
   displayCaptureClock,
   folderCaptureShift,
+  normalizeCaptureOverride,
   parseCaptureOffset,
 } from './captureTime';
 
@@ -50,5 +52,37 @@ describe('capture clock and recorded zones', () => {
     expect(folderCaptureShift('C:\\photos\\a.ARW', shifts)).toBe(30);
     expect(folderCaptureShift('/trip/a.ARW', { '/trip': Infinity })).toBe(0);
     expect(folderCaptureShift('/trip/a.ARW', { '/trip': 2881 })).toBe(0);
+  });
+});
+
+describe('photo dates and folder windows (#745)', () => {
+  it('uses the photo date as the final time, else the camera date plus the folder shift', () => {
+    const original = { DateTimeOriginal: '2026:10:19 23:30:00', OffsetTimeOriginal: '-10:00' };
+    const override = '2025-01-02T03:04:05';
+    expect(displayCaptureClock(original, 60, override)).toEqual({
+      date: '2025-01-02',
+      time: '03:04:05',
+      zone: 'UTC-10:00',
+    });
+    expect(displayCaptureClock(original, 60)).toMatchObject({ date: '2026-10-20', time: '00:30:00' });
+    expect(displayCaptureClock(undefined, -60, override)).toMatchObject({ date: '2025-01-02', time: '03:04:05' });
+    expect(displayCaptureClock(undefined, 60)).toBeNull();
+    expect(captureSortTime(original, override)).toBe(Date.UTC(2025, 0, 2, 13, 4, 5));
+    expect(normalizeCaptureOverride('2025-01-02T03:04')).toBe('2025-01-02T03:04:00');
+    expect(normalizeCaptureOverride('2025-02-30T03:04')).toBeNull();
+    expect(original.DateTimeOriginal).toBe('2026:10:19 23:30:00');
+  });
+
+  it('compares the displayed time with the window the backend parsed for the folder', () => {
+    const day = { start: '2026-10-31T00:00:00', end: '2026-11-01T04:00:00' };
+    const at = (time: string) => ({ DateTimeOriginal: time });
+    expect(dateDiffersFromFolder(day, at('2026:10:31 12:00:00'), 0)).toBe(false);
+    expect(dateDiffersFromFolder(day, at('2026:11:01 03:59:59'), 0)).toBe(false);
+    expect(dateDiffersFromFolder(day, at('2026:11:01 04:00:00'), 0)).toBe(true);
+    expect(dateDiffersFromFolder(day, at('2026:10:30 23:59:59'), 0)).toBe(true);
+    expect(dateDiffersFromFolder(day, at('2026:10:30 23:30:00'), 60)).toBe(false);
+    expect(dateDiffersFromFolder(day, at('2026:11:05 12:00:00'), 0, '2026-10-31T09:00:00')).toBe(false);
+    expect(dateDiffersFromFolder(null, at('1999:01:01 00:00:00'), 0)).toBe(false);
+    expect(dateDiffersFromFolder(day, null, 0)).toBe(false);
   });
 });

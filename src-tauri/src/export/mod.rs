@@ -54,7 +54,6 @@ use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
     MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
 };
-use crate::metadata::exif_processing;
 use crate::render::adjustment_utils::hydrate_adjustments;
 use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_with_precision;
@@ -1059,7 +1058,7 @@ fn export_file_stem(
     total: usize,
     copy_number: Option<usize>,
 ) -> String {
-    let file_date = exif_processing::get_creation_date_from_path(source_path);
+    let file_date = crate::library::capture_dates::name_date_or_legacy(source_path);
     let stem = generate_filename_from_template(
         filename_template.unwrap_or("{original_filename}_edited"),
         source_path,

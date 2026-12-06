@@ -1,4 +1,5 @@
-import { captureSortTime } from '../utils/captureTime';
+import { captureSortTime, type FolderDateWindow } from '../utils/captureTime';
+import { isDateMismatch, useFolderDateStore } from '../utils/folderDates';
 import { useMemo } from 'react';
 import { SimilaritySearch, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
@@ -88,6 +89,7 @@ const EXIF_QUERY_FIELDS = new Set([
   'lens',
 ]);
 const NO_EXIF: Record<string, Record<string, string>> = {};
+const NO_WINDOWS: Record<string, FolderDateWindow | null> = {};
 const NO_FOCUS_SCORES: FocusScores = {};
 
 function usesExif(sortCriteria: { key: string }, searchCriteria: { tags: string[] }): boolean {
@@ -148,11 +150,16 @@ type LibrarySortState = Pick<
   denoiseStatuses?: Record<string, { marked: boolean; denoised: boolean }>;
   expandedStacks?: Set<string>;
   exifByPath?: Record<string, Record<string, string>>;
+  folderDateWindows?: Record<string, FolderDateWindow | null>;
   focusScores?: FocusScores;
 };
 
 type SettingsSortState = {
-  appSettings: { grouping?: GroupingMode; groupEditedFiles?: boolean } | null;
+  appSettings: {
+    grouping?: GroupingMode;
+    groupEditedFiles?: boolean;
+    folderCaptureTimeShiftMinutes?: Record<string, number>;
+  } | null;
 };
 
 function computeGroupedLibrary(
@@ -167,8 +174,13 @@ function computeGroupedLibrary(
 
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
   const isGroupingActive = groupingMode !== 'off';
+  const captureShifts = appSettings?.folderCaptureTimeShiftMinutes;
+  // Callers that pass the raw library state (navigation, undo) read the loaded windows directly.
+  const folderDateWindows = libraryState.folderDateWindows ?? useFolderDateStore.getState().windows;
 
   const matchesFilter = (image: ImageFile): boolean => {
+    if (filterCriteria.dateMismatch && !isDateMismatch(image, folderDateWindows, exifByPath, captureShifts))
+      return false;
     if (filterCriteria.denoiseStatus === 'marked' && !libraryState.denoiseStatuses?.[image.path]?.marked) return false;
     if (filterCriteria.denoiseStatus === 'done' && !libraryState.denoiseStatuses?.[image.path]?.denoised) return false;
     if (
@@ -349,7 +361,10 @@ function computeGroupedLibrary(
     names.set(image, image.path.split(/[\\/]/).pop() || image.path);
     values.set(image, getNumericSortValue(image));
     if (key === 'date_taken' || key === 'folder_date')
-      dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
+      dates.set(
+        image,
+        image.capture_time_override?.slice(0, 10) ?? normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal),
+      );
   }
   const compareNames = (a: ImageFile, b: ImageFile) => {
     const nameA = names.get(a)!;
@@ -362,8 +377,8 @@ function computeGroupedLibrary(
     const exifB = exifByPath[b.path] ?? b.exif;
     const dateA = dates.get(a)!;
     const dateB = dates.get(b)!;
-    const timeA = captureSortTime(exifA);
-    const timeB = captureSortTime(exifB);
+    const timeA = captureSortTime(exifA, a.capture_time_override);
+    const timeB = captureSortTime(exifB, b.capture_time_override);
     if (timeA !== null && timeB !== null) return timeA - timeB || a.modified - b.modified;
     if (timeA === null && timeB !== null) return dateA ? 1 : -1;
     if (timeB === null && timeA !== null) return dateB ? -1 : 1;
@@ -450,7 +465,9 @@ export function useSortedLibrary() {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const sortCriteria = useLibraryStore((state) => state.sortCriteria);
   const similaritySearch = useLibraryStore((state) => state.similaritySearch);
-  const needsExif = useLibraryStore((state) => usesExif(state.sortCriteria, state.searchCriteria));
+  const needsExif = useLibraryStore(
+    (state) => usesExif(state.sortCriteria, state.searchCriteria) || !!state.filterCriteria.dateMismatch,
+  );
   const exifByPath = useLibraryStore((state) => (needsExif ? state.exifByPath : NO_EXIF));
   const needsFocusScores = useLibraryStore(
     (state) => state.sortCriteria.key === 'sharpness' || sharpnessFilterActive(state.filterCriteria),
@@ -459,6 +476,12 @@ export function useSortedLibrary() {
 
   const groupingMode = useGroupingMode();
   const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
+  const dateMismatchFilter = !!filterCriteria.dateMismatch;
+  // Shifts only change the date-mismatch filter; sorting keeps the camera clock.
+  const folderCaptureTimeShiftMinutes = useSettingsStore((state) =>
+    dateMismatchFilter ? state.appSettings?.folderCaptureTimeShiftMinutes : undefined,
+  );
+  const folderDateWindows = useFolderDateStore((state) => (dateMismatchFilter ? state.windows : NO_WINDOWS));
 
   const grouped = useMemo(() => {
     return computeGroupedLibrary(
@@ -472,9 +495,10 @@ export function useSortedLibrary() {
         denoiseStatuses,
         expandedStacks,
         exifByPath,
+        folderDateWindows,
         focusScores,
       },
-      { appSettings: { grouping: groupingMode, groupEditedFiles } },
+      { appSettings: { grouping: groupingMode, groupEditedFiles, folderCaptureTimeShiftMinutes } },
       { includeBadges: false },
     );
   }, [
@@ -487,8 +511,10 @@ export function useSortedLibrary() {
     similaritySearch,
     groupingMode,
     groupEditedFiles,
+    folderCaptureTimeShiftMinutes,
     denoiseStatuses,
     exifByPath,
+    folderDateWindows,
     focusScores,
   ]);
 
