@@ -546,22 +546,51 @@ pub async fn get_album_images(
     .map_err(|e| format!("Task failed: {}", e))
 }
 
+fn validate_smart_album_scope_with_mounts(
+    path: &str,
+    mounts: Option<&[crate::library::linux_mounts::MountEntry]>,
+) -> Result<(), String> {
+    let path = Path::new(path);
+    if !path.is_dir() {
+        return Err("Smart album folder is not available".to_string());
+    }
+    let is_empty = fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none());
+    if is_empty
+        && mounts.is_some_and(|mounts| {
+            let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+            crate::library::linux_mounts::is_unmounted_mountpoint(&resolved, mounts)
+        })
+    {
+        return Err("Smart album folder is not available".to_string());
+    }
+    Ok(())
+}
+
 fn validate_smart_album_scope(path: &str) -> Result<(), String> {
-    if Path::new(path).is_dir() {
-        Ok(())
-    } else {
-        Err("Smart album folder is not available".to_string())
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let mounts = crate::library::linux_mounts::current_mounts();
+        validate_smart_album_scope_with_mounts(path, mounts.as_deref())
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        validate_smart_album_scope_with_mounts(path, None)
     }
 }
 
 #[tauri::command]
 pub async fn list_smart_album_images(
     path: String,
+    recursive: Option<bool>,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         validate_smart_album_scope(&path)?;
-        crate::library::listing::list_images_recursive_blocking(path, app_handle)
+        if recursive.unwrap_or(true) {
+            crate::library::listing::list_images_recursive_blocking(path, app_handle)
+        } else {
+            crate::library::listing::list_images_in_dir_blocking(path, app_handle)
+        }
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))?
@@ -723,6 +752,47 @@ mod tests {
     }
 
     #[test]
+    fn empty_smart_album_mountpoint_is_unavailable_only_when_its_volume_is_gone() {
+        use crate::library::linux_mounts::MountEntry;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_str().unwrap();
+        let mount = |fs_type: &str| MountEntry {
+            mount_point: dir.path().to_path_buf(),
+            fs_type: fs_type.to_string(),
+            source: "test".to_string(),
+        };
+
+        assert!(validate_smart_album_scope_with_mounts(path, Some(&[mount("autofs")])).is_err());
+        assert!(validate_smart_album_scope_with_mounts(path, Some(&[mount("cifs")])).is_ok());
+        assert!(validate_smart_album_scope_with_mounts(path, None).is_ok());
+
+        fs::write(dir.path().join("photo.raw"), b"not empty").unwrap();
+        assert!(validate_smart_album_scope_with_mounts(path, Some(&[mount("autofs")])).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn smart_album_mountpoint_detection_resolves_scope_symlinks() {
+        use crate::library::linux_mounts::MountEntry;
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        let link = dir.path().join("link");
+        fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let mounts = [MountEntry {
+            mount_point: target,
+            fs_type: "autofs".to_string(),
+            source: "test".to_string(),
+        }];
+
+        assert!(
+            validate_smart_album_scope_with_mounts(link.to_str().unwrap(), Some(&mounts)).is_err()
+        );
+    }
+
+    #[test]
     fn smart_album_rules_survive_storage_formats_and_photo_path_sync() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("albums.json");
@@ -732,7 +802,7 @@ mod tests {
             icon: None,
             rules: serde_json::json!({
                 "version": 1,
-                "scope": { "type": "folder", "path": "/photos/trip" },
+                "scope": { "type": "folder", "path": "/photos/trip", "recursive": false },
                 "filter": { "colors": [], "rating": 0, "rawStatus": "all" },
                 "search": { "tags": ["iso>=1600"], "text": "", "mode": "AND" },
                 "sort": { "key": "name", "order": "asc" },
@@ -780,6 +850,10 @@ mod tests {
         assert_eq!(
             saved[0]["children"][0]["rules"]["scope"]["path"],
             "/photos/trip"
+        );
+        assert_eq!(
+            saved[0]["children"][0]["rules"]["scope"]["recursive"],
+            false
         );
     }
 }

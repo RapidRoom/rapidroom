@@ -380,20 +380,29 @@ pub(crate) fn unwritten_refresh(
     (*remembered == stamp).then(|| fresh.clone())
 }
 
+fn insert_unwritten_refresh(
+    memo: &mut UnwrittenRefreshes,
+    image_path: &Path,
+    stamp: FileStamp,
+    fresh: HashMap<String, String>,
+) {
+    if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
+        // Drop one entry, any one: emptying the memo would make a big read-only folder
+        // parse nearly every photo again on each pass.
+        if let Some(victim) = memo.keys().next().cloned() {
+            memo.remove(&victim);
+        }
+    }
+    memo.insert(image_path.to_path_buf(), (stamp, fresh));
+}
+
 pub(crate) fn remember_unwritten_refresh(
     image_path: &Path,
     stamp: FileStamp,
     fresh: HashMap<String, String>,
 ) {
     if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
-        if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
-            // Drop one entry, any one: emptying the memo would make a big read-only folder
-            // parse nearly every photo again on each pass.
-            if let Some(victim) = memo.keys().next().cloned() {
-                memo.remove(&victim);
-            }
-        }
-        memo.insert(image_path.to_path_buf(), (stamp, fresh));
+        insert_unwritten_refresh(&mut memo, image_path, stamp, fresh);
     }
 }
 
@@ -431,22 +440,17 @@ mod unwritten_refresh_tests {
         let paths: Vec<PathBuf> = (0..MAX_UNWRITTEN_REFRESHES + 50)
             .map(|n| dir.join(format!("{n}.tif")))
             .collect();
+        let mut memo = UnwrittenRefreshes::default();
         for path in &paths {
-            remember_unwritten_refresh(path, (1, 2), exif("Canon"));
+            insert_unwritten_refresh(&mut memo, path, (1, 2), exif("Canon"));
         }
         let kept = paths
             .iter()
-            .filter(|path| unwritten_refresh(path, (1, 2)).is_some())
+            .filter(|path| memo.get(*path).is_some_and(|(stamp, _)| *stamp == (1, 2)))
             .count();
-        // Other tests share the memo, so only bound it: it never exceeds the cap, and filling
-        // it past the cap keeps nearly everything we put in instead of starting over.
-        assert!(UNWRITTEN_REFRESHES.lock().unwrap().len() <= MAX_UNWRITTEN_REFRESHES);
-        assert!(kept >= MAX_UNWRITTEN_REFRESHES - 8, "only {kept} kept");
-        let last = paths.last().unwrap();
-        assert!(unwritten_refresh(last, (1, 2)).is_some());
-        for path in &paths {
-            forget_unwritten_refresh(path);
-        }
+        assert_eq!(memo.len(), MAX_UNWRITTEN_REFRESHES);
+        assert_eq!(kept, MAX_UNWRITTEN_REFRESHES);
+        assert!(memo.contains_key(paths.last().unwrap()));
     }
 }
 

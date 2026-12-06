@@ -92,7 +92,7 @@ saved app settings and writes to the normal app log.
 | `style`    | A preview render after changing several adjustments at once, like applying a preset |
 | `drag`     | Interactive slider updates                                                          |
 | `geometry` | A preview render after a rotation change                                            |
-| `full`     | A full-resolution render as used by the culling view                                |
+| `full`     | A full-resolution render, decoding the raw each time                                |
 | `culling`  | A culling selection change, warm: full-res render with the decode already retained  |
 
 | Option                 | Description                                                                    | Default                |
@@ -106,7 +106,9 @@ saved app settings and writes to the normal app log.
 | `--json <path>`        | Also write every iteration's timings and each phase's output hash as JSON      | Off                    |
 
 `culling` also reports `culling-cold`, the same render after clearing the decoded-image cache, as on a
-first visit.
+first visit. Running `--phases culling` alone has no warm-up phase before it, so run it after `open`
+or discard the first sample. Because `culling` runs both cold and warm iterations, the default
+all-phases run adds roughly 2×max(3, n/5) full-res renders.
 
 Each phase records a blake3 hash of its first output. To compare two builds, for example
 before and after a change:

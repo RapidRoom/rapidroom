@@ -561,9 +561,14 @@ pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, 
 }
 
 #[tauri::command]
-pub(crate) fn read_edit_history(path: String) -> Result<HistoryRead, String> {
-    let (_, sidecar) = parse_virtual_path(&path);
-    let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
+pub(crate) async fn read_edit_history(path: String) -> Result<HistoryRead, String> {
+    tauri::async_runtime::spawn_blocking(move || read_edit_history_unlocked(&path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn read_edit_history_unlocked(path: &str) -> Result<HistoryRead, String> {
+    let (_, sidecar) = parse_virtual_path(path);
     crate::library::sidecars::read_sidecar_report_snapshot(&sidecar)?;
     Ok(read_history(&sidecar))
 }
@@ -666,6 +671,20 @@ mod reference_checks {
         )
         .unwrap()
         .1
+    }
+
+    #[test]
+    fn history_read_does_not_need_to_create_a_lock_file() {
+        let (_dir, sidecar) = fixture();
+        let image = sidecar.with_file_name("photo.ARW");
+        fs::write(&image, b"raw").unwrap();
+        update_recorded(&sidecar, "Exposure", Actor::User, |metadata| {
+            metadata.adjustments["exposure"] = json!(0.8);
+        });
+        fs::create_dir(sidecar.with_file_name(".photo.ARW.rrdata.rapidroom-lock")).unwrap();
+
+        let read = read_edit_history_unlocked(&image.to_string_lossy()).unwrap();
+        assert!(read.history.is_some());
     }
 
     #[test]

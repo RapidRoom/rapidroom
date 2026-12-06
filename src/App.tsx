@@ -520,7 +520,17 @@ function App() {
         if (activeAlbumId) {
           const albumTree = await refreshAlbumTree();
           const album = findAlbumItem(albumTree, activeAlbumId);
-          if (album) await handleSelectAlbum(album.id, album.name, album.type === 'album' ? album.images : [], true);
+          if (album)
+            await handleSelectAlbum(
+              album.id,
+              album.name,
+              album.type === 'album' ? album.images : [],
+              true,
+              false,
+              false,
+              undefined,
+              album.type === 'smart',
+            );
           else if (isImmichAlbumId(activeAlbumId))
             await handleSelectAlbum(activeAlbumId, currentFolderPath.slice('Album: '.length), [], true);
         }

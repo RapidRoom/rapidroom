@@ -77,7 +77,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Duplicaten zoeken"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -167,6 +168,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Bestaande bewerkingen behouden; er zijn geen ondersteunde aanpassingen geïmporteerd."
+    },
+    "library": {
+      "findDuplicates": "Duplicaten in deze weergave zoeken"
     }
   },
   "denoiseQueue": {
@@ -225,6 +229,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Klik om hoekpunten toe te voegen. Klik op het eerste hoekpunt om de vorm te sluiten. Backspace verwijdert het laatste hoekpunt.",
+        "editHint": "Sleep een hoekpunt om het te verplaatsen. Klik op de omtrek om een hoekpunt toe te voegen; selecteer er een en druk op Delete, of klik er met de rechtermuisknop op, om het te verwijderen."
       }
     },
     "metadata": {
@@ -671,6 +679,50 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Dubbele bestanden zoeken",
+      "scope": "Te controleren foto’s: {{total}}. Alleen bestanden met precies dezelfde bytes tellen als duplicaat.",
+      "keepRules": "Welke kopie bewaren",
+      "rule": {
+        "worked": "Een kopie die je hebt bewerkt, beoordeeld, gekozen, gelabeld of getagd wint altijd",
+        "preferredFolder": "Voorkeursmappen",
+        "format": "Bestandsformaat",
+        "modified": "Bestandsdatum",
+        "shortestPath": "Kortste pad"
+      },
+      "preferOlder": "Ouder",
+      "preferNewer": "Nieuwer",
+      "moveUp": "Omhoog",
+      "moveDown": "Omlaag",
+      "removeRule": "Regel verwijderen",
+      "removeFolder": "Map verwijderen",
+      "addFolder": "Map toevoegen",
+      "addRule": "Regel toevoegen",
+      "noPreferredFolders": "Nog geen mappen. Een kopie in een eerder genoemde map wint.",
+      "tieBreak": "Regels gelden van boven naar beneden tot er één kopie over is. Bij gelijkspel wint het alfabetisch eerste pad.",
+      "marksOnly": "Er wordt niets verwijderd of verplaatst. De extra kopieën krijgen alleen de markering Afgewezen, die je ongedaan kunt maken.",
+      "start": "Duplicaten zoeken",
+      "stage": {
+        "size": "Bestandsgroottes vergelijken…",
+        "head": "Begin van elk bestand vergelijken…",
+        "full": "Hele bestanden vergelijken…",
+        "sidecars": "Sidecar-bestanden meten…"
+      },
+      "slowNote": "Mappen op een netwerkshare kunnen even duren.",
+      "groupHeader": "{{copies}} identieke kopieën · elk {{size}}",
+      "keep": "Bewaren",
+      "extra": "Extra",
+      "worked": "Bewerkt of beoordeeld",
+      "failed": "Zoeken naar duplicaten mislukt",
+      "noneFound": "Geen duplicaten gevonden",
+      "noneFoundDesc": "{{total}} bestanden gecontroleerd. Geen enkele heeft een identieke kopie.",
+      "resultsTitle": "Groepen identieke bestanden: {{groups}}",
+      "reclaimable": "Ruimte van de extra kopieën, met sidecars: {{size}}",
+      "markRejected": "Extra’s als afgewezen markeren ({{extras}})",
+      "markedToast": "Als afgewezen gemarkeerd: {{extras}}. Ze staan nog op de schijf. Filter op {{rejected}} en gebruik {{deleteRejected}} om ze te verwijderen.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -691,6 +743,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -916,5 +970,10 @@
     "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
     "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
     "title": "Move photos to their date folders?"
+  },
+  "masks": {
+    "types": {
+      "polygon": "Veelhoek"
+    }
   }
 }

@@ -80,7 +80,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Buscar duplicados"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -176,6 +177,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Se conservaron las ediciones existentes; no se importaron ajustes compatibles."
+    },
+    "library": {
+      "findDuplicates": "Buscar duplicados en la vista"
     }
   },
   "denoiseQueue": {
@@ -234,6 +238,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Haz clic para añadir vértices. Haz clic en el primer vértice para cerrar la forma. Retroceso elimina el último vértice.",
+        "editHint": "Arrastra un vértice para moverlo. Haz clic en el contorno para añadir uno; selecciona uno y pulsa Supr, o haz clic derecho sobre él, para eliminarlo."
       }
     },
     "metadata": {
@@ -700,6 +708,50 @@
       "undoLast_one": "Deshacer el último cambio de nombre ({{count}} foto)",
       "undoLast_other": "Deshacer el último cambio de nombre ({{count}} fotos)",
       "undone": "Cambio de nombre deshecho"
+    },
+    "duplicates": {
+      "title": "Buscar archivos duplicados",
+      "scope": "Fotos a revisar: {{total}}. Solo cuentan como duplicados los archivos con exactamente los mismos bytes.",
+      "keepRules": "Qué copia conservar",
+      "rule": {
+        "worked": "Una copia que editaste, valoraste, marcaste, etiquetaste con color o con etiquetas siempre gana",
+        "preferredFolder": "Carpetas preferidas",
+        "format": "Formato de archivo",
+        "modified": "Fecha del archivo",
+        "shortestPath": "Ruta más corta"
+      },
+      "preferOlder": "Más antigua",
+      "preferNewer": "Más reciente",
+      "moveUp": "Subir",
+      "moveDown": "Bajar",
+      "removeRule": "Quitar regla",
+      "removeFolder": "Quitar carpeta",
+      "addFolder": "Añadir carpeta",
+      "addRule": "Añadir una regla",
+      "noPreferredFolders": "Aún no hay carpetas. Gana la copia que esté en una carpeta anterior de la lista.",
+      "tieBreak": "Las reglas se aplican de arriba abajo hasta que queda una copia. En caso de empate gana la primera ruta en orden alfabético.",
+      "marksOnly": "No se borra ni se mueve nada. Las copias sobrantes solo reciben la marca Rechazada, que se puede deshacer.",
+      "start": "Buscar duplicados",
+      "stage": {
+        "size": "Comparando tamaños de archivo…",
+        "head": "Comparando el inicio de cada archivo…",
+        "full": "Comparando archivos completos…",
+        "sidecars": "Midiendo archivos auxiliares…"
+      },
+      "slowNote": "Las carpetas en una unidad de red pueden tardar un rato.",
+      "groupHeader": "{{copies}} copias idénticas · {{size}} cada una",
+      "keep": "Conservar",
+      "extra": "Sobrante",
+      "worked": "Editada o valorada",
+      "failed": "La búsqueda de duplicados falló",
+      "noneFound": "No se encontraron duplicados",
+      "noneFoundDesc": "Se revisaron {{total}} archivos. Ninguno tiene una copia idéntica.",
+      "resultsTitle": "Grupos de archivos idénticos: {{groups}}",
+      "reclaimable": "Espacio que ocupan las copias sobrantes, con sus archivos auxiliares: {{size}}",
+      "markRejected": "Marcar sobrantes como rechazadas ({{extras}})",
+      "markedToast": "Copias marcadas como rechazadas: {{extras}}. Siguen en el disco. Para quitarlas, filtra por {{rejected}} y usa {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -722,6 +774,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -955,5 +1009,10 @@
     "title": "Move photos to their date folders?",
     "moved_many": "Moved {{count}} photos to their date folders.",
     "summary_many": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move."
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polígono"
+    }
   }
 }

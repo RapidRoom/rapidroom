@@ -80,7 +80,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "重複を検索"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -170,6 +171,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "既存の編集を保持しました。対応する調整は読み込まれていません。"
+    },
+    "library": {
+      "findDuplicates": "表示中の重複を検索"
     }
   },
   "denoiseQueue": {
@@ -228,6 +232,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "クリックして頂点を追加します。最初の頂点をクリックすると図形が閉じます。Backspace で最後の頂点を削除します。",
+        "editHint": "頂点をドラッグして移動します。輪郭をクリックすると頂点を追加できます。削除するには頂点を選択して Delete を押すか、右クリックします。"
       }
     },
     "metadata": {
@@ -680,6 +688,50 @@
       "undoLast_one": "前回の名前の変更を元に戻す（{{count}} 枚）",
       "undoLast_other": "前回の名前の変更を元に戻す（{{count}} 枚）",
       "undone": "名前の変更を元に戻しました"
+    },
+    "duplicates": {
+      "title": "重複ファイルを検索",
+      "scope": "確認する写真: {{total}}。バイトが完全に一致するファイルだけを重複とみなします。",
+      "keepRules": "残すコピーの決め方",
+      "rule": {
+        "worked": "編集・レーティング・採用・カラーラベル・タグのあるコピーが常に優先されます",
+        "preferredFolder": "優先フォルダー",
+        "format": "ファイル形式",
+        "modified": "ファイルの日付",
+        "shortestPath": "最短のパス"
+      },
+      "preferOlder": "古い方",
+      "preferNewer": "新しい方",
+      "moveUp": "上へ",
+      "moveDown": "下へ",
+      "removeRule": "ルールを削除",
+      "removeFolder": "フォルダーを削除",
+      "addFolder": "フォルダーを追加",
+      "addRule": "ルールを追加",
+      "noPreferredFolders": "フォルダーはまだありません。リストの上にあるフォルダーのコピーが優先されます。",
+      "tieBreak": "ルールは上から順に適用され、コピーが1つになるまで絞り込みます。同順位ならアルファベット順で最初のパスが残ります。",
+      "marksOnly": "削除や移動は一切行いません。余分なコピーに「除外」フラグを付けるだけで、取り消しもできます。",
+      "start": "重複を検索",
+      "stage": {
+        "size": "ファイルサイズを比較中…",
+        "head": "各ファイルの先頭を比較中…",
+        "full": "ファイル全体を比較中…",
+        "sidecars": "サイドカーファイルを計測中…"
+      },
+      "slowNote": "ネットワーク共有上のフォルダーは時間がかかる場合があります。",
+      "groupHeader": "同一コピー {{copies}} 個 · 各 {{size}}",
+      "keep": "残す",
+      "extra": "余分",
+      "worked": "編集済みまたは評価済み",
+      "failed": "重複の検索に失敗しました",
+      "noneFound": "重複は見つかりませんでした",
+      "noneFoundDesc": "{{total}} 個のファイルを確認しました。同一のコピーはありません。",
+      "resultsTitle": "同一ファイルのグループ: {{groups}}",
+      "reclaimable": "余分なコピーが使っている容量(サイドカー含む): {{size}}",
+      "markRejected": "余分なコピーを除外に設定 ({{extras}})",
+      "markedToast": "除外に設定: {{extras}}。ファイルはまだディスク上にあります。削除するには {{rejected}} で絞り込み、{{deleteRejected}} を使ってください。",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -698,6 +750,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -921,5 +975,10 @@
     "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
     "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
     "title": "Move photos to their date folders?"
+  },
+  "masks": {
+    "types": {
+      "polygon": "多角形"
+    }
   }
 }

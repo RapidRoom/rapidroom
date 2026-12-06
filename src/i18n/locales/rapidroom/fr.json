@@ -80,7 +80,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Rechercher les doublons"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -176,6 +177,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Les modifications existantes ont été conservées ; aucun réglage pris en charge n’a été importé."
+    },
+    "library": {
+      "findDuplicates": "Rechercher les doublons dans la vue"
     }
   },
   "denoiseQueue": {
@@ -234,6 +238,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Cliquez pour ajouter des sommets. Cliquez sur le premier sommet pour fermer la forme. Retour arrière supprime le dernier sommet.",
+        "editHint": "Faites glisser un sommet pour le déplacer. Cliquez sur le contour pour en ajouter un ; sélectionnez-en un et appuyez sur Suppr, ou faites un clic droit dessus, pour le supprimer."
       }
     },
     "metadata": {
@@ -700,6 +708,50 @@
       "undoLast_one": "Annuler le dernier renommage ({{count}} photo)",
       "undoLast_other": "Annuler le dernier renommage ({{count}} photos)",
       "undone": "Renommage annulé"
+    },
+    "duplicates": {
+      "title": "Rechercher les fichiers en double",
+      "scope": "Photos à vérifier : {{total}}. Seuls les fichiers aux octets strictement identiques comptent comme doublons.",
+      "keepRules": "Quelle copie garder",
+      "rule": {
+        "worked": "Une copie que vous avez retouchée, notée, retenue, étiquetée ou taguée l’emporte toujours",
+        "preferredFolder": "Dossiers préférés",
+        "format": "Format de fichier",
+        "modified": "Date du fichier",
+        "shortestPath": "Chemin le plus court"
+      },
+      "preferOlder": "Plus ancien",
+      "preferNewer": "Plus récent",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "removeRule": "Retirer la règle",
+      "removeFolder": "Retirer le dossier",
+      "addFolder": "Ajouter un dossier",
+      "addRule": "Ajouter une règle",
+      "noPreferredFolders": "Aucun dossier pour l’instant. Une copie dans un dossier placé plus haut l’emporte.",
+      "tieBreak": "Les règles s’appliquent de haut en bas jusqu’à ce qu’il reste une copie. En cas d’égalité, le premier chemin par ordre alphabétique l’emporte.",
+      "marksOnly": "Rien n’est supprimé ni déplacé. Les copies en trop reçoivent seulement le marqueur Rejeté, que vous pouvez annuler.",
+      "start": "Rechercher les doublons",
+      "stage": {
+        "size": "Comparaison des tailles de fichier…",
+        "head": "Comparaison du début de chaque fichier…",
+        "full": "Comparaison des fichiers entiers…",
+        "sidecars": "Mesure des fichiers annexes…"
+      },
+      "slowNote": "Les dossiers sur un partage réseau peuvent prendre du temps.",
+      "groupHeader": "{{copies}} copies identiques · {{size}} chacune",
+      "keep": "Garder",
+      "extra": "En trop",
+      "worked": "Retouchée ou notée",
+      "failed": "La recherche de doublons a échoué",
+      "noneFound": "Aucun doublon trouvé",
+      "noneFoundDesc": "{{total}} fichiers vérifiés. Aucun n’a de copie identique.",
+      "resultsTitle": "Groupes de fichiers identiques : {{groups}}",
+      "reclaimable": "Espace occupé par les copies en trop, fichiers annexes compris : {{size}}",
+      "markRejected": "Marquer les copies en trop comme rejetées ({{extras}})",
+      "markedToast": "Copies marquées comme rejetées : {{extras}}. Elles sont toujours sur le disque. Pour les supprimer, filtrez par {{rejected}} puis utilisez {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -722,6 +774,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -955,5 +1009,10 @@
     "title": "Move photos to their date folders?",
     "moved_many": "Moved {{count}} photos to their date folders.",
     "summary_many": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move."
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polygone"
+    }
   }
 }

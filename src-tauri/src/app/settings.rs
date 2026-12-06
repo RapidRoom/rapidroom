@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -945,6 +945,8 @@ pub struct AppSettings {
     pub develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slider_reset_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicate_keep_rules: Option<Value>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1157,6 +1159,7 @@ impl Default for AppSettings {
                 ..Default::default()
             },
             slider_reset_target: None,
+            duplicate_keep_rules: None,
         }
     }
 }
@@ -1345,15 +1348,54 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
     AppSettings::deserialize(&Value::Object(merged)).unwrap_or_default()
 }
 
+fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    // `load_settings` re-reads a file that failed to parse on every call, so reuse an
+    // identical backup instead of writing a new one each time.
+    let prefix = format!("{name}.corrupt-");
+    if let Some(dir) = path.parent()
+        && let Ok(entries) = fs::read_dir(dir)
+    {
+        for entry in entries.flatten() {
+            let candidate = entry.path();
+            if entry.file_name().to_string_lossy().starts_with(&prefix)
+                && fs::read(&candidate).is_ok_and(|bytes| bytes == content.as_bytes())
+            {
+                return Ok(candidate);
+            }
+        }
+    }
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_millis();
+    let backup = path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    fs::write(&backup, content).map_err(|error| error.to_string())?;
+    Ok(backup)
+}
+
+fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
+    if !path.exists() {
+        return Ok(AppSettings::default());
+    }
+    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    if !matches!(
+        serde_json::from_str::<Value>(&content),
+        Ok(Value::Object(_))
+    ) {
+        let backup = backup_corrupt_settings(path, &content)?;
+        return Err(format!(
+            "Settings file {} is not a valid JSON object. The original was copied to {}.",
+            path.display(),
+            backup.display()
+        ));
+    }
+    Ok(settings_from_disk_json(&content))
+}
+
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {
     let path = get_settings_path(app_handle)?;
-
-    let mut settings: AppSettings = if path.exists() {
-        let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        settings_from_disk_json(&content)
-    } else {
-        AppSettings::default()
-    };
+    let mut settings: AppSettings = read_settings_file(&path)?;
 
     let all_current_keys = all_available_adjustments();
     let default_included = default_included_adjustments();
@@ -1563,5 +1605,47 @@ mod rapidroom_tests {
         saved["enableBaselineExposure"] = serde_json::json!(false);
         let turned_off: AppSettings = serde_json::from_value(saved).unwrap();
         assert!(!turned_off.enable_baseline_exposure);
+    }
+
+    #[test]
+    fn malformed_settings_are_preserved_and_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = br#"{"theme":"dark",}"#;
+        fs::write(&path, original).unwrap();
+
+        let error = read_settings_file(&path).unwrap_err();
+        let backups: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .contains(".corrupt-")
+            })
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(&backups[0]).unwrap(), original);
+        assert!(error.contains(backups[0].to_string_lossy().as_ref()));
+        assert_eq!(fs::read(&path).unwrap(), original);
+
+        // Every later read of the same broken file reuses that backup.
+        for _ in 0..3 {
+            read_settings_file(&path).unwrap_err();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let count = fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains(".corrupt-")
+            })
+            .count();
+        assert_eq!(count, 1);
     }
 }

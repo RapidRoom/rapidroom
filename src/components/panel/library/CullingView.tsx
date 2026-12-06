@@ -43,6 +43,7 @@ import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
+import { getGroupingMode } from '../../../utils/groupingMode';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
@@ -122,11 +123,7 @@ export function CullingPreview({
   const { handleRate, handleToggleFlag, handleSetColorLabel, handleTagsChanged } = useLibraryActions();
   const USER_TAG_PREFIX = 'user:';
   const getPathsToUpdate = () =>
-    expandGroupedPaths(
-      useLibraryStore.getState().imageList,
-      [image.path],
-      useSettingsStore.getState().appSettings?.grouping ?? 'off',
-    );
+    expandGroupedPaths(useLibraryStore.getState().imageList, [image.path], getGroupingMode());
 
   const currentColor = useMemo(() => {
     return image.tags?.find((t) => t.startsWith('color:'))?.substring(6) || null;

@@ -116,6 +116,13 @@ export function useCullingPreviewPrefetch(
     [],
   );
   useEffect(() => setRetainedPath(retained), [retained]);
+  // load_image promotes the retained decode when the editor opens, which clears the backend's retained path.
+  // Send it again when the library comes back so the selected photo's warm decode is reused.
+  const wasHidden = useRef(false);
+  useEffect(() => {
+    if (wasHidden.current && !hidden) setRetainedPath(retained);
+    wasHidden.current = hidden;
+  }, [hidden, retained]);
   useEffect(() => {
     const requests = JSON.parse(wanted) as CullingPreviewRequest[];
     setFailures((prior) =>

@@ -13,6 +13,8 @@ import {
   type SortCriteria,
 } from '../types/library';
 import { editAlbumTree } from './albums';
+import { LibraryViewMode } from '../types/settings';
+import { getGroupingMode } from './groupingMode';
 
 export const SMART_ALBUM_RULES_VERSION = 1;
 
@@ -61,7 +63,7 @@ export function parseSmartAlbumRules(value: unknown): SmartAlbumRules | null {
   return {
     ...value,
     version: SMART_ALBUM_RULES_VERSION,
-    scope: { ...scope, type: 'folder', path: scope.path },
+    scope: { ...scope, type: 'folder', path: scope.path, recursive: scope.recursive !== false },
     filter: {
       ...filter,
       colors,
@@ -82,7 +84,10 @@ export function parseSmartAlbumRules(value: unknown): SmartAlbumRules | null {
 
 export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules | null): SmartAlbumRules {
   const { filterCriteria, searchCriteria, sortCriteria } = useLibraryStore.getState();
-  const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+  const grouping = getGroupingMode();
+  const recursive = base
+    ? base.scope.recursive !== false
+    : useSettingsStore.getState().appSettings?.libraryViewMode !== LibraryViewMode.Flat;
   const filter = structuredClone(filterCriteria);
   const search = structuredClone(searchCriteria);
   const sort = structuredClone(sortCriteria);
@@ -90,7 +95,7 @@ export function captureSmartAlbumRules(scopePath: string, base?: SmartAlbumRules
   return {
     ...base,
     version: SMART_ALBUM_RULES_VERSION,
-    scope: { ...base?.scope, type: 'folder', path: scopePath },
+    scope: { ...base?.scope, type: 'folder', path: scopePath, recursive },
     filter: { ...base?.filter, ...filter },
     search: { ...base?.search, ...search },
     sort: { ...base?.sort, ...sort },
@@ -104,9 +109,8 @@ export function applySmartAlbumRules(rules: SmartAlbumRules) {
     searchCriteria: structuredClone(rules.search) as SearchCriteria,
     sortCriteria: structuredClone(rules.sort) as SortCriteria,
     similaritySearch: null,
+    smartAlbumGrouping: rules.grouping,
   });
-  const { appSettings, handleSettingsChange } = useSettingsStore.getState();
-  if (appSettings) void handleSettingsChange({ ...appSettings, grouping: rules.grouping });
 }
 
 export function editSmartAlbumRules(album: SmartAlbum): boolean {

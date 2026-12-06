@@ -1,0 +1,13 @@
+{
+  "id": "777-auto-stack-preview",
+  "title": "Auto-stack preview skips unsupported and missing files",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Videos, video projects, virtual copies, cloud placeholders, and files missing from disk no longer prevent the remaining photos from being previewed. Applying a stack remains strict."
+}

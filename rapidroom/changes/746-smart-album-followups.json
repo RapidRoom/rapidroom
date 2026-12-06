@@ -1,0 +1,13 @@
+{
+  "id": "746-smart-album-followups",
+  "title": "Smart album availability and view-state fixes",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "RapidRoom original implementation",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Detect empty mountpoints left by unavailable shares, remember flat versus recursive folder scopes, keep smart album grouping out of global settings, and preserve unsaved view tweaks on refresh. Don't downgrade after creating a smart album: older builds cannot read albums.json containing smart albums."
+}

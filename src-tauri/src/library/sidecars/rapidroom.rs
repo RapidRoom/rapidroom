@@ -402,12 +402,32 @@ pub(super) fn hydrate_imported_xmp_exif(
 }
 
 #[tauri::command]
-pub fn import_xmp_adjustments_for_image(
+pub async fn import_xmp_adjustments_for_image(
     path: String,
     xmp_path: Option<String>,
     pending_adjustments: Option<Value>,
     app_handle: AppHandle,
-    state: tauri::State<AppState>,
+) -> Result<XmpImageImportResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app_handle.state::<AppState>();
+        import_xmp_adjustments_for_image_blocking(
+            path,
+            xmp_path,
+            pending_adjustments,
+            app_handle.clone(),
+            &state,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn import_xmp_adjustments_for_image_blocking(
+    path: String,
+    xmp_path: Option<String>,
+    pending_adjustments: Option<Value>,
+    app_handle: AppHandle,
+    state: &tauri::State<'_, AppState>,
 ) -> Result<XmpImageImportResult, String> {
     ensure_card_writable_for_paths(&[&path])?;
     let xmp_path = xmp_path
@@ -435,7 +455,7 @@ pub fn import_xmp_adjustments_for_image(
 
     let draft_preserved = imported.draft_preserved;
     if adjustments_applied || imported.metadata_applied || draft_preserved {
-        queue_import_thumbnail_refresh(path, app_handle.clone(), &state);
+        queue_import_thumbnail_refresh(path, app_handle.clone(), state);
     }
 
     log::info!(
@@ -661,16 +681,7 @@ pub(super) fn publish_analyzed_adjustments(
     snapshot: &Value,
     analyzed: ImageMetadata,
 ) -> Result<ImageMetadata, String> {
-    let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
-    let mut latest = read_analysis_sidecar(sidecar)?;
-    // Analysis runs without either lock. Recheck its inputs before publishing,
-    // and change only adjustments in the latest document, never a stale copy.
-    if ["adjustments", "exif", "denoise"]
-        .iter()
-        .any(|key| latest.get(*key) != snapshot.get(*key))
-    {
-        return Err("Skipped analysis because the photo recipe changed".into());
-    }
+    let stamp_before = crate::metadata::exif_cache::get_file_stamp(source);
     let mut file = fs::File::open(source).map_err(|e| e.to_string())?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = [0; 128 * 1024];
@@ -681,7 +692,22 @@ pub(super) fn publish_analyzed_adjustments(
         }
         hasher.update(&buffer[..count]);
     }
-    if hasher.finalize() != source_hash {
+    let stamp_after = crate::metadata::exif_cache::get_file_stamp(source);
+    if hasher.finalize() != source_hash || stamp_before != stamp_after {
+        return Err("Skipped analysis because the source image changed".into());
+    }
+
+    let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
+    let mut latest = read_analysis_sidecar(sidecar)?;
+    // Analysis runs without either lock. Recheck its inputs before publishing,
+    // and change only adjustments in the latest document, never a stale copy.
+    if ["adjustments", "exif", "denoise"]
+        .iter()
+        .any(|key| latest.get(*key) != snapshot.get(*key))
+    {
+        return Err("Skipped analysis because the photo recipe changed".into());
+    }
+    if crate::metadata::exif_cache::get_file_stamp(source) != stamp_after {
         return Err("Skipped analysis because the source image changed".into());
     }
     latest["adjustments"] = analyzed.adjustments;
@@ -1045,16 +1071,20 @@ pub async fn get_default_raw_lens_adjustments(
 /// Missing sidecars receive the same read-only fresh RAW defaults as the editor;
 /// malformed existing sidecars refuse comparison instead of being misrepresented as empty.
 #[tauri::command]
-pub fn read_compare_adjustments(
+pub async fn read_compare_adjustments(
     path: String,
     app_handle: AppHandle,
 ) -> Result<serde_json::Value, String> {
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let lens_db = crate::adjustments::lens_correction::database();
-    let (source_path, sidecar_path) = parse_virtual_path(&path);
-    let mut metadata = read_sidecar_report_snapshot(&sidecar_path)?;
-    apply_compare_defaults(&mut metadata, &source_path, &settings, lens_db);
-    serde_json::to_value(metadata.adjustments).map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let lens_db = crate::adjustments::lens_correction::database();
+        let (source_path, sidecar_path) = parse_virtual_path(&path);
+        let mut metadata = read_sidecar_report_snapshot(&sidecar_path)?;
+        apply_compare_defaults(&mut metadata, &source_path, &settings, lens_db);
+        serde_json::to_value(metadata.adjustments).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 pub(super) fn apply_compare_defaults(

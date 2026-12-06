@@ -338,6 +338,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   );
 
   const {
+    setAdjustments,
     handleAutoAdjustments,
     handleAutoLensCorrection,
     handleAutoStraighten,
@@ -841,7 +842,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       event.preventDefault();
       event.stopPropagation();
 
-      const { selectedImage, adjustments, resetHistory, copiedAdjustments, setEditor } = useEditorStore.getState();
+      const { selectedImage, adjustments, copiedAdjustments } = useEditorStore.getState();
       const { appSettings, osPlatform } = useSettingsStore.getState();
       const { setPanel, setUI, isViewerOpen, toggleViewerWindow } = useUIStore.getState();
 
@@ -1081,8 +1082,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                   if (current.selectedImage?.path !== selectedImage.path || current.adjustments !== before.adjustments)
                     return;
                   void rememberAppliedStyleStack(selectedImage.path, null, resetData);
-                  resetHistory(resetData);
-                  setEditor({ adjustments: resetData });
+                  setAdjustments(() => resetData, 'Reset adjustments');
                 } catch (error) {
                   toast.error(`Failed to reset adjustments: ${error}`);
                 }
@@ -1097,8 +1097,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
                     onClick: () => {
                       const resetData = { ...structuredClone(INITIAL_ADJUSTMENTS), aiPatches: [] };
                       void rememberAppliedStyleStack(selectedImage.path, null, resetData);
-                      resetHistory(resetData);
-                      setEditor({ adjustments: resetData });
+                      setAdjustments(() => resetData, 'Reset adjustments');
                     },
                   },
                 ]
@@ -1110,6 +1109,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     },
     [
       getCommonTags,
+      setAdjustments,
       handleCopyAdjustments,
       handlePasteAdjustments,
       importXmpAdjustmentsForImage,
@@ -1520,6 +1520,15 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
               onClick: () =>
                 setUI({
                   cullingModalState: { isOpen: true, pathsToCull: finalSelection },
+                }),
+              disabled: selectionCount < 2,
+            },
+            {
+              label: t('contextMenus.thumbnail.findDuplicates'),
+              icon: Copy,
+              onClick: () =>
+                setUI({
+                  duplicatesModalState: { isOpen: true, paths: finalSelection },
                 }),
               disabled: selectionCount < 2,
             },
@@ -2470,6 +2479,18 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           disabled: !canCreateFrom(useLibraryStore.getState().multiSelectedPaths),
           shortcut: 'new_video_project',
           onClick: newVideoProject,
+        },
+        {
+          icon: Copy,
+          label: t('contextMenus.library.findDuplicates'),
+          disabled: imageList.filter((image) => !image.is_virtual_copy).length < 2,
+          onClick: () =>
+            useUIStore.getState().setUI({
+              duplicatesModalState: {
+                isOpen: true,
+                paths: imageList.filter((image) => !image.is_virtual_copy).map((image) => image.path),
+              },
+            }),
         },
         { type: OPTION_SEPARATOR },
         {

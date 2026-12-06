@@ -411,7 +411,7 @@ pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, St
             ai_maps: dir_size(&dirs.cache.join("ai_maps")),
             search_index: dir_size(&crate::library::tagging::embeddings::stores_dir(
                 &dirs.cache,
-            )),
+            )) + dir_size(&dirs.cache.join("focus-scores")),
             metadata: dir_size(&dirs.cache.join("exif")),
             immich: dir_size(&dirs.cache.join("immich")),
             immich_projects,
@@ -432,7 +432,8 @@ pub async fn clear_search_index(app_handle: AppHandle) -> Result<(), String> {
     let cache_dir = storage_dirs(&app_handle)?.cache;
     crate::library::tagging::search::SEARCH_INDEX.cancel();
     tauri::async_runtime::spawn_blocking(move || {
-        crate::library::tagging::embeddings::clear(&cache_dir)
+        crate::library::tagging::embeddings::clear(&cache_dir)?;
+        crate::library::focus_score::clear_disk_cache(&cache_dir)
     })
     .await
     .map_err(|e| e.to_string())?

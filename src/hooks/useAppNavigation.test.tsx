@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { RawStatus, type ImageFile, type SmartAlbum } from '../types/library';
-import { LibraryDisplayMode, type AppSettings } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode, type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
@@ -292,7 +292,7 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
   const file = (path: string) => ({ path, is_raw: true, rating: 2 }) as ImageFile;
   function setup() {
     useSettingsStore.setState({
-      appSettings: { rootFolders: ['/configured'], libraryViewMode: 'flat' } as AppSettings,
+      appSettings: { rootFolders: ['/configured'], libraryViewMode: LibraryViewMode.Flat } as AppSettings,
     });
     mockCommand(Invokes.GetFolderTree, ({ path } = {}) => ({ path, name: 'Folder', children: [] }));
     mockCommand(Invokes.ReadExifForPaths, () => ({}));
@@ -369,6 +369,47 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       expect(useLibraryStore.getState().imageList).toEqual(filesB);
       expect(useLibraryStore.getState().currentFolderPath).toBe('/B');
       expect(useEditorStore.getState().selectedImage?.path).toBe('/B/b.ARW');
+    } finally {
+      await unmount();
+    }
+  });
+  it('keeps the newest result when two reads of one folder finish out of order', async () => {
+    setup();
+    mockCommand('cancel_thumbnail_generation', () => undefined);
+    mockCommand('start_background_indexing', () => undefined);
+    const older = [file('/A/recursive.ARW')];
+    const newer = [file('/A/flat.ARW')];
+    let resolveOlder!: (value: ImageFile[]) => void;
+    let resolveNewer!: (value: ImageFile[]) => void;
+    mockCommand(Invokes.ListImagesRecursive, () => new Promise<ImageFile[]>((resolve) => (resolveOlder = resolve)));
+    mockCommand(Invokes.ListImagesInDir, () => new Promise<ImageFile[]>((resolve) => (resolveNewer = resolve)));
+    useSettingsStore.setState({
+      appSettings: { ...useSettingsStore.getState().appSettings!, libraryViewMode: LibraryViewMode.Recursive },
+    });
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      let first!: Promise<void>;
+      await act(async () => {
+        first = navigation.handleSelectSubfolder('/A');
+        await Promise.resolve();
+      });
+      useSettingsStore.setState({
+        appSettings: { ...useSettingsStore.getState().appSettings!, libraryViewMode: LibraryViewMode.Flat },
+      });
+      let second!: Promise<void>;
+      await act(async () => {
+        second = navigation.handleSelectSubfolder('/A');
+        await Promise.resolve();
+      });
+      await act(async () => {
+        resolveNewer(newer);
+        await second;
+      });
+      await act(async () => {
+        resolveOlder(older);
+        await first;
+      });
+      expect(useLibraryStore.getState().imageList).toEqual(newer);
     } finally {
       await unmount();
     }
@@ -812,6 +853,45 @@ describe('useAppNavigation cache-hit saved History reload', () => {
     }
   });
 
+  it('keeps edits made while a cached metadata reload is pending', async () => {
+    const pathA = '/photos/cache-edit-race.NEF';
+    const cached = { ...INITIAL_ADJUSTMENTS, exposure: 0.25 };
+    const freshDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };
+    globalImageCache.set(pathA, {
+      adjustments: cached,
+      histogram: null,
+      waveform: null,
+      finalPreviewUrl: null,
+      uncroppedPreviewUrl: null,
+      selectedImage: selectedImage(pathA),
+      originalSize: { width: 640, height: 480 },
+    });
+    let resolveMetadata!: (meta: unknown) => void;
+    const pendingMetadata = new Promise((resolve) => {
+      resolveMetadata = resolve;
+    });
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    mockCommand(Invokes.LoadMetadata, () => pendingMetadata);
+    mockCommand(Invokes.ReadEditHistory, () => ({ history: null, warning: null, writable: true }));
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleImageSelect(pathA));
+      const edited = { ...cached, contrast: 42 };
+      await act(async () => useEditorStore.getState().setEditor({ adjustments: edited }));
+      await act(async () => {
+        resolveMetadata({ adjustments: freshDisk });
+        await pendingMetadata;
+      });
+      await waitUntil(() => invoke.mock.calls.some(([name]) => name === Invokes.LoadMetadata));
+      expect(useEditorStore.getState().adjustments).toBe(edited);
+      expect(useEditorStore.getState().history).toEqual([cached]);
+    } finally {
+      await unmount();
+    }
+  });
+
   it('does not queue or flush a stale cached recipe when loadSavedHistory publishes snapshots and writable', async () => {
     const pathA = '/photos/stale-sync-a.NEF';
     const pathB = '/photos/stale-sync-b.NEF';
@@ -1101,7 +1181,10 @@ describe('smart album scopes', () => {
       });
 
       expect(result).toBe(false);
-      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, { path: '/offline/trip' });
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/offline/trip',
+        recursive: true,
+      });
       expect(useLibraryStore.getState()).toMatchObject({
         activeAlbumId: album.id,
         currentFolderPath: 'Album: Saved rules',
@@ -1182,15 +1265,69 @@ describe('smart album scopes', () => {
       });
 
       expect(result).toBe(true);
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/photos/trip',
+        recursive: true,
+      });
       expect(useLibraryStore.getState()).toMatchObject({
         activeAlbumId: album.id,
         smartAlbumError: null,
+        smartAlbumGrouping: 'raw',
         imageList: files,
         filterCriteria: { rating: 4 },
         searchCriteria: { tags: ['iso>=1600'], mode: 'AND' },
         sortCriteria: { key: 'iso', order: 'desc' },
       });
-      expect(useSettingsStore.getState().appSettings?.grouping).toBe('raw');
+      expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');
+      expect(invoke.mock.calls.some(([command]) => command === Invokes.SaveSettings)).toBe(false);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('uses a flat listing when the saved folder scope is not recursive', async () => {
+    const album = smartFixture('/photos/trip');
+    album.rules.scope.recursive = false;
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => []);
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      await act(async () => navigation.handleSelectAlbum(album.id, album.name, []));
+
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/photos/trip',
+        recursive: false,
+      });
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('keeps unsaved view tweaks when refreshing a smart album', async () => {
+    const album = smartFixture('/photos/trip');
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => []);
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      await act(async () => navigation.handleSelectAlbum(album.id, album.name, []));
+      useLibraryStore.getState().setFilterCriteria({ rating: 2, colors: ['blue'] });
+      useLibraryStore.getState().setSearchCriteria({ text: 'unsaved search' });
+      useLibraryStore.getState().setSortCriteria({ key: 'name', order: 'asc' });
+      useLibraryStore.setState({ smartAlbumGrouping: 'jpeg' });
+
+      await act(async () =>
+        navigation.handleSelectAlbum(album.id, album.name, [], true, false, false, undefined, true),
+      );
+
+      expect(useLibraryStore.getState()).toMatchObject({
+        filterCriteria: { rating: 2, colors: ['blue'] },
+        searchCriteria: { text: 'unsaved search' },
+        sortCriteria: { key: 'name', order: 'asc' },
+        smartAlbumGrouping: 'jpeg',
+      });
+      expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');
     } finally {
       await unmount();
     }

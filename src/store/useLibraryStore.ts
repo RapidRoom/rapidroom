@@ -11,6 +11,7 @@ import {
   FolderNode,
   ColumnWidths,
 } from '../types/library';
+import type { GroupingMode } from '../types/settings';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 
 export interface NavHistoryItem {
@@ -49,6 +50,7 @@ interface LibraryState {
   albumTree: AlbumItem[];
   activeAlbumId: string | null;
   smartAlbumError: 'folderUnavailable' | 'unsupportedVersion' | null;
+  smartAlbumGrouping: GroupingMode | null;
   expandedAlbumGroups: Set<string>;
 
   // Images & Selection
@@ -102,6 +104,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   albumTree: [],
   activeAlbumId: null,
   smartAlbumError: null,
+  smartAlbumGrouping: null,
   expandedAlbumGroups: new Set<string>(),
 
   imageList: [],
@@ -180,6 +183,14 @@ export const findAlbumItem = (items: Array<AlbumItem>, id: string): AlbumItem | 
   }
   return null;
 };
+
+export const selectActiveSmartAlbum = (state: LibraryState) => {
+  const item = state.activeAlbumId ? findAlbumItem(state.albumTree, state.activeAlbumId) : null;
+  return item?.type === 'smart' ? item : null;
+};
+
+export const selectSmartAlbumGrouping = (state: LibraryState): GroupingMode | null =>
+  selectActiveSmartAlbum(state) ? state.smartAlbumGrouping : null;
 
 export const findAlbum = (items: Array<AlbumItem>, id: string): Album | null => {
   const item = findAlbumItem(items, id);

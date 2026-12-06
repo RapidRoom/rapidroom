@@ -80,7 +80,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "중복 찾기"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -170,6 +171,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "기존 편집을 유지했습니다. 지원되는 조정은 가져오지 않았습니다."
+    },
+    "library": {
+      "findDuplicates": "보기에서 중복 찾기"
     }
   },
   "denoiseQueue": {
@@ -228,6 +232,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "클릭하여 꼭짓점을 추가합니다. 첫 번째 꼭짓점을 클릭하면 도형이 닫힙니다. Backspace 키로 마지막 꼭짓점을 제거합니다.",
+        "editHint": "꼭짓점을 드래그하여 이동합니다. 윤곽선을 클릭하면 꼭짓점이 추가됩니다. 제거하려면 꼭짓점을 선택하고 Delete 키를 누르거나 마우스 오른쪽 버튼으로 클릭하세요."
       }
     },
     "metadata": {
@@ -680,6 +688,50 @@
       "undoLast_one": "마지막 이름 변경 취소 (사진 {{count}}장)",
       "undoLast_other": "마지막 이름 변경 취소 (사진 {{count}}장)",
       "undone": "이름 변경을 취소했습니다"
+    },
+    "duplicates": {
+      "title": "중복 파일 찾기",
+      "scope": "확인할 사진: {{total}}. 바이트가 완전히 같은 파일만 중복으로 봅니다.",
+      "keepRules": "남길 사본 정하기",
+      "rule": {
+        "worked": "편집, 별점, 선택, 색상 레이블 또는 태그가 있는 사본이 항상 우선합니다",
+        "preferredFolder": "선호 폴더",
+        "format": "파일 형식",
+        "modified": "파일 날짜",
+        "shortestPath": "가장 짧은 경로"
+      },
+      "preferOlder": "오래된 것",
+      "preferNewer": "최신 것",
+      "moveUp": "위로",
+      "moveDown": "아래로",
+      "removeRule": "규칙 제거",
+      "removeFolder": "폴더 제거",
+      "addFolder": "폴더 추가",
+      "addRule": "규칙 추가",
+      "noPreferredFolders": "아직 폴더가 없습니다. 목록에서 위에 있는 폴더의 사본이 우선합니다.",
+      "tieBreak": "규칙은 위에서 아래로 적용되어 사본이 하나 남을 때까지 좁힙니다. 동점이면 알파벳순으로 첫 경로가 남습니다.",
+      "marksOnly": "아무것도 삭제하거나 이동하지 않습니다. 남는 사본에는 되돌릴 수 있는 거부 플래그만 붙습니다.",
+      "start": "중복 찾기",
+      "stage": {
+        "size": "파일 크기 비교 중…",
+        "head": "각 파일의 앞부분 비교 중…",
+        "full": "파일 전체 비교 중…",
+        "sidecars": "사이드카 파일 크기 확인 중…"
+      },
+      "slowNote": "네트워크 공유 폴더는 시간이 걸릴 수 있습니다.",
+      "groupHeader": "동일한 사본 {{copies}}개 · 각 {{size}}",
+      "keep": "남기기",
+      "extra": "남는 사본",
+      "worked": "편집 또는 평가됨",
+      "failed": "중복 찾기 실패",
+      "noneFound": "중복을 찾지 못했습니다",
+      "noneFoundDesc": "파일 {{total}}개를 확인했습니다. 동일한 사본이 있는 파일이 없습니다.",
+      "resultsTitle": "동일한 파일 그룹: {{groups}}",
+      "reclaimable": "남는 사본이 차지하는 공간(사이드카 포함): {{size}}",
+      "markRejected": "남는 사본을 거부로 표시 ({{extras}})",
+      "markedToast": "거부로 표시됨: {{extras}}. 파일은 아직 디스크에 있습니다. 지우려면 {{rejected}}(으)로 필터링한 뒤 {{deleteRejected}}을(를) 사용하세요.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -698,6 +750,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -921,5 +975,10 @@
     "summary_other": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
     "summary": "Each photo moves with its sidecars and virtual copies, like a normal move. Nothing is overwritten. {{count}} photos will move.",
     "title": "Move photos to their date folders?"
+  },
+  "masks": {
+    "types": {
+      "polygon": "다각형"
+    }
   }
 }
