@@ -220,6 +220,7 @@ pub fn is_map_valid_for(value: &serde_json::Value, kind: EffectMapKind, source_i
     }
 }
 
+#[cfg(feature = "mcp")]
 /// A small RGB picture of a stored map in source space, so an assistant can check its shape.
 pub fn preview_image(data_url: &str, max_size: u32) -> Option<DynamicImage> {
     let map = decode_data_url(data_url)?;
