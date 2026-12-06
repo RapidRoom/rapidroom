@@ -998,7 +998,13 @@ pub async fn load_metadata(path: String, app_handle: AppHandle) -> Result<ImageM
 }
 
 #[tauri::command]
-pub fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
+pub async fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || clear_all_sidecars_blocking(root_path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+pub(crate) fn clear_all_sidecars_blocking(root_path: String) -> Result<usize, String> {
     ensure_card_writable(Path::new(&root_path))?;
     if !Path::new(&root_path).exists() {
         return Err(format!("Root path does not exist: {}", root_path));
@@ -1026,18 +1032,22 @@ pub fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
 }
 
 #[tauri::command]
-pub fn create_virtual_copy(
+pub async fn create_virtual_copy(
     source_virtual_path: String,
     target_album_id: Option<String>,
     app_handle: AppHandle,
 ) -> Result<String, String> {
-    let new_virtual_path = create_virtual_copy_on_disk(&source_virtual_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let new_virtual_path = create_virtual_copy_on_disk(&source_virtual_path)?;
 
-    if let Some(album_id) = target_album_id {
-        let _ = add_to_album(album_id, vec![new_virtual_path.clone()], app_handle);
-    }
+        if let Some(album_id) = target_album_id {
+            let _ = add_to_album(album_id, vec![new_virtual_path.clone()], app_handle);
+        }
 
-    Ok(new_virtual_path)
+        Ok(new_virtual_path)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<String, String> {

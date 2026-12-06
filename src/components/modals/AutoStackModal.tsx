@@ -32,7 +32,7 @@ export default function AutoStackModal() {
     try {
       const paths = useLibraryStore
         .getState()
-        .imageList.filter((i) => !i.is_virtual_copy && !i.is_cloud_placeholder)
+        .imageList.filter((i) => !i.is_virtual_copy && !i.is_cloud_placeholder && !i.is_video && !i.is_video_project)
         .map((i) => i.path);
       const found = await invoke<string[][]>(Invokes.PreviewPhotoStacks, { paths, seconds: Number(seconds) });
       if (generation.current === run) setGroups(found);

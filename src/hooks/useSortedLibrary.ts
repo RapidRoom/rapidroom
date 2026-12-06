@@ -14,6 +14,14 @@ import {
 import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
+import { useFocusScoreStore } from '../store/useFocusScoreStore';
+import { getGroupingMode, useGroupingMode } from '../utils/groupingMode';
+import {
+  type FocusScores,
+  compareSharpness,
+  matchesSharpnessFilter,
+  sharpnessFilterActive,
+} from '../utils/focusScores';
 
 export const ADVANCED_QUERY_REGEX =
   /^(iso|aperture|f|shutter|s|focal|mm|rating|color|camera|make|model|lens)(?=\s*[:<>=])\s*(?::)?\s*(>=|<=|>|<|=)?\s*(.+)$/i;
@@ -80,6 +88,7 @@ const EXIF_QUERY_FIELDS = new Set([
   'lens',
 ]);
 const NO_EXIF: Record<string, Record<string, string>> = {};
+const NO_FOCUS_SCORES: FocusScores = {};
 
 function usesExif(sortCriteria: { key: string }, searchCriteria: { tags: string[] }): boolean {
   if (EXIF_SORT_KEYS.has(sortCriteria.key)) return true;
@@ -139,6 +148,7 @@ type LibrarySortState = Pick<
   denoiseStatuses?: Record<string, { marked: boolean; denoised: boolean }>;
   expandedStacks?: Set<string>;
   exifByPath?: Record<string, Record<string, string>>;
+  focusScores?: FocusScores;
 };
 
 type SettingsSortState = {
@@ -152,6 +162,7 @@ function computeGroupedLibrary(
 ): GroupedLibrary {
   const { imageList, imageRatings, filterCriteria, searchCriteria, sortCriteria } = libraryState;
   const exifByPath: Record<string, Record<string, string>> = libraryState.exifByPath ?? NO_EXIF;
+  const focusScores = libraryState.focusScores ?? NO_FOCUS_SCORES;
   const { appSettings } = settingsState;
 
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
@@ -180,6 +191,9 @@ function computeGroupedLibrary(
     }
 
     if (!matchesFlagFilter(image.flag, filterCriteria.flagStatus)) return false;
+
+    if (!matchesSharpnessFilter(focusScores[image.path], filterCriteria.sharpness, filterCriteria.sharpnessLevel))
+      return false;
 
     return matchesColorFilter(image.tags, filterCriteria.colors);
   };
@@ -362,6 +376,13 @@ function computeGroupedLibrary(
       // Best match first, whatever the sort setting; ties keep name order.
       return (similarityScores[b.path] ?? 0) - (similarityScores[a.path] ?? 0) || compareNames(a, b);
     }
+    if (key === 'sharpness') {
+      // Unscored photos stay last whichever way the sort runs.
+      return (
+        compareSharpness(focusScores[a.path], focusScores[b.path], order !== SortDirection.Ascending) ||
+        compareNames(a, b)
+      );
+    }
     let comparison: number;
 
     switch (key) {
@@ -413,6 +434,13 @@ export function computeSortedLibrary(libraryState: LibrarySortState, settingsSta
   return computeGroupedLibrary(libraryState, settingsState, { includeBadges: false }).displayList;
 }
 
+export function computeCurrentSortedLibrary(): ImageFile[] {
+  const { appSettings } = useSettingsStore.getState();
+  return computeSortedLibrary(useLibraryStore.getState(), {
+    appSettings: { ...appSettings, grouping: getGroupingMode() },
+  });
+}
+
 export function useSortedLibrary() {
   const expandedStacks = useLibraryStore((state) => state.expandedStacks);
   const imageList = useLibraryStore((state) => state.imageList);
@@ -424,8 +452,12 @@ export function useSortedLibrary() {
   const similaritySearch = useLibraryStore((state) => state.similaritySearch);
   const needsExif = useLibraryStore((state) => usesExif(state.sortCriteria, state.searchCriteria));
   const exifByPath = useLibraryStore((state) => (needsExif ? state.exifByPath : NO_EXIF));
+  const needsFocusScores = useLibraryStore(
+    (state) => state.sortCriteria.key === 'sharpness' || sharpnessFilterActive(state.filterCriteria),
+  );
+  const focusScores = useFocusScoreStore((state) => (needsFocusScores ? state.scores : NO_FOCUS_SCORES));
 
-  const groupingMode = useSettingsStore((state) => state.appSettings?.grouping ?? 'off');
+  const groupingMode = useGroupingMode();
   const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
 
   const grouped = useMemo(() => {
@@ -440,6 +472,7 @@ export function useSortedLibrary() {
         denoiseStatuses,
         expandedStacks,
         exifByPath,
+        focusScores,
       },
       { appSettings: { grouping: groupingMode, groupEditedFiles } },
       { includeBadges: false },
@@ -456,6 +489,7 @@ export function useSortedLibrary() {
     groupEditedFiles,
     denoiseStatuses,
     exifByPath,
+    focusScores,
   ]);
 
   const badges = useMemo(

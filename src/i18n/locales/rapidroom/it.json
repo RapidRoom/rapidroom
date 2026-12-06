@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Trova duplicati"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -170,6 +171,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Le modifiche esistenti sono state mantenute; nessuna regolazione supportata è stata importata."
+    },
+    "library": {
+      "findDuplicates": "Trova duplicati nella vista"
     }
   },
   "denoiseQueue": {
@@ -228,11 +232,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Fai clic per aggiungere vertici. Fai clic sul primo vertice per chiudere la forma. Backspace rimuove l'ultimo vertice.",
+        "editHint": "Trascina un vertice per spostarlo. Fai clic sul contorno per aggiungerne uno; selezionane uno e premi Canc, oppure fai clic destro su di esso, per rimuoverlo."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Distanza di messa a fuoco"
+      },
+      "sharpness": {
+        "label": "Nitidezza",
+        "measuring": "Misurazione…",
+        "none": "Nessun punteggio"
       }
     },
     "presets": {
@@ -366,6 +379,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -387,6 +421,13 @@
         "oneOnly": "Solo 1",
         "threeOnly": "Solo 3",
         "twoOnly": "Solo 2"
+      },
+      "sharpness": {
+        "title": "Filtra per nitidezza",
+        "all": "Tutte",
+        "blurry": "Sfocate",
+        "sharp": "Nitide",
+        "hint": "La nitidezza confronta foto scattate in condizioni simili: uno scatto notturno ad alti ISO ottiene un punteggio più basso di uno diurno."
       }
     },
     "header": {
@@ -463,7 +504,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Nitidezza"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -659,6 +701,50 @@
       "undoLast_one": "Annulla l’ultima rinomina ({{count}} foto)",
       "undoLast_other": "Annulla l’ultima rinomina ({{count}} foto)",
       "undone": "Rinomina annullata"
+    },
+    "duplicates": {
+      "title": "Trova file duplicati",
+      "scope": "Foto da controllare: {{total}}. Contano come duplicati solo i file con byte identici.",
+      "keepRules": "Quale copia tenere",
+      "rule": {
+        "worked": "Vince sempre una copia che hai modificato, valutato, scelto, etichettato o taggato",
+        "preferredFolder": "Cartelle preferite",
+        "format": "Formato file",
+        "modified": "Data del file",
+        "shortestPath": "Percorso più breve"
+      },
+      "preferOlder": "Più vecchia",
+      "preferNewer": "Più recente",
+      "moveUp": "Sposta su",
+      "moveDown": "Sposta giù",
+      "removeRule": "Rimuovi regola",
+      "removeFolder": "Rimuovi cartella",
+      "addFolder": "Aggiungi cartella",
+      "addRule": "Aggiungi una regola",
+      "noPreferredFolders": "Ancora nessuna cartella. Vince la copia in una cartella più in alto nell’elenco.",
+      "tieBreak": "Le regole si applicano dall’alto verso il basso finché resta una copia. In caso di parità vince il primo percorso in ordine alfabetico.",
+      "marksOnly": "Nulla viene eliminato o spostato. Le copie in più ricevono solo il contrassegno Rifiutata, che puoi annullare.",
+      "start": "Trova duplicati",
+      "stage": {
+        "size": "Confronto delle dimensioni dei file…",
+        "head": "Confronto dell’inizio di ogni file…",
+        "full": "Confronto dei file interi…",
+        "sidecars": "Misurazione dei file collaterali…"
+      },
+      "slowNote": "Le cartelle su una condivisione di rete possono richiedere tempo.",
+      "groupHeader": "{{copies}} copie identiche · {{size}} ciascuna",
+      "keep": "Tieni",
+      "extra": "In più",
+      "worked": "Modificata o valutata",
+      "failed": "Ricerca dei duplicati non riuscita",
+      "noneFound": "Nessun duplicato trovato",
+      "noneFoundDesc": "Controllati {{total}} file. Nessuno ha una copia identica.",
+      "resultsTitle": "Gruppi di file identici: {{groups}}",
+      "reclaimable": "Spazio occupato dalle copie in più, file collaterali inclusi: {{size}}",
+      "markRejected": "Segna le copie in più come rifiutate ({{extras}})",
+      "markedToast": "Copie segnate come rifiutate: {{extras}}. Sono ancora sul disco. Per rimuoverle, filtra per {{rejected}} e usa {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -681,6 +767,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -701,6 +789,7 @@
       "logsButton": "Apri",
       "logsDesc": "Visualizza il file di log dell'applicazione per la risoluzione dei problemi. Il log si trova in:",
       "modals": {
+        "searchIndexMessage": "Vuoi cancellare l'indice di ricerca?\n\nL'indice di ogni cartella verrà ricostruito in background alla successiva apertura.",
         "confirmCacheTitle": "Conferma Eliminazione Cache",
         "confirmClearCache": "Cancella Cache",
         "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
@@ -717,6 +806,8 @@
         "resettingLayout": "Ripristino dello spazio di lavoro..."
       },
       "storage": {
+        "searchIndex": "Indice di ricerca",
+        "searchIndexDesc": "Usato dalla ricerca AI. Viene ricostruito in background quando riapri una cartella.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -889,6 +980,11 @@
         "scopeSelectedMask": "Scope: solo la maschera selezionata",
         "scopeWholeImage": "Scope: immagine intera"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Poligono"
     }
   }
 }

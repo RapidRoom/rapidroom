@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Znajdź duplikaty"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -173,6 +174,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Zachowano istniejące edycje; nie zaimportowano obsługiwanych ustawień."
+    },
+    "library": {
+      "findDuplicates": "Znajdź duplikaty w widoku"
     }
   },
   "denoiseQueue": {
@@ -231,11 +235,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Kliknij, aby dodać wierzchołki. Kliknij pierwszy wierzchołek, aby zamknąć kształt. Backspace usuwa ostatni wierzchołek.",
+        "editHint": "Przeciągnij wierzchołek, aby go przesunąć. Kliknij kontur, aby dodać wierzchołek; aby go usunąć, zaznacz go i naciśnij Delete lub kliknij go prawym przyciskiem myszy."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Odległość ostrzenia"
+      },
+      "sharpness": {
+        "label": "Ostrość",
+        "measuring": "Pomiar…",
+        "none": "Brak wyniku"
       }
     },
     "presets": {
@@ -373,6 +386,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -394,6 +428,13 @@
         "oneOnly": "tylko 1",
         "threeOnly": "tylko 3",
         "twoOnly": "tylko 2"
+      },
+      "sharpness": {
+        "title": "Filtruj według ostrości",
+        "all": "Wszystkie",
+        "blurry": "Nieostre",
+        "sharp": "Ostre",
+        "hint": "Ostrość porównuje zdjęcia zrobione w podobnych warunkach: nocne zdjęcie z wysokim ISO dostaje niższy wynik niż dzienne."
       }
     },
     "header": {
@@ -474,7 +515,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Ostrość"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -673,6 +715,50 @@
       "undoLast_one": "Cofnij ostatnią zmianę nazw ({{count}} zdjęcie)",
       "undoLast_other": "Cofnij ostatnią zmianę nazw ({{count}} zdjęcia)",
       "undone": "Cofnięto zmianę nazw"
+    },
+    "duplicates": {
+      "title": "Znajdź zduplikowane pliki",
+      "scope": "Zdjęcia do sprawdzenia: {{total}}. Za duplikaty uznawane są tylko pliki o identycznych bajtach.",
+      "keepRules": "Którą kopię zachować",
+      "rule": {
+        "worked": "Kopia, którą edytowano, oceniono, wybrano, oznaczono kolorem lub tagami, zawsze wygrywa",
+        "preferredFolder": "Preferowane foldery",
+        "format": "Format pliku",
+        "modified": "Data pliku",
+        "shortestPath": "Najkrótsza ścieżka"
+      },
+      "preferOlder": "Starsza",
+      "preferNewer": "Nowsza",
+      "moveUp": "W górę",
+      "moveDown": "W dół",
+      "removeRule": "Usuń regułę",
+      "removeFolder": "Usuń folder",
+      "addFolder": "Dodaj folder",
+      "addRule": "Dodaj regułę",
+      "noPreferredFolders": "Brak folderów. Wygrywa kopia z folderu wyżej na liście.",
+      "tieBreak": "Reguły działają od góry do dołu, aż zostanie jedna kopia. Przy remisie wygrywa pierwsza ścieżka w kolejności alfabetycznej.",
+      "marksOnly": "Nic nie jest usuwane ani przenoszone. Dodatkowe kopie dostają tylko flagę Odrzucone, którą można cofnąć.",
+      "start": "Znajdź duplikaty",
+      "stage": {
+        "size": "Porównywanie rozmiarów plików…",
+        "head": "Porównywanie początku każdego pliku…",
+        "full": "Porównywanie całych plików…",
+        "sidecars": "Mierzenie plików pomocniczych…"
+      },
+      "slowNote": "Foldery w udziale sieciowym mogą trochę potrwać.",
+      "groupHeader": "Identyczne kopie: {{copies}} · po {{size}}",
+      "keep": "Zachowaj",
+      "extra": "Nadmiarowa",
+      "worked": "Edytowana lub oceniona",
+      "failed": "Wyszukiwanie duplikatów nie powiodło się",
+      "noneFound": "Nie znaleziono duplikatów",
+      "noneFoundDesc": "Sprawdzone pliki: {{total}}. Żaden nie ma identycznej kopii.",
+      "resultsTitle": "Grupy identycznych plików: {{groups}}",
+      "reclaimable": "Miejsce zajmowane przez nadmiarowe kopie wraz z plikami pomocniczymi: {{size}}",
+      "markRejected": "Oznacz nadmiarowe jako odrzucone ({{extras}})",
+      "markedToast": "Oznaczone jako odrzucone: {{extras}}. Pliki nadal są na dysku. Aby je usunąć, filtruj według {{rejected}} i użyj {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -697,6 +783,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -717,6 +805,7 @@
       "logsButton": "Otwórz",
       "logsDesc": "Zobacz plik dziennika aplikacji w celu rozwiązywania problemów. Plik znajduje się w:",
       "modals": {
+        "searchIndexMessage": "Czy na pewno chcesz wyczyścić indeks wyszukiwania?\n\nIndeks każdego folderu zostanie odbudowany w tle przy następnym otwarciu.",
         "confirmCacheTitle": "Potwierdź wyczyszczenie pamięci",
         "confirmClearCache": "Wyczyść pamięć podręczną",
         "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
@@ -733,6 +822,8 @@
         "resettingLayout": "Resetowanie obszaru roboczego..."
       },
       "storage": {
+        "searchIndex": "Indeks wyszukiwania",
+        "searchIndexDesc": "Używany przez wyszukiwanie AI. Jest odbudowywany w tle po ponownym otwarciu folderu.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -909,6 +1000,11 @@
         "scopeSelectedMask": "Wykresy: tylko wybrana maska",
         "scopeWholeImage": "Wykresy: cały obraz"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Wielokąt"
     }
   }
 }

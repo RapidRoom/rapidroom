@@ -1,0 +1,12 @@
+{
+  "id": "778-frontend-state-fixes",
+  "title": "Preserve pending settings and search state",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Pending restart settings survive unrelated preference changes; concurrent AI searches cannot overwrite newer results or clear newer text; failed proxy refreshes retain known states; unsafe timecodes are rejected. Agent-build Rust caches are keyed by repository."
+}

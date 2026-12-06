@@ -6,9 +6,9 @@ import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { ImageFile, StackMember } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
 import { expandGroupedPaths } from './imageGrouping';
+import { getGroupingMode } from './groupingMode';
 
 const folder = (path: string) => path.substring(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')));
 export const isStackedPhoto = (image: ImageFile) =>
@@ -135,7 +135,7 @@ export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'
   const selected = [...paths];
   const run = async () => {
     const { imageList } = useLibraryStore.getState();
-    const grouping = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+    const grouping = getGroupingMode();
     const targets = action === 'stack' ? expandGroupedPaths(imageList, selected, grouping) : selected;
     const updates = await invoke<StackUpdate[]>(Invokes.EditPhotoStack, { paths: targets, action });
     acceptStackUpdates(updates);

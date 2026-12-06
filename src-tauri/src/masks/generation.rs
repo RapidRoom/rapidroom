@@ -17,7 +17,7 @@ use crate::masks::match_brush::generate_match_brush_bitmap;
 use crate::masks::parametric::{generate_color_bitmap, generate_luminance_bitmap};
 use crate::masks::shapes::{
     generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_pen_bitmap,
-    generate_radial_bitmap, generate_rectangle_bitmap,
+    generate_polygon_bitmap, generate_radial_bitmap, generate_rectangle_bitmap,
 };
 use crate::masks::transform::{TransformParams, output_to_source};
 use crate::render::geometry::apply_geometry_warp;
@@ -207,6 +207,13 @@ fn generate_sub_mask_with_cache(
             crop_offset,
         )),
         "pen" => Some(generate_pen_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+        )),
+        "polygon" => Some(generate_polygon_bitmap(
             &sub_mask.parameters,
             width,
             height,

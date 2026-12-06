@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "중복 찾기"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -164,6 +165,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "기존 편집을 유지했습니다. 지원되는 조정은 가져오지 않았습니다."
+    },
+    "library": {
+      "findDuplicates": "보기에서 중복 찾기"
     }
   },
   "denoiseQueue": {
@@ -222,11 +226,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "클릭하여 꼭짓점을 추가합니다. 첫 번째 꼭짓점을 클릭하면 도형이 닫힙니다. Backspace 키로 마지막 꼭짓점을 제거합니다.",
+        "editHint": "꼭짓점을 드래그하여 이동합니다. 윤곽선을 클릭하면 꼭짓점이 추가됩니다. 제거하려면 꼭짓점을 선택하고 Delete 키를 누르거나 마우스 오른쪽 버튼으로 클릭하세요."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "초점 거리"
+      },
+      "sharpness": {
+        "label": "선명도",
+        "measuring": "측정 중…",
+        "none": "점수 없음"
       }
     },
     "presets": {
@@ -354,6 +367,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -375,6 +409,13 @@
         "oneOnly": "1점만",
         "threeOnly": "3점만",
         "twoOnly": "2점만"
+      },
+      "sharpness": {
+        "title": "선명도로 필터",
+        "all": "전체",
+        "blurry": "흐림",
+        "sharp": "선명",
+        "hint": "선명도는 비슷한 조건에서 찍은 사진끼리 비교합니다. 고감도 ISO 야간 사진은 주간 사진보다 점수가 낮습니다."
       }
     },
     "header": {
@@ -447,7 +488,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "선명도"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -640,6 +682,50 @@
       "undoLast_one": "마지막 이름 변경 취소 (사진 {{count}}장)",
       "undoLast_other": "마지막 이름 변경 취소 (사진 {{count}}장)",
       "undone": "이름 변경을 취소했습니다"
+    },
+    "duplicates": {
+      "title": "중복 파일 찾기",
+      "scope": "확인할 사진: {{total}}. 바이트가 완전히 같은 파일만 중복으로 봅니다.",
+      "keepRules": "남길 사본 정하기",
+      "rule": {
+        "worked": "편집, 별점, 선택, 색상 레이블 또는 태그가 있는 사본이 항상 우선합니다",
+        "preferredFolder": "선호 폴더",
+        "format": "파일 형식",
+        "modified": "파일 날짜",
+        "shortestPath": "가장 짧은 경로"
+      },
+      "preferOlder": "오래된 것",
+      "preferNewer": "최신 것",
+      "moveUp": "위로",
+      "moveDown": "아래로",
+      "removeRule": "규칙 제거",
+      "removeFolder": "폴더 제거",
+      "addFolder": "폴더 추가",
+      "addRule": "규칙 추가",
+      "noPreferredFolders": "아직 폴더가 없습니다. 목록에서 위에 있는 폴더의 사본이 우선합니다.",
+      "tieBreak": "규칙은 위에서 아래로 적용되어 사본이 하나 남을 때까지 좁힙니다. 동점이면 알파벳순으로 첫 경로가 남습니다.",
+      "marksOnly": "아무것도 삭제하거나 이동하지 않습니다. 남는 사본에는 되돌릴 수 있는 거부 플래그만 붙습니다.",
+      "start": "중복 찾기",
+      "stage": {
+        "size": "파일 크기 비교 중…",
+        "head": "각 파일의 앞부분 비교 중…",
+        "full": "파일 전체 비교 중…",
+        "sidecars": "사이드카 파일 크기 확인 중…"
+      },
+      "slowNote": "네트워크 공유 폴더는 시간이 걸릴 수 있습니다.",
+      "groupHeader": "동일한 사본 {{copies}}개 · 각 {{size}}",
+      "keep": "남기기",
+      "extra": "남는 사본",
+      "worked": "편집 또는 평가됨",
+      "failed": "중복 찾기 실패",
+      "noneFound": "중복을 찾지 못했습니다",
+      "noneFoundDesc": "파일 {{total}}개를 확인했습니다. 동일한 사본이 있는 파일이 없습니다.",
+      "resultsTitle": "동일한 파일 그룹: {{groups}}",
+      "reclaimable": "남는 사본이 차지하는 공간(사이드카 포함): {{size}}",
+      "markRejected": "남는 사본을 거부로 표시 ({{extras}})",
+      "markedToast": "거부로 표시됨: {{extras}}. 파일은 아직 디스크에 있습니다. 지우려면 {{rejected}}(으)로 필터링한 뒤 {{deleteRejected}}을(를) 사용하세요.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -658,6 +744,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -678,6 +766,7 @@
       "logsButton": "열기",
       "logsDesc": "문제 해결을 위해 애플리케이션 로그 파일을 봅니다. 로그 위치:",
       "modals": {
+        "searchIndexMessage": "검색 색인을 지우시겠습니까?\n\n각 폴더의 색인은 다음에 폴더를 열 때 백그라운드에서 다시 작성됩니다.",
         "confirmCacheTitle": "캐시 삭제 확인",
         "confirmClearCache": "캐시 지우기",
         "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
@@ -694,6 +783,8 @@
         "resettingLayout": "작업 공간 초기화 중..."
       },
       "storage": {
+        "searchIndex": "검색 색인",
+        "searchIndexDesc": "AI 검색에 사용됩니다. 폴더를 다시 열 때 백그라운드에서 다시 작성됩니다.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -858,6 +949,11 @@
         "scopeSelectedMask": "스코프: 선택한 마스크만",
         "scopeWholeImage": "스코프: 전체 이미지"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "다각형"
     }
   }
 }

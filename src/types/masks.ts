@@ -16,6 +16,7 @@ export enum Mask {
   Linear = 'linear',
   Luminance = 'luminance',
   Pen = 'pen',
+  Polygon = 'polygon',
   QuickEraser = 'quick-eraser',
   Radial = 'radial',
   Rectangle = 'rectangle',

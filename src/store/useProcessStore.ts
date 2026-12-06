@@ -54,6 +54,7 @@ export enum JobStatus {
   Cancelled = 'cancelled',
   Cancelling = 'cancelling',
   Error = 'error',
+  Paused = 'paused',
   Running = 'running',
   Success = 'success',
 }
@@ -79,7 +80,8 @@ export interface Job {
 
 export type JobUpdate = Partial<Pick<Job, 'status' | 'progress' | 'detail' | 'error' | 'skipped'>>;
 
-export const isJobActive = (status: JobStatus) => status === JobStatus.Running || status === JobStatus.Cancelling;
+export const isJobActive = (status: JobStatus) =>
+  status === JobStatus.Running || status === JobStatus.Cancelling || status === JobStatus.Paused;
 
 export const isTransferJob = (kind: JobKind) => kind === JobKind.ImmichDownload || kind === JobKind.ModelDownload;
 

@@ -76,7 +76,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Hitta dubbletter"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -169,6 +170,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Hitta dubbletter i vyn"
     }
   },
   "denoiseQueue": {
@@ -227,11 +231,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Klicka för att lägga till hörn. Klicka på det första hörnet för att stänga formen. Backsteg tar bort det senaste hörnet.",
+        "editHint": "Dra ett hörn för att flytta det. Klicka på konturen för att lägga till ett hörn; markera ett och tryck på Delete, eller högerklicka på det, för att ta bort det."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Focus Distance"
+      },
+      "sharpness": {
+        "label": "Skärpa",
+        "measuring": "Mäter…",
+        "none": "Inget värde"
       }
     },
     "presets": {
@@ -361,6 +374,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -382,6 +416,13 @@
         "oneOnly": "1 only",
         "threeOnly": "3 only",
         "twoOnly": "2 only"
+      },
+      "sharpness": {
+        "title": "Filtrera efter skärpa",
+        "all": "Alla",
+        "blurry": "Oskarpa",
+        "sharp": "Skarpa",
+        "hint": "Skärpan jämför foton tagna under liknande förhållanden: en nattbild med högt ISO får lägre poäng än en dagsljusbild."
       }
     },
     "header": {
@@ -454,7 +495,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Skärpa"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -671,6 +713,50 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Hitta dubblettfiler",
+      "scope": "Foton att kontrollera: {{total}}. Bara filer med exakt samma byte räknas som dubbletter.",
+      "keepRules": "Vilken kopia som ska behållas",
+      "rule": {
+        "worked": "En kopia som du har redigerat, betygsatt, valt, färgmärkt eller taggat vinner alltid",
+        "preferredFolder": "Föredragna mappar",
+        "format": "Filformat",
+        "modified": "Fildatum",
+        "shortestPath": "Kortaste sökväg"
+      },
+      "preferOlder": "Äldre",
+      "preferNewer": "Nyare",
+      "moveUp": "Flytta upp",
+      "moveDown": "Flytta ned",
+      "removeRule": "Ta bort regel",
+      "removeFolder": "Ta bort mapp",
+      "addFolder": "Lägg till mapp",
+      "addRule": "Lägg till en regel",
+      "noPreferredFolders": "Inga mappar än. En kopia i en tidigare mapp vinner.",
+      "tieBreak": "Reglerna gäller uppifrån och ned tills en kopia återstår. Vid lika vinner den sökväg som kommer först i bokstavsordning.",
+      "marksOnly": "Inget tas bort eller flyttas. De extra kopiorna får bara flaggan Avvisad, som du kan ångra.",
+      "start": "Hitta dubbletter",
+      "stage": {
+        "size": "Jämför filstorlekar…",
+        "head": "Jämför början av varje fil…",
+        "full": "Jämför hela filer…",
+        "sidecars": "Mäter sidofiler…"
+      },
+      "slowNote": "Mappar på en nätverksresurs kan ta en stund.",
+      "groupHeader": "{{copies}} identiska kopior · {{size}} vardera",
+      "keep": "Behåll",
+      "extra": "Extra",
+      "worked": "Redigerad eller betygsatt",
+      "failed": "Dubblettsökningen misslyckades",
+      "noneFound": "Inga dubbletter hittades",
+      "noneFoundDesc": "Kontrollerade {{total}} filer. Ingen har en identisk kopia.",
+      "resultsTitle": "Grupper av identiska filer: {{groups}}",
+      "reclaimable": "Utrymme som de extra kopiorna tar, med sidofiler: {{size}}",
+      "markRejected": "Markera extra kopior som avvisade ({{extras}})",
+      "markedToast": "Markerade som avvisade: {{extras}}. De finns kvar på disken. Filtrera på {{rejected}} och använd {{deleteRejected}} för att ta bort dem.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -691,6 +777,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -711,6 +799,7 @@
       "logsButton": "Open",
       "logsDesc": "View the application's log file for troubleshooting. The log is located at:",
       "modals": {
+        "searchIndexMessage": "Vill du rensa sökindexet?\n\nIndexet för varje mapp byggs om i bakgrunden nästa gång du öppnar den.",
         "confirmCacheTitle": "Confirm Cache Deletion",
         "confirmClearCache": "Clear Cache",
         "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected."
@@ -727,6 +816,8 @@
         "resettingLayout": "Resetting workspace..."
       },
       "storage": {
+        "searchIndex": "Sökindex",
+        "searchIndexDesc": "Används av AI-sökning. Byggs om i bakgrunden när du öppnar en mapp igen.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -900,6 +991,11 @@
         "scopeSelectedMask": "Scopes: endast vald mask",
         "scopeWholeImage": "Scopes: hela bilden"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polygon"
     }
   }
 }

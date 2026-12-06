@@ -62,6 +62,7 @@ import {
   addMedia,
   assignLook,
   insertMainClips,
+  groupLeaders,
   linkedIds,
   mediaRangeWithin,
   overlayTrackOf,
@@ -78,9 +79,10 @@ import { removeCaptions } from '../utils/video/captions';
 import { followFootage } from '../utils/video/captionFollow';
 import { sequenceProject, withRevision } from '../utils/video/revisions';
 import { DEFAULT_FPS, frameTicks, secondsToTicks, snapTicks, ticksToSeconds } from '../utils/video/time';
-import { canvasToolState, debouncedSave, useEditorStore } from './useEditorStore';
+import { debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
+import { canvasToolState, useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
-import { computeSortedLibrary } from '../hooks/useSortedLibrary';
+import { computeCurrentSortedLibrary } from '../hooks/useSortedLibrary';
 import { useProcessStore } from './useProcessStore';
 import { useSettingsStore } from './useSettingsStore';
 import { useUIStore } from './useUIStore';
@@ -912,15 +914,20 @@ export const selectItems = (ids: Array<string>, seek = true, linked = true) => {
 };
 
 export const splitAtPlayhead = () => {
-  const { project, playhead, selection } = getVideo();
+  const { project, playhead: rawPlayhead, selection } = getVideo();
   if (!project) return;
+  const playhead = snapTicks(rawPlayhead, project.settings.fps);
   const covers = (item: TimelineItem | undefined): item is TimelineItem =>
     !!item && playhead > item.start && playhead < itemEnd(item);
   const selected = selection.map((id) => locateItem(project, id)?.item).filter(covers);
   const fallback = editorClipAt(project, playhead);
   const targets = selected.length > 0 ? selected : covers(fallback ?? undefined) ? [fallback!] : [];
   if (targets.length === 0) return;
-  editProject((current) => targets.reduce((next, item) => splitItem(next, item.id, playhead), current));
+  const leaders = groupLeaders(
+    project,
+    targets.map((item) => item.id),
+  );
+  editProject((current) => leaders.reduce((next, id) => splitItem(next, id, playhead), current));
 };
 
 export const deleteSelection = () => {
@@ -1155,6 +1162,9 @@ export const importMediaDialog = async (bin: string | null = null) => {
 let releaseEpoch = 0;
 
 const resetSessionState = (session: VideoSession | null, project: VideoProject | null) => {
+  // Write the session being replaced first: an edit within the debounce window would otherwise be saved into the
+  // new project's file instead.
+  saveProject.flush();
   cancelTranscription();
   const epoch = ++releaseEpoch;
   if (!session && getVideo().session) {
@@ -1324,6 +1334,7 @@ const writeDraft = async (session: ProjectSession, project: VideoProject) => {
 
 export const saveOpenProject = async () => {
   debouncedSave.flush();
+  await waitForPendingEditorSaves();
   if (isOpenWithin(movingProjectSources)) await projectMoveQueue.catch(() => undefined);
   const { session, project } = getVideo();
   if (session?.kind !== 'project' || !project) return false;
@@ -1491,9 +1502,10 @@ const askToSaveDraft = (name: string) =>
 
 let leavePrompt: Promise<boolean> | null = null;
 
-const confirmLeave = () => {
-  if (!isProjectSession()) return Promise.resolve(true);
+const confirmLeave = async () => {
+  if (!isProjectSession()) return true;
   debouncedSave.flush();
+  await waitForPendingEditorSaves();
   const state = getVideo();
   if (!isEditedDraft(state)) return Promise.resolve(true);
   pause();
@@ -1581,12 +1593,7 @@ export const projectMedia = (paths: Array<string>) => {
 };
 
 const inLibraryOrder = (paths: Array<string>) => {
-  const order = new Map(
-    computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).map((image, index) => [
-      image.path,
-      index,
-    ]),
-  );
+  const order = new Map(computeCurrentSortedLibrary().map((image, index) => [image.path, index]));
   return paths
     .map((path, index) => ({ path, index, rank: order.get(path) ?? Number.MAX_SAFE_INTEGER }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)

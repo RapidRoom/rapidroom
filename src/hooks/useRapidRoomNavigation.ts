@@ -90,7 +90,13 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
   const invalidateLibraryAndExternal = useCallback(() => {
     libraryContextGenerationRef.current += 1;
     externalOpenGenerationRef.current += 1;
+    return libraryContextGenerationRef.current;
   }, []);
+
+  const isCurrentLibraryContext = useCallback(
+    (generation: number) => generation === libraryContextGenerationRef.current,
+    [],
+  );
 
   // goHome: bump both guards, leave Card mode and add the Card reset to the
   // library state the caller is about to write.
@@ -312,6 +318,7 @@ export function useRapidRoomNavigation({ refs, getActions }: UseRapidRoomNavigat
     leaveHome,
     invalidateExternalOpens,
     invalidateLibraryAndExternal,
+    isCurrentLibraryContext,
     beginImageSelection,
     isImageSelectionCurrent,
     commitImageSelection,

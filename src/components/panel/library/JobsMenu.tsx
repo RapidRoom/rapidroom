@@ -327,18 +327,21 @@ const jobCancel = (job: Job, t: TFunction) => {
 
 function jobTrailing(job: Job, t: TFunction, language: string) {
   switch (job.status) {
-    case JobStatus.Running: {
+    case JobStatus.Running:
+    case JobStatus.Paused: {
       const count = hasStepProgress(job.progress) ? <Count>{formatJobProgress(job, t, language)}</Count> : null;
       const cancel = jobCancel(job, t);
+      const paused = job.status === JobStatus.Paused ? <Pause size={14} className="text-text-secondary" /> : null;
       if (cancel) {
         return (
           <>
             <CancelButton tooltip={cancel.tooltip} onClick={cancel.run} />
             {count}
+            {paused}
           </>
         );
       }
-      return count ?? FINISHED_ICONS.busy;
+      return paused ?? count ?? FINISHED_ICONS.busy;
     }
     case JobStatus.Cancelling:
       return FINISHED_ICONS.busy;
@@ -358,6 +361,7 @@ function JobRow({ job, onNavigateToFolder }: { job: Job; onNavigateToFolder?(pat
   const { detail, error } = job;
   const subtitle = [
     job.status === JobStatus.Cancelling ? t('library.jobs.cancelling') : null,
+    job.status === JobStatus.Paused ? t('library.aiJobs.pausedItem') : null,
     !showProgress && job.progress.total > 0 ? formatJobAmount(job, t) : null,
     job.skipped ? t('library.jobs.skipped', { count: job.skipped }) : null,
     detail ? libraryName(detail) : null,
@@ -651,7 +655,9 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
 
   const hasAiSection = queued > 0 || failed.length > 0 || unprocessedPaths.length > 0;
   const isAiRunning = queued > 0 && !paused;
-  const hasRunning = activeJobs.length > 0 || activeVideo.length > 0;
+  const runningJobs = activeJobs.filter((job) => job.status !== JobStatus.Paused);
+  const hasActive = activeJobs.length > 0 || activeVideo.length > 0;
+  const hasPaused = activeJobs.some((job) => job.status === JobStatus.Paused) || (paused && queued > 0);
   const hasFinished = finishedJobs.length > 0 || finishedVideo.length > 0;
   const hasFailures =
     failed.length > 0 ||
@@ -659,7 +665,7 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
     finishedJobs.some((job) => job.status === JobStatus.Error && (job.finishedAt ?? 0) > jobsSeenAt);
 
   const progressFractions = [
-    ...activeJobs.filter((job) => hasStepProgress(job.progress)).map((job) => progressFraction(job.progress)),
+    ...runningJobs.filter((job) => hasStepProgress(job.progress)).map((job) => progressFraction(job.progress)),
     ...activeVideo.flatMap((task) => (task.progress === null ? [] : [task.progress])),
     ...(isAiRunning ? [progressFraction({ current: completed, total: completed + queued })] : []),
   ];
@@ -667,18 +673,12 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
     progressFractions.length > 0
       ? progressFractions.reduce((sum, fraction) => sum + fraction, 0) / progressFractions.length
       : null;
-  const isBusy = hasRunning || isAiRunning;
-  const buttonIcon = isBusy
-    ? overallProgress !== null
-      ? 'progress'
-      : 'busy'
-    : paused && queued > 0
-      ? 'paused'
-      : 'idle';
+  const isBusy = runningJobs.length > 0 || activeVideo.length > 0 || isAiRunning;
+  const buttonIcon = isBusy ? (overallProgress !== null ? 'progress' : 'busy') : hasPaused ? 'paused' : 'idle';
 
   const buttonTooltip = isBusy
     ? [
-        ...activeJobs.map((job) =>
+        ...runningJobs.map((job) =>
           hasStepProgress(job.progress)
             ? `${t(`library.jobs.kinds.${job.kind}`)} ${formatJobProgress(job, t, i18n.language)}`
             : t(`library.jobs.kinds.${job.kind}`),
@@ -782,7 +782,7 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
               transition={{ duration: 0.1, ease: 'easeOut' }}
             >
               <div className="py-3 flex flex-col gap-3 max-h-[70vh] overflow-y-auto custom-scrollbar">
-                {hasRunning && (
+                {hasActive && (
                   <div className="flex flex-col gap-1">
                     <div className="px-4 flex items-center h-8">
                       <SectionTitle>{t('library.jobs.active')}</SectionTitle>
@@ -801,7 +801,7 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
                 )}
 
                 {hasAiSection && (
-                  <div className={clsx(hasRunning && 'pt-3 border-t border-border-color/40')}>
+                  <div className={clsx(hasActive && 'pt-3 border-t border-border-color/40')}>
                     <AiJobsSection unprocessedPaths={unprocessedPaths} />
                   </div>
                 )}
@@ -810,7 +810,7 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
                   <div
                     className={clsx(
                       'flex flex-col gap-1',
-                      (hasRunning || hasAiSection) && 'pt-3 border-t border-border-color/40',
+                      (hasActive || hasAiSection) && 'pt-3 border-t border-border-color/40',
                     )}
                   >
                     <div className="px-4 flex items-center gap-1 h-8">
@@ -839,7 +839,7 @@ export const JobsMenu = memo(function JobsMenu({ compact = false, onNavigateToFo
                   </div>
                 )}
 
-                {!hasAiSection && !hasRunning && !hasFinished && (
+                {!hasAiSection && !hasActive && !hasFinished && (
                   <div className="px-4 py-4 flex flex-col items-center gap-2 text-center">
                     <Inbox size={24} className="text-text-secondary" />
                     <Text as="div" color={TextColors.primary}>

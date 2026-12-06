@@ -3,8 +3,8 @@
 //! Adapted from RapidReady's `linux_mounts.rs` by sebastian-xyz
 //! (from on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf, MIT).
 //! RapidRoom changes: the mount table is read after the path is resolved (so a systemd
-//! automount is triggered first), only the yes/no answer is exposed as `is_network_path`,
-//! and other platforms always answer `false`.
+//! automount is triggered first), `is_network_path` gives a yes/no answer for file operations,
+//! and other platforms always answer `false`. Storage pruning also reads a mount-table snapshot.
 //!
 //! `statfs` magic numbers alone are not enough on Linux:
 //! - SMB2/3 mounts (today's default for NAS shares) report `SMB2_SUPER_MAGIC`,
@@ -158,6 +158,12 @@ pub(crate) fn is_remote_mount_entry(entry: &MountEntry) -> bool {
     false
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub(crate) fn current_mounts() -> Option<Vec<MountEntry>> {
+    let content = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    Some(parse_mountinfo(&content))
+}
+
 /// Linux: determines whether `path` lives on a remote mount using `/proc/self/mountinfo`.
 /// Returns `None` if the mount table cannot be read or no mount matches,
 /// so the caller can fall back to `statfs`.
@@ -168,10 +174,7 @@ pub(crate) fn is_remote_mount(path: &Path) -> Option<bool> {
     let existing = path.ancestors().find(|a| a.exists()).unwrap_or(path);
     let resolved = std::fs::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf());
 
-    let content = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
-    let mounts = parse_mountinfo(&content);
-
-    find_mount_for(&mounts, &resolved).map(is_remote_mount_entry)
+    find_mount_for(&current_mounts()?, &resolved).map(is_remote_mount_entry)
 }
 
 /// True when `path` lives on a network share (SMB, NFS, sshfs, gvfs, ...). A mount that can't be
@@ -206,6 +209,27 @@ pub(crate) fn read_mount_table() -> Vec<MountEntry> {
 pub(crate) fn resolve_existing(path: &Path) -> PathBuf {
     let existing = path.ancestors().find(|a| a.exists()).unwrap_or(path);
     std::fs::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf())
+}
+
+/// An empty directory at a conventional mount root is unavailable when its volume is gone.
+/// Only the mount root itself counts (`/mnt/<name>`, `/media/<name>`, `/media/<user>/<name>`,
+/// `/run/media/<user>/<name>`), so an empty folder deeper on a local disk is still an empty folder.
+pub(crate) fn is_unmounted_mountpoint(path: &Path, mounts: &[MountEntry]) -> bool {
+    let Some(mount) = find_mount_for(mounts, path) else {
+        return false;
+    };
+    if mount.fs_type == "autofs" {
+        return true;
+    }
+
+    [("/mnt", 1), ("/media", 1), ("/media", 2), ("/run/media", 2)]
+        .iter()
+        .any(|(root, depth)| {
+            let root = Path::new(root);
+            path.strip_prefix(root)
+                .is_ok_and(|rest| rest.components().count() == *depth)
+                && !mount.mount_point.starts_with(root)
+        })
 }
 
 #[cfg(test)]
@@ -322,6 +346,42 @@ mod tests {
         // The automount trigger on its own (share not mounted yet) is not classified as remote.
         let m = find_mount_for(&mounts[..2], Path::new("/home/user/nas/share/a.raw")).unwrap();
         assert!(!is_remote_mount_entry(m));
+    }
+
+    #[test]
+    fn detects_an_empty_mountpoint_whose_volume_is_not_mounted() {
+        let local_only = parse_mountinfo("22 1 8:1 / / rw - ext4 /dev/sda1 rw\n");
+        assert!(is_unmounted_mountpoint(Path::new("/mnt/nas"), &local_only));
+        assert!(is_unmounted_mountpoint(
+            Path::new("/media/nas"),
+            &local_only
+        ));
+        assert!(is_unmounted_mountpoint(
+            Path::new("/run/media/user/nas"),
+            &local_only
+        ));
+        assert!(!is_unmounted_mountpoint(
+            Path::new("/home/user/empty"),
+            &local_only
+        ));
+        assert!(!is_unmounted_mountpoint(
+            Path::new("/mnt/photos/2024"),
+            &local_only
+        ));
+        assert!(!is_unmounted_mountpoint(
+            Path::new("/run/media/user/nas/2024"),
+            &local_only
+        ));
+
+        let mounted = parse_mountinfo(
+            "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n30 22 0:40 / /mnt/nas rw - cifs //nas/data rw\n",
+        );
+        assert!(!is_unmounted_mountpoint(Path::new("/mnt/nas"), &mounted));
+
+        let automount = parse_mountinfo(
+            "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n30 22 0:40 / /mnt/nas rw - autofs systemd-1 rw\n",
+        );
+        assert!(is_unmounted_mountpoint(Path::new("/mnt/nas"), &automount));
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]

@@ -9,18 +9,22 @@ import { Panel } from '../types/ui';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { mockCommand } from '../test/tauriMock';
+import { useLibraryStore } from '../store/useLibraryStore';
+import { mockCommand, invoke } from '../test/tauriMock';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
+import { markBatchAdjustment } from '../utils/autoSyncBatch';
 import { useImageProcessing } from './useImageProcessing';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const editor = useEditorStore.getState(),
   ui = useUIStore.getState(),
-  settings = useSettingsStore.getState();
+  settings = useSettingsStore.getState(),
+  library = useLibraryStore.getState();
 afterEach(() => {
   useEditorStore.setState(editor, true);
   useUIStore.setState(ui, true);
   useSettingsStore.setState(settings, true);
+  useLibraryStore.setState(library, true);
   vi.useRealTimers();
 });
 
@@ -86,6 +90,69 @@ it('settles the preview resolution after zooming out so edits and Undo use the s
     await act(async () => useEditorStore.setState({ displaySize: { width: 4000, height: 2667 } }));
     await settle();
     expect(requests).toHaveLength(pending);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it('does not push an active batch result into the other selected photos through Auto Sync', async () => {
+  vi.useFakeTimers();
+  mockCommand(Invokes.ApplyAdjustments, () => new ArrayBuffer(0));
+  mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+  mockCommand(Invokes.ApplyAdjustmentsToPaths, () => ({ succeeded: [], failed: [] }));
+  const selectedImage: SelectedImage = {
+    path: '/photos/batch.ARW',
+    loadGeneration: 1,
+    isReady: true,
+    width: 1000,
+    height: 800,
+    isRaw: true,
+    exif: {},
+    thumbnailUrl: '',
+  };
+  useUIStore.setState({ activeView: 'editor', activePanel: Panel.Adjustments });
+  useSettingsStore.setState({
+    appSettings: {
+      theme: Theme.Dark,
+      lastRootPath: null,
+      copyPasteSettings: { autoSync: true, includedAdjustments: ['rotation', 'crop', 'exposure'] },
+    },
+  });
+  useLibraryStore.setState({ multiSelectedPaths: [selectedImage.path, '/photos/B.ARW', '/photos/C.ARW'] });
+  useEditorStore.setState({
+    selectedImage,
+    adjustments: INITIAL_ADJUSTMENTS,
+    originalSize: { width: 1000, height: 800 },
+    displaySize: { width: 1000, height: 800 },
+  });
+  const previous = { current: { path: selectedImage.path, adjustments: INITIAL_ADJUSTMENTS } };
+  const refs = {
+    previewJobIdRef: { current: 0 },
+    latestRenderedJobIdRef: { current: 0 },
+    currentResRef: { current: 0 },
+  };
+  function Harness() {
+    useImageProcessing(createRef(), previous, refs);
+    return null;
+  }
+  const root = createRoot(document.createElement('div'));
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    const batch = { ...INITIAL_ADJUSTMENTS, rotation: 5 };
+    markBatchAdjustment(selectedImage.path, batch);
+    await act(async () => useEditorStore.getState().setEditor({ adjustments: batch }));
+    await act(async () => vi.advanceTimersByTimeAsync(70));
+    expect(invoke.mock.calls.filter(([name]) => name === Invokes.ApplyAdjustmentsToPaths)).toEqual([]);
+
+    const ordinaryEdit = { ...batch, exposure: 1 };
+    await act(async () => useEditorStore.getState().setEditor({ adjustments: ordinaryEdit }));
+    await act(async () => vi.advanceTimersByTimeAsync(70));
+    const sync = invoke.mock.calls.filter(([name]) => name === Invokes.ApplyAdjustmentsToPaths);
+    expect(sync).toHaveLength(1);
+    expect(sync[0][1]).toMatchObject({
+      paths: ['/photos/B.ARW', '/photos/C.ARW'],
+      adjustments: { exposure: 1 },
+    });
   } finally {
     await act(async () => root.unmount());
   }
