@@ -232,6 +232,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Haz clic para añadir vértices. Haz clic en el primer vértice para cerrar la forma. Retroceso elimina el último vértice.",
+        "editHint": "Arrastra un vértice para moverlo. Haz clic en el contorno para añadir uno; selecciona uno y pulsa Supr, o haz clic derecho sobre él, para eliminarlo."
       }
     },
     "metadata": {
@@ -964,6 +968,11 @@
         "scopeSelectedMask": "Ámbitos: solo la máscara seleccionada",
         "scopeWholeImage": "Ámbitos: imagen completa"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polígono"
     }
   }
 }

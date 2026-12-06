@@ -232,6 +232,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Fes clic per afegir vèrtexs. Fes clic al primer vèrtex per tancar la forma. Retrocés elimina l'últim vèrtex.",
+        "editHint": "Arrossega un vèrtex per moure'l. Fes clic al contorn per afegir-ne un; selecciona'n un i prem Supr, o fes-hi clic amb el botó dret, per eliminar-lo."
       }
     },
     "metadata": {
@@ -964,6 +968,11 @@
         "scopeSelectedMask": "Àmbits: només la màscara seleccionada",
         "scopeWholeImage": "Àmbits: imatge sencera"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polígon"
     }
   }
 }

@@ -226,6 +226,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "按一下以新增頂點。按一下第一個頂點以封閉形狀。按 Backspace 刪除最後一個頂點。",
+        "editHint": "拖曳頂點即可移動。按一下輪廓可新增頂點；選取頂點後按 Delete 或按右鍵即可刪除。"
       }
     },
     "metadata": {
@@ -936,6 +940,11 @@
         "scopeSelectedMask": "示波器：僅所選遮罩",
         "scopeWholeImage": "示波器：整張影像"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "多邊形"
     }
   }
 }

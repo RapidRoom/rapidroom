@@ -232,6 +232,10 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Fai clic per aggiungere vertici. Fai clic sul primo vertice per chiudere la forma. Backspace rimuove l'ultimo vertice.",
+        "editHint": "Trascina un vertice per spostarlo. Fai clic sul contorno per aggiungerne uno; selezionane uno e premi Canc, oppure fai clic destro su di esso, per rimuoverlo."
       }
     },
     "metadata": {
@@ -964,6 +968,11 @@
         "scopeSelectedMask": "Scope: solo la maschera selezionata",
         "scopeWholeImage": "Scope: immagine intera"
       }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Poligono"
     }
   }
 }
