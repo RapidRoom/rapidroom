@@ -1,0 +1,14 @@
+{
+  "id": "777-auto-stack-bad-sidecar",
+  "title": "Auto-stack preview ignores corrupt sidecars",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "A corrupt or unreadable sidecar is treated as absent during auto-stack preview, allowing the photo to use embedded EXIF and keeping the rest of the folder previewable. Applying stacks remains strict and rejects the bad sidecar."
+}

@@ -448,7 +448,7 @@ pub async fn preview_photo_stacks(
                 continue;
             }
             let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-            let meta = metadata(&sidecar)?;
+            let meta = metadata(&sidecar).unwrap_or_default();
             if meta.stack.is_some() {
                 continue;
             }
@@ -710,6 +710,48 @@ mod tests {
                 first.to_string_lossy().into_owned(),
                 second.to_string_lossy().into_owned(),
             ]]
+        );
+    }
+
+    #[test]
+    fn preview_ignores_corrupt_sidecars_but_apply_stays_strict() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.jpg");
+        let second = dir.path().join("second.jpg");
+        let broken = dir.path().join("broken.jpg");
+        for path in [&first, &second, &broken] {
+            std::fs::write(path, b"fixture").unwrap();
+        }
+        for (path, date) in [
+            (&first, "2026:10:12 12:00:00"),
+            (&second, "2026:10:12 12:00:01"),
+        ] {
+            let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+            std::fs::write(
+                sidecar,
+                serde_json::to_vec(&serde_json::json!({
+                    "exif": {"DateTimeOriginal": date, "ExposureTime": "1/100"}
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        let (_, broken_sidecar) = parse_virtual_path(&broken.to_string_lossy());
+        std::fs::write(broken_sidecar, b"{ broken").unwrap();
+
+        let paths = [first.clone(), broken.clone(), second.clone()]
+            .map(|path| path.to_string_lossy().into_owned())
+            .into();
+        let groups = tauri::async_runtime::block_on(preview_photo_stacks(paths, 1.0)).unwrap();
+        assert_eq!(
+            groups,
+            vec![vec![
+                first.to_string_lossy().into_owned(),
+                second.to_string_lossy().into_owned(),
+            ]]
+        );
+        assert!(
+            apply_photo_stacks_on_disk(vec![vec![broken.to_string_lossy().into_owned()]]).is_err()
         );
     }
 
