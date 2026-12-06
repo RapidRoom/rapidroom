@@ -15,6 +15,7 @@ import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
 import { useFocusScoreStore } from '../store/useFocusScoreStore';
+import { getGroupingMode, useGroupingMode } from '../utils/groupingMode';
 import {
   type FocusScores,
   compareSharpness,
@@ -433,6 +434,13 @@ export function computeSortedLibrary(libraryState: LibrarySortState, settingsSta
   return computeGroupedLibrary(libraryState, settingsState, { includeBadges: false }).displayList;
 }
 
+export function computeCurrentSortedLibrary(): ImageFile[] {
+  const { appSettings } = useSettingsStore.getState();
+  return computeSortedLibrary(useLibraryStore.getState(), {
+    appSettings: { ...appSettings, grouping: getGroupingMode() },
+  });
+}
+
 export function useSortedLibrary() {
   const expandedStacks = useLibraryStore((state) => state.expandedStacks);
   const imageList = useLibraryStore((state) => state.imageList);
@@ -449,7 +457,7 @@ export function useSortedLibrary() {
   );
   const focusScores = useFocusScoreStore((state) => (needsFocusScores ? state.scores : NO_FOCUS_SCORES));
 
-  const groupingMode = useSettingsStore((state) => state.appSettings?.grouping ?? 'off');
+  const groupingMode = useGroupingMode();
   const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
 
   const grouped = useMemo(() => {
