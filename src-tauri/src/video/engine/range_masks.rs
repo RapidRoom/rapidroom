@@ -2,7 +2,7 @@ use image::GrayImage;
 use wgpu::util::DeviceExt;
 
 use crate::masks::generation::{
-    MaskDefinition, SubMaskMode, generate_mask_bitmap, generate_sub_mask_bitmap,
+    MaskDefinition, SubMask, SubMaskMode, generate_mask_bitmap, generate_sub_mask_bitmap,
 };
 use crate::masks::morphology::{feather_sigma, gaussian_kernel, grow_radius};
 use crate::masks::parametric::{RangeMask, RangeReference, range_mask};
@@ -84,6 +84,23 @@ fn blend_mode(mode: SubMaskMode) -> f32 {
         SubMaskMode::Subtractive => 1.0,
         SubMaskMode::Intersect => 2.0,
     }
+}
+
+/// Blend parameters of one component. The first component of the definition is the base of
+/// the mask and always adds, as on stills (see `generate_mask_bitmap`), so a leading Subtract
+/// or Intersect does not fold from an empty matte into nothing.
+fn blend_params(position: usize, sub_mask: &SubMask) -> [f32; 4] {
+    let mode = if position == 0 {
+        SubMaskMode::Additive
+    } else {
+        sub_mask.mode
+    };
+    [
+        sub_mask.invert as u32 as f32,
+        opacity(sub_mask.opacity),
+        blend_mode(mode),
+        0.0,
+    ]
 }
 
 impl Range {
@@ -216,8 +233,9 @@ impl Container {
         let steps = definition
             .sub_masks
             .iter()
+            .enumerate()
             .zip(ranges)
-            .filter_map(|(sub_mask, range)| {
+            .filter_map(|((position, sub_mask), range)| {
                 let source = match range {
                     Some(range) => Source::Range(Range::new(context, range, space)),
                     None => {
@@ -234,12 +252,7 @@ impl Container {
                 };
                 Some(Step {
                     source,
-                    blend: [
-                        sub_mask.invert as u32 as f32,
-                        opacity(sub_mask.opacity),
-                        blend_mode(sub_mask.mode),
-                        0.0,
-                    ],
+                    blend: blend_params(position, sub_mask),
                 })
             })
             .collect();
@@ -513,6 +526,32 @@ impl RangeMasks {
                 );
                 previous = Some(combined);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sub_mask(mode: &str, invert: bool, opacity: f32) -> SubMask {
+        serde_json::from_value(json!({
+            "id": "s", "type": "luminance", "visible": true, "invert": invert,
+            "opacity": opacity, "mode": mode, "parameters": {}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_first_component_always_adds_and_later_ones_keep_their_mode() {
+        for (mode, blend) in [("subtractive", 1.0), ("intersect", 2.0), ("additive", 0.0)] {
+            let sub = sub_mask(mode, true, 50.0);
+            let first = blend_params(0, &sub);
+            assert_eq!(first[2], 0.0, "{mode} first");
+            assert_eq!(first[0], 1.0, "invert kept");
+            assert_eq!(first[1], 0.5, "opacity kept");
+            assert_eq!(blend_params(1, &sub)[2], blend, "{mode} second");
         }
     }
 }

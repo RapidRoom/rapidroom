@@ -4,10 +4,12 @@ import { AlertOctagon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisplayMode } from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
+import { ScopeMaskBadge, ScopeMaskToggle } from './ScopeMaskToggle';
 
 interface WaveformProps {
   hasWaveform: boolean;
   hasHistogram: boolean;
+  histogramOnly?: boolean;
   displayMode: string;
   setDisplayMode: (mode: string) => void;
   showClipping?: boolean;
@@ -462,6 +464,7 @@ const FakeWaveformLoader = ({ mode }: { mode: string }) => {
 function Waveform({
   hasWaveform,
   hasHistogram,
+  histogramOnly = false,
   displayMode,
   setDisplayMode,
   showClipping,
@@ -581,6 +584,7 @@ function Waveform({
         </AnimatePresence>
         {isReady && !isVectorscope && <SdrWhiteMarker horizontal={!isHistogram} />}
       </div>
+      <ScopeMaskBadge />
 
       <AnimatePresence>
         {isHovered && (
@@ -598,6 +602,7 @@ function Waveform({
               transition={{ duration: 0.1, ease: 'easeOut', delay: 0.05 }}
               className="flex items-center justify-center gap-1 p-1 bg-surface/90 backdrop-blur-md rounded-lg w-full shadow-lg border border-white/5"
             >
+              <ScopeMaskToggle />
               {onToggleClipping && (
                 <>
                   <button
@@ -615,25 +620,27 @@ function Waveform({
                 </>
               )}
 
-              <LayoutGroup>
-                {modeButtons.map(({ mode, label, tooltip, bgClass, textActiveClass }) => (
-                  <button
-                    key={mode}
-                    onClick={() => setDisplayMode(mode)}
-                    data-tooltip={t(tooltip)}
-                    className={`${baseButtonClass} ${displayMode === mode ? textActiveClass : inactiveButtonClass}`}
-                  >
-                    {displayMode === mode && (
-                      <motion.div
-                        layoutId="waveform-mode-indicator"
-                        className={`absolute inset-0 ${bgClass} rounded-lg`}
-                        transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
-                      />
-                    )}
-                    <span className="relative z-10">{label}</span>
-                  </button>
-                ))}
-              </LayoutGroup>
+              {!histogramOnly && (
+                <LayoutGroup>
+                  {modeButtons.map(({ mode, label, tooltip, bgClass, textActiveClass }) => (
+                    <button
+                      key={mode}
+                      onClick={() => setDisplayMode(mode)}
+                      data-tooltip={t(tooltip)}
+                      className={`${baseButtonClass} ${displayMode === mode ? textActiveClass : inactiveButtonClass}`}
+                    >
+                      {displayMode === mode && (
+                        <motion.div
+                          layoutId="waveform-mode-indicator"
+                          className={`absolute inset-0 ${bgClass} rounded-lg`}
+                          transition={{ type: 'spring', bounce: 0.2, duration: 0.4 }}
+                        />
+                      )}
+                      <span className="relative z-10">{label}</span>
+                    </button>
+                  ))}
+                </LayoutGroup>
+              )}
             </motion.div>
           </motion.div>
         )}

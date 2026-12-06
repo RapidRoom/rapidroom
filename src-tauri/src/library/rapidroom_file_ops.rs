@@ -22,7 +22,6 @@ use crate::metadata::sidecar::lock_sidecars;
 use crate::platform::android::*;
 use anyhow::Result;
 use chrono::{DateTime, Local, Utc};
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -206,19 +205,7 @@ pub(crate) fn duplicate_file_on_disk_with(
     Ok(dest_path.to_string_lossy().into_owned())
 }
 
-pub(crate) fn copied_sidecar_without_stack(source: &Path) -> std::io::Result<Vec<u8>> {
-    let bytes = fs::read(source)?;
-    match serde_json::from_slice::<Value>(&bytes) {
-        Ok(Value::Object(mut metadata)) => {
-            if metadata.remove("stack").is_some() {
-                serde_json::to_vec_pretty(&metadata).map_err(std::io::Error::other)
-            } else {
-                Ok(bytes)
-            }
-        }
-        _ => Ok(bytes),
-    }
-}
+pub(crate) use transfer::copied_sidecar_without_stack;
 
 fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), String> {
     if is_video_project_file(source) {
@@ -302,12 +289,101 @@ struct MoveBundle {
 struct MoveFileStamp {
     len: u64,
     modified: std::time::SystemTime,
-    #[cfg(unix)]
     identity: (u64, u64),
     #[cfg(unix)]
     changed: (i64, i64),
     #[cfg(not(unix))]
     created: Option<std::time::SystemTime>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+struct MoveReceipt {
+    file_id: (u64, u64),
+    len: u64,
+    modified: (i64, u32),
+    digest: String,
+}
+
+#[cfg(windows)]
+pub(crate) fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle},
+    };
+
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // The borrowed Windows handle remains open throughout the call.
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
+        .map_err(std::io::Error::other)?;
+    Ok((
+        info.dwVolumeSerialNumber.into(),
+        (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+    ))
+}
+
+fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<MoveReceipt> {
+    let changed = || std::io::Error::other("Move destination changed while recording its receipt");
+    if &move_file_stamp(path)? != expected {
+        return Err(changed());
+    }
+    let file = fs::File::open(path)?;
+    if &open_move_file_stamp(&file)? != expected {
+        return Err(changed());
+    }
+    let mut digest = blake3::Hasher::new();
+    digest.update_reader(&file)?;
+    if &open_move_file_stamp(&file)? != expected || &move_file_stamp(path)? != expected {
+        return Err(changed());
+    }
+    let timestamp = filetime::FileTime::from_system_time(expected.modified);
+    Ok(MoveReceipt {
+        file_id: expected.identity,
+        len: expected.len,
+        modified: (timestamp.unix_seconds(), timestamp.nanoseconds()),
+        digest: digest.finalize().to_string(),
+    })
+}
+
+fn receipt_path(dir: &Path, source: &Path, dest: &Path) -> PathBuf {
+    let mut key = blake3::Hasher::new();
+    for path in [source, dest] {
+        let bytes = path.as_os_str().as_encoded_bytes();
+        key.update(&(bytes.len() as u64).to_le_bytes());
+        key.update(bytes);
+    }
+    dir.join(format!("{}.json", key.finalize()))
+}
+
+fn record_move_receipt(
+    dir: &Path,
+    source: &Path,
+    dest: &Path,
+    expected: &MoveFileStamp,
+) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = receipt_path(dir, source, dest);
+    let bytes = serde_json::to_vec(&receipt_identity(dest, expected)?)?;
+    write_file_atomic_unmerged(&path, &bytes)?;
+    #[cfg(unix)]
+    {
+        fs::File::open(dir)?.sync_all()?;
+        if let Some(parent) = dir.parent() {
+            fs::File::open(parent)?.sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+fn matches_move_receipt(dir: &Path, source: &Path, dest: &Path) -> bool {
+    fs::read(receipt_path(dir, source, dest))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<MoveReceipt>(&bytes).ok())
+        .is_some_and(|receipt| {
+            move_file_stamp(dest)
+                .and_then(|stamp| receipt_identity(dest, &stamp))
+                .is_ok_and(|current| current == receipt)
+        })
 }
 
 // Serialize disk moves and their reference updates in the same order.
@@ -321,22 +397,48 @@ fn with_move_lock<T>(operation: impl FnOnce() -> T) -> Result<T, String> {
 }
 
 fn move_file_stamp(path: &Path) -> std::io::Result<MoveFileStamp> {
-    #[cfg(unix)]
-    use std::os::unix::fs::MetadataExt;
-
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() {
         return Err(std::io::Error::other("Expected a regular file"));
     }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        open_move_file_stamp(&fs::File::open(path)?)
+    }
+}
+
+fn open_move_file_stamp(file: &fs::File) -> std::io::Result<MoveFileStamp> {
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("Expected a regular file"));
+    }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        Ok(MoveFileStamp {
+            len: meta.len(),
+            modified: meta.modified()?,
+            identity: receipt_file_id(file)?,
+            created: meta.created().ok(),
+        })
+    }
+}
+
+#[cfg(unix)]
+fn stamp_from_metadata(meta: &fs::Metadata) -> std::io::Result<MoveFileStamp> {
+    use std::os::unix::fs::MetadataExt;
     Ok(MoveFileStamp {
         len: meta.len(),
         modified: meta.modified()?,
-        #[cfg(unix)]
         identity: (meta.dev(), meta.ino()),
-        #[cfg(unix)]
         changed: (meta.ctime(), meta.ctime_nsec()),
-        #[cfg(not(unix))]
-        created: meta.created().ok(),
     })
 }
 
@@ -379,6 +481,7 @@ fn verify_published_move(member: &PlannedMove) -> std::io::Result<(MoveFileStamp
 fn finish_move_bundle(
     bundle: MoveBundle,
     dest_dir: &Path,
+    receipts: Option<&Path>,
     moved: &mut HashSet<PathBuf>,
 ) -> Result<(), String> {
     // A retry may adopt an existing identical file. Check all members before
@@ -394,6 +497,27 @@ fn finish_move_bundle(
         .collect::<Result<_, _>>()?;
 
     sync_move_publication(&bundle, dest_dir)?;
+    let unchanged =
+        |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
+    // Journal the verified images before unlinking any companion in this bundle.
+    if let Some(receipts) = receipts {
+        for (member, (source_stamp, dest_stamp)) in bundle.members.iter().zip(&verified) {
+            if !member.is_image
+                || member.retain_source
+                || crate::integrations::immich::is_remote(&member.source)
+            {
+                continue;
+            }
+            if !unchanged(&member.dest, dest_stamp) || !unchanged(&member.source, source_stamp) {
+                return Err(format!(
+                    "Source or destination changed; {} retained",
+                    member.source.display()
+                ));
+            }
+            record_move_receipt(receipts, &member.source, &member.dest, dest_stamp)
+                .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
+        }
+    }
     for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
         if member.retain_source {
             continue;
@@ -411,9 +535,6 @@ fn finish_move_bundle(
                 ));
             }
         }
-        let unchanged = |path: &Path, stamp: &MoveFileStamp| {
-            move_file_stamp(path).is_ok_and(|now| &now == stamp)
-        };
         if !unchanged(&member.dest, &dest_stamp) || !unchanged(&member.source, &source_stamp) {
             return Err(format!(
                 "Source or destination changed before removing {}; source retained",
@@ -518,23 +639,49 @@ pub(crate) fn move_files_on_disk_with_partial(
     )
 }
 
+#[derive(serde::Serialize)]
+pub struct MoveOutcome {
+    pub(crate) moved: HashMap<String, String>,
+    pub(crate) error: Option<String>,
+}
+
 pub(crate) fn move_files_and_update_references(
     source_paths: &[String],
     destination_folder: &str,
-    update: impl FnOnce(&HashMap<String, String>),
-) -> Result<HashMap<String, String>, String> {
+    receipts: &Path,
+    update: impl FnOnce(&HashMap<String, String>) -> Result<(), String>,
+) -> Result<MoveOutcome, String> {
     with_move_lock(|| {
-        let (renames, result) = move_files_locked(
+        let (renames, mut result) = move_files_locked(
             source_paths,
             destination_folder,
+            Some(receipts),
             |from, to| fs::hard_link(from, to),
             |from, to| fs::copy(from, to).map(|_| ()),
         );
         if !renames.is_empty() {
-            update(&renames);
+            match update(&renames) {
+                Ok(()) => {
+                    for (source, dest) in &renames {
+                        let _ = fs::remove_file(receipt_path(
+                            receipts,
+                            Path::new(source),
+                            Path::new(dest),
+                        ));
+                    }
+                }
+                Err(error) => {
+                    result = result.and(Err(format!(
+                        "Files moved, but references could not be saved: {error}"
+                    )));
+                }
+            }
         }
-        result.map(|()| renames)
-    })?
+        MoveOutcome {
+            moved: renames,
+            error: result.err(),
+        }
+    })
 }
 
 #[cfg(test)]
@@ -544,13 +691,14 @@ fn move_files_on_disk_with_ops(
     link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
     copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> (HashMap<String, String>, Result<(), String>) {
-    with_move_lock(|| move_files_locked(source_paths, destination_folder, link_fn, copy_fn))
+    with_move_lock(|| move_files_locked(source_paths, destination_folder, None, link_fn, copy_fn))
         .unwrap_or_else(|e| (HashMap::new(), Err(e)))
 }
 
 fn move_files_locked(
     source_paths: &[String],
     destination_folder: &str,
+    receipts: Option<&Path>,
     mut link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
     mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> (HashMap<String, String>, Result<(), String>) {
@@ -587,16 +735,24 @@ fn move_files_locked(
         HashMap::new();
     let mut renames = HashMap::new();
 
+    let mut completed = HashMap::new();
+    let mut destination_counts = HashMap::new();
+    for name in ordered_source_images
+        .iter()
+        .filter_map(|path| path.file_name())
+    {
+        *destination_counts.entry(destination_key(name)).or_insert(0) += 1;
+    }
     for source_image_path in &ordered_source_images {
         let Some(source_parent) = source_image_path.parent() else {
-            return (HashMap::new(), Err("Could not get parent directory".into()));
+            return (completed, Err("Could not get parent directory".into()));
         };
 
         if source_parent == dest_path
             || same_move_directory(source_parent, dest_path).unwrap_or(false)
         {
             return (
-                HashMap::new(),
+                completed,
                 Err("Cannot move files into the same folder they are already in.".to_string()),
             );
         }
@@ -612,13 +768,23 @@ fn move_files_locked(
                 "Skipping move of {} because the source is gone and a destination file is present",
                 source_image_path.display()
             );
+            if destination_counts[&destination_key(name)] == 1
+                && !crate::integrations::immich::is_remote(source_image_path)
+                && let Some(receipts) = receipts
+                && matches_move_receipt(receipts, source_image_path, &dest_path.join(name))
+            {
+                completed.insert(
+                    source_image_path.to_string_lossy().into_owned(),
+                    dest_path.join(name).to_string_lossy().into_owned(),
+                );
+            }
             continue;
         }
 
         let all_files_to_move =
-            match crate::library::file_ops::find_all_associated_files(source_image_path) {
+            match crate::library::file_ops::find_files_owned_by_photo(source_image_path) {
                 Ok(files) => files,
-                Err(e) => return (HashMap::new(), Err(e)),
+                Err(e) => return (completed, Err(e)),
             };
         let is_remote = crate::integrations::immich::is_remote(source_image_path);
 
@@ -653,7 +819,7 @@ fn move_files_locked(
                         String::new()
                     };
                     return (
-                        HashMap::new(),
+                        completed,
                         Err(format!(
                             "Move aborted: File already exists at destination: {}{}",
                             dest_file_path.display(),
@@ -686,7 +852,7 @@ fn move_files_locked(
                             ""
                         };
                         return (
-                            HashMap::new(),
+                            completed,
                             Err(format!(
                                 "Move aborted: File already exists at destination: {}{}",
                                 dest_file_path.display(),
@@ -697,7 +863,7 @@ fn move_files_locked(
                 };
                 if let Err(e) = move_file_stamp(file_to_move) {
                     return (
-                        HashMap::new(),
+                        completed,
                         Err(format!("Cannot move {}: {e}", file_to_move.display())),
                     );
                 }
@@ -773,7 +939,7 @@ fn move_files_locked(
                     )
                 })?;
             }
-            finish_move_bundle(bundle, dest_path, &mut moved)
+            finish_move_bundle(bundle, dest_path, receipts, &mut moved)
         })();
         if result.is_err() {
             break;
@@ -781,7 +947,8 @@ fn move_files_locked(
     }
 
     renames.retain(|source, _| moved.contains(Path::new(source)));
-    (renames, result)
+    completed.extend(renames);
+    (completed, result)
 }
 
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
@@ -814,7 +981,7 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
         if path_str.contains("?vc=") {
             insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
         } else if source_path.exists() {
-            match crate::library::file_ops::find_all_associated_files(&source_path) {
+            match crate::library::file_ops::find_files_owned_by_photo(&source_path) {
                 Ok(associated_files) => {
                     for file in associated_files {
                         if crate::metadata::xmp::is_xmp_sidecar_path(&file)
@@ -943,6 +1110,45 @@ pub(crate) fn ensure_import_writable(
     Ok(())
 }
 
+/// Renders the import "date folder format" (`YYYY`, `MM`, `DD`, plus chrono
+/// specifiers) into a relative path below the destination. A format chrono
+/// rejects (a stray `%`) or one that would leave the destination (`..`, an
+/// absolute path) is an error for that file instead of a panic or an escape.
+fn date_subfolder<Tz: chrono::TimeZone>(
+    format: &str,
+    date: &DateTime<Tz>,
+) -> Result<PathBuf, String>
+where
+    Tz::Offset: std::fmt::Display,
+{
+    use chrono::format::{Item, StrftimeItems};
+    use std::fmt::Write;
+    use std::path::Component;
+
+    let pattern = format
+        .replace("YYYY", "%Y")
+        .replace("MM", "%m")
+        .replace("DD", "%d");
+    let items: Vec<Item> = StrftimeItems::new(&pattern).collect();
+    if items.iter().any(|item| matches!(item, Item::Error)) {
+        return Err(format!("Invalid date folder format: {format:?}"));
+    }
+    let mut text = String::new();
+    write!(text, "{}", date.format_with_items(items.into_iter()))
+        .map_err(|_| format!("Invalid date folder format: {format:?}"))?;
+    let subfolder = PathBuf::from(&text);
+    if subfolder
+        .components()
+        .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err(format!(
+            "Date folder format must stay inside the destination: {format:?}"
+        ));
+    }
+    // Same component cleanup as export folders, so names stay valid on Windows and SMB shares.
+    Ok(crate::library::file_naming::portable_relative_dir(&text))
+}
+
 /// Imports one source into the destination folder: resolves the date-based
 /// subfolder, applies the filename template, transfers the bytes and trashes
 /// the source when asked. Per-source failures are returned, never thrown, so
@@ -964,13 +1170,7 @@ pub fn import_source(
 
         let mut final_dest_folder = PathBuf::from(destination_folder);
         if settings.organize_by_date {
-            let date_format_str = settings
-                .date_folder_format
-                .replace("YYYY", "%Y")
-                .replace("MM", "%m")
-                .replace("DD", "%d");
-            let subfolder = file_date.format(&date_format_str).to_string();
-            final_dest_folder.push(subfolder);
+            final_dest_folder.push(date_subfolder(&settings.date_folder_format, &file_date)?);
         }
 
         fs::create_dir_all(&final_dest_folder)
@@ -1015,16 +1215,10 @@ pub fn import_source(
 
     let mut final_dest_folder = PathBuf::from(destination_folder);
     if settings.organize_by_date {
-        let date_format_str = settings
-            .date_folder_format
-            .replace("YYYY", "%Y")
-            .replace("MM", "%m")
-            .replace("DD", "%d");
-        let subfolder = file_date
-            .with_timezone(&Local)
-            .format(&date_format_str)
-            .to_string();
-        final_dest_folder.push(subfolder);
+        final_dest_folder.push(date_subfolder(
+            &settings.date_folder_format,
+            &file_date.with_timezone(&Local),
+        )?);
     }
 
     fs::create_dir_all(&final_dest_folder)
@@ -1079,10 +1273,10 @@ fn resolve_import_stem(
     let fallback = source_path
         .file_stem()
         .and_then(|s| s.to_str())
-        .map(str::trim)
-        .unwrap_or("");
-    if crate::library::file_naming::validate_stem(fallback).is_ok() && !fallback.starts_with('.') {
-        return Ok(fallback.to_string());
+        .map(|s| crate::library::file_naming::portable_stem(s, '_'))
+        .unwrap_or_default();
+    if !fallback.is_empty() {
+        return Ok(fallback);
     }
 
     Err(format!(
@@ -1359,9 +1553,11 @@ mod card_mode_tests {
     use crate::library::presets::handle_export_presets_to_file;
     #[cfg(feature = "mcp")]
     use crate::library::sidecars::create_virtual_copy_from_draft;
-    use crate::library::sidecars::{clear_all_sidecars, create_virtual_copy_on_disk};
+    use crate::library::sidecars::{clear_all_sidecars_blocking, create_virtual_copy_on_disk};
     use crate::metadata::sidecar::ImageMetadata;
     use crate::metadata::xmp::{extract_xmp_rating, sync_metadata_to_xmp};
+    #[cfg(feature = "mcp")]
+    use serde_json::Value;
 
     fn assert_read_only<T: std::fmt::Debug>(result: Result<T, String>) {
         assert_eq!(result.unwrap_err(), CARD_READ_ONLY_ERROR);
@@ -1793,9 +1989,9 @@ mod card_mode_tests {
         let _mode = CardMode::on(&f.card);
         let before = snapshot(&f.card);
 
-        assert_read_only(clear_all_sidecars(path_str(&f.dcim)));
+        assert_read_only(clear_all_sidecars_blocking(path_str(&f.dcim)));
         let parent = f.card.parent().unwrap();
-        assert_eq!(clear_all_sidecars(path_str(parent)).unwrap(), 1);
+        assert_eq!(clear_all_sidecars_blocking(path_str(parent)).unwrap(), 1);
         assert!(!f.library.join("IMG_0001.jpg.rrdata").exists());
         assert_eq!(snapshot(&f.card), before);
     }
@@ -1843,6 +2039,7 @@ mod card_mode_tests {
 mod export_framing_sidecar_transactions {
     use super::*;
     use crate::metadata::sidecar::update_export_framing;
+    use serde_json::Value;
     use serde_json::json;
 
     #[test]
@@ -1975,7 +2172,7 @@ mod history_companion_reference_checks {
             Some("renamed")
         );
         assert_eq!(
-            crate::library::sidecars::clear_all_sidecars(
+            crate::library::sidecars::clear_all_sidecars_blocking(
                 destination.to_string_lossy().into_owned()
             )
             .unwrap(),
@@ -2049,7 +2246,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn plan_file_deletions_handles_xmp_and_preserves_shared_xmp_for_remaining_sibling() {
+    fn plan_file_deletions_handles_xmp_and_keeps_the_raws_xmp_for_a_remaining_raw() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         for name in [
@@ -2116,7 +2313,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn move_files_moves_xmp_and_retains_shared_xmp_for_remaining_sibling() {
+    fn move_files_moves_xmp_and_the_raw_takes_the_stem_xmp_from_its_jpeg() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
         let dst = dir.path().join("dst");
@@ -2172,17 +2369,14 @@ mod associated_xmp_sidecar_tests {
             "xmp-hi"
         );
 
-        // Moving only the RAW from a RAW+JPEG pair moves its image-specific XMP
-        // and copies the shared stem XMP so the remaining JPEG keeps its XMP.
+        // Moving only the RAW from a RAW+JPEG pair moves both of its XMP files:
+        // the stem XMP belongs to the raw, so the remaining JPEG doesn't keep it.
         assert!(!src.join("split.arw").exists());
         assert!(!src.join("split.arw.xmp").exists());
         assert!(dst.join("split.arw").exists());
         assert!(dst.join("split.arw.xmp").exists());
         assert!(src.join("split.jpg").exists());
-        assert_eq!(
-            fs::read_to_string(src.join("split.xmp")).unwrap(),
-            "xmp-split"
-        );
+        assert!(!src.join("split.xmp").exists());
         assert_eq!(
             fs::read_to_string(dst.join("split.xmp")).unwrap(),
             "xmp-split"
@@ -2338,7 +2532,7 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn split_move_allows_rejoining_sibling_and_undo_while_rejecting_differing_xmp() {
+    fn split_move_allows_rejoining_sibling_and_moving_back_while_rejecting_differing_xmp() {
         // Probes P5, P5b, and P7.
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
@@ -2350,11 +2544,12 @@ mod associated_xmp_sidecar_tests {
             fs::write(src.join(name), body).unwrap();
         }
 
-        // Split move: move s.arw first (copies s.xmp to dst, keeps s.xmp in src).
+        // Split move: the raw takes the pair's stem XMP, the JPEG stays without it.
         move_files_on_disk(&[p(&src.join("s.arw"))], &p(&dst)).unwrap();
-        assert!(src.join("s.xmp").exists() && dst.join("s.xmp").exists());
+        assert!(!src.join("s.xmp").exists() && dst.join("s.xmp").exists());
+        assert!(src.join("s.jpg").exists());
 
-        // P5b: moving s.arw back to src skips identical s.xmp and cleans up dst/s.xmp.
+        // P5b: moving s.arw back to src brings its XMP back and leaves dst empty.
         move_files_on_disk(&[p(&dst.join("s.arw"))], &p(&src)).unwrap();
         assert!(src.join("s.arw").exists() && src.join("s.jpg").exists());
         assert_eq!(fs::read_to_string(src.join("s.xmp")).unwrap(), "xmp-same");
@@ -2694,6 +2889,56 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
+    fn import_date_folder_format_errors_instead_of_panicking_or_escaping() {
+        for format in ["YYYY%", "100%", "YYYY-%Q", "../x", "YYYY/../../x", "/abs"] {
+            let dir = tempfile::tempdir().unwrap();
+            let src = dir.path().join("src");
+            let dst = dir.path().join("dst");
+            fs::create_dir_all(&src).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+            let photo = src.join("IMG_0001.ARW");
+            fs::write(&photo, b"raw-bytes").unwrap();
+
+            let mut settings = import_settings("");
+            settings.organize_by_date = true;
+            settings.date_folder_format = format.to_string();
+            let result = import_source(&p(&photo), 0, 1, &p(&dst), &settings);
+
+            assert!(result.is_err(), "format {format:?} should be refused");
+            assert!(
+                dir_entries(&dst).is_empty() && !dir.path().join("x").exists(),
+                "format {format:?} must not create anything"
+            );
+        }
+    }
+
+    #[test]
+    fn import_date_folder_format_still_builds_nested_date_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        let photo = src.join("IMG_0001.ARW");
+        fs::write(&photo, b"raw-bytes").unwrap();
+
+        let mut settings = import_settings("");
+        settings.organize_by_date = true;
+        import_source(&p(&photo), 0, 1, &p(&dst), &settings).unwrap();
+
+        let year = dir_entries(&dst);
+        assert_eq!(year.len(), 1);
+        assert_eq!(year[0].len(), 4);
+        let day = dir_entries(&dst.join(&year[0]));
+        assert_eq!(day.len(), 1);
+        assert_eq!(day[0].len(), 5);
+        assert_eq!(
+            dir_entries(&dst.join(&year[0]).join(&day[0])),
+            vec!["IMG_0001.ARW"]
+        );
+    }
+
+    #[test]
     fn import_empty_or_invalid_template_falls_back_to_source_stem() {
         for template in ["", "   ", "{title}", "../escape", "sub/dir", ".hidden"] {
             let dir = tempfile::tempdir().unwrap();
@@ -2832,7 +3077,10 @@ mod associated_xmp_sidecar_tests {
             |from, to| fs::copy(from, to).map(|_| ()),
         );
         retry_result.unwrap();
-        assert_eq!(retry_renames.len(), 1);
+        assert_eq!(
+            retry_renames,
+            HashMap::from([(p(&src.join("IMG_2.ARW")), p(&dst.join("IMG_2.ARW")))])
+        );
         assert_eq!(
             fs::read(dst.join("IMG_1.ARW")).unwrap(),
             b"edited after publication"
@@ -3135,27 +3383,140 @@ mod associated_xmp_sidecar_tests {
     }
 
     #[test]
-    fn move_retry_skips_a_completed_photo_without_a_session_receipt() {
+    fn move_receipt_refuses_replacement_after_destination_verification() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.ARW");
+        let dest = dir.path().join("dest.ARW");
+        let receipts = dir.path().join("receipts");
+        fs::write(&source, b"photo").unwrap();
+        fs::hard_link(&source, &dest).unwrap();
+        let member = PlannedMove {
+            source: source.clone(),
+            dest: dest.clone(),
+            retain_source: false,
+            is_image: true,
+            already_published: true,
+        };
+        let (_, verified) = verify_published_move(&member).unwrap();
+        fs::rename(&dest, dir.path().join("published.ARW")).unwrap();
+        fs::write(&dest, b"replacement").unwrap();
+
+        assert!(record_move_receipt(&receipts, &source, &dest, &verified).is_err());
+        assert!(!receipt_path(&receipts, &source, &dest).exists());
+        assert!(!matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(&source).unwrap(), b"photo");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn same_volume_move_journals_pre_epoch_timestamps() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
         let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let source = src.join("old.ARW");
+        let dest = dst.join("old.ARW");
+        let modified = filetime::FileTime::from_unix_time(-86_400, 123_456_789);
+        fs::write(&source, b"old photo").unwrap();
+        filetime::set_file_mtime(&source, modified).unwrap();
+        assert!(fs::metadata(&source).unwrap().modified().unwrap() < std::time::UNIX_EPOCH);
+
+        let (moved, result) = with_move_lock(|| {
+            move_files_locked(
+                &[p(&source)],
+                &p(&dst),
+                Some(&receipts),
+                |a, b| fs::hard_link(a, b),
+                |_, _| panic!("same-volume move should use a hard link"),
+            )
+        })
+        .unwrap();
+        result.unwrap();
+        assert_eq!(moved, HashMap::from([(p(&source), p(&dest))]));
+        assert!(matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(dest).unwrap(), b"old photo");
+    }
+
+    #[test]
+    fn move_retries_require_a_receipt_for_the_same_destination_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
         fs::create_dir(&src).unwrap();
         fs::create_dir(&dst).unwrap();
         let completed = src.join("already.ARW");
-        let pending = src.join("pending.ARW");
-        fs::write(dst.join("already.ARW"), b"published in a previous session").unwrap();
-        fs::write(&pending, b"pending").unwrap();
+        let stale = src.join("unrelated.rrproj");
+        let replaced = src.join("replaced.ARW");
 
-        let moved = move_files_on_disk(&[p(&completed), p(&pending)], &p(&dst)).unwrap();
+        for path in [&completed, &replaced] {
+            fs::write(path, b"original photo").unwrap();
+            let (_, result) = with_move_lock(|| {
+                move_files_locked(
+                    &[p(path)],
+                    &p(&dst),
+                    Some(&receipts),
+                    |from, to| fs::hard_link(from, to),
+                    |from, to| fs::copy(from, to).map(|_| ()),
+                )
+            })
+            .unwrap();
+            result.unwrap();
+        }
+        let replaced_dest = dst.join("replaced.ARW");
+        fs::rename(&replaced_dest, dst.join("saved-original.ARW")).unwrap();
+        fs::write(&replaced_dest, b"original photo").unwrap();
+        fs::write(dst.join("unrelated.rrproj"), b"unrelated project").unwrap();
+
+        let mut album = p(&completed);
+        let outcome = move_files_and_update_references(
+            &[p(&completed), p(&stale), p(&replaced)],
+            &p(&dst),
+            &receipts,
+            |moved| {
+                if let Some(new_path) = moved.get(&album) {
+                    album = new_path.clone();
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(outcome.error.is_none());
         assert_eq!(
-            moved,
-            HashMap::from([(p(&pending), p(&dst.join("pending.ARW")))])
+            outcome.moved,
+            HashMap::from([(p(&completed), p(&dst.join("already.ARW")))])
         );
+        assert_eq!(album, p(&dst.join("already.ARW")));
         assert_eq!(
-            fs::read(dst.join("already.ARW")).unwrap(),
-            b"published in a previous session"
+            fs::read(dst.join("unrelated.rrproj")).unwrap(),
+            b"unrelated project"
         );
-        assert!(!pending.exists());
+    }
+
+    #[test]
+    fn move_retains_source_bundle_when_a_receipt_cannot_be_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        fs::write(&receipts, b"not a directory").unwrap();
+        let source = src.join("photo.ARW");
+        let sidecar = src.join("photo.ARW.rrdata");
+        fs::write(&source, b"photo").unwrap();
+        fs::write(&sidecar, b"edits").unwrap();
+
+        let outcome = move_files_and_update_references(&[p(&source)], &p(&dst), &receipts, |_| {
+            panic!("no completed move to reconcile")
+        })
+        .unwrap();
+        assert!(outcome.error.unwrap().contains("Cannot record move"));
+        assert!(outcome.moved.is_empty());
+        assert_eq!(fs::read(source).unwrap(), b"photo");
+        assert_eq!(fs::read(sidecar).unwrap(), b"edits");
     }
 
     #[test]
@@ -3171,11 +3532,14 @@ mod associated_xmp_sidecar_tests {
         fs::write(&original, b"photo").unwrap();
 
         let album_path = Mutex::new(p(&original));
+        let receipts = dir.path().join("receipts");
+        let receipts = &receipts;
         let update = |renames: &HashMap<String, String>| {
             let mut path = album_path.lock().unwrap();
             if let Some(moved_to) = renames.get(&*path) {
                 *path = moved_to.clone();
             }
+            Ok(())
         };
         let (entered, first_update) = mpsc::channel();
         let (resume, release) = mpsc::channel();
@@ -3184,29 +3548,277 @@ mod associated_xmp_sidecar_tests {
 
         thread::scope(|scope| {
             let first = scope.spawn(|| {
-                move_files_and_update_references(&[p(&original)], &p(dst), move |renames| {
-                    entered.send(()).unwrap();
-                    release.recv().unwrap();
-                    update(renames);
-                })
+                move_files_and_update_references(
+                    &[p(&original)],
+                    &p(dst),
+                    receipts,
+                    move |renames| {
+                        entered.send(()).unwrap();
+                        release.recv().unwrap();
+                        update(renames)
+                    },
+                )
             });
             first_update.recv().unwrap();
             let published = &published;
             scope.spawn(move || {
                 attempted.send(()).unwrap();
-                let result = move_files_and_update_references(&[p(published)], &p(src), update);
+                let result =
+                    move_files_and_update_references(&[p(published)], &p(src), receipts, update);
                 done.send(result).unwrap();
             });
             second_move.recv().unwrap();
             let early = second_update.recv_timeout(Duration::from_millis(150));
             resume.send(()).unwrap();
-            first.join().unwrap().unwrap();
+            assert!(first.join().unwrap().unwrap().error.is_none());
             assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
-            second_update.recv().unwrap().unwrap();
+            assert!(second_update.recv().unwrap().unwrap().error.is_none());
         });
 
         assert_eq!(*album_path.lock().unwrap(), p(&original));
         assert!(original.is_file());
         assert!(!published.exists());
+    }
+}
+
+/// In a RAW+JPEG pair the raw owns `IMG.xmp` and the JPEG uses `IMG.JPG.xmp`.
+/// Deleting or moving the raw takes `IMG.xmp` with it; the JPEG never does.
+#[cfg(test)]
+mod pair_xmp_follows_raw_tests {
+    use super::*;
+
+    fn p(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    fn folder(names: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for name in names {
+            fs::write(dir.path().join(name), format!("body-{name}")).unwrap();
+        }
+        dir
+    }
+
+    fn deleted(root: &Path, selected: &[&str]) -> Vec<String> {
+        let paths = selected.iter().map(|name| p(&root.join(name))).collect();
+        let (files, _) = plan_file_deletions(paths).unwrap();
+        let mut names: Vec<String> = files
+            .iter()
+            .map(|file| file.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    const PAIR: [&str; 5] = [
+        "IMG.ARW",
+        "IMG.JPG",
+        "IMG.xmp",
+        "IMG.JPG.xmp",
+        "IMG.ARW.xmp",
+    ];
+
+    #[test]
+    fn deleting_the_raw_trashes_img_xmp_and_keeps_the_jpegs_files() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW"]),
+            vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]
+        );
+    }
+
+    #[test]
+    fn deleting_the_jpeg_keeps_img_xmp_for_the_raw() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.JPG"]),
+            vec!["IMG.JPG", "IMG.JPG.xmp"]
+        );
+    }
+
+    #[test]
+    fn deleting_both_takes_every_file_once() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW", "IMG.JPG"]),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.xmp",
+                "IMG.JPG",
+                "IMG.JPG.xmp",
+                "IMG.xmp"
+            ]
+        );
+    }
+
+    #[test]
+    fn upper_case_xmp_extension_follows_the_raw_too() {
+        let dir = folder(&["IMG.NEF", "IMG.png", "IMG.XMP", "IMG.png.XMP"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.NEF"]),
+            vec!["IMG.NEF", "IMG.XMP"]
+        );
+        assert_eq!(
+            deleted(dir.path(), &["IMG.png"]),
+            vec!["IMG.png", "IMG.png.XMP"]
+        );
+    }
+
+    #[test]
+    fn a_second_raw_of_the_same_stem_keeps_img_xmp() {
+        let dir = folder(&["IMG.ARW", "IMG.DNG", "IMG.JPG", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW", "IMG.DNG"]),
+            vec!["IMG.ARW", "IMG.DNG", "IMG.xmp"]
+        );
+    }
+
+    #[test]
+    fn a_photo_whose_name_differs_only_in_case_keeps_the_xmp() {
+        // On a case-insensitive mount `img.jpg` may still share `IMG.xmp`.
+        let dir = folder(&["IMG.ARW", "img.jpg", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+    }
+
+    #[test]
+    fn a_file_in_a_format_this_build_does_not_know_keeps_the_xmp() {
+        let dir = folder(&["IMG.ARW", "IMG.zzz", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+    }
+
+    #[test]
+    fn lone_files_and_darktable_names_behave_as_before() {
+        let dir = folder(&[
+            "A.JPG",
+            "A.xmp",
+            "B.ARW",
+            "B.xmp",
+            "C.ARW",
+            "C.ARW.xmp",
+            "C.JPG",
+            "D.JPG",
+            "D.JPG.xmp",
+            "D.ARW",
+        ]);
+        assert_eq!(deleted(dir.path(), &["A.JPG"]), vec!["A.JPG", "A.xmp"]);
+        assert_eq!(deleted(dir.path(), &["B.ARW"]), vec!["B.ARW", "B.xmp"]);
+        assert_eq!(deleted(dir.path(), &["C.ARW"]), vec!["C.ARW", "C.ARW.xmp"]);
+        assert_eq!(deleted(dir.path(), &["D.JPG"]), vec!["D.JPG", "D.JPG.xmp"]);
+    }
+
+    #[test]
+    fn an_unrelated_photos_xmp_is_never_planned() {
+        let dir = folder(&["IMG.ARW", "IMG.JPG", "IMG.xmp", "IMG2.ARW", "IMG2.xmp"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW"]),
+            vec!["IMG.ARW", "IMG.xmp"]
+        );
+    }
+
+    fn moved(names: &[&str], selected: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = folder(names);
+        let src = dir.path().to_path_buf();
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&dst).unwrap();
+        let paths: Vec<String> = selected.iter().map(|name| p(&src.join(name))).collect();
+        move_files_on_disk(&paths, &p(&dst)).unwrap();
+        (dir, src, dst)
+    }
+
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().is_file())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn moving_the_raw_takes_img_xmp_and_the_jpeg_keeps_its_own() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.ARW"]);
+        assert_eq!(names(&dst), vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]);
+        assert_eq!(names(&src), vec!["IMG.JPG", "IMG.JPG.xmp"]);
+        assert_eq!(
+            fs::read_to_string(dst.join("IMG.xmp")).unwrap(),
+            "body-IMG.xmp"
+        );
+    }
+
+    #[test]
+    fn moving_only_the_jpeg_never_takes_img_xmp() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.JPG"]);
+        assert_eq!(names(&dst), vec!["IMG.JPG", "IMG.JPG.xmp"]);
+        assert_eq!(names(&src), vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]);
+        assert_eq!(
+            fs::read_to_string(src.join("IMG.xmp")).unwrap(),
+            "body-IMG.xmp"
+        );
+    }
+
+    #[test]
+    fn moving_both_moves_every_file_once() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.ARW", "IMG.JPG"]);
+        assert!(names(&src).is_empty());
+        assert_eq!(
+            names(&dst),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.xmp",
+                "IMG.JPG",
+                "IMG.JPG.xmp",
+                "IMG.xmp"
+            ]
+        );
+    }
+
+    #[test]
+    fn moving_the_jpeg_then_the_raw_to_one_folder_does_not_collide() {
+        let dir = folder(&PAIR);
+        let src = dir.path();
+        let dst = src.join("dst");
+        fs::create_dir_all(&dst).unwrap();
+        move_files_on_disk(&[p(&src.join("IMG.JPG"))], &p(&dst)).unwrap();
+        move_files_on_disk(&[p(&src.join("IMG.ARW"))], &p(&dst)).unwrap();
+        assert!(names(src).is_empty());
+        assert_eq!(names(&dst).len(), 5);
+    }
+
+    #[test]
+    fn moving_one_of_two_raws_leaves_img_xmp_with_the_other() {
+        let (_dir, src, dst) = moved(&["IMG.ARW", "IMG.DNG", "IMG.JPG", "IMG.xmp"], &["IMG.ARW"]);
+        assert_eq!(names(&src), vec!["IMG.DNG", "IMG.JPG", "IMG.xmp"]);
+        assert_eq!(names(&dst), vec!["IMG.ARW", "IMG.xmp"]);
+    }
+
+    #[test]
+    fn lone_files_move_their_xmp_as_before() {
+        let (_dir, src, dst) = moved(
+            &[
+                "A.JPG",
+                "A.xmp",
+                "B.ARW",
+                "B.xmp",
+                "C.ARW",
+                "C.ARW.xmp",
+                "C.JPG",
+            ],
+            &["A.JPG", "B.ARW", "C.ARW"],
+        );
+        assert_eq!(names(&src), vec!["C.JPG"]);
+        assert_eq!(
+            names(&dst),
+            vec!["A.JPG", "A.xmp", "B.ARW", "B.xmp", "C.ARW", "C.ARW.xmp"]
+        );
+    }
+
+    #[test]
+    fn a_jpeg_beside_an_unrelated_raw_is_still_lone() {
+        let (_dir, src, dst) = moved(&["IMG.JPG", "IMG.xmp", "IMG2.ARW"], &["IMG.JPG"]);
+        assert_eq!(names(&src), vec!["IMG2.ARW"]);
+        assert_eq!(names(&dst), vec!["IMG.JPG", "IMG.xmp"]);
     }
 }

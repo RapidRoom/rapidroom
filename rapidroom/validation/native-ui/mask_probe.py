@@ -127,9 +127,10 @@ def run_mask_probe_checks(case, smoke):
         ("container-invert-after-subtract", container("m8", [radial("a", CX, CY, big),
             radial("b", CX, CY, small, "subtractive")], invert=True),
          [(CX, CY, 255), (CX + 600, CY, 0), (200, 200, 255)]),
-        ("subtract-in-first-position-is-empty", container("m9", [radial("a", CX, CY, small, "subtractive"),
-            radial("b", CX, CY, big)]),
-         [(CX, CY, 255), (CX + 600, CY, 255)]),
+        # #653: the first component is the base, whatever its mode says (it used to leave the mask empty).
+        ("subtract-in-first-position-is-the-base", container("m9", [radial("a", CX, CY, big, "subtractive"),
+            radial("b", CX, CY, small, "subtractive")]),
+         [(CX, CY, 0), (CX + 600, CY, 255), (CX + 2200, CY, 0)]),
     ]
     for name, mask, expectations in spec:
         ok = case_run(name, mask, expectations)

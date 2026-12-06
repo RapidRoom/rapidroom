@@ -913,7 +913,18 @@ pub fn get_lensfun_lenses_for_maker(maker: String) -> Result<Vec<String>, String
 }
 
 #[tauri::command]
-pub fn get_lens_correction_info(path: String, selection: Value) -> Option<LensCorrectionInfo> {
+pub async fn get_lens_correction_info(
+    path: String,
+    selection: Value,
+) -> Option<LensCorrectionInfo> {
+    // Reads the shot's metadata and matches it against the Lensfun database: keep it off the main thread.
+    tokio::task::spawn_blocking(move || lens_correction_info(path, selection))
+        .await
+        .ok()
+        .flatten()
+}
+
+pub(crate) fn lens_correction_info(path: String, selection: Value) -> Option<LensCorrectionInfo> {
     let reference = crate::video::timelapse::frame_path(&parse_virtual_path(&path).0, None);
     let lookup = reference.as_deref().unwrap_or(&path);
     let info = resolve(lookup, &selection).map(|r| r.info.clone());

@@ -1,3 +1,4 @@
+import PointColorPanel from './PointColor';
 import { useEffect, useState, useMemo, memo, CSSProperties, ReactNode } from 'react';
 import { Pipette, Sliders } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -795,11 +796,19 @@ function ColorPanel({
   const isGradingExpanded = useUIStore((state) => state.isColorGradingExpanded);
   const isMixerExpanded = useUIStore((state) => state.isColorMixerExpanded);
   const setUI = useUIStore((state) => state.setUI);
+  const pointPickerActive = useEditorStore((state) => state.isPointColorPickerActive);
+  const pointPickerMask = useEditorStore((state) => state.pointColorPickerMaskId);
+  const activeMask = useEditorStore((state) => state.activeMaskContainerId);
+  const [mixerMode, setMixerMode] = useState<'hsl' | 'pointColor'>('hsl');
   const [localMixerTab, setLocalMixerTab] = useState<HslMixerProperty>('hue');
   const mixerPickerProperty = useEditorStore((state) => state.mixerPickerProperty);
   const mixerTab = mixerPickerProperty ?? localMixerTab;
   const isMixerPickerDragging = useEditorStore((state) => mixerPickerProperty !== null && state.isSliderDragging);
   const setEditor = useEditorStore((state) => state.setEditor);
+
+  useEffect(() => {
+    if (pointPickerActive && pointPickerMask === (isForMask ? activeMask : null)) setMixerMode('pointColor');
+  }, [pointPickerActive, pointPickerMask, isForMask, activeMask]);
 
   const mixerTabs = useMemo<Array<{ id: HslMixerProperty; label: string }>>(
     () => [
@@ -1121,7 +1130,7 @@ function ColorPanel({
               renderMixerPicker(t('adjustments.color.monochrome.mixPickerTooltip'))
             ) : (
               <div className="flex items-center gap-1">
-                {isMixerExpanded && renderMixerPicker(t('adjustments.color.mixerPickerTooltip'))}
+                {isMixerExpanded && mixerMode === 'hsl' && renderMixerPicker(t('adjustments.color.mixerPickerTooltip'))}
                 <HeaderToggleButton
                   isActive={isMixerExpanded}
                   onClick={toggleMixerExpanded}
@@ -1145,51 +1154,78 @@ function ColorPanel({
               animateValueChanges={!isMixerPickerDragging}
             />
           ) : (
-            <div style={mixerTrackStyle}>
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={isMixerExpanded ? 'expanded' : 'swatches'}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15 }}
-                >
-                  {isMixerExpanded ? (
-                    <>
-                      <div className="flex items-center h-6 gap-2 mb-4 px-1">
-                        {mixerTabs.map(({ id, label }) => (
-                          <button
-                            key={id}
-                            onClick={() => selectMixerTab(id)}
-                            className={tabPillClassName(mixerTab === id)}
-                            data-tooltip={label}
-                          >
-                            <div className="w-3.5 h-3.5 rounded-full" style={{ background: MIXER_TAB_ICONS[id] }} />
-                          </button>
-                        ))}
-                      </div>
-                      {HSL_COLORS.map(({ name, label }) => renderMixerSlider(name, mixerTab, label))}
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex justify-between mb-4 px-1">
-                        {HSL_COLORS.map(({ name, color, label }) => (
-                          <ColorSwatch
-                            color={color}
-                            isActive={activeColor === name}
-                            key={name}
-                            name={name}
-                            onClick={setActiveColor}
-                            ariaLabel={t('adjustments.color.ariaSelectColor', { name: label })}
-                          />
-                        ))}
-                      </div>
-                      {mixerTabs.map(({ id, label }) => renderMixerSlider(activeColor, id, label))}
-                    </>
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </div>
+            <>
+              <div className="flex gap-1 mb-3 p-1 rounded-lg bg-surface-secondary">
+                {(['hsl', 'pointColor'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={mixerMode === mode}
+                    className={`flex-1 h-7 rounded-md text-xs ${mixerMode === mode ? 'bg-surface text-text-primary' : 'text-text-secondary'}`}
+                    onClick={() => {
+                      setMixerMode(mode);
+                      setEditor({ isPointColorPickerActive: false, mixerPickerProperty: null });
+                    }}
+                  >
+                    {t(mode === 'hsl' ? 'pointColor.hsl' : 'pointColor.title')}
+                  </button>
+                ))}
+              </div>
+              {mixerMode === 'pointColor' ? (
+                <PointColorPanel
+                  points={adjustments.pointColor ?? []}
+                  isForMask={isForMask}
+                  onChange={(pointColor) => setAdjustments({ pointColor })}
+                  onDragStateChange={onDragStateChange}
+                />
+              ) : (
+                <div style={mixerTrackStyle}>
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={isMixerExpanded ? 'expanded' : 'swatches'}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                    >
+                      {isMixerExpanded ? (
+                        <>
+                          <div className="flex items-center h-6 gap-2 mb-4 px-1">
+                            {mixerTabs.map(({ id, label }) => (
+                              <button
+                                key={id}
+                                onClick={() => selectMixerTab(id)}
+                                className={tabPillClassName(mixerTab === id)}
+                                data-tooltip={label}
+                              >
+                                <div className="w-3.5 h-3.5 rounded-full" style={{ background: MIXER_TAB_ICONS[id] }} />
+                              </button>
+                            ))}
+                          </div>
+                          {HSL_COLORS.map(({ name, label }) => renderMixerSlider(name, mixerTab, label))}
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex justify-between mb-4 px-1">
+                            {HSL_COLORS.map(({ name, color, label }) => (
+                              <ColorSwatch
+                                color={color}
+                                isActive={activeColor === name}
+                                key={name}
+                                name={name}
+                                onClick={setActiveColor}
+                                ariaLabel={t('adjustments.color.ariaSelectColor', { name: label })}
+                              />
+                            ))}
+                          </div>
+                          {mixerTabs.map(({ id, label }) => renderMixerSlider(activeColor, id, label))}
+                        </>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              )}
+            </>
           )}
         </AdjustmentSubSection>
       )}

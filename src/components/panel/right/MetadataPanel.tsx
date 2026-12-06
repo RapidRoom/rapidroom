@@ -23,7 +23,10 @@ import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChang
 import { toast } from 'react-toastify';
 import { formatFocalLength } from '../../../utils/exif';
 import { cameraDisplayName } from '../../../utils/developDefaults';
+import OpenStreetMapEmbed from './OpenStreetMapEmbed';
 import type { ParseKeys } from 'i18next';
+import SharpnessRow from './SharpnessRow';
+import { getGroupingMode } from '../../../utils/groupingMode';
 
 interface CameraSetting {
   format?(value: string): string | number;
@@ -288,7 +291,7 @@ export default function MetadataPanel() {
         : [];
   const getPathsToUpdate = () => {
     const { imageList } = useLibraryStore.getState();
-    const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+    const groupingMode = getGroupingMode();
     return expandGroupedPaths(imageList, targetPaths, groupingMode);
   };
 
@@ -298,7 +301,7 @@ export default function MetadataPanel() {
 
       const cameraGridKeys = ['ExposureTime', 'FNumber', 'PhotographicSensitivity', 'FocalLengthIn35mmFilm'];
       const cameraGridSettings: CameraGridSetting[] = cameraGridKeys.map((key) => {
-        const value = exif[key];
+        const value = key === 'FocalLengthIn35mmFilm' ? (exif[key] ?? exif.FocalLength) : exif[key];
         const hasValue = value !== undefined && value !== null && value !== '';
 
         const translatedLabel =
@@ -631,6 +634,7 @@ export default function MetadataPanel() {
                       </Text>
                     </div>
                   )}
+                  <SharpnessRow path={selectedImage?.path} />
                 </div>
               </div>
             )}
@@ -896,21 +900,7 @@ export default function MetadataPanel() {
                 </Text>
                 <div className="bg-surface border border-surface rounded-xl p-3 flex flex-col gap-3">
                   <div className="relative rounded-md overflow-hidden shadow-sm">
-                    <iframe
-                      className="pointer-events-none"
-                      frameBorder="0"
-                      height="180"
-                      loading="lazy"
-                      marginHeight={0}
-                      marginWidth={0}
-                      scrolling="no"
-                      src={`https://www.openstreetmap.org/export/embed.html?bbox=${gpsData.lon - 0.01}%2C${
-                        gpsData.lat - 0.01
-                      }%2C${gpsData.lon + 0.01}%2C${gpsData.lat + 0.01}&layer=mapnik&marker=${gpsData.lat}%2C${
-                        gpsData.lon
-                      }`}
-                      width="100%"
-                    ></iframe>
+                    <OpenStreetMapEmbed lat={gpsData.lat} lon={gpsData.lon} />
                     <a
                       className="absolute inset-0 cursor-pointer hover:bg-black/10 transition-colors"
                       href={`https://www.openstreetmap.org/?mlat=${gpsData.lat}&mlon=${gpsData.lon}#map=15/${gpsData.lat}/${gpsData.lon}`}

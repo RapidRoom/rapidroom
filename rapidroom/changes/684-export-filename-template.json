@@ -1,0 +1,13 @@
+{
+  "id": "export-filename-template-safe",
+  "title": "Export file names can no longer be empty or leave the chosen folder",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "An empty file-naming template wrote hidden .jpg files, and path separators or .. in the template wrote outside the chosen folder. The rendered name now has illegal characters replaced, leading and trailing dots and spaces removed, and falls back to the original file name when nothing is left. The export preview shows the same name."
+}

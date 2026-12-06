@@ -15,7 +15,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, FlagStatus, RawStatus } from '../types/library';
-import { LibraryViewMode, Theme } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode, Theme } from '../types/settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -725,5 +725,37 @@ describe('useLibraryActions.handleTagsChanged with several photos', () => {
     expect(tagsOf('/a.raw')).toEqual(['user:beach', 'user:one', 'user:two']);
     expect(tagsOf('/b.raw')).toEqual(['user:one', 'user:portrait', 'user:two']);
     await unmount();
+  });
+});
+
+describe('useLibraryActions.handleRate in the culling view', () => {
+  const photos = Array.from({ length: 8 }, (_, i) => `/photos/${i}.raw`);
+
+  async function rateWith(mode: LibraryDisplayMode) {
+    useUIStore.setState({ activeView: 'library' });
+    useSettingsStore.setState({
+      appSettings: { ...useSettingsStore.getState().appSettings, libraryDisplayMode: mode } as NonNullable<
+        ReturnType<typeof useSettingsStore.getState>['appSettings']
+      >,
+    });
+    useLibraryStore.setState({
+      imageList: photos.map((path, modified) => ({ path, modified, tags: [], flag: null })) as unknown as ImageFile[],
+      imageRatings: {},
+      libraryActivePath: photos[7],
+      multiSelectedPaths: photos,
+    });
+    mockCommand(Invokes.SetRatingForPaths, () => Promise.resolve());
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    await act(async () => actions.handleRate(4));
+    await unmount();
+    return Object.keys(useLibraryStore.getState().imageRatings).sort();
+  }
+
+  it('rates only the six photos shown in the panes', async () => {
+    expect(await rateWith(LibraryDisplayMode.Cull)).toEqual(photos.slice(2).sort());
+  });
+
+  it('still rates the whole selection in the grid', async () => {
+    expect(await rateWith(LibraryDisplayMode.Grid)).toEqual([...photos].sort());
   });
 });

@@ -755,6 +755,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
 
   const handleDragStart = (event: DragStartEvent) => {
     hoverPreview.show(null);
+    setActiveItem(allItemsMap.get(String(event.active.id)) ?? null);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -1068,7 +1069,13 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   );
 
   return (
-    <DndContext id="presets-panel-dnd" sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext
+      id="presets-panel-dnd"
+      sensors={sensors}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setActiveItem(null)}
+    >
       <div className="flex flex-col h-full">
         <PanelHeader title={t('editor.presets.title')}>
           <button

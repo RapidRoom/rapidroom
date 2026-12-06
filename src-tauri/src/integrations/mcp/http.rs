@@ -12,7 +12,7 @@ use ::http::{
 use bytes::Bytes;
 use http_body::Body;
 use http_body_util::{BodyExt, Full};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -67,17 +67,21 @@ pub fn cleanup_endpoint(app_handle: &AppHandle) {
     }
 }
 
+fn emit_control_status(app: &AppHandle, mirror: &crate::app::state::McpMirror) {
+    let _ = app.emit(
+        "mcp-control-changed",
+        crate::integrations::mcp_control::control_status(mirror),
+    );
+}
+
 struct EndpointGuard(AppHandle);
 impl Drop for EndpointGuard {
     fn drop(&mut self) {
-        *self
-            .0
-            .state::<crate::app::state::AppState>()
-            .mcp
-            .port
-            .lock()
-            .unwrap() = 0;
+        let state = self.0.state::<crate::app::state::AppState>();
+        let mut mirror = state.mcp.mirror.lock().unwrap();
+        mirror.stop();
         cleanup_endpoint(&self.0);
+        emit_control_status(&self.0, &mirror);
     }
 }
 
@@ -98,7 +102,7 @@ pub async fn set_enabled(
         task.abort();
         let _ = task.await;
     }
-    *state.mcp.port.lock().unwrap() = 0;
+    state.mcp.mirror.lock().unwrap().stop();
     state.mcp.ui_waiters.lock().unwrap().clear();
     remove_endpoint(&app_handle)?;
     if !enabled {
@@ -137,7 +141,7 @@ pub async fn set_enabled(
         crate::integrations::mcp_control::persist_enabled(&app_handle, true)?;
     }
     drop(endpoint);
-    *state.mcp.port.lock().unwrap() = port;
+    state.mcp.mirror.lock().unwrap().port = port;
     let service = create_http_service(app_handle.clone());
     *slot = Some(tokio::spawn(async move {
         let _guard = guard;
@@ -158,6 +162,7 @@ pub async fn set_enabled(
             }
         }
     }));
+    emit_control_status(&app_handle, &state.mcp.mirror.lock().unwrap());
     log::info!("MCP control enabled on authenticated loopback port {port}");
     Ok(())
 }

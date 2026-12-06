@@ -4,7 +4,6 @@ use std::sync::{Mutex, OnceLock};
 
 use ab_glyph_rasterizer::{Rasterizer, point};
 use image::{Rgba, Rgba32FImage};
-use memmap2::Mmap;
 use rayon::prelude::*;
 use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
 use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag};
@@ -353,7 +352,7 @@ fn family_weights(family: Option<&str>) -> Vec<u16> {
 }
 
 struct LoadedFont {
-    data: Mmap,
+    data: crate::library::file_ops::SourceBytes,
     index: u32,
     variation: Vec<(Tag, f32)>,
 }

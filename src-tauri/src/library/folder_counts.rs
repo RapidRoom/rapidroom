@@ -123,6 +123,7 @@ pub async fn count_folder_photos(path: String, recursive: bool) -> Result<PhotoC
 #[cfg(test)]
 mod tests {
     use super::*;
+    use filetime::{FileTime, set_file_mtime};
 
     #[test]
     fn hidden_entries_consume_the_scan_budget_before_filtering() {
@@ -156,6 +157,8 @@ mod tests {
         }
         #[cfg(unix)]
         std::os::unix::fs::symlink(root, root.join("day-1/loop")).unwrap();
+        // The cache observes the directory mtime, which may not tick between writes.
+        set_file_mtime(root, FileTime::from_unix_time(1_500_000_000, 0)).unwrap();
         let direct = count_photos(root, false).unwrap();
         assert_eq!(direct.count, 1);
         assert!(direct.complete);
@@ -163,6 +166,7 @@ mod tests {
         assert_eq!(recursive.count, 2);
         assert!(recursive.complete);
         std::fs::write(root.join("new.PNG"), []).unwrap();
+        set_file_mtime(root, FileTime::from_unix_time(1_500_000_010, 0)).unwrap();
         assert_eq!(count_photos(root, false).unwrap().count, 2);
         assert!(count_photos(&root.join("missing"), false).is_err());
     }

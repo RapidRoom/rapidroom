@@ -11,6 +11,7 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import { keywordAddNeeded, reportFailedTagWrites, type TagChange } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
+import { getGroupingMode } from '../../../utils/groupingMode';
 
 interface TaggingSubMenuProps {
   paths: string[];
@@ -48,7 +49,7 @@ export default function TaggingSubMenu({
   }, []);
 
   const getPathsToUpdate = () =>
-    expandGroupedPaths(useLibraryStore.getState().imageList, paths, appSettings?.grouping ?? 'off');
+    expandGroupedPaths(useLibraryStore.getState().imageList, paths, getGroupingMode(appSettings?.grouping));
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();

@@ -25,6 +25,12 @@ pub enum AlbumItem {
         icon: Option<String>,
         images: Vec<String>,
     },
+    Smart {
+        id: String,
+        name: String,
+        icon: Option<String>,
+        rules: serde_json::Value,
+    },
     Group {
         id: String,
         name: String,
@@ -56,7 +62,9 @@ pub fn sort_album_tree(items: &mut [AlbumItem]) {
     items.sort_by(|a, b| {
         let get_sort_key = |item: &AlbumItem| match item {
             AlbumItem::Group { name, .. } => (0, name.to_lowercase()),
-            AlbumItem::Album { name, .. } => (1, name.to_lowercase()),
+            AlbumItem::Album { name, .. } | AlbumItem::Smart { name, .. } => {
+                (1, name.to_lowercase())
+            }
         };
 
         let key_a = get_sort_key(a);
@@ -296,7 +304,7 @@ fn find_album<'a>(items: &'a mut [AlbumItem], target: &str) -> Option<&'a mut Al
     items.iter_mut().find_map(|item| match item {
         AlbumItem::Album { id, .. } if id == target => Some(item),
         AlbumItem::Group { children, .. } => find_album(children, target),
-        AlbumItem::Album { .. } => None,
+        AlbumItem::Album { .. } | AlbumItem::Smart { .. } => None,
     })
 }
 
@@ -415,6 +423,7 @@ fn apply_path_changes_to_tree(
                 AlbumItem::Group { children, .. } => {
                     process_nodes(children, renames, deletions, folder_rename, changed);
                 }
+                AlbumItem::Smart { .. } => {}
             }
         }
     }
@@ -436,7 +445,7 @@ pub fn sync_album_path_changes(
     }
 }
 
-fn sync_album_path_changes_checked(
+pub(crate) fn sync_album_path_changes_checked(
     app_handle: &AppHandle,
     renames: Option<&HashMap<String, String>>,
     deletions: Option<&HashSet<String>>,
@@ -535,6 +544,56 @@ pub async fn get_album_images(
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))
+}
+
+fn validate_smart_album_scope_with_mounts(
+    path: &str,
+    mounts: Option<&[crate::library::linux_mounts::MountEntry]>,
+) -> Result<(), String> {
+    let path = Path::new(path);
+    if !path.is_dir() {
+        return Err("Smart album folder is not available".to_string());
+    }
+    let is_empty = fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none());
+    if is_empty
+        && mounts.is_some_and(|mounts| {
+            let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+            crate::library::linux_mounts::is_unmounted_mountpoint(&resolved, mounts)
+        })
+    {
+        return Err("Smart album folder is not available".to_string());
+    }
+    Ok(())
+}
+
+fn validate_smart_album_scope(path: &str) -> Result<(), String> {
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let mounts = crate::library::linux_mounts::current_mounts();
+        validate_smart_album_scope_with_mounts(path, mounts.as_deref())
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        validate_smart_album_scope_with_mounts(path, None)
+    }
+}
+
+#[tauri::command]
+pub async fn list_smart_album_images(
+    path: String,
+    recursive: Option<bool>,
+    app_handle: AppHandle,
+) -> Result<Vec<ImageFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_smart_album_scope(&path)?;
+        if recursive.unwrap_or(true) {
+            crate::library::listing::list_images_recursive_blocking(path, app_handle)
+        } else {
+            crate::library::listing::list_images_in_dir_blocking(path, app_handle)
+        }
+    })
+    .await
+    .map_err(|e| format!("Task failed: {}", e))?
 }
 
 #[cfg(test)]
@@ -682,5 +741,119 @@ mod tests {
         finalize_rename_albums_locked(&path, &mut revision, operation, &swap).unwrap();
         assert_eq!(revision, 4);
         assert_eq!(read_albums_at_path(&path).unwrap(), updated);
+    }
+
+    #[test]
+    fn missing_smart_album_scope_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(validate_smart_album_scope(dir.path().to_str().unwrap()).is_ok());
+        let missing = dir.path().join("offline");
+        assert!(validate_smart_album_scope(missing.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn empty_smart_album_mountpoint_is_unavailable_only_when_its_volume_is_gone() {
+        use crate::library::linux_mounts::MountEntry;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_str().unwrap();
+        let mount = |fs_type: &str| MountEntry {
+            mount_point: dir.path().to_path_buf(),
+            fs_type: fs_type.to_string(),
+            source: "test".to_string(),
+        };
+
+        assert!(validate_smart_album_scope_with_mounts(path, Some(&[mount("autofs")])).is_err());
+        assert!(validate_smart_album_scope_with_mounts(path, Some(&[mount("cifs")])).is_ok());
+        assert!(validate_smart_album_scope_with_mounts(path, None).is_ok());
+
+        fs::write(dir.path().join("photo.raw"), b"not empty").unwrap();
+        assert!(validate_smart_album_scope_with_mounts(path, Some(&[mount("autofs")])).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn smart_album_mountpoint_detection_resolves_scope_symlinks() {
+        use crate::library::linux_mounts::MountEntry;
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("target");
+        let link = dir.path().join("link");
+        fs::create_dir(&target).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let mounts = [MountEntry {
+            mount_point: target,
+            fs_type: "autofs".to_string(),
+            source: "test".to_string(),
+        }];
+
+        assert!(
+            validate_smart_album_scope_with_mounts(link.to_str().unwrap(), Some(&mounts)).is_err()
+        );
+    }
+
+    #[test]
+    fn smart_album_rules_survive_storage_formats_and_photo_path_sync() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("albums.json");
+        let smart = AlbumItem::Smart {
+            id: "smart-1".to_string(),
+            name: "High ISO".to_string(),
+            icon: None,
+            rules: serde_json::json!({
+                "version": 1,
+                "scope": { "type": "folder", "path": "/photos/trip", "recursive": false },
+                "filter": { "colors": [], "rating": 0, "rawStatus": "all" },
+                "search": { "tags": ["iso>=1600"], "text": "", "mode": "AND" },
+                "sort": { "key": "name", "order": "asc" },
+                "grouping": "off",
+                "futureRule": { "enabled": true }
+            }),
+        };
+        let tree = vec![AlbumItem::Group {
+            id: "group-1".to_string(),
+            name: "Automatic".to_string(),
+            icon: None,
+            children: vec![smart.clone()],
+        }];
+
+        fs::write(&path, serde_json::to_vec(&tree).unwrap()).unwrap();
+        assert_eq!(read_albums_at_path(&path).unwrap(), tree);
+        let legacy: Vec<AlbumItem> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(legacy, tree);
+
+        let envelope = AlbumFile {
+            tree: tree.clone(),
+            last_rename: None,
+            draft_envelope: false,
+        };
+        fs::write(&path, serde_json::to_vec(&envelope).unwrap()).unwrap();
+        assert_eq!(read_albums_at_path(&path).unwrap(), tree);
+
+        let renames = HashMap::from([("/photos/trip".to_string(), "/elsewhere".to_string())]);
+        let deletions = HashSet::from(["/photos/trip/a.raw".to_string()]);
+        let changed = apply_path_changes_to_tree(
+            &mut tree.clone(),
+            Some(&renames),
+            Some(&deletions),
+            Some(("/photos/trip", "/elsewhere")),
+        );
+        assert!(!changed);
+
+        let mut rev = 0;
+        save_albums_locked(&path, tree.clone(), 0, &mut rev).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved[0]["children"][0]["rules"]["futureRule"]["enabled"],
+            true
+        );
+        assert_eq!(
+            saved[0]["children"][0]["rules"]["scope"]["path"],
+            "/photos/trip"
+        );
+        assert_eq!(
+            saved[0]["children"][0]["rules"]["scope"]["recursive"],
+            false
+        );
     }
 }

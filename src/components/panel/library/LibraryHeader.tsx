@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Loader2, X, SlidersHorizontal, HelpCircle } from 'lucide-react';
+import { Search, Loader2, X, SlidersHorizontal, HelpCircle, Sparkles } from 'lucide-react';
+import { searchByDescription } from '../../../utils/aiSearch';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useLibraryStore } from '../../../store/useLibraryStore';
@@ -36,10 +37,17 @@ import {
   SortOrderButton,
   ViewOptionSection,
 } from './ViewOptionControls';
+import SharpnessFilterSection from './SharpnessFilterSection';
+import { sharpnessFilterActive } from '../../../utils/focusScores';
+import { changeGroupingMode, useGroupingMode } from '../../../utils/groupingMode';
 
-function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56' }: any) {
+function DropdownMenu({ buttonContent, buttonTitle, children, contentClassName = 'w-56', openRequest = 0 }: any) {
   const [isOpen, setOpen] = useState(false);
   const dropdownRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (openRequest > 0) setOpen(true);
+  }, [openRequest]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -99,6 +107,7 @@ export function SearchInput({ indexingProgress, isIndexing }: any) {
   const { tags, text, mode } = searchCriteria;
   const searchFocusRequest = useUIStore((state) => state.searchFocusRequest);
   const lastSearchFocusRequest = useRef(searchFocusRequest);
+  const aiSearchEnabled = useSettingsStore((state) => !!state.appSettings?.enableAiTagging);
 
   const [contentWidth, setContentWidth] = useState(0);
   const [pendingEdit, setPendingEdit] = useState<{ tag: string; index: number; draftText: string } | null>(null);
@@ -200,8 +209,18 @@ export function SearchInput({ indexingProgress, isIndexing }: any) {
     setSearchCriteria({ ...criteria, tags: nextTags, text: tag });
   };
 
+  const runAiSearch = async () => {
+    const query = text;
+    if (await searchByDescription(query)) {
+      setSearchCriteria((prev) => ({ ...prev, text: prev.text === query ? '' : prev.text }));
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape' && pendingEdit) {
+    if (e.key === 'Enter' && e.shiftKey && aiSearchEnabled && text.trim() && !pendingEdit) {
+      e.preventDefault();
+      void runAiSearch();
+    } else if (e.key === 'Escape' && pendingEdit) {
       e.preventDefault();
       e.stopPropagation();
       const { tag, index, draftText } = pendingEdit;
@@ -390,6 +409,21 @@ export function SearchInput({ indexingProgress, isIndexing }: any) {
             </Text>
           </button>
         )}
+        {aiSearchEnabled && text.trim() && !isIndexing && (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void runAiSearch();
+            }}
+            aria-label={t('library.aiSearch.button')}
+            className="p-1.5 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-primary shrink-0 outline-hidden"
+            data-tooltip={t('library.aiSearch.buttonTooltip')}
+          >
+            <Sparkles size={16} />
+          </button>
+        )}
         <div
           className="p-1.5 rounded-md text-text-secondary hover:text-text-primary transition-colors cursor-help shrink-0 outline-hidden"
           data-tooltip={t('library.header.search.tooltipAdvancedQueries')}
@@ -482,8 +516,9 @@ export function ViewOptionsDropdown({
     })),
   );
 
-  const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
+  const groupingMode = useGroupingMode();
   const requireMatchingExif = appSettings?.requireMatchingExif ?? false;
+  const smartAlbumEditRequest = useUIStore((state) => state.smartAlbumEditRequest);
 
   const isFilterActive =
     filterCriteria.rating !== 0 ||
@@ -491,6 +526,7 @@ export function ViewOptionsDropdown({
     (filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    sharpnessFilterActive(filterCriteria) ||
     (filterCriteria.colors && filterCriteria.colors.length > 0);
 
   const lastClickedColor = useRef<string | null>(null);
@@ -514,6 +550,7 @@ export function ViewOptionsDropdown({
       }
       buttonTitle={t('library.header.viewOptions.title')}
       contentClassName="library-view-options-menu w-[840px]"
+      openRequest={smartAlbumEditRequest}
     >
       <div className="library-view-options-content flex">
         <div className="library-view-options-section w-1/2 py-4 px-2 border-r border-border-color space-y-5">
@@ -534,7 +571,14 @@ export function ViewOptionsDropdown({
             <Dropdown
               options={sortOptions.map((opt) => ({ value: opt.key, label: opt.label, disabled: opt.disabled }))}
               value={sortCriteria.key}
-              onChange={(val) => setSortCriteria((prev: SortCriteria) => ({ ...prev, key: val }))}
+              onChange={(val) =>
+                setSortCriteria((prev: SortCriteria) => ({
+                  ...prev,
+                  key: val,
+                  // Sharpest first when picked from another sort.
+                  order: val === 'sharpness' && prev.key !== 'sharpness' ? SortDirection.Descending : prev.order,
+                }))
+              }
               triggerClassName="bg-bg-primary w-full"
             />
           </ViewOptionSection>
@@ -624,6 +668,8 @@ export function ViewOptionsDropdown({
             />
           </ViewOptionSection>
 
+          <SharpnessFilterSection filterCriteria={filterCriteria} setFilterCriteria={setFilterCriteria} />
+
           <ViewOptionSection title={t('library.header.viewOptions.filterByEdited', 'Filter by Edit Status')}>
             <SegmentedControl
               tone="subtle"
@@ -648,9 +694,7 @@ export function ViewOptionsDropdown({
               options={groupingOptionKeys.map((o) => ({ id: o.key, label: t(o.labelKey) }))}
               value={groupingMode}
               onChange={async (val) => {
-                if (appSettings) {
-                  await handleSettingsChange({ ...appSettings, grouping: val });
-                }
+                await changeGroupingMode(val);
               }}
             />
             <AnimatePresence initial={false}>

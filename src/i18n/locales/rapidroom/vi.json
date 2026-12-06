@@ -1,11 +1,17 @@
 {
+  "pointColor": {
+    "title": "Point Color",
+    "hsl": "HSL",
+    "pick": "Pick a Point Color on the photo",
+    "select": "Select Point Color {{index}}",
+    "delete": "Delete selected Point Color",
+    "empty": "Pick a color on the photo to adjust nearby colors.",
+    "bounded": "Shifts adapt to the selected range to keep colors in order.",
+    "sampleFailed": "Could not sample this color. Try again on the photo."
+  },
   "adjustments": {
     "color": {
       "toggleMixerExpanded": "Expanded Color Mixer"
-    },
-    "details": {
-      "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
     },
     "curves": {
       "presets": {
@@ -18,6 +24,13 @@
         "saveTitle": "Save Curve Preset",
         "select": "Apply curve preset…"
       }
+    },
+    "effects": {
+      "relightLimit": "Relight uses up to {{max}} lights."
+    },
+    "details": {
+      "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
+      "quickNoiseReduction": "Quick noise reduction (basic)"
     }
   },
   "captureTime": {
@@ -63,7 +76,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Tìm bản trùng"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -156,6 +170,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Tìm bản trùng trong chế độ xem"
     }
   },
   "denoiseQueue": {
@@ -176,6 +193,7 @@
       "bm3d": "Basic · TIFF / PNG",
       "fast": "Fast · sensor DNG",
       "nind": "NIND · TIFF / PNG",
+      "okeinla": "Okeinla 1.1 · linear DNG",
       "raw9": "Apple RAW 9 · TIFF"
     },
     "recursive": "Include subfolders",
@@ -188,6 +206,8 @@
     "unmark": "Remove denoise mark"
   },
   "editor": {
+    "afPoints": "AF points",
+    "afPointsNone": "No AF points recorded",
     "affectedAreas": "Affected areas",
     "crop": {
       "presets": {
@@ -211,11 +231,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Nhấp để thêm đỉnh. Nhấp vào đỉnh đầu tiên để đóng hình. Backspace xóa đỉnh cuối cùng.",
+        "editHint": "Kéo một đỉnh để di chuyển. Nhấp vào đường viền để thêm đỉnh; để xóa, chọn đỉnh rồi nhấn Delete hoặc nhấp chuột phải vào đỉnh."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Focus Distance"
+      },
+      "sharpness": {
+        "label": "Độ nét",
+        "measuring": "Đang đo…",
+        "none": "Không có điểm"
       }
     },
     "presets": {
@@ -255,6 +284,17 @@
     },
     "viewer": {
       "windowTitle": "RapidRoom Viewer"
+    },
+    "pasteSkippedLoading": "The photo that is still opening was not pasted to. Paste again once it has loaded."
+  },
+  "errorBoundary": {
+    "description": "Các chỉnh sửa của bạn vẫn được giữ. Khôi phục giao diện để tiếp tục mà không cần khởi động lại.",
+    "restore": "Khôi phục giao diện",
+    "title": {
+      "app": "Giao diện gặp lỗi",
+      "editor": "Trình chỉnh sửa gặp lỗi",
+      "library": "Thư viện gặp lỗi",
+      "timeline": "Dòng thời gian gặp lỗi"
     }
   },
   "export": {
@@ -332,6 +372,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -353,6 +414,13 @@
         "oneOnly": "1 only",
         "threeOnly": "3 only",
         "twoOnly": "2 only"
+      },
+      "sharpness": {
+        "title": "Lọc theo độ nét",
+        "all": "Tất cả",
+        "blurry": "Bị mờ",
+        "sharp": "Sắc nét",
+        "hint": "Độ nét dùng để so sánh các ảnh chụp trong điều kiện giống nhau: ảnh đêm ở ISO cao có điểm thấp hơn ảnh ban ngày."
       }
     },
     "header": {
@@ -392,7 +460,85 @@
       "rapidroomVersion": "RapidRoom {{version}}",
       "supportUpstream": "Support RapidRAW on Ko-fi",
       "upstreamBy": "by"
+    },
+    "presentation": {
+      "close": "Đóng chế độ trình chiếu",
+      "interval": "Thời gian hiển thị mỗi ảnh",
+      "loop": "Lặp lại trình chiếu",
+      "next": "Ảnh tiếp theo",
+      "pause": "Tạm dừng trình chiếu",
+      "play": "Bắt đầu trình chiếu",
+      "previewUnavailable": "Không có bản xem trước",
+      "previous": "Ảnh trước",
+      "seconds": "{{seconds}} giây",
+      "title": "Trình chiếu"
+    },
+    "aiSearch": {
+      "button": "Tìm theo mô tả",
+      "buttonTooltip": "Tìm theo mô tả bằng AI trên thiết bị (Shift+Enter)",
+      "findSimilar": "Tìm ảnh tương tự",
+      "textBanner": "Ảnh khớp với “{{query}}”",
+      "similarBanner": "Ảnh tương tự {{name}}",
+      "indexed": "Đã lập chỉ mục {{indexed}}/{{total}} ảnh",
+      "clear": "Xóa",
+      "unavailable": "Hãy bật gắn thẻ AI trong Cài đặt trước. Ảnh được lập chỉ mục để tìm kiếm khi gắn thẻ AI chạy.",
+      "failed": "Tìm kiếm AI thất bại: {{error}}",
+      "stopIndex": "Dừng tạo chỉ mục tìm kiếm",
+      "noCloseMatches": "Không có kết quả gần với “{{query}}”. Đang hiển thị các ảnh gần nhất.",
+      "englishHint": "Mô tả bằng tiếng Anh cho kết quả tốt nhất."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Chỉ mục tìm kiếm"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Độ nét"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
+  },
+  "lightroomWorkspace": {
+    "agxProfile": "RapidRoom AgX",
+    "basic": "Basic",
+    "basicProfile": "RapidRoom Basic",
+    "beforeAfter": "Before / After",
+    "bw": "B&W",
+    "calibration": "Calibration",
+    "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
+    "clarity": "Clarity",
+    "collections": "Folders / Collections",
+    "color": "Color",
+    "crop": "Crop",
+    "curve": "Tone Curve",
+    "dehaze": "Dehaze",
+    "detail": "Detail",
+    "develop": "Develop",
+    "effects": "Effects",
+    "extra": "Extra RapidRoom controls",
+    "fit": "Fit",
+    "grading": "Color Grading",
+    "healing": "Healing",
+    "lens": "Lens Corrections",
+    "library": "Library",
+    "masks": "Masks",
+    "mixer": "Color Mixer",
+    "modules": "Modules",
+    "navigator": "Navigator",
+    "presence": "Presence",
+    "presets": "Presets",
+    "profile": "Profile",
+    "profileLabel": "Rendering profile",
+    "quickDevelop": "Quick Develop",
+    "selectPhoto": "Select a photo to use Quick Develop.",
+    "snapshotsHistory": "Snapshots / History",
+    "texture": "Texture",
+    "tools": "Develop tools",
+    "transform": "Transform",
+    "treatment": "Treatment"
   },
   "modals": {
     "copyPaste": {
@@ -422,11 +568,14 @@
       "methodLabel": "Method",
       "methodRaw9": "Apple RAW 9 (Neural Engine)",
       "moreMethods": "More methods",
+      "okeinlaConsent": "Download the Okeinla 1.1 model now: about 117 MB from Hugging Face (huggingface.co), once. Only the model file is fetched; nothing about your photos is sent.",
+      "okeinlaHint": "Denoises and demosaics the Bayer RAW in one pass and saves an editable linear DNG. Trained on one camera, the Sony A7C II. Model licence GPL-3.0.",
       "openInEditor": "Open in Editor",
       "original": "Original",
       "panZoomEnabled": "Pan & Zoom enabled",
       "presetBest": "Best",
       "presetFast": "Fast",
+      "presetOkeinla": "Okeinla 1.1 (Sony A7C II)",
       "processingFailed": "Processing Failed",
       "qualityTileSizeLabel": "Quality / Tile Size",
       "rawHint": "Denoise the original Bayer RAW. Save creates an editable DNG. Models download on first use.",
@@ -555,6 +704,50 @@
       "undoLast_one": "Undo last rename ({{count}} photo)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Tìm tệp trùng lặp",
+      "scope": "Ảnh cần kiểm tra: {{total}}. Chỉ những tệp có byte giống hệt nhau mới được coi là trùng.",
+      "keepRules": "Giữ bản nào",
+      "rule": {
+        "worked": "Bản bạn đã chỉnh sửa, xếp hạng, chọn, gắn nhãn màu hoặc thẻ luôn được ưu tiên",
+        "preferredFolder": "Thư mục ưu tiên",
+        "format": "Định dạng tệp",
+        "modified": "Ngày của tệp",
+        "shortestPath": "Đường dẫn ngắn nhất"
+      },
+      "preferOlder": "Cũ hơn",
+      "preferNewer": "Mới hơn",
+      "moveUp": "Lên",
+      "moveDown": "Xuống",
+      "removeRule": "Bỏ quy tắc",
+      "removeFolder": "Bỏ thư mục",
+      "addFolder": "Thêm thư mục",
+      "addRule": "Thêm quy tắc",
+      "noPreferredFolders": "Chưa có thư mục nào. Bản nằm trong thư mục đứng trước trong danh sách được ưu tiên.",
+      "tieBreak": "Các quy tắc áp dụng từ trên xuống cho đến khi chỉ còn một bản. Nếu vẫn hòa, đường dẫn đứng đầu theo thứ tự chữ cái được giữ.",
+      "marksOnly": "Không xóa hay di chuyển gì cả. Các bản thừa chỉ được gắn cờ Từ chối, có thể hoàn tác.",
+      "start": "Tìm bản trùng",
+      "stage": {
+        "size": "Đang so sánh kích thước tệp…",
+        "head": "Đang so sánh phần đầu của mỗi tệp…",
+        "full": "Đang so sánh toàn bộ tệp…",
+        "sidecars": "Đang đo các tệp phụ…"
+      },
+      "slowNote": "Thư mục trên ổ chia sẻ mạng có thể mất một lúc.",
+      "groupHeader": "{{copies}} bản giống hệt · mỗi bản {{size}}",
+      "keep": "Giữ",
+      "extra": "Thừa",
+      "worked": "Đã chỉnh sửa hoặc xếp hạng",
+      "failed": "Tìm bản trùng thất bại",
+      "noneFound": "Không tìm thấy bản trùng",
+      "noneFoundDesc": "Đã kiểm tra {{total}} tệp. Không tệp nào có bản giống hệt.",
+      "resultsTitle": "Nhóm tệp giống hệt: {{groups}}",
+      "reclaimable": "Dung lượng các bản thừa chiếm, kể cả tệp phụ: {{size}}",
+      "markRejected": "Gắn cờ từ chối cho bản thừa ({{extras}})",
+      "markedToast": "Đã gắn cờ từ chối: {{extras}}. Tệp vẫn còn trên ổ đĩa. Để xóa, lọc theo {{rejected}} rồi dùng {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -573,6 +766,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -596,6 +791,7 @@
       "logsButton": "Open",
       "logsDesc": "View the application's log file for troubleshooting. The log is located at:",
       "modals": {
+        "searchIndexMessage": "Bạn có chắc muốn xóa chỉ mục tìm kiếm không?\n\nChỉ mục của từng thư mục sẽ được tạo lại ở chế độ nền vào lần mở tiếp theo.",
         "confirmCacheTitle": "Confirm Cache Deletion",
         "confirmClearCache": "Clear Cache"
       },
@@ -611,6 +807,8 @@
         "resettingLayout": "Resetting workspace..."
       },
       "storage": {
+        "searchIndex": "Chỉ mục tìm kiếm",
+        "searchIndexDesc": "Được dùng cho tìm kiếm AI. Được tạo lại ở chế độ nền khi bạn mở lại thư mục.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -642,23 +840,38 @@
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
       "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
+      "workspacePreset": "Workspace preset",
+      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
-      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars."
+      "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
+      "xmpNaming": "XMP File Names",
+      "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
+      "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
+      "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
+      "xmpNewestWins": "Take the Latest Change",
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins."
     },
     "keybinds": {
       "actions": {
         "cycle_lights_out": "Cycle Lights Out",
         "cycle_lights_out_reverse": "Cycle Lights Out backward",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "save_preset_xmp": "Save new XMP preset",
+        "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_dock_height": "Expand or restore AI panel",
         "toggle_focus_peaking": "Toggle Focus Peaking",
-        "toggle_reference_view": "Toggle reference view"
+        "toggle_reference_view": "Toggle reference view",
+        "toggle_window_fullscreen": "Bật hoặc tắt toàn màn hình"
       }
     },
     "processing": {
@@ -764,5 +977,19 @@
     "auto": "Auto",
     "always": "Always show",
     "hide": "Hide"
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Mặt nạ",
+      "tooltips": {
+        "scopeSelectedMask": "Biểu đồ: chỉ mặt nạ đã chọn",
+        "scopeWholeImage": "Biểu đồ: toàn bộ ảnh"
+      }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "Đa giác"
+    }
   }
 }

@@ -244,6 +244,9 @@ const SUB_MASK_CONFIG: Partial<Record<Mask, SubMaskConfig>> = {
   [Mask.Pen]: {
     parameters: [{ key: 'feather', min: 0, max: 100, step: 1, multiplier: 100, defaultValue: 2 }],
   },
+  [Mask.Polygon]: {
+    parameters: [{ key: 'feather', min: 0, max: 100, step: 1, multiplier: 100, defaultValue: 2 }],
+  },
   [Mask.Color]: {
     parameters: [
       { key: 'tolerance', min: 1, max: 100, step: 1, defaultValue: 20 },
@@ -2440,6 +2443,14 @@ function SettingsPanel({
                   onDragStateChange={onDragStateChange}
                 />
               ))}
+
+              {activeSubMask.type === Mask.Polygon && (
+                <Text variant={TextVariants.small} color={TextColors.secondary} className="leading-relaxed">
+                  {activeSubMask.parameters?.isInitialDraw
+                    ? t('editor.masks.polygon.drawHint')
+                    : t('editor.masks.polygon.editHint')}
+                </Text>
+              )}
 
               {subMaskConfig.showBrushTools &&
                 brushSettings &&
