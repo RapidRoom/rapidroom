@@ -1,0 +1,13 @@
+{
+  "id": "618-thumbnails",
+  "title": "Thumbnails: changing the thumbnail size or RAW pre-processing settings refreshes cached thumbnails, a huge crop no longer pins a full-size image in memory, and a stale background result no longer replaces a newer thumbnail",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (code review 2026-12)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": false,
+  "notes": "Low-severity items of the 2026-12 code review. The thumbnail cache key only gains the settings that differ from the defaults, so existing thumbnails stay valid until a setting is changed. No render change."
+}
