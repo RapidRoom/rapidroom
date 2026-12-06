@@ -1,0 +1,13 @@
+{
+  "id": "618-video-edit-timing",
+  "title": "Video: splitting a clip with a transition keeps its audio in step, cuts land on frames during playback, and a late edit is saved before another project opens",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (code review 2026-12)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": false,
+  "notes": "Fixes three low-severity items of the 2026-12 code review: split/freeze of a main-track clip with a transition cut its detached audio at the wrong place; split, split-all and trim-to-playhead during playback cut between frames; an edit made within 400 ms before another project opened was lost. Same bugs exist upstream."
+}

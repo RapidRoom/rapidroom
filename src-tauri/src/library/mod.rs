@@ -6,6 +6,7 @@ pub mod duplicates;
 pub mod file_naming;
 pub mod file_ops;
 pub mod file_transfer;
+pub mod focus_score;
 pub mod folder_counts;
 pub mod folders;
 pub mod jpeg_culling;

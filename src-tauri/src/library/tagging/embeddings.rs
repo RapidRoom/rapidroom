@@ -185,11 +185,31 @@ impl<'a> Reader<'a> {
     }
 }
 
+pub fn stores_dir(cache_dir: &Path) -> PathBuf {
+    cache_dir.join(STORE_DIR)
+}
+
 pub fn store_path(cache_dir: &Path, folder: &Path) -> PathBuf {
     let digest = Sha256::digest(folder.to_string_lossy().as_bytes());
-    cache_dir
-        .join(STORE_DIR)
-        .join(format!("{}.bin", hex::encode(&digest[..12])))
+    stores_dir(cache_dir).join(format!("{}.bin", hex::encode(&digest[..12])))
+}
+
+pub fn stored_folder(bytes: &[u8]) -> Option<PathBuf> {
+    let mut reader = Reader { bytes, pos: 0 };
+    if reader.take(MAGIC.len())? != MAGIC {
+        return None;
+    }
+    let folder_len = reader.u32()? as usize;
+    let folder = String::from_utf8(reader.take(folder_len)?.to_vec()).ok()?;
+    Some(PathBuf::from(folder))
+}
+
+pub fn clear(cache_dir: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(stores_dir(cache_dir)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 /// An empty store when the folder has none yet or its file can't be read.
@@ -302,6 +322,27 @@ mod tests {
         let loaded = load(cache.path(), folder);
         assert_eq!(loaded.len(), 1);
         assert!(load(cache.path(), Path::new("/photos/y")).is_empty());
+    }
+
+    #[test]
+    fn clearing_stores_allows_the_next_folder_open_to_rebuild_them() {
+        let cache = tempfile::tempdir().unwrap();
+        let folder = Path::new("/photos/x");
+        let mut store = FolderEmbeddings::default();
+        store.insert("a.jpg".into(), fp(1), &unit(1));
+        save(cache.path(), folder, &store).unwrap();
+        assert_eq!(
+            stored_folder(&fs::read(store_path(cache.path(), folder)).unwrap()).as_deref(),
+            Some(folder)
+        );
+
+        clear(cache.path()).unwrap();
+        assert!(!store_path(cache.path(), folder).exists());
+        assert!(load(cache.path(), folder).is_empty());
+
+        save(cache.path(), folder, &store).unwrap();
+        assert_eq!(load(cache.path(), folder).len(), 1);
+        clear(cache.path()).unwrap();
     }
 
     #[test]

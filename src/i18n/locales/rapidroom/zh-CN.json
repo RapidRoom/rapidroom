@@ -231,6 +231,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "对焦距离"
+      },
+      "sharpness": {
+        "label": "清晰度",
+        "measuring": "正在测量…",
+        "none": "无评分"
       }
     },
     "presets": {
@@ -358,6 +363,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -379,6 +405,13 @@
         "oneOnly": "仅 1 星",
         "threeOnly": "仅 3 星",
         "twoOnly": "仅 2 星"
+      },
+      "sharpness": {
+        "title": "按清晰度筛选",
+        "all": "全部",
+        "blurry": "模糊",
+        "sharp": "清晰",
+        "hint": "清晰度用于比较在相近条件下拍摄的照片：高 ISO 夜景的得分会低于白天的照片。"
       }
     },
     "header": {
@@ -451,7 +484,12 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "清晰度"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -695,6 +733,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -715,6 +755,7 @@
       "logsButton": "打开",
       "logsDesc": "查看应用程序的日志文件以进行故障排除。日志文件位于：",
       "modals": {
+        "searchIndexMessage": "确定要清除搜索索引吗？\n\n下次打开每个文件夹时，其索引将在后台重建。",
         "confirmCacheTitle": "确认删除缓存",
         "confirmClearCache": "清除缓存"
       },
@@ -730,6 +771,8 @@
         "resettingLayout": "正在重置工作区..."
       },
       "storage": {
+        "searchIndex": "搜索索引",
+        "searchIndexDesc": "用于 AI 搜索。重新打开文件夹时会在后台重建。",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -780,6 +823,7 @@
       "actions": {
         "cycle_lights_out": "循环切换熄灯模式",
         "cycle_lights_out_reverse": "反向循环切换熄灯模式",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "标记为留用",
         "flag_reject": "标记为拒绝",
         "preview_next_folder": "Next folder (editor)",

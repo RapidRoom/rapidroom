@@ -234,6 +234,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Fokusentfernung"
+      },
+      "sharpness": {
+        "label": "Schärfe",
+        "measuring": "Wird gemessen…",
+        "none": "Kein Wert"
       }
     },
     "presets": {
@@ -363,6 +368,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -384,6 +410,13 @@
         "oneOnly": "Nur 1",
         "threeOnly": "Nur 3",
         "twoOnly": "Nur 2"
+      },
+      "sharpness": {
+        "title": "Nach Schärfe filtern",
+        "all": "Alle",
+        "blurry": "Unscharf",
+        "sharp": "Scharf",
+        "hint": "Die Schärfe vergleicht Fotos, die unter ähnlichen Bedingungen aufgenommen wurden: Eine Nachtaufnahme mit hoher ISO erhält einen niedrigeren Wert als eine bei Tageslicht."
       }
     },
     "header": {
@@ -456,7 +489,12 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Schärfe"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -702,6 +740,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -722,6 +762,7 @@
       "logsButton": "Öffnen",
       "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
+        "searchIndexMessage": "Möchten Sie den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
         "confirmCacheTitle": "Cache löschen bestätigen",
         "confirmClearCache": "Cache löschen"
       },
@@ -737,6 +778,8 @@
         "resettingLayout": "Arbeitsbereich wird zurückgesetzt..."
       },
       "storage": {
+        "searchIndex": "Suchindex",
+        "searchIndexDesc": "Wird für die KI-Suche verwendet. Beim erneuten Öffnen eines Ordners wird er im Hintergrund neu aufgebaut.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -787,6 +830,7 @@
       "actions": {
         "cycle_lights_out": "Lights Out durchschalten",
         "cycle_lights_out_reverse": "Lights Out rückwärts durchschalten",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Als ausgewählt markieren",
         "flag_reject": "Als abgelehnt markieren",
         "preview_next_folder": "Next folder (editor)",

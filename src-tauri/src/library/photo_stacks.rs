@@ -130,8 +130,24 @@ fn persist_with(
 }
 
 pub(crate) fn expanded(paths: &[String]) -> Result<Vec<PathBuf>, String> {
-    let selected: Vec<PathBuf> = paths.iter().map(|p| source(p)).collect::<Result<_, _>>()?;
-    let mut all = selected.clone();
+    expand(paths, true)
+}
+
+/// Stack structure edits stay strict. Only metadata commands pass unsupported
+/// paths through untouched and ignore unreadable neighbour sidecars.
+fn expand(paths: &[String], strict: bool) -> Result<Vec<PathBuf>, String> {
+    let mut all = Vec::with_capacity(paths.len());
+    let mut selected = Vec::new();
+    for path in paths {
+        match source(path) {
+            Ok(source) => {
+                all.push(source.clone());
+                selected.push(source);
+            }
+            Err(error) if strict => return Err(error),
+            Err(_) => all.push(PathBuf::from(path)),
+        }
+    }
     let mut ids: HashMap<PathBuf, HashSet<String>> = HashMap::new();
     for path in &selected {
         let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
@@ -149,7 +165,12 @@ pub(crate) fn expanded(paths: &[String]) -> Result<Vec<PathBuf>, String> {
                 continue;
             }
             let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-            if let Some(stack) = metadata(&sidecar)?.stack
+            let neighbour = if strict {
+                metadata(&sidecar)?.stack
+            } else {
+                metadata(&sidecar).ok().and_then(|meta| meta.stack)
+            };
+            if let Some(stack) = neighbour
                 && stack_ids.contains(&stack.id)
             {
                 members.push((stack.position, source(&path.to_string_lossy())?));
@@ -166,7 +187,7 @@ pub(crate) fn expanded(paths: &[String]) -> Result<Vec<PathBuf>, String> {
 pub(crate) fn metadata_paths(paths: &[String]) -> Result<Vec<String>, String> {
     let (virtual_paths, physical): (Vec<_>, Vec<_>) =
         paths.iter().cloned().partition(|p| p.contains("?vc="));
-    let mut targets: Vec<String> = expanded(&physical)?
+    let mut targets: Vec<String> = expand(&physical, false)?
         .iter()
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
@@ -601,6 +622,66 @@ mod tests {
         assert!(time_groups(bracket, 0.9).unwrap().is_empty());
         assert_eq!(d("1/2"), chrono::Duration::milliseconds(500));
         assert_eq!(d("1/0"), chrono::Duration::zero());
+    }
+
+    #[test]
+    fn metadata_expansion_keeps_videos_and_ignores_unreadable_neighbours() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.jpg");
+        let second = dir.path().join("second.jpg");
+        let broken = dir.path().join("broken.jpg");
+        let video = dir.path().join("clip.mp4");
+        for path in [&first, &second, &broken, &video] {
+            std::fs::write(path, b"fixture").unwrap();
+        }
+        for (path, position) in [(&first, 0), (&second, 1)] {
+            let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+            std::fs::write(
+                sidecar,
+                serde_json::to_vec(&serde_json::json!({
+                    "stack": {"id": "stack-1", "position": position}
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        let (_, broken_sidecar) = parse_virtual_path(&broken.to_string_lossy());
+        std::fs::write(broken_sidecar, b"{ broken").unwrap();
+
+        let mut paths = metadata_paths(&[
+            first.to_string_lossy().into_owned(),
+            video.to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+        paths.sort();
+        let mut expected = vec![
+            std::fs::canonicalize(first)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            std::fs::canonicalize(second)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            video.to_string_lossy().into_owned(),
+        ];
+        expected.sort();
+        assert_eq!(paths, expected);
+    }
+
+    #[test]
+    fn stack_edits_still_reject_videos() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("a.jpg");
+        let video = dir.path().join("clip.mp4");
+        std::fs::write(&photo, b"fixture").unwrap();
+        std::fs::write(&video, b"fixture").unwrap();
+        let paths = vec![
+            photo.to_string_lossy().into_owned(),
+            video.to_string_lossy().into_owned(),
+        ];
+        assert!(edit_photo_stack_on_disk(paths, StackAction::Stack).is_err());
+        assert!(!dir.path().join("clip.mp4.rrdata").exists());
     }
 
     #[test]

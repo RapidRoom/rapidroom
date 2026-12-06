@@ -52,7 +52,8 @@ import {
   snapTicks,
   ticksToSeconds,
 } from '../utils/video/time';
-import { debouncedSave, useEditorStore } from './useEditorStore';
+import { debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
+import { useEditorStore } from './useEditorStore';
 import { useSettingsStore } from './useSettingsStore';
 import { chooseSavePath, ensureMedia, fileStem, folderOf, getVideo, joinPath, readSidecarLook } from './useVideoStore';
 import { VideoTaskHandle, startVideoTask } from './videoJobs';
@@ -593,6 +594,7 @@ const runQueue = async (jobs: Array<ExportJob>, uploads: boolean) => {
   clearTimeout(resetTimer);
   pause();
   debouncedSave.flush();
+  await waitForPendingEditorSaves();
   setExport({ status: 'exporting', current: 0, total: jobs.length, frame: 0, frames: 0, outputs: [], errors: [] });
   const task = startVideoTask(
     'export',

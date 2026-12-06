@@ -1316,7 +1316,20 @@ pub(crate) fn composite_patches_cow<'a>(
             };
 
             let (mask_bitmap, final_color) = if scale == 1.0 {
-                (mask_bitmap, final_color)
+                // The compositing loops index the colour image with the mask's width: bring them to one size
+                // (the reduced path below already does) so a damaged patch cannot panic or shear.
+                let (mask_w, mask_h) = mask_bitmap.dimensions();
+                if final_color.dimensions() == (mask_w, mask_h) {
+                    (mask_bitmap, final_color)
+                } else {
+                    let color = imageops::resize(
+                        &final_color,
+                        mask_w,
+                        mask_h,
+                        imageops::FilterType::Lanczos3,
+                    );
+                    (mask_bitmap, color)
+                }
             } else {
                 let (w, h) = mask_bitmap.dimensions();
                 let (sw, sh) = (scaled(w).max(1), scaled(h).max(1));
@@ -1906,4 +1919,59 @@ pub async fn load_image(
         source_exact,
         is_embedded_preview: is_embedded_preview(&source_path_str),
     })
+}
+
+#[cfg(test)]
+mod patch_size_tests {
+    use super::*;
+    use image::{Luma, Rgb, Rgb32FImage, RgbImage};
+    use std::io::Cursor;
+
+    fn png_base64(image: &DynamicImage) -> String {
+        let mut bytes = Cursor::new(Vec::new());
+        image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        general_purpose::STANDARD.encode(bytes.get_ref())
+    }
+
+    fn composite(color: RgbImage, mask_size: (u32, u32)) -> Rgb32FImage {
+        let mask = image::GrayImage::from_pixel(mask_size.0, mask_size.1, Luma([255]));
+        let adjustments = serde_json::json!({
+            "aiPatches": [{
+                "visible": true,
+                "patchData": {
+                    "color": png_base64(&DynamicImage::ImageRgb8(color)),
+                    "mask": png_base64(&DynamicImage::ImageLuma8(mask)),
+                    "offsetX": 0,
+                    "offsetY": 0,
+                    "isSrgbEncoded": true,
+                    "primaries": PATCH_PRIMARIES,
+                }
+            }]
+        });
+        let base = DynamicImage::ImageRgb32F(Rgb32FImage::new(4, 4));
+        composite_patches_cow(Cow::Owned(base), (4, 4), "photo.raw", &adjustments)
+            .unwrap()
+            .to_rgb32f()
+    }
+
+    #[test]
+    fn colour_smaller_than_mask_does_not_panic() {
+        let out = composite(RgbImage::from_pixel(2, 2, Rgb([255, 0, 0])), (4, 4));
+        assert!((out.get_pixel(3, 3)[0] - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn colour_wider_than_mask_is_not_sheared() {
+        // Row 0 red, row 1 blue: reading with the mask's stride would show red in row 1.
+        let color = RgbImage::from_fn(4, 2, |_, y| {
+            if y == 0 {
+                Rgb([255, 0, 0])
+            } else {
+                Rgb([0, 0, 255])
+            }
+        });
+        let out = composite(color, (2, 2));
+        assert!(out.get_pixel(0, 1)[2] > 0.9 && out.get_pixel(0, 1)[0] < 0.1);
+        assert!(out.get_pixel(1, 0)[0] > 0.9 && out.get_pixel(1, 0)[2] < 0.1);
+    }
 }

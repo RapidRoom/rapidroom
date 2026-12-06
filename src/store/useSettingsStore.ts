@@ -13,6 +13,7 @@ interface SettingsState {
   theme: string;
   supportedTypes: SupportedTypes | null;
   osPlatform: string;
+  settingsWritable: boolean;
 
   // Actions
   initPlatform: () => void;
@@ -28,6 +29,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   theme: DEFAULT_THEME_ID,
   supportedTypes: null,
   osPlatform: '',
+  settingsWritable: true,
 
   initPlatform: () => {
     try {
@@ -55,6 +57,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
     const { searchCriteria: _searchCriteria, ...settingsToSave } = newSettings as any;
     set({ appSettings: newSettings });
+    if (!get().settingsWritable) return;
 
     try {
       await invoke(Invokes.SaveSettings, { settings: settingsToSave });
