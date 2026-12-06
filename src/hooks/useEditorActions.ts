@@ -6,6 +6,7 @@ import {
   waitForPendingEditorSaves,
 } from '../utils/editorAutosave';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
+import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
 import { markBatchAdjustment } from '../utils/autoSyncBatch';
 import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
@@ -533,12 +534,14 @@ export function useEditorActions() {
   const handleLutSelect = useCallback(
     async (path: string, isBuiltIn: boolean = false) => {
       const isAndroid = useSettingsStore.getState().osPlatform === 'android';
+      const stillOpen = captureOpenImage();
       try {
         const result: { size: number } = await invoke('load_and_parse_lut', { path });
         const name =
           isAndroid && path.startsWith('content://')
             ? await invoke<string>('resolve_android_content_uri_name', { uriStr: path })
             : path.split(/[\\/]/).pop() || 'LUT';
+        if (!stillOpen()) return;
         setAdjustments((prev: Adjustments) => withLut(prev, { path, name, isBuiltIn, size: result.size }));
       } catch (err) {
         toast.error(`Failed to load LUT: ${err}`);

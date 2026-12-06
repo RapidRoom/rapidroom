@@ -227,6 +227,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "對焦距離"
+      },
+      "sharpness": {
+        "label": "清晰度",
+        "measuring": "正在測量…",
+        "none": "無評分"
       }
     },
     "presets": {
@@ -354,6 +359,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -375,6 +401,13 @@
         "oneOnly": "僅 1 星",
         "threeOnly": "僅 3 星",
         "twoOnly": "僅 2 星"
+      },
+      "sharpness": {
+        "title": "依清晰度篩選",
+        "all": "全部",
+        "blurry": "模糊",
+        "sharp": "清晰",
+        "hint": "清晰度用於比較在相近條件下拍攝的照片：高 ISO 夜景的分數會低於白天的照片。"
       }
     },
     "header": {
@@ -447,7 +480,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "清晰度"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -674,6 +708,7 @@
       "logsButton": "開啟",
       "logsDesc": "檢視應用程式的日誌檔案以進行故障排除。日誌檔案位於：",
       "modals": {
+        "searchIndexMessage": "確定要清除搜尋索引嗎？\n\n下次開啟每個資料夾時，其索引將在背景重建。",
         "confirmCacheTitle": "確認刪除快取",
         "confirmClearCache": "清除快取"
       },
@@ -689,6 +724,8 @@
         "resettingLayout": "正在重設工作區..."
       },
       "storage": {
+        "searchIndex": "搜尋索引",
+        "searchIndexDesc": "用於 AI 搜尋。重新開啟資料夾時會在背景重建。",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

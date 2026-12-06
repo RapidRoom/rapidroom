@@ -81,7 +81,7 @@ import {
   usableActivePanel,
   useUIStore,
 } from './store/useUIStore';
-import { findAlbum, useLibraryStore } from './store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from './store/useLibraryStore';
 import { canvasToolState, useEditorStore } from './store/useEditorStore';
 import { JobKind, useProcessStore } from './store/useProcessStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -129,6 +129,7 @@ import { isImmichAlbumId } from './utils/immichApi';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
+import { useFocusScoreEvents } from './hooks/useFocusScores';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -518,8 +519,8 @@ function App() {
         const { activeAlbumId } = useLibraryStore.getState();
         if (activeAlbumId) {
           const albumTree = await refreshAlbumTree();
-          const album = findAlbum(albumTree, activeAlbumId);
-          if (album) await handleSelectAlbum(album.id, album.name, album.images, true);
+          const album = findAlbumItem(albumTree, activeAlbumId);
+          if (album) await handleSelectAlbum(album.id, album.name, album.type === 'album' ? album.images : [], true);
           else if (isImmichAlbumId(activeAlbumId))
             await handleSelectAlbum(activeAlbumId, currentFolderPath.slice('Album: '.length), [], true);
         }
@@ -594,6 +595,7 @@ function App() {
     handleImageSelect,
     handleBackToLibrary,
     handleLibraryRefresh,
+    handleSelectAlbum,
     handleRenameFiles,
     handleImportClick,
     refreshAllFolderTrees,
@@ -614,6 +616,7 @@ function App() {
   });
 
   useAndroidBackHandler();
+  useFocusScoreEvents();
 
   useKeyboardShortcuts({
     sortedImageList,
@@ -1151,6 +1154,8 @@ function App() {
 
     if (!isPoolTile && active.data.current?.type === 'library-image' && over?.data.current?.type === 'album') {
       const targetAlbumId = over.data.current.id;
+      const targetAlbum = findAlbumItem(useLibraryStore.getState().albumTree, targetAlbumId);
+      if (targetAlbum?.type === 'smart') return;
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
       invoke(Invokes.AddToAlbum, { albumId: targetAlbumId, paths: sourcePaths })

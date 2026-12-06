@@ -8,6 +8,10 @@ The interface error boundary and its Restore interface card are adapted from `sr
 
 XMP interop with Lightroom and darktable (issue #647) follows RapidReady's `src-tauri/crates/rapidready-core/src/culling_xmp.rs` at [`013c5bfc`](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/src-tauri/crates/rapidready-core/src/culling_xmp.rs) by Ole N (on370) and sebastian-xyz (MIT, same README line): the `darktable:colorlabels` numbers 0-4 for red, yellow, green, blue and purple, reading both `IMG.xmp` and darktable's `IMG.ARW.xmp` with the newer file winning, the naming option, and newest-wins sync between the RapidRoom sidecar and the XMP. Yojen wrote RapidRoom's version on its XMP DOM writer, with Claude Code: hierarchical keywords, the darktable label list and the three-way merge are new.
 
+## Smart albums
+
+Smart albums (issue #746) are an original RapidRoom implementation based on the smart-album idea in Lap (GPL-3.0-or-later). No Lap code was ported.
+
 ## Optional Lightroom workspace
 
 Original implementation by [Yojen](https://github.com/yojen7) with Codex. Layout and keyboard design ideas were studied in `pdcgomes/rawmakase`, `lightcraft`, and `pdcgomes/redlamp`; no reference source was ported. Existing RapidRoom controls and their original credits remain intact.
@@ -156,6 +160,7 @@ The optional Okeinla 1.1 method (#627) runs the [Okeinla 1.1 weights by Ayéda O
 | Sort "Folder & Date Taken" | Idea from [on370](https://github.com/on370)'s RapidReady (its `folder_date` sort), written by yojen7 with Claude Code (no RapidReady code taken) | [on370/rapidready@013c5bf](https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf), sort option `folder_date`, MIT ([README license statement](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/README.md#-license); no separate LICENSE file) |
 | Page Up / Page Down in the editor open the previous / next folder's first photo | Idea from [on370](https://github.com/on370)'s RapidReady (its up/down folder switching in the loupe), written by yojen7 with Claude Code (no RapidReady code taken) | [on370/rapidready@013c5bf](https://github.com/on370/rapidready/commit/013c5bfcb19d210d413a531bd241aac64afdafbf), `src/.../useLibraryShortcuts.ts` behaviour, MIT ([README license statement](https://github.com/on370/rapidready/blob/013c5bfcb19d210d413a531bd241aac64afdafbf/README.md#-license); no separate LICENSE file) |
 | Scopes weighed by the selected mask (histogram, waveform, parade, vectorscope) | [jessolmstead](https://github.com/jessolmstead) (Greycard), design adapted by yojen7 with Claude Code | [jessolmstead/greycard@01621b25](https://github.com/jessolmstead/greycard/tree/01621b2525158c01f7532fd1616eff55aee6cd41), `docs/notes/189-the-scopes-weighed-by-a-mask.md`, GPL-3.0-or-later; RapidRoom bins on the CPU, so the weighting and mass normalisation were rewritten for `src-tauri/src/render/analytics.rs`, no Greycard code was copied |
+| Sharpness score for every photo (sort, blurry/sharp filter, metadata row) | Idea from [jessolmstead](https://github.com/jessolmstead) (Greycard), written by yojen7 with Claude Code | [jessolmstead/greycard@ac07dea7](https://github.com/jessolmstead/greycard/tree/ac07dea7ea0562847e3352339fa8d3ec4fc29583), `docs/notes/559-a-focus-score-for-every-frame.md`, GPL-3.0-or-later; the shape (score the embedded preview, cache it, fill the sort in behind the list, unscored last) follows the note; the measure is culling's tile Laplacian on square-root luminance, in `src-tauri/src/library/focus_score.rs`, no Greycard code was copied |
 
 ## RapidRoom changes
 

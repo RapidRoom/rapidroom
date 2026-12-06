@@ -30,7 +30,7 @@ import { TextVariants, TextColors, TextWeights } from '../../../types/typography
 import { useShallow } from 'zustand/react/shallow';
 import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { getOpenImageDefaults } from '../../../utils/developDefaults';
+import { captureOpenImage, getOpenImageDefaults } from '../../../utils/developDefaults';
 import { useUIStore } from '../../../store/useUIStore';
 import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
@@ -136,7 +136,9 @@ export default function Controls() {
   );
 
   const handleResetAdjustments = async () => {
+    const stillOpen = captureOpenImage();
     const defaults = await getOpenImageDefaults();
+    if (!stillOpen()) return;
     setAdjustments(
       (prev: Adjustments) => ({
         ...prev,
@@ -205,7 +207,9 @@ export default function Controls() {
     };
 
     const handleReset = async () => {
+      const stillOpen = captureOpenImage();
       const defaults = await getOpenImageDefaults();
+      if (!stillOpen()) return;
       const resetValues: Partial<Adjustments> = {};
       for (const key of sectionKeys) {
         resetValues[key] = defaults[key as keyof Adjustments];

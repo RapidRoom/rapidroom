@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
-import { type ImageFile } from '../types/library';
+import { RawStatus, type ImageFile, type SmartAlbum } from '../types/library';
 import { LibraryDisplayMode, LibraryViewMode, type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -1136,4 +1136,143 @@ describe('workspace module panel routing', () => {
       }
     },
   );
+});
+
+describe('smart album scopes', () => {
+  const smartFixture = (scopePath: string): SmartAlbum => ({
+    type: 'smart',
+    id: 'smart-offline',
+    name: 'Saved rules',
+    rules: {
+      version: 1,
+      scope: { type: 'folder', path: scopePath },
+      filter: { colors: [], rating: 4, ratingOperator: 'gte', rawStatus: RawStatus.All },
+      search: { tags: ['iso>=1600'], text: '', mode: 'AND' },
+      sort: { key: 'iso', order: 'desc' },
+      grouping: 'raw',
+    },
+  });
+
+  function setup(album: SmartAlbum) {
+    invoke.mockClear();
+    useLibraryStore.setState({
+      albumTree: [album],
+      activeAlbumId: null,
+      currentFolderPath: '/photos',
+      rootPaths: ['/photos'],
+    });
+    useSettingsStore.setState({ appSettings: { grouping: 'off' } as AppSettings });
+    mockCommand('cancel_thumbnail_generation', () => {});
+    mockCommand(Invokes.SaveSettings, () => {});
+  }
+
+  it('reports an unavailable folder instead of showing a successful empty album', async () => {
+    const album = smartFixture('/offline/trip');
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => {
+      throw new Error('folder does not exist');
+    });
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let result: boolean | undefined;
+      await act(async () => {
+        result = await navigation.handleSelectAlbum(album.id, album.name, []);
+      });
+
+      expect(result).toBe(false);
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, { path: '/offline/trip' });
+      expect(useLibraryStore.getState()).toMatchObject({
+        activeAlbumId: album.id,
+        currentFolderPath: 'Album: Saved rules',
+        smartAlbumError: 'folderUnavailable',
+        imageList: [],
+        isViewLoading: false,
+      });
+      expect(invoke.mock.calls.some(([command]) => command === Invokes.GetAlbumImages)).toBe(false);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('ignores a late listing failure after another folder was opened', async () => {
+    const album = smartFixture('/offline/trip');
+    setup(album);
+    let fail!: () => void;
+    mockCommand(
+      Invokes.ListSmartAlbumImages,
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error('folder does not exist'));
+        }),
+    );
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let pending!: Promise<boolean | undefined>;
+      await act(async () => {
+        pending = navigation.handleSelectAlbum(album.id, album.name, []);
+      });
+      useLibraryStore.setState({
+        currentFolderPath: '/other',
+        activeAlbumId: null,
+        imageList: [{ path: '/other/a.jpg' } as ImageFile],
+        smartAlbumError: null,
+      });
+      await act(async () => {
+        fail();
+        await pending;
+      });
+
+      expect(useLibraryStore.getState().imageList).toHaveLength(1);
+      expect(useLibraryStore.getState().smartAlbumError).toBeNull();
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('loads the recursive scope and applies the saved rules', async () => {
+    const album = smartFixture('/photos/trip');
+    setup(album);
+    const files: ImageFile[] = [
+      { path: '/photos/trip/high.raw', rating: 5, iso: 3200 },
+      { path: '/photos/trip/low.raw', rating: 1, iso: 100 },
+    ].map(({ path, rating, iso }) => ({
+      exif: { PhotographicSensitivity: String(iso) },
+      flag: null,
+      group_id: null,
+      is_cloud_placeholder: false,
+      is_edited: false,
+      is_raw: true,
+      is_virtual_copy: false,
+      is_video: false,
+      modified: 0,
+      path,
+      rating,
+      tags: [],
+    }));
+    mockCommand(Invokes.ListSmartAlbumImages, () => files);
+    mockCommand(Invokes.ReadExifForPaths, () => ({}));
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let result: boolean | undefined;
+      await act(async () => {
+        result = await navigation.handleSelectAlbum(album.id, album.name, []);
+      });
+
+      expect(result).toBe(true);
+      expect(useLibraryStore.getState()).toMatchObject({
+        activeAlbumId: album.id,
+        smartAlbumError: null,
+        imageList: files,
+        filterCriteria: { rating: 4 },
+        searchCriteria: { tags: ['iso>=1600'], mode: 'AND' },
+        sortCriteria: { key: 'iso', order: 'desc' },
+      });
+      expect(useSettingsStore.getState().appSettings?.grouping).toBe('raw');
+    } finally {
+      await unmount();
+    }
+  });
 });

@@ -224,6 +224,11 @@
     "metadata": {
       "camera": {
         "focusDistance": "Scherpstelafstand"
+      },
+      "sharpness": {
+        "label": "Scherpte",
+        "measuring": "Meten…",
+        "none": "Geen score"
       }
     },
     "presets": {
@@ -353,6 +358,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -366,6 +392,13 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "sharpness": {
+        "title": "Filteren op scherpte",
+        "all": "Alle",
+        "blurry": "Onscherp",
+        "sharp": "Scherp",
+        "hint": "Scherpte vergelijkt foto's die onder vergelijkbare omstandigheden zijn gemaakt: een nachtopname met hoge ISO scoort lager dan een opname bij daglicht."
       }
     },
     "header": {
@@ -438,7 +471,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Scherpte"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -664,6 +698,7 @@
       "logsButton": "Openen",
       "logsDesc": "Bekijk het logboekbestand van de toepassing voor probleemoplossing. Het logboek bevindt zich op:",
       "modals": {
+        "searchIndexMessage": "Weet je zeker dat je de zoekindex wilt wissen?\n\nDe index van elke map wordt de volgende keer dat je die opent op de achtergrond opnieuw opgebouwd.",
         "confirmCacheTitle": "Cacheverwijdering bevestigen",
         "confirmClearCache": "Cache wissen"
       },
@@ -679,6 +714,8 @@
         "resettingLayout": "Werkruimte herstellen..."
       },
       "storage": {
+        "searchIndex": "Zoekindex",
+        "searchIndexDesc": "Gebruikt door AI-zoeken. Wordt op de achtergrond opnieuw opgebouwd wanneer je een map opnieuw opent.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",

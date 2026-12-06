@@ -629,7 +629,8 @@ async fn apply_auto_adjustments(
         None,
         state,
         app_handle.clone(),
-    )?;
+    )
+    .await?;
     let merged = adjustments::merge_adjustments(
         current
             .get("adjustments")
