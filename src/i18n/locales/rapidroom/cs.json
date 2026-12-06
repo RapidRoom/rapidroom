@@ -215,6 +215,7 @@
       "favorites": "Favorites",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Nedávno použité",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Add to favorites",
@@ -807,6 +808,7 @@
     },
     "keybinds": {
       "actions": {
+        "focus_preset_search": "Přejít do hledání předvoleb",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",

@@ -251,6 +251,7 @@
       "favorites": "즐겨찾기",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "최근 사용",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "즐겨찾기에 추가",
@@ -830,6 +831,7 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
+        "focus_preset_search": "프리셋 검색에 포커스",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",

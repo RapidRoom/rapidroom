@@ -251,6 +251,7 @@
       "favorites": "お気に入り",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "最近使用",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "お気に入りに追加",
@@ -830,6 +831,7 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "採用フラグを付ける",
         "flag_reject": "除外フラグを付ける",
+        "focus_preset_search": "プリセット検索にフォーカス",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",

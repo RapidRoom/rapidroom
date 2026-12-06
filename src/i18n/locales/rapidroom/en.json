@@ -263,6 +263,7 @@
       "favorites": "Favorites",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Recently used",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Add to favorites",
@@ -809,6 +810,7 @@
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "focus_preset_search": "Focus preset search",
         "save_preset_xmp": "Save new XMP preset",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
