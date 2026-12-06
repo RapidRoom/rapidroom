@@ -23,8 +23,13 @@ export function useFocusScoreEvents() {
     const unlisten = listen<FocusScores>(FOCUS_SCORES_EVENT, (event) =>
       useFocusScoreStore.getState().merge(event.payload),
     );
+    // A photo whose file changed since it was scored (a reused name, a file replaced in place) is scored again.
+    const unsubscribe = useLibraryStore.subscribe((state, previous) => {
+      if (state.imageList !== previous.imageList) useFocusScoreStore.getState().dropStale(state.imageList);
+    });
     return () => {
       unlisten.then((stop) => stop());
+      unsubscribe();
     };
   }, []);
 }
@@ -35,16 +40,16 @@ export function useLibraryFocusScores() {
     (state) => state.sortCriteria.key === 'sharpness' || sharpnessFilterActive(state.filterCriteria),
   );
   const imageList = useLibraryStore((state) => state.imageList);
-  const pathsKey = useMemo(
-    () =>
-      needed
-        ? imageList
-            .filter(scorable)
-            .map((image) => image.path)
-            .join('\n')
-        : '',
-    [needed, imageList],
-  );
+  // The key includes `modified`, so a list with the same names but changed files asks again.
+  const { pathsKey, paths } = useMemo(() => {
+    const scored = needed ? imageList.filter(scorable) : [];
+    return {
+      pathsKey: scored.map((image) => `${image.modified}\t${image.path}`).join('\n'),
+      paths: scored.map((image) => image.path),
+    };
+  }, [needed, imageList]);
+  const pathsRef = useRef(paths);
+  pathsRef.current = paths;
   const requested = useRef(false);
 
   useEffect(() => {
@@ -54,7 +59,7 @@ export function useLibraryFocusScores() {
       return;
     }
     requested.current = true;
-    requestScores(pathsKey ? pathsKey.split('\n') : []);
+    requestScores(pathsRef.current);
   }, [needed, pathsKey]);
 }
 

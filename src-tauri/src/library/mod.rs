@@ -2,6 +2,7 @@ pub mod albums;
 pub mod batch_rename;
 pub mod culling;
 pub mod culling_preview;
+pub mod duplicates;
 pub mod file_naming;
 pub mod file_ops;
 pub mod file_transfer;
