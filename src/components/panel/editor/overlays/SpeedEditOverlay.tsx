@@ -12,6 +12,7 @@ import { detentHaptic } from '../../../../utils/haptics';
 import { SpeedEditTarget } from '../../../../types/editor';
 import { Coord, DEFAULT_SPEED_EDIT_ADJUSTMENTS } from '../../../../utils/adjustments';
 import { Panel, PanelRegion } from '../../../../types/ui';
+import { followScrollBehavior } from '../../../../utils/rapidroom/followScrollBehavior';
 
 const DRAG_RANGE_PX = 400;
 const HUD_OFFSET = 16;
@@ -324,7 +325,7 @@ export default function SpeedEditOverlay() {
       if (!next || !nextTarget) return;
       endNudge();
       setEditor({ speedEditTarget: nextTarget });
-      next.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      next.scrollIntoView({ block: 'nearest', behavior: followScrollBehavior() });
       setCycleDirection(CYCLE_DIRECTIONS[key]);
       if (!drag) return;
       endDrag();
