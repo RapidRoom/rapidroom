@@ -387,6 +387,14 @@ fn needs_ai_tags(path: &Path) -> bool {
     }
 }
 
+fn prune_embeddings(
+    store: &mut embeddings::FolderEmbeddings,
+    names: &HashSet<String>,
+    listing_complete: bool,
+) -> bool {
+    listing_complete && store.retain_names(|name| names.contains(name))
+}
+
 /// Everything one indexing run shares between its photos.
 struct IndexContext {
     app_handle: AppHandle,
@@ -621,17 +629,27 @@ pub async fn start_background_indexing(
             .as_deref()
             .map(|dir| embeddings::load(dir, &folder))
             .unwrap_or_default();
+        let pruned;
         let jobs: Vec<IndexJob> = match fs::read_dir(&folder_path) {
             Ok(entries) => {
-                let files: Vec<PathBuf> = entries
-                    .filter_map(Result::ok)
-                    .map(|entry| entry.path())
-                    .filter(|path| {
-                        path.is_file() && is_supported_image_file(path.to_string_lossy().as_ref())
-                    })
-                    .collect();
-                let names: HashSet<String> = files.iter().filter_map(|p| file_name(p)).collect();
-                embedding_store.retain_names(|name| names.contains(name));
+                let mut files = Vec::new();
+                let mut names = HashSet::new();
+                let mut listing_complete = true;
+                for entry in entries {
+                    match entry {
+                        Ok(entry) => {
+                            let path = entry.path();
+                            names.extend(file_name(&path));
+                            if path.is_file()
+                                && is_supported_image_file(path.to_string_lossy().as_ref())
+                            {
+                                files.push(path);
+                            }
+                        }
+                        Err(_) => listing_complete = false,
+                    }
+                }
+                pruned = prune_embeddings(&mut embedding_store, &names, listing_complete);
                 files
                     .into_iter()
                     .filter_map(|path| index_job(path, &embedding_store, cache_dir.is_some()))
@@ -651,6 +669,12 @@ pub async fn start_background_indexing(
         let (tag_jobs, backfill_jobs): (Vec<IndexJob>, Vec<IndexJob>) =
             jobs.into_iter().partition(|job| job.needs_tags);
         if tag_jobs.is_empty() && backfill_jobs.is_empty() {
+            if pruned
+                && let Some(dir) = cache_dir.as_deref()
+                && let Err(error) = embeddings::save(dir, &folder, &embedding_store)
+            {
+                log::warn!("Could not save pruned CLIP embeddings: {error}");
+            }
             clear_handle(&app_handle_clone);
             return;
         }
@@ -666,7 +690,7 @@ pub async fn start_background_indexing(
             ai_tag_count,
             cache_dir,
             folder,
-            store: Mutex::new((embedding_store, 0)),
+            store: Mutex::new((embedding_store, usize::from(pruned))),
         });
 
         if !tag_jobs.is_empty() {
@@ -764,40 +788,48 @@ fn modify_tags_for_paths(
 
 /// Returns the paths that could not be written.
 #[tauri::command]
-pub fn add_tag_for_paths(
+pub async fn add_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
-    let xmp_sync = xmp_sync_setting(&app_handle);
-    Ok(modify_tags_for_paths(
-        &paths,
-        xmp_sync,
-        "add tag",
-        None,
-        |tags| {
-            if !tags.contains(&tag) {
-                tags.push(tag.clone());
-            }
-        },
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let xmp_sync = xmp_sync_setting(&app_handle);
+        Ok(modify_tags_for_paths(
+            &paths,
+            xmp_sync,
+            "add tag",
+            None,
+            |tags| {
+                if !tags.contains(&tag) {
+                    tags.push(tag.clone());
+                }
+            },
+        ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Returns the paths that could not be written.
 #[tauri::command]
-pub fn remove_tag_for_paths(
+pub async fn remove_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
-    let xmp_sync = xmp_sync_setting(&app_handle);
-    Ok(modify_tags_for_paths(
-        &paths,
-        xmp_sync,
-        "remove tag",
-        Some(&tag),
-        |tags| tags.retain(|t| t != &tag),
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let xmp_sync = xmp_sync_setting(&app_handle);
+        Ok(modify_tags_for_paths(
+            &paths,
+            xmp_sync,
+            "remove tag",
+            Some(&tag),
+            |tags| tags.retain(|t| t != &tag),
+        ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
@@ -808,8 +840,12 @@ fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
-    clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
+pub async fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn clear_ai_tags_in_tree(root_path: &str, xmp_sync: Option<bool>) -> Result<usize, String> {
@@ -819,11 +855,15 @@ fn clear_ai_tags_in_tree(root_path: &str, xmp_sync: Option<bool>) -> Result<usiz
 }
 
 #[tauri::command]
-pub fn clear_all_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
-    // Keep only color tags, remove AI and user tags
-    clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
-        tag.starts_with(COLOR_TAG_PREFIX)
+pub async fn clear_all_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Keep only color tags, remove AI and user tags
+        clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
+            tag.starts_with(COLOR_TAG_PREFIX)
+        })
     })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn clear_tags_in_tree(
@@ -892,6 +932,30 @@ fn clear_tags_in_tree(
     }
 
     Ok(updated_count)
+}
+
+#[cfg(test)]
+mod pruning_tests {
+    use super::*;
+
+    #[test]
+    fn incomplete_listing_preserves_embeddings_and_complete_pruning_is_dirty() {
+        let mut store = embeddings::FolderEmbeddings::default();
+        let fingerprint = embeddings::Fingerprint {
+            size: 1,
+            modified_ns: 1,
+        };
+        let vector = vec![1.0; embeddings::EMBEDDING_DIM];
+        store.insert("keep.jpg".into(), fingerprint, &vector);
+        store.insert("other.jpg".into(), fingerprint, &vector);
+        let names = HashSet::from(["keep.jpg".to_string()]);
+
+        assert!(!prune_embeddings(&mut store, &names, false));
+        assert_eq!(store.len(), 2);
+        assert!(prune_embeddings(&mut store, &names, true));
+        assert_eq!(store.len(), 1);
+        assert!(!prune_embeddings(&mut store, &names, true));
+    }
 }
 
 #[cfg(test)]

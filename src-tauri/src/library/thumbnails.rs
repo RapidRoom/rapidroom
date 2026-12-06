@@ -91,15 +91,43 @@ pub fn emit_thumbnail_cache_setup_error(app_handle: &AppHandle, path: &str, reas
     );
 }
 
+/// Settings that change a thumbnail's size or the decode it comes from. Only values that differ from the
+/// defaults are named, so the key (and every thumbnail already cached) stays as it is until one is changed.
+fn thumbnail_setting_overrides(settings: &AppSettings) -> String {
+    static DEFAULTS: std::sync::LazyLock<AppSettings> =
+        std::sync::LazyLock::new(AppSettings::default);
+    let defaults = &*DEFAULTS;
+    let mut overrides = String::new();
+    macro_rules! differs {
+        ($field:ident) => {
+            // A setting that was never written (`None`) behaves as the default, so it must not change the key.
+            if settings.$field.or(defaults.$field) != defaults.$field {
+                overrides.push_str(&format!("{}:{:?};", stringify!($field), settings.$field));
+            }
+        };
+    }
+    differs!(small_thumbnail_resolution);
+    differs!(medium_thumbnail_resolution);
+    differs!(raw_highlight_compression);
+    differs!(raw_preprocessing_color_nr);
+    differs!(capture_sharpening);
+    differs!(apply_preprocessing_to_non_raws);
+    differs!(use_apple_raw9);
+    differs!(remove_hot_pixels);
+    overrides
+}
+
 pub(crate) fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
     let render = resolve_render_options(settings, is_raw);
+    let overrides = thumbnail_setting_overrides(settings);
     format!(
         "RenderOptions {{ tonemapper_override: {:?}, non_raw_tonemapper_override: {:?}, \
-         baseline: {:?} }}{:?}",
+         baseline: {:?} }}{:?}{}",
         render.tonemapper_override,
         render.non_raw_tonemapper_override,
         render.baseline,
-        settings.always_decode_raw_thumbnails
+        settings.always_decode_raw_thumbnails,
+        overrides
     )
 }
 
@@ -154,6 +182,28 @@ fn checkered(image: DynamicImage, source_path: &Path, longest: u32) -> DynamicIm
         Some(rgba) => over_checkerboard(&DynamicImage::ImageRgba32F(rgba)),
         None => image,
     }
+}
+
+/// Keeps `base` for the next thumbnail of the same photo, within the entry and byte bounds. An entry that
+/// is larger than the byte bound on its own is not kept (the caller still holds its own `Arc`).
+fn remember_thumbnail_source(
+    cache: &mut std::collections::HashMap<String, Arc<ThumbnailSource>>,
+    path: &str,
+    base: &Arc<ThumbnailSource>,
+    max_entries: usize,
+    max_bytes: usize,
+) {
+    cache.remove(path);
+    let bytes = |entry: &ThumbnailSource| entry.image.as_bytes().len();
+    if bytes(base) > max_bytes {
+        return;
+    }
+    let mut total: usize = cache.values().map(|entry| bytes(entry)).sum();
+    while !cache.is_empty() && (cache.len() >= max_entries || total + bytes(base) > max_bytes) {
+        let key = cache.keys().next().cloned().unwrap();
+        total -= cache.remove(&key).map_or(0, |entry| bytes(&entry));
+    }
+    cache.insert(path.to_string(), Arc::clone(base));
 }
 
 const THUMBNAIL_SOURCE_CACHE_ENTRIES: usize = 8;
@@ -425,17 +475,13 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 fingerprint.matches(&source_path),
                 "Thumbnail source changed during decode"
             );
-            cache.remove(path_str);
-            let bytes = |entry: &ThumbnailSource| entry.image.as_bytes().len();
-            let mut total: usize = cache.values().map(|entry| bytes(entry)).sum();
-            while !cache.is_empty()
-                && (cache.len() >= THUMBNAIL_SOURCE_CACHE_ENTRIES
-                    || total + bytes(&base) > THUMBNAIL_SOURCE_CACHE_BYTES)
-            {
-                let key = cache.keys().next().cloned().unwrap();
-                total -= cache.remove(&key).map_or(0, |entry| bytes(&entry));
-            }
-            cache.insert(path_str.to_string(), Arc::clone(&base));
+            remember_thumbnail_source(
+                &mut cache,
+                path_str,
+                &base,
+                THUMBNAIL_SOURCE_CACHE_ENTRIES,
+                THUMBNAIL_SOURCE_CACHE_BYTES,
+            );
             base
         };
 
@@ -687,8 +733,9 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
 
                     let mut processing = manager_clone.processing_now.lock().unwrap();
                     if processing.contains(&path) {
-                        let state = app_clone.state::<AppState>();
-                        increment_thumbnail_progress(&state, &app_clone);
+                        // Asked for again while a worker is on it (the sidecar or the defaults may have
+                        // changed since it started): run it once more when that worker is done.
+                        manager_clone.rerun.lock().unwrap().insert(path);
                         continue;
                     }
                     processing.insert(path.clone());
@@ -702,6 +749,21 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                 let gpu_context = get_or_init_gpu_context(&state, &app_clone).ok();
 
                 let current_settings = load_settings(app_clone.clone()).unwrap_or_default();
+                let hash_now = || {
+                    // Reading a cloud placeholder's sidecar would download it: leave those alone.
+                    if is_cloud_placeholder(&parse_virtual_path(&path_to_process).1) {
+                        return None;
+                    }
+                    compute_thumbnail_cache_hash(
+                        &path_to_process,
+                        &rapidroom_thumbnails::thumbnail_adjustment_bytes(&path_to_process),
+                        &current_settings,
+                    )
+                };
+                // Taken only when a thumbnail is really generated: a cache hit has no window in which to go
+                // stale, and the two extra sidecar reads would cost every cached thumbnail on a slow share.
+                let hash_before: std::cell::RefCell<Option<Option<String>>> = Default::default();
+                let mut requeue = false;
 
                 let cache_dir = match resolve_thumbnail_cache_dir(&app_clone) {
                     Ok(dir) => Some(dir),
@@ -714,46 +776,143 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                     let always_decode_raw = current_settings
                         .always_decode_raw_thumbnails
                         .unwrap_or(false);
-                    let result = rapidroom_thumbnails::generate_single_thumbnail_and_cache_with(
-                        &path_to_process,
-                        &cache_dir,
-                        gpu_context.as_ref(),
-                        None,
-                        false,
-                        &app_clone,
-                        &current_settings,
-                        |is_edited| {
-                            if manager_clone.rotational_disk.load(Ordering::Relaxed) {
-                                let _io_permit = manager_clone.io_gate.lock().unwrap();
-                                rapidroom_thumbnails::prefetch_source_file(
-                                    &path_to_process,
-                                    is_edited,
-                                    always_decode_raw,
-                                );
-                            }
-                        },
-                        None,
-                    );
+                    let result = run_isolated(&path_to_process, || {
+                        rapidroom_thumbnails::generate_single_thumbnail_and_cache_with(
+                            &path_to_process,
+                            &cache_dir,
+                            gpu_context.as_ref(),
+                            None,
+                            false,
+                            &app_clone,
+                            &current_settings,
+                            |is_edited| {
+                                *hash_before.borrow_mut() = Some(hash_now());
+                                if manager_clone.rotational_disk.load(Ordering::Relaxed) {
+                                    let _io_permit = manager_clone.io_gate.lock().unwrap();
+                                    rapidroom_thumbnails::prefetch_source_file(
+                                        &path_to_process,
+                                        is_edited,
+                                        always_decode_raw,
+                                    );
+                                }
+                            },
+                            None,
+                        )
+                    })
+                    .flatten();
 
                     if let Some((small_path, medium_path, rating, is_edited)) = result {
-                        emit_thumbnail_generated(
-                            &app_clone,
-                            &path_to_process,
-                            &small_path,
-                            &medium_path,
-                            rating,
-                            is_edited,
-                        );
+                        let already_retried = manager_clone
+                            .retried
+                            .lock()
+                            .unwrap()
+                            .remove(&path_to_process);
+                        let verdict = match hash_before.take() {
+                            Some(before) => thumbnail_result_verdict(
+                                before.as_deref(),
+                                hash_now().as_deref(),
+                                already_retried,
+                            ),
+                            None => ThumbnailVerdict::Emit,
+                        };
+                        match verdict {
+                            ThumbnailVerdict::Emit => emit_thumbnail_generated(
+                                &app_clone,
+                                &path_to_process,
+                                &small_path,
+                                &medium_path,
+                                rating,
+                                is_edited,
+                            ),
+                            ThumbnailVerdict::Requeue => {
+                                manager_clone
+                                    .retried
+                                    .lock()
+                                    .unwrap()
+                                    .insert(path_to_process.clone());
+                                requeue = true;
+                            }
+                        }
                     }
                 }
-                increment_thumbnail_progress(&state, &app_clone);
+                if !requeue {
+                    increment_thumbnail_progress(&state, &app_clone);
+                }
                 manager_clone
                     .processing_now
                     .lock()
                     .unwrap()
                     .remove(&path_to_process);
+                let asked_again = manager_clone.rerun.lock().unwrap().remove(&path_to_process);
+                if requeue || asked_again {
+                    manager_clone
+                        .queue
+                        .lock()
+                        .unwrap()
+                        .push_back(path_to_process.clone());
+                    manager_clone.cvar.notify_one();
+                }
             }
         });
+    }
+}
+
+/// Run one file's thumbnail work so that a panic in it (a decoder or an allocation failing on a hostile file)
+/// fails only that file. Without this the worker thread ends, the path stays in `processing_now` and the pool
+/// is one worker short for the rest of the session.
+fn run_isolated<T>(path: &str, work: impl FnOnce() -> T) -> Option<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+        Ok(value) => Some(value),
+        Err(_) => {
+            log::error!("Thumbnail generation panicked for '{path}'; skipping this file");
+            None
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum ThumbnailVerdict {
+    Emit,
+    Requeue,
+}
+
+/// A worker's result is only current if the sidecar and source still hash the way they did when the work
+/// began. If an edit landed meanwhile the newer render may already be on screen, so the old one is dropped
+/// and the photo goes round again (once: a second stale result is kept rather than looping).
+fn thumbnail_result_verdict(
+    hash_before: Option<&str>,
+    hash_after: Option<&str>,
+    already_retried: bool,
+) -> ThumbnailVerdict {
+    if already_retried || hash_before == hash_after {
+        ThumbnailVerdict::Emit
+    } else {
+        ThumbnailVerdict::Requeue
+    }
+}
+
+#[cfg(test)]
+mod verdict_tests {
+    use super::*;
+
+    #[test]
+    fn a_result_from_before_an_edit_is_dropped_once() {
+        assert_eq!(
+            thumbnail_result_verdict(Some("a"), Some("a"), false),
+            ThumbnailVerdict::Emit
+        );
+        assert_eq!(
+            thumbnail_result_verdict(Some("a"), Some("b"), false),
+            ThumbnailVerdict::Requeue
+        );
+        assert_eq!(
+            thumbnail_result_verdict(Some("a"), None, false),
+            ThumbnailVerdict::Requeue
+        );
+        assert_eq!(
+            thumbnail_result_verdict(Some("a"), Some("b"), true),
+            ThumbnailVerdict::Emit
+        );
     }
 }
 
@@ -770,6 +929,8 @@ pub fn update_thumbnail_queue(
 
     if paths.is_empty() {
         queue.clear();
+        // Asked-for-again paths are part of what was cleared.
+        state.thumbnail_manager.rerun.lock().unwrap().clear();
         let mut tracker = state.thumbnail_progress.lock().unwrap();
         tracker.total = 0;
         tracker.completed = 0;
@@ -1020,4 +1181,131 @@ pub(crate) fn regenerate_thumbnails(
 
         increment_thumbnail_progress(&state, app_handle);
     });
+}
+
+#[cfg(test)]
+mod render_key_tests {
+    use super::*;
+
+    #[test]
+    fn size_and_pre_processing_settings_change_the_key_and_defaults_do_not() {
+        let defaults = AppSettings::default();
+        let key = |settings: &AppSettings| thumbnail_render_key(settings, true);
+        // The default key keeps its old shape, so existing thumbnails stay valid.
+        assert!(key(&defaults).ends_with(&format!("{:?}", defaults.always_decode_raw_thumbnails)));
+        assert_eq!(key(&defaults), key(&AppSettings::default()));
+        // A settings file written before these options existed holds `null` for them.
+        let unset = AppSettings {
+            small_thumbnail_resolution: None,
+            medium_thumbnail_resolution: None,
+            raw_highlight_compression: None,
+            raw_preprocessing_color_nr: None,
+            capture_sharpening: None,
+            apply_preprocessing_to_non_raws: None,
+            use_apple_raw9: None,
+            remove_hot_pixels: None,
+            ..AppSettings::default()
+        };
+        assert_eq!(key(&defaults), key(&unset));
+        let changes: [fn(&mut AppSettings); 8] = [
+            |s| s.medium_thumbnail_resolution = Some(1920),
+            |s| s.small_thumbnail_resolution = Some(320),
+            |s| s.raw_highlight_compression = Some(1.0),
+            |s| s.raw_preprocessing_color_nr = Some(0.9),
+            |s| s.capture_sharpening = Some(50.0),
+            |s| s.apply_preprocessing_to_non_raws = Some(true),
+            |s| s.use_apple_raw9 = Some(true),
+            |s| s.remove_hot_pixels = Some(false),
+        ];
+        let mut seen = vec![key(&defaults)];
+        for change in changes {
+            let mut settings = AppSettings::default();
+            change(&mut settings);
+            let changed = key(&settings);
+            assert!(!seen.contains(&changed), "{changed}");
+            seen.push(changed);
+        }
+    }
+
+    #[test]
+    fn cache_hash_of_one_file_differs_between_thumbnail_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.png");
+        image::DynamicImage::new_rgb8(4, 4).save(&path).unwrap();
+        let path = path.to_string_lossy().to_string();
+        let larger = AppSettings {
+            medium_thumbnail_resolution: Some(1920),
+            ..AppSettings::default()
+        };
+        let a = compute_thumbnail_cache_hash(&path, b"{}", &AppSettings::default()).unwrap();
+        let b = compute_thumbnail_cache_hash(&path, b"{}", &larger).unwrap();
+        assert_ne!(a, b);
+    }
+}
+
+#[cfg(test)]
+mod source_cache_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn source(side: u32) -> Arc<ThumbnailSource> {
+        Arc::new(ThumbnailSource {
+            hash: 1,
+            image: Arc::new(DynamicImage::new_rgb8(side, side)),
+            full_max_dim: side,
+            processing_dim: side,
+            raw_scale_factor: 1.0,
+        })
+    }
+
+    #[test]
+    fn an_entry_larger_than_the_byte_bound_is_not_kept() {
+        let mut cache = HashMap::new();
+        remember_thumbnail_source(&mut cache, "small", &source(4), 8, 1000);
+        // 20 x 20 x 3 bytes is above the bound on its own.
+        let big = source(20);
+        remember_thumbnail_source(&mut cache, "big", &big, 8, 1000);
+        assert!(!cache.contains_key("big"));
+        assert!(cache.len() <= 1);
+    }
+
+    #[test]
+    fn the_entry_bound_still_holds() {
+        let mut cache = HashMap::new();
+        for index in 0..9 {
+            remember_thumbnail_source(&mut cache, &format!("p{index}"), &source(2), 8, 1 << 20);
+        }
+        assert_eq!(cache.len(), 8);
+        assert!(cache.contains_key("p8"));
+    }
+}
+
+#[cfg(test)]
+mod isolation_tests {
+    use super::run_isolated;
+
+    #[test]
+    fn a_panicking_file_fails_alone_and_the_next_one_runs() {
+        let first: Option<u32> = run_isolated("bad.jpg", || panic!("decoder blew up"));
+        assert_eq!(first, None);
+        assert_eq!(run_isolated("good.jpg", || 7), Some(7));
+    }
+
+    #[test]
+    fn a_worker_thread_survives_a_panicking_file() {
+        let worker = std::thread::spawn(|| {
+            let mut done = Vec::new();
+            for name in ["a.jpg", "bad.jpg", "b.jpg"] {
+                let result = run_isolated(name, || {
+                    if name == "bad.jpg" {
+                        panic!("allocation failed");
+                    }
+                    name.len()
+                });
+                done.push(result);
+            }
+            done
+        });
+        assert_eq!(worker.join().unwrap(), vec![Some(5), None, Some(5)]);
+    }
 }

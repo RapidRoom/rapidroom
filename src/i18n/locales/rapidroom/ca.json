@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Importar ajustaments XMP"
+      "importXmpAdjustments": "Importar ajustaments XMP",
+      "findDuplicates": "Cerca duplicats"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -170,6 +171,9 @@
       "title": "Informe d'importació XMP",
       "unchanged": "No importats — sense canvis compatibles ({{total}})",
       "unchangedForImage": "S’han mantingut les edicions existents; no s’ha importat cap ajust compatible."
+    },
+    "library": {
+      "findDuplicates": "Cerca duplicats a la vista"
     }
   },
   "denoiseQueue": {
@@ -228,11 +232,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Fes clic per afegir vèrtexs. Fes clic al primer vèrtex per tancar la forma. Retrocés elimina l'últim vèrtex.",
+        "editHint": "Arrossega un vèrtex per moure'l. Fes clic al contorn per afegir-ne un; selecciona'n un i prem Supr, o fes-hi clic amb el botó dret, per eliminar-lo."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Distància d'enfocament"
+      },
+      "sharpness": {
+        "label": "Nitidesa",
+        "measuring": "Mesurant…",
+        "none": "Sense puntuació"
       }
     },
     "presets": {
@@ -366,6 +379,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -387,6 +421,13 @@
         "oneOnly": "Només 1",
         "threeOnly": "Només 3",
         "twoOnly": "Només 2"
+      },
+      "sharpness": {
+        "title": "Filtra per nitidesa",
+        "all": "Totes",
+        "blurry": "Borroses",
+        "sharp": "Nítides",
+        "hint": "La nitidesa compara fotos fetes en condicions semblants: una foto nocturna amb ISO alta puntua menys que una de dia."
       }
     },
     "header": {
@@ -463,7 +504,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Nitidesa"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -652,6 +694,50 @@
       "undoLast_one": "Desfés l’últim canvi de nom ({{count}} foto)",
       "undoLast_other": "Desfés l’últim canvi de nom ({{count}} fotos)",
       "undone": "S’ha desfet el canvi de nom"
+    },
+    "duplicates": {
+      "title": "Cerca fitxers duplicats",
+      "scope": "Fotos a revisar: {{total}}. Només compten com a duplicats els fitxers amb exactament els mateixos bytes.",
+      "keepRules": "Quina còpia conservar",
+      "rule": {
+        "worked": "Una còpia que has editat, valorat, triat, etiquetat amb color o amb etiquetes sempre guanya",
+        "preferredFolder": "Carpetes preferides",
+        "format": "Format del fitxer",
+        "modified": "Data del fitxer",
+        "shortestPath": "Camí més curt"
+      },
+      "preferOlder": "Més antiga",
+      "preferNewer": "Més recent",
+      "moveUp": "Puja",
+      "moveDown": "Baixa",
+      "removeRule": "Treu la regla",
+      "removeFolder": "Treu la carpeta",
+      "addFolder": "Afegeix una carpeta",
+      "addRule": "Afegeix una regla",
+      "noPreferredFolders": "Encara no hi ha carpetes. Guanya la còpia d’una carpeta anterior de la llista.",
+      "tieBreak": "Les regles s’apliquen de dalt a baix fins que en queda una còpia. En cas d’empat guanya el primer camí per ordre alfabètic.",
+      "marksOnly": "No s’esborra ni es mou res. Les còpies sobreres només reben la marca Rebutjada, que es pot desfer.",
+      "start": "Cerca duplicats",
+      "stage": {
+        "size": "S’estan comparant les mides dels fitxers…",
+        "head": "S’està comparant l’inici de cada fitxer…",
+        "full": "S’estan comparant els fitxers sencers…",
+        "sidecars": "S’estan mesurant els fitxers auxiliars…"
+      },
+      "slowNote": "Les carpetes en una unitat de xarxa poden trigar una estona.",
+      "groupHeader": "{{copies}} còpies idèntiques · {{size}} cadascuna",
+      "keep": "Conserva",
+      "extra": "Sobrera",
+      "worked": "Editada o valorada",
+      "failed": "La cerca de duplicats ha fallat",
+      "noneFound": "No s’ha trobat cap duplicat",
+      "noneFoundDesc": "S’han revisat {{total}} fitxers. Cap no té una còpia idèntica.",
+      "resultsTitle": "Grups de fitxers idèntics: {{groups}}",
+      "reclaimable": "Espai que ocupen les còpies sobreres, amb els fitxers auxiliars: {{size}}",
+      "markRejected": "Marca les sobreres com a rebutjades ({{extras}})",
+      "markedToast": "Còpies marcades com a rebutjades: {{extras}}. Encara són al disc. Per treure-les, filtra per {{rejected}} i fes servir {{deleteRejected}}.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -674,6 +760,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -694,6 +782,7 @@
       "logsButton": "Obrir",
       "logsDesc": "Consulteu el fitxer de registre de l'aplicació per solucionar problemes. El registre es troba a:",
       "modals": {
+        "searchIndexMessage": "Voleu esborrar l'índex de cerca?\n\nL'índex de cada carpeta es tornarà a crear en segon pla la propera vegada que l'obriu.",
         "confirmCacheTitle": "Confirmar eliminació de la memòria cau",
         "confirmClearCache": "Esborrar memòria cau"
       },
@@ -709,6 +798,8 @@
         "resettingLayout": "Restablint l'espai de treball..."
       },
       "storage": {
+        "searchIndex": "Índex de cerca",
+        "searchIndexDesc": "Utilitzat per la cerca amb IA. Es torna a crear en segon pla en reobrir una carpeta.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -902,5 +993,10 @@
     "confirm_many": "Move {{count}} files to the trash",
     "confirm_one": "Move {{count}} file to the trash",
     "confirm_other": "Move {{count}} files to the trash"
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polígon"
+    }
   }
 }

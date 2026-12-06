@@ -22,7 +22,6 @@ use crate::metadata::sidecar::lock_sidecars;
 use crate::platform::android::*;
 use anyhow::Result;
 use chrono::{DateTime, Local, Utc};
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -206,19 +205,7 @@ pub(crate) fn duplicate_file_on_disk_with(
     Ok(dest_path.to_string_lossy().into_owned())
 }
 
-pub(crate) fn copied_sidecar_without_stack(source: &Path) -> std::io::Result<Vec<u8>> {
-    let bytes = fs::read(source)?;
-    match serde_json::from_slice::<Value>(&bytes) {
-        Ok(Value::Object(mut metadata)) => {
-            if metadata.remove("stack").is_some() {
-                serde_json::to_vec_pretty(&metadata).map_err(std::io::Error::other)
-            } else {
-                Ok(bytes)
-            }
-        }
-        _ => Ok(bytes),
-    }
-}
+pub(crate) use transfer::copied_sidecar_without_stack;
 
 fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), String> {
     if is_video_project_file(source) {
@@ -1566,9 +1553,11 @@ mod card_mode_tests {
     use crate::library::presets::handle_export_presets_to_file;
     #[cfg(feature = "mcp")]
     use crate::library::sidecars::create_virtual_copy_from_draft;
-    use crate::library::sidecars::{clear_all_sidecars, create_virtual_copy_on_disk};
+    use crate::library::sidecars::{clear_all_sidecars_blocking, create_virtual_copy_on_disk};
     use crate::metadata::sidecar::ImageMetadata;
     use crate::metadata::xmp::{extract_xmp_rating, sync_metadata_to_xmp};
+    #[cfg(feature = "mcp")]
+    use serde_json::Value;
 
     fn assert_read_only<T: std::fmt::Debug>(result: Result<T, String>) {
         assert_eq!(result.unwrap_err(), CARD_READ_ONLY_ERROR);
@@ -2000,9 +1989,9 @@ mod card_mode_tests {
         let _mode = CardMode::on(&f.card);
         let before = snapshot(&f.card);
 
-        assert_read_only(clear_all_sidecars(path_str(&f.dcim)));
+        assert_read_only(clear_all_sidecars_blocking(path_str(&f.dcim)));
         let parent = f.card.parent().unwrap();
-        assert_eq!(clear_all_sidecars(path_str(parent)).unwrap(), 1);
+        assert_eq!(clear_all_sidecars_blocking(path_str(parent)).unwrap(), 1);
         assert!(!f.library.join("IMG_0001.jpg.rrdata").exists());
         assert_eq!(snapshot(&f.card), before);
     }
@@ -2050,6 +2039,7 @@ mod card_mode_tests {
 mod export_framing_sidecar_transactions {
     use super::*;
     use crate::metadata::sidecar::update_export_framing;
+    use serde_json::Value;
     use serde_json::json;
 
     #[test]
@@ -2182,7 +2172,7 @@ mod history_companion_reference_checks {
             Some("renamed")
         );
         assert_eq!(
-            crate::library::sidecars::clear_all_sidecars(
+            crate::library::sidecars::clear_all_sidecars_blocking(
                 destination.to_string_lossy().into_owned()
             )
             .unwrap(),

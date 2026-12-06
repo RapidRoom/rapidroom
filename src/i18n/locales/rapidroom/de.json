@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Duplikate suchen"
     },
     "toasts": {
       "albumFilesUnreachable": "Keine Dateien dieses Albums sind erreichbar. Bitte den Datenträger verbinden oder die Ordner neu zuordnen, falls sie verschoben wurden.",
@@ -167,6 +168,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Vorhandene Bearbeitungen wurden beibehalten; keine unterstützten Anpassungen wurden importiert."
+    },
+    "library": {
+      "findDuplicates": "Duplikate in dieser Ansicht suchen"
     }
   },
   "denoiseQueue": {
@@ -225,11 +229,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Klicken, um Eckpunkte hinzuzufügen. Auf den ersten Eckpunkt klicken, um die Form zu schließen. Rücktaste entfernt den letzten Eckpunkt.",
+        "editHint": "Eckpunkt ziehen, um ihn zu verschieben. Auf die Kontur klicken, um einen Eckpunkt hinzuzufügen; zum Entfernen einen Eckpunkt auswählen und Entf drücken oder mit der rechten Maustaste anklicken."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Fokusentfernung"
+      },
+      "sharpness": {
+        "label": "Schärfe",
+        "measuring": "Wird gemessen…",
+        "none": "Kein Wert"
       }
     },
     "presets": {
@@ -359,6 +372,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -380,6 +414,13 @@
         "oneOnly": "Nur 1",
         "threeOnly": "Nur 3",
         "twoOnly": "Nur 2"
+      },
+      "sharpness": {
+        "title": "Nach Schärfe filtern",
+        "all": "Alle",
+        "blurry": "Unscharf",
+        "sharp": "Scharf",
+        "hint": "Die Schärfe vergleicht Fotos, die unter ähnlichen Bedingungen aufgenommen wurden: Eine Nachtaufnahme mit hoher ISO erhält einen niedrigeren Wert als eine bei Tageslicht."
       }
     },
     "header": {
@@ -452,7 +493,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Schärfe"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -638,6 +680,50 @@
       "undoLast_one": "Letztes Umbenennen rückgängig ({{count}} Foto)",
       "undoLast_other": "Letztes Umbenennen rückgängig ({{count}} Fotos)",
       "undone": "Umbenennen rückgängig gemacht"
+    },
+    "duplicates": {
+      "title": "Doppelte Dateien suchen",
+      "scope": "Zu prüfende Fotos: {{total}}. Nur Dateien mit exakt gleichen Bytes gelten als Duplikate.",
+      "keepRules": "Welche Kopie behalten",
+      "rule": {
+        "worked": "Eine Kopie, die du bearbeitet, bewertet, markiert, beschriftet oder verschlagwortet hast, gewinnt immer",
+        "preferredFolder": "Bevorzugte Ordner",
+        "format": "Dateiformat",
+        "modified": "Dateidatum",
+        "shortestPath": "Kürzester Pfad"
+      },
+      "preferOlder": "Älter",
+      "preferNewer": "Neuer",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "removeRule": "Regel entfernen",
+      "removeFolder": "Ordner entfernen",
+      "addFolder": "Ordner hinzufügen",
+      "addRule": "Regel hinzufügen",
+      "noPreferredFolders": "Noch keine Ordner. Eine Kopie in einem früher genannten Ordner gewinnt.",
+      "tieBreak": "Die Regeln gelten von oben nach unten, bis eine Kopie übrig ist. Bei Gleichstand gewinnt der alphabetisch erste Pfad.",
+      "marksOnly": "Nichts wird gelöscht oder verschoben. Die zusätzlichen Kopien erhalten nur die Markierung „Abgelehnt“, die du rückgängig machen kannst.",
+      "start": "Duplikate suchen",
+      "stage": {
+        "size": "Dateigrößen werden verglichen…",
+        "head": "Dateianfänge werden verglichen…",
+        "full": "Ganze Dateien werden verglichen…",
+        "sidecars": "Sidecar-Dateien werden gemessen…"
+      },
+      "slowNote": "Ordner auf einer Netzwerkfreigabe können eine Weile dauern.",
+      "groupHeader": "{{copies}} identische Kopien · je {{size}}",
+      "keep": "Behalten",
+      "extra": "Extra",
+      "worked": "Bearbeitet oder bewertet",
+      "failed": "Duplikatsuche fehlgeschlagen",
+      "noneFound": "Keine Duplikate gefunden",
+      "noneFoundDesc": "{{total}} Dateien geprüft. Keine hat eine identische Kopie.",
+      "resultsTitle": "Gruppen identischer Dateien: {{groups}}",
+      "reclaimable": "Platz der zusätzlichen Kopien samt Sidecars: {{size}}",
+      "markRejected": "Zusätzliche als abgelehnt markieren ({{extras}})",
+      "markedToast": "Als abgelehnt markiert: {{extras}}. Die Dateien sind noch auf der Festplatte. Zum Entfernen nach {{rejected}} filtern und {{deleteRejected}} verwenden.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -658,6 +744,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -678,6 +766,7 @@
       "logsButton": "Öffnen",
       "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
+        "searchIndexMessage": "Möchten Sie den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
         "confirmCacheTitle": "Cache löschen bestätigen",
         "confirmClearCache": "Cache löschen"
       },
@@ -693,6 +782,8 @@
         "resettingLayout": "Arbeitsbereich wird zurückgesetzt..."
       },
       "storage": {
+        "searchIndex": "Suchindex",
+        "searchIndexDesc": "Wird für die KI-Suche verwendet. Beim erneuten Öffnen eines Ordners wird er im Hintergrund neu aufgebaut.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -880,5 +971,10 @@
     "files_other": "{{count}} files will be moved to the trash:",
     "confirm_one": "Move {{count}} file to the trash",
     "confirm_other": "Move {{count}} files to the trash"
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polygon"
+    }
   }
 }

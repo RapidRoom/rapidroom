@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "尋找重複項目"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -164,6 +165,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "已保留現有編輯；未匯入支援的調整。"
+    },
+    "library": {
+      "findDuplicates": "在目前檢視中尋找重複項目"
     }
   },
   "denoiseQueue": {
@@ -222,11 +226,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "按一下以新增頂點。按一下第一個頂點以封閉形狀。按 Backspace 刪除最後一個頂點。",
+        "editHint": "拖曳頂點即可移動。按一下輪廓可新增頂點；選取頂點後按 Delete 或按右鍵即可刪除。"
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "對焦距離"
+      },
+      "sharpness": {
+        "label": "清晰度",
+        "measuring": "正在測量…",
+        "none": "無評分"
       }
     },
     "presets": {
@@ -354,6 +367,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -375,6 +409,13 @@
         "oneOnly": "僅 1 星",
         "threeOnly": "僅 3 星",
         "twoOnly": "僅 2 星"
+      },
+      "sharpness": {
+        "title": "依清晰度篩選",
+        "all": "全部",
+        "blurry": "模糊",
+        "sharp": "清晰",
+        "hint": "清晰度用於比較在相近條件下拍攝的照片：高 ISO 夜景的分數會低於白天的照片。"
       }
     },
     "header": {
@@ -447,7 +488,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "清晰度"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -633,6 +675,50 @@
       "undoLast_one": "復原上次重新命名（{{count}} 張照片）",
       "undoLast_other": "復原上次重新命名（{{count}} 張照片）",
       "undone": "已復原重新命名"
+    },
+    "duplicates": {
+      "title": "尋找重複檔案",
+      "scope": "待檢查相片：{{total}}。只有位元組完全相同的檔案才算重複。",
+      "keepRules": "保留哪個副本",
+      "rule": {
+        "worked": "已編輯、評分、挑選、加上色彩標籤或標籤的副本一律優先",
+        "preferredFolder": "偏好資料夾",
+        "format": "檔案格式",
+        "modified": "檔案日期",
+        "shortestPath": "最短路徑"
+      },
+      "preferOlder": "較舊",
+      "preferNewer": "較新",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "removeRule": "移除規則",
+      "removeFolder": "移除資料夾",
+      "addFolder": "新增資料夾",
+      "addRule": "新增規則",
+      "noPreferredFolders": "尚無資料夾。清單中較前面資料夾裡的副本優先。",
+      "tieBreak": "規則由上而下套用，直到只剩一個副本。若仍平手，依字母順序排在最前的路徑保留。",
+      "marksOnly": "不會刪除或移動任何檔案。多餘的副本只會標上「已拒絕」，可以復原。",
+      "start": "尋找重複項目",
+      "stage": {
+        "size": "正在比較檔案大小…",
+        "head": "正在比較每個檔案的開頭…",
+        "full": "正在比較整個檔案…",
+        "sidecars": "正在統計附屬檔案…"
+      },
+      "slowNote": "網路共用上的資料夾可能需要一些時間。",
+      "groupHeader": "{{copies}} 個相同副本 · 每個 {{size}}",
+      "keep": "保留",
+      "extra": "多餘",
+      "worked": "已編輯或已評分",
+      "failed": "尋找重複項目失敗",
+      "noneFound": "找不到重複項目",
+      "noneFoundDesc": "已檢查 {{total}} 個檔案，沒有相同的副本。",
+      "resultsTitle": "相同檔案群組：{{groups}}",
+      "reclaimable": "多餘副本（含附屬檔案）佔用的空間：{{size}}",
+      "markRejected": "將多餘副本標為已拒絕（{{extras}}）",
+      "markedToast": "已標為已拒絕：{{extras}}。檔案仍在磁碟上。如要刪除，請依「{{rejected}}」篩選，再使用「{{deleteRejected}}」。",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -651,6 +737,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -674,6 +762,7 @@
       "logsButton": "開啟",
       "logsDesc": "檢視應用程式的日誌檔案以進行故障排除。日誌檔案位於：",
       "modals": {
+        "searchIndexMessage": "確定要清除搜尋索引嗎？\n\n下次開啟每個資料夾時，其索引將在背景重建。",
         "confirmCacheTitle": "確認刪除快取",
         "confirmClearCache": "清除快取"
       },
@@ -689,6 +778,8 @@
         "resettingLayout": "正在重設工作區..."
       },
       "storage": {
+        "searchIndex": "搜尋索引",
+        "searchIndexDesc": "用於 AI 搜尋。重新開啟資料夾時會在背景重建。",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -870,5 +961,10 @@
     "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
     "files_other": "{{count}} files will be moved to the trash:",
     "confirm_other": "Move {{count}} files to the trash"
+  },
+  "masks": {
+    "types": {
+      "polygon": "多邊形"
+    }
   }
 }

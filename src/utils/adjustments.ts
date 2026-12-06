@@ -1367,7 +1367,7 @@ export const pastePatch = (
     includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
   };
   const base = defaults ?? INITIAL_ADJUSTMENTS;
-  return Object.fromEntries(
+  const patch = Object.fromEntries(
     includedAdjustments
       .filter((key) => hasKey(copied, key))
       .map((key) => [key, copied[key as keyof Adjustments]] as const)
@@ -1376,6 +1376,15 @@ export const pastePatch = (
           mode !== PasteMode.Merge || JSON.stringify(value) !== JSON.stringify(base[key as keyof Adjustments]),
       ),
   ) as Partial<Adjustments>;
+  // The curves are one setting spread over four keys: keep them in step so the panel shows the curve that renders.
+  if (CURVE_ADJUSTMENT_KEYS.some((key) => hasKey(patch, key))) {
+    for (const key of CURVE_ADJUSTMENT_KEYS) {
+      if (includedAdjustments.includes(key) && hasKey(copied, key)) {
+        (patch as Record<string, unknown>)[key] = copied[key as keyof Adjustments];
+      }
+    }
+  }
+  return patch;
 };
 
 export const ADJUSTMENT_SECTIONS: Sections = {

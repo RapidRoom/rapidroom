@@ -71,7 +71,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Знайти дублікати"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -128,6 +129,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Existing edits kept; no supported adjustments were imported."
+    },
+    "library": {
+      "findDuplicates": "Знайти дублікати в перегляді"
     }
   },
   "denoiseQueue": {
@@ -178,11 +182,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Клацайте, щоб додати вершини. Клацніть першу вершину, щоб замкнути фігуру. Backspace видаляє останню вершину.",
+        "editHint": "Перетягніть вершину, щоб перемістити її. Клацніть контур, щоб додати вершину; щоб видалити вершину, виділіть її й натисніть Delete або клацніть її правою кнопкою миші."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Дистанція фокусування"
+      },
+      "sharpness": {
+        "label": "Різкість",
+        "measuring": "Вимірювання…",
+        "none": "Немає оцінки"
       }
     },
     "presets": {
@@ -289,6 +302,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -302,6 +336,13 @@
     "filters": {
       "flag": {
         "unflagged": "Unflagged"
+      },
+      "sharpness": {
+        "title": "Фільтр за різкістю",
+        "all": "Усі",
+        "blurry": "Нерізкі",
+        "sharp": "Різкі",
+        "hint": "Різкість порівнює знімки, зроблені за схожих умов: нічний кадр із високим ISO отримує нижчу оцінку, ніж денний."
       }
     },
     "header": {
@@ -381,7 +422,8 @@
       }
     },
     "sort": {
-      "folderDate": "Folder & Date Taken"
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Різкість"
     },
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
@@ -528,6 +570,50 @@
       "undoLast_many": "Undo last rename ({{count}} photos)",
       "undoLast_other": "Undo last rename ({{count}} photos)",
       "undone": "Rename undone"
+    },
+    "duplicates": {
+      "title": "Пошук дублікатів файлів",
+      "scope": "Фото для перевірки: {{total}}. Дублікатами вважаються лише файли з повністю однаковими байтами.",
+      "keepRules": "Яку копію залишити",
+      "rule": {
+        "worked": "Копія, яку ви редагували, оцінили, відібрали, позначили кольором або тегами, завжди перемагає",
+        "preferredFolder": "Бажані теки",
+        "format": "Формат файлу",
+        "modified": "Дата файлу",
+        "shortestPath": "Найкоротший шлях"
+      },
+      "preferOlder": "Старіша",
+      "preferNewer": "Новіша",
+      "moveUp": "Вгору",
+      "moveDown": "Вниз",
+      "removeRule": "Прибрати правило",
+      "removeFolder": "Прибрати теку",
+      "addFolder": "Додати теку",
+      "addRule": "Додати правило",
+      "noPreferredFolders": "Тек поки немає. Перемагає копія в теці вище за списком.",
+      "tieBreak": "Правила застосовуються згори донизу, доки не залишиться одна копія. За рівності перемагає перший за абеткою шлях.",
+      "marksOnly": "Нічого не видаляється й не переміщується. Зайві копії лише отримують позначку «Відхилено», яку можна скасувати.",
+      "start": "Знайти дублікати",
+      "stage": {
+        "size": "Порівняння розмірів файлів…",
+        "head": "Порівняння початку кожного файлу…",
+        "full": "Порівняння файлів повністю…",
+        "sidecars": "Підрахунок супровідних файлів…"
+      },
+      "slowNote": "Теки в мережевому сховищі можуть оброблятися довго.",
+      "groupHeader": "Однакових копій: {{copies}} · по {{size}}",
+      "keep": "Залишити",
+      "extra": "Зайва",
+      "worked": "Відредаговано або оцінено",
+      "failed": "Пошук дублікатів не вдався",
+      "noneFound": "Дублікатів не знайдено",
+      "noneFoundDesc": "Перевірено файлів: {{total}}. Жоден не має однакової копії.",
+      "resultsTitle": "Груп однакових файлів: {{groups}}",
+      "reclaimable": "Місце, яке займають зайві копії разом із супровідними файлами: {{size}}",
+      "markRejected": "Позначити зайві як відхилені ({{extras}})",
+      "markedToast": "Позначено як відхилені: {{extras}}. Файли досі на диску. Щоб видалити їх, відфільтруйте за «{{rejected}}» і скористайтеся «{{deleteRejected}}».",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -552,6 +638,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -609,7 +697,12 @@
       "shootingInfoDesc": "Lens, focal length, aperture, shutter speed and ISO above each photo. Long lens names shorten first."
     },
     "data": {
+      "modals": {
+        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття."
+      },
       "storage": {
+        "searchIndex": "Пошуковий індекс",
+        "searchIndexDesc": "Використовується для пошуку зі ШІ. Перебудовується у фоновому режимі після повторного відкриття папки.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -804,5 +897,10 @@
     "confirm_many": "Move {{count}} files to the trash",
     "confirm_one": "Move {{count}} file to the trash",
     "confirm_other": "Move {{count}} files to the trash"
+  },
+  "masks": {
+    "types": {
+      "polygon": "Багатокутник"
+    }
   }
 }

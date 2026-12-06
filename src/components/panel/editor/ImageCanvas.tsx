@@ -73,6 +73,7 @@ import CloneSourceOverlay from './overlays/CloneSourceOverlay';
 import { ROTATE_RING_PX, rotateCursor } from '../../../utils/rotateCursor';
 import {
   PenMaskShape,
+  PolygonMaskShape,
   PlaneEllipseShape,
   PlaneRectangleShape,
   RectangleMaskShape,
@@ -1054,15 +1055,22 @@ const MaskOverlay = memo(
       strokeWidth: isSelected ? 3 : 2,
     };
 
-    if (subMask.type === Mask.Rectangle || subMask.type === Mask.Pen || (subMask.type === Mask.Radial && p.plane)) {
+    if (
+      subMask.type === Mask.Rectangle ||
+      subMask.type === Mask.Pen ||
+      subMask.type === Mask.Polygon ||
+      (subMask.type === Mask.Radial && p.plane)
+    ) {
       const ShapeMask =
         subMask.type === Mask.Pen
           ? PenMaskShape
-          : subMask.type === Mask.Radial
-            ? PlaneEllipseShape
-            : p.plane
-              ? PlaneRectangleShape
-              : RectangleMaskShape;
+          : subMask.type === Mask.Polygon
+            ? PolygonMaskShape
+            : subMask.type === Mask.Radial
+              ? PlaneEllipseShape
+              : p.plane
+                ? PlaneRectangleShape
+                : RectangleMaskShape;
       return (
         <ShapeMask
           parameters={p}
@@ -2944,13 +2952,14 @@ const ImageCanvas = memo(
             };
           } else if (activeSubMask.type === Mask.Rectangle) {
             initialParams = { ...initialParams, centerX: x, centerY: y, width: 0, height: 0, rotation: 0 };
-          } else if (activeSubMask.type === Mask.Pen) {
+          } else if (activeSubMask.type === Mask.Pen || activeSubMask.type === Mask.Polygon) {
             const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
             const shown =
               maskTrackWarp && isMasking
                 ? mapParameters(activeSubMask.type, activeSubMask.parameters, maskTrackWarp)
                 : activeSubMask.parameters;
-            initialParams = { ...shown, points: [...(shown.points ?? []), newPenPoint({ x, y })] };
+            const point = activeSubMask.type === Mask.Pen ? newPenPoint({ x, y }) : { x, y };
+            initialParams = { ...shown, points: [...(shown.points ?? []), point] };
             updateSubMask(activeId, { parameters: initialParams });
           }
 
@@ -3502,7 +3511,7 @@ const ImageCanvas = memo(
         isDrawing.current = false;
         const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
 
-        if (activeSubMask.type === Mask.Pen) {
+        if (activeSubMask.type === Mask.Pen || activeSubMask.type === Mask.Polygon) {
           if (localInitialDrawParams) updateSubMask(activeId, { parameters: localInitialDrawParams });
           setLocalInitialDrawParams(null);
           dragStartPointer.current = null;

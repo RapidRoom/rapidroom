@@ -52,7 +52,8 @@ import {
   snapTicks,
   ticksToSeconds,
 } from '../utils/video/time';
-import { debouncedSave, useEditorStore } from './useEditorStore';
+import { debouncedSave, waitForPendingEditorSaves } from '../utils/editorAutosave';
+import { useEditorStore } from './useEditorStore';
 import { useSettingsStore } from './useSettingsStore';
 import { chooseSavePath, ensureMedia, fileStem, folderOf, getVideo, joinPath, readSidecarLook } from './useVideoStore';
 import { VideoTaskHandle, startVideoTask } from './videoJobs';
@@ -61,7 +62,7 @@ import { CLIP_LOOK, pause, playbackProject } from './videoPlayback';
 import { ensureTitleRasters, viewRequest } from './videoView';
 import { rootProject } from '../utils/video/nesting';
 import { withRevision } from '../utils/video/revisions';
-import { prepareImmichExport } from '../utils/immichApi';
+import { finishImmichExport, prepareImmichExport } from '../utils/immichApi';
 import { portableFileStem } from '../utils/portableFileName';
 
 export type VideoExportStatus = 'idle' | 'exporting' | 'cancelling' | 'success' | 'error' | 'cancelled';
@@ -593,6 +594,7 @@ const runQueue = async (jobs: Array<ExportJob>, uploads: boolean) => {
   clearTimeout(resetTimer);
   pause();
   debouncedSave.flush();
+  await waitForPendingEditorSaves();
   setExport({ status: 'exporting', current: 0, total: jobs.length, frame: 0, frames: 0, outputs: [], errors: [] });
   const task = startVideoTask(
     'export',
@@ -630,6 +632,9 @@ const runQueue = async (jobs: Array<ExportJob>, uploads: boolean) => {
       }
       if (cancelRequested) break;
     }
+  }
+  if (uploads && jobs.length > 0) {
+    await finishImmichExport(folderOf(jobs[0].output)).catch(console.error);
   }
   const status: VideoExportStatus = cancelRequested
     ? 'cancelled'

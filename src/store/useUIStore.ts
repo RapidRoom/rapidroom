@@ -93,6 +93,11 @@ interface CullingModalState {
   pathsToCull: Array<string>;
 }
 
+interface DuplicatesModalState {
+  isOpen: boolean;
+  paths: Array<string>;
+}
+
 export type WorkspaceMode = 'photo' | 'video';
 export type VideoLayout = 'landscape' | 'portrait';
 export type LayoutSlot = WorkspaceMode | 'videoPortrait';
@@ -600,6 +605,7 @@ export interface UIState extends RapidRoomUIState {
   deleteChoicesModalState: DeleteChoicesModalState;
   mergeModalState: MergeModalState;
   cullingModalState: CullingModalState;
+  duplicatesModalState: DuplicatesModalState;
   collageModalState: CollageModalState;
   openModals: number;
 
@@ -612,6 +618,7 @@ export interface UIState extends RapidRoomUIState {
   libraryRefreshHandler: (() => Promise<void>) | null;
   setLibraryRefreshHandler: (handler: (() => Promise<void>) | null) => void;
   searchFocusRequest: number;
+  smartAlbumEditRequest: number;
   requestSearchFocus: () => void;
   toggleFullScreen: () => void;
   toggleViewerWindow: () => void;
@@ -698,6 +705,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   deleteChoicesModalState: { choices: [], isOpen: false },
   mergeModalState: CLOSED_MERGE_MODAL_STATE,
   cullingModalState: { isOpen: false, pathsToCull: [] },
+  duplicatesModalState: { isOpen: false, paths: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
 
@@ -853,6 +861,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   libraryRefreshHandler: null,
   setLibraryRefreshHandler: (handler) => set({ libraryRefreshHandler: handler }),
   searchFocusRequest: 0,
+  smartAlbumEditRequest: 0,
   requestSearchFocus: () => set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })),
 }));
 
