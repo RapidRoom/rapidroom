@@ -205,7 +205,8 @@ mod tests {
         };
         let settings: ExportSettings = serde_json::from_value(json!({
             "jpegQuality": 90,
-            "keepMetadata": keep_metadata
+            "keepMetadata": keep_metadata,
+            "stripGps": false
         }))
         .unwrap();
         let metadata = ImageMetadata {

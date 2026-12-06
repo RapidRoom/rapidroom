@@ -1669,21 +1669,52 @@ mod exif_snapshot_tests {
         exif["Make"].trim_matches('"')
     }
 
+    /// IFD0 holding only the Exif IFD pointer, followed by an Exif IFD.
+    fn tiff_with_exif_ifd(entries: &[(u16, u16, u32, Vec<u8>)]) -> Vec<u8> {
+        let mut out = b"II".to_vec();
+        out.extend(42u16.to_le_bytes());
+        out.extend(8u32.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        let exif_at = 8 + 2 + 12 + 4;
+        out.extend(0x8769u16.to_le_bytes());
+        out.extend(4u16.to_le_bytes());
+        out.extend(1u32.to_le_bytes());
+        out.extend((exif_at as u32).to_le_bytes());
+        out.extend(0u32.to_le_bytes());
+        out.extend((entries.len() as u16).to_le_bytes());
+        let mut data_offset = exif_at + 2 + entries.len() * 12 + 4;
+        let mut data: Vec<u8> = Vec::new();
+        for (tag, kind, count, value) in entries {
+            out.extend(tag.to_le_bytes());
+            out.extend(kind.to_le_bytes());
+            out.extend(count.to_le_bytes());
+            if value.len() <= 4 {
+                let mut inline = value.clone();
+                inline.resize(4, 0);
+                out.extend(inline);
+            } else {
+                out.extend((data_offset as u32).to_le_bytes());
+                data_offset += value.len();
+                data.extend(value);
+            }
+        }
+        out.extend(0u32.to_le_bytes());
+        out.extend(data);
+        out
+    }
+
     #[test]
     fn focal_length_is_not_fabricated_as_35mm_equivalent() {
         let rational = [18000u32.to_le_bytes(), 1000u32.to_le_bytes()].concat();
-        let without_equivalent = rating_samples::tiff(true, &[(0x920a, 5, 1, rational.clone())]);
+        let without_equivalent = tiff_with_exif_ifd(&[(0x920a, 5, 1, rational.clone())]);
         let map = extract_metadata(&without_equivalent).unwrap();
         assert_eq!(map["FocalLength"], "18");
         assert!(!map.contains_key("FocalLengthIn35mmFilm"));
 
-        let with_equivalent = rating_samples::tiff(
-            true,
-            &[
-                (0x920a, 5, 1, rational),
-                (0xa405, 3, 1, 29u16.to_le_bytes().to_vec()),
-            ],
-        );
+        let with_equivalent = tiff_with_exif_ifd(&[
+            (0x920a, 5, 1, rational),
+            (0xa405, 3, 1, 29u16.to_le_bytes().to_vec()),
+        ]);
         let map = extract_metadata(&with_equivalent).unwrap();
         assert_eq!(map["FocalLength"], "18");
         assert!(map["FocalLengthIn35mmFilm"].starts_with("29"));
