@@ -633,11 +633,13 @@ pub async fn start_background_indexing(
         let jobs: Vec<IndexJob> = match fs::read_dir(&folder_path) {
             Ok(entries) => {
                 let mut files = Vec::new();
+                let mut names = HashSet::new();
                 let mut listing_complete = true;
                 for entry in entries {
                     match entry {
                         Ok(entry) => {
                             let path = entry.path();
+                            names.extend(file_name(&path));
                             if path.is_file()
                                 && is_supported_image_file(path.to_string_lossy().as_ref())
                             {
@@ -647,7 +649,6 @@ pub async fn start_background_indexing(
                         Err(_) => listing_complete = false,
                     }
                 }
-                let names: HashSet<String> = files.iter().filter_map(|p| file_name(p)).collect();
                 pruned = prune_embeddings(&mut embedding_store, &names, listing_complete);
                 files
                     .into_iter()

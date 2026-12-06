@@ -242,6 +242,16 @@ impl FolderCache {
     }
 }
 
+/// Every name in `folder`, or None when the listing failed or came back empty (an
+/// offline share), so cached scores are never pruned on a partial view.
+fn listed_names(folder: &Path) -> Option<HashSet<String>> {
+    let mut names = HashSet::new();
+    for entry in std::fs::read_dir(folder).ok()? {
+        names.insert(entry.ok()?.file_name().to_string_lossy().into_owned());
+    }
+    (!names.is_empty()).then_some(names)
+}
+
 fn split(source: &Path) -> Option<(PathBuf, String)> {
     Some((
         source.parent()?.to_path_buf(),
@@ -444,7 +454,7 @@ pub async fn request_focus_scores(
         let front = front.unwrap_or(false);
         let mut known = HashMap::new();
         let mut prepared = Vec::new();
-        let mut requested: HashMap<PathBuf, HashSet<String>> = HashMap::new();
+        let mut folders = HashSet::new();
         let mut seen = HashSet::new();
         for path in paths {
             if !seen.insert(path.clone()) {
@@ -456,14 +466,18 @@ pub async fn request_focus_scores(
                 continue;
             }
             let fingerprint = Fingerprint::read(&source);
-            if !front && let Some((folder, name)) = split(&source) {
-                requested.entry(folder).or_default().insert(name);
+            if !front && let Some((folder, _)) = split(&source) {
+                folders.insert(folder);
             }
             prepared.push((path, source, fingerprint));
         }
+        let listings: Vec<(PathBuf, HashSet<String>)> = folders
+            .into_iter()
+            .filter_map(|folder| listed_names(&folder).map(|names| (folder, names)))
+            .collect();
         {
             let mut scorer = lock.lock().unwrap_or_else(PoisonError::into_inner);
-            for (folder, names) in requested {
+            for (folder, names) in listings {
                 scorer
                     .caches
                     .entry(folder.clone())
@@ -669,24 +683,31 @@ mod tests {
         let gone = photos.join("gone.jpg");
         std::fs::write(&keep, b"keep").unwrap();
         std::fs::write(&gone, b"gone").unwrap();
+        let other = photos.join("other.jpg");
+        std::fs::write(&other, b"other").unwrap();
         let measured = Measured {
             sharpness: 61.5,
             focus: 900.0,
         };
         let mut cache = FolderCache::load(&cache_dir, &photos);
-        for path in [&keep, &gone] {
+        for path in [&keep, &gone, &other] {
             let (_, name) = split(path).unwrap();
             cache.store(name, Fingerprint::read(path).unwrap(), Some(measured));
         }
         cache.save(&cache_dir).unwrap();
 
-        assert!(cache.retain_names(&HashSet::from(["keep.jpg".to_string()])));
+        std::fs::remove_file(&gone).unwrap();
+        // An album may request only keep.jpg; the folder listing still keeps other.jpg.
+        let names = listed_names(&photos).unwrap();
+        assert!(cache.retain_names(&names));
         assert!(cache.dirty);
         cache.save(&cache_dir).unwrap();
         let saved = FolderCache::load(&cache_dir, &photos);
         assert!(saved.entries.contains_key("keep.jpg"));
+        assert!(saved.entries.contains_key("other.jpg"));
         assert!(!saved.entries.contains_key("gone.jpg"));
-        assert!(!cache.retain_names(&HashSet::from(["keep.jpg".to_string()])));
+        assert!(!cache.retain_names(&names));
+        assert!(listed_names(&dir.path().join("offline")).is_none());
     }
 
     #[test]

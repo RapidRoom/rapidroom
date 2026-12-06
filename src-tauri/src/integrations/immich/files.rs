@@ -176,7 +176,9 @@ async fn run(
 fn partial_path(path: &Path, asset_id: &str) -> Result<PathBuf, String> {
     let parent = path.parent().ok_or("Invalid cache path")?;
     let name = path.file_name().ok_or("Invalid cache path")?;
-    Ok(parent.join(format!(".{}.{asset_id}{PARTIAL}", name.to_string_lossy())))
+    // A hash, not the name itself, so a long server file name can't exceed NAME_MAX.
+    let hash = blake3::hash(name.as_encoded_bytes()).to_hex();
+    Ok(parent.join(format!(".{asset_id}.{}{PARTIAL}", &hash[..16])))
 }
 
 async fn fetch(
@@ -435,9 +437,8 @@ mod tests {
         let first = partial_path(Path::new("/cache/asset/First.ARW"), id).unwrap();
         let second = partial_path(Path::new("/cache/asset/Second.ARW"), id).unwrap();
         assert_ne!(first, second);
-        assert_eq!(
-            first,
-            PathBuf::from(format!("/cache/asset/.First.ARW.{id}{PARTIAL}"))
-        );
+        assert_eq!(first.parent(), Some(Path::new("/cache/asset")));
+        let long = partial_path(&Path::new("/cache/asset").join("x".repeat(250)), id).unwrap();
+        assert!(long.file_name().unwrap().len() < 255);
     }
 }
