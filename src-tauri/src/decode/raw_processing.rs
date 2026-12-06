@@ -345,10 +345,11 @@ pub fn develop_raw_image(
     } else {
         (HIGHLIGHT_HEADROOM, denoise)
     };
-    let finish = |camera: Option<Camera>| Finish {
+    let finish = |camera: Option<Camera>, floor: [f32; 3]| Finish {
         camera,
         orientation,
         denoise,
+        floor,
     };
 
     if cfa_balance.is_some() {
@@ -368,7 +369,7 @@ pub fn develop_raw_image(
             },
             camera: Some(camera.matrix),
         };
-        let finish = finish(Some(camera));
+        let finish = finish(Some(camera), mosaic.floor());
         let image = if fast_demosaic {
             let (data, dim) = mosaic.bin();
             check_cancel()?;
@@ -422,7 +423,7 @@ pub fn develop_raw_image(
             &data,
             crop.d.w as u32,
             crop.d.h as u32,
-            &finish(Some(camera)),
+            &finish(Some(camera), [0.0; 3]),
         );
         return Ok((DynamicImage::ImageRgb32F(image), capture));
     }
