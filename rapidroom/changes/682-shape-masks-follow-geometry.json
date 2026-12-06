@@ -1,0 +1,13 @@
+{
+  "id": "shape-masks-follow-geometry",
+  "title": "Shape masks stay on the same content when you rotate, flip or straighten",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Radial, linear, rectangle, pen, polygon, brush and flow masks (and the shapes of AI patches) are saved in the rotated, flipped, straightened frame, so changing that frame afterwards left them in place while the photo moved. The editor now moves the saved shape numbers with the photo whenever the 90 degree orientation, a flip or the straighten angle changes. Nothing is rewritten on load: masks saved by older versions render exactly as before until the geometry is edited again. Masks that older versions already left behind by a rotation cannot be recovered."
+}

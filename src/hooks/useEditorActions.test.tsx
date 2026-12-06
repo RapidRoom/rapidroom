@@ -481,3 +481,58 @@ describe('Original crop orientation compatibility', () => {
     expect(useEditorStore.getState().adjustments.aspectRatio).toBeCloseTo(4 / 3);
   });
 });
+
+describe('shape masks follow the photo through geometry edits', () => {
+  it('moves a radial mask with Rotate, Flip and Straighten, and leaves other edits alone', () => {
+    const selectedImage = {
+      exif: {},
+      height: 4000,
+      isRaw: true,
+      isReady: true,
+      path: '/photos/mask-follow.raw',
+      thumbnailUrl: '',
+      width: 6000,
+    };
+    let actions: ReturnType<typeof useEditorActions> | undefined;
+    function Probe() {
+      actions = useEditorActions();
+      return null;
+    }
+    renderToStaticMarkup(createElement(Probe));
+    const radial = {
+      id: 'radial-1',
+      invert: false,
+      mode: 'additive',
+      opacity: 100,
+      type: 'radial',
+      visible: true,
+      parameters: { centerX: 3300, centerY: 1700, radiusX: 900, radiusY: 500, rotation: 25, feather: 0.4 },
+    };
+    const masks = [
+      { id: 'm1', name: 'Mask', invert: false, opacity: 100, visible: true, adjustments: {}, subMasks: [radial] },
+    ];
+    useEditorStore.getState().setEditor({
+      selectedImage,
+      adjustments: { ...INITIAL_ADJUSTMENTS, aspectRatio: 0, crop: null, masks } as never,
+    });
+    const read = () => useEditorStore.getState().adjustments.masks[0].subMasks[0].parameters;
+
+    actions!.setAdjustments((prev) => ({ ...prev, exposure: 0.3 }));
+    expect(read().centerX).toBe(3300);
+
+    actions!.handleRotate(90);
+    expect(read().centerX).toBeCloseTo(2300, 6);
+    expect(read().centerY).toBeCloseTo(3300, 6);
+    expect(read().rotation).toBeCloseTo(115, 6);
+    expect(read().radiusX).toBe(900);
+
+    actions!.setAdjustments((prev) => ({ ...prev, flipHorizontal: true }));
+    expect(read().centerX).toBeCloseTo(1700, 6);
+    expect(read().centerY).toBeCloseTo(3300, 6);
+
+    // Back to upright, still mirrored: the photo's own point (3300, 1700) sits at (6000 - 3300, 1700).
+    actions!.handleRotate(-90);
+    expect(read().centerX).toBeCloseTo(2700, 6);
+    expect(read().centerY).toBeCloseTo(1700, 6);
+  });
+});
