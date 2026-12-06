@@ -564,13 +564,13 @@ impl WgpuDisplay {
         self.set_backgrounds(color, color);
     }
 
+    /// `headroom` must be the one previews render with (`frame_output`), so the highlight
+    /// threshold matches the render's `output_peak` even when the viewer display is SDR.
     pub fn set_clipping_preview(
         &mut self,
         mode: crate::rapidroom::clipping_preview::ClippingPreviewMode,
+        headroom: Headroom,
     ) {
-        let headroom = self.hdr.map_or(Headroom::SDR, |h| {
-            Headroom::from_stops(Headroom::MAX_STOPS).limited_to(h.headroom)
-        });
         let peak = if headroom.is_hdr() {
             self.space.curve().encode(headroom.ratio())
         } else {

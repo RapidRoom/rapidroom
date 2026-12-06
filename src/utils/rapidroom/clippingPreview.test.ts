@@ -13,6 +13,7 @@ import {
   reduceClippingPreview,
   sameClippingPreview,
   thresholdChannelByte,
+  WEBVIEW_JPEG_TOLERANCE,
 } from './clippingPreview';
 
 describe('clippingPreview slider mapping and DOM attributes', () => {
@@ -158,18 +159,20 @@ describe('applyClippingThreshold', () => {
     ]);
   });
 
-  it('builds 256-entry SVG transfer tables matching thresholdChannelByte', () => {
+  it('builds 256-entry SVG transfer tables widened for JPEG error on the WebView path', () => {
     const hi = clippingTransferTable('highlights').split(' ');
     const lo = clippingTransferTable('shadows').split(' ');
     expect(hi).toHaveLength(256);
     expect(lo).toHaveLength(256);
+    const edge = 255 - WEBVIEW_JPEG_TOLERANCE;
     for (let i = 0; i < 256; i++) {
-      expect(hi[i]).toBe(thresholdChannelByte(i, 'highlights') === 255 ? '1' : '0');
-      expect(lo[i]).toBe(thresholdChannelByte(i, 'shadows') === 255 ? '1' : '0');
+      expect(hi[i]).toBe(i >= edge ? '1' : '0');
+      expect(lo[i]).toBe(i > WEBVIEW_JPEG_TOLERANCE ? '1' : '0');
     }
-    expect(hi[254]).toBe('0');
-    expect(hi[255]).toBe('1');
-    expect(lo[0]).toBe('0');
-    expect(lo[1]).toBe('1');
+    // The exact (WGPU) thresholds stay at 255 and 0.
+    expect(thresholdChannelByte(254, 'highlights')).toBe(0);
+    expect(thresholdChannelByte(255, 'highlights')).toBe(255);
+    expect(thresholdChannelByte(0, 'shadows')).toBe(0);
+    expect(thresholdChannelByte(1, 'shadows')).toBe(255);
   });
 });

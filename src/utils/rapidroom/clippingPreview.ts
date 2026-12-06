@@ -160,10 +160,18 @@ export const applyClippingThreshold = (
   return out;
 };
 
+// The WebView preview is a decoded JPEG (quality 75-94, 4:2:0), which moves a clipped
+// 255 or crushed 0 channel by a few levels; an exact threshold leaves a third or more
+// of clipped pixels unmarked. The SVG table widens both ends by this many levels.
+export const WEBVIEW_JPEG_TOLERANCE = 3;
+const WEBVIEW_HIGHLIGHT_THRESHOLD = (255 - WEBVIEW_JPEG_TOLERANCE) / 255;
+const WEBVIEW_SHADOW_THRESHOLD = WEBVIEW_JPEG_TOLERANCE / 255;
+
 const buildTransferTable = (mode: ClippingPreviewMode): string => {
   const entries = new Array<string>(256);
   for (let i = 0; i < 256; i++) {
-    entries[i] = thresholdChannelByte(i, mode) === 255 ? '1' : '0';
+    const byte = thresholdChannelByte(i, mode, WEBVIEW_HIGHLIGHT_THRESHOLD, WEBVIEW_SHADOW_THRESHOLD);
+    entries[i] = byte === 255 ? '1' : '0';
   }
   return entries.join(' ');
 };
@@ -174,7 +182,7 @@ const TRANSFER_TABLES: Record<ClippingPreviewMode, string> = {
 };
 
 /**
- * 256-entry discrete SVG `<feComponentTransfer>` table matching `thresholdChannelByte`
- * 1-to-1 for every 8-bit sRGB channel value (`0..255`).
+ * 256-entry discrete SVG `<feComponentTransfer>` table, one entry per 8-bit sRGB
+ * channel value (`0..255`), with `WEBVIEW_JPEG_TOLERANCE` applied at both ends.
  */
 export const clippingTransferTable = (mode: ClippingPreviewMode): string => TRANSFER_TABLES[mode];

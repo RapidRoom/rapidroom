@@ -7,8 +7,8 @@ interface ClippingPreviewFilterProps {
 }
 
 // Display-only SVG component-transfer filter used on the non-WGPU preview path.
-// Uses sRGB interpolation and a 256-entry discrete LUT so every 8-bit channel
-// thresholds 1-to-1 with `applyClippingThreshold` without CPU pixel readback.
+// Uses sRGB interpolation and a 256-entry discrete LUT (one entry per 8-bit channel
+// value, widened for JPEG error) without CPU pixel readback.
 export default function ClippingPreviewFilter({ mode }: ClippingPreviewFilterProps) {
   const tableValues = clippingTransferTable(mode);
   return (

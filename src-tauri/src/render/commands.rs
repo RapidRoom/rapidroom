@@ -110,6 +110,7 @@ pub async fn update_wgpu_transform(
     };
 
     tokio::task::spawn_blocking(move || {
+        let (_, headroom) = crate::render::gpu::display::frame_output(&context);
         let mut display_lock = context.display.lock().unwrap_or_else(|e| e.into_inner());
         let Some(display) = display_lock.as_mut() else {
             return false;
@@ -146,7 +147,7 @@ pub async fn update_wgpu_transform(
         if let Some(color) = payload.focus_peaking_color {
             display.latest_transform.peak_color = color;
         }
-        display.set_clipping_preview(payload.clipping_preview.unwrap_or_default());
+        display.set_clipping_preview(payload.clipping_preview.unwrap_or_default(), headroom);
         let presented = display.flush(&context.device, &context.queue);
         drop(display_lock);
         if presented && payload.await_present {
