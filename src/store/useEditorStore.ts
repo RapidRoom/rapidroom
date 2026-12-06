@@ -8,9 +8,6 @@ import {
 } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
-import { invoke } from '@tauri-apps/api/core';
-import { toast } from 'react-toastify';
-import { Invokes } from '../types/invokes';
 import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, CropGeometry, pickCropGeometry } from '../utils/adjustments';
 import {
   SelectedImage,
@@ -216,13 +213,6 @@ export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string
   if (label) useEditorStore.getState().pushHistory(newAdj, label);
   else useEditorStore.getState().pushHistory(newAdj);
 }, 500);
-
-export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }).catch((err) => {
-    console.error('Auto-save failed:', err);
-    toast.error(`Failed to save changes: ${err}`);
-  });
-}, 300);
 
 type CanvasToolState = Pick<
   EditorState,
