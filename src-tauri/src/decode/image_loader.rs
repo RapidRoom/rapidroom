@@ -712,6 +712,9 @@ fn decode_with_orientation(
 
     if crate::decode::avif::is_avif(bytes) {
         check_cancel()?;
+        if let Some((width, height)) = crate::decode::avif::dimensions(bytes) {
+            check_plausible_size(width, height, bytes.len())?;
+        }
         let avif = crate::decode::avif::decode(bytes)?;
         check_cancel()?;
         return Ok(decode_container(avif.rgb, avif.color));
@@ -719,6 +722,9 @@ fn decode_with_orientation(
 
     if crate::decode::heic::is_heif(bytes) {
         check_cancel()?;
+        if let Some((width, height)) = crate::decode::heic::dimensions(bytes) {
+            check_plausible_size(width, height, bytes.len())?;
+        }
         let heif = crate::decode::heic::decode(bytes)?;
         check_cancel()?;
         return Ok(decode_container(heif.rgb, heif.color));
@@ -2087,5 +2093,86 @@ mod patch_size_tests {
             .unwrap();
         let (image, _) = load_image_with_orientation(&bytes, None).unwrap();
         assert_eq!(image.dimensions(), (64, 48));
+    }
+
+    fn avif_bomb(side: u32) -> Vec<u8> {
+        let encoded = match side {
+            30_000 => {
+                "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAfAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAHUwAAB1MAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAnbWRhdAoJGDu6l/UvaAIAMhIYAAAAUAAACeq401IFGveH5VA="
+            }
+            65_535 => {
+                "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAfAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAP//AAD//wAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAnbWRhdAoJGD///7//mgCAMhIYAAAAUAAACeq401IFGveH5VA="
+            }
+            _ => panic!("unknown fixture"),
+        };
+        general_purpose::STANDARD.decode(encoded).unwrap()
+    }
+
+    fn assert_container_bomb_refused(bytes: &[u8], path: &str) {
+        assert!(bytes.len() < 1024);
+        for result in [
+            load_image_with_orientation(bytes, None).map(|_| ()),
+            load_display_image(bytes, path).map(|_| ()),
+        ] {
+            let error = result.unwrap_err();
+            assert!(
+                error.to_string().contains("too large for a"),
+                "unexpected error for {path}: {error:#}"
+            );
+        }
+    }
+
+    #[test]
+    fn avif_header_bombs_are_refused_before_decoding() {
+        for side in [65_535, 30_000] {
+            let bytes = avif_bomb(side);
+            assert_eq!(crate::decode::avif::dimensions(&bytes), Some((side, side)));
+            assert_container_bomb_refused(&bytes, "bomb.avif");
+        }
+    }
+
+    #[test]
+    fn heif_header_bombs_are_refused_before_decoding() {
+        for side in [65_535, 30_000] {
+            let mut bytes = avif_bomb(side);
+            bytes[8..12].copy_from_slice(b"heic");
+            bytes[16..20].copy_from_slice(b"heic");
+            assert_eq!(crate::decode::heic::dimensions(&bytes), Some((side, side)));
+            assert_container_bomb_refused(&bytes, "bomb.heic");
+        }
+    }
+
+    #[test]
+    fn a_normal_avif_still_decodes() {
+        let bytes = general_purpose::STANDARD.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAASEAAAAcAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAAAQAAAAEAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAAAkbWRhdAoGGAz/2gCAMhIYAAAAUAAACeq401IFGveH5VA=").unwrap();
+        let (image, _) = load_image_with_orientation(&bytes, None).unwrap();
+        assert_eq!(image.dimensions(), (16, 16));
+    }
+
+    #[ignore]
+    #[test]
+    fn avif_heif_bomb_probe() {
+        let path = std::env::var("PROBE_FILE").unwrap();
+        let kind = std::env::var("PROBE_KIND").unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        #[cfg(target_os = "linux")]
+        let before = peak_rss_kb();
+        let started = std::time::Instant::now();
+        let result = match kind.as_str() {
+            "open" => load_image_with_orientation(&bytes, None).map(|_| ()),
+            "thumbnail" => load_display_image(&bytes, &path).map(|_| ()),
+            _ => panic!("unknown probe kind"),
+        };
+        println!(
+            "PROBE path={path} kind={kind} bytes={} elapsed={:?} result={result:?}",
+            bytes.len(),
+            started.elapsed()
+        );
+        #[cfg(target_os = "linux")]
+        println!(
+            "PROBE RSS before={before}kB after={}kB delta={}kB",
+            peak_rss_kb(),
+            peak_rss_kb().saturating_sub(before)
+        );
     }
 }
