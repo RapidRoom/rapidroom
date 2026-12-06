@@ -1,7 +1,7 @@
 //! Text search and "Find similar" over the CLIP embeddings stored by the tagging pass.
 //! Everything runs on this machine; nothing here downloads a model.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -112,8 +112,16 @@ pub struct SimilarityResults {
     pub weak: bool,
 }
 
-/// Loads each folder's store once and looks up the photos in `paths`. Virtual copies share
-/// their source file's embedding.
+/// A photo in view, with the modification time (seconds) the library listing shows for it.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Photo {
+    pub path: String,
+    pub modified: u64,
+}
+
+/// Loads each folder's store once and looks up the photos in view. Virtual copies share their
+/// source file's embedding. An embedding made from another version of the file counts as missing.
 struct Lookup<'a> {
     cache_dir: &'a Path,
     stores: HashMap<PathBuf, FolderEmbeddings>,
@@ -127,28 +135,41 @@ impl<'a> Lookup<'a> {
         }
     }
 
-    fn embedding(&mut self, path: &str) -> Option<Vec<f32>> {
-        let (source, _) = parse_virtual_path(path);
-        let folder = source.parent()?.to_path_buf();
-        let name = source.file_name()?.to_string_lossy().into_owned();
+    fn store(&mut self, folder: PathBuf) -> &FolderEmbeddings {
         let cache_dir = self.cache_dir;
         self.stores
             .entry(folder)
             .or_insert_with_key(|folder| embeddings::load(cache_dir, folder))
-            .get(&name)
+    }
+
+    /// Checked against the listing's modification time: no `stat` per photo.
+    fn embedding(&mut self, photo: &Photo) -> Option<Vec<f32>> {
+        let (source, _) = parse_virtual_path(&photo.path);
+        let name = source.file_name()?.to_string_lossy().into_owned();
+        self.store(source.parent()?.to_path_buf())
+            .get_listed(&name, photo.modified)
+    }
+
+    /// Checked against the file's size and modification time, for the one photo a search starts from.
+    fn current_embedding(&mut self, path: &str) -> Option<Vec<f32>> {
+        let (source, _) = parse_virtual_path(path);
+        let fingerprint = embeddings::Fingerprint::of(&source)?;
+        let name = source.file_name()?.to_string_lossy().into_owned();
+        self.store(source.parent()?.to_path_buf())
+            .get_current(&name, fingerprint)
     }
 }
 
 fn rank_paths(
     cache_dir: &Path,
     query: &[f32],
-    paths: &[String],
+    photos: &[Photo],
     keep: impl Fn(Vec<(String, f32)>) -> Vec<(String, f32)>,
 ) -> SimilarityResults {
     let mut lookup = Lookup::new(cache_dir);
-    let candidates: Vec<(String, Vec<f32>)> = paths
+    let candidates: Vec<(String, Vec<f32>)> = photos
         .iter()
-        .filter_map(|path| Some((path.clone(), lookup.embedding(path)?)))
+        .filter_map(|photo| Some((photo.path.clone(), lookup.embedding(photo)?)))
         .collect();
     let indexed = candidates.len();
     let matches = keep(embeddings::rank(query, candidates, MAX_RESULTS))
@@ -158,7 +179,7 @@ fn rank_paths(
     SimilarityResults {
         matches,
         indexed,
-        total: paths.len(),
+        total: photos.len(),
         weak: false,
     }
 }
@@ -166,9 +187,9 @@ fn rank_paths(
 pub fn rank_by_text_embedding(
     cache_dir: &Path,
     query: &[f32],
-    paths: &[String],
+    photos: &[Photo],
 ) -> SimilarityResults {
-    let mut results = rank_paths(cache_dir, query, paths, |ranked| {
+    let mut results = rank_paths(cache_dir, query, photos, |ranked| {
         embeddings::keep_close_to_best(ranked, TEXT_MARGIN)
     });
     results.weak = results
@@ -181,9 +202,9 @@ pub fn rank_by_text_embedding(
 pub fn rank_by_image_embedding(
     cache_dir: &Path,
     query: &[f32],
-    paths: &[String],
+    photos: &[Photo],
 ) -> SimilarityResults {
-    rank_paths(cache_dir, query, paths, |mut ranked| {
+    rank_paths(cache_dir, query, photos, |mut ranked| {
         ranked.retain(|(_, score)| *score >= SIMILAR_MIN_SCORE);
         ranked
     })
@@ -221,7 +242,7 @@ async fn local_clip_models(
 #[tauri::command]
 pub async fn search_images_by_text(
     query: String,
-    paths: Vec<String>,
+    photos: Vec<Photo>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SimilarityResults, String> {
@@ -236,7 +257,7 @@ pub async fn search_images_by_text(
             super::clip_text_embedding(&query, &clip_models.model, &clip_models.tokenizer)
                 .map_err(|e| e.to_string())?;
         embeddings::normalize(&mut text_embedding);
-        Ok(rank_by_text_embedding(&cache_dir, &text_embedding, &paths))
+        Ok(rank_by_text_embedding(&cache_dir, &text_embedding, &photos))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -245,13 +266,13 @@ pub async fn search_images_by_text(
 #[tauri::command]
 pub async fn find_similar_images(
     path: String,
-    paths: Vec<String>,
+    photos: Vec<Photo>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SimilarityResults, String> {
     require_ai_tagging(&app_handle)?;
     let cache_dir = cache_dir(&app_handle)?;
-    let stored = Lookup::new(&cache_dir).embedding(&path);
+    let stored = Lookup::new(&cache_dir).current_embedding(&path);
     let query = match stored {
         Some(query) => query,
         None => {
@@ -273,11 +294,13 @@ pub async fn find_similar_images(
             embedding
         }
     };
-    let mut paths = paths;
-    if !paths.contains(&path) {
-        paths.push(path);
+    let mut photos = photos;
+    if !photos.iter().any(|photo| photo.path == path) {
+        let modified = embeddings::Fingerprint::of(&parse_virtual_path(&path).0)
+            .map_or(0, |fingerprint| fingerprint.modified_secs());
+        photos.push(Photo { path, modified });
     }
-    Ok(rank_by_image_embedding(&cache_dir, &query, &paths))
+    Ok(rank_by_image_embedding(&cache_dir, &query, &photos))
 }
 
 fn store_one(cache_dir: &Path, path: &str, embedding: &[f32]) {
@@ -309,14 +332,23 @@ mod tests {
         v
     }
 
+    const MODIFIED: u64 = 1_700_000_000;
+
     fn fp() -> Fingerprint {
         Fingerprint {
             size: 1,
-            modified_ns: 1,
+            modified_ns: MODIFIED * 1_000_000_000 + 123_456_789,
         }
     }
 
-    fn library(cache: &Path) -> Vec<String> {
+    fn photo(path: &str, modified: u64) -> Photo {
+        Photo {
+            path: path.into(),
+            modified,
+        }
+    }
+
+    fn library(cache: &Path) -> Vec<Photo> {
         let mut a = FolderEmbeddings::default();
         a.insert("dog.jpg".into(), fp(), &axis(0, 1, 0.1));
         a.insert("dog2.jpg".into(), fp(), &axis(0, 1, 0.3));
@@ -333,7 +365,7 @@ mod tests {
             "/lib/b/dog3.ARW?vc=2",
             "/lib/b/new.jpg",
         ]
-        .map(String::from)
+        .map(|path| photo(path, MODIFIED))
         .to_vec()
     }
 
@@ -396,7 +428,7 @@ mod tests {
         let cache = tempfile::tempdir().unwrap();
         let paths = library(cache.path());
         let query = Lookup::new(cache.path())
-            .embedding("/lib/a/dog.jpg")
+            .embedding(&photo("/lib/a/dog.jpg", MODIFIED))
             .unwrap();
         let results = rank_by_image_embedding(cache.path(), &query, &paths);
         assert_eq!(results.matches[0].path, "/lib/a/dog.jpg");
@@ -407,5 +439,40 @@ mod tests {
                 .all(|m| m.path != "/lib/a/street.jpg")
         );
         assert_eq!(results.matches.len(), 4);
+    }
+
+    #[test]
+    fn a_photo_whose_file_changed_since_it_was_indexed_counts_as_unindexed() {
+        let cache = tempfile::tempdir().unwrap();
+        let mut photos = library(cache.path());
+        // dog.jpg was replaced under the same name: the listing shows a newer time.
+        photos[0] = photo("/lib/a/dog.jpg", MODIFIED + 60);
+        let results = rank_by_text_embedding(cache.path(), &axis(0, 1, 0.0), &photos);
+        assert!(results.matches.iter().all(|m| m.path != "/lib/a/dog.jpg"));
+        assert_eq!(results.indexed, 4);
+        assert_eq!(results.total, 6);
+
+        let query = axis(0, 1, 0.1);
+        let results = rank_by_image_embedding(cache.path(), &query, &photos);
+        assert!(results.matches.iter().all(|m| m.path != "/lib/a/dog.jpg"));
+        assert_eq!(results.indexed, 4);
+    }
+
+    #[test]
+    fn find_similar_does_not_start_from_a_stale_embedding() {
+        let cache = tempfile::tempdir().unwrap();
+        let photos = tempfile::tempdir().unwrap();
+        let file = photos.path().join("IMG_0003.jpg");
+        std::fs::write(&file, b"first photo").unwrap();
+        let fingerprint = Fingerprint::of(&file).unwrap();
+        let mut store = FolderEmbeddings::default();
+        store.insert("IMG_0003.jpg".into(), fingerprint, &axis(0, 1, 0.1));
+        embeddings::save(cache.path(), photos.path(), &store).unwrap();
+        let path = file.to_string_lossy().into_owned();
+        assert!(Lookup::new(cache.path()).current_embedding(&path).is_some());
+
+        // Another photo takes the name: a different size, so a different fingerprint.
+        std::fs::write(&file, b"a different, longer photo").unwrap();
+        assert!(Lookup::new(cache.path()).current_embedding(&path).is_none());
     }
 }

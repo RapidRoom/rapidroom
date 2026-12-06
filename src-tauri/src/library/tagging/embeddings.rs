@@ -22,6 +22,11 @@ pub struct Fingerprint {
 }
 
 impl Fingerprint {
+    /// The modification time in whole seconds, as the library listing reports it.
+    pub fn modified_secs(&self) -> u64 {
+        self.modified_ns / 1_000_000_000
+    }
+
     pub fn of(path: &Path) -> Option<Self> {
         let meta = fs::metadata(path).ok()?;
         let modified_ns = meta
@@ -73,13 +78,30 @@ impl FolderEmbeddings {
             .is_some_and(|entry| entry.fingerprint == fingerprint)
     }
 
-    /// The stored embedding, unit length. Searches skip the fingerprint check so a big folder
-    /// on a network share needs no per-file `stat`; indexing replaces stale entries.
-    pub fn get(&self, name: &str) -> Option<Vec<f32>> {
-        let entry = self.entries.get(name)?;
+    fn vector(entry: &Entry) -> Vec<f32> {
         let mut vector: Vec<f32> = entry.embedding.iter().map(|v| v.to_f32()).collect();
         normalize(&mut vector);
-        Some(vector)
+        vector
+    }
+
+    /// The stored embedding, unit length, when it was made from this exact version of the file.
+    pub fn get_current(&self, name: &str, fingerprint: Fingerprint) -> Option<Vec<f32>> {
+        let entry = self
+            .entries
+            .get(name)
+            .filter(|entry| entry.fingerprint == fingerprint)?;
+        Some(Self::vector(entry))
+    }
+
+    /// The stored embedding, unit length, when its file has the modification time (whole
+    /// seconds) the library listing shows now. Searches use this, so a big folder on a network
+    /// share needs no per-file `stat`; the listing has no size, so only the time is compared.
+    pub fn get_listed(&self, name: &str, modified_secs: u64) -> Option<Vec<f32>> {
+        let entry = self
+            .entries
+            .get(name)
+            .filter(|entry| entry.fingerprint.modified_secs() == modified_secs)?;
+        Some(Self::vector(entry))
     }
 
     pub fn insert(&mut self, name: String, fingerprint: Fingerprint, embedding: &[f32]) {
@@ -295,7 +317,7 @@ mod tests {
         assert_eq!(decoded.len(), 2);
         assert!(decoded.is_current("a.ARW", fp(10)));
         assert!(!decoded.is_current("a.ARW", fp(11)));
-        let restored = decoded.get("b.jpg").unwrap();
+        let restored = decoded.get_current("b.jpg", fp(20)).unwrap();
         let cosine: f32 = restored.iter().zip(unit(2)).map(|(a, b)| a * b).sum();
         assert!(cosine > 0.9999, "f16 storage kept cosine {cosine}");
     }
@@ -389,7 +411,7 @@ mod tests {
         let candidates: Vec<(String, Vec<f32>)> = (0..5000)
             .map(|i| {
                 let name = format!("DSC{i:05}.ARW");
-                let vector = loaded.get(&name).unwrap();
+                let vector = loaded.get_current(&name, fp(i)).unwrap();
                 (name, vector)
             })
             .collect();
@@ -409,6 +431,6 @@ mod tests {
         store.insert("gone.jpg".into(), fp(1), &unit(2));
         store.retain_names(|name| name == "keep.jpg");
         assert_eq!(store.len(), 1);
-        assert!(store.get("gone.jpg").is_none());
+        assert!(!store.is_current("gone.jpg", fp(1)));
     }
 }
