@@ -776,27 +776,30 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                     let always_decode_raw = current_settings
                         .always_decode_raw_thumbnails
                         .unwrap_or(false);
-                    let result = rapidroom_thumbnails::generate_single_thumbnail_and_cache_with(
-                        &path_to_process,
-                        &cache_dir,
-                        gpu_context.as_ref(),
-                        None,
-                        false,
-                        &app_clone,
-                        &current_settings,
-                        |is_edited| {
-                            *hash_before.borrow_mut() = Some(hash_now());
-                            if manager_clone.rotational_disk.load(Ordering::Relaxed) {
-                                let _io_permit = manager_clone.io_gate.lock().unwrap();
-                                rapidroom_thumbnails::prefetch_source_file(
-                                    &path_to_process,
-                                    is_edited,
-                                    always_decode_raw,
-                                );
-                            }
-                        },
-                        None,
-                    );
+                    let result = run_isolated(&path_to_process, || {
+                        rapidroom_thumbnails::generate_single_thumbnail_and_cache_with(
+                            &path_to_process,
+                            &cache_dir,
+                            gpu_context.as_ref(),
+                            None,
+                            false,
+                            &app_clone,
+                            &current_settings,
+                            |is_edited| {
+                                *hash_before.borrow_mut() = Some(hash_now());
+                                if manager_clone.rotational_disk.load(Ordering::Relaxed) {
+                                    let _io_permit = manager_clone.io_gate.lock().unwrap();
+                                    rapidroom_thumbnails::prefetch_source_file(
+                                        &path_to_process,
+                                        is_edited,
+                                        always_decode_raw,
+                                    );
+                                }
+                            },
+                            None,
+                        )
+                    })
+                    .flatten();
 
                     if let Some((small_path, medium_path, rating, is_edited)) = result {
                         let already_retried = manager_clone
@@ -851,6 +854,19 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
                 }
             }
         });
+    }
+}
+
+/// Run one file's thumbnail work so that a panic in it (a decoder or an allocation failing on a hostile file)
+/// fails only that file. Without this the worker thread ends, the path stays in `processing_now` and the pool
+/// is one worker short for the rest of the session.
+fn run_isolated<T>(path: &str, work: impl FnOnce() -> T) -> Option<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+        Ok(value) => Some(value),
+        Err(_) => {
+            log::error!("Thumbnail generation panicked for '{path}'; skipping this file");
+            None
+        }
     }
 }
 
@@ -1261,5 +1277,35 @@ mod source_cache_tests {
         }
         assert_eq!(cache.len(), 8);
         assert!(cache.contains_key("p8"));
+    }
+}
+
+#[cfg(test)]
+mod isolation_tests {
+    use super::run_isolated;
+
+    #[test]
+    fn a_panicking_file_fails_alone_and_the_next_one_runs() {
+        let first: Option<u32> = run_isolated("bad.jpg", || panic!("decoder blew up"));
+        assert_eq!(first, None);
+        assert_eq!(run_isolated("good.jpg", || 7), Some(7));
+    }
+
+    #[test]
+    fn a_worker_thread_survives_a_panicking_file() {
+        let worker = std::thread::spawn(|| {
+            let mut done = Vec::new();
+            for name in ["a.jpg", "bad.jpg", "b.jpg"] {
+                let result = run_isolated(name, || {
+                    if name == "bad.jpg" {
+                        panic!("allocation failed");
+                    }
+                    name.len()
+                });
+                done.push(result);
+            }
+            done
+        });
+        assert_eq!(worker.join().unwrap(), vec![Some(5), None, Some(5)]);
     }
 }

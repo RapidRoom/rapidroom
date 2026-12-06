@@ -78,6 +78,7 @@ import SettingItem, { SettingsSection, settingTitle, TooltipLabel } from './sett
 import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
 import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
 import type { ParseKeys } from 'i18next';
+import { syncProcessingSettings } from '../../utils/processingSettings';
 
 interface ConfirmModalState {
   confirmText: string;
@@ -921,28 +922,33 @@ export default function SettingsPanel({
     if (appSettings?.aiProvider !== aiProvider) {
       setAiProvider(appSettings?.aiProvider || 'cpu');
     }
-    setProcessingSettings({
-      editorPreviewResolution: appSettings?.editorPreviewResolution || 1920,
-      smallThumbnailResolution: appSettings?.smallThumbnailResolution || 480,
-      mediumThumbnailResolution: appSettings?.mediumThumbnailResolution || 1280,
-      rawHighlightCompression: appSettings?.rawHighlightCompression ?? 2.5,
-      baselineExposure: appSettings?.baselineExposure ?? DEFAULT_BASELINE_EXPOSURE,
-      processingBackend: appSettings?.processingBackend || 'auto',
-      linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
-      highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
-      useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
-      useWgpuRenderer:
-        appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' || osPlatform === 'android' ? false : true),
-      thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
-      imageCacheSize: appSettings?.imageCacheSize ?? 5,
-      rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
-      captureSharpening: appSettings?.captureSharpening ?? 100,
-      applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
-      useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
-      removeHotPixels: appSettings?.removeHotPixels ?? true,
-    });
-    setRestartRequired(false);
-  }, [appSettings]);
+    setProcessingSettings((current) =>
+      syncProcessingSettings(
+        {
+          editorPreviewResolution: appSettings?.editorPreviewResolution || 1920,
+          smallThumbnailResolution: appSettings?.smallThumbnailResolution || 480,
+          mediumThumbnailResolution: appSettings?.mediumThumbnailResolution || 1280,
+          rawHighlightCompression: appSettings?.rawHighlightCompression ?? 2.5,
+          baselineExposure: appSettings?.baselineExposure ?? DEFAULT_BASELINE_EXPOSURE,
+          processingBackend: appSettings?.processingBackend || 'auto',
+          linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
+          highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
+          useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
+          useWgpuRenderer:
+            appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' || osPlatform === 'android' ? false : true),
+          thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
+          imageCacheSize: appSettings?.imageCacheSize ?? 5,
+          rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
+          captureSharpening: appSettings?.captureSharpening ?? 100,
+          applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
+          useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
+          removeHotPixels: appSettings?.removeHotPixels ?? true,
+        },
+        current,
+        restartRequired,
+      ),
+    );
+  }, [appSettings, restartRequired]);
 
   useEffect(() => {
     invoke<string[]>('get_lensfun_makers').then(setLensMakers).catch(console.error);
