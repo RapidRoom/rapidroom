@@ -688,8 +688,7 @@ fn check_plausible_size(width: u32, height: u32, file_len: usize) -> Result<()> 
     let pixels = width as u64 * height as u64;
     let plausible = (file_len as u64)
         .saturating_mul(MAX_PIXELS_PER_BYTE)
-        .max(PIXELS_ALWAYS_ALLOWED)
-        .min(MAX_DECODE_PIXELS);
+        .clamp(PIXELS_ALWAYS_ALLOWED, MAX_DECODE_PIXELS);
     if pixels > plausible {
         return Err(anyhow!(
             "Image claims {width}x{height} pixels, which is too large for a {file_len} byte file"
