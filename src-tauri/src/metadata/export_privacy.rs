@@ -51,6 +51,11 @@ const TAG_TIFF_XML_PACKET: u16 = 0x02BC;
 
 /// EXIF/TIFF/DNG tag IDs stripped by "Remove private metadata".
 ///
+/// Includes the legacy IPTC-NAA (`0x83BB`) and Photoshop image resources
+/// (`0x8649`) blocks that TIFF sources carry: they hold the By-line and
+/// contact fields and often a second copy of the EXIF serials and a thumbnail,
+/// and the copied source XMP is dropped for the same reason.
+///
 /// Keeps `Artist` (`0x013B`), `Copyright` (`0x8298`), camera make/model, lens
 /// make/model, exposure parameters, timestamps and color/resolution tags.
 /// Note that `MakerNote` (`0x927C`) is also in `tiff_metadata::is_structural_tag`
@@ -67,6 +72,11 @@ pub fn is_private_exif_tag(tag: u16) -> bool {
             | 0xA435 // LensSerialNumber
             | 0xC62F // DNG CameraSerialNumber
             | 0xC65D // DNG RawDataUniqueID
+            | 0x83BB // IPTC-NAA (TIFF sources: By-line, credit, source, contact)
+            | 0x8649 // Photoshop image resources (TIFF sources: IPTC copy, EXIF copy, thumbnail)
+            | 0xC634 // DNGPrivateData (vendor blob, can hold a MakerNote copy)
+            | 0xC68B // DNG OriginalRawFileName
+            | 0xC68C // DNG OriginalRawFileData (embedded original raw file)
             | 0xFDE8 // Adobe/Photoshop OwnerName
             | 0xFDE9 // Adobe/Photoshop SerialNumber
     )
@@ -112,6 +122,10 @@ mod tests {
         0xC65D, // DNG RawDataUniqueID
         0xFDE8, // Adobe OwnerName
         0xFDE9, // Adobe SerialNumber
+        0x83BB, // IPTC-NAA
+        0x8649, // Photoshop image resources
+        0xC634, // DNGPrivateData
+        0xC68B, // DNG OriginalRawFileName
     ];
 
     fn sample_image() -> DynamicImage {
@@ -188,6 +202,26 @@ mod tests {
             "ADOBE-SN-999".into(),
             0xFDE9,
             ExifTagGroup::EXIF,
+        ));
+        meta.set_tag(ExifTag::UnknownUNDEF(
+            b"IPTC-BYLINE".to_vec(),
+            0x83BB,
+            ExifTagGroup::GENERIC,
+        ));
+        meta.set_tag(ExifTag::UnknownUNDEF(
+            b"8BIM-PSIR".to_vec(),
+            0x8649,
+            ExifTagGroup::GENERIC,
+        ));
+        meta.set_tag(ExifTag::UnknownUNDEF(
+            b"DNG-PRIVATE".to_vec(),
+            0xC634,
+            ExifTagGroup::GENERIC,
+        ));
+        meta.set_tag(ExifTag::UnknownSTRING(
+            "ORIGINAL.ARW".into(),
+            0xC68B,
+            ExifTagGroup::GENERIC,
         ));
 
         // Non-private tags that must be preserved
