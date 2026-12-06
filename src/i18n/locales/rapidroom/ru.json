@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "ББ",
+        "history": "Баланс белого: {{preset}}",
+        "asShot": "Как при съёмке",
+        "custom": "Пользовательский",
+        "daylight": "Дневной свет",
+        "cloudy": "Облачно",
+        "shade": "Тень",
+        "tungsten": "Лампа накаливания",
+        "fluorescent": "Флуоресцентный",
+        "flash": "Вспышка"
+      },
       "toggleMixerExpanded": "Расширенное смешение цветов"
     },
     "curves": {

@@ -10,6 +10,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "ББ",
+        "history": "Баланс білого: {{preset}}",
+        "asShot": "Як знято",
+        "custom": "Користувацький",
+        "daylight": "Денне світло",
+        "cloudy": "Хмарно",
+        "shade": "Тінь",
+        "tungsten": "Лампа розжарення",
+        "fluorescent": "Люмінесцентна",
+        "flash": "Спалах"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",

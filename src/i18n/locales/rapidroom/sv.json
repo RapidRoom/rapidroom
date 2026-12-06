@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "VB",
+        "history": "Vitbalans: {{preset}}",
+        "asShot": "Som taget",
+        "custom": "Anpassad",
+        "daylight": "Dagsljus",
+        "cloudy": "Molnigt",
+        "shade": "Skugga",
+        "tungsten": "Glödlampa",
+        "fluorescent": "Lysrör",
+        "flash": "Blixt"
+      },
       "toggleMixerExpanded": "Expanded Color Mixer"
     },
     "curves": {

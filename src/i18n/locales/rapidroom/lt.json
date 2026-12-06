@@ -10,6 +10,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Baltos spalvos balansas: {{preset}}",
+        "asShot": "Kaip fotografuota",
+        "custom": "Pasirinktinis",
+        "daylight": "Dienos šviesa",
+        "cloudy": "Debesuota",
+        "shade": "Šešėlis",
+        "tungsten": "Kaitrinė lempa",
+        "fluorescent": "Liuminescencinė",
+        "flash": "Blykstė"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",

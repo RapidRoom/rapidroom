@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "ホワイトバランス: {{preset}}",
+        "asShot": "撮影時の設定",
+        "custom": "カスタム",
+        "daylight": "昼光",
+        "cloudy": "曇天",
+        "shade": "日陰",
+        "tungsten": "タングステン",
+        "fluorescent": "蛍光灯",
+        "flash": "フラッシュ"
+      },
       "toggleMixerExpanded": "カラーミキサーを展開"
     },
     "curves": {

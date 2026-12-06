@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Balans bieli: {{preset}}",
+        "asShot": "Jak zrobiono",
+        "custom": "Niestandardowy",
+        "daylight": "Światło dzienne",
+        "cloudy": "Pochmurno",
+        "shade": "Cień",
+        "tungsten": "Wolfram",
+        "fluorescent": "Świetlówka",
+        "flash": "Lampa błyskowa"
+      },
       "toggleMixerExpanded": "Rozszerzony mikser kolorów"
     },
     "curves": {

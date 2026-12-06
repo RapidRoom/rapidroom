@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "白平衡",
+        "history": "白平衡：{{preset}}",
+        "asShot": "拍摄时",
+        "custom": "自定",
+        "daylight": "日光",
+        "cloudy": "阴天",
+        "shade": "阴影",
+        "tungsten": "钨丝灯",
+        "fluorescent": "荧光灯",
+        "flash": "闪光灯"
+      },
       "toggleMixerExpanded": "展开颜色混合器"
     },
     "curves": {

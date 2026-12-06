@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "Weißabgleich: {{preset}}",
+        "asShot": "Wie aufgenommen",
+        "custom": "Benutzerdefiniert",
+        "daylight": "Tageslicht",
+        "cloudy": "Bewölkt",
+        "shade": "Schatten",
+        "tungsten": "Glühlampe",
+        "fluorescent": "Leuchtstofflampe",
+        "flash": "Blitz"
+      },
       "toggleMixerExpanded": "Erweiterter Farbmischer"
     },
     "curves": {

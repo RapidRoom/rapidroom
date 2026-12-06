@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "화이트 밸런스: {{preset}}",
+        "asShot": "촬영 시 설정",
+        "custom": "사용자 지정",
+        "daylight": "주광",
+        "cloudy": "흐림",
+        "shade": "그늘",
+        "tungsten": "텅스텐",
+        "fluorescent": "형광등",
+        "flash": "플래시"
+      },
       "toggleMixerExpanded": "확장 컬러 믹서"
     },
     "curves": {
