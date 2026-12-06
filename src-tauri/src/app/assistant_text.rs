@@ -240,7 +240,7 @@ fn trusted_key(key: &str) -> bool {
             keys.insert(section.to_string());
             keys.extend(tools.iter().map(|tool| tool.to_string()));
         }
-        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation".split_whitespace().map(str::to_owned));
+        keys.extend("spatial roundness closed inX inY outX outY parts aiSource mask_data_base64 boxSpaceWidth boxSpaceHeight highPrecisionAccumulation anchor sourceWarp mirrored from to enhance".split_whitespace().map(str::to_owned));
         keys.extend("maskId subMaskId coordinateSpace originalGeometry kind viewRect samples sharedRender renderWidth renderHeight region whiteBalanceSuggestion neutralRGBGainSuggestion available applied assumption warning whiteBalanceAdvice".split_whitespace().map(str::to_owned));
         if let Ok(schema) = serde_json::from_str::<Value>(include_str!("../../../rapidroom/adjustment-schema.json"))
             && let Some(parameters) = schema["parameters"].as_object() {

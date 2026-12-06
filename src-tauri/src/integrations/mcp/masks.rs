@@ -341,6 +341,10 @@ fn parameters_schema(kind: &str) -> Value {
         // Older sidecars spell it in snake case; the AI job journal reads both.
         p.insert("mask_data_base64".into(), json!({"type":["string","null"]}));
         p.insert(
+            "sourceWarp".into(),
+            json!({"type":"object","description":"Lens/transform geometry the stored result was generated under and the current one; written by the app."}),
+        );
+        p.insert(
             "aiSource".into(),
             json!({"type":"string","minLength":1,"maxLength":128,
                 "description":"Fingerprint of the source file the stored result was generated from (hex); written by the app."}),
@@ -376,6 +380,12 @@ fn parameters_schema(kind: &str) -> Value {
     }
     // The GUI retains this flag while drawing an unfinished local mask.
     p.insert("isInitialDraw".into(), json!({"type":"boolean"}));
+    // Upstream stamps the geometry a component was drawn or generated under, so it follows later
+    // rotation, flips and transforms.
+    p.insert(
+        "anchor".into(),
+        json!({"type":"object","description":"Geometry the component was drawn under; written by the app. Leave it as read."}),
+    );
     let mut schema = object(Value::Object(p), &required);
     if kind == "linear" {
         schema["description"] = json!(
@@ -823,6 +833,7 @@ mod tests {
                     }
                     "maskDataBase64" | "mask_data_base64" => json!(bitmap),
                     "aiSource" => json!("0123456789abcdef0123456789abcdef"),
+                    "anchor" | "sourceWarp" => json!({}),
                     "prompt" => json!("red car"),
                     "parts" => json!(["faceSkin", "lips"]),
                     "points" => json!([
