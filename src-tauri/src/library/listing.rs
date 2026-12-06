@@ -711,7 +711,13 @@ fn scan_recursive(
     let mut images = Vec::new();
     let mut sidecars_by_path = SidecarIndex::new();
 
-    for entry in WalkDir::new(path).into_iter().filter_map(Result::ok) {
+    for entry in WalkDir::new(path)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
+        })
+        .filter_map(Result::ok)
+    {
         let file_type = entry.file_type();
         if !(file_type.is_file() || (file_type.is_symlink() && entry.path().is_file())) {
             continue;
@@ -1009,6 +1015,31 @@ mod virtual_copy_listing_tests {
             rows.sort();
             rows
         })
+    }
+
+    #[test]
+    fn recursive_listing_skips_hidden_directory_trees() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join(".Trash-1000/files")).unwrap();
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        fs::write(dir.path().join("a.jpg"), "a").unwrap();
+        fs::write(dir.path().join(".Trash-1000/files/b.jpg"), "b").unwrap();
+        fs::write(dir.path().join("sub/c.jpg"), "c").unwrap();
+
+        let (images, _) = scan_recursive(&dir.path().to_string_lossy(), &|| false);
+        let mut names: Vec<_> = images
+            .iter()
+            .map(|entry| {
+                entry
+                    .path()
+                    .strip_prefix(dir.path())
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a.jpg", "sub/c.jpg"]);
     }
 
     #[test]
