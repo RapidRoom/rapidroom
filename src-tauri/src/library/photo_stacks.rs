@@ -437,8 +437,14 @@ pub async fn preview_photo_stacks(
         let mut bias = HashMap::new();
         let mut seen = HashSet::new();
         for path in paths {
-            let path = source(&path)?;
-            if !seen.insert(std::fs::canonicalize(&path).map_err(|e| e.to_string())?) {
+            let path = match source(&path) {
+                Ok(path) => path,
+                Err(_) => continue,
+            };
+            let Ok(identity) = std::fs::canonicalize(&path) else {
+                continue;
+            };
+            if !seen.insert(identity) {
                 continue;
             }
             let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
