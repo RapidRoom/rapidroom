@@ -15,7 +15,7 @@ import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
 import { useFocusScoreStore } from '../store/useFocusScoreStore';
-import { useGroupingMode } from '../utils/groupingMode';
+import { getGroupingMode, useGroupingMode } from '../utils/groupingMode';
 import {
   type FocusScores,
   compareSharpness,
@@ -432,6 +432,13 @@ function computeGroupedLibrary(
 
 export function computeSortedLibrary(libraryState: LibrarySortState, settingsState: SettingsSortState): ImageFile[] {
   return computeGroupedLibrary(libraryState, settingsState, { includeBadges: false }).displayList;
+}
+
+export function computeCurrentSortedLibrary(): ImageFile[] {
+  const { appSettings } = useSettingsStore.getState();
+  return computeSortedLibrary(useLibraryStore.getState(), {
+    appSettings: { ...appSettings, grouping: getGroupingMode() },
+  });
 }
 
 export function useSortedLibrary() {

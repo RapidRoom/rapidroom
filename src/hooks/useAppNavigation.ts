@@ -32,7 +32,7 @@ import {
 import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
-import { computeSortedLibrary } from './useSortedLibrary';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
@@ -234,10 +234,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
     const lastActivePath = projectPath ?? selectedImage?.path ?? null;
     const isStillVisible =
-      lastActivePath !== null &&
-      computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).some(
-        (img) => img.path === lastActivePath,
-      );
+      lastActivePath !== null && computeCurrentSortedLibrary().some((img) => img.path === lastActivePath);
 
     if (isStillVisible) {
       setLibrary({ libraryActivePath: lastActivePath });

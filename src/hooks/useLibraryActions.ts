@@ -13,7 +13,7 @@ import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { computeSortedLibrary } from './useSortedLibrary';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
 import { applyTagChange, type TagChange } from '../utils/tagChange';
@@ -90,8 +90,7 @@ export const clearLibrarySelection = () => {
 function trackMetadataExit(paths: string[]) {
   let metadata = snapshotLibraryMetadata(paths);
   let hiddenPaths: string[] = [];
-  const visiblePaths = () =>
-    new Set(computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).map((image) => image.path));
+  const visiblePaths = () => new Set(computeCurrentSortedLibrary().map((image) => image.path));
   return {
     capture: (apply: () => () => void) => {
       metadata = snapshotLibraryMetadata(paths);
@@ -109,8 +108,7 @@ export const advanceWhenSaved = (
   changedPaths: string[],
   undoSnapshot?: ReturnType<typeof trackMetadataExit>['snapshot'],
 ): { visibleOrder: readonly ImageFile[]; onSaved?: () => void } => {
-  const before =
-    getPendingLibraryVisibleOrder() ?? computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState());
+  const before = getPendingLibraryVisibleOrder() ?? computeCurrentSortedLibrary();
   const { activeView, cullingModalState, libraryPresentation } = useUIStore.getState();
   const selection = [...useLibraryStore.getState().multiSelectedPaths];
   const scope = filterExitScope();
@@ -141,7 +139,7 @@ export const advanceWhenSaved = (
         return;
       const undo = undoSnapshot?.();
       if (undo && !undo.hiddenPaths.includes(activePath)) return;
-      const after = computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState());
+      const after = computeCurrentSortedLibrary();
 
       const visible = new Set(after.map((img) => img.path));
       const activeIndex = before.findIndex((img) => img.path === activePath);
@@ -441,7 +439,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         const rangePaths =
           settings.appSettings?.libraryViewMode === LibraryViewMode.Recursive && options.visibleImagePaths
             ? options.visibleImagePaths
-            : computeSortedLibrary(libraryState, settings).map((image) => image.path);
+            : computeCurrentSortedLibrary().map((image) => image.path);
         const anchorIndex = rangePaths.indexOf(shiftAnchor);
         const currentIndex = rangePaths.indexOf(path);
 

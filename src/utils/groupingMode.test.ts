@@ -3,10 +3,11 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { mockCommand, invoke, resetTauriMock } from '../test/tauriMock';
 import { Invokes } from '../types/invokes';
-import type { SmartAlbum } from '../types/library';
+import type { ImageFile, SmartAlbum } from '../types/library';
 import type { AppSettings } from '../types/settings';
 import { changeGroupingMode, getGroupingMode } from './groupingMode';
 import { captureSmartAlbumRules } from './smartAlbums';
+import { computeCurrentSortedLibrary } from '../hooks/useSortedLibrary';
 
 const initialLibrary = useLibraryStore.getState();
 const initialSettings = useSettingsStore.getState();
@@ -34,6 +35,13 @@ describe('view-scoped grouping', () => {
 
     expect(getGroupingMode()).toBe('jpeg');
     expect(captureSmartAlbumRules('/photos').grouping).toBe('jpeg');
+    useLibraryStore.setState({
+      imageList: [
+        { path: '/a.raw', is_raw: true, group_id: 'pair' },
+        { path: '/a.jpg', is_raw: false, group_id: 'pair' },
+      ] as ImageFile[],
+    });
+    expect(computeCurrentSortedLibrary().map((image) => image.path)).toEqual(['/a.jpg']);
     expect(useLibraryStore.getState().smartAlbumGrouping).toBe('jpeg');
     expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');
     expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveSettings, expect.anything());
