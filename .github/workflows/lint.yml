@@ -89,6 +89,10 @@ jobs:
         working-directory: src-tauri
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: Clippy default features
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
       - name: Clippy terminal feature
         working-directory: src-tauri
         run: cargo clippy --features terminal -- -D warnings
