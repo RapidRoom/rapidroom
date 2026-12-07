@@ -554,6 +554,29 @@ fn rendered_dimensions_for_base(
     frame.size(base_size)
 }
 
+fn resize_dictates_output(src_w: u32, src_h: u32, settings: &ExportSettings) -> bool {
+    if settings.instagram.is_some() {
+        return true;
+    }
+    let Some(resize_opts) = &settings.resize else {
+        return false;
+    };
+    if !resize_opts.dont_enlarge {
+        return true;
+    }
+    let pre = crate::export::geometry::pre_resize_canvas_size(src_w, src_h, settings);
+    match resize_opts.mode {
+        crate::export::settings::ResizeMode::LongEdge => {
+            pre.canvas_w.max(pre.canvas_h) > resize_opts.value
+        }
+        crate::export::settings::ResizeMode::ShortEdge => {
+            pre.canvas_w.min(pre.canvas_h) > resize_opts.value
+        }
+        crate::export::settings::ResizeMode::Width => pre.canvas_w > resize_opts.value,
+        crate::export::settings::ResizeMode::Height => pre.canvas_h > resize_opts.value,
+    }
+}
+
 pub(crate) fn compute_export_size_clamp_for_base(
     base_size: (u32, u32),
     base_scale: f32,
@@ -581,11 +604,7 @@ pub(crate) fn compute_export_size_clamp_for_base(
     let clamped_render =
         rendered_dimensions_for_base(fitted_base, fit_scale * base_scale, adjustments);
 
-    if crate::export::geometry::resize_dictates_output(
-        clamped_render.0,
-        clamped_render.1,
-        export_settings,
-    ) {
+    if resize_dictates_output(clamped_render.0, clamped_render.1, export_settings) {
         return None;
     }
 
@@ -608,6 +627,44 @@ pub(crate) fn compute_export_size_clamp_for_base(
             actual_height,
         },
     )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn report_export_clamp(
+    path: &str,
+    base_size: (u32, u32),
+    base_scale: f32,
+    adjustments: &Value,
+    export_settings: &ExportSettings,
+    output_format: &str,
+    max_texture_dimension: u32,
+    actual: (u32, u32),
+) -> Option<ExportClampedItem> {
+    let clamp = compute_export_size_clamp_for_base(
+        base_size,
+        base_scale,
+        adjustments,
+        export_settings,
+        output_format,
+        max_texture_dimension,
+    )?;
+    log::warn!(
+        "Export for '{}' shrunk to GPU texture limit ({} px): requested {}x{}, actual {}x{}",
+        path,
+        max_texture_dimension,
+        clamp.requested_width,
+        clamp.requested_height,
+        actual.0,
+        actual.1,
+    );
+    Some(ExportClampedItem {
+        path: path.to_string(),
+        requested_width: clamp.requested_width,
+        requested_height: clamp.requested_height,
+        actual_width: actual.0,
+        actual_height: actual.1,
+        max_texture_dimension,
+    })
 }
 
 pub(crate) fn compute_export_size_clamp_for_source(
@@ -645,6 +702,10 @@ pub async fn check_export_gpu_limit(
     if paths.is_empty()
         || output_format.eq_ignore_ascii_case("cube")
         || export_settings.instagram.is_some()
+        || export_settings
+            .resize
+            .as_ref()
+            .is_some_and(|resize| !resize.dont_enlarge)
     {
         return Ok(ExportClampPreflight {
             max_texture_dimension: 0,

@@ -241,35 +241,16 @@ fn process_image_for_export(
 
     let image = images.next().ok_or("Export produced no image")??;
     let hdr = images.next().transpose()?;
-    let max_texture_dimension = context.limits.max_texture_dimension_2d;
-    let clamped = rapidroom_export::compute_export_size_clamp_for_base(
+    let clamped = rapidroom_export::report_export_clamp(
+        path,
         (base_image.width(), base_image.height()),
         base_scale,
         js_adjustments,
         export_settings,
         output_format,
-        max_texture_dimension,
-    )
-    .map(|clamp| {
-        let (actual_width, actual_height) = (image.width(), image.height());
-        log::warn!(
-            "Export for '{}' shrunk to GPU texture limit ({} px): requested {}x{}, actual {}x{}",
-            path,
-            max_texture_dimension,
-            clamp.requested_width,
-            clamp.requested_height,
-            actual_width,
-            actual_height,
-        );
-        rapidroom_export::ExportClampedItem {
-            path: path.to_string(),
-            requested_width: clamp.requested_width,
-            requested_height: clamp.requested_height,
-            actual_width,
-            actual_height,
-            max_texture_dimension,
-        }
-    });
+        context.limits.max_texture_dimension_2d,
+        (image.width(), image.height()),
+    );
 
     Ok(ExportImage {
         image,

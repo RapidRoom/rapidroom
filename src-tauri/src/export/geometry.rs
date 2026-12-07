@@ -204,14 +204,18 @@ fn calculate_border_thickness(
     Some((border_x, border_y))
 }
 
-struct PreResizeCanvas {
-    canvas_w: u32,
-    canvas_h: u32,
+pub(crate) struct PreResizeCanvas {
+    pub(crate) canvas_w: u32,
+    pub(crate) canvas_h: u32,
     border: Option<(u32, u32)>,
     pad_target: Option<(u32, u32)>,
 }
 
-fn pre_resize_canvas_size(src_w: u32, src_h: u32, settings: &ExportSettings) -> PreResizeCanvas {
+pub(crate) fn pre_resize_canvas_size(
+    src_w: u32,
+    src_h: u32,
+    settings: &ExportSettings,
+) -> PreResizeCanvas {
     let border = settings
         .border
         .as_ref()
@@ -263,25 +267,6 @@ fn compute_export_geometry(
         settings.resize.as_ref(),
         pad_ratio,
     ))
-}
-
-pub(crate) fn resize_dictates_output(src_w: u32, src_h: u32, settings: &ExportSettings) -> bool {
-    if settings.instagram.is_some() {
-        return true;
-    }
-    let Some(resize_opts) = &settings.resize else {
-        return false;
-    };
-    if !resize_opts.dont_enlarge {
-        return true;
-    }
-    let pre = pre_resize_canvas_size(src_w, src_h, settings);
-    match resize_opts.mode {
-        ResizeMode::LongEdge => pre.canvas_w.max(pre.canvas_h) > resize_opts.value,
-        ResizeMode::ShortEdge => pre.canvas_w.min(pre.canvas_h) > resize_opts.value,
-        ResizeMode::Width => pre.canvas_w > resize_opts.value,
-        ResizeMode::Height => pre.canvas_h > resize_opts.value,
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
