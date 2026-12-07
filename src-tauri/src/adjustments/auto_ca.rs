@@ -63,6 +63,7 @@ struct Shift {
 /// Red's and blue's radial scale relative to green, or `None` when the photo shows
 /// no measurable lateral chromatic aberration. `pixels` are linear camera values;
 /// radii are measured from `centre`, in fractions of the image's width and height.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn estimate(pixels: &[[f32; 3]], width: u32, height: u32, centre: [f32; 2]) -> Option<AutoCa> {
     let (fit, largest, half, _) = fit_shifts(pixels, width, height, centre)?;
     (largest >= MIN_SHIFT * half / 3606.).then_some(fit)
