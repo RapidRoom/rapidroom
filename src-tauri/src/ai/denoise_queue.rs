@@ -444,6 +444,10 @@ pub(crate) struct RenderedRecipe {
 }
 
 impl RenderedRecipe {
+    pub(crate) fn adjustments(&self) -> &Value {
+        &self.snapshot.adjustments
+    }
+
     #[cfg(test)]
     fn load(path: &str, ident: &Value) -> Result<Option<Self>, String> {
         Self::load_with_context(path, ident, None)
@@ -512,16 +516,15 @@ impl RenderedRecipe {
         }
         let state = app.state::<AppState>();
         let context = crate::render::gpu::context::get_or_init_gpu_context(&state, app)?;
-        let base = crate::decode::rapidroom_image_loader::composite_patches_on_image(
-            image,
-            path,
+        let adjustments = crate::masks::anchor::anchored(
             &self.snapshot.adjustments,
-        )
-        .map_err(|e| format!("Cannot composite source repairs: {e}"))?;
+            path,
+            image::GenericImageView::dimensions(image),
+        );
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         self.identity_hash.hash(&mut hash);
         path.hash(&mut hash);
-        base.as_bytes().hash(&mut hash);
+        image.as_bytes().hash(&mut hash);
         let options = crate::export::SourceViewOptions {
             render: crate::render::options::resolve_render_options(settings, true),
             as_shot: self.as_shot,
@@ -530,12 +533,11 @@ impl RenderedRecipe {
             output_precision: crate::render::gpu::processor::RenderOutputPrecision::SixteenBit,
             require_gpu_render: true,
         };
-        let base_scale = crate::ai::upscale::scale_between(image, &base);
         let view = crate::export::process_source_view(
             path,
-            &base,
-            base_scale,
-            &self.snapshot.adjustments,
+            image,
+            1.0,
+            &adjustments,
             &context,
             &state,
             true,

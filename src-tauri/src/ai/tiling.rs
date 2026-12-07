@@ -59,6 +59,13 @@ const UPSCALE_TILE: TileParams = TileParams {
     output: "output",
 };
 
+const SHAKE_REDUCTION_TILE: TileParams = TileParams {
+    cs: 384,
+    margin: 16,
+    overlap: 32,
+    output: "output",
+};
+
 #[inline]
 fn mirror_coord(c: i32, size: i32) -> i32 {
     if c < 0 {
@@ -603,4 +610,24 @@ mod upscale_memory_tests {
             }
         }
     }
+}
+
+pub fn run_ai_shake_reduction(
+    rgb_img: &Rgb32FImage,
+    session: &Mutex<Session>,
+    on_progress: &dyn Fn(f32),
+) -> Result<Rgb32FImage> {
+    run_tiled(rgb_img, SHAKE_REDUCTION_TILE, 1, on_progress, |crop| {
+        let t_input = Tensor::from_array(crop)?;
+        let run_options = RunOptions::new()?
+            .with_outputs(OutputSelector::no_default().with(SHAKE_REDUCTION_TILE.output));
+        let mut sess = session.lock().unwrap();
+        let outputs = gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
+        outputs[0]
+            .try_extract_array::<f32>()?
+            .as_standard_layout()
+            .into_owned()
+            .into_dimensionality::<ndarray::Ix4>()
+            .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+    })
 }

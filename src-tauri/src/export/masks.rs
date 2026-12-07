@@ -11,7 +11,7 @@ use crate::export::reserve_mask_export_paths;
 use crate::export::settings::{ExportSettings, render_output_precision};
 use crate::export::tasks::ensure_export_not_cancelled;
 use crate::masks::generation::{
-    build_warped_image_for_masks, generate_mask_bitmap, parse_mask_definitions,
+    MaskContent, build_warped_image_for_masks, generate_mask_bitmap, parse_mask_definitions,
 };
 use crate::metadata::export_metadata;
 use crate::render::gpu::context::GpuContext;
@@ -60,6 +60,12 @@ pub fn export_masks_for_image(
     used_paths: &Mutex<HashSet<PathBuf>>,
 ) -> Result<(), String> {
     ensure_export_not_cancelled(cancellation_token)?;
+    let anchored = crate::masks::anchor::anchored(
+        js_adjustments,
+        source_path_str,
+        crate::masks::anchor::original_dims(base_image, base_scale),
+    );
+    let js_adjustments = &*anchored;
     let (fitted, fit_scale) = fit_to_gpu(context, base_image);
     let scale = fit_scale * base_scale;
     let source = RenderSource::edited(
@@ -70,6 +76,7 @@ pub fn export_masks_for_image(
     )
     .scaled(scale);
     let crop_offset = source.crop_offset();
+    let source = source.retouched(scale, crop_offset, is_raw);
     let (img_w, img_h) = source.size();
     ensure_export_not_cancelled(cancellation_token)?;
     let mask_definitions = parse_mask_definitions(js_adjustments);
@@ -91,7 +98,7 @@ pub fn export_masks_for_image(
             img_h,
             scale,
             crop_offset,
-            warped_image.as_deref(),
+            MaskContent::of(js_adjustments, warped_image.as_ref()),
         ) {
             mask_bitmaps.push(bitmap);
         }

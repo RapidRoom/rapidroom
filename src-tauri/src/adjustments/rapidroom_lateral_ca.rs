@@ -325,6 +325,7 @@ mod tests {
             camera: None,
             orientation: Orientation::Normal,
             denoise,
+            floor: [0.0; 3],
             lateral_ca,
         };
         DynamicImage::ImageRgb32F(finish_rgb(frame, W as u32, H as u32, &finish))
@@ -478,11 +479,13 @@ mod tests {
         let source = source_string(path);
         let unaligned = Layer {
             method: DenoiseMethod::Nind,
+            steady: false,
             alignment: None,
         }
         .key(&source);
         let aligned = Layer {
             method: DenoiseMethod::Nind,
+            steady: false,
             alignment: Some(ca),
         }
         .key(&source);
