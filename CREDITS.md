@@ -234,6 +234,10 @@ Terminal dock containment, compact header and stepped native layout checks: orig
 
 24 Lightroom XMP starter presets adapted from [pch/rawmakase](https://github.com/pch/rawmakase/commit/a0bda901ada403fc48d926960f3dce8016670bcb), copyright 2026 RAWmakase contributors, MIT. The original licence, per-file hashes and exclusions are retained in `src-tauri/resources/starter-presets/`. Piotr Chmolowski authored the source. Both Creative presets naming Adobe Standard are excluded. The React browser and Rust XMP export are original RapidRoom implementations.
 
+### Defringe (RAWmakase)
+
+The Defringe stage adapts `Effects::defringe_color` and the fringe-colour rule from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4) (`crates/rawmakase-engine/src/develop/effects.rs`), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski. The Oklab chroma-reduction formula and its constants (hue windows at 0.875 and 0.46, 0.45 kept share, chroma scale 0.09, rate 2.5) were fitted there to Camera Raw 18.6 renders of Sony A7 II frames. RapidRoom's CPU reference is `src-tauri/src/adjustments/defringe.rs`; the WGSL stage, uniforms, sliders and Lightroom field mapping are original RapidRoom work.
+
 ### RAWmakase freedesktop thumbnailer
 
 The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thumbnail --size %s %i %o` subcommand comes from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e2) (MIT, copyright 2026 RAWmakase contributors; Piotr Chmolowski authored the source). No RAWmakase code is copied: the command, MIME list and packaging are original RapidRoom work reusing RapidRoom's own embedded-preview reader.

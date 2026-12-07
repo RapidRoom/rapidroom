@@ -39,6 +39,13 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)"
     },
     "effects": {
@@ -154,7 +161,7 @@
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringe": "Lightroom defringe controls are not supported",
+          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
           "disabled": "The source disables this feature; no native adjustment is applied",
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
@@ -573,6 +580,7 @@
   "modals": {
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "Exposició i Mapejador de tons",
         "tone": "Tons"
       }
