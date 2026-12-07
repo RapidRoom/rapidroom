@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "ББ",
+        "history": "Баланс белого: {{preset}}",
+        "asShot": "Как при съёмке",
+        "custom": "Пользовательский",
+        "daylight": "Дневной свет",
+        "cloudy": "Облачно",
+        "shade": "Тень",
+        "tungsten": "Лампа накаливания",
+        "fluorescent": "Флуоресцентный",
+        "flash": "Вспышка"
+      },
       "toggleMixerExpanded": "Расширенное смешение цветов"
     },
     "curves": {
@@ -231,6 +243,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -280,6 +293,7 @@
       "replace": "Выбрать другой эталон",
       "unavailable": "Эталонное изображение недоступно"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Эталонный вид (Shift+R)",
@@ -322,6 +336,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Удалить приватные метаданные",
+      "removePrivateMetadataTooltip": "Удаляет серийные номера камеры и объектива, имя владельца, уникальный ID изображения, MakerNote и скопированный исходный XMP. Сохраняет автора, авторские права, а также оценки и ключевые слова RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

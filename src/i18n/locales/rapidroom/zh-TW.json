@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "白平衡",
+        "history": "白平衡：{{preset}}",
+        "asShot": "拍攝時",
+        "custom": "自訂",
+        "daylight": "日光",
+        "cloudy": "陰天",
+        "shade": "陰影",
+        "tungsten": "鎢絲燈",
+        "fluorescent": "螢光燈",
+        "flash": "閃光燈"
+      },
       "toggleMixerExpanded": "展開顏色混合器"
     },
     "curves": {
@@ -222,6 +234,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -271,6 +284,7 @@
       "replace": "選擇其他參考",
       "unavailable": "參考影像無法使用"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "參考檢視 (Shift+R)",
@@ -313,6 +327,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "移除隱私中繼資料",
+      "removePrivateMetadataTooltip": "移除相機與鏡頭序號、擁有者名稱、影像唯一 ID、MakerNote 及複製的來源 XMP。保留作者、版權以及 RapidRoom 的評分與關鍵字。"
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

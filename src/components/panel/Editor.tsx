@@ -43,6 +43,8 @@ import { canvasBackgroundRgb, editorViewportBackgroundClass } from '../../utils/
 import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import InfluenceLabel from '../rapidroom/InfluenceLabel';
+import ClippingPreviewLabel from '../rapidroom/ClippingPreviewLabel';
+import type { ClippingPreviewMode } from '../../utils/rapidroom/clippingPreview';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
 import { Mask, SubMask } from '../../types/masks';
 import { CompareView } from '../../types/settings';
@@ -213,6 +215,7 @@ interface WgpuRenderState {
   checker: boolean;
   focusPeaking: boolean;
   focusPeakingSensitivity: number;
+  clippingPreview: ClippingPreviewMode | null;
 }
 
 interface EditorProps {
@@ -266,6 +269,8 @@ export default function Editor({
   const activeAiSubMaskId = useEditorStore((s) => s.activeAiSubMaskId);
   const isMaskControlHovered = useEditorStore((s) => s.isMaskControlHovered);
   const wgpuPhase = useEditorStore((s) => s.wgpuPhase);
+  const clippingPreview = useEditorStore((s) => s.clippingPreview);
+  const previewShowsInfluence = useEditorStore((s) => s.previewShowsInfluence);
 
   const setEditor = useEditorStore((s) => s.setEditor);
   useEffect(() => () => setEditor({ zoomRequest: null }), [setEditor]);
@@ -1843,6 +1848,8 @@ export default function Editor({
       adjustments.crop,
     ],
   );
+  const activeClippingMode: ClippingPreviewMode | null =
+    !isCropping && !showOriginal && !previewShowsInfluence ? (clippingPreview?.mode ?? null) : null;
   const wgpuStateRef = useRef<WgpuRenderState>({
     useWgpuRenderer: appSettings?.useWgpuRenderer,
     path: contentPath,
@@ -1858,6 +1865,7 @@ export default function Editor({
     checker: cutoutView,
     focusPeaking,
     focusPeakingSensitivity,
+    clippingPreview: activeClippingMode,
   });
   const syncWgpuRef = useRef<() => void>(() => {});
 
@@ -1881,6 +1889,7 @@ export default function Editor({
       checker: cutoutView,
       focusPeaking,
       focusPeakingSensitivity,
+      clippingPreview: activeClippingMode,
     };
   }, [
     appSettings?.useWgpuRenderer,
@@ -1902,6 +1911,7 @@ export default function Editor({
     cutoutView,
     focusPeaking,
     focusPeakingSensitivity,
+    activeClippingMode,
   ]);
 
   useEffect(() => {
@@ -1928,6 +1938,7 @@ export default function Editor({
     cutoutView,
     focusPeaking,
     focusPeakingSensitivity,
+    activeClippingMode,
   ]);
 
   useEffect(() => {
@@ -2072,7 +2083,7 @@ export default function Editor({
 
       const isArming = state.wgpuPhase === 'arming';
       const checker = state.checker ? CHECKER_CELL * dpr : 0;
-      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity}`;
+      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity},${state.clippingPreview ?? 'off'}`;
 
       if (lastWgpuTransformRef.current !== currentTransform && !isInvoking) {
         lastWgpuTransformRef.current = currentTransform;
@@ -2100,6 +2111,7 @@ export default function Editor({
             checker,
             focusPeaking: state.focusPeaking ? 1 : 0,
             focusPeakingSensitivity: state.focusPeakingSensitivity,
+            clippingPreview: state.clippingPreview ?? 'off',
             ...split,
             path: sentPath,
             awaitPresent: isArming,
@@ -3063,6 +3075,7 @@ export default function Editor({
             empty={afAreas !== null && afRects.length === 0}
           />
           <InfluenceLabel />
+          <ClippingPreviewLabel hidden={isCropping || showOriginal || previewShowsInfluence} />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}

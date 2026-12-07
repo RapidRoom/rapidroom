@@ -39,6 +39,8 @@ Movable vignette and centré centres are adapted from [CyberTimon’s RapidRAW c
 
 Affected-area preview is adapted from [tybiboune’s RapidRAW commit 77872db12e](https://github.com/tybiboune/RapidRAW/commit/77872db12e14f5f6434f3e05854431340b88ace9), AGPL-3.0. Holding Alt on Highlights, Shadows, Whites, Blacks, a Colour Mixer slider, or a Colour Grading wheel shows where that control acts. Yojen kept Alt as a fine-adjustment modifier. The photo render is unchanged when the view is off.
 
+Alt-drag clipping preview (#800) follows Lightroom Classic parity and the threshold-side mapping and per-channel clipping view in [RAWmakase v0.12.0](https://github.com/pch/rawmakase/tree/0170c9c99395265da27c0d0ca5f93db7d367b9aa) (`crates/rawmakase-app/src/app/develop/clipping.rs` and `crates/rawmakase-engine/src/develop/threshold.rs`, MIT). Adapted for RapidRoom’s display-only WGPU shader and non-WGPU SVG transfer filter by yojen7.
+
 ## Bounded assistant judge policy
 
 The offline nondecreasing-score and bounded-round policy is adapted from skymanbp’s [autoshade@a1f3507808d1a9d61c44593244a5e6ee2c38cae3](https://github.com/skymanbp/autoshade/tree/a1f3507808d1a9d61c44593244a5e6ee2c38cae3), `src/pipeline.rs` and `src/advisor/judge.rs`, MIT copyright 2026 skymanbp. The notice is retained in `rapidroom/plugin/LICENSES/autoshade-MIT.txt`. Yojen adapted the policy with Codex; the closed move catalogue, generated RapidRoom range projection and local CLI are original integration. No remote model client or external dependency is imported.
@@ -316,3 +318,7 @@ The Canon and Nikon reading rules (AF image frame, Y direction, selected and in-
 ## Duplicate finder with keep rules
 
 The idea of a duplicate finder that groups byte-identical files and picks the copy to keep by an ordered set of rules (preferred folders in a user-chosen order, preferred format, file date as a tie-breaker) comes from [Lap by julyx10](https://github.com/julyx10/lap/tree/f40a8eeee1453834b5b70620a037c1fa00ab9188) (GPL-3.0-or-later; `src-tauri/src/t_dedup.rs`, `src-vite/src/components/DedupSettings.vue`), issue #743. No Lap code was imported: Lap keeps its groups in a SQLite catalog, while RapidRoom scans the photos in view (size, then blake3 of the first 64 KiB, then the whole file) and runs the rules as a pure TypeScript function. The guard that a copy with edits, a rating, a pick, a label or tags always wins, the mark-only action (the Rejected flag; nothing is deleted or moved) and the UI are original work by Yojen with Claude Code.
+
+## Export private metadata stripping
+
+The idea of dropping identifying camera/lens serial numbers (`BodySerialNumber`, `LensSerialNumber`, `CameraSerialNumber`, Adobe `SerialNumber`) and `MakerNote` on export comes from [dpakkia/RapidRAW@bef45fa8cc](https://github.com/dpakkia/RapidRAW/commit/bef45fa8cc788bd0a25f73f8a583364ec32e46e3) (AGPL-3.0), issue #799. RapidRoom adapts this as a separate "Remove private metadata" export option (saved in presets and supported across GUI, batch, headless preset, and MCP exports) that also drops owner names (`CameraOwnerName` / Adobe `OwnerName`), `ImageUniqueID`, `RawDataUniqueID`, TIFF embedded `XMLPacket` (`0x02BC`), and copied source XMP packets while keeping `Artist`, `Copyright`, and RapidRoom-authored XMP ratings, labels, and keywords. Adapted for RapidRoom by yojen7.

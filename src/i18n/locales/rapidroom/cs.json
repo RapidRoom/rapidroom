@@ -10,6 +10,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "VB",
+        "history": "Vyvážení bílé: {{preset}}",
+        "asShot": "Jako při pořízení",
+        "custom": "Vlastní",
+        "daylight": "Denní světlo",
+        "cloudy": "Zataženo",
+        "shade": "Stín",
+        "tungsten": "Wolfram",
+        "fluorescent": "Zářivka",
+        "flash": "Blesk"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",
@@ -186,6 +200,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -232,6 +247,7 @@
       "replace": "Choose another reference",
       "unavailable": "Reference image unavailable"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Reference View (Shift+R)",
@@ -274,6 +290,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Odebrat soukromá metadata",
+      "removePrivateMetadataTooltip": "Odebere sériová čísla fotoaparátu a objektivu, jméno vlastníka, jedinečné ID snímku, MakerNote a zkopírovaný zdrojový XMP. Zachová autora, autorská práva a hodnocení i klíčová slova z RapidRoomu."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

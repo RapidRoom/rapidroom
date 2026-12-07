@@ -90,7 +90,6 @@ interface RecentPresetsState {
   recentPresetIds: string[];
   recordRecentPreset: (presetId: string) => void;
   clearRecentPresets: () => void;
-  reloadRecentPresets: (storage?: ReadableStorage | null) => void;
 }
 
 export const useRecentPresetsStore = create<RecentPresetsState>((set) => ({
@@ -111,7 +110,6 @@ export const useRecentPresetsStore = create<RecentPresetsState>((set) => ({
     writeRecentPresetIds([]);
     set({ recentPresetIds: [] });
   },
-  reloadRecentPresets: (storage) => set({ recentPresetIds: readRecentPresetIds(storage) }),
 }));
 
 export function recordRecentPreset(presetId: string): void {

@@ -17,6 +17,7 @@ import { SPEED_EDIT_ADJUSTMENTS } from '../../utils/adjustments';
 import { SpeedEditTarget } from '../../types/editor';
 import { FINE_ADJUSTMENT_MULTIPLIER, hasFineAdjustmentModifier } from '../../utils/fineAdjustment';
 import { InfluenceTarget, influenceAttributes } from '../../utils/rapidroom/influencePreview';
+import { ClippingPreviewTarget, clippingAttributes } from '../../utils/rapidroom/clippingPreview';
 import { detentHaptic } from '../../utils/haptics';
 import { useSliderResetResolver } from '../../context/SliderResetContext';
 import { useLiveValues, useSliderKeyframe } from '../../context/SliderKeyframeContext';
@@ -86,6 +87,7 @@ interface SliderProps {
   suffix?: string;
   density?: SliderDensity;
   influence?: InfluenceTarget;
+  clippingPreview?: ClippingPreviewTarget;
 }
 
 const DOUBLE_CLICK_THRESHOLD_MS = 150;
@@ -130,6 +132,7 @@ const Slider = ({
   suffix = '',
   density: densityProp,
   influence,
+  clippingPreview,
 }: SliderProps) => {
   const resolveReset = useSliderResetResolver();
   const resetValue = (resolveReset && resetKey !== undefined ? resolveReset(resetKey) : undefined) ?? defaultValue;
@@ -882,6 +885,7 @@ const Slider = ({
         step={scale === LINEAR_SCALE ? String(step) : 'any'}
         type="range"
         value={scale.toPosition(position)}
+        {...clippingAttributes(disabled ? null : clippingPreview)}
       />
     </>
   );

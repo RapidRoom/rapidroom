@@ -1,6 +1,18 @@
 {
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "White balance: {{preset}}",
+        "asShot": "As Shot",
+        "custom": "Custom",
+        "daylight": "Daylight",
+        "cloudy": "Cloudy",
+        "shade": "Shade",
+        "tungsten": "Tungsten",
+        "fluorescent": "Fluorescent",
+        "flash": "Flash"
+      },
       "toggleMixerExpanded": "Expanded Color Mixer"
     },
     "curves": {
@@ -234,6 +246,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -283,6 +296,7 @@
       "replace": "Choose another reference",
       "unavailable": "Reference image unavailable"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Reference View (Shift+R)",
@@ -325,6 +339,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Remove private metadata",
+      "removePrivateMetadataTooltip": "Removes camera and lens serial numbers, owner name, unique image ID, MakerNote, and copied source XMP. Keeps artist, copyright, and RapidRoom ratings and keywords."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

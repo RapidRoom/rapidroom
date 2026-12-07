@@ -60,6 +60,17 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `tint`         | number         | `0`     | -100 to 100  | 1    | yes   | + magenta, − green.                                                                                                                                                                                                                            |
 | `whiteBalance` | object \| null | `null`  |              |      |       | Optional absolute Kelvin baseline {temperature: 2000–50000, tint: −150–150}; null uses the camera as-shot baseline. The relative temperature/tint offsets apply on top. Set both offsets to0 when setting an absolute target, as the GUI does. |
 
+The raw-photo GUI presets write the following absolute `whiteBalance` values and set both relative offsets to zero. As Shot instead writes `whiteBalance: null` and zero offsets. Non-raw photos expose only As Shot and Custom, and Auto is currently unavailable.
+
+| GUI preset  | `whiteBalance.temperature` | `whiteBalance.tint` |
+| ----------- | -------------------------: | ------------------: |
+| Daylight    |                       5500 |                  10 |
+| Cloudy      |                       6500 |                  10 |
+| Shade       |                       7500 |                  10 |
+| Tungsten    |                       2850 |                   0 |
+| Fluorescent |                       3800 |                  21 |
+| Flash       |                       5500 |                   0 |
+
 ### Presence
 
 | Key          | Type   | Default | Slider range | Step | Masks | Notes                                                                                          |

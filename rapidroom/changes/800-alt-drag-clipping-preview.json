@@ -1,0 +1,15 @@
+{
+  "id": "alt-drag-clipping-preview",
+  "title": "Hold Alt while dragging Exposure, Highlights, Whites, Shadows, or Blacks to preview clipped highlights and crushed shadows per channel",
+  "category": "feature",
+  "landed": "2026-12-06",
+  "authors": ["yojen7"],
+  "source": "rapidroom (inspired by Lightroom Classic and pch/rawmakase@0170c9c99395265da27c0d0ca5f93db7d367b9aa, MIT)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Hold Alt while dragging Exposure, Highlights, or Whites to see clipped highlight channels on black, or Shadows / Blacks to see crushed shadow channels on white (display-only preview).",
+  "notes": "Thresholds the existing rendered display preview without modifying adjustments, history, sidecars, thumbnails, exports, or scopes. WGPU Direct Rendering thresholds in display.wgsl; non-WGPU preview uses an sRGB SVG feComponentTransfer LUT. Hovering Highlights/Shadows/Whites/Blacks with Alt continues to show affected areas; starting a drag switches to clipping preview and releasing Alt or ending the drag returns to normal view. Drag-then-Alt works when Linux window managers intercept Alt+drag."
+}

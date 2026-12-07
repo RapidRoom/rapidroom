@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Balanço de branco: {{preset}}",
+        "asShot": "Como captado",
+        "custom": "Personalizado",
+        "daylight": "Luz do dia",
+        "cloudy": "Nublado",
+        "shade": "Sombra",
+        "tungsten": "Tungsténio",
+        "fluorescent": "Fluorescente",
+        "flash": "Flash"
+      },
       "toggleMixerExpanded": "Misturador de Cores expandido"
     },
     "curves": {
@@ -228,6 +240,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -277,6 +290,7 @@
       "replace": "Escolher outra referência",
       "unavailable": "Imagem de referência indisponível"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Vista de referência (Shift+R)",
@@ -319,6 +333,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Remover metadados privados",
+      "removePrivateMetadataTooltip": "Remove números de série da câmera e da lente, nome do proprietário, ID exclusivo da imagem, MakerNote e XMP de origem copiado. Mantém autor, direitos autorais e avaliações e palavras-chave do RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "VB",
+        "history": "Vitbalans: {{preset}}",
+        "asShot": "Som taget",
+        "custom": "Anpassad",
+        "daylight": "Dagsljus",
+        "cloudy": "Molnigt",
+        "shade": "Skugga",
+        "tungsten": "Glödlampa",
+        "fluorescent": "Lysrör",
+        "flash": "Blixt"
+      },
       "toggleMixerExpanded": "Expanded Color Mixer"
     },
     "curves": {
@@ -227,6 +239,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -276,6 +289,7 @@
       "replace": "Choose another reference",
       "unavailable": "Reference image unavailable"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Reference View (Shift+R)",
@@ -318,6 +332,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Ta bort privat metadata",
+      "removePrivateMetadataTooltip": "Tar bort serienummer för kamera och objektiv, ägarnamn, unikt bild-ID, MakerNote och kopierad käll-XMP. Behåller fotograf, upphovsrätt samt betyg och nyckelord från RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

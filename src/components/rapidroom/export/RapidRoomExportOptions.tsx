@@ -169,3 +169,28 @@ export function RapidRoomOutputSharpening({
     </>
   );
 }
+
+export interface RapidRoomExportPrivacyProps {
+  stripPrivateMetadata: boolean;
+  setStripPrivateMetadata: (value: boolean) => void;
+  disabled: boolean;
+}
+
+export function RapidRoomExportPrivacy({
+  stripPrivateMetadata,
+  setStripPrivateMetadata,
+  disabled,
+}: RapidRoomExportPrivacyProps) {
+  const { t } = useTranslation();
+
+  return (
+    <Switch
+      label={t('export.metadata.removePrivateMetadata')}
+      tooltip={t('export.metadata.removePrivateMetadataTooltip')}
+      checked={stripPrivateMetadata}
+      onChange={setStripPrivateMetadata}
+      disabled={disabled}
+      trackClassName="bg-surface"
+    />
+  );
+}

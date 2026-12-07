@@ -10,6 +10,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "ББ",
+        "history": "Баланс білого: {{preset}}",
+        "asShot": "Як знято",
+        "custom": "Користувацький",
+        "daylight": "Денне світло",
+        "cloudy": "Хмарно",
+        "shade": "Тінь",
+        "tungsten": "Лампа розжарення",
+        "fluorescent": "Люмінесцентна",
+        "flash": "Спалах"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",
@@ -178,6 +192,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -224,6 +239,7 @@
       "replace": "Choose another reference",
       "unavailable": "Reference image unavailable"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Reference View (Shift+R)"
@@ -264,6 +280,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Видалити приватні метадані",
+      "removePrivateMetadataTooltip": "Видаляє серійні номери камери та об'єктива, ім'я власника, унікальний ID зображення, MakerNote та скопійований вихідний XMP. Зберігає автора, авторські права, а також оцінки й ключові слова RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

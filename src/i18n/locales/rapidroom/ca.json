@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Balanç de blancs: {{preset}}",
+        "asShot": "Com a la presa",
+        "custom": "Personalitzat",
+        "daylight": "Llum de dia",
+        "cloudy": "Ennuvolat",
+        "shade": "Ombra",
+        "tungsten": "Tungstè",
+        "fluorescent": "Fluorescent",
+        "flash": "Flaix"
+      },
       "toggleMixerExpanded": "Mesclador de colors ampliat"
     },
     "curves": {
@@ -228,6 +240,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -277,6 +290,7 @@
       "replace": "Tria una altra referència",
       "unavailable": "La imatge de referència no està disponible"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Vista de referència (Maj+R)",
@@ -319,6 +333,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Eliminar metadades privades",
+      "removePrivateMetadataTooltip": "Elimina els números de sèrie de càmera i objectiu, el nom del propietari, l'identificador únic d'imatge, MakerNote i el paquet XMP copiat d'origen. Conserva l'autor, el copyright i les valoracions i paraules clau de RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",

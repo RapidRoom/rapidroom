@@ -1,4 +1,5 @@
 import PointColorPanel from './PointColor';
+import WhiteBalancePresetControl from '../rapidroom/WhiteBalancePresetControl';
 import { useEffect, useState, useMemo, memo, CSSProperties, ReactNode } from 'react';
 import { Pipette, Sliders } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -57,7 +58,7 @@ interface ColorProps {
 
 interface ColorPanelProps {
   adjustments: Adjustments;
-  setAdjustments(adjustments: Partial<Adjustments> | ((prev: Adjustments) => Adjustments)): void;
+  setAdjustments(adjustments: Partial<Adjustments> | ((prev: Adjustments) => Adjustments), label?: string): void;
   appSettings: AppSettings | null;
   asShotWhiteBalance?: WhiteBalance;
   isForMask?: boolean;
@@ -983,6 +984,7 @@ function ColorPanel({
           order={toolOrder.indexOf('whiteBalance')}
           title={t('adjustments.color.whiteBalance')}
         >
+          {!isForMask && <WhiteBalancePresetControl adjustments={adjustments} setAdjustments={setAdjustments} />}
           <Slider
             key={isKelvinMode ? 'kelvinTemperature' : 'temperature'}
             defaultValue={kelvinAsShot?.temperature}

@@ -339,6 +339,7 @@ async fn render_tiff(
         keep_metadata: true,
         preserve_timestamps: false,
         strip_gps: false,
+        strip_private_metadata: false,
         filename_template: None,
         watermark: None,
         export_masks: false,
