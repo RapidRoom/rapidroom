@@ -17,7 +17,7 @@ type SpecializedPipelines =
 
 pub const ALL_SHADER_FEATURES: u32 = u32::MAX;
 #[cfg(test)]
-pub const SHADER_FEATURES: [u32; 14] = [
+pub const SHADER_FEATURES: [u32; 15] = [
     F_HSL,
     F_MASKS,
     F_SHARPEN,
@@ -32,6 +32,7 @@ pub const SHADER_FEATURES: [u32; 14] = [
     F_FRAME_VIEW,
     F_GRAIN_SHIFT,
     F_INFLUENCE,
+    F_DEFRINGE,
 ];
 
 const F_HSL: u32 = 2;
@@ -61,6 +62,8 @@ const F_FRAME_VIEW: u32 = 4096;
 const F_GRAIN_SHIFT: u32 = 8192;
 
 const F_INFLUENCE: u32 = 16384;
+
+const F_DEFRINGE: u32 = 32768;
 
 pub fn guided_needs(adjustments: &AllAdjustments) -> GuidedNeeds {
     let features = shader_features(adjustments);
@@ -119,6 +122,7 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
         g.grain_amount > 0.0 && (g.grain_shift_x != 0.0 || g.grain_shift_y != 0.0),
     );
     set(F_INFLUENCE, g.influence_kind != 0);
+    set(F_DEFRINGE, g.defringe.iter().any(|row| row[0] > 0.0));
     features
 }
 

@@ -36,6 +36,8 @@ function DetailsPanel({
   onDragStateChange,
 }: DetailsPanelProps) {
   const { t } = useTranslation();
+  // Defringe values from an import or a paste must stay visible while the section is hidden.
+  const hasDefringe = (adjustments.defringePurpleAmount ?? 0) > 0 || (adjustments.defringeGreenAmount ?? 0) > 0;
   const setEditor = useEditorStore((state) => state.setEditor);
   const aiDenoiseProgress = useEditorStore((state) =>
     state.selectedImage ? state.aiDenoiseProgress[state.selectedImage.path] : undefined,
@@ -331,7 +333,7 @@ function DetailsPanel({
         </AdjustmentSubSection>
       )}
 
-      {!isForMask && !hiddenTools.includes('chromaticAberration') && (
+      {!isForMask && (!hiddenTools.includes('chromaticAberration') || hasDefringe) && (
         <AdjustmentSubSection
           id="chromaticAberration"
           order={toolOrder.indexOf('chromaticAberration')}
@@ -356,6 +358,75 @@ function DetailsPanel({
             step={1}
             value={adjustments.chromaticAberrationBlueYellow}
             onDragStateChange={onDragStateChange}
+          />
+          <Text variant={TextVariants.label} className="pt-2">
+            {t('adjustments.details.defringe')}
+          </Text>
+          <Slider
+            resetKey="defringePurpleAmount"
+            label={t('adjustments.details.defringePurpleAmount')}
+            max={20}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleAmount, e.target.value)}
+            step={1}
+            value={adjustments.defringePurpleAmount}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringePurpleHueLo"
+            label={t('adjustments.details.defringePurpleHueLo')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueLo, e.target.value)}
+            step={1}
+            value={adjustments.defringePurpleHueLo}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringePurpleHueHi"
+            label={t('adjustments.details.defringePurpleHueHi')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueHi, e.target.value)}
+            step={1}
+            value={adjustments.defringePurpleHueHi}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringeGreenAmount"
+            label={t('adjustments.details.defringeGreenAmount')}
+            max={20}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenAmount, e.target.value)}
+            step={1}
+            value={adjustments.defringeGreenAmount}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringeGreenHueLo"
+            label={t('adjustments.details.defringeGreenHueLo')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueLo, e.target.value)}
+            step={1}
+            value={adjustments.defringeGreenHueLo}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringeGreenHueHi"
+            label={t('adjustments.details.defringeGreenHueHi')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueHi, e.target.value)}
+            step={1}
+            value={adjustments.defringeGreenHueHi}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
           />
         </AdjustmentSubSection>
       )}

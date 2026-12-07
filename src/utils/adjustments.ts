@@ -126,6 +126,12 @@ export enum DetailsAdjustment {
   SharpnessThreshold = 'sharpnessThreshold',
   ChromaticAberrationRedCyan = 'chromaticAberrationRedCyan',
   ChromaticAberrationBlueYellow = 'chromaticAberrationBlueYellow',
+  DefringePurpleAmount = 'defringePurpleAmount',
+  DefringePurpleHueLo = 'defringePurpleHueLo',
+  DefringePurpleHueHi = 'defringePurpleHueHi',
+  DefringeGreenAmount = 'defringeGreenAmount',
+  DefringeGreenHueLo = 'defringeGreenHueLo',
+  DefringeGreenHueHi = 'defringeGreenHueHi',
 }
 
 export enum Effect {
@@ -352,6 +358,12 @@ export interface Adjustments {
   clarity: number;
   chromaticAberrationBlueYellow: number;
   chromaticAberrationRedCyan: number;
+  defringePurpleAmount: number;
+  defringePurpleHueLo: number;
+  defringePurpleHueHi: number;
+  defringeGreenAmount: number;
+  defringeGreenHueLo: number;
+  defringeGreenHueHi: number;
   colorCalibration: ColorCalibration;
   colorGrading: ColorGradingProps;
   colorNoiseReduction: number;
@@ -1188,6 +1200,17 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
       keys: [DetailsAdjustment.ChromaticAberrationRedCyan, DetailsAdjustment.ChromaticAberrationBlueYellow],
     },
     {
+      label: 'modals.copyPaste.groups.defringe',
+      keys: [
+        DetailsAdjustment.DefringePurpleAmount,
+        DetailsAdjustment.DefringePurpleHueLo,
+        DetailsAdjustment.DefringePurpleHueHi,
+        DetailsAdjustment.DefringeGreenAmount,
+        DetailsAdjustment.DefringeGreenHueLo,
+        DetailsAdjustment.DefringeGreenHueHi,
+      ],
+    },
+    {
       label: 'modals.copyPaste.groups.negativeConversion',
       keys: [
         DetailsAdjustment.NegativeConversionEnabled,
@@ -1455,6 +1478,12 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     DetailsAdjustment.ShakeReductionEnabled,
     DetailsAdjustment.ChromaticAberrationRedCyan,
     DetailsAdjustment.ChromaticAberrationBlueYellow,
+    DetailsAdjustment.DefringePurpleAmount,
+    DetailsAdjustment.DefringePurpleHueLo,
+    DetailsAdjustment.DefringePurpleHueHi,
+    DetailsAdjustment.DefringeGreenAmount,
+    DetailsAdjustment.DefringeGreenHueLo,
+    DetailsAdjustment.DefringeGreenHueHi,
     DetailsAdjustment.NegativeConversionEnabled,
     DetailsAdjustment.NegativeRedWeight,
     DetailsAdjustment.NegativeGreenWeight,
