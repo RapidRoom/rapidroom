@@ -163,6 +163,7 @@ export interface ExportSettings {
     color: string;
   } | null;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   watermark: WatermarkSettings | null;
   exportMasks?: boolean;
   exportOriginal?: {
@@ -280,6 +281,7 @@ export interface ExportPreset {
   keepMetadata: boolean;
   preserveTimestamps: boolean;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   exportMasks?: boolean;
   exportOriginal?: boolean;
   originalCrop?: boolean;

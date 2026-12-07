@@ -55,6 +55,15 @@ const drawn = (subMask: SubMask): SubMask => {
         ],
       });
       break;
+    case Mask.Polygon:
+      Object.assign(parameters, {
+        points: [
+          { x: 1000, y: 1000 },
+          { x: 1800, y: 1100 },
+          { x: 1400, y: 1700 },
+        ],
+      });
+      break;
     case Mask.Color:
     case Mask.Luminance:
       Object.assign(parameters, { targetX: 3100, targetY: 1900, ...GEOMETRY });

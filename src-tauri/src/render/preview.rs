@@ -449,6 +449,15 @@ impl EditorRender {
         }
     }
 
+    /// The bitmap of the mask with this id, at the preview's size, for weighting the scopes.
+    pub fn mask_bitmap(&self, id: &str) -> Option<&image::GrayImage> {
+        let index = self
+            .mask_definitions
+            .iter()
+            .position(|mask| mask.id == id)?;
+        self.masks.bitmap_of(index)
+    }
+
     pub fn cutout(&self, context: &GpuContext, adjustments: &serde_json::Value) -> Option<Cutout> {
         let containers = adjustments["masks"].as_array()?;
         cutout_of(

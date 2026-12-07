@@ -599,6 +599,16 @@ pub fn load_presets(app_handle: AppHandle) -> Result<Vec<PresetItem>, String> {
 
 fn save_presets_at(path: &Path, presets: &[PresetItem]) -> Result<(), String> {
     let _guard = PRESET_LIBRARY_LOCK.lock().map_err(|e| e.to_string())?;
+    let existing = match fs::read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.to_string()),
+    };
+    if let Some(bytes) = existing
+        && serde_json::from_slice::<Vec<PresetItem>>(&bytes).is_err()
+    {
+        backup_presets(path, &bytes)?;
+    }
     let json_string = serde_json::to_string_pretty(presets).map_err(|e| e.to_string())?;
     write_file_atomic(path, json_string.as_bytes()).map_err(|e| e.to_string())
 }
@@ -1072,6 +1082,33 @@ mod stock_folder_upgrade_tests {
             "1\n",
         )
         .unwrap();
+    }
+
+    #[test]
+    fn saving_backs_up_a_preset_library_that_no_longer_parses() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("presets.json");
+        let original = br#"[{"preset":{"id":1}}]"#;
+        fs::write(&path, original).unwrap();
+
+        save_presets_at(&path, &[]).unwrap();
+
+        let backups: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("presets.json.bak-")
+            })
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(&backups[0]).unwrap(), original);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap(),
+            serde_json::json!([])
+        );
     }
 
     #[test]

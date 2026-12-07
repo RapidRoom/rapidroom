@@ -343,3 +343,21 @@ it.each([
   expect(useLibraryStore.getState()).toBe(originalLibrary);
   expect(callbacks.sortedImageList.map(({ path }) => path)).toEqual(paths);
 });
+it('rotate shortcuts wait until the open photo has loaded', async () => {
+  useEditorStore.setState({
+    selectedImage: { path: '/next.raw', isReady: false, width: 0, height: 0 } as SelectedImage,
+  });
+  await act(async () => {
+    expect(executeAppAction('rotate_right')).toBe(false);
+    expect(executeAppAction('rotate_left')).toBe(false);
+  });
+  expect(useEditorStore.getState().adjustments.orientationSteps ?? 0).toBe(0);
+
+  useEditorStore.setState({
+    selectedImage: { path: '/next.raw', isReady: true, width: 1000, height: 500 } as SelectedImage,
+  });
+  await act(async () => {
+    expect(executeAppAction('rotate_right')).toBe(true);
+  });
+  expect(useEditorStore.getState().adjustments.orientationSteps).toBe(1);
+});

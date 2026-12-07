@@ -1,0 +1,12 @@
+{
+  "id": "osm-iframe-sandbox",
+  "title": "The map in the metadata panel runs sandboxed and sends no referrer",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The OpenStreetMap embed in the metadata panel now has sandbox=\"allow-scripts\" (no same-origin, popups or top navigation) and referrerpolicy=\"no-referrer\". The map still draws and loads its tiles in Chromium and WebKitGTK 6."
+}

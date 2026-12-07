@@ -8,9 +8,6 @@ import {
 } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
-import { invoke } from '@tauri-apps/api/core';
-import { toast } from 'react-toastify';
-import { Invokes } from '../types/invokes';
 import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, CropGeometry, pickCropGeometry } from '../utils/adjustments';
 import {
   SelectedImage,
@@ -26,6 +23,7 @@ import { ImageDimensions } from '../hooks/useImageRenderSize';
 import { ToolType } from '../types/masks';
 import { HslMixerProperty } from '../utils/hslMixer';
 import type { InfluenceTarget } from '../utils/rapidroom/influencePreview';
+import type { ClippingPreviewTarget } from '../utils/rapidroom/clippingPreview';
 import {
   DEFAULT_REFERENCE_VIEW_STATE,
   ReferenceViewCommand,
@@ -88,10 +86,13 @@ interface EditorState {
   displayRevision: number;
   activeWaveformChannel: string;
   waveformHeight: number;
+  /** Session only: weigh the scopes by the selected mask while one is selected. */
+  scopesFollowMask: boolean;
 
   // Interaction State
   isSliderDragging: boolean;
   influence: InfluenceTarget | null;
+  clippingPreview: ClippingPreviewTarget | null;
   speedEditTarget: RefObject<SpeedEditTarget | null> | null;
   isSpeedEditActive: boolean;
   zoom: number;
@@ -108,6 +109,9 @@ interface EditorState {
   isAutoStraightening: boolean;
   isWbPickerActive: boolean;
   mixerPickerProperty: HslMixerProperty | null;
+  isPointColorPickerActive: boolean;
+  pointColorPickerMaskId: string | null;
+  selectedPointColorId: string | null;
   isRelightPickerActive: boolean;
   activeRelightLightId: string | null;
   activeCenterMarker: CenterMarker | null;
@@ -200,21 +204,26 @@ export const getZoomPercent = (
     : 1.0;
 };
 
+/** The photo whose recipe and History the store holds; null between leaving one photo and loading the next. */
+export const loadedRecipePath = () => historyPath;
+
+/** True while the open photo's own recipe has not arrived: `adjustments` still holds the previous photo's. */
+export const isAwaitingRecipe = (state: Pick<EditorState, 'selectedImage'>) =>
+  !!state.selectedImage && !state.selectedImage.isReady && historyPath !== state.selectedImage.path;
+
 export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string) => {
   if (label) useEditorStore.getState().pushHistory(newAdj, label);
   else useEditorStore.getState().pushHistory(newAdj);
 }, 500);
 
-export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }).catch((err) => {
-    console.error('Auto-save failed:', err);
-    toast.error(`Failed to save changes: ${err}`);
-  });
-}, 300);
-
 type CanvasToolState = Pick<
   EditorState,
-  'isWbPickerActive' | 'isRelightPickerActive' | 'activeCenterMarker' | 'mixerPickerProperty' | 'keyPickerMaskId'
+  | 'isWbPickerActive'
+  | 'isRelightPickerActive'
+  | 'activeCenterMarker'
+  | 'mixerPickerProperty'
+  | 'isPointColorPickerActive'
+  | 'keyPickerMaskId'
 >;
 
 export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): CanvasToolState => ({
@@ -222,6 +231,7 @@ export const canvasToolState = (activeTool: Partial<CanvasToolState> = {}): Canv
   isRelightPickerActive: false,
   activeCenterMarker: null,
   mixerPickerProperty: null,
+  isPointColorPickerActive: false,
   keyPickerMaskId: null,
   ...activeTool,
 });
@@ -251,9 +261,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   displayRevision: 0,
   activeWaveformChannel: 'luma',
   waveformHeight: 220,
+  scopesFollowMask: false,
 
   isSliderDragging: false,
   influence: null,
+  clippingPreview: null,
   speedEditTarget: null,
   isSpeedEditActive: false,
   interactivePatch: null,
@@ -283,6 +295,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isAutoStraightening: false,
   isWbPickerActive: false,
   mixerPickerProperty: null,
+  isPointColorPickerActive: false,
+  pointColorPickerMaskId: null,
+  selectedPointColorId: null,
   isRelightPickerActive: false,
   activeRelightLightId: null,
   activeCenterMarker: null,
@@ -358,6 +373,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   resetHistory: (initialState, path) => {
+    debouncedSetHistory.cancel();
     if (path !== undefined) historyPath = path;
     const restored = path ? restoreStoredHistory(path, initialState) : null;
     set((state) => ({

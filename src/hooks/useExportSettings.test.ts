@@ -77,3 +77,22 @@ describe('useExportSettings print resolution', () => {
     }
   });
 });
+
+describe('useExportSettings private metadata', () => {
+  it('defaults to off and round-trips through named and legacy presets', async () => {
+    const settings = await mountSettings();
+    expect(settings.current.stripPrivateMetadata).toBe(false);
+    expect(settings.current.currentSettingsObject.stripPrivateMetadata).toBe(false);
+
+    await act(async () => settings.current.setStripPrivateMetadata(true));
+    const saved = { ...settings.current.currentSettingsObject, id: 'share', name: 'Share' } as ExportPreset;
+    expect(saved.stripPrivateMetadata).toBe(true);
+
+    const { stripPrivateMetadata: _omitted, ...legacy } = saved;
+    await act(async () => settings.current.handleApplyPreset(legacy as ExportPreset));
+    expect(settings.current.stripPrivateMetadata).toBe(false);
+
+    await act(async () => settings.current.handleApplyPreset(saved));
+    expect(settings.current.stripPrivateMetadata).toBe(true);
+  });
+});

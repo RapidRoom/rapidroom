@@ -7,9 +7,11 @@ import {
   SortDirection,
   Album,
   AlbumItem,
+  SearchCriteria,
   FolderNode,
   ColumnWidths,
 } from '../types/library';
+import type { GroupingMode } from '../types/settings';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 
 export interface NavHistoryItem {
@@ -19,10 +21,16 @@ export interface NavHistoryItem {
   images?: string[];
 }
 
-interface SearchCriteria {
-  tags: string[];
-  text: string;
-  mode: 'AND' | 'OR';
+/** Results of a CLIP text search or "Find similar", ranked by the backend. */
+export interface SimilaritySearch {
+  kind: 'text' | 'image';
+  /** The search text, or the path of the photo the others are compared with. */
+  query: string;
+  scores: Record<string, number>;
+  indexed: number;
+  total: number;
+  /** Text search: even the best photo is a poor match, so the results are only the nearest. */
+  weak: boolean;
 }
 
 interface LibraryState {
@@ -41,6 +49,8 @@ interface LibraryState {
   // Albums
   albumTree: AlbumItem[];
   activeAlbumId: string | null;
+  smartAlbumError: 'folderUnavailable' | 'unsupportedVersion' | null;
+  smartAlbumGrouping: GroupingMode | null;
   expandedAlbumGroups: Set<string>;
 
   // Images & Selection
@@ -57,6 +67,7 @@ interface LibraryState {
   sortCriteria: SortCriteria;
   filterCriteria: FilterCriteria;
   searchCriteria: SearchCriteria;
+  similaritySearch: SimilaritySearch | null;
 
   // UI State specific to the Library View
   isTreeLoading: boolean;
@@ -92,6 +103,8 @@ export const useLibraryStore = create<LibraryState>((set) => ({
 
   albumTree: [],
   activeAlbumId: null,
+  smartAlbumError: null,
+  smartAlbumGrouping: null,
   expandedAlbumGroups: new Set<string>(),
 
   imageList: [],
@@ -106,6 +119,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   sortCriteria: { key: 'name', order: SortDirection.Ascending },
   filterCriteria: { colors: [], rating: 0, rawStatus: RawStatus.All },
   searchCriteria: { tags: [], text: '', mode: 'OR' },
+  similaritySearch: null,
 
   isTreeLoading: false,
   isViewLoading: false,
@@ -159,15 +173,41 @@ export const useLibraryStore = create<LibraryState>((set) => ({
     }),
 }));
 
-export const findAlbum = (items: Array<AlbumItem>, id: string): Album | null => {
+export const findAlbumItem = (items: Array<AlbumItem>, id: string): AlbumItem | null => {
   for (const item of items) {
-    const found = item.type === 'album' ? (item.id === id ? item : null) : findAlbum(item.children, id);
-    if (found) return found;
+    if (item.id === id) return item;
+    if (item.type === 'group') {
+      const found = findAlbumItem(item.children, id);
+      if (found) return found;
+    }
   }
   return null;
+};
+
+export const selectActiveSmartAlbum = (state: LibraryState) => {
+  const item = state.activeAlbumId ? findAlbumItem(state.albumTree, state.activeAlbumId) : null;
+  return item?.type === 'smart' ? item : null;
+};
+
+export const selectSmartAlbumGrouping = (state: LibraryState): GroupingMode | null =>
+  selectActiveSmartAlbum(state) ? state.smartAlbumGrouping : null;
+
+export const findAlbum = (items: Array<AlbumItem>, id: string): Album | null => {
+  const item = findAlbumItem(items, id);
+  return item?.type === 'album' ? item : null;
 };
 
 export const selectionWith = (path: string) => {
   const { multiSelectedPaths } = useLibraryStore.getState();
   return multiSelectedPaths.includes(path) ? multiSelectedPaths : [path];
 };
+
+// Similarity results belong to the folder or album they were computed for.
+useLibraryStore.subscribe((state, prev) => {
+  if (
+    state.similaritySearch &&
+    (state.currentFolderPath !== prev.currentFolderPath || state.activeAlbumId !== prev.activeAlbumId)
+  ) {
+    useLibraryStore.setState({ similaritySearch: null });
+  }
+});

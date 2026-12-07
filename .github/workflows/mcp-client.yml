@@ -2,6 +2,7 @@ name: MCP stdio client
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'rapidroom/mcp-client/**'
       - '.github/workflows/mcp-client.yml'
@@ -15,8 +16,14 @@ on:
 permissions:
   contents: read
 
+# Pushes to main: a newer push cancels a queued or running run for an older main commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main-push') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
 jobs:
   client:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     runs-on: ubuntu-24.04
     defaults:
       run:

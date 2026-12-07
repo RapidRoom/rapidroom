@@ -274,7 +274,6 @@ pub struct GpuProcessor {
 
     pub tile_output_texture: wgpu::Texture,
     pub tile_output_texture_view: wgpu::TextureView,
-    full_image_size: wgpu::Extent3d,
     display_textures: std::sync::Mutex<Option<Arc<DisplayTextures>>>,
     pub readback_pool: ReadbackPool,
 }
@@ -451,6 +450,7 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
             },
             compute_waveform: analytics.compute_waveform,
             active_waveform_channel: analytics.active_waveform_channel,
+            scope_weights: analytics.scope_weights,
         });
     }
 }
@@ -519,12 +519,6 @@ impl GpuProcessor {
             depth_or_array_layers: 1,
         };
 
-        let full_image_size = wgpu::Extent3d {
-            width: max_width,
-            height: max_height,
-            depth_or_array_layers: 1,
-        };
-
         let reusable_texture_desc = wgpu::TextureDescriptor {
             label: None,
             size: clamped_tile_size,
@@ -580,7 +574,6 @@ impl GpuProcessor {
             guided_scratch: std::sync::Mutex::new(std::collections::HashMap::new()),
             tile_output_texture,
             tile_output_texture_view,
-            full_image_size,
             display_textures: std::sync::Mutex::new(None),
             readback_pool: Arc::new(std::sync::Mutex::new(Vec::new())),
         })
@@ -1400,17 +1393,34 @@ impl GpuProcessor {
         generic.clone()
     }
 
-    pub fn display_textures(&self, format: wgpu::TextureFormat) -> Arc<DisplayTextures> {
+    pub fn display_textures(
+        &self,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
+    ) -> Arc<DisplayTextures> {
         let mut textures = self
             .display_textures
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        if let Some(existing) = textures.as_ref().filter(|t| t.format == format) {
-            return Arc::clone(existing);
-        }
+        let existing = textures.as_ref().map(|t| (t.format, t.width, t.height));
+        let Some((alloc_width, alloc_height)) = display_texture_allocation(
+            existing,
+            format,
+            width,
+            height,
+            self.context.limits.max_texture_dimension_2d,
+        ) else {
+            return Arc::clone(textures.as_ref().unwrap());
+        };
+        let size = wgpu::Extent3d {
+            width: alloc_width,
+            height: alloc_height,
+            depth_or_array_layers: 1,
+        };
         let descriptor = |label| wgpu::TextureDescriptor {
             label: Some(label),
-            size: self.full_image_size,
+            size,
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -1427,6 +1437,8 @@ impl GpuProcessor {
         let created = Arc::new(DisplayTextures {
             edited_frame_ready: std::sync::atomic::AtomicBool::new(false),
             format,
+            width: alloc_width,
+            height: alloc_height,
             working_texture,
             output_texture,
             output_texture_view,
@@ -1619,8 +1631,8 @@ impl GpuProcessor {
         let scale = (width.min(height) as f32) / 1080.0;
         const MAX_MASK_BINDINGS: u32 = 1;
 
-        let display_textures =
-            output_to_display.then(|| self.display_textures(output_precision.texture_format()));
+        let display_textures = output_to_display
+            .then(|| self.display_textures(output_precision.texture_format(), width, height));
 
         let high_precision_tile = output_precision
             .is_high()
@@ -2024,6 +2036,37 @@ impl GpuProcessor {
     }
 }
 
+const DISPLAY_TEXTURE_STEP: u32 = 512;
+
+fn align_display_dimension(dim: u32, max_dim: u32) -> u32 {
+    dim.max(1)
+        .div_ceil(DISPLAY_TEXTURE_STEP)
+        .saturating_mul(DISPLAY_TEXTURE_STEP)
+        .min(max_dim)
+        .max(dim)
+}
+
+fn display_texture_allocation(
+    existing: Option<(wgpu::TextureFormat, u32, u32)>,
+    format: wgpu::TextureFormat,
+    width: u32,
+    height: u32,
+    max_dim: u32,
+) -> Option<(u32, u32)> {
+    let target_width = align_display_dimension(width, max_dim);
+    let target_height = align_display_dimension(height, max_dim);
+    let area = |w: u32, h: u32| u64::from(w) * u64::from(h);
+    if existing.is_some_and(|(existing_format, existing_w, existing_h)| {
+        existing_format == format
+            && existing_w >= width
+            && existing_h >= height
+            && area(existing_w, existing_h) <= 4 * area(target_width, target_height)
+    }) {
+        return None;
+    }
+    Some((target_width, target_height))
+}
+
 impl DisplayTextures {
     pub fn has_edited_frame(&self) -> bool {
         self.edited_frame_ready.load(Ordering::Acquire)
@@ -2037,6 +2080,8 @@ impl DisplayTextures {
 pub struct DisplayTextures {
     edited_frame_ready: std::sync::atomic::AtomicBool,
     pub format: wgpu::TextureFormat,
+    pub width: u32,
+    pub height: u32,
     pub working_texture: wgpu::Texture,
     pub output_texture: wgpu::Texture,
     pub output_texture_view: wgpu::TextureView,
@@ -2066,6 +2111,10 @@ fn need_sharpness_blur(adjustments: &AllAdjustments) -> bool {
 #[cfg(test)]
 #[path = "../hsl_shader_tests.rs"]
 mod hsl_shader_tests;
+
+#[cfg(test)]
+#[path = "../point_color_shader_tests.rs"]
+mod point_color_shader_tests;
 
 #[cfg(test)]
 mod tests {
@@ -2376,5 +2425,82 @@ mod tests {
         a.mask_adjustments[2].structure = 1.0;
         a.mask_adjustments[31].sharpness = 1.0;
         assert_eq!(needs(&a), NONE);
+    }
+
+    #[test]
+    fn display_texture_allocation_tracks_frame_size_and_shrinks_oversized_buffers() {
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let max_dim = 16384;
+
+        // First allocation for a 1920x1280 preview rounds up to 512 px steps (2048x1536),
+        // giving growth headroom without allocating full processor dimensions.
+        let preview = display_texture_allocation(None, format, 1920, 1280, max_dim);
+        assert_eq!(preview, Some((2048, 1536)));
+
+        // Reused for same, slightly larger (within 512 px headroom), or tiny frames.
+        assert_eq!(
+            display_texture_allocation(Some((format, 2048, 1536)), format, 1920, 1280, max_dim),
+            None
+        );
+        assert_eq!(
+            display_texture_allocation(Some((format, 2048, 1536)), format, 2040, 1500, max_dim),
+            None
+        );
+        assert_eq!(
+            display_texture_allocation(Some((format, 512, 512)), format, 4, 4, max_dim),
+            None
+        );
+
+        // An oversized 9728x6400 texture shrinks back down for a 1920x1280 frame (>4x area).
+        let shrunk =
+            display_texture_allocation(Some((format, 9728, 6400)), format, 1920, 1280, max_dim);
+        assert_eq!(shrunk, Some((2048, 1536)));
+
+        // Format change or growth beyond headroom triggers reallocation in 512 px steps.
+        assert_eq!(
+            display_texture_allocation(
+                Some((format, 2048, 1536)),
+                wgpu::TextureFormat::Rgba16Float,
+                1920,
+                1280,
+                max_dim
+            ),
+            Some((2048, 1536))
+        );
+        assert_eq!(
+            display_texture_allocation(Some((format, 2048, 1536)), format, 2400, 1600, max_dim),
+            Some((2560, 2048))
+        );
+    }
+
+    #[test]
+    #[ignore = "requires a GPU adapter"]
+    fn display_textures_stay_preview_sized_on_a_full_resolution_processor() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let max_dim = device.limits().max_texture_dimension_2d;
+        let context = GpuContext {
+            limits: device.limits(),
+            backend: adapter.get_info().backend,
+            instance,
+            adapter,
+            device: Arc::new(device),
+            queue: Arc::new(queue),
+            display: Default::default(),
+            pending_surface_size: Default::default(),
+            viewer_display: Default::default(),
+            pipelines: Default::default(),
+            compute: Default::default(),
+            motion_blur: Arc::new(std::sync::OnceLock::new()),
+        };
+        let proc_w = 9728u32.min(max_dim);
+        let proc_h = 6400u32.min(max_dim);
+        let processor = GpuProcessor::new(context, proc_w, proc_h).unwrap();
+        let textures = processor.display_textures(wgpu::TextureFormat::Rgba8Unorm, 1920, 1280);
+        assert!(textures.width <= 2048 && textures.height <= 1536);
+        assert_eq!(textures.output_texture.width(), textures.width);
+        assert_eq!(textures.output_texture.height(), textures.height);
     }
 }

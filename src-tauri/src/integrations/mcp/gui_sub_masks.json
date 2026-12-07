@@ -191,6 +191,16 @@
     }
   },
   {
+    "id": "gui-polygon",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "polygon",
+    "type": "polygon",
+    "parameters": { "points": [], "feather": 0.02, "isInitialDraw": true }
+  },
+  {
     "id": "gui-quick-eraser",
     "visible": true,
     "invert": false,
@@ -565,6 +575,23 @@
         }
       ],
       "closed": true,
+      "feather": 0.02
+    }
+  },
+  {
+    "id": "gui-polygon-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "polygon",
+    "type": "polygon",
+    "parameters": {
+      "points": [
+        { "x": 1000, "y": 1000 },
+        { "x": 1800, "y": 1100 },
+        { "x": 1400, "y": 1700 }
+      ],
       "feather": 0.02
     }
   },

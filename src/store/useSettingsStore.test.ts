@@ -31,6 +31,16 @@ describe('useSettingsStore.handleSettingsChange', () => {
     expect(useSettingsStore.getState().theme).toBe('light');
   });
 
+  it('does not save after settings loading failed', async () => {
+    useSettingsStore.setState({ settingsWritable: false });
+    const settings = { lastRootPath: '/photos' } as unknown as AppSettings;
+
+    await useSettingsStore.getState().handleSettingsChange(settings);
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(useSettingsStore.getState().appSettings).toBe(settings);
+  });
+
   it('keeps the new settings in the UI and does not throw when saving fails', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockCommand(Invokes.SaveSettings, () => {

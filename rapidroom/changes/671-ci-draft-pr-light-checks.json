@@ -1,0 +1,13 @@
+{
+  "id": "ci-draft-pr-light-checks",
+  "title": "Draft PRs run only the required checks; main pushes cancel older runs",
+  "category": "ci",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Hosted runners were saturated. Drafts run Lint & Format, cargo clippy and Vitest; the other PR workflows run when a PR is marked ready. Sync PRs always run the full set."
+}

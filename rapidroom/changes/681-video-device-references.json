@@ -1,0 +1,12 @@
+{
+  "id": "video-device-references",
+  "title": "Hardware video decoding no longer risks a crash when another clip falls back to software",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; code-review finding #681)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The shared hardware device cache handed out its own pointer after unlocking, so a decoder evicting the device on another thread could free it first. Each decoder and hwupload filter now gets its own reference, taken while the cache is locked, and FFmpeg releases it with the decoder or filter. Same code upstream."
+}

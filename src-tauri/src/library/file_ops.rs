@@ -7,7 +7,7 @@ use crate::platform::android::*;
 use anyhow::Result;
 use memmap2::{Mmap, MmapOptions};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
@@ -16,6 +16,7 @@ use std::{fmt, fs};
 use tauri::{AppHandle, Emitter, Manager};
 use tempfile::NamedTempFile;
 
+use crate::library::rapidroom_delete::{self, DeleteOutcome};
 use crate::library::rapidroom_file_ops;
 use crate::library::rapidroom_file_ops::card_read_only_io_error;
 
@@ -122,7 +123,84 @@ pub fn is_cloud_placeholder(path: &Path) -> bool {
     crate::integrations::immich::is_placeholder(path)
 }
 
-pub fn read_file_mapped(path: &Path) -> Result<Mmap, ReadFileError> {
+/// Header parsers jump around a file. Without this hint the kernel reads ahead
+/// of each small read, and on a network share later reads of other parts of
+/// the file trigger read-ahead of megabytes of raw data.
+pub fn advise_random_access(file: &fs::File) {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        use std::os::fd::AsRawFd;
+        libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_RANDOM);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = file;
+}
+
+/// True when `path`'s folder is on a network share. Remembered per folder,
+/// since the check resolves the path and reads the mount table.
+pub fn on_network_share(path: &Path) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    static FOLDERS: LazyLock<Mutex<HashMap<PathBuf, bool>>> = LazyLock::new(Default::default);
+    let Some(folder) = path.parent() else {
+        return false;
+    };
+    let cached = FOLDERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(folder)
+        .copied();
+    cached.unwrap_or_else(|| {
+        let network = crate::library::linux_mounts::is_network_path(folder);
+        let mut folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+        if folders.len() >= 256 {
+            folders.clear();
+        }
+        folders.insert(folder.to_path_buf(), network);
+        network
+    })
+}
+
+/// A whole file: mapped on a local disk, or read into memory on a network
+/// share, where a mapped page the share fails to deliver (a timeout on a soft
+/// mount, a file truncated by another client) kills the app with SIGBUS.
+pub enum SourceBytes {
+    Mapped(Mmap),
+    Read(Vec<u8>),
+}
+
+impl std::ops::Deref for SourceBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Mapped(mmap) => mmap,
+            Self::Read(bytes) => bytes,
+        }
+    }
+}
+
+impl AsRef<[u8]> for SourceBytes {
+    fn as_ref(&self) -> &[u8] {
+        self
+    }
+}
+
+/// The whole file, falling back to a plain read when it cannot be mapped.
+pub fn read_source_bytes(path: &Path) -> std::io::Result<SourceBytes> {
+    match read_file_mapped(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(e) => {
+            log::warn!("Fallback read for {}: {}", path.display(), e);
+            fs::read(path).map(SourceBytes::Read)
+        }
+    }
+}
+
+/// The whole file. Local files are memory-mapped; files on a network share are
+/// read into memory, so no caller holds a mapping a share can pull away.
+/// Header readers should use `RawFile`, which reads only what they look at.
+pub fn read_file_mapped(path: &Path) -> Result<SourceBytes, ReadFileError> {
     if !path.is_file() {
         return Err(ReadFileError::Invalid);
     }
@@ -137,13 +215,19 @@ pub fn read_file_mapped(path: &Path) -> Result<Mmap, ReadFileError> {
     if let Err(fs::TryLockError::WouldBlock) = file.try_lock_shared() {
         return Err(ReadFileError::Locked);
     }
+    if on_network_share(path) {
+        let len = file.metadata().map_err(ReadFileError::Io)?.len();
+        let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
+        std::io::Read::read_to_end(&mut &file, &mut bytes).map_err(ReadFileError::Io)?;
+        return Ok(SourceBytes::Read(bytes));
+    }
     let mmap = unsafe {
         MmapOptions::new()
             .len(file.metadata().map_err(ReadFileError::Io)?.len() as usize)
             .map(&file)
             .map_err(ReadFileError::Io)?
     };
-    Ok(mmap)
+    Ok(SourceBytes::Mapped(mmap))
 }
 
 pub fn write_unique_output(
@@ -382,6 +466,49 @@ pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
 }
 
 pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, false, None)
+}
+
+/// The files that move or are deleted with a photo. In a RAW+JPEG pair the
+/// raw owns `IMG.xmp` (the JPEG uses `IMG.JPG.xmp`), so the JPEG leaves it
+/// behind and only the raw takes it along.
+pub(crate) fn find_files_owned_by_photo(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, true, None)
+}
+
+/// Like `find_files_owned_by_photo`, for a caller that already listed the photo's folder with
+/// `list_files_in`. Looking up many photos of one folder then costs one directory read, not one each.
+pub(crate) fn find_files_owned_by_photo_in(
+    source_image_path: &Path,
+    folder_files: &[PathBuf],
+) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, true, Some(folder_files))
+}
+
+/// The regular files directly inside `dir`, including symlinks to files. The entry type comes from
+/// the directory listing itself, so only symlinks (and entries whose type the listing lacks) cost a
+/// `stat`; on a network share that is one round trip per entry saved.
+pub(crate) fn list_files_in(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| match entry.file_type() {
+                    Ok(kind) if kind.is_file() => true,
+                    Ok(kind) if kind.is_dir() => false,
+                    _ => entry.path().is_file(),
+                })
+                .map(|entry| entry.path())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn associated_files(
+    source_image_path: &Path,
+    raw_owns_pair_xmp: bool,
+    folder_files: Option<&[PathBuf]>,
+) -> Result<Vec<PathBuf>, String> {
     let mut associated_files = vec![source_image_path.to_path_buf()];
     if is_video_project_file(source_image_path) {
         return Ok(associated_files);
@@ -407,35 +534,54 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
     let source_filename = source_os_filename.to_string_lossy();
     let source_stem = source_image_path.file_stem();
 
-    if let Ok(entries) = fs::read_dir(parent_dir) {
-        for entry in entries.filter_map(Result::ok) {
-            let entry_path = entry.path();
-            if !entry_path.is_file() {
-                continue;
-            }
-
-            let entry_os_filename = entry.file_name();
-            let entry_filename = entry_os_filename.to_string_lossy();
-
-            // `<name>.rrdata` or `<name>.<virtual copy id>.rrdata`, never another
-            // image's edits such as `IMG.CR2.jpg.rrdata`.
-            let is_sidecar = entry_filename
-                .strip_prefix(&*source_filename)
-                .and_then(|rest| {
-                    rest.strip_suffix(".rrdata")
-                        .or_else(|| rest.strip_suffix(".rrhistory"))
-                })
-                .is_some_and(|rest| {
-                    rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
-                });
-            // `<stem>.xmp`/`.XMP` or `<name>.xmp`/`.XMP` sidecars.
-            let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(&entry_path)
-                && (entry_path.file_stem() == Some(source_os_filename)
-                    || (source_stem.is_some() && entry_path.file_stem() == source_stem));
-            if is_sidecar || is_xmp {
-                associated_files.push(entry_path);
-            }
+    let mut stem_xmps = Vec::new();
+    let mut raw_pair_member = false;
+    let listed;
+    let folder_files = match folder_files {
+        Some(files) => files,
+        None => {
+            listed = list_files_in(parent_dir);
+            &listed
         }
+    };
+    for entry_path in folder_files.iter().cloned() {
+        let entry_os_filename = entry_path.file_name().unwrap_or_default().to_os_string();
+        let entry_filename = entry_os_filename.to_string_lossy();
+
+        // `<name>.rrdata` or `<name>.<virtual copy id>.rrdata`, never another
+        // image's edits such as `IMG.CR2.jpg.rrdata`.
+        let is_sidecar = entry_filename
+            .strip_prefix(&*source_filename)
+            .and_then(|rest| {
+                rest.strip_suffix(".rrdata")
+                    .or_else(|| rest.strip_suffix(".rrhistory"))
+            })
+            .is_some_and(|rest| {
+                rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
+            });
+        // `<stem>.xmp`/`.XMP` or `<name>.xmp`/`.XMP` sidecars.
+        let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(&entry_path)
+            && (entry_path.file_stem() == Some(source_os_filename)
+                || (source_stem.is_some() && entry_path.file_stem() == source_stem));
+        if raw_owns_pair_xmp
+            && entry_path != source_image_path
+            && source_stem.is_some()
+            && entry_path.file_stem() == source_stem
+            && crate::decode::formats::is_raw_file(&entry_path)
+        {
+            raw_pair_member = true;
+        }
+        if is_xmp && entry_path.file_stem() != Some(source_os_filename) {
+            stem_xmps.push(entry_path);
+        } else if is_sidecar || is_xmp {
+            associated_files.push(entry_path);
+        }
+    }
+    let source_is_pair_jpeg = raw_pair_member
+        && source_stem != Some(source_os_filename)
+        && !crate::decode::formats::is_raw_file(source_image_path);
+    if !source_is_pair_jpeg {
+        associated_files.extend(stem_xmps);
     }
 
     Ok(associated_files)
@@ -476,7 +622,7 @@ pub async fn move_files(
     source_paths: Vec<String>,
     destination_folder: String,
     app_handle: AppHandle,
-) -> Result<HashMap<String, String>, String> {
+) -> Result<rapidroom_file_ops::MoveOutcome, String> {
     // Immich placeholders are downloaded before they are moved (upstream).
     let sources: HashSet<PathBuf> = source_paths
         .iter()
@@ -485,12 +631,23 @@ pub async fn move_files(
     for source in &sources {
         crate::integrations::immich::ensure_local(&app_handle, source).await?;
     }
+    let receipts = app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("move-receipts");
     tauri::async_runtime::spawn_blocking(move || {
         rapidroom_file_ops::move_files_and_update_references(
             &source_paths,
             &destination_folder,
+            &receipts,
             |renames| {
-                sync_album_path_changes(&app_handle, Some(renames), None, None);
+                crate::library::albums::sync_album_path_changes_checked(
+                    &app_handle,
+                    Some(renames),
+                    None,
+                    None,
+                )
             },
         )
     })
@@ -599,89 +756,91 @@ pub fn show_in_finder(path: String) -> Result<(), String> {
     }
 }
 
+/// Trashes the planned files and syncs albums for what actually went. Files the trash refused stay
+/// on disk; the frontend asks before calling `delete_files_permanently` for them.
+fn trash_planned_files(
+    app_handle: &AppHandle,
+    files: Vec<PathBuf>,
+    deletions: HashSet<String>,
+) -> Result<DeleteOutcome, String> {
+    if files.is_empty() {
+        return Ok(DeleteOutcome::default());
+    }
+    let outcome =
+        rapidroom_delete::trash_files(&files, &deletions, &rapidroom_delete::system_trash);
+    let unfinished: HashSet<&String> = outcome.unfinished_requests.iter().collect();
+    let finished: HashSet<String> = deletions
+        .iter()
+        .filter(|path| !unfinished.contains(path))
+        .cloned()
+        .collect();
+    sync_album_path_changes(app_handle, None, Some(&finished), None);
+    Ok(outcome)
+}
+
 #[tauri::command]
-pub fn delete_files_from_disk(paths: Vec<String>, app_handle: AppHandle) -> Result<(), String> {
+pub fn delete_files_from_disk(
+    paths: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<DeleteOutcome, String> {
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, false)?;
-    let (final_paths_to_delete, deletions) = rapidroom_file_ops::plan_file_deletions(paths)?;
-    if final_paths_to_delete.is_empty() {
-        return Ok(());
-    }
-
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    if let Err(trash_error) = trash::delete_all(&final_paths_to_delete) {
-        log::warn!(
-            "Failed to move files to trash: {}. Falling back to permanent delete.",
-            trash_error
-        );
-        for path in final_paths_to_delete {
-            if path.is_file() {
-                if let Err(e) = fs::remove_file(&path) {
-                    log::warn!("Failed to delete file {}: {}", path.display(), e);
-                }
-            } else if path.is_dir()
-                && let Err(e) = fs::remove_dir_all(&path)
-            {
-                log::warn!("Failed to delete directory {}: {}", path.display(), e);
-            }
-        }
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    for path in final_paths_to_delete {
-        if path.is_file() {
-            if let Err(e) = fs::remove_file(&path) {
-                log::warn!("Failed to delete file {}: {}", path.display(), e);
-            }
-        } else if path.is_dir() {
-            if let Err(e) = fs::remove_dir_all(&path) {
-                log::warn!("Failed to delete directory {}: {}", path.display(), e);
-            }
-        }
-    }
-
-    sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-
-    Ok(())
+    let (files, deletions) = rapidroom_file_ops::plan_file_deletions(paths)?;
+    trash_planned_files(&app_handle, files, deletions)
 }
 
 #[tauri::command]
 pub fn delete_files_with_associated(
     paths: Vec<String>,
     app_handle: AppHandle,
-) -> Result<(), String> {
+) -> Result<DeleteOutcome, String> {
     let paths = crate::integrations::immich::trash_remote(&app_handle, paths, true)?;
-    let (final_paths_to_delete, deletions) = rapidroom_file_ops::plan_associated_deletions(&paths)?;
-    if final_paths_to_delete.is_empty() {
-        return Ok(());
-    }
+    let (files, deletions) = rapidroom_file_ops::plan_associated_deletions(&paths)?;
+    trash_planned_files(&app_handle, files, deletions)
+}
 
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    if let Err(trash_error) = trash::delete_all(&final_paths_to_delete) {
-        log::warn!(
-            "Failed to move files to trash: {}. Falling back to permanent delete.",
-            trash_error
-        );
-        for path in final_paths_to_delete {
-            if path.is_file()
-                && let Err(e) = fs::remove_file(&path)
-            {
-                log::warn!("Failed to delete file {}: {}", path.display(), e);
-            }
+/// Permanent delete for the files the trash refused, after the user said yes.
+/// `requests` are the paths from `unfinished_requests`; their albums are synced afterwards.
+#[tauri::command]
+pub fn delete_files_permanently(
+    files: Vec<String>,
+    requests: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
+    for file in &files {
+        if !rapidroom_delete::is_plain_absolute(file) {
+            return Err(format!("Not a file path: {}", file.display()));
         }
+        ensure_card_writable(file)?;
     }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    for path in final_paths_to_delete {
-        if path.is_file() {
-            if let Err(e) = fs::remove_file(&path) {
-                log::warn!("Failed to delete file {}: {}", path.display(), e);
-            }
-        }
+    let failed = rapidroom_delete::delete_permanently(&files);
+    let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
+    let requests: HashSet<String> = requests.into_iter().collect();
+    let unfinished: HashSet<String> =
+        rapidroom_delete::unfinished_requests(&requests, &failed_paths)
+            .into_iter()
+            .collect();
+    let finished: HashSet<String> = requests.difference(&unfinished).cloned().collect();
+    sync_album_path_changes(&app_handle, None, Some(&finished), None);
+    match failed.first() {
+        None => Ok(()),
+        Some((path, error)) => Err(format!(
+            "Could not delete {} item(s); first: {}: {error}",
+            failed.len(),
+            path.display()
+        )),
     }
+}
 
-    sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-
-    Ok(())
+/// Which of these paths are on a network share (the delete dialog says so before deleting).
+#[tauri::command(async)]
+pub fn paths_on_network_share(paths: Vec<String>) -> bool {
+    let mut checked = HashSet::new();
+    paths.iter().any(|path| {
+        let physical = parse_virtual_path(path).0;
+        let dir = physical.parent().unwrap_or(&physical).to_path_buf();
+        checked.insert(dir.clone()) && crate::library::linux_mounts::is_network_path(&dir)
+    })
 }
 
 #[tauri::command]

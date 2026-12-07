@@ -121,6 +121,7 @@ export function useExternalEditSession(
       border: null,
       pad: null,
       stripGps: false,
+      stripPrivateMetadata: false,
       exportMasks: false,
       watermark: null,
     };
