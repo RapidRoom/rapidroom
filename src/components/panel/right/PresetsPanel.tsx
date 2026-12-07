@@ -75,10 +75,18 @@ import {
   rapidRoomPresetRowState,
   removeRapidRoomStyle,
   useRapidRoomAppliedPresets,
+  useRapidRoomDelayedHoverPreview,
   useRapidRoomPresetPreviewReset,
   useRapidRoomPresetXmp,
+  useRapidRoomRecentPresets,
 } from '../../../hooks/useRapidRoomPresets';
-import { RapidRoomAppliedStyles, RapidRoomNewXmpButton, RapidRoomPresetFilters } from './RapidRoomPresetParts';
+import {
+  RapidRoomAppliedStyles,
+  RapidRoomNewXmpButton,
+  RapidRoomPresetFilters,
+  RapidRoomRecentPresetsFolder,
+} from './RapidRoomPresetParts';
+import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
 import {
   MenuEntry,
@@ -505,9 +513,11 @@ function DroppableFolderItem({
 function RootDroppableArea({
   children,
   onContextMenu,
+  onScroll,
 }: {
   children: React.ReactNode;
   onContextMenu: (e: ReactMouseEvent<HTMLDivElement>) => void;
+  onScroll?: () => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'root' });
 
@@ -515,6 +525,7 @@ function RootDroppableArea({
     <div
       className={`grow overflow-y-auto p-3 pr-0.5 [scrollbar-gutter:stable] space-y-1 rounded-lg transition-colors ${isOver ? 'bg-surface-hover' : ''}`}
       onContextMenu={onContextMenu}
+      onScroll={onScroll}
       ref={setNodeRef}
     >
       {children}
@@ -531,7 +542,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   const presetSource = usePresetSource((s) => s.source);
   const setEditor = useEditorStore((s) => s.setEditor);
   const { setAdjustments } = useEditorActions();
-  const hoverPreview = useHoverPreview();
+  const hoverPreview = useRapidRoomDelayedHoverPreview(useHoverPreview());
 
   const {
     addFolder,
@@ -671,7 +682,10 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   const handleApplyPreset = (preset: Preset) => {
     if (!selectedImage?.isReady || presetUnavailableReason(preset, selectedImage.exif?.Model)) return;
     hoverPreview.show(null);
-    if (routeLookPatch(presetPatch(preset))) return;
+    if (routeLookPatch(presetPatch(preset))) {
+      recordRecentPreset(preset.id);
+      return;
+    }
     if (appliedPosition(preset.id)) {
       handleRemoveStyle(preset.id);
       return;
@@ -696,7 +710,9 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     (preset: Preset, intensity: number) => {
       try {
         const plan = preparePresetApplication(preset, intensity);
-        commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label));
+        commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label), {
+          recordRecent: false,
+        });
       } catch (error) {
         toast.info(String(error instanceof Error ? error.message : error));
       }
@@ -1067,6 +1083,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     }),
     [visiblePresets, deletingItemId, t],
   );
+  const recentPresets = useRapidRoomRecentPresets(visiblePresets, deletingItemId);
 
   return (
     <DndContext
@@ -1135,7 +1152,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
           onIntensityChange={handleIntensityChange}
           onDragStateChange={handleDragStateChange}
         />
-        <RootDroppableArea onContextMenu={handleBackgroundContextMenu}>
+        <RootDroppableArea onContextMenu={handleBackgroundContextMenu} onScroll={() => hoverPreview.show(null)}>
           {isLoading && presets.length === 0 ? (
             <Text
               as="div"
@@ -1182,6 +1199,25 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
                   ))}
                 </DroppableFolderItem>
               )}
+              <RapidRoomRecentPresetsFolder
+                presets={recentPresets}
+                renderPreset={(preset, dndId) => (
+                  <DraggablePresetItem
+                    key={preset.id}
+                    dndId={dndId}
+                    disabled
+                    onApply={handleApplyPreset}
+                    onHover={handlePresetHover}
+                    onLeave={hoverPreview.leave}
+                    onContextMenu={(e) => handleContextMenu(e, { preset })}
+                    onToggleFavorite={() => toggleFavorite(preset.id)}
+                    preset={preset}
+                    {...presetRowState(preset.id)}
+                    onIntensityChange={(val) => handleIntensityChange(preset, val)}
+                    onDragStateChange={handleDragStateChange}
+                  />
+                )}
+              />
               <AnimatePresence>
                 {folders
                   .filter((item: UserPreset) => item.folder?.id !== deletingItemId)

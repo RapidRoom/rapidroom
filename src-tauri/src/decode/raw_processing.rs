@@ -1,4 +1,5 @@
 use crate::adjustments::capture_sharpening::Capture;
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::decode::as_shot::AsShot;
 use crate::decode::demosaic::{Mosaic, black_levels, mosaic_domain};
 use crate::decode::develop::{self, Camera, Finish};
@@ -297,6 +298,7 @@ pub fn develop_raw_image(
     _highlight_compression: f32,
     denoise: f32,
     remove_hot_pixels: bool,
+    lateral_ca: Option<LateralCa>,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, Capture)> {
     let check_cancel = || -> Result<()> {
@@ -345,10 +347,12 @@ pub fn develop_raw_image(
     } else {
         (HIGHLIGHT_HEADROOM, denoise)
     };
-    let finish = |camera: Option<Camera>| Finish {
+    let finish = |camera: Option<Camera>, floor: [f32; 3]| Finish {
         camera,
         orientation,
         denoise,
+        floor,
+        lateral_ca,
     };
 
     if cfa_balance.is_some() {
@@ -360,16 +364,8 @@ pub fn develop_raw_image(
     {
         check_cancel()?;
         let camera = camera_to_working.camera(wb, clamp_limit);
-        let capture = Capture {
-            radius: if fast_demosaic {
-                None
-            } else {
-                mosaic.blur_radius()
-            },
-            camera: Some(camera.matrix),
-        };
-        let finish = finish(Some(camera));
-        let image = if fast_demosaic {
+        let finish = finish(Some(camera), mosaic.floor());
+        let (radius, image) = if fast_demosaic {
             let (data, dim) = mosaic.bin();
             check_cancel()?;
             let crop = default_crop(
@@ -378,18 +374,29 @@ pub fn develop_raw_image(
                 raw_image.dim(),
                 dim,
             );
-            develop::finish_rgb(
+            let image = develop::finish_rgb(
                 &crop_rows(&data, dim.w, crop),
                 crop.d.w as u32,
                 crop.d.h as u32,
                 &finish,
-            )
+            );
+            (None, image)
         } else {
-            mosaic.develop(
-                mosaic_crop(&raw_image, mosaic.domain()),
-                &finish,
-                check_cancel,
-            )?
+            let (radius, image) = rayon::join(
+                || mosaic.blur_radius(),
+                || {
+                    mosaic.develop(
+                        mosaic_crop(&raw_image, mosaic.domain()),
+                        &finish,
+                        check_cancel,
+                    )
+                },
+            );
+            (radius, image?)
+        };
+        let capture = Capture {
+            radius,
+            camera: Some(camera.matrix),
         };
         return Ok((DynamicImage::ImageRgb32F(image), capture));
     }
@@ -422,7 +429,7 @@ pub fn develop_raw_image(
             &data,
             crop.d.w as u32,
             crop.d.h as u32,
-            &finish(Some(camera)),
+            &finish(Some(camera), [0.0; 3]),
         );
         return Ok((DynamicImage::ImageRgb32F(image), capture));
     }
@@ -457,9 +464,10 @@ pub fn develop_raw_image(
 
     let image = rgb_pixels_to_rgb(data, crop.d.w as u32, crop.d.h as u32)?;
     Ok((
-        develop::enhance(
+        develop::enhance_aligned(
             apply_orientation(DynamicImage::ImageRgb32F(image), orientation),
             denoise,
+            lateral_ca,
         ),
         Capture::default(),
     ))

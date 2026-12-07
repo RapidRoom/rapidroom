@@ -11,6 +11,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Balance de blancos: {{preset}}",
+        "asShot": "Original",
+        "custom": "Personalizado",
+        "daylight": "Luz de día",
+        "cloudy": "Nublado",
+        "shade": "Sombra",
+        "tungsten": "Tungsteno",
+        "fluorescent": "Fluorescente",
+        "flash": "Flash"
+      },
       "toggleMixerExpanded": "Mezclador de colores ampliado"
     },
     "curves": {
@@ -27,6 +39,13 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)"
     },
     "effects": {
@@ -142,8 +161,9 @@
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringe": "Lightroom defringe controls are not supported",
+          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
           "disabled": "The source disables this feature; no native adjustment is applied",
+          "exposureScale": "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos",
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
           "invalidValue": "Invalid or non-finite setting value",
@@ -228,6 +248,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -257,6 +278,7 @@
       "favorites": "Favoritos",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Usados recientemente",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Añadir a favoritos",
@@ -276,6 +298,7 @@
       "replace": "Elegir otra referencia",
       "unavailable": "Imagen de referencia no disponible"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Vista de referencia (Mayús+R)",
@@ -318,6 +341,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Eliminar metadatos privados",
+      "removePrivateMetadataTooltip": "Elimina los números de serie de cámara y objetivo, el nombre del propietario, el ID único de imagen, MakerNote y el XMP copiado del origen. Mantiene el autor, el copyright y las valoraciones y palabras clave de RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -561,6 +588,7 @@
   "modals": {
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "Exposición y Mapeador de tonos",
         "tone": "Tonos"
       }
@@ -860,6 +888,7 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marcar como elegida",
         "flag_reject": "Marcar como rechazada",
+        "focus_preset_search": "Enfocar búsqueda de ajustes preestablecidos",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",

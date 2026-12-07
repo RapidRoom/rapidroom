@@ -113,6 +113,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     'Turns on upstream 2× AI super-resolution: the model runs once per photo (cached) and the editor and export work at twice the resolution. Global only.',
   aiUpscaleDetail:
     '+ adds back more noise-aware fine detail from the source on the 2× result (0–100, default 30). Needs `aiUpscaleEnabled`.',
+  shakeReductionEnabled:
+    'Turns on upstream AI shake reduction: a model sharpens blur from handheld camera shake once per photo (cached) before AI denoise and upscale. Global only.',
   negativeConversionEnabled:
     'Treats the photo as a film negative and inverts it non-destructively before all other adjustments.',
   negativeExposure: 'Brightness of the converted positive. Only used with `negativeConversionEnabled`.',
@@ -123,6 +125,14 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   chromaticAberrationRedCyan:
     'Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies.',
   chromaticAberrationBlueYellow: 'Scales the blue channel against green by up to 1 %. Try both signs, as above.',
+  defringePurpleAmount:
+    'Lightroom Defringe, purple fringes: 0 (off) to 20. Removes chroma from hues inside the purple hue range, more from stronger colours. Fitted to Camera Raw on Sony A7 II frames.',
+  defringePurpleHueLo: 'Low end of the purple hue range, 0 to 100 (default 30).',
+  defringePurpleHueHi: 'High end of the purple hue range, 0 to 100 (default 70).',
+  defringeGreenAmount:
+    'Lightroom Defringe, green fringes: 0 (off) to 20. As `defringePurpleAmount`, for the green range.',
+  defringeGreenHueLo: 'Low end of the green hue range, 0 to 100 (default 40).',
+  defringeGreenHueHi: 'High end of the green hue range, 0 to 100 (default 60).',
   vignetteAmount: '− darkens the corners (the usual edge burn); + lightens them towards white.',
   vignetteFeather: 'Width of the transition: higher is softer.',
   vignetteMidpoint: 'Where the transition sits: higher pushes it towards the corners.',

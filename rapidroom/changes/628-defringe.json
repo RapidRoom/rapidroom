@@ -1,0 +1,14 @@
+{
+  "id": "lightroom-defringe",
+  "title": "Defringe: purple and green fringe removal, with Lightroom's fields imported and exported",
+  "category": "feature",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom with Claude; formula and constants adapted from pch/rawmakase@82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4 (MIT)",
+  "commits": ["https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "New Defringe sliders in the Chromatic Aberration section (purple and green amount 0-20 and hue range 0-100, as in Lightroom). Per pixel in Oklab on the finished display colour, chroma of hues inside each range is reduced by (1 - 0.45 e^(-C/0.09)) (1 - e^(-Amount/2.5)); the constants were fitted to Camera Raw 18.6 on Sony A7 II + FE 55mm F1.8 frames. Off by default (amount 0): existing edits render byte-identically. crs:DefringePurple*/DefringeGreen* are imported and exported with presets and XMP; the 'defringe not supported' import report line is gone. Not reproduced: Camera Raw's extra chroma cut next to strong edges. The fringe-colour eyedropper is a follow-up (its colour-to-range rule is in adjustments/defringe.rs)."
+}

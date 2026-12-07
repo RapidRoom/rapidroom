@@ -5,13 +5,13 @@ use crate::library::file_ops::{ensure_card_writable, write_file_atomic};
 use crate::library::sidecars::parse_virtual_path;
 use crate::library::{lrtemplate, preset_converter};
 use crate::masks::generation::{
-    MaskDefinition, generate_mask_bitmap, get_cached_or_generate_masks,
+    MaskContent, MaskDefinition, generate_mask_bitmap, get_cached_or_generate_masks,
 };
 #[cfg(target_os = "android")]
 use crate::platform::android::{
     is_android_content_uri, read_android_content_uri, resolve_android_content_uri_name,
 };
-use crate::render::cache_utils::calculate_patch_hash;
+use crate::render::cache_utils::calculate_base_hash;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::output::process_and_get_dynamic_image;
 use crate::render::gpu::processor::RenderRequest;
@@ -84,6 +84,8 @@ pub async fn generate_preset_preview(
             }
         }
 
+        crate::masks::anchor::resolve_loaded(&mut js_adjustments, &loaded_image, None);
+
         const PRESET_PREVIEW_DIM: u32 = 400;
 
         let preview = prepare_preview_source(
@@ -105,6 +107,7 @@ pub async fn generate_preset_preview(
             unscaled_crop_offset.0 * scale_for_gpu,
             unscaled_crop_offset.1 * scale_for_gpu,
         );
+        let source = source.retouched(scale_for_gpu, scaled_crop_offset, is_raw);
 
         let mask_bitmaps = get_cached_or_generate_masks(
             &state,
@@ -266,6 +269,12 @@ pub async fn generate_all_community_previews(
                 base_thumbnails.iter()
             {
                 let mut scaled_adjustments = js_adjustments.clone();
+                crate::masks::anchor::resolve_anchors(
+                    &mut scaled_adjustments,
+                    None,
+                    image_path,
+                    crate::masks::anchor::original_dims(base_image, *base_scale),
+                );
                 if let Some(crop_val) = scaled_adjustments.get_mut("crop") {
                     *crop_val =
                         crate::render::geometry::scale_crop_value(crop_val, *base_scale as f64);
@@ -279,17 +288,22 @@ pub async fn generate_all_community_previews(
                 let source_id = {
                     let mut hasher = DefaultHasher::new();
                     sample_id.hash(&mut hasher);
-                    calculate_patch_hash(&scaled_adjustments).hash(&mut hasher);
+                    calculate_base_hash(&scaled_adjustments).hash(&mut hasher);
                     hasher.finish()
                 };
-                let source =
-                    RenderSource::edited(&converted, source_id, image_path, &scaled_adjustments);
+                let source = RenderSource::edited_unaligned(
+                    &converted,
+                    source_id,
+                    image_path,
+                    &scaled_adjustments,
+                );
                 let (img_w, img_h) = source.size();
 
                 let mask_definitions: Vec<MaskDefinition> =
                     crate::masks::generation::parse_mask_definitions(&scaled_adjustments);
 
                 let actual_scaled_crop_offset = source.crop_offset();
+                let source = source.retouched(*base_scale, actual_scaled_crop_offset, *is_raw);
 
                 let mask_bitmaps: Vec<ImageBuffer<Luma<u8>, Vec<u8>>> = mask_definitions
                     .iter()
@@ -300,7 +314,7 @@ pub async fn generate_all_community_previews(
                             img_h,
                             *base_scale,
                             actual_scaled_crop_offset,
-                            None,
+                            MaskContent::of(&scaled_adjustments, None),
                         )
                     })
                     .collect();

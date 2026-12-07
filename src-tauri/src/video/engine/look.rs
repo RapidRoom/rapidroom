@@ -7,12 +7,13 @@ use tauri::{AppHandle, Manager};
 use wgpu::util::DeviceExt;
 
 use crate::adjustments::lut_processing::get_or_load_lut;
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::ai::commands::png_data_url;
 use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
 use crate::decode::white_balance::WhiteBalance;
 use crate::effects::motion_blur::{Shutter, shutter};
-use crate::masks::generation::MaskDefinition;
+use crate::masks::generation::{MaskContent, MaskDefinition, MaskSpace};
 use crate::render::adjustment_utils::hydrate_adjustments;
 use crate::render::gpu::compute::Slot;
 use crate::render::gpu::context::GpuContext;
@@ -22,9 +23,9 @@ use crate::render::options::RenderOptions;
 use crate::render::source::{RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
 use crate::retouch::clone_heal::stroke_anchor;
-use crate::retouch::stamps::{StampCache, StampSpace, is_tracked};
+use crate::retouch::live::{LiveSpace, is_tracked, live_retouch};
 use crate::video::compose::ColorKey;
-use crate::video::engine::range_masks::{self, MaskSpace, RangeMasks};
+use crate::video::engine::range_masks::{self, RangeMasks};
 use crate::video::engine::temporal::Denoise;
 use crate::video::geometry::{cell_crop, scaling, shift, similarity};
 use crate::video::hash_of;
@@ -59,7 +60,6 @@ pub struct MaskCache {
     bitmaps: Arc<Vec<GrayImage>>,
     cutout: Option<Cutout>,
     ranges: Option<RangeMasks>,
-    stamps: StampCache,
 }
 
 impl MaskCache {
@@ -208,17 +208,18 @@ pub fn cutout_of<'a>(
 pub struct LookTarget<'a> {
     pub path: &'a str,
     pub is_raw: bool,
+    pub alignment: Option<LateralCa>,
     pub full_size: (u32, u32),
     pub time: Option<f64>,
     pub source_peak: Option<f32>,
     pub white_balance: Option<WhiteBalance>,
     pub maps: &'a [(&'static str, String)],
     pub follows: &'a [(String, Follow)],
-    pub stamps: bool,
+    pub retouch: bool,
     pub footage: bool,
     pub view: FrameView,
     pub grain_frame: u64,
-    pub noise_scale: f32,
+    pub noise_key: u64,
 }
 
 const GRAIN_SPAN: u64 = 4096;
@@ -640,30 +641,31 @@ pub fn render_look(
         source,
         frame_id,
         json,
-        SourceTransform::from_adjustments(target.path, json),
+        SourceTransform::from_decoded(target.path, json, target.alignment),
     )
     .scaled(base_scale)
-    .with_footage(target.footage);
+    .with_footage(target.footage)
+    .with_noise_key(target.noise_key);
     let crop_offset = render_source.crop_offset();
     let (width, height) = render_source.size();
-    let stamp_space = StampSpace::new(
+    let live_space = LiveSpace::new(
         &render_source.transform,
         source.size,
         base_scale,
         crop_offset,
+        crate::adjustments::negative_conversion::effective_is_raw(target.is_raw, json),
     );
-    let render_source = render_source.with_stamps(
-        target
-            .stamps
-            .then(|| {
-                let tracked = target
-                    .time
-                    .and_then(|time| patches_at(json, time, target.full_size));
-                let patches = tracked.as_ref().or_else(|| json.get("aiPatches"))?;
-                masks.stamps.get(patches.as_array()?, &stamp_space)
-            })
-            .flatten(),
-    );
+    let tracked_patches = target
+        .time
+        .filter(|_| target.retouch)
+        .and_then(|time| patches_at(json, time, target.full_size));
+    let patches = tracked_patches
+        .as_ref()
+        .or_else(|| json.get("aiPatches"))
+        .filter(|_| target.retouch)
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let render_source = render_source.with_retouch(live_retouch(patches, &live_space));
 
     let tracked = target.time.and_then(|time| {
         masks_following(
@@ -684,6 +686,8 @@ pub fn render_look(
             .as_ref()
             .or(animated.as_ref().map(|json| &json["masks"]))
             .map(Value::to_string),
+        target.retouch,
+        tracked_patches.as_ref().map(Value::to_string),
     ));
     if masks.key != mask_key {
         let source = tracked.as_ref().or_else(|| json.get("masks"));
@@ -697,6 +701,10 @@ pub fn render_look(
                 size: (width, height),
                 scale: base_scale,
                 crop_offset,
+            },
+            MaskContent {
+                image: None,
+                patches,
             },
         );
         let containers = source
@@ -729,8 +737,6 @@ pub fn render_look(
     }
     let mut adjustments = get_all_adjustments_from_json(json, target.is_raw, shot, options);
     adjustments.global.show_clipping = 0;
-    adjustments.global.luma_noise_reduction *= target.noise_scale;
-    adjustments.global.color_noise_reduction *= target.noise_scale;
     if let Some(view) = target.view.uniform((width, height)) {
         adjustments.global.frame_view = view;
     }

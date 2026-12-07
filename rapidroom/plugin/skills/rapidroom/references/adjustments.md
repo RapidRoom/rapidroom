@@ -60,6 +60,17 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `tint`         | number         | `0`     | -100 to 100  | 1    | yes   | + magenta, − green.                                                                                                                                                                                                                            |
 | `whiteBalance` | object \| null | `null`  |              |      |       | Optional absolute Kelvin baseline {temperature: 2000–50000, tint: −150–150}; null uses the camera as-shot baseline. The relative temperature/tint offsets apply on top. Set both offsets to0 when setting an absolute target, as the GUI does. |
 
+The raw-photo GUI presets write the following absolute `whiteBalance` values and set both relative offsets to zero. As Shot instead writes `whiteBalance: null` and zero offsets. Non-raw photos expose only As Shot and Custom, and Auto is currently unavailable.
+
+| GUI preset  | `whiteBalance.temperature` | `whiteBalance.tint` |
+| ----------- | -------------------------: | ------------------: |
+| Daylight    |                       5500 |                  10 |
+| Cloudy      |                       6500 |                  10 |
+| Shade       |                       7500 |                  10 |
+| Tungsten    |                       2850 |                   0 |
+| Fluorescent |                       3800 |                  21 |
+| Flash       |                       5500 |                   0 |
+
 ### Presence
 
 | Key          | Type   | Default | Slider range | Step | Masks | Notes                                                                                          |
@@ -174,12 +185,29 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `aiUpscaleEnabled` | boolean | `false` |              |      |       | Turns on upstream 2× AI super-resolution: the model runs once per photo (cached) and the editor and export work at twice the resolution. Global only. |
 | `aiUpscaleDetail`  | number  | `30`    | 0 to 100     | 1    |       | + adds back more noise-aware fine detail from the source on the 2× result (0–100, default 30). Needs `aiUpscaleEnabled`.                              |
 
+### Shake Reduction
+
+| Key                     | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                      |
+| ----------------------- | ------- | ------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shakeReductionEnabled` | boolean | `false` |              |      |       | Turns on upstream AI shake reduction: a model sharpens blur from handheld camera shake once per photo (cached) before AI denoise and upscale. Global only. |
+
 ### Chromatic Aberration
 
 | Key                             | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                            |
 | ------------------------------- | ------ | ------- | ------------ | ---- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `chromaticAberrationRedCyan`    | number | `0`     | -100 to 100  | 1    |       | Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies. |
 | `chromaticAberrationBlueYellow` | number | `0`     | -100 to 100  | 1    |       | Scales the blue channel against green by up to 1 %. Try both signs, as above.                                                    |
+
+### Defringe
+
+| Key                    | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                                                                           |
+| ---------------------- | ------ | ------- | ------------ | ---- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defringePurpleAmount` | number | `0`     | 0 to 20      | 1    |       | Lightroom Defringe, purple fringes: 0 (off) to 20. Removes chroma from hues inside the purple hue range, more from stronger colours. Fitted to Camera Raw on Sony A7 II frames. |
+| `defringePurpleHueLo`  | number | `30`    | 0 to 100     | 1    |       | Low end of the purple hue range, 0 to 100 (default 30).                                                                                                                         |
+| `defringePurpleHueHi`  | number | `70`    | 0 to 100     | 1    |       | High end of the purple hue range, 0 to 100 (default 70).                                                                                                                        |
+| `defringeGreenAmount`  | number | `0`     | 0 to 20      | 1    |       | Lightroom Defringe, green fringes: 0 (off) to 20. As `defringePurpleAmount`, for the green range.                                                                               |
+| `defringeGreenHueLo`   | number | `40`    | 0 to 100     | 1    |       | Low end of the green hue range, 0 to 100 (default 40).                                                                                                                          |
+| `defringeGreenHueHi`   | number | `60`    | 0 to 100     | 1    |       | High end of the green hue range, 0 to 100 (default 60).                                                                                                                         |
 
 ### Negative Conversion
 

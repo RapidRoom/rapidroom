@@ -349,34 +349,6 @@ fn full_size_crop(crop: &Crop, width: u32, height: u32) -> bool {
             || (near(crop.width, height) && near(crop.height, width)))
 }
 
-pub(crate) fn has_ai_patches(adjustments: &serde_json::Value) -> bool {
-    adjustments["aiPatches"]
-        .as_array()
-        .is_some_and(|patches| !patches.is_empty())
-}
-
-/// Saved repair offsets and bitmaps are in native pixels: composite before the
-/// thumbnail resize, without fast RAW shrinking (mainline rawler has no
-/// LinearRaw proxy, so this is a full decode).
-pub(crate) fn composite_repair_patches(
-    file_slice: &[u8],
-    source_path_str: &str,
-    adjustments: &serde_json::Value,
-    settings: &AppSettings,
-) -> Result<(DynamicImage, f32)> {
-    let base = image_loader::load_base_image_from_bytes(
-        file_slice,
-        source_path_str,
-        !has_ai_patches(adjustments),
-        settings,
-        None,
-    )?;
-    let prepared = image_loader::prepare_base_image(&base, source_path_str, adjustments)?;
-    let upscale = crate::ai::upscale::scale_between(&base, &prepared);
-    let img = prepared.into_owned();
-    Ok((img, upscale))
-}
-
 /// Percent crops are stored against the full frame; convert them to pixels
 /// against the oriented working size.
 pub(crate) fn apply_percent_crop(
@@ -736,10 +708,11 @@ mod tests {
         };
         let proxy_min = thumbnail_proxy_min_dim(&mmap, 1280, Some(&crop));
         let proxy = if input_dimensions.2 && proxy_min.is_some() {
-            let image =
-                crate::decode::raw_processing::develop_raw_image(&mmap, true, 0.0, 0.0, true, None)
-                    .unwrap()
-                    .0;
+            let image = crate::decode::raw_processing::develop_raw_image(
+                &mmap, true, 0.0, 0.0, true, None, None,
+            )
+            .unwrap()
+            .0;
             assert!(image.to_rgb32f().as_raw().iter().all(|v| v.is_finite()));
             let scale = crate::decode::raw_processing::get_fast_demosaic_scale_factor(
                 &mmap,

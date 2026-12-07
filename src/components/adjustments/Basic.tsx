@@ -6,6 +6,11 @@ import { useTranslation } from 'react-i18next';
 import { AppSettings } from '../../types/settings';
 import { areSectionPropsEqual } from '../../utils/adjustments';
 import { InfluenceTarget, TONE_INFLUENCE } from '../../utils/rapidroom/influencePreview';
+import {
+  ClippingPreviewSlider,
+  ClippingPreviewTarget,
+  clippingTargetForSlider,
+} from '../../utils/rapidroom/clippingPreview';
 
 interface BasicAdjustmentsProps {
   adjustments: Adjustments;
@@ -22,6 +27,7 @@ interface ToneMapperSwitchProps {
   exposureValue: number;
   onExposureChange: (value: number) => void;
   onDragStateChange?: (isDragging: boolean) => void;
+  exposureClippingPreview?: ClippingPreviewTarget;
 }
 
 const ToneMapperSwitch = ({
@@ -30,6 +36,7 @@ const ToneMapperSwitch = ({
   exposureValue,
   onExposureChange,
   onDragStateChange,
+  exposureClippingPreview,
 }: ToneMapperSwitchProps) => {
   const { t } = useTranslation();
   const [isLabelHovered, setIsLabelHovered] = useState(false);
@@ -103,6 +110,7 @@ const ToneMapperSwitch = ({
             value={exposureValue}
             trackClassName="bg-surface"
             onDragStateChange={onDragStateChange}
+            clippingPreview={exposureClippingPreview}
           />
         </div>
       </div>
@@ -143,6 +151,13 @@ function BasicAdjustments({
     ) as Partial<Record<keyof typeof TONE_INFLUENCE, InfluenceTarget>>;
   }, [isForMask, t]);
 
+  const clippingPreview = useMemo(() => {
+    const sliders: ClippingPreviewSlider[] = ['exposure', 'highlights', 'whites', 'shadows', 'blacks'];
+    return Object.fromEntries(
+      sliders.map((key) => [key, clippingTargetForSlider(key, t(`adjustments.basic.${key}`))]),
+    ) as Record<ClippingPreviewSlider, ClippingPreviewTarget>;
+  }, [t]);
+
   return (
     <div>
       {hideTonemapper ? (
@@ -156,6 +171,7 @@ function BasicAdjustments({
           step={0.01}
           value={adjustments.exposure}
           onDragStateChange={onDragStateChange}
+          clippingPreview={clippingPreview.exposure}
         />
       ) : (
         <ToneMapperSwitch
@@ -164,6 +180,7 @@ function BasicAdjustments({
           exposureValue={adjustments.exposure}
           onExposureChange={(value) => handleAdjustmentChange(BasicAdjustment.Exposure, value)}
           onDragStateChange={onDragStateChange}
+          exposureClippingPreview={clippingPreview.exposure}
         />
       )}
       <Slider
@@ -188,6 +205,7 @@ function BasicAdjustments({
         value={adjustments.highlights}
         onDragStateChange={onDragStateChange}
         influence={toneInfluence.highlights}
+        clippingPreview={clippingPreview.highlights}
       />
       <Slider
         resetKey="shadows"
@@ -200,6 +218,7 @@ function BasicAdjustments({
         value={adjustments.shadows}
         onDragStateChange={onDragStateChange}
         influence={toneInfluence.shadows}
+        clippingPreview={clippingPreview.shadows}
       />
       <Slider
         resetKey="whites"
@@ -212,6 +231,7 @@ function BasicAdjustments({
         value={adjustments.whites}
         onDragStateChange={onDragStateChange}
         influence={toneInfluence.whites}
+        clippingPreview={clippingPreview.whites}
       />
       <Slider
         resetKey="blacks"
@@ -224,6 +244,7 @@ function BasicAdjustments({
         value={adjustments.blacks}
         onDragStateChange={onDragStateChange}
         influence={toneInfluence.blacks}
+        clippingPreview={clippingPreview.blacks}
       />
       {includeBrightness && (
         <Slider

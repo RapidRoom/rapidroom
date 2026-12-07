@@ -23,6 +23,7 @@ import { ImageDimensions } from '../hooks/useImageRenderSize';
 import { ToolType } from '../types/masks';
 import { HslMixerProperty } from '../utils/hslMixer';
 import type { InfluenceTarget } from '../utils/rapidroom/influencePreview';
+import type { ClippingPreviewTarget } from '../utils/rapidroom/clippingPreview';
 import {
   DEFAULT_REFERENCE_VIEW_STATE,
   ReferenceViewCommand,
@@ -91,6 +92,7 @@ interface EditorState {
   // Interaction State
   isSliderDragging: boolean;
   influence: InfluenceTarget | null;
+  clippingPreview: ClippingPreviewTarget | null;
   speedEditTarget: RefObject<SpeedEditTarget | null> | null;
   isSpeedEditActive: boolean;
   zoom: number;
@@ -129,6 +131,7 @@ interface EditorState {
   isGeneratingAi: boolean;
   aiDenoiseProgress: Record<string, number>;
   aiUpscaleProgress: Record<string, number>;
+  aiShakeReductionProgress: Record<string, number>;
   isAIConnectorConnected: boolean;
   wgpuPhase: WgpuPhase;
   patchesSentToBackend: Set<string>;
@@ -263,6 +266,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   isSliderDragging: false,
   influence: null,
+  clippingPreview: null,
   speedEditTarget: null,
   isSpeedEditActive: false,
   interactivePatch: null,
@@ -315,6 +319,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   isGeneratingAi: false,
   aiDenoiseProgress: {},
   aiUpscaleProgress: {},
+  aiShakeReductionProgress: {},
   isMaskControlHovered: false,
   wgpuPhase: 'hidden',
   patchesSentToBackend: new Set<string>(),

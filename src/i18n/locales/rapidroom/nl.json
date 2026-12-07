@@ -10,6 +10,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "Witbalans: {{preset}}",
+        "asShot": "Zoals genomen",
+        "custom": "Aangepast",
+        "daylight": "Daglicht",
+        "cloudy": "Bewolkt",
+        "shade": "Schaduw",
+        "tungsten": "Gloeilamp",
+        "fluorescent": "Fluorescentie",
+        "flash": "Flitser"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",
@@ -24,6 +38,13 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)"
     },
     "effects": {
@@ -133,8 +154,9 @@
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringe": "Lightroom defringe controls are not supported",
+          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
           "disabled": "The source disables this feature; no native adjustment is applied",
+          "exposureScale": "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos",
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
           "invalidValue": "Invalid or non-finite setting value",
@@ -219,6 +241,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -248,6 +271,7 @@
       "favorites": "Favorieten",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Recent gebruikt",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Toevoegen aan favorieten",
@@ -267,6 +291,7 @@
       "replace": "Andere referentie kiezen",
       "unavailable": "Referentiebeeld niet beschikbaar"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Referentieweergave (Shift+R)",
@@ -309,6 +334,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Privémetadata verwijderen",
+      "removePrivateMetadataTooltip": "Verwijdert serienummers van camera en lens, naam van eigenaar, unieke afbeeldings-ID, MakerNote en gekopieerde bron-XMP. Behoudt auteur, auteursrecht en beoordelingen en trefwoorden uit RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -536,6 +565,7 @@
   "modals": {
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "Belichting & toonmapping",
         "tone": "Toon"
       }
@@ -827,6 +857,7 @@
       "actions": {
         "cycle_lights_out": "Lights Out doorlopen",
         "cycle_lights_out_reverse": "Lights Out achteruit doorlopen",
+        "focus_preset_search": "Zoekveld voor voorinstellingen activeren",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",

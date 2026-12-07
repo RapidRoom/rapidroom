@@ -1,8 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '../test/tauriMock';
 import { useEditorStore } from '../store/useEditorStore';
 import { INITIAL_ADJUSTMENTS } from './adjustments';
-import { clearPresetHoverPreview, showPresetHoverPreview } from './presetHoverPreview';
+import {
+  PRESET_HOVER_INTENT_DELAY_MS,
+  PRESET_HOVER_LEAVE_DELAY_MS,
+  clearPresetHoverPreview,
+  createDelayedHoverPreview,
+  showPresetHoverPreview,
+} from './presetHoverPreview';
 
 const initialEditorState = useEditorStore.getState();
 
@@ -71,5 +77,91 @@ describe('preset hover preview', () => {
     clearPresetHoverPreview();
     expect(useEditorStore.getState().previewOverride).toBeNull();
     expect(showPresetHoverPreview({ contrast: 10 })).toBe(true);
+  });
+});
+
+describe('preset hover-intent delay', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('waits PRESET_HOVER_INTENT_DELAY_MS before starting preview and cancels on leave', () => {
+    vi.useFakeTimers();
+    const show = vi.fn();
+    const delayed = createDelayedHoverPreview<string>({ show });
+
+    delayed.show('warm');
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS - 1);
+    expect(show).not.toHaveBeenCalled();
+
+    delayed.leave();
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 2);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenLastCalledWith(null);
+    show.mockClear();
+
+    delayed.show('cool');
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledWith('cool');
+  });
+
+  it('only previews the row rested on when sweeping across multiple presets', () => {
+    vi.useFakeTimers();
+    const show = vi.fn();
+    const delayed = createDelayedHoverPreview<string>({ show });
+
+    delayed.show('first');
+    vi.advanceTimersByTime(50);
+    delayed.leave();
+    delayed.show('second');
+    vi.advanceTimersByTime(50);
+    delayed.leave();
+    delayed.show('third');
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS - 1);
+    expect(show).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledWith('third');
+  });
+
+  it('cancels a pending enter when cleared immediately with show(null) or cancel()', () => {
+    vi.useFakeTimers();
+    const show = vi.fn();
+    const delayed = createDelayedHoverPreview<string>({ show });
+
+    delayed.show('first');
+    vi.advanceTimersByTime(60);
+    delayed.show(null);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledWith(null);
+
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 2);
+    expect(show).toHaveBeenCalledTimes(1);
+
+    delayed.show('second');
+    delayed.cancel();
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 2);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the previous preview until the next row replaces it, with no clear in between', () => {
+    vi.useFakeTimers();
+    const show = vi.fn();
+    const delayed = createDelayedHoverPreview<string>({ show });
+
+    delayed.show('first');
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS);
+    delayed.leave();
+    delayed.show('second');
+    vi.advanceTimersByTime(PRESET_HOVER_INTENT_DELAY_MS * 3);
+    expect(show.mock.calls).toEqual([['first'], ['second']]);
+
+    delayed.leave();
+    vi.advanceTimersByTime(PRESET_HOVER_LEAVE_DELAY_MS - 1);
+    expect(show).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1);
+    expect(show).toHaveBeenLastCalledWith(null);
   });
 });
