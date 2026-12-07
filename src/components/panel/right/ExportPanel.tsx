@@ -28,6 +28,7 @@ import {
   TiffBitDepth,
   COLOR_SPACE_FILE_FORMATS,
   DEFAULT_HDR_HEADROOM,
+  DEFAULT_STRIP_PRIVATE_METADATA,
   HDR_FILE_FORMATS,
   EXPORT_COLOR_SPACES,
   ExportColorSpace,
@@ -809,6 +810,7 @@ export default function ExportPanel({
               <ExportPresetsList<ExportPreset>
                 presets={exportPresets.filter((preset) => preset.id !== LAST_USED_PRESET_ID)}
                 currentSettings={currentSettingsObject}
+                newPresetDefaults={{ stripPrivateMetadata: DEFAULT_STRIP_PRIVATE_METADATA }}
                 onPresetsChange={(presets) =>
                   appSettings &&
                   onSettingsChange({

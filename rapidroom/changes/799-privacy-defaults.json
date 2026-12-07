@@ -1,0 +1,12 @@
+{
+  "id": "export-privacy-defaults",
+  "title": "Enable private metadata removal for new exports and presets and strip Windows Author",
+  "category": "privacy",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Saved presets and last-used settings keep their existing value. A missing setting in a saved preset or last-used record is treated as off."
+}

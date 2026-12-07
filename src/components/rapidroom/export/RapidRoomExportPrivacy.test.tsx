@@ -25,7 +25,6 @@ vi.mock('../../../hooks/useEditorActions', () => ({
   waitForPendingEditorSaves: () => Promise.resolve(),
 }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('../../panel/right/ExportPresetsList', () => ({ default: () => null }));
 vi.mock('../../ui/Slider', () => ({ default: () => null }));
 vi.mock('../../ui/Dropdown', () => ({ default: () => null }));
 vi.mock('../../ui/ImagePicker', () => ({ default: () => null }));
@@ -57,32 +56,32 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-it('renders Remove private metadata next to Remove GPS and sends stripPrivateMetadata on export', async () => {
+const legacyPreset: ExportPreset = {
+  id: 'legacy-preset',
+  name: 'Legacy',
+  fileFormat: 'jpeg',
+  jpegQuality: 90,
+  enableResize: false,
+  resizeMode: 'width',
+  resizeValue: 1080,
+  dontEnlarge: false,
+  keepMetadata: true,
+  preserveTimestamps: false,
+  stripGps: true,
+  filenameTemplate: '{original_filename}_edited',
+  enableWatermark: false,
+  watermarkPath: null,
+  watermarkAnchor: 'bottomRight',
+  watermarkScale: 20,
+  watermarkSpacing: 2,
+  watermarkOpacity: 100,
+};
+
+async function mountPanel(presets: ExportPreset[]) {
+  let latest = { exportPresets: presets } as AppSettings;
   function Harness() {
-    const [settings, setSettings] = useState({
-      exportPresets: [
-        {
-          id: '__last_used__',
-          name: 'Ordinary',
-          fileFormat: 'jpeg',
-          jpegQuality: 90,
-          enableResize: false,
-          resizeMode: 'width',
-          resizeValue: 1080,
-          dontEnlarge: false,
-          keepMetadata: true,
-          preserveTimestamps: false,
-          stripGps: true,
-          filenameTemplate: '{original_filename}_edited',
-          enableWatermark: false,
-          watermarkPath: null,
-          watermarkAnchor: 'bottomRight',
-          watermarkScale: 20,
-          watermarkSpacing: 2,
-          watermarkOpacity: 100,
-        } satisfies ExportPreset,
-      ],
-    } as AppSettings);
+    const [settings, setSettings] = useState(latest);
+    latest = settings;
     return (
       <ExportPanel
         selectedImage={photo}
@@ -101,6 +100,14 @@ it('renders Remove private metadata next to Remove GPS and sends stripPrivateMet
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<Harness />));
+  return () => latest;
+}
+
+it.each([
+  { profile: 'fresh settings', presets: [], startsOn: true },
+  { profile: 'legacy last-used settings', presets: [{ ...legacyPreset, id: '__last_used__' }], startsOn: false },
+])('uses the expected privacy setting for $profile and exports with privacy on', async ({ presets, startsOn }) => {
+  await mountPanel(presets);
 
   const label = [...host.querySelectorAll('label')].find((el) =>
     el.textContent?.includes('export.metadata.removePrivateMetadata'),
@@ -108,12 +115,12 @@ it('renders Remove private metadata next to Remove GPS and sends stripPrivateMet
   expect(label).toBeTruthy();
   expect(label!.previousElementSibling?.textContent).toContain('export.metadata.removeGps');
   const checkbox = label!.querySelector('input[type="checkbox"]') as HTMLInputElement;
-  expect(checkbox.checked).toBe(false);
+  expect(checkbox.checked).toBe(startsOn);
 
-  await act(async () => {
-    checkbox.click();
-  });
-  expect(checkbox.checked).toBe(true);
+  if (!startsOn) {
+    await act(async () => checkbox.click());
+    expect(checkbox.checked).toBe(true);
+  }
 
   const exportButton = [...host.querySelectorAll('button')].find((el) =>
     el.textContent?.includes('export.status.exportSingle'),
@@ -127,5 +134,28 @@ it('renders Remove private metadata next to Remove GPS and sends stripPrivateMet
       stripGps: true,
       stripPrivateMetadata: true,
     },
+  });
+});
+
+it('saves a new preset with privacy on while preserving existing saved settings', async () => {
+  const lastUsed = { ...legacyPreset, id: '__last_used__' };
+  const settings = await mountPanel([legacyPreset, lastUsed]);
+
+  const add = host.querySelector<HTMLButtonElement>('[data-tooltip="ui.exportPresets.saveAsNewTooltip"]')!;
+  await act(async () => add.click());
+
+  const name = host.querySelector<HTMLInputElement>('[placeholder="ui.exportPresets.presetNamePlaceholder"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Share');
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+
+  const { exportPresets } = settings();
+  expect(exportPresets).toContainEqual(legacyPreset);
+  expect(exportPresets).toContainEqual(lastUsed);
+  expect(exportPresets?.find((preset) => preset.name === 'Share')).toMatchObject({
+    fileFormat: legacyPreset.fileFormat,
+    stripPrivateMetadata: true,
   });
 });
