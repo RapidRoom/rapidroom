@@ -24,6 +24,7 @@ export const FILENAME_VARIABLES: Array<string> = [
   '{original_filename}',
   '{original_filename_number}',
   '{sequence}',
+  '{sequence:4}',
   '{title}',
   '{author}',
   '{copyright}',
@@ -47,11 +48,14 @@ export const FILENAME_VARIABLES: Array<string> = [
 // Rename numbers bursts and brackets as groups; export and import have no groups.
 export const RENAME_VARIABLES: Array<string> = [...FILENAME_VARIABLES, '{group}', '{member}'];
 const UNIQUE_FILENAME_VARIABLES: Array<string> = ['{original_filename}', '{original_filename_number}', '{sequence}'];
+const PADDED_SEQUENCE = /\{sequence:\d{1,2}\}/;
+
+export const hasPaddedSequence = (template: string): boolean => PADDED_SEQUENCE.test(template);
 
 export const DEFAULT_FILENAME_TEMPLATE = '{original_filename}_edited';
 
 export const isUniqueFilenameTemplate = (template: string): boolean =>
-  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable));
+  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || PADDED_SEQUENCE.test(template);
 
 export type TiffBitDepth = 8 | 16;
 
@@ -81,7 +85,7 @@ export function sanitizeFilenameTemplate(template: string | null | undefined): s
   }
   const knownTokens = new Set(FILENAME_VARIABLES);
   const usedTokens = template.match(/\{[^}]+\}/g) ?? [];
-  const hasUnknownToken = usedTokens.some((token) => !knownTokens.has(token));
+  const hasUnknownToken = usedTokens.some((token) => !knownTokens.has(token) && !hasPaddedSequence(token));
   return hasUnknownToken ? DEFAULT_FILENAME_TEMPLATE : template;
 }
 
@@ -159,6 +163,7 @@ export interface ExportSettings {
     color: string;
   } | null;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   watermark: WatermarkSettings | null;
   exportMasks?: boolean;
   exportOriginal?: {
@@ -276,6 +281,7 @@ export interface ExportPreset {
   keepMetadata: boolean;
   preserveTimestamps: boolean;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   exportMasks?: boolean;
   exportOriginal?: boolean;
   originalCrop?: boolean;

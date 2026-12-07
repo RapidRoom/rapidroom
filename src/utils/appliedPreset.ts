@@ -7,6 +7,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { isPathInCardRoot } from './cardMode';
 import { useEditorStore } from '../store/useEditorStore';
 import { queuePhotoWrite, registerPhotoWriteIntent } from './photoWriteQueue';
+import { showHistoryWarning } from './savedHistory';
 import { keepManualStyleEdits, migrateAppliedStyle, type StyleStack } from './styleStack';
 
 export interface AppliedPreset {
@@ -159,11 +160,12 @@ function persistAppliedPreset(path: string, record: AppliedPreset | null, adjust
           path,
           async () => {
             if (generations.get(path) !== generation) return;
-            await invoke('save_applied_preset', {
+            const warning = await invoke<string | null>('save_applied_preset', {
               path,
               record: saved,
               ...(saved?.stack ? { adjustments } : {}),
             });
+            if (warning) showHistoryWarning(path, warning);
           },
           adjustments,
           async () => {

@@ -1,0 +1,58 @@
+# RapidRoom's MCP server is behind the `mcp` Cargo feature, which is not a default
+# feature, so the library tests in lint.yml (an upstream workflow) never run it.
+# The tests also read frontend and rapidroom/ files (include_str!), hence the filters.
+# Keep `paths` in the one-pattern-per-line form that rapidroom/upstream-sync/gate.sh parses.
+name: MCP unit tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'rapidroom/**'
+      - '.github/workflows/rapidroom-mcp-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'rapidroom/**'
+      - '.github/workflows/rapidroom-mcp-tests.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: mcp-unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mcp-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
+    name: MCP unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ''
+          rust-src-dir: src-tauri
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            pkg-config
+
+      - name: Library tests with the MCP server
+        working-directory: src-tauri
+        run: cargo test --lib --features mcp

@@ -6,10 +6,12 @@ pub mod denoise;
 pub mod denoise_quality;
 pub mod denoise_selective;
 pub mod denoising;
+pub mod device_fallback;
 pub mod guided_filter;
 pub mod jobs;
 pub mod lama;
 pub mod models;
+pub mod okeinla_denoise;
 #[cfg(all(
     feature = "native-openvino",
     target_os = "linux",
@@ -17,6 +19,7 @@ pub mod models;
 ))]
 pub mod openvino_runtime;
 pub mod processing;
+pub mod shake_reduction;
 pub mod speech;
 pub mod tiling;
 pub mod tree_denoise;

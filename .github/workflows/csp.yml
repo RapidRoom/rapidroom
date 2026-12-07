@@ -5,9 +5,16 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Pushes to main: a newer push cancels a queued or running run for an older main commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main-push') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 jobs:
   csp:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     runs-on: ubuntu-24.04
     # A healthy run takes about a minute; one hung for ~4h at the browser-tools step (#455).
     timeout-minutes: 15

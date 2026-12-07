@@ -16,6 +16,7 @@ workflow, base, head = sys.argv[1:]
 filters = {
     "regression.yml": ["src-tauri/**", "rapidroom/regression/**", ".github/workflows/regression.yml"],
     "mcp-client.yml": ["rapidroom/mcp-client/**", ".github/workflows/mcp-client.yml"],
+    "rapidroom-mcp-tests.yml": ["src-tauri/**", "src/**", "rapidroom/**", ".github/workflows/rapidroom-mcp-tests.yml"],
     "rapidroom-status.yml": ["rapidroom/**", ".github/README.md", "CHANGES.md"],
 }
 patterns = filters[workflow]
@@ -31,6 +32,9 @@ for line in lines[start + 1:]:
         break
     if line.strip() and not line.lstrip().startswith("#"):
         block.append(line)
+# The draft-skip change added this one trigger-type line; it does not change which paths trigger a run.
+if block and block[0] == "    types: [opened, synchronize, reopened, ready_for_review]":
+    block = block[1:]
 expected = ["    paths:", *[f"      - '{pattern}'" for pattern in patterns]]
 if block != expected:
     sys.exit(1)
@@ -55,6 +59,7 @@ required = {
     "frontend-test.yml": {"Vitest"},
     "regression.yml": {"regression"},
     "mcp-client.yml": {"client"},
+    "rapidroom-mcp-tests.yml": {"MCP unit tests"},
     "rapidroom-status.yml": {"check"},
 }
 names = {job["name"] for job in jobs}
@@ -84,7 +89,12 @@ PY
 }
 
 render_changed() {
-  jq -e '[.jobs[].steps[] | select(.name == "Compare with ci-reference.json" or .name == "Determinism (run 1 vs run 2)") | .conclusion] | any(. == "failure")' "$1" >/dev/null
+  jq -e 'any(.jobs[].steps[];
+    if .name == "Report render differences" then
+      .conclusion == "success" or .conclusion == "failure"
+    else
+      (.name == "Compare with ci-reference.json" or .name == "Determinism (run 1 vs run 2)") and .conclusion == "failure"
+    end)' "$1" >/dev/null
 }
 
 report_human() {
@@ -119,7 +129,7 @@ report_failed() {
 wait_for_checks() {
   local runs workflow row id status conclusion jobs pending failed
   local -a required=(pr-ci.yml csp.yml lint.yml frontend-test.yml)
-  for workflow in regression.yml mcp-client.yml rapidroom-status.yml; do
+  for workflow in regression.yml mcp-client.yml rapidroom-mcp-tests.yml rapidroom-status.yml; do
     if ! filter_excludes_diff "$workflow" "$BASE" "$HEAD"; then
       required+=("$workflow")
     else
@@ -192,7 +202,7 @@ verify_merged_base() {
   gh issue create --title "Upstream sync base changed during merge (${commit:0:8})" \
     --label upstream-sync --label needs-human --assignee yojen7 --body-file "$RUNNER_TEMP/upstream-sync-base-race.md" || true
   local workflow
-  for workflow in ci.yml csp.yml lint.yml frontend-test.yml regression.yml mcp-client.yml rapidroom-status.yml; do
+  for workflow in ci.yml csp.yml lint.yml frontend-test.yml regression.yml mcp-client.yml rapidroom-mcp-tests.yml rapidroom-status.yml; do
     gh workflow run "$workflow" --ref main || echo "::error::Could not dispatch $workflow; human follow-up required."
   done
   return 1

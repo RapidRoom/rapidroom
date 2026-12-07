@@ -19,9 +19,14 @@ import { useProcessStore } from '../../../store/useProcessStore';
 import { isPhotoFile, useMetadataFile, useVideoFacts } from '../../../store/videoIntegration';
 import { useLibraryActions } from '../../../hooks/useLibraryActions';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
+import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
+import { toast } from 'react-toastify';
 import { formatFocalLength } from '../../../utils/exif';
 import { cameraDisplayName } from '../../../utils/developDefaults';
+import OpenStreetMapEmbed from './OpenStreetMapEmbed';
 import type { ParseKeys } from 'i18next';
+import SharpnessRow from './SharpnessRow';
+import { getGroupingMode } from '../../../utils/groupingMode';
 
 interface CameraSetting {
   format?(value: string): string | number;
@@ -286,7 +291,7 @@ export default function MetadataPanel() {
         : [];
   const getPathsToUpdate = () => {
     const { imageList } = useLibraryStore.getState();
-    const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+    const groupingMode = getGroupingMode();
     return expandGroupedPaths(imageList, targetPaths, groupingMode);
   };
 
@@ -296,7 +301,7 @@ export default function MetadataPanel() {
 
       const cameraGridKeys = ['ExposureTime', 'FNumber', 'PhotographicSensitivity', 'FocalLengthIn35mmFilm'];
       const cameraGridSettings: CameraGridSetting[] = cameraGridKeys.map((key) => {
-        const value = exif[key];
+        const value = key === 'FocalLengthIn35mmFilm' ? (exif[key] ?? exif.FocalLength) : exif[key];
         const hasValue = value !== undefined && value !== null && value !== '';
 
         const translatedLabel =
@@ -411,17 +416,18 @@ export default function MetadataPanel() {
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
-    if (newTagValue && !currentTags.some((t) => t.tag === newTagValue)) {
+    // The active photo having the keyword says nothing about the other selected photos or group members.
+    const pathsToUpdate = getPathsToUpdate();
+    if (newTagValue && keywordAddNeeded(pathsToUpdate, currentTags, newTagValue)) {
       try {
         const prefixedTag = `${USER_TAG_PREFIX}${newTagValue}`;
-        const pathsToUpdate = getPathsToUpdate();
-        await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-
-        const newTags = [...currentTags, { tag: newTagValue, isUser: true }];
-        handleTagsChanged(targetPaths, newTags);
+        const result = await invoke(Invokes.AddTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+        const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+        handleTagsChanged(targetPaths, { add: prefixedTag }, failed);
         setTagInputValue('');
       } catch (err) {
         console.error(`Failed to add tag: ${err}`);
+        toast.error(`Failed to add keyword: ${err}`);
       }
     }
   };
@@ -430,12 +436,12 @@ export default function MetadataPanel() {
     try {
       const prefixedTag = tagToRemove.isUser ? `${USER_TAG_PREFIX}${tagToRemove.tag}` : tagToRemove.tag;
       const pathsToUpdate = getPathsToUpdate();
-      await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
-
-      const newTags = currentTags.filter((t) => t.tag !== tagToRemove.tag);
-      handleTagsChanged(targetPaths, newTags);
+      const result = await invoke(Invokes.RemoveTagForPaths, { paths: pathsToUpdate, tag: prefixedTag });
+      const failed = reportFailedTagWrites(result, pathsToUpdate.length);
+      handleTagsChanged(targetPaths, { remove: prefixedTag }, failed);
     } catch (err) {
       console.error(`Failed to remove tag: ${err}`);
+      toast.error(`Failed to remove keyword: ${err}`);
     }
   };
 
@@ -513,7 +519,11 @@ export default function MetadataPanel() {
                     <CaptureTime path={selectedImage.path} exif={selectedImage.exif} editable />
                   ) : (
                     (!hidesEmpty || selectedImage?.exif?.DateTimeOriginal) && (
-                      <Text variant={TextVariants.small} color={TextColors.secondary} className="truncate drop-shadow-sm">
+                      <Text
+                        variant={TextVariants.small}
+                        color={TextColors.secondary}
+                        className="truncate drop-shadow-sm"
+                      >
                         {selectedImage?.exif?.DateTimeOriginal || '-'}
                       </Text>
                     )
@@ -624,6 +634,7 @@ export default function MetadataPanel() {
                       </Text>
                     </div>
                   )}
+                  <SharpnessRow path={selectedImage?.path} />
                 </div>
               </div>
             )}
@@ -889,21 +900,7 @@ export default function MetadataPanel() {
                 </Text>
                 <div className="bg-surface border border-surface rounded-xl p-3 flex flex-col gap-3">
                   <div className="relative rounded-md overflow-hidden shadow-sm">
-                    <iframe
-                      className="pointer-events-none"
-                      frameBorder="0"
-                      height="180"
-                      loading="lazy"
-                      marginHeight={0}
-                      marginWidth={0}
-                      scrolling="no"
-                      src={`https://www.openstreetmap.org/export/embed.html?bbox=${gpsData.lon - 0.01}%2C${
-                        gpsData.lat - 0.01
-                      }%2C${gpsData.lon + 0.01}%2C${gpsData.lat + 0.01}&layer=mapnik&marker=${gpsData.lat}%2C${
-                        gpsData.lon
-                      }`}
-                      width="100%"
-                    ></iframe>
+                    <OpenStreetMapEmbed lat={gpsData.lat} lon={gpsData.lon} />
                     <a
                       className="absolute inset-0 cursor-pointer hover:bg-black/10 transition-colors"
                       href={`https://www.openstreetmap.org/?mlat=${gpsData.lat}&mlon=${gpsData.lon}#map=15/${gpsData.lat}/${gpsData.lon}`}

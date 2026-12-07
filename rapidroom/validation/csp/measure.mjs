@@ -125,6 +125,7 @@ await page.addInitScript(
     });
     let id = 0;
     window.__authBridgeCalls = [];
+    window.__bridgeOrder = [];
     window.__TAURI_OS_PLUGIN_INTERNALS__ = {
       platform: 'linux',
       version: '6',
@@ -140,7 +141,12 @@ await page.addInitScript(
       unregisterCallback() {},
       convertFileSrc: (p, protocol = 'asset') => `http://${protocol}.localhost/${encodeURIComponent(p)}`,
       async invoke(cmd) {
+        if (cmd === 'lock_terminal_for_cloud_session') {
+          window.__bridgeOrder.push(cmd);
+          return null;
+        }
         if (cmd.startsWith('plugin:clerk|')) {
+          window.__bridgeOrder.push(cmd);
           window.__authBridgeCalls.push(cmd);
           throw new Error('Auth backend is intentionally unavailable in the browser CSP harness');
         }
@@ -160,6 +166,12 @@ await page.goto(`http://127.0.0.1:${server.address().port}/`);
 await page.waitForTimeout(6000);
 const rendered = await page.evaluate(() => (document.getElementById('root')?.childElementCount ?? 0) > 0);
 const authBridgeCalls = await page.evaluate(() => window.__authBridgeCalls);
+const bridgeOrder = await page.evaluate(() => window.__bridgeOrder);
+// The remote Clerk script must never run before the backend has locked the terminal (#680).
+const terminalLockedBeforeAuth =
+  bridgeOrder.includes('lock_terminal_for_cloud_session') &&
+  bridgeOrder.indexOf('lock_terminal_for_cloud_session') < bridgeOrder.findIndex((c) => c.startsWith('plugin:clerk|'));
+const terminalLockOk = cloud ? terminalLockedBeforeAuth : !bridgeOrder.includes('lock_terminal_for_cloud_session');
 const startupViolations = [...violations];
 let remoteScriptBlocked = null;
 if (probe) {
@@ -184,6 +196,8 @@ console.log(
       violations: startupViolations,
       clerkRequests,
       authBridgeCalls,
+      bridgeOrder,
+      terminalLockOk,
       authBackendStubbed: true,
       remoteScriptBlocked,
     },
@@ -198,6 +212,7 @@ if (
   pageErrors.length ||
   (policyName === 'configured' && (startupViolations.length || clerkRequests.length)) ||
   (cloud ? !authBridgeCalls.length : authBridgeCalls.length) ||
+  !terminalLockOk ||
   (probe && !remoteScriptBlocked)
 )
   process.exitCode = 1;

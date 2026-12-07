@@ -1,0 +1,13 @@
+{
+  "id": "freedesktop-thumbnailer",
+  "title": "Linux file managers show raw files by their embedded previews",
+  "category": "platform",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation; idea from pch/rawmakase @ 82b2f7e2, MIT)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The .deb and .rpm install /usr/share/thumbnailers/rapidroom.thumbnailer, which runs `rapidroom thumbnail --size N <in> <out>`. The command writes the embedded preview, turned upright, without developing the raw, opening a window or using the GPU, and exits non-zero on failure. Nautilus, Thunar (tumbler) and Nemo pick it up; clear ~/.cache/thumbnails to refresh old placeholders. The editor and exports are unchanged."
+}

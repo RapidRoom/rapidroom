@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { Mask, SubMaskMode, type SubMask } from '../types/masks';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
-import { AiPatch, Coord, MaskContainer } from './adjustments';
+import type { Adjustments, AiPatch, Coord, MaskContainer } from './adjustments';
 import { formatMaskTypeName } from './maskNames';
 
 const AI_MASK_TYPES = new Set<string>([
@@ -14,6 +14,63 @@ const AI_MASK_TYPES = new Set<string>([
 ]);
 
 const isAiSubMask = (subMask: SubMask) => AI_MASK_TYPES.has(subMask.type);
+
+const ANCHOR_KEYS = [
+  'rotation',
+  'flipHorizontal',
+  'flipVertical',
+  'orientationSteps',
+  'transformDistortion',
+  'transformVertical',
+  'transformHorizontal',
+  'transformRotate',
+  'transformAspect',
+  'transformScale',
+  'transformXOffset',
+  'transformYOffset',
+  'lensDistortionAmount',
+  'lensDistortionEnabled',
+  'lensCorrectionMode',
+  'cameraLensCorrectionVersion',
+  'lensMaker',
+  'lensModel',
+  'guidedPerspective',
+];
+
+export const isBitmapSubMask = (subMask: SubMask) => isAiSubMask(subMask) || subMask.type === Mask.QuickEraser;
+
+export const geometryAnchor = (adjustments: Partial<Adjustments>): Record<string, unknown> =>
+  Object.fromEntries(ANCHOR_KEYS.map((key) => [key, (adjustments as Record<string, unknown>)[key] ?? null]));
+
+export const geometryKey = (adjustments: Partial<Adjustments>) => JSON.stringify(geometryAnchor(adjustments));
+
+const anchorContainers = <T extends { subMasks: Array<SubMask> }>(
+  containers: Array<T> | undefined,
+  anchor: () => Record<string, unknown>,
+) => {
+  if (!containers?.some((container) => container.subMasks?.some((subMask) => !subMask.parameters?.anchor))) {
+    return containers;
+  }
+  return containers.map((container) =>
+    container.subMasks?.some((subMask) => !subMask.parameters?.anchor)
+      ? {
+          ...container,
+          subMasks: container.subMasks.map((subMask) =>
+            subMask.parameters?.anchor ? subMask : { ...subMask, parameters: { ...subMask.parameters, anchor: anchor() } },
+          ),
+        }
+      : container,
+  );
+};
+
+export const withAnchors = <T extends Partial<Adjustments>>(adjustments: T): T => {
+  let anchor: Record<string, unknown> | undefined;
+  const stamp = () => (anchor ??= geometryAnchor(adjustments));
+  const masks = anchorContainers(adjustments.masks, stamp);
+  const aiPatches = anchorContainers(adjustments.aiPatches, stamp);
+  if (masks === adjustments.masks && aiPatches === adjustments.aiPatches) return adjustments;
+  return { ...adjustments, masks, aiPatches };
+};
 
 const hasAiResult = (subMask: SubMask) => !!subMask.parameters?.maskDataBase64;
 
@@ -101,6 +158,8 @@ export const createSubMask = (
       };
     case Mask.Pen:
       return { ...common, parameters: { points: [], closed: false, feather: 0.02 } };
+    case Mask.Polygon:
+      return { ...common, parameters: { points: [], feather: 0.02 } };
     case Mask.Brush:
       return { ...common, parameters: { lines: [] } };
     case Mask.Flow:
@@ -139,6 +198,7 @@ export const initialDrawParameters = (type: Mask): Record<string, unknown> | nul
     case Mask.Rectangle:
       return { isInitialDraw: true, width: 0, height: 0 };
     case Mask.Pen:
+    case Mask.Polygon:
       return { isInitialDraw: true };
     case Mask.Linear:
     case Mask.Radial:
@@ -156,6 +216,65 @@ export const initialDrawParameters = (type: Mask): Record<string, unknown> | nul
     default:
       return null;
   }
+};
+
+interface MaskGeometry {
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
+  orientationSteps?: number;
+  rotation?: number;
+}
+
+// A sub-mask as the Masks panel adds it. The MCP mask schema round-trips these shapes
+// (maskSchemaFixture.test.ts), so changes here must stay accepted there.
+export const createPanelSubMask = (
+  type: Mask,
+  image: ImageDimensions | null | undefined,
+  geometry: MaskGeometry | null | undefined,
+  mode: SubMaskMode = SubMaskMode.Additive,
+): SubMask => {
+  if (!image) return createSubMask(type, {}, mode);
+  const subMask = createSubMask(type, image, mode);
+
+  const steps = geometry?.orientationSteps || 0;
+  const isRotated = steps === 1 || steps === 3;
+  const imgW = isRotated ? image.height || 1000 : image.width || 1000;
+  const imgH = isRotated ? image.width || 1000 : image.height || 1000;
+
+  if (type === Mask.Linear && subMask.parameters) {
+    subMask.parameters.range = Math.min(imgW, imgH) * 0.1;
+  }
+
+  const drawn = initialDrawParameters(type);
+  if (drawn) {
+    subMask.parameters = { ...subMask.parameters, ...drawn };
+  } else if (type === Mask.Color || type === Mask.Luminance) {
+    subMask.parameters = {
+      ...subMask.parameters,
+      isInitialDraw: true,
+      targetX: -10000,
+      targetY: -10000,
+      tolerance: 20,
+      feather: 35,
+    };
+  }
+
+  if (type === Mask.MatchBrush && subMask.parameters) {
+    subMask.parameters.rotation = geometry?.rotation || 0;
+    subMask.parameters.flipHorizontal = geometry?.flipHorizontal || false;
+    subMask.parameters.flipVertical = geometry?.flipVertical || false;
+    subMask.parameters.orientationSteps = steps;
+  }
+
+  if (type === Mask.AiDepth) {
+    if (!subMask.parameters) subMask.parameters = {};
+    subMask.parameters.minDepth = 20;
+    subMask.parameters.maxDepth = 80;
+    subMask.parameters.minFade = 15;
+    subMask.parameters.maxFade = 15;
+    subMask.parameters.feather = 10;
+  }
+  return subMask;
 };
 
 export const getStrokeCenter = (lines: Array<{ points: Array<Coord> }> | undefined): Coord | null => {

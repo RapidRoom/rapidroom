@@ -1,0 +1,17 @@
+{
+  "id": "stale-exif-snapshot",
+  "title": "Pick up EXIF changed in the photo file after it was edited",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "yojen7/RapidRAW fix/stale-exif-snapshot",
+  "commits": [
+    "https://github.com/yojen7/RapidRAW/commit/9e54de2909fdf0eac2c20107dfcad6a15d563f0d",
+    "https://github.com/yojen7/RapidRAW/commit/5e6fb133f345e9931547388b158b88b33847b534",
+    "https://github.com/yojen7/RapidRAW/commit/535079949da7b47a4850f5f93943eaa606fcb4c6"
+  ],
+  "upstream_issues": ["CyberTimon/RapidRAW#2204"],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The EXIF snapshot in a .rrdata sidecar now records the source file's mtime and size. When the file changes (for example a lens set with exiftool), the EXIF is read again; the fields edited in the app (title, author, copyright, comments) keep their sidecar value when they have one and otherwise take the file's value. Older sidecars without the stamp are refreshed when the photo file is newer than the sidecar. Denoise (including the queue) and edit-in outputs keep the source EXIF unstamped, so a refresh never blocks a denoise resync. Card mode never rewrites a card sidecar, so a changed card file keeps its snapshot."
+}

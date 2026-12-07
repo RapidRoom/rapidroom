@@ -74,7 +74,7 @@ async function mount() {
   mockCommand(Invokes.PreviewLightroomCollections, (args) => previewFor(args?.mappings as Record<string, string>));
   mockCommand(Invokes.ImportLightroomCollections, (args) => previewFor(args?.mappings as Record<string, string>));
   const importedTree = [{ type: 'group', id: 'lightroom-import:abc', name: 'Lightroom Catalog', children: [] }];
-  mockCommand(Invokes.GetAlbums, () => importedTree);
+  mockCommand(Invokes.GetAlbumsSnapshot, () => ({ tree: importedTree, revision: 1 }));
 
   const onClose = vi.fn();
   const refreshAllFolderTrees = vi.fn(async () => {});

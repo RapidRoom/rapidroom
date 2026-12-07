@@ -151,24 +151,128 @@ impl std::fmt::Display for TemplateError {
     }
 }
 
+/// Longest stem we produce, in bytes. File systems cap a name at 255 bytes; this
+/// leaves room for an extension and a `_VC01` style suffix.
+pub const MAX_STEM_BYTES: usize = 200;
+
+const RESERVED_WINDOWS_NAMES: &[&str] = &[
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "COM1",
+    "COM2",
+    "COM3",
+    "COM4",
+    "COM5",
+    "COM6",
+    "COM7",
+    "COM8",
+    "COM9",
+    "COM\u{b9}",
+    "COM\u{b2}",
+    "COM\u{b3}",
+    "LPT1",
+    "LPT2",
+    "LPT3",
+    "LPT4",
+    "LPT5",
+    "LPT6",
+    "LPT7",
+    "LPT8",
+    "LPT9",
+    "LPT\u{b9}",
+    "LPT\u{b2}",
+    "LPT\u{b3}",
+];
+
+fn is_invalid_name_char(c: char) -> bool {
+    matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
+}
+
+/// Windows treats `CON`, `con.txt` and `CON.backup.jpg` as the device, so only the
+/// part before the first dot counts.
+pub fn is_reserved_windows_name(name: &str) -> bool {
+    let base = name.split('.').next().unwrap_or("").trim_end_matches(' ');
+    RESERVED_WINDOWS_NAMES
+        .iter()
+        .any(|r| r.eq_ignore_ascii_case(base))
+}
+
+fn truncate_bytes(value: &str, max_bytes: usize) -> &str {
+    if value.len() <= max_bytes {
+        return value;
+    }
+    let mut end = max_bytes;
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    &value[..end]
+}
+
+/// Turn text into one file or folder name that is safe on Windows, SMB shares and
+/// Unix: invalid characters become `replacement`, leading and trailing dots and
+/// spaces go, a reserved device name gets a `_` prefix, and the result is at most
+/// `max_bytes` bytes. Returns an empty string when nothing usable is left.
+pub fn portable_component(name: &str, replacement: char, max_bytes: usize) -> String {
+    let replaced: String = name
+        .chars()
+        .map(|c| {
+            if is_invalid_name_char(c) {
+                replacement
+            } else {
+                c
+            }
+        })
+        .collect();
+    let is_edge = |c: char| c == '.' || c.is_whitespace();
+    let mut out = replaced.trim_matches(is_edge).to_string();
+    if out.is_empty() {
+        return out;
+    }
+    if is_reserved_windows_name(&out) {
+        out.insert(0, '_');
+    }
+    truncate_bytes(&out, max_bytes)
+        .trim_end_matches(is_edge)
+        .to_string()
+}
+
+/// A file name stem (no extension), capped at [`MAX_STEM_BYTES`].
+pub fn portable_stem(name: &str, replacement: char) -> String {
+    portable_component(name, replacement, MAX_STEM_BYTES)
+}
+
+/// A relative folder path typed by a user or built from a date format. Each
+/// component is made portable; empty and `.` parts are dropped and `..` is kept
+/// as is for the caller to judge.
+pub fn portable_relative_dir(path: &str) -> std::path::PathBuf {
+    path.split(['/', '\\'])
+        .filter_map(|part| match part.trim() {
+            "" | "." => None,
+            ".." => Some("..".to_string()),
+            part => Some(portable_component(part, '_', 255)).filter(|c| !c.is_empty()),
+        })
+        .collect()
+}
+
 /// Make a metadata value safe to use as part of a file name: strip characters
 /// that are invalid on Windows/Unix or could escape the target directory,
 /// collapse whitespace, trim trailing dots, and cap the length.
 pub fn sanitize_filename_component(value: &str) -> String {
     let cleaned: String = value
         .chars()
-        .map(|c| match c {
-            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => ' ',
-            c if c.is_control() => ' ',
-            c => c,
-        })
+        .map(|c| if is_invalid_name_char(c) { ' ' } else { c })
         .collect();
     let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    collapsed
+    let capped: String = collapsed
         .trim_matches(|c| c == '.' || c == ' ')
         .chars()
         .take(100)
-        .collect()
+        .collect();
+    truncate_bytes(&capped, 200)
+        .trim_end_matches(['.', ' '])
+        .to_string()
 }
 
 /// Every `{token}` in a template that is not a known token.
@@ -181,7 +285,10 @@ pub fn unknown_tokens(template: &str) -> Vec<String> {
             break;
         };
         let name = &after[..close];
-        if !TOKENS.contains(&name) && !unknown.iter().any(|u| u == name) {
+        if !TOKENS.contains(&name)
+            && sequence_width(name).is_none()
+            && !unknown.iter().any(|u| u == name)
+        {
             unknown.push(name.to_string());
         }
         rest = &after[close + 1..];
@@ -235,6 +342,9 @@ fn token_value(name: &str, ctx: &NamingContext) -> Result<String, TemplateError>
             .map(sanitize_filename_component)
             .unwrap_or_default()
     };
+    if let Some(width) = sequence_width(name) {
+        return Ok(pad(ctx.sequence, width));
+    }
     let value = match name {
         "original_filename" => ctx
             .source_path
@@ -312,6 +422,15 @@ fn token_value(name: &str, ctx: &NamingContext) -> Result<String, TemplateError>
     Ok(value)
 }
 
+/// `{sequence:N}` pads the sequence to at least N digits (one or two digits).
+fn sequence_width(name: &str) -> Option<usize> {
+    let digits = name.strip_prefix("sequence:")?;
+    if !(1..=2).contains(&digits.len()) || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
 fn pad(value: usize, width: usize) -> String {
     format!("{:0width$}", value, width = width.max(1))
 }
@@ -334,11 +453,6 @@ fn format_number(value: f64) -> String {
     }
 }
 
-const RESERVED_WINDOWS_NAMES: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-];
-
 /// Checks a rendered name (without extension) before any file is touched.
 pub fn validate_stem(stem: &str) -> Result<(), String> {
     if stem.trim().is_empty() {
@@ -347,9 +461,7 @@ pub fn validate_stem(stem: &str) -> Result<(), String> {
     if stem == "." || stem == ".." {
         return Err(format!("\"{}\" is not a valid file name", stem));
     }
-    if let Some(c) = stem.chars().find(|c| {
-        matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
-    }) {
+    if let Some(c) = stem.chars().find(|c| is_invalid_name_char(*c)) {
         return Err(format!(
             "\"{}\" contains {:?}, which is not allowed in file names",
             stem, c
@@ -358,13 +470,13 @@ pub fn validate_stem(stem: &str) -> Result<(), String> {
     if stem.ends_with(' ') || stem.starts_with(' ') {
         return Err(format!("\"{}\" starts or ends with a space", stem));
     }
-    if RESERVED_WINDOWS_NAMES
-        .iter()
-        .any(|r| r.eq_ignore_ascii_case(stem))
-    {
+    if stem.ends_with('.') {
+        return Err(format!("\"{}\" ends with a dot", stem));
+    }
+    if is_reserved_windows_name(stem) {
         return Err(format!("\"{}\" is a reserved name on Windows", stem));
     }
-    if stem.len() > 200 {
+    if stem.len() > MAX_STEM_BYTES {
         return Err(format!(
             "\"{}…\" is too long",
             stem.chars().take(40).collect::<String>()
@@ -442,6 +554,7 @@ mod tests {
             ("{original_filename}", "IMG_0042"),
             ("{original_filename_number}", "0042"),
             ("{sequence}", "007"),
+            ("{sequence:4}_{sequence:1}", "0007_7"),
             ("{YYYY}{MM}{DD}-{hh}{mm}", "20251009-1405"),
             ("{title}", "Glacier lagoon ice"),
             ("{author}", "Jane Doe"),
@@ -529,6 +642,10 @@ mod tests {
         );
         assert_eq!(render_lenient("{original_filename}_{", &ctx), "IMG_{");
         assert_eq!(unknown_tokens("{a}{sequence}{b}{a}"), vec!["a", "b"]);
+        assert_eq!(
+            unknown_tokens("{sequence:4}{sequence:123}{sequence:}{sequence:+1}"),
+            vec!["sequence:123", "sequence:", "sequence:+1"]
+        );
     }
 
     #[test]
@@ -554,5 +671,96 @@ mod tests {
         assert!(validate_stem("trailing ").is_err());
         assert!(validate_stem("con").is_err());
         assert!(validate_stem(&"x".repeat(201)).is_err());
+    }
+
+    #[test]
+    fn reserved_device_names_are_caught_with_any_extension_and_case() {
+        for name in [
+            "CON",
+            "con",
+            "Prn",
+            "AUX",
+            "nul",
+            "COM1",
+            "com9",
+            "LPT1",
+            "lpt9",
+            "CON.txt",
+            "nul.tar.gz",
+            "Com3.backup",
+            "LPT\u{b2}",
+            "con .txt",
+        ] {
+            assert!(is_reserved_windows_name(name), "{}", name);
+            assert!(validate_stem(name).is_err(), "{}", name);
+        }
+        for name in [
+            "COM0",
+            "COM10",
+            "CONSOLE",
+            "console.txt",
+            "LPT",
+            "my.con",
+            "aux1",
+        ] {
+            assert!(!is_reserved_windows_name(name), "{}", name);
+            assert!(validate_stem(name).is_ok(), "{}", name);
+        }
+    }
+
+    #[test]
+    fn portable_names_fix_what_windows_and_smb_reject() {
+        assert_eq!(portable_stem("CON", '_'), "_CON");
+        assert_eq!(portable_stem("aux.edited", '_'), "_aux.edited");
+        assert_eq!(portable_stem("photo.. ", '_'), "photo");
+        assert_eq!(portable_stem(" .photo. ", '_'), "photo");
+        assert_eq!(
+            portable_stem("a<b>:c\"d/e\\f|g?h*i\u{7}j", '_'),
+            "a_b__c_d_e_f_g_h_i_j"
+        );
+        assert_eq!(portable_stem("...", '_'), "");
+        assert_eq!(portable_stem("IMG_0001", '_'), "IMG_0001");
+        assert_eq!(portable_stem("Ünïcode 写真", '_'), "Ünïcode 写真");
+    }
+
+    #[test]
+    fn portable_names_are_capped_in_bytes_on_a_character_boundary() {
+        let long = "写".repeat(100);
+        let name = portable_stem(&long, '_');
+        assert!(name.len() <= MAX_STEM_BYTES, "{}", name.len());
+        assert_eq!(name.chars().count(), MAX_STEM_BYTES / 3);
+        assert!(validate_stem(&name).is_ok());
+        assert_eq!(portable_component(&"x".repeat(300), '_', 255).len(), 255);
+        let dotted = format!("{}.{}", "x".repeat(199), "tail");
+        assert_eq!(portable_stem(&dotted, '_'), "x".repeat(199));
+    }
+
+    #[test]
+    fn long_metadata_values_stay_under_the_byte_cap() {
+        let f = facts(0, &[], &[("Model", &"写".repeat(150))]);
+        let name = render_with("{camera}", &f, None).unwrap();
+        assert!(name.len() <= 200, "{}", name.len());
+    }
+
+    #[test]
+    fn portable_relative_dirs_clean_each_component() {
+        use std::path::PathBuf;
+        assert_eq!(
+            portable_relative_dir("/exports/CON/edited. /nul.d"),
+            PathBuf::from("exports/_CON/edited/_nul.d")
+        );
+        assert_eq!(
+            portable_relative_dir("2025\\10:09"),
+            PathBuf::from("2025/10_09")
+        );
+        assert_eq!(portable_relative_dir(" / ./ "), PathBuf::new());
+    }
+
+    #[test]
+    fn validates_dots_and_byte_length() {
+        assert!(validate_stem("name.").is_err());
+        assert!(validate_stem("con.").is_err());
+        assert!(validate_stem(&"写".repeat(67)).is_err());
+        assert!(validate_stem(&"写".repeat(66)).is_ok());
     }
 }

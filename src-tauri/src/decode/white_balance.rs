@@ -145,7 +145,11 @@ impl WhiteBalance {
 
     pub fn shifted(self, relative_temperature: f64, relative_tint: f64) -> Self {
         if relative_temperature == 0.0 && relative_tint == 0.0 {
-            return self;
+            return if self.temperature > 0.0 && self.temperature.is_finite() {
+                self
+            } else {
+                self.clamped()
+            };
         }
         let mired = 1.0e6 / self.temperature - relative_temperature * MIRED_PER_RELATIVE_UNIT;
         Self {
@@ -280,4 +284,39 @@ pub fn pick_white_balance(sample: [f64; 3], current: WhiteBalance) -> Option<Whi
     let white_lms = rgb_to_lms * DVec3::ONE;
     let illuminant_xyz = BRADFORD.inverse() * (current.lms() * sample_lms / white_lms);
     WhiteBalance::from_xyz(illuminant_xyz).map(WhiteBalance::clamped)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stored_temperature_of_zero_is_clamped_without_a_shift() {
+        for stored in [0.0, -100.0] {
+            let wb = WhiteBalance {
+                temperature: stored,
+                tint: 0.0,
+            }
+            .shifted(0.0, 0.0);
+            assert!(wb.temperature >= MIN_TEMPERATURE, "stored {stored}");
+            let target = WhiteBalance {
+                temperature: 6500.0,
+                tint: 0.0,
+            };
+            assert!(
+                adaptation_log_gains(wb, target)
+                    .iter()
+                    .all(|gain| gain.is_finite())
+            );
+        }
+    }
+
+    #[test]
+    fn in_range_values_pass_through_unchanged() {
+        let wb = WhiteBalance {
+            temperature: 1900.0,
+            tint: 3.0,
+        };
+        assert_eq!(wb.shifted(0.0, 0.0), wb);
+    }
 }

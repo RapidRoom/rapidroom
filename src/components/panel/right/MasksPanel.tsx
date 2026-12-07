@@ -96,7 +96,7 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, Panel, type Option } from '../../../types/ui';
 import type { AppSettings } from '../../../types/settings';
 import type { BrushSettings, Preset } from '../../../types/editor';
-import { createSubMask, initialDrawParameters } from '../../../utils/maskUtils';
+import { createPanelSubMask } from '../../../utils/maskUtils';
 import { usePresets, type UserPreset } from '../../../hooks/usePresets';
 import Text from '../../ui/Text';
 import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../../types/typography';
@@ -242,6 +242,9 @@ const SUB_MASK_CONFIG: Partial<Record<Mask, SubMaskConfig>> = {
     ],
   },
   [Mask.Pen]: {
+    parameters: [{ key: 'feather', min: 0, max: 100, step: 1, multiplier: 100, defaultValue: 2 }],
+  },
+  [Mask.Polygon]: {
     parameters: [{ key: 'feather', min: 0, max: 100, step: 1, multiplier: 100, defaultValue: 2 }],
   },
   [Mask.Color]: {
@@ -595,50 +598,8 @@ export default function MasksPanel() {
     setAdjustments((prev: Adjustments) => ({ ...prev, masks: [] }));
   };
 
-  const createMaskLogic = (type: Mask, mode: SubMaskMode = SubMaskMode.Additive) => {
-    if (!selectedImage) return createSubMask(type, {}, mode);
-    const subMask = createSubMask(type, selectedImage, mode);
-
-    const steps = adjustments?.orientationSteps || 0;
-    const isRotated = steps === 1 || steps === 3;
-    const imgW = isRotated ? selectedImage.height || 1000 : selectedImage.width || 1000;
-    const imgH = isRotated ? selectedImage.width || 1000 : selectedImage.height || 1000;
-
-    if (type === Mask.Linear && subMask.parameters) {
-      subMask.parameters.range = Math.min(imgW, imgH) * 0.1;
-    }
-
-    const drawn = initialDrawParameters(type);
-    if (drawn) {
-      subMask.parameters = { ...subMask.parameters, ...drawn };
-    } else if (type === Mask.Color || type === Mask.Luminance) {
-      subMask.parameters = {
-        ...subMask.parameters,
-        isInitialDraw: true,
-        targetX: -10000,
-        targetY: -10000,
-        tolerance: 20,
-        feather: 35,
-      };
-    }
-
-    if (type === Mask.MatchBrush && subMask.parameters) {
-      subMask.parameters.rotation = adjustments?.rotation || 0;
-      subMask.parameters.flipHorizontal = adjustments?.flipHorizontal || false;
-      subMask.parameters.flipVertical = adjustments?.flipVertical || false;
-      subMask.parameters.orientationSteps = steps;
-    }
-
-    if (type === Mask.AiDepth) {
-      if (!subMask.parameters) subMask.parameters = {};
-      subMask.parameters.minDepth = 20;
-      subMask.parameters.maxDepth = 80;
-      subMask.parameters.minFade = 15;
-      subMask.parameters.maxFade = 15;
-      subMask.parameters.feather = 10;
-    }
-    return subMask;
-  };
+  const createMaskLogic = (type: Mask, mode: SubMaskMode = SubMaskMode.Additive) =>
+    createPanelSubMask(type, selectedImage, adjustments, mode);
 
   const handleAddMaskContainer = (type: Mask) => {
     const subMask = createMaskLogic(type);
@@ -2482,6 +2443,14 @@ function SettingsPanel({
                   onDragStateChange={onDragStateChange}
                 />
               ))}
+
+              {activeSubMask.type === Mask.Polygon && (
+                <Text variant={TextVariants.small} color={TextColors.secondary} className="leading-relaxed">
+                  {activeSubMask.parameters?.isInitialDraw
+                    ? t('editor.masks.polygon.drawHint')
+                    : t('editor.masks.polygon.editHint')}
+                </Text>
+              )}
 
               {subMaskConfig.showBrushTools &&
                 brushSettings &&

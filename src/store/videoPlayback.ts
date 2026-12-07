@@ -16,7 +16,8 @@ import {
 import { frameTicks, secondsToTicks, ticksToSeconds } from '../utils/video/time';
 import { showError } from '../utils/errors';
 import { Adjustments } from '../utils/adjustments';
-import { debouncedSave, useEditorStore } from './useEditorStore';
+import { debouncedSave } from '../utils/editorAutosave';
+import { useEditorStore } from './useEditorStore';
 import { useUIStore } from './useUIStore';
 import {
   ViewerSource,

@@ -1,0 +1,14 @@
+{
+  "id": "749-bench-readme-culling-notes",
+  "title": "Clarify full and culling phases in bench/README.md",
+  "category": "ci",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Follow-up to #749: clarify that the headless bench `full` phase decodes the raw each time rather than matching the culling view, note that `--phases culling` alone has no warm-up phase before it, and document the additional full-res renders in the default all-phases run."
+}

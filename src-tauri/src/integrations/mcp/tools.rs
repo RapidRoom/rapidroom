@@ -45,10 +45,11 @@ fn export_settings_schema() -> Value {
             "keepMetadata": { "type": "boolean", "default": true },
             "preserveTimestamps": { "type": "boolean", "default": false },
             "stripGps": { "type": "boolean", "default": true, "description": "Remove GPS metadata when keepMetadata is true." },
+            "stripPrivateMetadata": { "type": "boolean", "default": false, "description": "Remove camera/lens serial numbers, owner name, unique image ID, MakerNote, and copied source XMP when keepMetadata is true." },
             "filenameTemplate": {
                 "type": ["string", "null"],
                 "default": "{original_filename}_edited",
-                "description": "Filename stem template. Variables: {original_filename}, {sequence}, {YYYY}, {MM}, {DD}, {hh}, {mm}."
+                "description": "Filename stem template. Variables: {original_filename}, {sequence}, {sequence:N} (N-digit sequence), {YYYY}, {MM}, {DD}, {hh}, {mm}."
             },
             "watermark": {
                 "type": ["object", "null"],
@@ -226,7 +227,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
     for (name, description, property, value) in [
         (
             "upsert_mask",
-            "Create or deep-update one mask by id, preserving every sibling. Omitted fields retain existing values; subMasks replaces only that container's component array. New masks require subMasks. Uses normal GUI history/autosave. Coordinates are original-image pixels before crop.",
+            "Create or deep-update one mask by id, preserving every sibling. Omitted fields retain existing values; subMasks replaces only that container's component array. New masks require subMasks. Uses normal GUI history/autosave. Coordinates are original-image pixels before crop; a polygon may give viewPoints (0–1 fractions of the cropped view) instead.",
             "mask",
             mask_patch,
         ),
@@ -246,6 +247,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
         definitions.push(json!({"name":name,"description":description,"inputSchema":schema}));
     }
     definitions.extend(super::mask_tools::definitions());
+    definitions.extend(super::effect_map_tools::definitions());
     definitions.extend(super::measure::tool_definitions());
     for tool in &mut definitions {
         let property = match tool["name"].as_str() {
@@ -286,6 +288,7 @@ pub(super) fn tool_definitions() -> Vec<Value> {
     }
     definitions.extend(super::presets::definitions());
     definitions.extend(super::library::definitions());
+    definitions.extend(super::habits::definitions());
     definitions
 }
 
@@ -328,18 +331,22 @@ pub(super) async fn call_tool(
         "list_presets" | "apply_preset" | "list_applied_styles" | "remove_style" => {
             super::presets::call(app_handle, name, &arguments).await
         }
-        "list_images" => list_images(app_handle, &arguments),
+        "list_images" => list_images(app_handle, &arguments).await,
         "open_image" | "select_image" => select_image(app_handle, &arguments).await,
         "get_image_state" => get_image_state(app_handle, &arguments),
         "get_active_image_state" => get_active_image_state(app_handle, &arguments),
         "history_list" | "undo" | "redo" => history_action(app_handle, name, &arguments).await,
         "get_editor_context" => editor_context(app_handle).await,
         "get_histogram_data" => get_histogram_data(app_handle, &arguments).await,
+        "photographer_habits" => super::habits::call(app_handle, &arguments).await,
         "set_adjustments" => set_adjustments(app_handle, &arguments).await,
         "update_adjustments" => update_adjustments(app_handle, &arguments).await,
         "reset_adjustments" => reset_adjustments(app_handle, &arguments).await,
         "generate_ai_mask" | "render_mask" | "convert_coordinates" | "upsert_masks" => {
             super::mask_tools::call(app_handle, name, &arguments).await
+        }
+        name if super::effect_map_tools::is_effect_map_tool(name) => {
+            super::effect_map_tools::call(app_handle, name, &arguments).await
         }
         "upsert_mask" | "upsertMask" | "remove_mask" | "removeMask" => {
             mask_action(app_handle, name, &arguments).await
@@ -392,7 +399,7 @@ async fn editor_context(app_handle: &AppHandle) -> Result<Value, String> {
     Ok(context)
 }
 
-fn list_images(app_handle: &AppHandle, arguments: &Value) -> Result<Value, String> {
+async fn list_images(app_handle: &AppHandle, arguments: &Value) -> Result<Value, String> {
     let path = required_string(arguments, "path")?;
     ui::ensure_path_exists(&path, true)?;
     let recursive = arguments
@@ -405,11 +412,16 @@ fn list_images(app_handle: &AppHandle, arguments: &Value) -> Result<Value, Strin
         .and_then(Value::as_u64)
         .unwrap_or(100)
         .clamp(1, 500) as usize;
-    let images = if recursive {
-        crate::library::listing::list_images_recursive_blocking(path, app_handle.clone())?
-    } else {
-        crate::library::listing::list_images_in_dir_blocking(path, app_handle.clone())?
-    };
+    let app = app_handle.clone();
+    let images = tauri::async_runtime::spawn_blocking(move || {
+        if recursive {
+            crate::library::listing::list_images_recursive_blocking(path, app)
+        } else {
+            crate::library::listing::list_images_in_dir_blocking(path, app)
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     let total = images.len();
     let images = images
         .into_iter()
@@ -554,7 +566,11 @@ async fn mask_action(
     let mask = if remove {
         None
     } else {
-        Some(arguments.get("mask").ok_or("mask is required")?)
+        let mut mask = arguments.get("mask").ok_or("mask is required")?.clone();
+        super::mask_tools::place_view_points(&mut mask, || {
+            super::mask_tools::current_rect(app_handle, &path, &current["adjustments"])
+        })?;
+        Some(mask)
     };
     let id = if remove {
         let id = arguments["maskId"]
@@ -565,7 +581,7 @@ async fn mask_action(
     } else {
         None
     };
-    let changed = super::masks::change_masks(&current["adjustments"]["masks"], mask, id)?;
+    let changed = super::masks::change_masks(&current["adjustments"]["masks"], mask.as_ref(), id)?;
     let mut next = current["adjustments"].clone();
     next["masks"] = changed;
     let response = ui::request_ui(app_handle, "apply-adjustments", json!({
@@ -629,7 +645,8 @@ async fn apply_auto_adjustments(
         None,
         state,
         app_handle.clone(),
-    )?;
+    )
+    .await?;
     let merged = adjustments::merge_adjustments(
         current
             .get("adjustments")
@@ -1013,6 +1030,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         "keepMetadata",
         "preserveTimestamps",
         "stripGps",
+        "stripPrivateMetadata",
         "filenameTemplate",
         "watermark",
         "exportMasks",
@@ -1036,6 +1054,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
     let keep_metadata = optional_bool(object, "keepMetadata", true)?;
     let preserve_timestamps = optional_bool(object, "preserveTimestamps", false)?;
     let strip_gps = optional_bool(object, "stripGps", true)?;
+    let strip_private_metadata = optional_bool(object, "stripPrivateMetadata", false)?;
     let filename_template = match object.get("filenameTemplate") {
         None | Some(Value::Null) => Some("{original_filename}_edited".to_string()),
         Some(value) => Some(
@@ -1099,6 +1118,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
         keep_metadata,
         preserve_timestamps,
         strip_gps,
+        strip_private_metadata,
         filename_template,
         watermark,
         export_masks: optional_bool(object, "exportMasks", false)?,
@@ -1126,6 +1146,7 @@ fn default_export_settings() -> ExportSettings {
         keep_metadata: true,
         preserve_timestamps: false,
         strip_gps: true,
+        strip_private_metadata: false,
         filename_template: Some("{original_filename}_edited".to_string()),
         watermark: None,
         export_masks: false,
@@ -1714,6 +1735,22 @@ mod tests {
             export["inputSchema"]["properties"]["exportSettings"]["properties"]["jpegQuality"]["maximum"],
             100
         );
+
+        let habits = definitions
+            .iter()
+            .find(|tool| tool["name"] == "photographer_habits")
+            .expect("photographer_habits tool");
+        assert_eq!(habits["annotations"]["readOnlyHint"], true);
+        assert_eq!(habits["annotations"]["destructiveHint"], false);
+        assert_eq!(
+            habits["inputSchema"]["properties"]["maxFiles"]["maximum"],
+            5000
+        );
+        assert_eq!(
+            habits["inputSchema"]["properties"]["groupBy"]["enum"],
+            json!(["none", "dayNight"])
+        );
+        assert!(habits["inputSchema"].get("required").is_none());
     }
 
     #[test]
@@ -1728,6 +1765,13 @@ mod tests {
         assert!(settings.resize.is_some());
         assert!(settings.preserve_folders);
         assert_eq!(settings.tiff_bit_depth, TiffBitDepth::Sixteen);
+        assert!(!settings.strip_private_metadata);
+
+        let private_stripped = parse_export_settings(Some(&json!({
+            "stripPrivateMetadata": true
+        })))
+        .expect("valid stripPrivateMetadata export settings");
+        assert!(private_stripped.strip_private_metadata);
 
         let original_folder = parse_export_settings(Some(&json!({
             "tiffBitDepth": 8,

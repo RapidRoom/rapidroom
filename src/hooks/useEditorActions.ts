@@ -1,11 +1,19 @@
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
+import {
+  bufferEditorDraftDuringImport,
+  flushEditorDraftForImage,
+  markEditorDraftLoaded,
+  waitForPendingEditorSaves,
+} from '../utils/editorAutosave';
 import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults';
+import { captureOpenImage } from '../utils/developDefaults';
 import { captureAdjustments } from '../utils/adjustmentCapture';
+import { markBatchAdjustment } from '../utils/autoSyncBatch';
 import { normalizeLensPolicyVersion } from '../utils/lensPolicyVersion';
 import { getDpr, transformFromPercent } from '../utils/zoom';
 import { useCallback, useEffect, useMemo, useRef, type SyntheticEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import debounce from 'lodash.debounce';
+import * as dialog from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
 import { convertToPixelCrop } from 'react-image-crop';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +23,7 @@ import {
   useEditorStore,
   debouncedSetHistory,
   getZoomContentSize,
+  isAwaitingRecipe,
   resolvedCopiedDefaults,
 } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -50,14 +59,8 @@ import { Invokes } from '../types/invokes';
 import { type Option, Panel } from '../types/ui';
 import { type SelectedImage } from '../types/editor';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import { isPathInCardRoot } from '../utils/cardMode';
 import i18n from 'i18next';
-import {
-  queuePhotoWrite,
-  pausePhotoWrites,
-  waitForPhotoWrites,
-  pendingPhotoWriteDrafts,
-} from '../utils/photoWriteQueue';
+import { withAnchors } from '../utils/maskUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import {
   photoEditorImage,
@@ -71,159 +74,105 @@ interface LoadedMetadata {
   adjustments: (Adjustments & { is_null?: boolean }) | null;
 }
 
+export interface BatchSidecarFailure {
+  path: string;
+  error: string;
+}
+
+export interface BatchSidecarResult {
+  succeeded: string[];
+  failed: BatchSidecarFailure[];
+}
+
+function resolveBatchResult(result: BatchSidecarResult | undefined, requestedPaths: string[]): BatchSidecarResult {
+  if (!result || !Array.isArray(result.succeeded) || !Array.isArray(result.failed)) {
+    return { succeeded: requestedPaths, failed: [] };
+  }
+  return result;
+}
+
+function formatBatchFailure(failed: BatchSidecarFailure[]): string {
+  return failed.map((item) => item.error).join('\n');
+}
+
 let copyRequest = 0;
 
 export { debouncedSetHistory };
+export {
+  debouncedSave,
+  markEditorDraftLoaded,
+  markEditorDraftPersisted,
+  prepareEditorDraftForXmpImport,
+  waitForPendingEditorSaves,
+} from '../utils/editorAutosave';
+export type { XmpEditorDraft, XmpImportSavePause } from '../utils/editorAutosave';
 
-let cardEditNoticeShownFor: string | null = null;
-const pendingEditorSaves = new Set<Promise<unknown>>();
-export interface XmpEditorDraft {
-  path: string;
-  adjustments: Adjustments;
-}
-let queuedEditorDraft: XmpEditorDraft | undefined;
-let persistedEditorDraft: XmpEditorDraft | undefined;
+const EDITOR_CLOSE_SAVE_WAIT_MS = 3000;
+const CLOSE_TIMEOUT_MESSAGE =
+  'Your latest photo edits are still saving and may not be saved if you close now. Close anyway?';
+const CLOSE_FAILED_MESSAGE =
+  'Your latest photo edits could not be saved. Cancel to stay open and retry saving, or close anyway (unsaved edits will be lost).';
 
-export function markEditorDraftPersisted(path: string, adjustments: Adjustments): void {
-  persistedEditorDraft = { path, adjustments };
-}
-let importSavePause: Map<string, XmpEditorDraft> | undefined;
-
-const saveDebounce = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  queuedEditorDraft = undefined;
-  const cardRoot = useLibraryStore.getState().cardBrowseRoot;
-  if (isPathInCardRoot(path, cardRoot)) {
-    if (cardEditNoticeShownFor !== cardRoot) {
-      cardEditNoticeShownFor = cardRoot;
-      toast.info(i18n.t('library.cardMode.editNotSaved'));
-    }
-    return;
-  }
-  const save = queuePhotoWrite(path, () =>
-    invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }),
-  );
-  pendingEditorSaves.add(save);
-  void save.then(
-    () => pendingEditorSaves.delete(save),
-    (err) => {
-      pendingEditorSaves.delete(save);
-      console.error('Auto-save failed:', err);
-      toast.error(`Failed to save changes: ${err}`);
-    },
-  );
-  return save;
-}, 300);
-
-export const debouncedSave = Object.assign(
-  (path: string, adjustments: Adjustments) => {
-    const draft = { path, adjustments };
-    if (persistedEditorDraft?.path === path) {
-      if (persistedEditorDraft.adjustments === adjustments) return;
-      persistedEditorDraft = undefined;
-    }
-    if (importSavePause) {
-      importSavePause.set(path, draft);
-      return;
-    }
-    queuedEditorDraft = draft;
-    return saveDebounce(path, adjustments);
-  },
-  {
-    cancel: () => {
-      queuedEditorDraft = undefined;
-      saveDebounce.cancel();
-    },
-    flush: () => saveDebounce.flush(),
-  },
-);
-
-export async function waitForPendingEditorSaves(): Promise<void> {
-  let failure: PromiseRejectedResult | undefined;
-  while (pendingEditorSaves.size) {
-    const results = await Promise.allSettled([...pendingEditorSaves]);
-    for (const result of results) {
-      if (result.status === 'rejected') failure ??= result;
-    }
-  }
-  if (failure) throw failure.reason;
+export interface CloseConfirmOptions {
+  okLabel?: string;
+  cancelLabel?: string;
 }
 
-function captureEditorDraft(): XmpEditorDraft | undefined {
-  const state = useEditorStore.getState();
-  return state.selectedImage ? { path: state.selectedImage.path, adjustments: state.adjustments } : undefined;
-}
-
-export interface XmpImportSavePause {
-  draft?: XmpEditorDraft;
-  hasNewerDraft(path: string): boolean;
-  finish(consumedPaths: string[]): void;
-}
-
-export async function prepareEditorDraftForXmpImport(targetPath?: string): Promise<XmpImportSavePause> {
-  if (importSavePause) throw new Error('An XMP import is already in progress');
-  const buffered = new Map<string, XmpEditorDraft>();
-  const captured = new Map<string, XmpEditorDraft>();
-  // Active snapshots supply import data; only pending edits need resuming.
-  const queuedBeforePause = queuedEditorDraft;
-  if (queuedBeforePause) captured.set(queuedBeforePause.path, queuedBeforePause);
-  for (const draft of pendingPhotoWriteDrafts()) captured.set(draft.path, draft);
-  const before = captureEditorDraft();
-  if (before) captured.set(before.path, before);
-  // Pause new requests synchronously, before waiting for existing writes. Never
-  // flush a queued autosave into the incoming XMP packet.
-  importSavePause = buffered;
-  const resumePhotoWrites = pausePhotoWrites();
-  debouncedSave.cancel();
-  let finished = false;
-  const finish = (consumedPaths: string[]) => {
-    if (finished) return;
-    finished = true;
-    const current = captureEditorDraft();
-    const writes = new Map<string, XmpEditorDraft>();
-    if (queuedBeforePause && !consumedPaths.includes(queuedBeforePause.path)) {
-      writes.set(queuedBeforePause.path, current?.path === queuedBeforePause.path ? current : queuedBeforePause);
-    }
-    for (const [path, draft] of buffered) {
-      if (consumedPaths.includes(path) && draft.adjustments === captured.get(path)?.adjustments) continue;
-      writes.set(path, current?.path === path ? current : draft);
-    }
-    importSavePause = undefined;
-    resumePhotoWrites(
-      (path, snapshot) =>
-        !consumedPaths.includes(path) ||
-        !snapshot ||
-        (captured.has(path)
-          ? snapshot !== captured.get(path)!.adjustments
-          : buffered.get(path)?.adjustments === snapshot),
+async function confirmCloseWithPendingSave(message: string, options?: CloseConfirmOptions): Promise<boolean> {
+  if (typeof dialog.ask === 'function') {
+    return Boolean(
+      await dialog.ask(message, {
+        title: 'Unsaved edits',
+        kind: 'warning',
+        okLabel: options?.okLabel ?? 'Close anyway',
+        cancelLabel: options?.cancelLabel ?? 'Cancel',
+      }),
     );
-    const entries = [...writes.values()];
-    entries.forEach((draft, index) => {
-      debouncedSave(draft.path, draft.adjustments);
-      // The ordinary debounce has one slot; retain buffered writes to other photos.
-      if (index < entries.length - 1) debouncedSave.flush();
-    });
-  };
+  }
+  return false;
+}
+
+export function flushEditorDraft(): void {
+  flushEditorDraftForImage(photoEditorImage());
+}
+
+export async function editorCloseGuard(
+  confirmClose: (message: string, options?: CloseConfirmOptions) => Promise<boolean> = confirmCloseWithPendingSave,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await waitForPendingEditorSaves();
-    await waitForPhotoWrites();
-    debouncedSetHistory.flush();
-    for (const draft of pendingPhotoWriteDrafts()) captured.set(draft.path, draft);
-    for (const [path, bufferedDraft] of buffered) captured.set(path, bufferedDraft);
-    const active = captureEditorDraft();
-    if (active) captured.set(active.path, active);
-    const draft = targetPath ? captured.get(targetPath) : active;
-    const hasNewerDraft = (path: string) => {
-      const active = captureEditorDraft();
-      const snapshot = captured.get(path);
-      if (active?.path === path && snapshot && active.adjustments !== snapshot.adjustments) return true;
-      return buffered.has(path) && buffered.get(path)?.adjustments !== snapshot?.adjustments;
-    };
-    return { draft, hasNewerDraft, finish };
-  } catch (error) {
-    finish([]);
-    throw error;
+    flushEditorDraft();
+    const outcome = await Promise.race<'saved' | 'failed' | 'timeout'>([
+      waitForPendingEditorSaves().then(
+        () => 'saved' as const,
+        () => 'failed' as const,
+      ),
+      new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), EDITOR_CLOSE_SAVE_WAIT_MS);
+      }),
+    ]);
+    if (outcome === 'saved') return true;
+    if (outcome === 'failed') {
+      return await confirmClose(CLOSE_FAILED_MESSAGE, {
+        okLabel: 'Close anyway (unsaved edits will be lost)',
+        cancelLabel: 'Cancel',
+      }).catch(() => false);
+    }
+    return await confirmClose(CLOSE_TIMEOUT_MESSAGE, {
+      okLabel: 'Close anyway (unsaved edits will be lost)',
+      cancelLabel: 'Cancel',
+    }).catch(() => false);
+  } catch (err) {
+    console.error('Failed to flush pending edits before closing:', err);
+    return await confirmClose(CLOSE_FAILED_MESSAGE, {
+      okLabel: 'Close anyway (unsaved edits will be lost)',
+      cancelLabel: 'Cancel',
+    }).catch(() => false);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
+
 const waitForImageReady = (path: string) =>
   new Promise<boolean>((resolve) => {
     const finish = (ready: boolean) => {
@@ -286,8 +235,10 @@ export const reloadAdjustmentsForPaths = async (
       current.adjustments === editor.adjustments
     ) {
       const normalized = normalizeLoadedAdjustments(meta.adjustments);
+      markEditorDraftLoaded(selectedImage.path, normalized);
       current.setEditor({ adjustments: normalized });
       current.resetHistory(normalized);
+      markBatchAdjustment(selectedImage.path, normalized);
     }
   }
   const library = useLibraryStore.getState();
@@ -452,14 +403,12 @@ export function useEditorActions() {
       // A labelled action gets its own history step instead of merging with pending slider edits.
       if (label) debouncedSetHistory.flush();
       setEditor((state) => {
+        if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
-        const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
+        const newAdjustments = withAnchors(typeof value === 'function' ? value(prev) : { ...prev, ...value });
         if (newAdjustments === prev) return state;
-        if (importSavePause && state.selectedImage) {
-          importSavePause.set(state.selectedImage.path, {
-            path: state.selectedImage.path,
-            adjustments: newAdjustments,
-          });
+        if (state.selectedImage) {
+          bufferEditorDraftDuringImport(state.selectedImage.path, newAdjustments);
         }
         debouncedSetHistory(newAdjustments, label);
         return {
@@ -522,32 +471,39 @@ export function useEditorActions() {
     [setAdjustments],
   );
 
-  const handleAutoStraighten = useCallback(async () => {
-    const { selectedImage, isAutoStraightening } = useEditorStore.getState();
-    if (!selectedImage || isAutoStraightening) return;
-    setEditor({ isAutoStraightening: true });
-    try {
-      if (!selectedImage.isReady && !(await waitForImageReady(selectedImage.path))) return;
-      const request = useEditorStore.getState();
-      if (request.selectedImage?.path !== selectedImage.path) return;
-      const rotation: number | null = await invoke(Invokes.CalculateAutoStraighten, {
-        jsAdjustments: request.adjustments,
-      });
-      const current = useEditorStore.getState();
-      const loadedImage = current.selectedImage;
-      if (loadedImage?.path !== selectedImage.path || current.adjustments !== request.adjustments) return;
-      if (rotation === null) {
-        toast.info(t('editor.crop.autoStraightenNoLines'));
-        return;
+  const autoStraighten = useCallback(
+    async (isBatch: boolean) => {
+      const { selectedImage, isAutoStraightening } = useEditorStore.getState();
+      if (!selectedImage || isAutoStraightening) return;
+      setEditor({ isAutoStraightening: true });
+      try {
+        if (!selectedImage.isReady && !(await waitForImageReady(selectedImage.path))) return;
+        const request = useEditorStore.getState();
+        if (request.selectedImage?.path !== selectedImage.path) return;
+        const rotation: number | null = await invoke(Invokes.CalculateAutoStraighten, {
+          jsAdjustments: request.adjustments,
+        });
+        const current = useEditorStore.getState();
+        const loadedImage = current.selectedImage;
+        if (loadedImage?.path !== selectedImage.path || current.adjustments !== request.adjustments) return;
+        if (rotation === null) {
+          toast.info(t('editor.crop.autoStraightenNoLines'));
+          return;
+        }
+        setEditor({ liveRotation: null, isStraightenActive: false });
+        const next = withRotation(request.adjustments, loadedImage, rotation);
+        setAdjustments(() => next);
+        if (isBatch) markBatchAdjustment(selectedImage.path, next);
+      } catch (err) {
+        toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) }));
+      } finally {
+        setEditor({ isAutoStraightening: false });
       }
-      setEditor({ liveRotation: null, isStraightenActive: false });
-      setAdjustments((prev: Adjustments) => withRotation(prev, loadedImage, rotation));
-    } catch (err) {
-      toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) }));
-    } finally {
-      setEditor({ isAutoStraightening: false });
-    }
-  }, [setAdjustments, setEditor, t]);
+    },
+    [setAdjustments, setEditor, t],
+  );
+
+  const handleAutoStraighten = useCallback(() => autoStraighten(false), [autoStraighten]);
 
   const toggleCompare = useCallback(() => {
     const mode = useSettingsStore.getState().appSettings?.compareMode ?? 'toggle';
@@ -555,6 +511,15 @@ export function useEditorActions() {
       state.showOriginal || state.compareView !== 'off'
         ? { showOriginal: false, previewOverride: null, compareView: 'off' }
         : getCompareState(mode, state.adjustments),
+    );
+  }, [setEditor]);
+
+  // Lightroom's Y: side-by-side Before/After without changing the saved compare mode.
+  const toggleBeforeAfter = useCallback(() => {
+    setEditor((state) =>
+      state.compareView === 'sideBySide'
+        ? { showOriginal: false, previewOverride: null, compareView: 'off' }
+        : getCompareState('sideBySide', state.adjustments),
     );
   }, [setEditor]);
 
@@ -570,12 +535,14 @@ export function useEditorActions() {
   const handleLutSelect = useCallback(
     async (path: string, isBuiltIn: boolean = false) => {
       const isAndroid = useSettingsStore.getState().osPlatform === 'android';
+      const stillOpen = captureOpenImage();
       try {
         const result: { size: number } = await invoke('load_and_parse_lut', { path });
         const name =
           isAndroid && path.startsWith('content://')
             ? await invoke<string>('resolve_android_content_uri_name', { uriStr: path })
             : path.split(/[\\/]/).pop() || 'LUT';
+        if (!stillOpen()) return;
         setAdjustments((prev: Adjustments) => withLut(prev, { path, name, isBuiltIn, size: result.size }));
       } catch (err) {
         toast.error(`Failed to load LUT: ${err}`);
@@ -616,9 +583,13 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          invoke(Invokes.ResetAdjustmentsForPaths, { paths: otherPaths, toNeutral }).then(async () => {
+          invoke<BatchSidecarResult | undefined>(Invokes.ResetAdjustmentsForPaths, {
+            paths: otherPaths,
+            toNeutral,
+          }).then(async (raw) => {
+            const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
             const currentLibraryActivePath = useLibraryStore.getState().libraryActivePath;
-            if (currentLibraryActivePath && otherPaths.includes(currentLibraryActivePath)) {
+            if (currentLibraryActivePath && succeeded.includes(currentLibraryActivePath)) {
               const reset = await resetTarget({
                 path: currentLibraryActivePath,
                 width: 0,
@@ -626,6 +597,9 @@ export function useEditorActions() {
               });
               if (useLibraryStore.getState().libraryActivePath === currentLibraryActivePath)
                 setLibrary({ libraryActiveAdjustments: reset });
+            }
+            if (failed.length) {
+              toast.error(`Failed to reset adjustments: ${formatBatchFailure(failed)}`);
             }
           }),
         );
@@ -676,7 +650,8 @@ export function useEditorActions() {
               lensModel: lens.lensModel ?? null,
               lensDistortionParams: lens.lensDistortionParams ?? null,
             };
-            setAdjustments(next, 'Auto lens correction');
+            setAdjustments(() => next, 'Auto lens correction');
+            if (otherPaths.length > 0) markBatchAdjustment(active.path, next);
             debouncedSetHistory.flush();
             if (useLibraryStore.getState().libraryActivePath === active.path)
               setLibrary({ libraryActiveAdjustments: next });
@@ -685,17 +660,23 @@ export function useEditorActions() {
       }
       if (otherPaths.length) {
         operations.push(
-          invoke('apply_auto_lens_correction_to_paths', { paths: otherPaths }).then(async () => {
-            if (libraryActivePath && otherPaths.includes(libraryActivePath)) {
-              const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: libraryActivePath });
-              if (
-                useLibraryStore.getState().libraryActivePath === libraryActivePath &&
-                meta.adjustments &&
-                !meta.adjustments.is_null
-              )
-                setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
-            }
-          }),
+          invoke<BatchSidecarResult | undefined>('apply_auto_lens_correction_to_paths', { paths: otherPaths }).then(
+            async (raw) => {
+              const { succeeded, failed } = resolveBatchResult(raw, otherPaths);
+              if (libraryActivePath && succeeded.includes(libraryActivePath)) {
+                const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: libraryActivePath });
+                if (
+                  useLibraryStore.getState().libraryActivePath === libraryActivePath &&
+                  meta.adjustments &&
+                  !meta.adjustments.is_null
+                )
+                  setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
+              }
+              if (failed.length) {
+                toast.error(`Failed to apply auto lens correction: ${formatBatchFailure(failed)}`);
+              }
+            },
+          ),
         );
       }
       void Promise.all(operations).catch((error) => toast.error(`Failed to apply auto lens correction: ${error}`));
@@ -710,7 +691,7 @@ export function useEditorActions() {
       const editingPath = useUIStore.getState().activeView === 'editor' ? selectedImage?.path : undefined;
       const batchPaths = paths.filter((path) => path !== editingPath);
       if (batchPaths.length < paths.length) {
-        handleAutoStraighten();
+        autoStraighten(batchPaths.length > 0);
       }
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
@@ -720,7 +701,7 @@ export function useEditorActions() {
         )
         .catch((err) => toast.error(t('editor.crop.autoStraightenFailed', { error: String(err) })));
     },
-    [handleAutoStraighten, t],
+    [autoStraighten, t],
   );
 
   const handleEnableAdjustments = useCallback(
@@ -735,10 +716,22 @@ export function useEditorActions() {
       }
       if (batchPaths.length === 0) return;
       batchPaths.forEach((p) => globalImageCache.delete(p));
-      invoke(Invokes.ApplyAdjustmentsToPaths, { paths: batchPaths, adjustments: patch })
-        .then(() =>
-          reloadAdjustmentsForPaths(batchPaths, { path: selectedImage?.path, adjustments: beforeBatch.adjustments }),
-        )
+      invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
+        paths: batchPaths,
+        adjustments: patch,
+      })
+        .then(async (raw) => {
+          const { succeeded, failed } = resolveBatchResult(raw, batchPaths);
+          if (succeeded.length) {
+            await reloadAdjustmentsForPaths(succeeded, {
+              path: selectedImage?.path,
+              adjustments: beforeBatch.adjustments,
+            });
+          }
+          if (failed.length) {
+            toast.error(`Failed to apply adjustments: ${formatBatchFailure(failed)}`);
+          }
+        })
         .catch((err) => toast.error(`Failed to apply adjustments: ${err}`));
     },
     [setAdjustments],
@@ -858,8 +851,14 @@ export function useEditorActions() {
         return;
       }
 
-      const pathsToUpdate =
+      let pathsToUpdate =
         paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : []);
+      // The open photo's recipe has not loaded: its sidecar may be read before or after the backend
+      // write, and `adjustments` is still the previous photo's. Leave it out and say so.
+      if (selectedImage && isAwaitingRecipe(editorState) && pathsToUpdate.includes(selectedImage.path)) {
+        pathsToUpdate = pathsToUpdate.filter((p) => p !== selectedImage.path);
+        toast.info(i18n.t('editor.pasteSkippedLoading'));
+      }
       if (pathsToUpdate.length === 0) return;
 
       pathsToUpdate.forEach((p) => globalImageCache.delete(p));
@@ -878,9 +877,34 @@ export function useEditorActions() {
       const pastedSnapshot = openPath ? useEditorStore.getState().adjustments : null;
       const prePaste = adjustments as unknown as Record<string, unknown>;
 
-      invoke(Invokes.ApplyAdjustmentsToPaths, { paths: pathsToUpdate, adjustments: adjustmentsToApply })
-        .then(async () => {
-          if (!openPath || !pastedSnapshot) return;
+      invoke<BatchSidecarResult | undefined>(Invokes.ApplyAdjustmentsToPaths, {
+        paths: pathsToUpdate,
+        adjustments: adjustmentsToApply,
+      })
+        .then(async (raw) => {
+          const { succeeded, failed } = resolveBatchResult(raw, pathsToUpdate);
+          if (succeeded.length > 0) {
+            setProcess({ isPasted: true });
+          }
+          if (failed.length > 0) {
+            toast.error(`Failed to paste adjustments: ${formatBatchFailure(failed)}`);
+          }
+          const library = useLibraryStore.getState();
+          if (
+            library.libraryActivePath &&
+            library.libraryActivePath !== openPath &&
+            succeeded.includes(library.libraryActivePath)
+          ) {
+            const meta = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: library.libraryActivePath });
+            if (
+              meta.adjustments &&
+              !meta.adjustments.is_null &&
+              useLibraryStore.getState().libraryActivePath === library.libraryActivePath
+            ) {
+              library.setLibrary({ libraryActiveAdjustments: normalizeLoadedAdjustments(meta.adjustments) });
+            }
+          }
+          if (!openPath || !pastedSnapshot || !succeeded.includes(openPath)) return;
           // The backend resolves the lens and may drop AI results copied from another photo
           // (they are regenerated for this one). Take those disk values, but only for pasted
           // keys the user has not changed since the paste, and never a pre-paste value from a
@@ -909,8 +933,6 @@ export function useEditorActions() {
           setAdjustments((prev) => ({ ...prev, ...changes }) as Adjustments, 'Paste adjustments');
         })
         .catch((err) => toast.error(`Failed to paste adjustments: ${err}`));
-
-      setProcess({ isPasted: true });
     },
     [setAdjustments],
   );
@@ -1012,6 +1034,7 @@ export function useEditorActions() {
     handleZoomChange,
     handleCropOrientationToggle,
     toggleCompare,
+    toggleBeforeAfter,
     selectCompareMode,
   };
 }

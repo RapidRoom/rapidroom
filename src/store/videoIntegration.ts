@@ -9,6 +9,7 @@ import { draggedPaths } from '../components/video/timeline/drop';
 import { flagMedia, rateMedia, toggleMediaFlag } from '../components/video/mediaPool/poolMetadata';
 import { escapePoolSelection, selectedMediaPaths } from '../components/video/mediaPool/poolView';
 import { ImageFlag } from '../types/library';
+import { LibraryDisplayMode } from '../types/settings';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { Mask, MaskType } from '../types/masks';
@@ -24,6 +25,7 @@ import { formatTimecode, fpsLabel, rateFromNumber, roundFps, sameRate } from '..
 import type { VideoFacts } from '../utils/exif';
 import { useEditorStore } from './useEditorStore';
 import { useLibraryStore } from './useLibraryStore';
+import { useSettingsStore } from './useSettingsStore';
 import { isPanelVisible, useUIStore, type UIState } from './useUIStore';
 import {
   addMediaToPool,
@@ -159,20 +161,33 @@ export const photoEditorImage = () => (videoKind() === 'project' ? null : useEdi
 
 export type MetadataFile = Pick<SelectedImage, 'path' | 'exif' | 'width' | 'height' | 'thumbnailUrl'>;
 
+const exifSize = (exif: Record<string, string> | null | undefined) => {
+  const width = Number(exif?.PixelXDimension ?? exif?.ExifImageWidth);
+  const height = Number(exif?.PixelYDimension ?? exif?.ExifImageHeight);
+  return width > 0 && height > 0 ? { width, height } : { width: 0, height: 0 };
+};
+
 export const useMetadataFile = (): { file: MetadataFile | null; editable: boolean } => {
   const image = useEditorStore((state) => state.selectedImage);
   const inProject = useVideoKind() === 'project';
   const isView = useVideoStore(() => !!image && isProjectViewPath(image.path));
   const inLibrary = useUIStore((state) => state.activeView === 'library');
-  const libraryPath = useLibraryStore((state) => (inProject && inLibrary ? state.libraryActivePath : null));
-  const libraryExif = useLibraryStore((state) => (libraryPath ? state.exifByPath[libraryPath] : undefined));
-  if (!inProject) return { file: image, editable: true };
+  // Culling does not open the browsed photo in the editor session, so it has no selected image to show.
+  const inCulling = useSettingsStore((state) => state.appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull);
+  const fromLibrary = inLibrary && (inProject || inCulling);
+  const libraryPath = useLibraryStore((state) => (fromLibrary ? state.libraryActivePath : null));
+  const libraryExif = useLibraryStore((state) =>
+    libraryPath
+      ? (state.exifByPath[libraryPath] ?? state.imageList.find((img) => img.path === libraryPath)?.exif)
+      : undefined,
+  );
+  if (!inProject && !(inLibrary && inCulling)) return { file: image, editable: true };
   if (!inLibrary) return { file: isView ? null : image, editable: false };
   if (!libraryPath) return { file: null, editable: false };
   const file =
-    image?.path === libraryPath
+    image?.path === libraryPath && (inProject || image.isReady)
       ? image
-      : { path: libraryPath, exif: libraryExif ?? null, width: 0, height: 0, thumbnailUrl: '' };
+      : { path: libraryPath, exif: libraryExif ?? null, ...exifSize(libraryExif), thumbnailUrl: '' };
   return { file, editable: !isProjectPath(libraryPath) };
 };
 

@@ -5,24 +5,27 @@
 //! Extracted from `library/file_ops.rs` (glue plan #512, item 6) so upstream's
 //! hot file module only keeps calls and re-exports. Behaviour is unchanged.
 use crate::decode::formats::is_video_project_file;
-use crate::library::albums::sync_album_path_changes;
+use crate::library::albums::finalize_rename_albums;
 use crate::library::batch_rename::{
-    RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan, plan_rename, save_journal,
-    undo_from_journal, undo_info,
+    RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan_with_intent,
+    finalize_undo_record, plan_rename, undo_from_journal_with_intent, undo_info,
 };
-use crate::library::file_ops::{ImportSettings, write_file_atomic};
+#[cfg(test)]
+use crate::library::file_ops::write_file_atomic;
+use crate::library::file_ops::{ImportSettings, write_file_atomic_unmerged};
 use crate::library::file_transfer as transfer;
+use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::exif_processing;
+use crate::metadata::sidecar::lock_sidecars;
 #[cfg(target_os = "android")]
 use crate::platform::android::*;
 use anyhow::Result;
 use chrono::{DateTime, Local, Utc};
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, RwLock};
+use std::sync::{LazyLock, Mutex, RwLock};
 use tauri::{AppHandle, Manager};
 
 pub const CARD_READ_ONLY_ERROR: &str =
@@ -153,7 +156,10 @@ pub(crate) fn duplicate_file_on_disk_with(
             format!("{}_copy_{}", stem, counter - 1)
         };
         dest_path = parent.join(format!("{}.{}", new_stem, extension));
-        if !dest_path.exists() {
+        if !crate::library::file_ops::find_all_associated_files(&dest_path)?
+            .iter()
+            .any(|path| path.exists())
+        {
             break;
         }
         counter += 1;
@@ -172,9 +178,17 @@ pub(crate) fn duplicate_file_on_disk_with(
         && let Some(dest_str) = dest_path.to_str()
     {
         let (_, dest_sidecar_path) = parse_virtual_path(dest_str);
+        let _guard = lock_sidecars(&[source_sidecar_path.clone(), dest_sidecar_path.clone()])
+            .map_err(|e| e.to_string())?;
         let bytes =
             copied_sidecar_without_stack(&source_sidecar_path).map_err(|e| e.to_string())?;
-        write_file_atomic(&dest_sidecar_path, &bytes).map_err(|e| e.to_string())?;
+        write_file_atomic_unmerged(&dest_sidecar_path, &bytes).map_err(|e| e.to_string())?;
+        // The duplicate starts with the source's History and then evolves independently.
+        let source_history = history_path(&source_sidecar_path);
+        if source_history.exists() {
+            fs::copy(&source_history, history_path(&dest_sidecar_path))
+                .map_err(|e| e.to_string())?;
+        }
     }
 
     let mut source_rrexif_name = source_path.file_name().unwrap().to_os_string();
@@ -191,19 +205,7 @@ pub(crate) fn duplicate_file_on_disk_with(
     Ok(dest_path.to_string_lossy().into_owned())
 }
 
-pub(crate) fn copied_sidecar_without_stack(source: &Path) -> std::io::Result<Vec<u8>> {
-    let bytes = fs::read(source)?;
-    match serde_json::from_slice::<Value>(&bytes) {
-        Ok(Value::Object(mut metadata)) => {
-            if metadata.remove("stack").is_some() {
-                serde_json::to_vec_pretty(&metadata).map_err(std::io::Error::other)
-            } else {
-                Ok(bytes)
-            }
-        }
-        _ => Ok(bytes),
-    }
-}
+pub(crate) use transfer::copied_sidecar_without_stack;
 
 fn copy_entry(app_handle: &AppHandle, source: &Path, dest: &Path) -> Result<(), String> {
     if is_video_project_file(source) {
@@ -257,9 +259,448 @@ pub(crate) fn move_files_on_disk(
     result.map(|()| renames)
 }
 
+#[derive(Eq, PartialEq, Hash)]
+enum DestinationKey {
+    Folded(String),
+    Exact(std::ffi::OsString),
+}
+
+fn destination_key(file_name: &std::ffi::OsStr) -> DestinationKey {
+    match file_name.to_str() {
+        Some(name) => DestinationKey::Folded(name.to_lowercase()),
+        None => DestinationKey::Exact(file_name.to_os_string()),
+    }
+}
+
+struct PlannedMove {
+    source: PathBuf,
+    dest: PathBuf,
+    retain_source: bool,
+    is_image: bool,
+    already_published: bool,
+}
+
+#[derive(Default)]
+struct MoveBundle {
+    members: Vec<PlannedMove>,
+}
+
+#[derive(PartialEq, Eq)]
+struct MoveFileStamp {
+    len: u64,
+    modified: std::time::SystemTime,
+    identity: (u64, u64),
+    #[cfg(unix)]
+    changed: (i64, i64),
+    #[cfg(not(unix))]
+    created: Option<std::time::SystemTime>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+struct MoveReceipt {
+    file_id: (u64, u64),
+    len: u64,
+    modified: (i64, u32),
+    digest: String,
+}
+
+#[cfg(windows)]
+pub(crate) fn receipt_file_id(file: &fs::File) -> std::io::Result<(u64, u64)> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle},
+    };
+
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // The borrowed Windows handle remains open throughout the call.
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }
+        .map_err(std::io::Error::other)?;
+    Ok((
+        info.dwVolumeSerialNumber.into(),
+        (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+    ))
+}
+
+fn receipt_identity(path: &Path, expected: &MoveFileStamp) -> std::io::Result<MoveReceipt> {
+    let changed = || std::io::Error::other("Move destination changed while recording its receipt");
+    if &move_file_stamp(path)? != expected {
+        return Err(changed());
+    }
+    let file = fs::File::open(path)?;
+    if &open_move_file_stamp(&file)? != expected {
+        return Err(changed());
+    }
+    let mut digest = blake3::Hasher::new();
+    digest.update_reader(&file)?;
+    if &open_move_file_stamp(&file)? != expected || &move_file_stamp(path)? != expected {
+        return Err(changed());
+    }
+    let timestamp = filetime::FileTime::from_system_time(expected.modified);
+    Ok(MoveReceipt {
+        file_id: expected.identity,
+        len: expected.len,
+        modified: (timestamp.unix_seconds(), timestamp.nanoseconds()),
+        digest: digest.finalize().to_string(),
+    })
+}
+
+fn receipt_path(dir: &Path, source: &Path, dest: &Path) -> PathBuf {
+    let mut key = blake3::Hasher::new();
+    for path in [source, dest] {
+        let bytes = path.as_os_str().as_encoded_bytes();
+        key.update(&(bytes.len() as u64).to_le_bytes());
+        key.update(bytes);
+    }
+    dir.join(format!("{}.json", key.finalize()))
+}
+
+fn record_move_receipt(
+    dir: &Path,
+    source: &Path,
+    dest: &Path,
+    expected: &MoveFileStamp,
+) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = receipt_path(dir, source, dest);
+    let bytes = serde_json::to_vec(&receipt_identity(dest, expected)?)?;
+    write_file_atomic_unmerged(&path, &bytes)?;
+    #[cfg(unix)]
+    {
+        fs::File::open(dir)?.sync_all()?;
+        if let Some(parent) = dir.parent() {
+            fs::File::open(parent)?.sync_all()?;
+        }
+    }
+    Ok(())
+}
+
+fn matches_move_receipt(dir: &Path, source: &Path, dest: &Path) -> bool {
+    fs::read(receipt_path(dir, source, dest))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<MoveReceipt>(&bytes).ok())
+        .is_some_and(|receipt| {
+            move_file_stamp(dest)
+                .and_then(|stamp| receipt_identity(dest, &stamp))
+                .is_ok_and(|current| current == receipt)
+        })
+}
+
+// Serialize disk moves and their reference updates in the same order.
+static MOVES: Mutex<()> = Mutex::new(());
+
+fn with_move_lock<T>(operation: impl FnOnce() -> T) -> Result<T, String> {
+    let _move = MOVES
+        .lock()
+        .map_err(|_| "Could not lock file moves".to_string())?;
+    Ok(operation())
+}
+
+fn move_file_stamp(path: &Path) -> std::io::Result<MoveFileStamp> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("Expected a regular file"));
+    }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        open_move_file_stamp(&fs::File::open(path)?)
+    }
+}
+
+fn open_move_file_stamp(file: &fs::File) -> std::io::Result<MoveFileStamp> {
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(std::io::Error::other("Expected a regular file"));
+    }
+    #[cfg(unix)]
+    {
+        stamp_from_metadata(&meta)
+    }
+    #[cfg(windows)]
+    {
+        Ok(MoveFileStamp {
+            len: meta.len(),
+            modified: meta.modified()?,
+            identity: receipt_file_id(file)?,
+            created: meta.created().ok(),
+        })
+    }
+}
+
+#[cfg(unix)]
+fn stamp_from_metadata(meta: &fs::Metadata) -> std::io::Result<MoveFileStamp> {
+    use std::os::unix::fs::MetadataExt;
+    Ok(MoveFileStamp {
+        len: meta.len(),
+        modified: meta.modified()?,
+        identity: (meta.dev(), meta.ino()),
+        changed: (meta.ctime(), meta.ctime_nsec()),
+    })
+}
+
+fn same_move_directory(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    let source = if source.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        source
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let a = fs::metadata(source)?;
+        let b = fs::metadata(destination)?;
+        Ok(a.dev() == b.dev() && a.ino() == b.ino())
+    }
+    #[cfg(not(unix))]
+    Ok(source.canonicalize()? == destination.canonicalize()?)
+}
+
+fn verify_published_move(member: &PlannedMove) -> std::io::Result<(MoveFileStamp, MoveFileStamp)> {
+    let source = move_file_stamp(&member.source)?;
+    let dest = move_file_stamp(&member.dest)?;
+    #[cfg(unix)]
+    let same_file = source.identity == dest.identity;
+    #[cfg(not(unix))]
+    let same_file = false;
+
+    if (!same_file && !transfer::identical(&member.source, &member.dest)?)
+        || move_file_stamp(&member.source)? != source
+        || move_file_stamp(&member.dest)? != dest
+    {
+        return Err(std::io::Error::other(
+            "Source or destination changed; originals retained",
+        ));
+    }
+    Ok((source, dest))
+}
+
+fn finish_move_bundle(
+    bundle: MoveBundle,
+    dest_dir: &Path,
+    receipts: Option<&Path>,
+    moved: &mut HashSet<PathBuf>,
+) -> Result<(), String> {
+    // A retry may adopt an existing identical file. Check all members before
+    // deleting anything, including those carried over from an earlier attempt.
+    let verify = |member: &PlannedMove| {
+        verify_published_move(member)
+            .map_err(|e| format!("Cannot verify {}: {e}", member.dest.display()))
+    };
+    let verified: Vec<_> = bundle
+        .members
+        .iter()
+        .map(verify)
+        .collect::<Result<_, _>>()?;
+
+    sync_move_publication(&bundle, dest_dir)?;
+    let unchanged =
+        |path: &Path, stamp: &MoveFileStamp| move_file_stamp(path).is_ok_and(|now| &now == stamp);
+    // Journal the verified images before unlinking any companion in this bundle.
+    if let Some(receipts) = receipts {
+        for (member, (source_stamp, dest_stamp)) in bundle.members.iter().zip(&verified) {
+            if !member.is_image
+                || member.retain_source
+                || crate::integrations::immich::is_remote(&member.source)
+            {
+                continue;
+            }
+            if !unchanged(&member.dest, dest_stamp) || !unchanged(&member.source, source_stamp) {
+                return Err(format!(
+                    "Source or destination changed; {} retained",
+                    member.source.display()
+                ));
+            }
+            record_move_receipt(receipts, &member.source, &member.dest, dest_stamp)
+                .map_err(|e| format!("Cannot record move of {}: {e}", member.source.display()))?;
+        }
+    }
+    for (member, (source_stamp, dest_stamp)) in bundle.members.into_iter().zip(verified) {
+        if member.retain_source {
+            continue;
+        }
+        // Source and destination can become aliases of a single directory
+        // entry after publication. Comparing bytes or inode stamps alone
+        // cannot distinguish that from two hard links to one file.
+        let source_dir = member.source.parent().expect("move sources have a parent");
+        match same_move_directory(source_dir, dest_dir) {
+            Ok(false) => {}
+            _ => {
+                return Err(format!(
+                    "Cannot confirm source and destination folders differ; {} retained",
+                    member.source.display()
+                ));
+            }
+        }
+        if !unchanged(&member.dest, &dest_stamp) || !unchanged(&member.source, &source_stamp) {
+            return Err(format!(
+                "Source or destination changed before removing {}; source retained",
+                member.source.display()
+            ));
+        }
+        fs::remove_file(&member.source).map_err(|e| {
+            format!(
+                "Copy published but could not remove {}: {e}",
+                member.source.display()
+            )
+        })?;
+        if member.is_image {
+            moved.insert(member.source);
+        }
+    }
+    Ok(())
+}
+
+fn sync_move_publication(bundle: &MoveBundle, dest_dir: &Path) -> Result<(), String> {
+    for member in &bundle.members {
+        #[cfg(windows)]
+        {
+            // Windows needs write access to flush a file. Read-only ("protected") photos can't be
+            // opened that way, so the flush is best effort there, like the directory flush below.
+            match fs::OpenOptions::new()
+                .write(true)
+                .open(&member.dest)
+                .and_then(|file| file.sync_all())
+            {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    log::warn!(
+                        "Could not flush read-only {} after the move: {e}",
+                        member.dest.display()
+                    );
+                }
+                Err(e) => return Err(format!("Cannot sync {}: {e}", member.dest.display())),
+            }
+        }
+        #[cfg(not(windows))]
+        fs::File::open(&member.dest)
+            .and_then(|file| file.sync_all())
+            .map_err(|e| format!("Cannot sync {}: {e}", member.dest.display()))?;
+    }
+    #[cfg(unix)]
+    fs::File::open(dest_dir)
+        .and_then(|dir| dir.sync_all())
+        .map_err(|e| format!("Cannot sync {}: {e}", dest_dir.display()))?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        if let Err(e) = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(dest_dir)
+            .and_then(|dir| dir.sync_all())
+        {
+            log::warn!(
+                "Could not flush destination directory {}: {e}",
+                dest_dir.display()
+            );
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    let _ = dest_dir;
+    Ok(())
+}
+
+fn copy_and_publish(
+    source: &Path,
+    dest: &Path,
+    copy_fn: &mut impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let dest_parent = dest
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Destination has no parent"))?;
+    let mut temp = tempfile::NamedTempFile::new_in(dest_parent)?;
+    copy_fn(source, temp.path())?;
+    temp.as_file_mut().sync_all()?;
+    if !transfer::identical(source, temp.path())? {
+        return Err(std::io::Error::other(
+            "Source changed while copying; source retained",
+        ));
+    }
+    temp.persist_noclobber(dest).map_err(|e| e.error)?;
+    Ok(())
+}
+
+#[cfg(test)]
 pub(crate) fn move_files_on_disk_with_partial(
     source_paths: &[String],
     destination_folder: &str,
+) -> (HashMap<String, String>, Result<(), String>) {
+    move_files_on_disk_with_ops(
+        source_paths,
+        destination_folder,
+        |from, to| fs::hard_link(from, to),
+        |from, to| fs::copy(from, to).map(|_| ()),
+    )
+}
+
+#[derive(serde::Serialize)]
+pub struct MoveOutcome {
+    pub(crate) moved: HashMap<String, String>,
+    pub(crate) error: Option<String>,
+}
+
+pub(crate) fn move_files_and_update_references(
+    source_paths: &[String],
+    destination_folder: &str,
+    receipts: &Path,
+    update: impl FnOnce(&HashMap<String, String>) -> Result<(), String>,
+) -> Result<MoveOutcome, String> {
+    with_move_lock(|| {
+        let (renames, mut result) = move_files_locked(
+            source_paths,
+            destination_folder,
+            Some(receipts),
+            |from, to| fs::hard_link(from, to),
+            |from, to| fs::copy(from, to).map(|_| ()),
+        );
+        if !renames.is_empty() {
+            match update(&renames) {
+                Ok(()) => {
+                    for (source, dest) in &renames {
+                        let _ = fs::remove_file(receipt_path(
+                            receipts,
+                            Path::new(source),
+                            Path::new(dest),
+                        ));
+                    }
+                }
+                Err(error) => {
+                    result = result.and(Err(format!(
+                        "Files moved, but references could not be saved: {error}"
+                    )));
+                }
+            }
+        }
+        MoveOutcome {
+            moved: renames,
+            error: result.err(),
+        }
+    })
+}
+
+#[cfg(test)]
+fn move_files_on_disk_with_ops(
+    source_paths: &[String],
+    destination_folder: &str,
+    link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> (HashMap<String, String>, Result<(), String>) {
+    with_move_lock(|| move_files_locked(source_paths, destination_folder, None, link_fn, copy_fn))
+        .unwrap_or_else(|e| (HashMap::new(), Err(e)))
+}
+
+fn move_files_locked(
+    source_paths: &[String],
+    destination_folder: &str,
+    receipts: Option<&Path>,
+    mut link_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    mut copy_fn: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> (HashMap<String, String>, Result<(), String>) {
     let dest_path = Path::new(destination_folder);
     if let Err(e) = ensure_card_writable(dest_path) {
@@ -280,52 +721,186 @@ pub(crate) fn move_files_on_disk_with_partial(
         );
     }
 
-    let unique_source_images: HashSet<PathBuf> = source_paths
-        .iter()
-        .map(|p| parse_virtual_path(p).0)
-        .collect();
+    let mut unique_source_images: HashSet<PathBuf> = HashSet::new();
+    let mut ordered_source_images: Vec<PathBuf> = Vec::new();
+    for path in source_paths {
+        let parsed = parse_virtual_path(path).0;
+        if unique_source_images.insert(parsed.clone()) {
+            ordered_source_images.push(parsed);
+        }
+    }
 
-    let mut operations_to_perform = Vec::new();
+    let mut bundles: Vec<MoveBundle> = Vec::new();
+    let mut planned_destinations: HashMap<DestinationKey, (PathBuf, PathBuf, usize)> =
+        HashMap::new();
     let mut renames = HashMap::new();
 
-    for source_image_path in &unique_source_images {
+    let mut completed = HashMap::new();
+    let mut destination_counts = HashMap::new();
+    for name in ordered_source_images
+        .iter()
+        .filter_map(|path| path.file_name())
+    {
+        *destination_counts.entry(destination_key(name)).or_insert(0) += 1;
+    }
+    for source_image_path in &ordered_source_images {
         let Some(source_parent) = source_image_path.parent() else {
-            return (HashMap::new(), Err("Could not get parent directory".into()));
+            return (completed, Err("Could not get parent directory".into()));
         };
 
-        if source_parent == dest_path {
+        if source_parent == dest_path
+            || same_move_directory(source_parent, dest_path).unwrap_or(false)
+        {
             return (
-                HashMap::new(),
+                completed,
                 Err("Cannot move files into the same folder they are already in.".to_string()),
             );
         }
 
+        // A retry may encounter a photo completed by an earlier invocation.
+        // Leave the existing destination untouched and continue the selection.
+        if fs::symlink_metadata(source_image_path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+            && let Some(name) = source_image_path.file_name()
+            && fs::symlink_metadata(dest_path.join(name)).is_ok_and(|meta| meta.is_file())
+        {
+            log::info!(
+                "Skipping move of {} because the source is gone and a destination file is present",
+                source_image_path.display()
+            );
+            if destination_counts[&destination_key(name)] == 1
+                && !crate::integrations::immich::is_remote(source_image_path)
+                && let Some(receipts) = receipts
+                && matches_move_receipt(receipts, source_image_path, &dest_path.join(name))
+            {
+                completed.insert(
+                    source_image_path.to_string_lossy().into_owned(),
+                    dest_path.join(name).to_string_lossy().into_owned(),
+                );
+            }
+            continue;
+        }
+
         let all_files_to_move =
-            match crate::library::file_ops::find_all_associated_files(source_image_path) {
+            match crate::library::file_ops::find_files_owned_by_photo(source_image_path) {
                 Ok(files) => files,
-                Err(e) => return (HashMap::new(), Err(e)),
+                Err(e) => return (completed, Err(e)),
             };
         let is_remote = crate::integrations::immich::is_remote(source_image_path);
+
+        let tentative_bundle_idx = bundles.len();
+        let mut connected_bundles = vec![tentative_bundle_idx];
+        let mut photo_members = Vec::new();
 
         for file_to_move in &all_files_to_move {
             if let Some(file_name) = file_to_move.file_name() {
                 let dest_file_path = dest_path.join(file_name);
+                let dest_key = destination_key(file_name);
 
-                if dest_file_path.exists()
-                    || operations_to_perform
-                        .iter()
-                        .any(|(_, dest, _)| *dest == dest_file_path)
+                // Moving a RAW+JPEG pair together surfaces their shared `.xmp` twice;
+                // merge both into one bundle instead of flagging a collision or splitting
+                // the pair on error. Distinct sources whose destinations match or differ
+                // only by case collide on case-insensitive volumes (exFAT, APFS, NTFS),
+                // so abort before touching any file.
+                if let Some((existing_src, existing_dest, existing_bundle_idx)) =
+                    planned_destinations.get(&dest_key)
                 {
+                    if existing_src == file_to_move && *existing_dest == dest_file_path {
+                        connected_bundles.push(*existing_bundle_idx);
+                        continue;
+                    }
+                    let detail = if *existing_dest != dest_file_path {
+                        let existing_name = existing_dest
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy();
+                        format!(" (conflicts with {} ignoring case)", existing_name)
+                    } else {
+                        String::new()
+                    };
                     return (
-                        HashMap::new(),
+                        completed,
                         Err(format!(
-                            "Move aborted: File already exists at destination: {}",
-                            dest_file_path.display()
+                            "Move aborted: File already exists at destination: {}{}",
+                            dest_file_path.display(),
+                            detail
                         )),
                     );
                 }
 
-                operations_to_perform.push((file_to_move.clone(), dest_file_path, is_remote));
+                let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(file_to_move);
+                let retain_source = is_remote
+                    || (is_xmp
+                        && transfer::has_remaining_sidecar_owner(
+                            file_to_move,
+                            &unique_source_images,
+                        ));
+
+                let already_published = match fs::symlink_metadata(&dest_file_path) {
+                    Ok(meta)
+                        if meta.is_file()
+                            && transfer::identical(file_to_move, &dest_file_path)
+                                .unwrap_or(false) =>
+                    {
+                        true
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                    _ => {
+                        let detail = if is_xmp {
+                            " (XMP sidecar contents differ)"
+                        } else {
+                            ""
+                        };
+                        return (
+                            completed,
+                            Err(format!(
+                                "Move aborted: File already exists at destination: {}{}",
+                                dest_file_path.display(),
+                                detail
+                            )),
+                        );
+                    }
+                };
+                if let Err(e) = move_file_stamp(file_to_move) {
+                    return (
+                        completed,
+                        Err(format!("Cannot move {}: {e}", file_to_move.display())),
+                    );
+                }
+
+                planned_destinations.insert(
+                    dest_key,
+                    (
+                        file_to_move.clone(),
+                        dest_file_path.clone(),
+                        tentative_bundle_idx,
+                    ),
+                );
+                photo_members.push(PlannedMove {
+                    source: file_to_move.clone(),
+                    dest: dest_file_path,
+                    retain_source,
+                    is_image: file_to_move == source_image_path,
+                    already_published,
+                });
+            }
+        }
+
+        bundles.push(MoveBundle {
+            members: photo_members,
+        });
+        connected_bundles.sort_unstable();
+        connected_bundles.dedup();
+        if connected_bundles.len() > 1 {
+            let first = connected_bundles[0];
+            for &other in &connected_bundles[1..] {
+                let members = std::mem::take(&mut bundles[other].members);
+                bundles[first].members.extend(members);
+            }
+            for (_, _, index) in planned_destinations.values_mut() {
+                if connected_bundles.binary_search(index).is_ok() {
+                    *index = first;
+                }
             }
         }
 
@@ -341,56 +916,79 @@ pub(crate) fn move_files_on_disk_with_partial(
 
     let mut moved = HashSet::new();
     let mut result = Ok(());
-    for (source, dest, is_remote) in operations_to_perform {
-        if is_remote {
-            if let Err(e) = fs::copy(&source, &dest) {
-                result = Err(format!("Copy failed for {}: {}", source.display(), e));
-                break;
+    for mut bundle in bundles
+        .into_iter()
+        .filter(|bundle| !bundle.members.is_empty())
+    {
+        // Publish sidecars before images. Leave completed publications available
+        // for retry if a later member fails. Removing one could lose the only
+        // remaining copy if the source disappeared during the move.
+        bundle.members.sort_by_key(|member| member.is_image);
+        result = (|| {
+            for member in &bundle.members {
+                if member.already_published {
+                    continue;
+                }
+                if !member.retain_source && link_fn(&member.source, &member.dest).is_ok() {
+                    continue;
+                }
+                copy_and_publish(&member.source, &member.dest, &mut copy_fn).map_err(|e| {
+                    format!(
+                        "Move failed during copy for {}: {e}",
+                        member.source.display()
+                    )
+                })?;
             }
-        } else if fs::rename(&source, &dest).is_err() {
-            if let Err(e) = fs::copy(&source, &dest) {
-                result = Err(format!(
-                    "Move failed during copy for {}: {}",
-                    source.display(),
-                    e
-                ));
-                break;
-            }
-
-            if let Err(e) = fs::remove_file(&source) {
-                log::warn!(
-                    "Moved file successfully, but failed to delete original {}: {}",
-                    source.display(),
-                    e
-                );
-            }
+            finish_move_bundle(bundle, dest_path, receipts, &mut moved)
+        })();
+        if result.is_err() {
+            break;
         }
-        moved.insert(source);
     }
 
     renames.retain(|source, _| moved.contains(Path::new(source)));
-    (renames, result)
+    completed.extend(renames);
+    (completed, result)
 }
 
 pub(crate) type DeletionPlan = (Vec<PathBuf>, HashSet<String>);
+
+/// A virtual copy owns only its own sidecar and history file.
+fn insert_virtual_copy_files(files_to_trash: &mut HashSet<PathBuf>, sidecar_path: PathBuf) {
+    let history = history_path(&sidecar_path);
+    if history.exists() {
+        files_to_trash.insert(history);
+    }
+    if sidecar_path.exists() {
+        files_to_trash.insert(sidecar_path);
+    }
+}
 
 pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, String> {
     ensure_card_writable_for_paths(&paths)?;
     let mut files_to_trash = HashSet::new();
     let mut deletions = HashSet::new();
+    let deleted_images: HashSet<PathBuf> = paths
+        .iter()
+        .filter(|path_str| !path_str.contains("?vc="))
+        .map(|path_str| parse_virtual_path(path_str).0)
+        .collect();
 
     for path_str in paths {
         let (source_path, sidecar_path) = parse_virtual_path(&path_str);
         deletions.insert(path_str.clone());
 
         if path_str.contains("?vc=") {
-            if sidecar_path.exists() {
-                files_to_trash.insert(sidecar_path);
-            }
+            insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
         } else if source_path.exists() {
-            match crate::library::file_ops::find_all_associated_files(&source_path) {
+            match crate::library::file_ops::find_files_owned_by_photo(&source_path) {
                 Ok(associated_files) => {
                     for file in associated_files {
+                        if crate::metadata::xmp::is_xmp_sidecar_path(&file)
+                            && transfer::has_remaining_sidecar_owner(&file, &deleted_images)
+                        {
+                            continue;
+                        }
                         files_to_trash.insert(file);
                     }
                 }
@@ -411,8 +1009,17 @@ pub(crate) fn plan_file_deletions(paths: Vec<String>) -> Result<DeletionPlan, St
 fn deletion_stem_for(filename: &str) -> Option<&str> {
     let image_filename = if let Some((image_name, _)) = parse_sidecar_name(filename) {
         image_name
+    } else if let Some(image_name) = history_image_name(filename) {
+        image_name
     } else if filename.ends_with(".rrexif") {
         filename.trim_end_matches(".rrexif")
+    } else if crate::metadata::xmp::is_xmp_sidecar_path(Path::new(filename)) {
+        let without_xmp = Path::new(filename).file_stem().and_then(|s| s.to_str())?;
+        return if crate::decode::formats::is_supported_image_file(without_xmp) {
+            Path::new(without_xmp).file_stem().and_then(|s| s.to_str())
+        } else {
+            Some(without_xmp)
+        };
     } else if crate::decode::formats::is_supported_image_file(filename) {
         filename
     } else {
@@ -434,7 +1041,13 @@ pub(crate) fn plan_associated_deletions(paths: &[String]) -> Result<DeletionPlan
 
     for path_str in paths {
         deletions.insert(path_str.clone());
-        let (source_path, _) = parse_virtual_path(path_str);
+        let (source_path, sidecar_path) = parse_virtual_path(path_str);
+        if path_str.contains("?vc=") {
+            // A selected virtual copy never reaches the physical photo or its
+            // other versions; only a selected original deletes the family.
+            insert_virtual_copy_files(&mut files_to_trash, sidecar_path);
+            continue;
+        }
         if is_video_project_file(&source_path) {
             if source_path.is_file() {
                 files_to_trash.insert(source_path);
@@ -497,6 +1110,45 @@ pub(crate) fn ensure_import_writable(
     Ok(())
 }
 
+/// Renders the import "date folder format" (`YYYY`, `MM`, `DD`, plus chrono
+/// specifiers) into a relative path below the destination. A format chrono
+/// rejects (a stray `%`) or one that would leave the destination (`..`, an
+/// absolute path) is an error for that file instead of a panic or an escape.
+fn date_subfolder<Tz: chrono::TimeZone>(
+    format: &str,
+    date: &DateTime<Tz>,
+) -> Result<PathBuf, String>
+where
+    Tz::Offset: std::fmt::Display,
+{
+    use chrono::format::{Item, StrftimeItems};
+    use std::fmt::Write;
+    use std::path::Component;
+
+    let pattern = format
+        .replace("YYYY", "%Y")
+        .replace("MM", "%m")
+        .replace("DD", "%d");
+    let items: Vec<Item> = StrftimeItems::new(&pattern).collect();
+    if items.iter().any(|item| matches!(item, Item::Error)) {
+        return Err(format!("Invalid date folder format: {format:?}"));
+    }
+    let mut text = String::new();
+    write!(text, "{}", date.format_with_items(items.into_iter()))
+        .map_err(|_| format!("Invalid date folder format: {format:?}"))?;
+    let subfolder = PathBuf::from(&text);
+    if subfolder
+        .components()
+        .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err(format!(
+            "Date folder format must stay inside the destination: {format:?}"
+        ));
+    }
+    // Same component cleanup as export folders, so names stay valid on Windows and SMB shares.
+    Ok(crate::library::file_naming::portable_relative_dir(&text))
+}
+
 /// Imports one source into the destination folder: resolves the date-based
 /// subfolder, applies the filename template, transfers the bytes and trashes
 /// the source when asked. Per-source failures are returned, never thrown, so
@@ -518,25 +1170,19 @@ pub fn import_source(
 
         let mut final_dest_folder = PathBuf::from(destination_folder);
         if settings.organize_by_date {
-            let date_format_str = settings
-                .date_folder_format
-                .replace("YYYY", "%Y")
-                .replace("MM", "%m")
-                .replace("DD", "%d");
-            let subfolder = file_date.format(&date_format_str).to_string();
-            final_dest_folder.push(subfolder);
+            final_dest_folder.push(date_subfolder(&settings.date_folder_format, &file_date)?);
         }
 
         fs::create_dir_all(&final_dest_folder)
             .map_err(|e| format!("Failed to create destination folder: {}", e))?;
 
-        let new_stem = generate_filename_from_template(
+        let new_stem = resolve_import_stem(
             &settings.filename_template,
             source_name_path,
             index + 1,
             total_files,
             &file_date,
-        );
+        )?;
         let extension = source_name_path
             .extension()
             .and_then(|s| s.to_str())
@@ -569,28 +1215,22 @@ pub fn import_source(
 
     let mut final_dest_folder = PathBuf::from(destination_folder);
     if settings.organize_by_date {
-        let date_format_str = settings
-            .date_folder_format
-            .replace("YYYY", "%Y")
-            .replace("MM", "%m")
-            .replace("DD", "%d");
-        let subfolder = file_date
-            .with_timezone(&Local)
-            .format(&date_format_str)
-            .to_string();
-        final_dest_folder.push(subfolder);
+        final_dest_folder.push(date_subfolder(
+            &settings.date_folder_format,
+            &file_date.with_timezone(&Local),
+        )?);
     }
 
     fs::create_dir_all(&final_dest_folder)
         .map_err(|e| format!("Failed to create destination folder: {}", e))?;
 
-    let new_stem = generate_filename_from_template(
+    let new_stem = resolve_import_stem(
         &settings.filename_template,
         &source_path,
         index + 1,
         total_files,
         &file_date,
-    );
+    )?;
     let extension = source_path
         .extension()
         .and_then(|s| s.to_str())
@@ -607,16 +1247,42 @@ pub fn import_source(
         && let transfer::TransferOutcome::Copied { files, .. } = &outcome
     {
         transfer::remove_import_sources(files, |source| {
-            #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-            trash::delete(source)
-                .map_err(|e| format!("Copied, but could not trash {}: {e}", source.display()))?;
-            #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-            fs::remove_file(source).map_err(|e| e.to_string())?;
-            Ok(())
+            crate::library::rapidroom_delete::trash_import_source(
+                source,
+                &crate::library::rapidroom_delete::system_trash,
+            )
         })?;
     }
 
     Ok(outcome)
+}
+
+fn resolve_import_stem(
+    template: &str,
+    source_path: &Path,
+    sequence: usize,
+    total: usize,
+    file_date: &DateTime<Utc>,
+) -> Result<String, String> {
+    let rendered =
+        generate_filename_from_template(template, source_path, sequence, total, file_date);
+    if crate::library::file_naming::validate_stem(&rendered).is_ok() && !rendered.starts_with('.') {
+        return Ok(rendered);
+    }
+
+    let fallback = source_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(|s| crate::library::file_naming::portable_stem(s, '_'))
+        .unwrap_or_default();
+    if !fallback.is_empty() {
+        return Ok(fallback);
+    }
+
+    Err(format!(
+        "Could not determine a valid filename for {}",
+        source_path.display()
+    ))
 }
 
 pub fn generate_filename_from_template(
@@ -650,18 +1316,25 @@ pub fn preview_rename_files(
     Ok(plan_rename(&paths, &name_template, &options.unwrap_or_default())?.preview)
 }
 
+static RENAME_LOCK: Mutex<()> = Mutex::new(());
+
 pub fn rename_files(
     paths: Vec<String>,
     name_template: String,
     options: Option<RenameOptions>,
     app_handle: AppHandle,
 ) -> Result<RenameOutcome, String> {
-    let outcome = rename_files_on_disk(&paths, &name_template, &options.unwrap_or_default())?;
-    match rename_journal_path(&app_handle).and_then(|journal| save_journal(&journal, &outcome)) {
-        Ok(()) => {}
-        Err(e) => log::warn!("Could not save the rename for undo: {}", e),
-    }
-    update_references_after_rename(&app_handle, &outcome);
+    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let intent_path = rename_intent_path(&app_handle)?;
+    recover_rename(&app_handle, &intent_path)?;
+    let outcome = rename_files_on_disk_with_intent(
+        &paths,
+        &name_template,
+        &options.unwrap_or_default(),
+        Some(&intent_path),
+    )?;
+    recover_rename(&app_handle, &intent_path)
+        .map_err(|e| format!("Files were renamed but reference updates could not finish: {e}"))?;
     Ok(outcome)
 }
 
@@ -670,9 +1343,48 @@ pub fn get_last_rename(app_handle: AppHandle) -> Option<UndoInfo> {
 }
 
 pub fn undo_last_rename(app_handle: AppHandle) -> Result<RenameOutcome, String> {
-    let outcome = undo_from_journal(&rename_journal_path(&app_handle)?)?;
-    update_references_after_rename(&app_handle, &outcome);
+    let _rename = RENAME_LOCK.lock().map_err(|e| e.to_string())?;
+    let intent_path = rename_intent_path(&app_handle)?;
+    recover_rename(&app_handle, &intent_path)?;
+    let outcome =
+        undo_from_journal_with_intent(&rename_journal_path(&app_handle)?, Some(&intent_path))?;
+    recover_rename(&app_handle, &intent_path)
+        .map_err(|e| format!("Files were restored but reference updates could not finish: {e}"))?;
     Ok(outcome)
+}
+
+pub fn recover_interrupted_rename(app_handle: &AppHandle, show_notice: bool) {
+    let Ok(_rename) = RENAME_LOCK.lock() else {
+        log::error!("Could not lock the rename journal for recovery");
+        return;
+    };
+    let Ok(intent_path) = rename_intent_path(app_handle) else {
+        return;
+    };
+    match recover_rename(app_handle, &intent_path) {
+        Ok(restored) if restored > 0 => {
+            log::warn!(
+                "Recovered {} file(s) from an interrupted batch rename",
+                restored
+            );
+        }
+        Ok(_) => {}
+        Err(e) => {
+            log::error!("Failed to recover interrupted batch rename: {}", e);
+            if show_notice {
+                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+                app_handle.dialog()
+                    .message(format!(
+                        "RapidRoom could not finish recovering a previous rename. {e}\n\nRecovery journal: {}\nKeep the journal and check that the photo folders are available before retrying.",
+                        intent_path.display(),
+                    ))
+                    .title("Rename recovery needs attention")
+                    .kind(MessageDialogKind::Warning)
+                    .show(|_| {});
+            }
+        }
+    }
 }
 
 fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
@@ -683,40 +1395,60 @@ fn rename_journal_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .join("last_rename.json"))
 }
 
-fn update_references_after_rename(app_handle: &AppHandle, outcome: &RenameOutcome) {
-    if outcome.files.is_empty() {
-        return;
-    }
-    sync_album_path_changes(app_handle, Some(&outcome.image_map()), None, None);
-    for change in &outcome.files {
-        crate::metadata::exif_cache::rename_cached_exif(
-            Path::new(&change.from),
-            Path::new(&change.to),
-        );
-    }
-    if let Ok(thumb_cache_dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle)
-    {
-        let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
-        crate::library::thumbnails::migrate_thumbnail_cache(
-            &thumb_cache_dir,
-            &outcome.images,
-            &settings,
-        );
-    }
+fn rename_intent_path(app_handle: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app_handle
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("rename_intent.json"))
+}
+
+fn recover_rename(app_handle: &AppHandle, intent_path: &Path) -> Result<usize, String> {
+    crate::library::two_phase_rename::recover_and_finalize(intent_path, |record| {
+        // These are derived caches. Invalidate rather than replay a path move,
+        // which could swap a cached entry back after a crash.
+        for change in &record.outcome.files {
+            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.from));
+            crate::metadata::exif_cache::invalidate_cached_exif(Path::new(&change.to));
+        }
+        crate::metadata::exif_cache::flush_all_dirty_caches();
+        if let Ok(dir) = crate::library::thumbnails::resolve_thumbnail_cache_dir(app_handle) {
+            let settings =
+                crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+            crate::library::thumbnails::invalidate_renamed_thumbnails(
+                &dir,
+                &record.outcome.images,
+                &settings,
+            );
+        }
+        finalize_rename_albums(app_handle, record.operation, &record.outcome.image_map())?;
+        finalize_undo_record(&rename_journal_path(app_handle)?, record)?;
+        Ok(())
+    })
 }
 
 /// The single entry point for renaming images on disk: plans the rename (pairs,
 /// sidecars, tokens, collisions) and carries it out in two phases.
+#[cfg(test)]
 pub(crate) fn rename_files_on_disk(
     paths: &[String],
     name_template: &str,
     options: &RenameOptions,
 ) -> Result<RenameOutcome, String> {
+    rename_files_on_disk_with_intent(paths, name_template, options, None)
+}
+
+fn rename_files_on_disk_with_intent(
+    paths: &[String],
+    name_template: &str,
+    options: &RenameOptions,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     ensure_card_writable_for_paths(paths)?;
     if paths.is_empty() {
         return Ok(RenameOutcome::default());
     }
-    apply_plan(&plan_rename(paths, name_template, options)?)
+    apply_plan_with_intent(&plan_rename(paths, name_template, options)?, intent_path)
 }
 #[cfg(test)]
 pub(crate) mod card_mode_test_support {
@@ -821,9 +1553,11 @@ mod card_mode_tests {
     use crate::library::presets::handle_export_presets_to_file;
     #[cfg(feature = "mcp")]
     use crate::library::sidecars::create_virtual_copy_from_draft;
-    use crate::library::sidecars::{clear_all_sidecars, create_virtual_copy_on_disk};
+    use crate::library::sidecars::{clear_all_sidecars_blocking, create_virtual_copy_on_disk};
     use crate::metadata::sidecar::ImageMetadata;
     use crate::metadata::xmp::{extract_xmp_rating, sync_metadata_to_xmp};
+    #[cfg(feature = "mcp")]
+    use serde_json::Value;
 
     fn assert_read_only<T: std::fmt::Debug>(result: Result<T, String>) {
         assert_eq!(result.unwrap_err(), CARD_READ_ONLY_ERROR);
@@ -1255,9 +1989,9 @@ mod card_mode_tests {
         let _mode = CardMode::on(&f.card);
         let before = snapshot(&f.card);
 
-        assert_read_only(clear_all_sidecars(path_str(&f.dcim)));
+        assert_read_only(clear_all_sidecars_blocking(path_str(&f.dcim)));
         let parent = f.card.parent().unwrap();
-        assert_eq!(clear_all_sidecars(path_str(parent)).unwrap(), 1);
+        assert_eq!(clear_all_sidecars_blocking(path_str(parent)).unwrap(), 1);
         assert!(!f.library.join("IMG_0001.jpg.rrdata").exists());
         assert_eq!(snapshot(&f.card), before);
     }
@@ -1305,6 +2039,7 @@ mod card_mode_tests {
 mod export_framing_sidecar_transactions {
     use super::*;
     use crate::metadata::sidecar::update_export_framing;
+    use serde_json::Value;
     use serde_json::json;
 
     #[test]
@@ -1355,5 +2090,1735 @@ mod export_framing_sidecar_transactions {
         fs::write(&sidecar, b"{ broken sidecar").unwrap();
         assert!(update_export_framing(&sidecar, |_| Ok(json!({"instagram":null}))).is_err());
         assert_eq!(fs::read(sidecar).unwrap(), b"{ broken sidecar");
+    }
+}
+
+#[cfg(test)]
+mod history_companion_reference_checks {
+    use super::*;
+    use crate::library::rapidroom_history::{Actor, read_history, update_recorded};
+
+    #[test]
+    fn history_pairs_survive_duplicate_virtual_copy_rename_move_and_deletion_plans() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        let path = source.to_string_lossy().into_owned();
+        fs::write(
+            &source,
+            include_bytes!("../../tests/fixtures/jpeg-metadata/progressive.jpg"),
+        )
+        .unwrap();
+        let (_, sidecar) = parse_virtual_path(&path);
+        fs::write(
+            &sidecar,
+            include_bytes!("../../tests/fixtures/history/develop.rrdata"),
+        )
+        .unwrap();
+        let (saved, warning) = update_recorded(&sidecar, "Exposure", Actor::User, |metadata| {
+            metadata.adjustments["exposure"] = serde_json::json!(0.8)
+        });
+        assert!(warning.is_none());
+        let history = history_path(&sidecar);
+        let bytes = fs::read(&history).unwrap();
+
+        let duplicate = crate::library::file_ops::duplicate_file_on_disk(&path).unwrap();
+        let duplicate_sidecar = parse_virtual_path(&duplicate).1;
+        assert_eq!(fs::read(history_path(&duplicate_sidecar)).unwrap(), bytes);
+
+        let copy = crate::library::sidecars::create_virtual_copy_on_disk(&path).unwrap();
+        let copy_sidecar = parse_virtual_path(&copy).1;
+        assert!(!history_path(&copy_sidecar).exists());
+        update_recorded(&copy_sidecar, "Copy contrast", Actor::User, |metadata| {
+            metadata.adjustments["contrast"] = serde_json::json!(10)
+        });
+        let copy_history = history_path(&copy_sidecar);
+        let copy_bytes = fs::read(&copy_history).unwrap();
+        let (delete, _) = plan_file_deletions(vec![copy]).unwrap();
+        assert!(delete.contains(&copy_sidecar) && delete.contains(&copy_history));
+        assert!(!delete.contains(&source) && !delete.contains(&history));
+
+        let renamed = rename_files_on_disk(&[path], "renamed", &RenameOptions::default()).unwrap();
+        let new_path = renamed.images[0].to.clone();
+        let new_sidecar = parse_virtual_path(&new_path).1;
+        assert_eq!(fs::read(history_path(&new_sidecar)).unwrap(), bytes);
+        assert_eq!(
+            read_history(&new_sidecar)
+                .history
+                .unwrap()
+                .current()
+                .adjustments,
+            saved.adjustments
+        );
+        let copy_id = copy_sidecar.file_stem().unwrap().to_string_lossy();
+        let copy_id = copy_id.rsplit('.').next().unwrap();
+        assert_eq!(
+            fs::read(dir.path().join(format!("renamed.jpg.{copy_id}.rrhistory"))).unwrap(),
+            copy_bytes
+        );
+
+        let destination = dir.path().join("moved");
+        fs::create_dir(&destination).unwrap();
+        move_files_on_disk(
+            std::slice::from_ref(&new_path),
+            destination.to_str().unwrap(),
+        )
+        .unwrap();
+        let moved = destination.join("renamed.jpg");
+        let (delete, _) = plan_file_deletions(vec![moved.to_string_lossy().into_owned()]).unwrap();
+        assert!(delete.contains(&destination.join("renamed.jpg.rrhistory")));
+        assert!(delete.contains(&destination.join(format!("renamed.jpg.{copy_id}.rrhistory"))));
+        assert_eq!(
+            deletion_stem_for(&format!("renamed.jpg.{copy_id}.rrhistory")),
+            Some("renamed")
+        );
+        assert_eq!(
+            crate::library::sidecars::clear_all_sidecars_blocking(
+                destination.to_string_lossy().into_owned()
+            )
+            .unwrap(),
+            4
+        );
+        assert!(moved.exists());
+        assert!(!destination.join("renamed.jpg.rrhistory").exists());
+    }
+}
+
+#[cfg(test)]
+mod associated_xmp_sidecar_tests {
+    use super::*;
+
+    fn p(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn lightroom_uuid_sidecars_match_delete_associated_source_stem() {
+        assert_eq!(
+            deletion_stem_for("trip.v2.ARW.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
+            Some("trip.v2")
+        );
+    }
+
+    #[test]
+    fn delete_associated_includes_lower_and_upper_xmp_sidecars() {
+        assert_eq!(deletion_stem_for("IMG_1.xmp"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("IMG_1.XMP"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("IMG_1.ARW.xmp"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("IMG_1.ARW.XMP"), Some("IMG_1"));
+        assert_eq!(deletion_stem_for("my.shot.xmp"), Some("my.shot"));
+        assert_eq!(deletion_stem_for("my.shot.CR3.XMP"), Some("my.shot"));
+        assert_eq!(deletion_stem_for("IMG_1.txt"), None);
+        assert_eq!(deletion_stem_for(".xmp"), None);
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in [
+            "IMG_1.ARW",
+            "IMG_1.JPG",
+            "IMG_1.xmp",
+            "IMG_1.ARW.XMP",
+            "IMG_1.txt",
+            "IMG_2.ARW",
+            "IMG_2.XMP",
+            "IMG_2.JPG.xmp",
+            "IMG_3.ARW",
+            "IMG_3.xmp",
+        ] {
+            fs::write(root.join(name), "data").unwrap();
+        }
+
+        let (mut files, _) =
+            plan_associated_deletions(&[p(&root.join("IMG_1.ARW")), p(&root.join("IMG_2.ARW"))])
+                .unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            vec![
+                root.join("IMG_1.ARW"),
+                root.join("IMG_1.ARW.XMP"),
+                root.join("IMG_1.JPG"),
+                root.join("IMG_1.xmp"),
+                root.join("IMG_2.ARW"),
+                root.join("IMG_2.JPG.xmp"),
+                root.join("IMG_2.XMP"),
+            ]
+        );
+    }
+
+    #[test]
+    fn plan_file_deletions_handles_xmp_and_keeps_the_raws_xmp_for_a_remaining_raw() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in [
+            "solo_lo.arw",
+            "solo_lo.xmp",
+            "solo_hi.arw",
+            "solo_hi.XMP",
+            "solo_hi.arw.xmp",
+            "pair.arw",
+            "pair.jpg",
+            "pair.xmp",
+            "pair.jpg.XMP",
+        ] {
+            fs::write(root.join(name), "data").unwrap();
+        }
+
+        let (mut solo_files, _) = plan_file_deletions(vec![
+            p(&root.join("solo_lo.arw")),
+            p(&root.join("solo_hi.arw")),
+        ])
+        .unwrap();
+        solo_files.sort();
+        assert_eq!(
+            solo_files,
+            vec![
+                root.join("solo_hi.XMP"),
+                root.join("solo_hi.arw"),
+                root.join("solo_hi.arw.xmp"),
+                root.join("solo_lo.arw"),
+                root.join("solo_lo.xmp"),
+            ]
+        );
+
+        // Deleting only the JPEG keeps the shared stem XMP for the remaining RAW,
+        // while removing the JPEG-specific XMP.
+        let (mut partial_files, _) = plan_file_deletions(vec![p(&root.join("pair.jpg"))]).unwrap();
+        partial_files.sort();
+        assert_eq!(
+            partial_files,
+            vec![root.join("pair.jpg"), root.join("pair.jpg.XMP")]
+        );
+
+        // Deleting both siblings deletes the shared stem XMP too.
+        let (mut both_files, _) =
+            plan_file_deletions(vec![p(&root.join("pair.arw")), p(&root.join("pair.jpg"))])
+                .unwrap();
+        both_files.sort();
+        assert_eq!(
+            both_files,
+            vec![
+                root.join("pair.arw"),
+                root.join("pair.jpg"),
+                root.join("pair.jpg.XMP"),
+                root.join("pair.xmp"),
+            ]
+        );
+
+        // Deleting a virtual copy never deletes the original's XMP sidecar.
+        let vc_path = format!("{}?vc=abc123", root.join("solo_lo.arw").display());
+        let (_, vc_sidecar) = parse_virtual_path(&vc_path);
+        fs::write(&vc_sidecar, "{}").unwrap();
+        let (vc_files, _) = plan_file_deletions(vec![vc_path]).unwrap();
+        assert_eq!(vc_files, vec![vc_sidecar]);
+    }
+
+    #[test]
+    fn move_files_moves_xmp_and_the_raw_takes_the_stem_xmp_from_its_jpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("solo_lo.arw", "raw-lo"),
+            ("solo_lo.xmp", "xmp-lo"),
+            ("solo_hi.arw", "raw-hi"),
+            ("solo_hi.XMP", "xmp-hi"),
+            ("solo_hi.arw.XMP", "img-xmp-hi"),
+            ("split.arw", "raw-split"),
+            ("split.jpg", "jpg-split"),
+            ("split.xmp", "xmp-split"),
+            ("split.arw.xmp", "img-xmp-split"),
+            ("both.arw", "raw-both"),
+            ("both.jpg", "jpg-both"),
+            ("both.XMP", "xmp-both"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        move_files_on_disk(
+            &[
+                p(&src.join("solo_lo.arw")),
+                p(&src.join("solo_hi.arw")),
+                p(&src.join("split.arw")),
+                p(&src.join("both.arw")),
+                p(&src.join("both.jpg")),
+            ],
+            &p(&dst),
+        )
+        .unwrap();
+
+        // Solo photos move their `.xmp` and `.XMP` sidecars cleanly.
+        for name in [
+            "solo_lo.arw",
+            "solo_lo.xmp",
+            "solo_hi.arw",
+            "solo_hi.XMP",
+            "solo_hi.arw.XMP",
+        ] {
+            assert!(!src.join(name).exists(), "{name} should leave src");
+            assert!(dst.join(name).exists(), "{name} should arrive in dst");
+        }
+        assert_eq!(
+            fs::read_to_string(dst.join("solo_lo.xmp")).unwrap(),
+            "xmp-lo"
+        );
+        assert_eq!(
+            fs::read_to_string(dst.join("solo_hi.XMP")).unwrap(),
+            "xmp-hi"
+        );
+
+        // Moving only the RAW from a RAW+JPEG pair moves both of its XMP files:
+        // the stem XMP belongs to the raw, so the remaining JPEG doesn't keep it.
+        assert!(!src.join("split.arw").exists());
+        assert!(!src.join("split.arw.xmp").exists());
+        assert!(dst.join("split.arw").exists());
+        assert!(dst.join("split.arw.xmp").exists());
+        assert!(src.join("split.jpg").exists());
+        assert!(!src.join("split.xmp").exists());
+        assert_eq!(
+            fs::read_to_string(dst.join("split.xmp")).unwrap(),
+            "xmp-split"
+        );
+
+        // Moving both siblings moves their shared `.XMP` once without collision.
+        for name in ["both.arw", "both.jpg", "both.XMP"] {
+            assert!(!src.join(name).exists(), "{name} should leave src");
+            assert!(dst.join(name).exists(), "{name} should arrive in dst");
+        }
+        assert_eq!(
+            fs::read_to_string(dst.join("both.XMP")).unwrap(),
+            "xmp-both"
+        );
+    }
+
+    #[test]
+    fn copy_files_copies_lower_and_upper_xmp_sidecars() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("lo.arw", "raw-lo"),
+            ("lo.xmp", "xmp-lo"),
+            ("lo.arw.xmp", "img-xmp-lo"),
+            ("hi.arw", "raw-hi"),
+            ("hi.XMP", "xmp-hi"),
+            ("hi.arw.XMP", "img-xmp-hi"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        let summary = crate::library::file_ops::copy_files_blocking(
+            vec![p(&src.join("lo.arw")), p(&src.join("hi.arw"))],
+            p(&dst),
+        )
+        .unwrap();
+        assert_eq!(summary.completed, 2);
+        assert_eq!(summary.failed, 0);
+
+        for (name, body) in [
+            ("lo.arw", "raw-lo"),
+            ("lo.xmp", "xmp-lo"),
+            ("lo.arw.xmp", "img-xmp-lo"),
+            ("hi.arw", "raw-hi"),
+            ("hi.XMP", "xmp-hi"),
+            ("hi.arw.XMP", "img-xmp-hi"),
+        ] {
+            assert_eq!(fs::read_to_string(src.join(name)).unwrap(), body);
+            assert_eq!(fs::read_to_string(dst.join(name)).unwrap(), body);
+        }
+    }
+
+    #[test]
+    fn dotted_export_name_preserves_raw_xmp_on_delete_and_move() {
+        // Probes P1, P1b, P2 (plus mirror case when deleting/moving the RAW while the export stays).
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("IMG.CR2", "raw"),
+            ("IMG.CR2.xmp", "raw-xmp"),
+            ("IMG.CR2.jpg", "export-jpg"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        // P1: plain Delete of IMG.CR2.jpg keeps IMG.CR2.xmp because IMG.CR2 stays.
+        let (delete_jpg, _) = plan_file_deletions(vec![p(&src.join("IMG.CR2.jpg"))]).unwrap();
+        assert_eq!(delete_jpg, vec![src.join("IMG.CR2.jpg")]);
+
+        // Mirror of P1: plain Delete of IMG.CR2 keeps IMG.CR2.xmp while IMG.CR2.jpg stays.
+        let (delete_raw, _) = plan_file_deletions(vec![p(&src.join("IMG.CR2"))]).unwrap();
+        assert_eq!(delete_raw, vec![src.join("IMG.CR2")]);
+
+        // Plain Delete of both removes the shared IMG.CR2.xmp too.
+        let (mut delete_both, _) =
+            plan_file_deletions(vec![p(&src.join("IMG.CR2")), p(&src.join("IMG.CR2.jpg"))])
+                .unwrap();
+        delete_both.sort();
+        assert_eq!(
+            delete_both,
+            vec![
+                src.join("IMG.CR2"),
+                src.join("IMG.CR2.jpg"),
+                src.join("IMG.CR2.xmp"),
+            ]
+        );
+
+        // P1b: Delete + Associated of IMG.CR2.jpg does not touch IMG.CR2 or IMG.CR2.xmp.
+        let (assoc_jpg, _) = plan_associated_deletions(&[p(&src.join("IMG.CR2.jpg"))]).unwrap();
+        assert_eq!(assoc_jpg, vec![src.join("IMG.CR2.jpg")]);
+
+        // P2: Move of IMG.CR2.jpg keeps IMG.CR2 and IMG.CR2.xmp in src, copying IMG.CR2.xmp to dst.
+        move_files_on_disk(&[p(&src.join("IMG.CR2.jpg"))], &p(&dst)).unwrap();
+        assert!(src.join("IMG.CR2").exists());
+        assert_eq!(
+            fs::read_to_string(src.join("IMG.CR2.xmp")).unwrap(),
+            "raw-xmp"
+        );
+        assert!(!src.join("IMG.CR2.jpg").exists());
+        assert!(dst.join("IMG.CR2.jpg").exists());
+        assert_eq!(
+            fs::read_to_string(dst.join("IMG.CR2.xmp")).unwrap(),
+            "raw-xmp"
+        );
+    }
+
+    #[test]
+    fn sibling_guard_handles_case_mismatch_and_unknown_companion_formats() {
+        // Probes P3 (case-insensitive stem match) and P4 (unknown/non-image companion).
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [
+            ("IMG_1.ARW", "raw1"),
+            ("img_1.jpg", "jpg1"),
+            ("IMG_1.xmp", "xmp1"),
+            ("IMG_2.ARW", "raw2"),
+            ("IMG_2.foo", "companion2"),
+            ("IMG_2.xmp", "xmp2"),
+        ] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        // P3: case-mismatched sibling img_1.jpg keeps IMG_1.xmp on Delete and Move.
+        let (delete_p3, _) = plan_file_deletions(vec![p(&src.join("IMG_1.ARW"))]).unwrap();
+        assert_eq!(delete_p3, vec![src.join("IMG_1.ARW")]);
+
+        // P4: unknown non-sidecar companion IMG_2.foo keeps IMG_2.xmp on Delete.
+        let (delete_p4, _) = plan_file_deletions(vec![p(&src.join("IMG_2.ARW"))]).unwrap();
+        assert_eq!(delete_p4, vec![src.join("IMG_2.ARW")]);
+
+        // Move also copies and retains both shared XMPs.
+        move_files_on_disk(
+            &[p(&src.join("IMG_1.ARW")), p(&src.join("IMG_2.ARW"))],
+            &p(&dst),
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(src.join("IMG_1.xmp")).unwrap(), "xmp1");
+        assert_eq!(fs::read_to_string(dst.join("IMG_1.xmp")).unwrap(), "xmp1");
+        assert_eq!(fs::read_to_string(src.join("IMG_2.xmp")).unwrap(), "xmp2");
+        assert_eq!(fs::read_to_string(dst.join("IMG_2.xmp")).unwrap(), "xmp2");
+    }
+
+    #[test]
+    fn split_move_allows_rejoining_sibling_and_moving_back_while_rejecting_differing_xmp() {
+        // Probes P5, P5b, and P7.
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        for (name, body) in [("s.arw", "raw"), ("s.jpg", "jpg"), ("s.xmp", "xmp-same")] {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        // Split move: the raw takes the pair's stem XMP, the JPEG stays without it.
+        move_files_on_disk(&[p(&src.join("s.arw"))], &p(&dst)).unwrap();
+        assert!(!src.join("s.xmp").exists() && dst.join("s.xmp").exists());
+        assert!(src.join("s.jpg").exists());
+
+        // P5b: moving s.arw back to src brings its XMP back and leaves dst empty.
+        move_files_on_disk(&[p(&dst.join("s.arw"))], &p(&src)).unwrap();
+        assert!(src.join("s.arw").exists() && src.join("s.jpg").exists());
+        assert_eq!(fs::read_to_string(src.join("s.xmp")).unwrap(), "xmp-same");
+        assert!(!dst.join("s.arw").exists() && !dst.join("s.xmp").exists());
+
+        // P5: split move again, then move s.jpg to rejoin s.arw in dst.
+        move_files_on_disk(&[p(&src.join("s.arw"))], &p(&dst)).unwrap();
+        move_files_on_disk(&[p(&src.join("s.jpg"))], &p(&dst)).unwrap();
+        assert!(!src.join("s.jpg").exists() && !src.join("s.xmp").exists());
+        assert!(dst.join("s.arw").exists() && dst.join("s.jpg").exists());
+        assert_eq!(fs::read_to_string(dst.join("s.xmp")).unwrap(), "xmp-same");
+
+        // P7: differing XMP at destination aborts before moving anything.
+        let src2 = dir.path().join("src2");
+        let dst2 = dir.path().join("dst2");
+        fs::create_dir_all(&src2).unwrap();
+        fs::create_dir_all(&dst2).unwrap();
+        for (name, body) in [
+            ("m.arw", "raw-m"),
+            ("m.jpg", "jpg-m"),
+            ("m.xmp", "xmp-m"),
+            ("m.arw.xmp", "xmp-m-arw"),
+        ] {
+            fs::write(src2.join(name), body).unwrap();
+        }
+        fs::write(dst2.join("m.arw.xmp"), "different-xmp").unwrap();
+
+        let err = move_files_on_disk(&[p(&src2.join("m.arw"))], &p(&dst2)).unwrap_err();
+        assert!(
+            err.contains("XMP sidecar contents differ"),
+            "err was: {err}"
+        );
+        assert!(src2.join("m.arw").exists() && src2.join("m.arw.xmp").exists());
+        assert!(!dst2.join("m.arw").exists() && !dst2.join("m.xmp").exists());
+        assert_eq!(
+            fs::read_to_string(dst2.join("m.arw.xmp")).unwrap(),
+            "different-xmp"
+        );
+    }
+
+    #[test]
+    fn virtual_copy_delete_and_delete_associated_stay_inside_the_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let uuid = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        for (name, body) in [
+            ("v.arw", "raw"),
+            ("v.xmp", "xmp"),
+            ("v.arw.rrdata", "{}"),
+            ("v.arw.abc123.rrdata", "{}"),
+            (&format!("v.arw.{uuid}.rrdata"), "{}"),
+        ] {
+            fs::write(root.join(name), body).unwrap();
+        }
+        let vc = format!("{}?vc=abc123", root.join("v.arw").display());
+        let uuid_vc = format!("{}?vc={uuid}", root.join("v.arw").display());
+        let original = p(&root.join("v.arw"));
+
+        // Plain Delete of a copy trashes only that copy's sidecar.
+        let (vc_plain, _) = plan_file_deletions(vec![vc.clone()]).unwrap();
+        assert_eq!(vc_plain, vec![root.join("v.arw.abc123.rrdata")]);
+
+        // Delete + Associated on virtual-only selections must do the same:
+        // never the raw, its XMP, or a sibling copy.
+        for selection in [
+            vec![vc.clone()],
+            vec![uuid_vc.clone()],
+            vec![vc.clone(), uuid_vc.clone()],
+        ] {
+            let (mut files, deletions) = plan_associated_deletions(&selection).unwrap();
+            files.sort();
+            let mut expected: Vec<PathBuf> = selection
+                .iter()
+                .map(|path| parse_virtual_path(path).1)
+                .collect();
+            expected.sort();
+            assert_eq!(files, expected, "selection {selection:?}");
+            assert_eq!(deletions, selection.iter().cloned().collect());
+        }
+
+        // A deliberately selected original keeps whole-family handling.
+        let (mut family, _) = plan_associated_deletions(std::slice::from_ref(&original)).unwrap();
+        family.sort();
+        assert_eq!(
+            family,
+            vec![
+                root.join("v.arw"),
+                root.join("v.arw.0f8fad5b-d9cb-469f-a165-70867728950e.rrdata"),
+                root.join("v.arw.abc123.rrdata"),
+                root.join("v.arw.rrdata"),
+                root.join("v.xmp"),
+            ]
+        );
+
+        // Original plus a copy: still the whole family.
+        let (mut mixed, _) = plan_associated_deletions(&[original, vc]).unwrap();
+        mixed.sort();
+        assert_eq!(mixed, family);
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[test]
+    fn move_aborts_before_touching_files_on_same_folder_case_folded_xmp_collision() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        let files = [
+            ("clean.arw", "clean-raw"),
+            ("photo.arw", "photo-raw"),
+            ("photo.xmp", "xmp-lower"),
+            ("photo.XMP", "xmp-upper"),
+        ];
+        for (name, body) in files {
+            fs::write(src.join(name), body).unwrap();
+        }
+
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[p(&src.join("clean.arw")), p(&src.join("photo.arw"))],
+            &p(&dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty(), "expected no renames, got: {renames:?}");
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:"),
+            "unexpected error: {err}"
+        );
+        assert!(
+            err.contains("ignoring case"),
+            "expected case-collision detail, got: {err}"
+        );
+
+        for (name, body) in files {
+            assert_eq!(
+                fs::read_to_string(src.join(name)).unwrap(),
+                body,
+                "source file {name} should be untouched"
+            );
+        }
+        assert_eq!(
+            fs::read_dir(&dst).unwrap().count(),
+            0,
+            "destination folder should remain untouched"
+        );
+    }
+
+    #[test]
+    fn move_aborts_before_touching_files_on_cross_folder_case_folded_xmp_collision() {
+        let dir = tempfile::tempdir().unwrap();
+        let src1 = dir.path().join("src1");
+        let src2 = dir.path().join("src2");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src1).unwrap();
+        fs::create_dir_all(&src2).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        let src1_files = [
+            ("clean.arw", "clean-raw"),
+            ("photo.arw", "photo-raw"),
+            ("photo.xmp", "xmp-lower"),
+        ];
+        let src2_files = [("photo.jpg", "photo-jpg"), ("photo.XMP", "xmp-upper")];
+        for (name, body) in src1_files {
+            fs::write(src1.join(name), body).unwrap();
+        }
+        for (name, body) in src2_files {
+            fs::write(src2.join(name), body).unwrap();
+        }
+        fs::write(dst.join("keep.txt"), "keep").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[
+                p(&src1.join("clean.arw")),
+                p(&src1.join("photo.arw")),
+                p(&src2.join("photo.jpg")),
+            ],
+            &p(&dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        for (name, body) in src1_files {
+            assert_eq!(fs::read_to_string(src1.join(name)).unwrap(), body);
+        }
+        for (name, body) in src2_files {
+            assert_eq!(fs::read_to_string(src2.join(name)).unwrap(), body);
+        }
+        let dst_entries: Vec<_> = fs::read_dir(&dst)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(dst_entries, vec![std::ffi::OsString::from("keep.txt")]);
+        assert_eq!(fs::read_to_string(dst.join("keep.txt")).unwrap(), "keep");
+    }
+
+    #[test]
+    fn move_aborts_before_touching_files_on_unicode_case_folded_collisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let u_src1 = dir.path().join("u_src1");
+        let u_src2 = dir.path().join("u_src2");
+        let u_dst = dir.path().join("u_dst");
+        fs::create_dir_all(&u_src1).unwrap();
+        fs::create_dir_all(&u_src2).unwrap();
+        fs::create_dir_all(&u_dst).unwrap();
+
+        fs::write(u_src1.join("Über.jpg"), "ueber-upper").unwrap();
+        fs::write(u_src1.join("Café.arw"), "cafe-raw").unwrap();
+        fs::write(u_src1.join("Café.xmp"), "cafe-xmp-upper").unwrap();
+        fs::write(u_src2.join("über.jpg"), "ueber-lower").unwrap();
+        fs::write(u_src2.join("café.jpg"), "cafe-jpg").unwrap();
+        fs::write(u_src2.join("café.xmp"), "cafe-xmp-lower").unwrap();
+
+        // Image-level Unicode case collision: Über.jpg vs über.jpg.
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[p(&u_src1.join("Über.jpg")), p(&u_src2.join("über.jpg"))],
+            &p(&u_dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Über.jpg")).unwrap(),
+            "ueber-upper"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src2.join("über.jpg")).unwrap(),
+            "ueber-lower"
+        );
+        assert_eq!(fs::read_dir(&u_dst).unwrap().count(), 0);
+
+        // Sidecar-level Unicode case collision: Café.xmp vs café.xmp.
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[
+                p(&u_src1.join("Über.jpg")),
+                p(&u_src1.join("Café.arw")),
+                p(&u_src2.join("café.jpg")),
+            ],
+            &p(&u_dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Über.jpg")).unwrap(),
+            "ueber-upper"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Café.arw")).unwrap(),
+            "cafe-raw"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src1.join("Café.xmp")).unwrap(),
+            "cafe-xmp-upper"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src2.join("café.jpg")).unwrap(),
+            "cafe-jpg"
+        );
+        assert_eq!(
+            fs::read_to_string(u_src2.join("café.xmp")).unwrap(),
+            "cafe-xmp-lower"
+        );
+        assert_eq!(fs::read_dir(&u_dst).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn move_aborts_before_touching_files_on_existing_identical_xmp_with_case_variant() {
+        let dir = tempfile::tempdir().unwrap();
+        let e_src1 = dir.path().join("e_src1");
+        let e_src2 = dir.path().join("e_src2");
+        let e_dst = dir.path().join("e_dst");
+        fs::create_dir_all(&e_src1).unwrap();
+        fs::create_dir_all(&e_src2).unwrap();
+        fs::create_dir_all(&e_dst).unwrap();
+
+        fs::write(e_src1.join("mix.arw"), "mix-raw").unwrap();
+        fs::write(e_src1.join("mix.xmp"), "same-xmp").unwrap();
+        fs::write(e_src2.join("mix.jpg"), "mix-jpg").unwrap();
+        fs::write(e_src2.join("mix.XMP"), "same-xmp").unwrap();
+        fs::write(e_dst.join("mix.xmp"), "same-xmp").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_partial(
+            &[p(&e_src1.join("mix.arw")), p(&e_src2.join("mix.jpg"))],
+            &p(&e_dst),
+        );
+        let err = result.unwrap_err();
+        assert!(renames.is_empty());
+        assert!(
+            err.starts_with("Move aborted: File already exists at destination:")
+                && err.contains("ignoring case"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src1.join("mix.arw")).unwrap(),
+            "mix-raw"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src1.join("mix.xmp")).unwrap(),
+            "same-xmp"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src2.join("mix.jpg")).unwrap(),
+            "mix-jpg"
+        );
+        assert_eq!(
+            fs::read_to_string(e_src2.join("mix.XMP")).unwrap(),
+            "same-xmp"
+        );
+        assert_eq!(
+            fs::read_to_string(e_dst.join("mix.xmp")).unwrap(),
+            "same-xmp"
+        );
+        assert!(!e_dst.join("mix.arw").exists() && !e_dst.join("mix.jpg").exists());
+    }
+
+    fn import_settings(template: &str) -> ImportSettings {
+        ImportSettings {
+            filename_template: template.to_string(),
+            organize_by_date: false,
+            date_folder_format: "YYYY/MM-DD".to_string(),
+            delete_after_import: false,
+        }
+    }
+
+    #[test]
+    fn import_date_folder_format_errors_instead_of_panicking_or_escaping() {
+        for format in ["YYYY%", "100%", "YYYY-%Q", "../x", "YYYY/../../x", "/abs"] {
+            let dir = tempfile::tempdir().unwrap();
+            let src = dir.path().join("src");
+            let dst = dir.path().join("dst");
+            fs::create_dir_all(&src).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+            let photo = src.join("IMG_0001.ARW");
+            fs::write(&photo, b"raw-bytes").unwrap();
+
+            let mut settings = import_settings("");
+            settings.organize_by_date = true;
+            settings.date_folder_format = format.to_string();
+            let result = import_source(&p(&photo), 0, 1, &p(&dst), &settings);
+
+            assert!(result.is_err(), "format {format:?} should be refused");
+            assert!(
+                dir_entries(&dst).is_empty() && !dir.path().join("x").exists(),
+                "format {format:?} must not create anything"
+            );
+        }
+    }
+
+    #[test]
+    fn import_date_folder_format_still_builds_nested_date_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        let photo = src.join("IMG_0001.ARW");
+        fs::write(&photo, b"raw-bytes").unwrap();
+
+        let mut settings = import_settings("");
+        settings.organize_by_date = true;
+        import_source(&p(&photo), 0, 1, &p(&dst), &settings).unwrap();
+
+        let year = dir_entries(&dst);
+        assert_eq!(year.len(), 1);
+        assert_eq!(year[0].len(), 4);
+        let day = dir_entries(&dst.join(&year[0]));
+        assert_eq!(day.len(), 1);
+        assert_eq!(day[0].len(), 5);
+        assert_eq!(
+            dir_entries(&dst.join(&year[0]).join(&day[0])),
+            vec!["IMG_0001.ARW"]
+        );
+    }
+
+    #[test]
+    fn import_empty_or_invalid_template_falls_back_to_source_stem() {
+        for template in ["", "   ", "{title}", "../escape", "sub/dir", ".hidden"] {
+            let dir = tempfile::tempdir().unwrap();
+            let src = dir.path().join("src");
+            let dst = dir.path().join("dst");
+            fs::create_dir_all(&src).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+
+            let photo = src.join("IMG_0001.ARW");
+            fs::write(&photo, b"raw-bytes").unwrap();
+
+            let outcome = import_source(&p(&photo), 0, 1, &p(&dst), &import_settings(template))
+                .expect("import should succeed using fallback stem");
+            assert!(
+                matches!(outcome, transfer::TransferOutcome::Copied { .. }),
+                "template {template:?} should copy"
+            );
+            assert_eq!(
+                dir_entries(&dst),
+                vec!["IMG_0001.ARW"],
+                "template {template:?} should preserve source name and never create dot-files"
+            );
+            assert!(
+                !dir.path().join("escape.ARW").exists(),
+                "template {template:?} must not escape destination folder"
+            );
+        }
+    }
+
+    #[test]
+    fn import_two_sources_with_empty_or_missing_metadata_template_creates_no_dot_files() {
+        for template in ["", "{title}"] {
+            let dir = tempfile::tempdir().unwrap();
+            let src = dir.path().join("src");
+            let dst = dir.path().join("dst");
+            fs::create_dir_all(&src).unwrap();
+            fs::create_dir_all(&dst).unwrap();
+
+            let first = src.join("IMG_0001.ARW");
+            let second = src.join("IMG_0002.ARW");
+            fs::write(&first, b"raw-one").unwrap();
+            fs::write(&second, b"raw-two").unwrap();
+
+            import_source(&p(&first), 0, 2, &p(&dst), &import_settings(template)).unwrap();
+            import_source(&p(&second), 1, 2, &p(&dst), &import_settings(template)).unwrap();
+
+            let names = dir_entries(&dst);
+            assert_eq!(names, vec!["IMG_0001.ARW", "IMG_0002.ARW"]);
+            assert!(
+                names.iter().all(|name| !name.starts_with('.')),
+                "dot-files created for template {template:?}: {names:?}"
+            );
+        }
+    }
+    fn dir_entries(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn cross_fs_move_partial_copy_failure_leaves_no_partial_file_and_retry_succeeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        fs::write(src.join("IMG_1.ARW"), b"raw-1").unwrap();
+        fs::write(src.join("IMG_1.ARW.rrdata"), b"edit-1").unwrap();
+        fs::write(src.join("IMG_2.ARW"), b"raw-2-full-content").unwrap();
+        fs::write(src.join("IMG_2.ARW.rrdata"), b"edit-2").unwrap();
+        fs::write(src.join("IMG_2.xmp"), b"xmp-2").unwrap();
+
+        // Simulate cross-filesystem rename failure; fail on the 4th copy (inside IMG_2's bundle)
+        // after writing truncated bytes to the staging temp file.
+        let mut copy_calls = 0usize;
+        let mut copy_order = Vec::new();
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&src.join("IMG_1.ARW")), p(&src.join("IMG_2.ARW"))],
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| {
+                copy_calls += 1;
+                copy_order.push(from.file_name().unwrap().to_string_lossy().into_owned());
+                if copy_calls == 4 {
+                    fs::write(to, b"truncated")?;
+                    return Err(std::io::Error::other("No space left on device"));
+                }
+                fs::copy(from, to).map(|_| ())
+            },
+        );
+
+        let err = result.unwrap_err();
+        assert!(
+            err.contains("Move failed during copy"),
+            "unexpected error: {err}"
+        );
+        // IMG_1's sidecar was copied before IMG_1.ARW.
+        assert_eq!(copy_order[0], "IMG_1.ARW.rrdata");
+        assert_eq!(copy_order[1], "IMG_1.ARW");
+
+        // IMG_1 completed. Only verified copies may remain from IMG_2.
+        assert_eq!(renames.len(), 1);
+        assert!(renames.contains_key(&p(&src.join("IMG_1.ARW"))));
+        let published = dir_entries(&dst);
+        assert!(published.contains(&"IMG_1.ARW".to_string()));
+        assert!(published.contains(&"IMG_1.ARW.rrdata".to_string()));
+        assert_eq!(published.len(), 3);
+        let sidecar = published
+            .iter()
+            .find(|name| name.starts_with("IMG_2"))
+            .unwrap();
+        assert_eq!(
+            fs::read(dst.join(sidecar)).unwrap(),
+            fs::read(src.join(sidecar)).unwrap()
+        );
+        assert_eq!(
+            dir_entries(&src),
+            vec!["IMG_2.ARW", "IMG_2.ARW.rrdata", "IMG_2.xmp"]
+        );
+        assert_eq!(
+            fs::read(src.join("IMG_2.ARW")).unwrap(),
+            b"raw-2-full-content"
+        );
+
+        fs::write(dst.join("IMG_1.ARW"), b"edited after publication").unwrap();
+        // Retry with the original selection, including the completed photo.
+        let (retry_renames, retry_result) = move_files_on_disk_with_ops(
+            &[p(&src.join("IMG_1.ARW")), p(&src.join("IMG_2.ARW"))],
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| fs::copy(from, to).map(|_| ()),
+        );
+        retry_result.unwrap();
+        assert_eq!(
+            retry_renames,
+            HashMap::from([(p(&src.join("IMG_2.ARW")), p(&dst.join("IMG_2.ARW")))])
+        );
+        assert_eq!(
+            fs::read(dst.join("IMG_1.ARW")).unwrap(),
+            b"edited after publication"
+        );
+        assert!(dir_entries(&src).is_empty());
+        assert_eq!(
+            dir_entries(&dst),
+            vec![
+                "IMG_1.ARW",
+                "IMG_1.ARW.rrdata",
+                "IMG_2.ARW",
+                "IMG_2.ARW.rrdata",
+                "IMG_2.xmp",
+            ]
+        );
+        assert_eq!(
+            fs::read(dst.join("IMG_2.ARW")).unwrap(),
+            b"raw-2-full-content"
+        );
+    }
+
+    #[test]
+    fn cross_fs_move_failure_on_image_preserves_verified_sidecars_for_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+
+        fs::write(src.join("IMG.ARW"), b"raw-bytes").unwrap();
+        fs::write(src.join("IMG.ARW.rrdata"), b"edit-bytes").unwrap();
+        fs::write(src.join("IMG.ARW.a1b2c3.rrdata"), b"vc-bytes").unwrap();
+        fs::write(src.join("IMG.xmp"), b"xmp-bytes").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&src.join("IMG.ARW"))],
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| {
+                if from.file_name().and_then(|n| n.to_str()) == Some("IMG.ARW") {
+                    fs::write(to, b"part")?;
+                    return Err(std::io::Error::other("disk full"));
+                }
+                fs::copy(from, to).map(|_| ())
+            },
+        );
+
+        assert!(result.is_err());
+        assert!(renames.is_empty());
+        assert_eq!(
+            dir_entries(&dst),
+            vec!["IMG.ARW.a1b2c3.rrdata", "IMG.ARW.rrdata", "IMG.xmp"]
+        );
+        assert_eq!(
+            dir_entries(&src),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.a1b2c3.rrdata",
+                "IMG.ARW.rrdata",
+                "IMG.xmp",
+            ]
+        );
+
+        // Retry succeeds cleanly.
+        let (retry_renames, retry_result) = move_files_on_disk_with_ops(
+            &[p(&src.join("IMG.ARW"))],
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| fs::copy(from, to).map(|_| ()),
+        );
+        retry_result.unwrap();
+        assert_eq!(retry_renames.len(), 1);
+        assert!(dir_entries(&src).is_empty());
+        assert_eq!(
+            dir_entries(&dst),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.a1b2c3.rrdata",
+                "IMG.ARW.rrdata",
+                "IMG.xmp",
+            ]
+        );
+    }
+
+    #[test]
+    fn cross_fs_move_keeps_a_sidecar_changed_during_image_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let image = src.join("IMG.ARW");
+        let sidecar = src.join("IMG.ARW.rrdata");
+        fs::write(&image, b"raw").unwrap();
+        fs::write(&sidecar, b"old edit").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&image)],
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| {
+                if from == image {
+                    fs::write(&sidecar, b"new edit")?;
+                }
+                fs::copy(from, to).map(|_| ())
+            },
+        );
+
+        assert!(result.is_err());
+        assert!(renames.is_empty());
+        assert_eq!(fs::read(&sidecar).unwrap(), b"new edit");
+        assert_eq!(fs::read(&image).unwrap(), b"raw");
+    }
+
+    #[test]
+    fn cross_fs_move_failure_keeps_the_only_remaining_sidecar() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let image = src.join("IMG.ARW");
+        let sidecar = src.join("IMG.ARW.rrdata");
+        fs::write(&image, b"raw").unwrap();
+        fs::write(&sidecar, b"edit").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&image)],
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| {
+                if from == image {
+                    fs::remove_file(&sidecar)?;
+                    return Err(std::io::Error::other("disk full"));
+                }
+                fs::copy(from, to).map(|_| ())
+            },
+        );
+
+        assert!(result.is_err());
+        assert!(renames.is_empty());
+        assert_eq!(fs::read(dst.join("IMG.ARW.rrdata")).unwrap(), b"edit");
+    }
+
+    #[test]
+    fn cross_fs_move_plans_transitively_shared_xmps_in_one_bundle() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let images = ["IMG.CR2", "IMG.CR2.jpg.jpg", "IMG.CR2.jpg"];
+        let sidecars = ["IMG.CR2.xmp", "IMG.CR2.jpg.xmp"];
+        for name in images.into_iter().chain(sidecars) {
+            fs::write(src.join(name), name).unwrap();
+        }
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &images.map(|name| p(&src.join(name))),
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| {
+                if from == src.join(images[1]) {
+                    return Err(std::io::Error::other("disk full"));
+                }
+                fs::copy(from, to).map(|_| ())
+            },
+        );
+
+        assert!(result.is_err());
+        assert!(renames.is_empty());
+        for name in images.into_iter().chain(sidecars) {
+            assert_eq!(fs::read_to_string(src.join(name)).unwrap(), name);
+        }
+    }
+
+    #[test]
+    fn cross_fs_move_resumes_after_sidecar_publication_was_interrupted() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let image = src.join("IMG.ARW");
+        fs::write(&image, b"raw").unwrap();
+        fs::write(src.join("IMG.ARW.rrdata"), b"edit").unwrap();
+        fs::write(dst.join("IMG.ARW.rrdata"), b"edit").unwrap();
+        fs::write(dst.join(".tmp_staging"), b"incomplete copy").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&image)],
+            &p(&dst),
+            |_, _| Err(std::io::Error::other("EXDEV")),
+            |from, to| fs::copy(from, to).map(|_| ()),
+        );
+
+        result.unwrap();
+        assert_eq!(renames.len(), 1);
+        assert!(dir_entries(&src).is_empty());
+        assert_eq!(fs::read(dst.join("IMG.ARW.rrdata")).unwrap(), b"edit");
+        assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"raw");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_refuses_to_overwrite_a_dangling_destination_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let image = src.join("IMG.ARW");
+        let occupied = dst.join("IMG.ARW");
+        fs::write(&image, b"raw").unwrap();
+        std::os::unix::fs::symlink("missing", &occupied).unwrap();
+
+        assert!(move_files_on_disk(&[p(&image)], &p(&dst)).is_err());
+        assert_eq!(fs::read(&image).unwrap(), b"raw");
+        assert_eq!(fs::read_link(&occupied).unwrap(), Path::new("missing"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_preserves_the_only_file_when_the_source_folder_becomes_a_destination_alias() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let image = src.join("IMG.ARW");
+        fs::write(&image, b"raw").unwrap();
+
+        let (renames, result) = move_files_on_disk_with_ops(
+            &[p(&image)],
+            &p(&dst),
+            |from, to| {
+                fs::hard_link(from, to)?;
+                // Simulate another process replacing the source directory
+                // with a symlink after publication.
+                fs::remove_file(from)?;
+                fs::remove_dir(&src)?;
+                std::os::unix::fs::symlink(&dst, &src)
+            },
+            |_, _| panic!("file was published by hard link"),
+        );
+
+        assert!(result.is_err());
+        assert!(renames.is_empty());
+        assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"raw");
+    }
+
+    #[test]
+    fn overlapping_moves_wait_for_the_source_cleanup_to_finish() {
+        use std::{sync::mpsc, thread, time::Duration};
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let other = dir.path().join("other");
+        for folder in [&src, &dst, &other] {
+            fs::create_dir(folder).unwrap();
+        }
+        let image = src.join("IMG.ARW");
+        fs::write(&image, b"original").unwrap();
+        let (copying, started) = mpsc::channel();
+        let (resume, release) = mpsc::channel();
+        let (enter, entering) = mpsc::channel();
+        let (done, finished) = mpsc::channel();
+
+        thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                move_files_on_disk_with_ops(
+                    &[p(&image)],
+                    &p(&dst),
+                    |_, _| Err(std::io::Error::other("EXDEV")),
+                    move |from, to| {
+                        copying.send(()).unwrap();
+                        release.recv().unwrap();
+                        fs::copy(from, to).map(|_| ())
+                    },
+                )
+            });
+            started.recv().unwrap();
+            let image = &image;
+            let other = &other;
+            scope.spawn(move || {
+                enter.send(()).unwrap();
+                let result = move_files_on_disk(&[p(image)], &p(other));
+                done.send(result).unwrap();
+            });
+            entering.recv().unwrap();
+            let early = finished.recv_timeout(Duration::from_millis(150));
+            resume.send(()).unwrap();
+            let (_, first_result) = first.join().unwrap();
+            assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
+            first_result.unwrap();
+            assert!(finished.recv().unwrap().is_err());
+            assert_eq!(fs::read(dst.join("IMG.ARW")).unwrap(), b"original");
+            assert!(!other.join("IMG.ARW").exists());
+        });
+    }
+
+    #[test]
+    fn move_receipt_refuses_replacement_after_destination_verification() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.ARW");
+        let dest = dir.path().join("dest.ARW");
+        let receipts = dir.path().join("receipts");
+        fs::write(&source, b"photo").unwrap();
+        fs::hard_link(&source, &dest).unwrap();
+        let member = PlannedMove {
+            source: source.clone(),
+            dest: dest.clone(),
+            retain_source: false,
+            is_image: true,
+            already_published: true,
+        };
+        let (_, verified) = verify_published_move(&member).unwrap();
+        fs::rename(&dest, dir.path().join("published.ARW")).unwrap();
+        fs::write(&dest, b"replacement").unwrap();
+
+        assert!(record_move_receipt(&receipts, &source, &dest, &verified).is_err());
+        assert!(!receipt_path(&receipts, &source, &dest).exists());
+        assert!(!matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(&source).unwrap(), b"photo");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn same_volume_move_journals_pre_epoch_timestamps() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let source = src.join("old.ARW");
+        let dest = dst.join("old.ARW");
+        let modified = filetime::FileTime::from_unix_time(-86_400, 123_456_789);
+        fs::write(&source, b"old photo").unwrap();
+        filetime::set_file_mtime(&source, modified).unwrap();
+        assert!(fs::metadata(&source).unwrap().modified().unwrap() < std::time::UNIX_EPOCH);
+
+        let (moved, result) = with_move_lock(|| {
+            move_files_locked(
+                &[p(&source)],
+                &p(&dst),
+                Some(&receipts),
+                |a, b| fs::hard_link(a, b),
+                |_, _| panic!("same-volume move should use a hard link"),
+            )
+        })
+        .unwrap();
+        result.unwrap();
+        assert_eq!(moved, HashMap::from([(p(&source), p(&dest))]));
+        assert!(matches_move_receipt(&receipts, &source, &dest));
+        assert_eq!(fs::read(dest).unwrap(), b"old photo");
+    }
+
+    #[test]
+    fn move_retries_require_a_receipt_for_the_same_destination_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        let completed = src.join("already.ARW");
+        let stale = src.join("unrelated.rrproj");
+        let replaced = src.join("replaced.ARW");
+
+        for path in [&completed, &replaced] {
+            fs::write(path, b"original photo").unwrap();
+            let (_, result) = with_move_lock(|| {
+                move_files_locked(
+                    &[p(path)],
+                    &p(&dst),
+                    Some(&receipts),
+                    |from, to| fs::hard_link(from, to),
+                    |from, to| fs::copy(from, to).map(|_| ()),
+                )
+            })
+            .unwrap();
+            result.unwrap();
+        }
+        let replaced_dest = dst.join("replaced.ARW");
+        fs::rename(&replaced_dest, dst.join("saved-original.ARW")).unwrap();
+        fs::write(&replaced_dest, b"original photo").unwrap();
+        fs::write(dst.join("unrelated.rrproj"), b"unrelated project").unwrap();
+
+        let mut album = p(&completed);
+        let outcome = move_files_and_update_references(
+            &[p(&completed), p(&stale), p(&replaced)],
+            &p(&dst),
+            &receipts,
+            |moved| {
+                if let Some(new_path) = moved.get(&album) {
+                    album = new_path.clone();
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(outcome.error.is_none());
+        assert_eq!(
+            outcome.moved,
+            HashMap::from([(p(&completed), p(&dst.join("already.ARW")))])
+        );
+        assert_eq!(album, p(&dst.join("already.ARW")));
+        assert_eq!(
+            fs::read(dst.join("unrelated.rrproj")).unwrap(),
+            b"unrelated project"
+        );
+    }
+
+    #[test]
+    fn move_retains_source_bundle_when_a_receipt_cannot_be_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let receipts = dir.path().join("receipts");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        fs::write(&receipts, b"not a directory").unwrap();
+        let source = src.join("photo.ARW");
+        let sidecar = src.join("photo.ARW.rrdata");
+        fs::write(&source, b"photo").unwrap();
+        fs::write(&sidecar, b"edits").unwrap();
+
+        let outcome = move_files_and_update_references(&[p(&source)], &p(&dst), &receipts, |_| {
+            panic!("no completed move to reconcile")
+        })
+        .unwrap();
+        assert!(outcome.error.unwrap().contains("Cannot record move"));
+        assert!(outcome.moved.is_empty());
+        assert_eq!(fs::read(source).unwrap(), b"photo");
+        assert_eq!(fs::read(sidecar).unwrap(), b"edits");
+    }
+
+    #[test]
+    fn opposing_moves_apply_path_updates_in_disk_order() {
+        use std::{sync::mpsc, thread, time::Duration};
+        let dir = tempfile::tempdir().unwrap();
+        let original = dir.path().join("src/IMG.ARW");
+        let published = dir.path().join("dst/IMG.ARW");
+        let src = original.parent().unwrap();
+        let dst = published.parent().unwrap();
+        fs::create_dir(src).unwrap();
+        fs::create_dir(dst).unwrap();
+        fs::write(&original, b"photo").unwrap();
+
+        let album_path = Mutex::new(p(&original));
+        let receipts = dir.path().join("receipts");
+        let receipts = &receipts;
+        let update = |renames: &HashMap<String, String>| {
+            let mut path = album_path.lock().unwrap();
+            if let Some(moved_to) = renames.get(&*path) {
+                *path = moved_to.clone();
+            }
+            Ok(())
+        };
+        let (entered, first_update) = mpsc::channel();
+        let (resume, release) = mpsc::channel();
+        let (attempted, second_move) = mpsc::channel();
+        let (done, second_update) = mpsc::channel();
+
+        thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                move_files_and_update_references(
+                    &[p(&original)],
+                    &p(dst),
+                    receipts,
+                    move |renames| {
+                        entered.send(()).unwrap();
+                        release.recv().unwrap();
+                        update(renames)
+                    },
+                )
+            });
+            first_update.recv().unwrap();
+            let published = &published;
+            scope.spawn(move || {
+                attempted.send(()).unwrap();
+                let result =
+                    move_files_and_update_references(&[p(published)], &p(src), receipts, update);
+                done.send(result).unwrap();
+            });
+            second_move.recv().unwrap();
+            let early = second_update.recv_timeout(Duration::from_millis(150));
+            resume.send(()).unwrap();
+            assert!(first.join().unwrap().unwrap().error.is_none());
+            assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
+            assert!(second_update.recv().unwrap().unwrap().error.is_none());
+        });
+
+        assert_eq!(*album_path.lock().unwrap(), p(&original));
+        assert!(original.is_file());
+        assert!(!published.exists());
+    }
+}
+
+/// In a RAW+JPEG pair the raw owns `IMG.xmp` and the JPEG uses `IMG.JPG.xmp`.
+/// Deleting or moving the raw takes `IMG.xmp` with it; the JPEG never does.
+#[cfg(test)]
+mod pair_xmp_follows_raw_tests {
+    use super::*;
+
+    fn p(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    fn folder(names: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for name in names {
+            fs::write(dir.path().join(name), format!("body-{name}")).unwrap();
+        }
+        dir
+    }
+
+    fn deleted(root: &Path, selected: &[&str]) -> Vec<String> {
+        let paths = selected.iter().map(|name| p(&root.join(name))).collect();
+        let (files, _) = plan_file_deletions(paths).unwrap();
+        let mut names: Vec<String> = files
+            .iter()
+            .map(|file| file.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    const PAIR: [&str; 5] = [
+        "IMG.ARW",
+        "IMG.JPG",
+        "IMG.xmp",
+        "IMG.JPG.xmp",
+        "IMG.ARW.xmp",
+    ];
+
+    #[test]
+    fn deleting_the_raw_trashes_img_xmp_and_keeps_the_jpegs_files() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW"]),
+            vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]
+        );
+    }
+
+    #[test]
+    fn deleting_the_jpeg_keeps_img_xmp_for_the_raw() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.JPG"]),
+            vec!["IMG.JPG", "IMG.JPG.xmp"]
+        );
+    }
+
+    #[test]
+    fn deleting_both_takes_every_file_once() {
+        let dir = folder(&PAIR);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW", "IMG.JPG"]),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.xmp",
+                "IMG.JPG",
+                "IMG.JPG.xmp",
+                "IMG.xmp"
+            ]
+        );
+    }
+
+    #[test]
+    fn upper_case_xmp_extension_follows_the_raw_too() {
+        let dir = folder(&["IMG.NEF", "IMG.png", "IMG.XMP", "IMG.png.XMP"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.NEF"]),
+            vec!["IMG.NEF", "IMG.XMP"]
+        );
+        assert_eq!(
+            deleted(dir.path(), &["IMG.png"]),
+            vec!["IMG.png", "IMG.png.XMP"]
+        );
+    }
+
+    #[test]
+    fn a_second_raw_of_the_same_stem_keeps_img_xmp() {
+        let dir = folder(&["IMG.ARW", "IMG.DNG", "IMG.JPG", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW", "IMG.DNG"]),
+            vec!["IMG.ARW", "IMG.DNG", "IMG.xmp"]
+        );
+    }
+
+    #[test]
+    fn a_photo_whose_name_differs_only_in_case_keeps_the_xmp() {
+        // On a case-insensitive mount `img.jpg` may still share `IMG.xmp`.
+        let dir = folder(&["IMG.ARW", "img.jpg", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+    }
+
+    #[test]
+    fn a_file_in_a_format_this_build_does_not_know_keeps_the_xmp() {
+        let dir = folder(&["IMG.ARW", "IMG.zzz", "IMG.xmp"]);
+        assert_eq!(deleted(dir.path(), &["IMG.ARW"]), vec!["IMG.ARW"]);
+    }
+
+    #[test]
+    fn lone_files_and_darktable_names_behave_as_before() {
+        let dir = folder(&[
+            "A.JPG",
+            "A.xmp",
+            "B.ARW",
+            "B.xmp",
+            "C.ARW",
+            "C.ARW.xmp",
+            "C.JPG",
+            "D.JPG",
+            "D.JPG.xmp",
+            "D.ARW",
+        ]);
+        assert_eq!(deleted(dir.path(), &["A.JPG"]), vec!["A.JPG", "A.xmp"]);
+        assert_eq!(deleted(dir.path(), &["B.ARW"]), vec!["B.ARW", "B.xmp"]);
+        assert_eq!(deleted(dir.path(), &["C.ARW"]), vec!["C.ARW", "C.ARW.xmp"]);
+        assert_eq!(deleted(dir.path(), &["D.JPG"]), vec!["D.JPG", "D.JPG.xmp"]);
+    }
+
+    #[test]
+    fn an_unrelated_photos_xmp_is_never_planned() {
+        let dir = folder(&["IMG.ARW", "IMG.JPG", "IMG.xmp", "IMG2.ARW", "IMG2.xmp"]);
+        assert_eq!(
+            deleted(dir.path(), &["IMG.ARW"]),
+            vec!["IMG.ARW", "IMG.xmp"]
+        );
+    }
+
+    fn moved(names: &[&str], selected: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = folder(names);
+        let src = dir.path().to_path_buf();
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&dst).unwrap();
+        let paths: Vec<String> = selected.iter().map(|name| p(&src.join(name))).collect();
+        move_files_on_disk(&paths, &p(&dst)).unwrap();
+        (dir, src, dst)
+    }
+
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().is_file())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn moving_the_raw_takes_img_xmp_and_the_jpeg_keeps_its_own() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.ARW"]);
+        assert_eq!(names(&dst), vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]);
+        assert_eq!(names(&src), vec!["IMG.JPG", "IMG.JPG.xmp"]);
+        assert_eq!(
+            fs::read_to_string(dst.join("IMG.xmp")).unwrap(),
+            "body-IMG.xmp"
+        );
+    }
+
+    #[test]
+    fn moving_only_the_jpeg_never_takes_img_xmp() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.JPG"]);
+        assert_eq!(names(&dst), vec!["IMG.JPG", "IMG.JPG.xmp"]);
+        assert_eq!(names(&src), vec!["IMG.ARW", "IMG.ARW.xmp", "IMG.xmp"]);
+        assert_eq!(
+            fs::read_to_string(src.join("IMG.xmp")).unwrap(),
+            "body-IMG.xmp"
+        );
+    }
+
+    #[test]
+    fn moving_both_moves_every_file_once() {
+        let (_dir, src, dst) = moved(&PAIR, &["IMG.ARW", "IMG.JPG"]);
+        assert!(names(&src).is_empty());
+        assert_eq!(
+            names(&dst),
+            vec![
+                "IMG.ARW",
+                "IMG.ARW.xmp",
+                "IMG.JPG",
+                "IMG.JPG.xmp",
+                "IMG.xmp"
+            ]
+        );
+    }
+
+    #[test]
+    fn moving_the_jpeg_then_the_raw_to_one_folder_does_not_collide() {
+        let dir = folder(&PAIR);
+        let src = dir.path();
+        let dst = src.join("dst");
+        fs::create_dir_all(&dst).unwrap();
+        move_files_on_disk(&[p(&src.join("IMG.JPG"))], &p(&dst)).unwrap();
+        move_files_on_disk(&[p(&src.join("IMG.ARW"))], &p(&dst)).unwrap();
+        assert!(names(src).is_empty());
+        assert_eq!(names(&dst).len(), 5);
+    }
+
+    #[test]
+    fn moving_one_of_two_raws_leaves_img_xmp_with_the_other() {
+        let (_dir, src, dst) = moved(&["IMG.ARW", "IMG.DNG", "IMG.JPG", "IMG.xmp"], &["IMG.ARW"]);
+        assert_eq!(names(&src), vec!["IMG.DNG", "IMG.JPG", "IMG.xmp"]);
+        assert_eq!(names(&dst), vec!["IMG.ARW", "IMG.xmp"]);
+    }
+
+    #[test]
+    fn lone_files_move_their_xmp_as_before() {
+        let (_dir, src, dst) = moved(
+            &[
+                "A.JPG",
+                "A.xmp",
+                "B.ARW",
+                "B.xmp",
+                "C.ARW",
+                "C.ARW.xmp",
+                "C.JPG",
+            ],
+            &["A.JPG", "B.ARW", "C.ARW"],
+        );
+        assert_eq!(names(&src), vec!["C.JPG"]);
+        assert_eq!(
+            names(&dst),
+            vec!["A.JPG", "A.xmp", "B.ARW", "B.xmp", "C.ARW", "C.ARW.xmp"]
+        );
+    }
+
+    #[test]
+    fn a_jpeg_beside_an_unrelated_raw_is_still_lone() {
+        let (_dir, src, dst) = moved(&["IMG.JPG", "IMG.xmp", "IMG2.ARW"], &["IMG.JPG"]);
+        assert_eq!(names(&src), vec!["IMG2.ARW"]);
+        assert_eq!(names(&dst), vec!["IMG.JPG", "IMG.xmp"]);
     }
 }

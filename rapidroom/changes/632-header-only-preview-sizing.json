@@ -1,0 +1,14 @@
+{
+  "id": "header-only-preview-sizing",
+  "title": "Raw thumbnails from the embedded preview read only the file's headers and preview, not the whole raw",
+  "category": "performance",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Choosing among a raw's embedded JPEGs sized each one by copying it whole, including the full-size JPEG and the lossless raw strip. Sizing now reads only the JPEG headers. On a NAS over Wi-Fi this cut bytes read per Sony A7C II thumbnail from about 44 MB to about 8 MB; the thumbnails are byte-identical."
+}

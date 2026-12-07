@@ -1,0 +1,12 @@
+{
+  "id": "basecache-pending-guard",
+  "title": "A panic while generating a denoise or upscale base no longer leaves that photo stuck",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "BaseCache::generate_blocking now releases its pending key on every exit and turns a panic in the loader, model run or store into an error. Failures are not cached, so the next request regenerates. No pixel output changes."
+}

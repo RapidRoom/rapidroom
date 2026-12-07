@@ -1,0 +1,14 @@
+{
+  "id": "keep-library-stable-during-exif",
+  "title": "Keep the library stable during EXIF loading",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Background EXIF updates now populate the EXIF index. Culling reads the indexed values per photo, and library grouping subscribes to the settings it uses. The 2,000-photo test went from 10 sorted lists to 1 across the initial load, eight EXIF chunks and an unrelated settings change. It verifies the same filename order and all 2,000 EXIF records."
+}

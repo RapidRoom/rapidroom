@@ -1,6 +1,13 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Folder as FolderIcon, FolderOpen, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Clock, Folder as FolderIcon, FolderOpen, X } from 'lucide-react';
 import Slider from '../../ui/Slider';
+import Text from '../../ui/Text';
+import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
+import { useShortcut } from '../../../hooks/useShortcuts';
+import { useUIStore } from '../../../store/useUIStore';
+import { RECENT_PRESETS_FOLDER_ID } from '../../../utils/rapidroom/recentPresets';
 import type { Preset } from '../../../types/editor';
 import type { StyleEntry } from '../../../utils/styleStack';
 
@@ -16,19 +23,89 @@ export function RapidRoomPresetFilters({
   onCompatibleOnlyChange(compatibleOnly: boolean): void;
 }) {
   const { t } = useTranslation();
+  const searchShortcut = useShortcut('focus_preset_search');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const presetSearchFocusRequest = useUIStore((s) => s.presetSearchFocusRequest);
+
+  useEffect(() => {
+    if (presetSearchFocusRequest === 0) return;
+    const input = searchInputRef.current;
+    if (!input) return;
+    const details = input.closest('details');
+    if (details && !details.open) details.open = true;
+    input.focus();
+    input.select();
+    useUIStore.getState().setUI({ presetSearchFocusRequest: 0 });
+  }, [presetSearchFocusRequest]);
+
   return (
     <div className="px-3 py-2 space-y-2">
       <input
+        ref={searchInputRef}
         aria-label={t('editor.presets.search')}
         placeholder={t('editor.presets.search')}
+        data-tooltip={t('settings.keybinds.actions.focus_preset_search')}
+        {...searchShortcut}
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (query) onQueryChange('');
+            else e.currentTarget.blur();
+          }
+        }}
         className="w-full rounded bg-surface px-2 py-1 text-sm"
       />
       <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={compatibleOnly} onChange={(e) => onCompatibleOnlyChange(e.target.checked)} />
         {t('editor.presets.compatibleOnly')}
       </label>
+    </div>
+  );
+}
+
+export function RapidRoomRecentPresetsFolder({
+  presets,
+  renderPreset,
+}: {
+  presets: Preset[];
+  renderPreset: (preset: Preset, dndId: string) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [isExpanded, setIsExpanded] = useState(true);
+
+  if (presets.length === 0) return null;
+
+  return (
+    <div className="rounded-lg transition-colors" data-virtual-folder={RECENT_PRESETS_FOLDER_ID}>
+      <button
+        type="button"
+        aria-expanded={isExpanded}
+        className="flex items-center gap-2 p-2 rounded-lg bg-surface cursor-pointer w-full text-left"
+        onClick={() => setIsExpanded((expanded) => !expanded)}
+      >
+        <Clock className={`m-1 shrink-0 ${isExpanded ? 'text-primary' : 'text-text-secondary'}`} size={18} />
+        <Text color={TextColors.primary} weight={TextWeights.medium} className="grow truncate select-none">
+          {t('editor.presets.recentFolder')}
+        </Text>
+        <Text as="span" variant={TextVariants.small} color={TextColors.secondary} className="ml-auto pr-1">
+          {presets.length}
+        </Text>
+      </button>
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            animate={{ height: 'auto', opacity: 1 }}
+            className="ml-4 pl-2 border-l-[1.5px] border-border-color/50 space-y-1 overflow-hidden pt-1"
+            exit={{ height: 0, opacity: 0 }}
+            initial={{ height: 0, opacity: 0 }}
+          >
+            {presets.map((preset) => renderPreset(preset, `${RECENT_PRESETS_FOLDER_ID}:${preset.id}`))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

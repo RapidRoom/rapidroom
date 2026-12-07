@@ -19,6 +19,15 @@ When a session is started with "take the next cloud issue":
 4. One issue per session. Open a PR into `main` titled `#<issue> <summary>` that closes the issue. Then stop.
 5. **Keep your PR mergeable.** Other sessions merge into `main` while yours is open. When your PR conflicts, merge `main` into your branch (don't force-push over reviewed commits). Keep every independent `rapidroom/changes/*.json` record and every `CREDITS.md` row. Do not regenerate `CHANGES.md` or the README status block in PRs. Run `node rapidroom/status.mjs --check`, rerun applicable checks, and push. Code conflicts with another PR: keep both behaviours, and say in a PR comment what you did.
 
+## Keep RapidRoom code in its own files
+
+Every line RapidRoom adds inside a file shared with upstream makes the next upstream sync harder. Since 2026-12-07 (maintainer decision, #512):
+
+- Put new RapidRoom functions, components, shaders and tests in RapidRoom files: `rapidroom_*.rs` modules, `src/**/rapidroom/` directories or `rapidroom*.ts(x)` files, `src/i18n/locales/rapidroom/`, and the `rapidroom/` directory.
+- Edit an upstream file only where it must call or hook into RapidRoom code, and keep that change to a few lines.
+- This also applies to bug fixes in upstream code. Fix the upstream line in place when the fix is small, and offer it upstream. Put any larger helper, and its tests, in a RapidRoom file.
+- In the PR, say which upstream files you touched and why each change could not live in a RapidRoom file.
+
 ## Harvesting from forks
 
 - **Keep authorship:** `git cherry-pick -x <sha>`. If you have to adapt a change, keep the original author on the commit (`--author`), or add a `Co-authored-by:` trailer plus a `(from <fork>@<sha>)` line.
@@ -63,4 +72,22 @@ When a session is started with "take the next cloud issue":
 ## Useful context
 
 - **Upstream style:** small, focused changes with few code comments. Upstream doesn't take tests in PRs (it asked us to remove them), so send upstream the fix only; RapidRoom keeps reference checks per the testing rule above.
-- **Builds:** a full release build takes 20–50 minutes. Use `cargo check` while iterating.
+- **Builds:** a full release build takes 20–50 minutes. Use `cargo check` while iterating, and let hosted CI do the rest (next section).
+
+## Hosted checks and builds
+
+Don't run full builds, clippy or the full test suite on a shared machine. Push the branch and let GitHub do it.
+
+- **Draft PRs run only the 3 required checks:** Lint & Format, cargo clippy and Vitest. Every other PR workflow (CI build, regression, shaders, Production CSP, headless CLI exit codes, MCP unit tests, MCP client, change list, packaging, noise fixtures) skips while the PR is a draft and runs when you mark it ready for review. Push work as a draft, and mark it ready when you want the full set. The orchestrator marks a PR ready before merging, so the full set has run on the head that merges. Sync PRs (`sync/upstream-*`) always run the full set. A later push to a PR cancels its older runs, and a newer push to main cancels older main runs of the checks.
+
+- **Agent build** (`.github/workflows/agent-build.yml`) is started by hand. It works on any branch, tag or commit of RapidRoom, or of a fork such as `yojen7/RapidRAW` (the `repo` input), so it also covers upstream-PR branches. It runs on Ubuntu 22.04, so the binary runs on newer glibc.
+  - `mode=build` (the default) builds a release binary with `tauri build --no-bundle`. `features` adds Cargo features, for example `mcp`. It uploads `rapidroom` (and `rapidroom-mcp-stdio` when built), `BUILD.json` and `SHA256SUMS` as an artifact kept for 7 days.
+  - `mode=check` runs `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --lib`, a terminal-feature clippy pass and the terminal-filtered library tests, and uploads nothing. It installs `rustfmt` and `clippy` itself, so a branch that pins its own toolchain still works.
+  - ```sh
+    gh workflow run agent-build.yml -R RapidRoom/rapidroom -f ref=<branch|tag|sha> [-f repo=yojen7/RapidRAW] [-f features=mcp] [-f mode=check]
+    gh run download <run-id> -R RapidRoom/rapidroom -n rapidroom-<label>
+    ```
+  - It is for testing. Releases still come from the release workflow ([rapidroom/RELEASING.md](rapidroom/RELEASING.md)).
+- **Shared Cargo target dirs:** when several agents work on one machine, point `CARGO_TARGET_DIR` at one directory per repository (for example `~/code/.cache/shared-target-rapidroom` for RapidRoom checkouts and another one for `yojen7/RapidRAW` checkouts). Dependencies compile once and every checkout only rebuilds the app crate. Cargo locks the directory, so parallel runs wait for each other. Don't delete a shared directory. Different profiles and feature sets (`--all-features`) rebuild separately, so use the default dev profile and features unless your check needs others.
+- **Translation catalogs (blocking):** the Vitest job in `frontend-test.yml` runs `npm run i18n:check` and then `node src/i18n/check-duplicate-keys.mjs`. Upstream's `lint.yml` runs the same `i18n:check` with `continue-on-error`, so only the Vitest job fails the PR. A catalog that is out of sync, or a repeated key in a `src/i18n/locales/rapidroom/*.json` overlay, fails the job. A repeated key in one of upstream's top-level catalogs is only a warning, because those files stay byte-identical to upstream. Run both commands before you push a change that touches strings.
+- **MCP unit tests:** the MCP server is behind the `mcp` Cargo feature, which is not a default feature, so `cargo test --lib` in `lint.yml` never runs its tests. `rapidroom-mcp-tests.yml` (job **MCP unit tests**) runs `cargo test --lib --features mcp` when a PR touches `src-tauri/`, `src/` or `rapidroom/`. If you add MCP tests, run them with that feature. The sync gate requires this job; see [rapidroom/UPSTREAM-SYNC.md](rapidroom/UPSTREAM-SYNC.md).

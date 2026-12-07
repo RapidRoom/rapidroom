@@ -1,4 +1,4 @@
-import { ADJUSTMENT_GROUPS, type Adjustments } from './adjustments';
+import { ADJUSTMENT_GROUPS, CURVE_ADJUSTMENT_KEYS, type Adjustments } from './adjustments';
 import { copyLensPolicyVersion } from './lensPolicyVersion';
 
 const owns = (value: Partial<Adjustments>, key: string) => Object.prototype.hasOwnProperty.call(value, key);
@@ -16,6 +16,14 @@ export function captureAdjustments(
       patch[key] = structuredClone(source[key]);
     }
   }
+
+  if (defaults && CURVE_ADJUSTMENT_KEYS.some((key) => owns(patch, key))) {
+    for (const key of CURVE_ADJUSTMENT_KEYS) {
+      if (keys.includes(key) && owns(source, key)) patch[key] = structuredClone(source[key]);
+    }
+  }
+
+  if (defaults) includeWhiteBalanceOffsets(source, patch, keys);
 
   // An intentional component/policy edit needs its interpretation, even when
   // its mode or numeric Exposure happens to equal the source photo's default.
@@ -38,4 +46,17 @@ export function captureAdjustments(
     }
   }
   return copyLensPolicyVersion(source, patch);
+}
+
+// The sliders are offsets from the absolute target. A patch that replaces
+// that target must also carry the selected offsets, including zeros.
+export function includeWhiteBalanceOffsets(
+  source: Partial<Adjustments>,
+  patch: Partial<Adjustments>,
+  keys: string[],
+): void {
+  if (!owns(patch, 'whiteBalance')) return;
+  for (const key of ['temperature', 'tint'] as const) {
+    if (keys.includes(key) && owns(source, key)) patch[key] = source[key];
+  }
 }

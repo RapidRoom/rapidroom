@@ -1,0 +1,771 @@
+[
+  {
+    "id": "gui-ai-depth",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-depth",
+    "type": "ai-depth",
+    "parameters": {
+      "minDepth": 20,
+      "maxDepth": 80,
+      "minFade": 15,
+      "maxFade": 15,
+      "feather": 10
+    }
+  },
+  {
+    "id": "gui-ai-foreground",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-foreground",
+    "type": "ai-foreground",
+    "parameters": { "maskDataBase64": null, "grow": 0, "feather": 0 }
+  },
+  {
+    "id": "gui-ai-sky",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-sky",
+    "type": "ai-sky",
+    "parameters": {}
+  },
+  {
+    "id": "gui-ai-subject",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-subject",
+    "type": "ai-subject",
+    "parameters": { "maskDataBase64": null, "grow": 0, "feather": 0 }
+  },
+  {
+    "id": "gui-ai-text",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "",
+    "type": "ai-text",
+    "parameters": {
+      "maskDataBase64": null,
+      "prompt": "",
+      "grow": 0,
+      "feather": 0
+    }
+  },
+  {
+    "id": "gui-ai-face",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-face",
+    "type": "ai-face",
+    "parameters": {
+      "maskDataBase64": null,
+      "parts": ["faceSkin"],
+      "grow": 0,
+      "feather": 0
+    }
+  },
+  {
+    "id": "gui-all",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "all",
+    "type": "all",
+    "parameters": {}
+  },
+  {
+    "id": "gui-brush",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "brush",
+    "type": "brush",
+    "parameters": { "lines": [] }
+  },
+  {
+    "id": "gui-flow",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "flow",
+    "type": "flow",
+    "parameters": { "lines": [], "flow": 10 }
+  },
+  {
+    "id": "gui-match-brush",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "match-brush",
+    "type": "match-brush",
+    "parameters": {
+      "lines": [],
+      "tolerance": 30,
+      "rotation": 1.5,
+      "flipHorizontal": true,
+      "flipVertical": false,
+      "orientationSteps": 1
+    }
+  },
+  {
+    "id": "gui-color",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "color",
+    "type": "color",
+    "parameters": {
+      "isInitialDraw": true,
+      "targetX": -10000,
+      "targetY": -10000,
+      "tolerance": 20,
+      "feather": 35
+    }
+  },
+  {
+    "id": "gui-linear",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "linear",
+    "type": "linear",
+    "parameters": {
+      "startX": -10000,
+      "startY": -10000,
+      "endX": -10000,
+      "endY": -10000,
+      "range": 400,
+      "isInitialDraw": true,
+      "centerX": -10000,
+      "centerY": -10000,
+      "radiusX": 0,
+      "radiusY": 0
+    }
+  },
+  {
+    "id": "gui-luminance",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "luminance",
+    "type": "luminance",
+    "parameters": {
+      "isInitialDraw": true,
+      "targetX": -10000,
+      "targetY": -10000,
+      "tolerance": 20,
+      "feather": 35
+    }
+  },
+  {
+    "id": "gui-pen",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "pen",
+    "type": "pen",
+    "parameters": {
+      "points": [],
+      "closed": false,
+      "feather": 0.02,
+      "isInitialDraw": true
+    }
+  },
+  {
+    "id": "gui-polygon",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "polygon",
+    "type": "polygon",
+    "parameters": { "points": [], "feather": 0.02, "isInitialDraw": true }
+  },
+  {
+    "id": "gui-quick-eraser",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "quick-eraser",
+    "type": "quick-eraser",
+    "parameters": { "maskDataBase64": null, "grow": 150, "feather": 75 }
+  },
+  {
+    "id": "gui-radial",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "radial",
+    "type": "radial",
+    "parameters": {
+      "centerX": -10000,
+      "centerY": -10000,
+      "radiusX": 0,
+      "radiusY": 0,
+      "rotation": 0,
+      "feather": 0.5,
+      "isInitialDraw": true,
+      "startX": -10000,
+      "startY": -10000,
+      "endX": -10000,
+      "endY": -10000
+    }
+  },
+  {
+    "id": "gui-rectangle",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "rectangle",
+    "type": "rectangle",
+    "parameters": {
+      "centerX": 3000,
+      "centerY": 2000,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "roundness": 0,
+      "feather": 0.1,
+      "isInitialDraw": true
+    }
+  },
+  {
+    "id": "gui-clone",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "clone",
+    "type": "clone",
+    "parameters": {}
+  },
+  {
+    "id": "gui-heal",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "heal",
+    "type": "heal",
+    "parameters": {}
+  },
+  {
+    "id": "gui-liquify",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "liquify",
+    "type": "liquify",
+    "parameters": {}
+  },
+  {
+    "id": "gui-retouch",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "retouch",
+    "type": "retouch",
+    "parameters": {}
+  },
+  {
+    "id": "gui-ai-depth-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-depth",
+    "type": "ai-depth",
+    "parameters": {
+      "minDepth": 20,
+      "maxDepth": 80,
+      "minFade": 15,
+      "maxFade": 15,
+      "feather": 10
+    }
+  },
+  {
+    "id": "gui-ai-foreground-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-foreground",
+    "type": "ai-foreground",
+    "parameters": { "maskDataBase64": null, "grow": 0, "feather": 0 }
+  },
+  {
+    "id": "gui-ai-sky-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-sky",
+    "type": "ai-sky",
+    "parameters": {}
+  },
+  {
+    "id": "gui-ai-subject-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-subject",
+    "type": "ai-subject",
+    "parameters": { "maskDataBase64": null, "grow": 0, "feather": 0 }
+  },
+  {
+    "id": "gui-ai-text-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "",
+    "type": "ai-text",
+    "parameters": {
+      "maskDataBase64": null,
+      "prompt": "",
+      "grow": 0,
+      "feather": 0
+    }
+  },
+  {
+    "id": "gui-ai-face-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "ai-face",
+    "type": "ai-face",
+    "parameters": {
+      "maskDataBase64": null,
+      "parts": ["faceSkin"],
+      "grow": 0,
+      "feather": 0
+    }
+  },
+  {
+    "id": "gui-all-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "all",
+    "type": "all",
+    "parameters": {}
+  },
+  {
+    "id": "gui-brush-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "brush",
+    "type": "brush",
+    "parameters": {
+      "lines": [
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "brush"
+        },
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "eraser"
+        }
+      ]
+    }
+  },
+  {
+    "id": "gui-flow-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "flow",
+    "type": "flow",
+    "parameters": {
+      "lines": [
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "flow": 10,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "brush"
+        },
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "flow": 10,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "eraser"
+        }
+      ],
+      "flow": 10
+    }
+  },
+  {
+    "id": "gui-match-brush-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "match-brush",
+    "type": "match-brush",
+    "parameters": {
+      "lines": [
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "brush"
+        },
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "eraser"
+        }
+      ],
+      "tolerance": 30,
+      "rotation": 1.5,
+      "flipHorizontal": true,
+      "flipVertical": false,
+      "orientationSteps": 1
+    }
+  },
+  {
+    "id": "gui-color-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "color",
+    "type": "color",
+    "parameters": {
+      "targetX": 3100,
+      "targetY": 1900,
+      "tolerance": 20,
+      "feather": 35,
+      "rotation": 1.5,
+      "flipHorizontal": true,
+      "flipVertical": false,
+      "orientationSteps": 1
+    }
+  },
+  {
+    "id": "gui-linear-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "linear",
+    "type": "linear",
+    "parameters": {
+      "startX": 2000,
+      "startY": 1500,
+      "endX": 2000,
+      "endY": 2500,
+      "range": 320,
+      "centerX": -10000,
+      "centerY": -10000,
+      "radiusX": 0,
+      "radiusY": 0
+    }
+  },
+  {
+    "id": "gui-luminance-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "luminance",
+    "type": "luminance",
+    "parameters": {
+      "targetX": 3100,
+      "targetY": 1900,
+      "tolerance": 20,
+      "feather": 35,
+      "rotation": 1.5,
+      "flipHorizontal": true,
+      "flipVertical": false,
+      "orientationSteps": 1
+    }
+  },
+  {
+    "id": "gui-pen-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "pen",
+    "type": "pen",
+    "parameters": {
+      "points": [
+        {
+          "id": "p1",
+          "x": 1000,
+          "y": 1000,
+          "inX": -40,
+          "inY": 0,
+          "outX": 40,
+          "outY": 0
+        },
+        {
+          "id": "p2",
+          "x": 1800,
+          "y": 1100,
+          "inX": 0,
+          "inY": -40,
+          "outX": 0,
+          "outY": 40
+        },
+        {
+          "id": "p3",
+          "x": 1400,
+          "y": 1700,
+          "inX": 30,
+          "inY": 10,
+          "outX": -30,
+          "outY": -10
+        }
+      ],
+      "closed": true,
+      "feather": 0.02
+    }
+  },
+  {
+    "id": "gui-polygon-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "polygon",
+    "type": "polygon",
+    "parameters": {
+      "points": [
+        { "x": 1000, "y": 1000 },
+        { "x": 1800, "y": 1100 },
+        { "x": 1400, "y": 1700 }
+      ],
+      "feather": 0.02
+    }
+  },
+  {
+    "id": "gui-quick-eraser-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "quick-eraser",
+    "type": "quick-eraser",
+    "parameters": { "maskDataBase64": null, "grow": 150, "feather": 75 }
+  },
+  {
+    "id": "gui-radial-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "radial",
+    "type": "radial",
+    "parameters": {
+      "centerX": 3000,
+      "centerY": 2000,
+      "radiusX": 800,
+      "radiusY": 600,
+      "rotation": 412.5,
+      "feather": 0.5,
+      "startX": -10000,
+      "startY": -10000,
+      "endX": -10000,
+      "endY": -10000
+    }
+  },
+  {
+    "id": "gui-rectangle-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "rectangle",
+    "type": "rectangle",
+    "parameters": {
+      "centerX": 3000,
+      "centerY": 2000,
+      "width": 1500,
+      "height": 900,
+      "rotation": -275,
+      "roundness": 0.4,
+      "feather": 0.1
+    }
+  },
+  {
+    "id": "gui-clone-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "clone",
+    "type": "clone",
+    "parameters": {
+      "lines": [
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "brush"
+        },
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "eraser"
+        }
+      ]
+    }
+  },
+  {
+    "id": "gui-heal-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "heal",
+    "type": "heal",
+    "parameters": {
+      "lines": [
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "brush"
+        },
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "eraser"
+        }
+      ]
+    }
+  },
+  {
+    "id": "gui-liquify-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "liquify",
+    "type": "liquify",
+    "parameters": {
+      "lines": [
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "brush"
+        },
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "eraser"
+        }
+      ]
+    }
+  },
+  {
+    "id": "gui-retouch-drawn",
+    "visible": true,
+    "invert": false,
+    "opacity": 100,
+    "mode": "additive",
+    "name": "retouch",
+    "type": "retouch",
+    "parameters": {
+      "lines": [
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "brush"
+        },
+        {
+          "brushSize": 180,
+          "feather": 0.5,
+          "points": [
+            { "x": 1200.5, "y": 900 },
+            { "x": 1260, "y": 940.25 }
+          ],
+          "tool": "eraser"
+        }
+      ]
+    }
+  }
+]

@@ -29,6 +29,7 @@ export interface RapidRoomExportPanelParams {
   dpi: number;
   dpiParsed: number | null;
   outputSharpening: OutputSharpening | null;
+  stripPrivateMetadata: boolean;
   isVisible: boolean;
   isPanelReallyActive: boolean;
   onClose?: () => void;
@@ -71,6 +72,7 @@ export function useRapidRoomExportPanel({
   dpi,
   dpiParsed,
   outputSharpening,
+  stripPrivateMetadata,
   isVisible,
   isPanelReallyActive,
   onClose,
@@ -213,6 +215,7 @@ export function useRapidRoomExportPanel({
     destinationType: isInstagramFolder ? 'customFolder' : destination,
     subfolder: isInstagramFolder ? '' : subfolder,
     outputSharpening,
+    stripPrivateMetadata,
   });
 
   const builtIns = recipes.map((preset) => ({ label: preset.name, value: preset.id }));
