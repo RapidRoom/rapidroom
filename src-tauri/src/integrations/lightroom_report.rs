@@ -205,7 +205,12 @@ fn target(field: &str) -> Option<String> {
     )
 }
 
-fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome, &'static str) {
+fn classify(
+    field: &str,
+    property: &PhotoProperty,
+    preset: &Preset,
+    exposure_scaled: bool,
+) -> (Outcome, &'static str) {
     let scalar = match property {
         PhotoProperty::Scalar(s) => Some(s.as_str()),
         _ => None,
@@ -287,12 +292,33 @@ fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome,
         (Outcome::Approximated, "defringeFit")
     } else if pointer == "/crop" {
         (Outcome::Mapped, "cropGeometry")
+    } else if exposure_scaled && pointer == "/exposure" {
+        (Outcome::Approximated, "exposureScale")
     } else {
         (Outcome::Approximated, "nativeResponse")
     }
 }
 
+/// Report for a photo sidecar import. Raw and DNG imports convert global
+/// exposure from EV to RapidRoom units, so Exposure gets its own reason there.
+pub fn settings_report_for_image(
+    content: &str,
+    preset: &Preset,
+    image_path: &std::path::Path,
+) -> Report {
+    report_settings(
+        content,
+        preset,
+        crate::library::preset_converter::scales_lightroom_exposure_for_image(image_path),
+    )
+}
+
+/// Report for a reusable preset import, which keeps Lightroom units 1:1.
 pub fn settings_report(content: &str, preset: &Preset) -> Report {
+    report_settings(content, preset, false)
+}
+
+fn report_settings(content: &str, preset: &Preset, exposure_scaled: bool) -> Report {
     let Ok(properties) =
         crate::metadata::xmp_dom::photo_properties(content, crate::metadata::xmp_dom::CRS)
     else {
@@ -353,7 +379,7 @@ pub fn settings_report(content: &str, preset: &Preset) -> Report {
         } else if as_shot && matches!(field.as_str(), "Temperature" | "Tint") {
             (Outcome::Ignored, "asShot")
         } else {
-            classify(field, property, preset)
+            classify(field, property, preset, exposure_scaled)
         };
         match outcome {
             Outcome::Mapped => report.mapped += 1,
@@ -423,6 +449,9 @@ pub fn reason_text(reason: &str) -> &'static str {
         }
         "lensUnavailable" => "Lens correction was not enabled or is not included in presets",
         "notConverted" => "No corresponding adjustment was produced by the converter",
+        "exposureScale" => {
+            "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos"
+        }
         "sharpnessScale" => "Amount is scaled from 0-150 to 0-100; the sharpening operator differs",
         "sharpenMasking" => "Masking is approximated by the native sharpening threshold",
         "hueScale" => "Hue is scaled by 0.75; engine colour response differs",
@@ -549,6 +578,59 @@ mod tests {
                 && setting.outcome == Outcome::Ignored
                 && setting.reason == "asShot"
         }));
+    }
+
+    #[test]
+    fn raw_sidecar_exposure_reports_unit_conversion_but_rendered_and_presets_do_not() {
+        use crate::library::preset_converter::convert_xmp_sidecar_to_preset_for_image;
+        use std::path::Path;
+        let exposure_reason = |r: &Report, field: &str| {
+            r.settings
+                .iter()
+                .find(|s| s.field == field)
+                .map(|s| (s.outcome, s.reason))
+        };
+        let xmp = r#"<root crs:Exposure2012="1.25"/>"#;
+        for raw in ["photo.ARW", "photo.dng"] {
+            let path = Path::new(raw);
+            let sidecar = convert_xmp_sidecar_to_preset_for_image(xmp, path).unwrap();
+            assert_eq!(sidecar.adjustments["exposure"], 1.0, "{raw}");
+            assert_eq!(
+                exposure_reason(
+                    &settings_report_for_image(xmp, &sidecar, path),
+                    "Exposure2012"
+                ),
+                Some((Outcome::Approximated, "exposureScale")),
+                "{raw}"
+            );
+        }
+        let legacy = r#"<root crs:Exposure="1.25"/>"#;
+        let path = Path::new("photo.ARW");
+        let sidecar = convert_xmp_sidecar_to_preset_for_image(legacy, path).unwrap();
+        assert_eq!(
+            exposure_reason(
+                &settings_report_for_image(legacy, &sidecar, path),
+                "Exposure"
+            ),
+            Some((Outcome::Approximated, "exposureScale"))
+        );
+
+        let jpeg = Path::new("photo.jpg");
+        let rendered = convert_xmp_sidecar_to_preset_for_image(xmp, jpeg).unwrap();
+        assert_eq!(
+            exposure_reason(
+                &settings_report_for_image(xmp, &rendered, jpeg),
+                "Exposure2012"
+            ),
+            Some((Outcome::Approximated, "nativeResponse"))
+        );
+        let preset = convert_xmp_to_preset(xmp).unwrap();
+        assert_eq!(preset.adjustments["exposure"], 1.25);
+        assert_eq!(
+            exposure_reason(&settings_report(xmp, &preset), "Exposure2012"),
+            Some((Outcome::Approximated, "nativeResponse"))
+        );
+        assert!(!reason_text("exposureScale").starts_with("No supported"));
     }
 
     #[test]

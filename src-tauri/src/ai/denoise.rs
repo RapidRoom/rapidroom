@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 const MODEL_TAG: &str = "nind-v7";
-const BM3D_TAG: &str = "bm3d-v4";
+const BM3D_TAG: &str = "bm3d-v5";
 const BM3D_INTENSITY: f32 = 0.15;
 
 static CACHE: BaseCache = BaseCache::new(
