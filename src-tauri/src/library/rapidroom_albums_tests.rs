@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn album(id: &str, name: &str, images: &[&str]) -> AlbumItem {

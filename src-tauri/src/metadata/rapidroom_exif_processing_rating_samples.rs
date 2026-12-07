@@ -1,4 +1,3 @@
-
 pub fn xmp_packet(rating: &str) -> Vec<u8> {
     format!(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\

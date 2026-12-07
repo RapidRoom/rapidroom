@@ -1,4 +1,3 @@
-
 use super::{resolve_image_metadata, scan_dir};
 use crate::app::settings::AppSettings;
 use crate::library::rapidroom_file_ops::card_mode_test_support::{CardMode, snapshot};

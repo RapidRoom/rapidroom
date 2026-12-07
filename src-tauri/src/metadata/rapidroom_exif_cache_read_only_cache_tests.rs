@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn exif(make: &str) -> HashMap<String, String> {

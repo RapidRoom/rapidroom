@@ -1,4 +1,3 @@
-
 use super::*;
 use little_exif::exif_tag::ExifTag;
 use little_exif::metadata::Metadata;

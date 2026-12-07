@@ -1,4 +1,3 @@
-
 use super::resolve_image_metadata;
 use crate::app::settings::AppSettings;
 use crate::library::sidecars::store_user_rating;

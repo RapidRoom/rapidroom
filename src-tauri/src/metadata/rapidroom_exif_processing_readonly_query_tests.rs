@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::metadata::exif_cache::{get_file_stamp, query_cache_file};
 use little_exif::exif_tag::ExifTag;

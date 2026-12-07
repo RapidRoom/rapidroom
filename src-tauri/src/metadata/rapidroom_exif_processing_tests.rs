@@ -1,4 +1,3 @@
-
 use super::rating_samples::*;
 use super::{XMP_UUID, parse_xmp_rating, read_image_rating, sony_correction_metadata, xmp_rating};
 use std::io::Cursor;

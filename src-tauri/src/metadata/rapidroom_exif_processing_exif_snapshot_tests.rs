@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::metadata::sidecar::read_exif_data;
 use std::time::{Duration, SystemTime};

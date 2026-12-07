@@ -1,4 +1,3 @@
-
 use super::*;
 use image::{DynamicImage, ImageFormat, RgbImage};
 use std::fs;

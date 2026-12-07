@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn sample_entry(camera: &str, path: &Path) -> CachedExifEntry {
