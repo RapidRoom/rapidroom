@@ -25,6 +25,7 @@ The later commits on this branch (MCP schema, assistant projection, adjustment s
 - Upstream's own 7a8b5d0d → 06752650 change gives identical per-case max and mean deltas in 40 of 60 cases and the same ranges in the rest.
 - This sync's busy renders are byte-identical to upstream 06752650 in 38 of 40 cases. The two others are `sony-a7cr-18mp-lossless-s`, which already differed from upstream before (see `770-sync/README.md`). The neutral set differs from upstream because RapidRoom's defaults differ, as before.
 - Upstream 7a8b5d0d rendered today is byte-identical (60/60) to the renders from 2026-12-05, so the environment did not drift between the two days.
+- The RapidRoom-vs-upstream gap is unchanged: #780 vs upstream 7a8b5d0d and this sync vs upstream 06752650 give the same per-case numbers (neutral 18/20 differ, dE00 mean 4.62–14.28, because each app applies its own defaults; busy sets differ only in `sony-a7cr-18mp-lossless-s`).
 - Nothing in the diff comes from RapidRoom's conflict resolution.
 
 ## Crops
