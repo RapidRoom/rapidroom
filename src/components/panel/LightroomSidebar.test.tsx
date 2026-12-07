@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LightroomSidebar from './LightroomSidebar';
 import { useEditorStore } from '../../store/useEditorStore';
 import type { SelectedImage } from '../../types/editor';
-vi.mock('./right/PresetsPanel', () => ({ default: () => <div data-testid="presets" /> }));
+vi.mock('../rapidroom/presets/PresetsPanel', () => ({ default: () => <div data-testid="presets" /> }));
 vi.mock('../rapidroom/history/HistoryPanel', () => ({ default: () => <div data-testid="history" /> }));
 const translations = vi.hoisted(() => ({ t: (key: string) => key }));
 vi.mock('react-i18next', () => ({ useTranslation: () => translations }));
