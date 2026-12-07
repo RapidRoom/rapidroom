@@ -1910,7 +1910,7 @@ pub(crate) mod tests {
             20,
             1.0,
             (0.0, 0.0),
-            None,
+            crate::masks::generation::MaskContent::default(),
         )
         .unwrap();
         assert_eq!(bitmap.get_pixel(10, 10)[0], 28);
@@ -2024,7 +2024,7 @@ pub(crate) mod tests {
             20,
             1.0,
             (0.0, 0.0),
-            None,
+            crate::masks::generation::MaskContent::default(),
         )
         .unwrap();
         assert_eq!(bitmap.get_pixel(10, 10)[0], 29);
@@ -2065,7 +2065,7 @@ pub(crate) mod tests {
             20,
             1.0,
             (0.0, 0.0),
-            None,
+            crate::masks::generation::MaskContent::default(),
         )
         .unwrap();
         assert_eq!(bitmap.get_pixel(10, 10)[0], 28);

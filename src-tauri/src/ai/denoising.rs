@@ -993,12 +993,21 @@ fn denoise_image_with_settings(
     job.check()?;
 
     // #672: decode with the lateral-CA alignment the photo's recipe renders with.
-    let recipe = selected_exposure_policy(image_path, &options.exposure_policies);
-    let mut original_settings = crate::adjustments::rapidroom_lateral_ca::settings_for(
-        &settings,
-        image_path,
-        &crate::adjustments::rapidroom_lateral_ca::with_editor_defaults(&recipe),
-    );
+    let mut original_settings = match source_recipe {
+        Some(recipe) => crate::adjustments::rapidroom_lateral_ca::settings_for(
+            &settings,
+            image_path,
+            recipe.adjustments(),
+        ),
+        None => {
+            let recipe = selected_exposure_policy(image_path, &options.exposure_policies);
+            crate::adjustments::rapidroom_lateral_ca::settings_for(
+                &settings,
+                image_path,
+                &crate::adjustments::rapidroom_lateral_ca::with_editor_defaults(&recipe),
+            )
+        }
+    };
     if method == "raw9"
         || matches!(
             ai_session,

@@ -94,6 +94,8 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       radiusY: original.radiusY,
       rotation: original.rotation,
       feather: original.feather,
+      // Upstream stamps the geometry a sub-mask was drawn for when an edit is loaded.
+      anchor: expect.any(Object),
     });
     // The fixture predates motion blur and pixelate; normalization fills those keys with their defaults.
     const isAddedEffect = ([key]: [string, unknown]) => key.startsWith('motionBlur') || key === 'pixelateAmount';

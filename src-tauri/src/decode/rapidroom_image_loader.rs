@@ -5,9 +5,7 @@ use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::AppSettings;
 use crate::app::state::{AppState, PreviewTarget};
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
-use crate::decode::image_loader::{
-    composite_patches_cow, get_or_decode_pristine, load_and_composite_inner,
-};
+use crate::decode::image_loader::{get_or_decode_pristine, load_and_prepare_inner};
 use crate::render::cache_utils::{
     DecodeFingerprint, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode,
     clear_preview_slot,
@@ -44,7 +42,7 @@ pub fn decode_as_raw(bytes: &[u8], path_for_ext_check: &str) -> bool {
 
 /// Decode a render source without persisting EXIF or migrating any legacy cache.
 /// Comparison rendering calls this so merely looking at a photo cannot edit it.
-pub fn load_and_composite_read_only(
+pub fn load_and_prepare_read_only(
     bytes: &[u8],
     path: &str,
     adjustments: &Value,
@@ -52,7 +50,7 @@ pub fn load_and_composite_read_only(
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, f32)> {
-    load_and_composite_inner(
+    load_and_prepare_inner(
         bytes,
         path,
         adjustments,
@@ -61,21 +59,6 @@ pub fn load_and_composite_read_only(
         cancel_token,
         false,
     )
-}
-
-/// Composites only the saved AI patches, without upstream's AI denoise or negative conversion.
-pub fn composite_patches_on_image(
-    base_image: &DynamicImage,
-    path: &str,
-    current_adjustments: &Value,
-) -> Result<DynamicImage> {
-    composite_patches_cow(
-        Cow::Borrowed(base_image),
-        base_image.dimensions(),
-        path,
-        current_adjustments,
-    )
-    .map(Cow::into_owned)
 }
 
 /// A raw file's bytes, whole in memory (or mapped), or read range by range.
@@ -1009,7 +992,7 @@ mod embedded_preview_tests {
         let sidecar_mtime = std::fs::metadata(&sidecar).unwrap().modified().unwrap();
         let legacy_mtime = std::fs::metadata(&legacy).unwrap().modified().unwrap();
 
-        let (decoded, _) = load_and_composite_read_only(
+        let (decoded, _) = load_and_prepare_read_only(
             &bytes,
             source.to_str().unwrap(),
             &serde_json::json!({

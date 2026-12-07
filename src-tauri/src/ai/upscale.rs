@@ -1,7 +1,7 @@
 use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, entry_key, source_string};
-use crate::ai::denoise::DenoiseMethod;
-use crate::ai::denoise::Layer;
+use crate::ai::denoise::{DenoiseMethod, Layer};
+use crate::ai::shake_reduction;
 use crate::app::state::{AppState, LoadedImage};
 use crate::decode::formats::is_raw_file;
 use crate::library::sidecars::parse_virtual_path;
@@ -59,9 +59,16 @@ fn denoise_input(adjustments: &serde_json::Value) -> Option<DenoiseMethod> {
 
 /// `alignment` is the lateral-CA alignment (#672) of the decode the upscale is
 /// made from, as for the AI-denoise layer it may start from.
-fn key(path: &str, alignment: Option<LateralCa>, denoise: Option<DenoiseMethod>) -> String {
+fn key(
+    path: &str,
+    alignment: Option<LateralCa>,
+    denoise: Option<DenoiseMethod>,
+    steady: bool,
+) -> String {
     let input = denoise.map_or("none", DenoiseMethod::tag);
-    let tag = rapidroom_lateral_ca::cache_tag(&format!("{MODEL_TAG}+{input}"), alignment);
+    let tag = format!("{MODEL_TAG}+{input}");
+    let tag = shake_reduction::tag(&tag, steady);
+    let tag = rapidroom_lateral_ca::cache_tag(&tag, alignment);
     entry_key(&source_string(path), &tag)
 }
 
@@ -496,10 +503,11 @@ pub fn apply_ai_upscale<'a>(
         return image;
     }
     let source = source_string(path);
+    let steady = shake_reduction::is_enabled(adjustments);
     let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     let load = |input| {
         CACHE
-            .load(&key(path, alignment, input), &source)
+            .load(&key(path, alignment, input, steady), &source)
             .filter(|entry| (entry.width, entry.height) == (w * FACTOR, h * FACTOR))
     };
 
@@ -530,13 +538,21 @@ fn input_for(
     path: &str,
     alignment: Option<LateralCa>,
     denoise: Option<DenoiseMethod>,
+    steady: bool,
 ) -> Result<Rgb32FImage, String> {
     let input = match denoise {
-        None => Cow::Borrowed(base),
-        Some(method) => crate::ai::denoise::full_strength(path, Layer { method, alignment })
-            .filter(|entry| (entry.width, entry.height) == base.dimensions())
-            .map(|entry| Cow::Owned(DynamicImage::ImageRgb32F(entry.to_rgb32f())))
-            .ok_or_else(|| "AI denoise result is not available".to_string())?,
+        None => shake_reduction::steadied(base, path, steady, alignment)?,
+        Some(method) => crate::ai::denoise::full_strength(
+            path,
+            Layer {
+                method,
+                steady,
+                alignment,
+            },
+        )
+        .filter(|entry| (entry.width, entry.height) == base.dimensions())
+        .map(|entry| Cow::Owned(DynamicImage::ImageRgb32F(entry.to_rgb32f())))
+        .ok_or_else(|| "AI denoise result is not available".to_string())?,
     };
     Ok(model_input(input, base, path).into_owned())
 }
@@ -566,7 +582,7 @@ fn run_upscaler(
 
 fn add_highlight_excess(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
     // Inference is finished; the owned model input can hold the highlight excess.
-    input.par_iter_mut().for_each(|v| *v -= v.clamp(0.0, 1.0));
+    input.par_iter_mut().for_each(|v| *v = (*v - 1.0).max(0.0));
     upsample_add(
         output,
         input,
@@ -586,10 +602,19 @@ fn waiting_for_denoise(
     path: &str,
     alignment: Option<LateralCa>,
     denoise: Option<DenoiseMethod>,
+    steady: bool,
 ) -> bool {
     denoise.is_some_and(|method| {
         crate::ai::denoise::is_generating(path)
-            || crate::ai::denoise::full_strength(path, Layer { method, alignment }).is_none()
+            || crate::ai::denoise::full_strength(
+                path,
+                Layer {
+                    method,
+                    steady,
+                    alignment,
+                },
+            )
+            .is_none()
     })
 }
 
@@ -602,12 +627,16 @@ pub fn ensure_generated(
         return;
     }
     let path = loaded_image.path.clone();
+    let steady = shake_reduction::is_enabled(adjustments);
     let alignment = loaded_image.lateral_ca;
+    if shake_reduction::is_waiting(&path, steady, alignment) {
+        return;
+    }
     for input in inputs(adjustments) {
-        if waiting_for_denoise(&path, alignment, input) {
+        if waiting_for_denoise(&path, alignment, input, steady) {
             continue;
         }
-        let key = key(&path, alignment, input);
+        let key = key(&path, alignment, input, steady);
         if CACHE.is_pending(&key) {
             return;
         }
@@ -623,7 +652,7 @@ pub fn ensure_generated(
             load_session(app_handle.clone()),
             move |session, base, progress| {
                 run_upscaler(
-                    input_for(base, &path, alignment, input)?,
+                    input_for(base, &path, alignment, input, steady)?,
                     &session,
                     progress,
                 )
@@ -635,10 +664,11 @@ pub fn ensure_generated(
 
 pub fn has_cached_entry(path: &str, adjustments: &serde_json::Value) -> bool {
     let source = source_string(path);
+    let steady = shake_reduction::is_enabled(adjustments);
     let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     inputs(adjustments)
         .into_iter()
-        .all(|input| CACHE.has_entry(&key(path, alignment, input), &source))
+        .all(|input| CACHE.has_entry(&key(path, alignment, input, steady), &source))
 }
 
 pub fn is_generating(path: &str) -> bool {
@@ -651,9 +681,13 @@ pub fn generate_for_base(
     base: &DynamicImage,
     adjustments: &serde_json::Value,
 ) -> Result<bool, String> {
+    let steady = shake_reduction::is_enabled(adjustments);
     let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
+    if let Some(waiting) = shake_reduction::wait(path, steady, alignment) {
+        return waiting;
+    }
     for input in inputs(adjustments) {
-        if waiting_for_denoise(path, alignment, input) {
+        if waiting_for_denoise(path, alignment, input, steady) {
             return if crate::ai::denoise::is_generating(path) {
                 Ok(false)
             } else {
@@ -664,10 +698,14 @@ pub fn generate_for_base(
             app_handle,
             path,
             base,
-            key(path, alignment, input),
+            key(path, alignment, input, steady),
             load_session(app_handle.clone()),
             |session, base, progress| {
-                run_upscaler(input_for(base, path, alignment, input)?, &session, progress)
+                run_upscaler(
+                    input_for(base, path, alignment, input, steady)?,
+                    &session,
+                    progress,
+                )
             },
         )?;
         if !generated {
@@ -696,7 +734,7 @@ mod tests {
             let mut output =
                 Rgb32FImage::from_pixel(width * FACTOR, height * FACTOR, Rgb([0.375; 3]));
             let mut expected = output.clone();
-            let excess: Vec<_> = input.iter().map(|&v| v - v.clamp(0.0, 1.0)).collect();
+            let excess: Vec<_> = input.iter().map(|&v| (v - 1.0).max(0.0)).collect();
             upsample_add(&mut expected, &excess, width as usize, height as usize);
             add_highlight_excess(&mut output, &mut input);
             for (actual, expected) in output.iter().zip(expected.iter()) {

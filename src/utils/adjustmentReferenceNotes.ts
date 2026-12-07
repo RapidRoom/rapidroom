@@ -113,6 +113,8 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
     'Turns on upstream 2× AI super-resolution: the model runs once per photo (cached) and the editor and export work at twice the resolution. Global only.',
   aiUpscaleDetail:
     '+ adds back more noise-aware fine detail from the source on the 2× result (0–100, default 30). Needs `aiUpscaleEnabled`.',
+  shakeReductionEnabled:
+    'Turns on upstream AI shake reduction: a model sharpens blur from handheld camera shake once per photo (cached) before AI denoise and upscale. Global only.',
   negativeConversionEnabled:
     'Treats the photo as a film negative and inverts it non-destructively before all other adjustments.',
   negativeExposure: 'Brightness of the converted positive. Only used with `negativeConversionEnabled`.',

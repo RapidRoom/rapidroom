@@ -3,13 +3,13 @@ use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, PreviewJob, PreviewSelection, PreviewTarget, PreviewTask};
 use crate::decode::formats::is_raw_file;
 use crate::decode::image_loader::{
-    self, PristineCachePolicy, load_and_composite, prepare_base_image,
+    self, PristineCachePolicy, load_and_prepare, prepare_base_image,
 };
 use crate::library::culling_preview;
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
-    MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
+    MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
     get_cached_or_generate_masks, parse_mask_definitions,
 };
 use crate::render::adjustment_utils::hydrate_adjustments;
@@ -26,9 +26,7 @@ use crate::render::gpu::output::{
 use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::image_processing::downscale_f32_image;
 use crate::render::options::{resolve_render_options, resolve_render_options_from_handle};
-use crate::render::preview::{
-    EditorRender, compute_patched, get_or_compute_stage, loaded_image_cache_hash, patched_cache_key,
-};
+use crate::render::preview::{EditorRender, base_cache_key, base_image, loaded_image_cache_hash};
 use crate::render::source::{Frame, RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
 use image::{DynamicImage, GenericImageView, ImageBuffer, Luma};
@@ -209,6 +207,7 @@ pub async fn sample_preview_area(
         let mut adjustments = js_adjustments;
         hydrate_adjustments(&state, &mut adjustments);
         crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
+        crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
 
         let transform_hash =
             loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
@@ -220,7 +219,14 @@ pub async fn sample_preview_area(
             .filter(|cached| cached.transform_hash == transform_hash)
             .map(|cached| cached.preview.clone())
             .ok_or("Editor preview is not ready")?;
-        let source = preview.render_source(&adjustments);
+        let source = preview.render_source(&adjustments).retouched(
+            preview.scale,
+            (
+                preview.unscaled_crop_offset.0 * preview.scale,
+                preview.unscaled_crop_offset.1 * preview.scale,
+            ),
+            loaded_image.is_raw,
+        );
 
         let (width, height) = source.size();
         let half = (radius * width as f32).max(1.0);
@@ -291,6 +297,7 @@ pub async fn sample_point_color_input(
         let loaded_image = active_image()?.ok_or("Active image changed")?;
         hydrate_adjustments(&state, &mut adjustments);
         crate::video::frame_adjustments(&app_handle, &loaded_image, &mut adjustments);
+        crate::masks::anchor::resolve_loaded(&mut adjustments, &loaded_image, None);
 
         let transform_hash =
             loaded_image_cache_hash(&loaded_image, calculate_transform_hash(&adjustments));
@@ -302,7 +309,14 @@ pub async fn sample_point_color_input(
             .filter(|cached| cached.transform_hash == transform_hash)
             .map(|cached| cached.preview.clone())
             .ok_or("Editor preview is not ready")?;
-        let source = preview.render_source(&adjustments);
+        let source = preview.render_source(&adjustments).retouched(
+            preview.scale,
+            (
+                preview.unscaled_crop_offset.0 * preview.scale,
+                preview.unscaled_crop_offset.1 * preview.scale,
+            ),
+            loaded_image.is_raw,
+        );
 
         let (width, height) = source.size();
         let half = (radius * width as f32).max(1.0);
@@ -468,6 +482,9 @@ pub async fn generate_uncropped_preview(
     let mut adjustments_clone = js_adjustments;
     hydrate_adjustments(&state, &mut adjustments_clone);
 
+    let mut unrotated = crate::masks::anchor::snapshot(&adjustments_clone);
+    unrotated["rotation"] = serde_json::json!(0.0);
+    crate::masks::anchor::resolve_loaded(&mut adjustments_clone, &loaded_image, Some(&unrotated));
     tokio::task::spawn_blocking(move || {
         let state = app_handle.state::<AppState>();
         let path = loaded_image.path.clone();
@@ -476,11 +493,8 @@ pub async fn generate_uncropped_preview(
         let target_dim =
             target_resolution.unwrap_or_else(|| settings.editor_preview_resolution.unwrap_or(1920));
 
-        let patched_key = patched_cache_key(&loaded_image, &adjustments_clone);
-
         let mut hasher = DefaultHasher::new();
-        patched_key.hash(&mut hasher);
-        loaded_image.source_epoch.hash(&mut hasher);
+        base_cache_key(&loaded_image, &adjustments_clone).hash(&mut hasher);
         calculate_effects_hash(&adjustments_clone).hash(&mut hasher);
         target_dim.hash(&mut hasher);
         let source_key = hasher.finish();
@@ -494,11 +508,9 @@ pub async fn generate_uncropped_preview(
         let source_image = match cached_source {
             Some(cached) => cached,
             None => {
-                let patched = get_or_compute_stage(&state.patched_cache, patched_key, || {
-                    compute_patched(&loaded_image, &adjustments_clone)
-                })?;
-                let downscaled = Arc::new(downscale_f32_image(&patched, target_dim, target_dim));
-                drop(patched);
+                let base = base_image(&state, &loaded_image, &adjustments_clone);
+                let downscaled = Arc::new(downscale_f32_image(&base, target_dim, target_dim));
+                drop(base);
 
                 let mut cache = state.uncropped_source_cache.lock().unwrap();
                 if cache.len() > 2 {
@@ -539,7 +551,8 @@ pub async fn generate_uncropped_preview(
                 },
                 ..Default::default()
             },
-        );
+        )
+        .retouched(scale_for_gpu, (0.0, 0.0), is_raw);
         let (preview_width, preview_height) = source.size();
 
         let mask_definitions: Vec<MaskDefinition> = parse_mask_definitions(&adjustments_clone);
@@ -870,16 +883,15 @@ async fn render_preview_for_path(
                 None
             };
             let (base_image, base_scale) = if let Some(decoded) = &decoded {
-                let prepared = prepare_base_image(decoded, &source_path_str, &js_adjustments)
-                    .map_err(|e| e.to_string())?;
+                let prepared = prepare_base_image(decoded, &source_path_str, &js_adjustments);
                 let scale = crate::ai::upscale::scale_between(decoded, &prepared);
                 (prepared, scale)
             } else {
                 let (img, scale) = match read_file_mapped(&source_path) {
                     Ok(mmap) => (if read_only {
-                        crate::decode::rapidroom_image_loader::load_and_composite_read_only
+                        crate::decode::rapidroom_image_loader::load_and_prepare_read_only
                     } else {
-                        load_and_composite
+                        load_and_prepare
                     })(
                         &mmap,
                         &source_path_str,
@@ -897,9 +909,9 @@ async fn render_preview_for_path(
                         );
                         let bytes = fs::read(&source_path).map_err(|io_err| io_err.to_string())?;
                         (if read_only {
-                            crate::decode::rapidroom_image_loader::load_and_composite_read_only
+                            crate::decode::rapidroom_image_loader::load_and_prepare_read_only
                         } else {
-                            load_and_composite
+                            load_and_prepare
                         })(
                             &bytes,
                             &source_path_str,
@@ -916,6 +928,12 @@ async fn render_preview_for_path(
 
             culling_preview::ensure_current(&cancel_token)?;
             drop(load_span);
+            let original_dims = match &decoded {
+                Some(decoded) => decoded.dimensions(),
+                None => crate::masks::anchor::original_dims(&base_image, base_scale),
+            };
+            let mut js_adjustments = js_adjustments;
+            crate::masks::anchor::resolve_anchors(&mut js_adjustments, None, &path, original_dims);
             let (fitted, fit_scale) = crate::render::source::fit_to_gpu(&context, &base_image);
             let scale = fit_scale * base_scale;
             let source = RenderSource::edited(
@@ -930,6 +948,7 @@ async fn render_preview_for_path(
             )
             .scaled(scale);
             let crop_offset = source.crop_offset();
+            let source = source.retouched(scale, crop_offset, is_raw);
             let (img_w, img_h) = source.size();
             if raw_pixels && u64::from(img_w) * u64::from(img_h) > 100_000_000 {
                 return Err("Measurement source exceeds 100 million rendered pixels".into());
@@ -969,7 +988,7 @@ async fn render_preview_for_path(
                     img_h,
                     scale,
                     crop_offset,
-                    warped.as_deref(),
+                    MaskContent::of(&js_adjustments, warped.as_ref()),
                 )
                 .unwrap_or_else(|| image::GrayImage::new(img_w, img_h));
                 let matte = DynamicImage::ImageLuma8(matte);
@@ -999,7 +1018,7 @@ async fn render_preview_for_path(
                         img_h,
                         scale,
                         crop_offset,
-                        warped_image.as_deref(),
+                        MaskContent::of(&js_adjustments, warped_image.as_ref()),
                     )
                 })
                 .collect();

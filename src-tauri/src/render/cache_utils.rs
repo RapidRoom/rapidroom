@@ -48,53 +48,12 @@ fn hash_camera_policy(adjustments: &serde_json::Value, hasher: &mut DefaultHashe
     }
 }
 
-fn hash_ai_patches(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
-    if let Some(patches_val) = adjustments.get("aiPatches")
-        && let Some(patches_arr) = patches_val.as_array()
-    {
-        patches_arr.len().hash(hasher);
-
-        for patch in patches_arr {
-            if let Some(id) = patch.get("id").and_then(|v| v.as_str()) {
-                id.hash(hasher);
-            }
-
-            let is_visible = patch
-                .get("visible")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(true);
-            is_visible.hash(hasher);
-
-            let mask_from_sub_masks = if let Some(patch_data) = patch.get("patchData") {
-                patch_data.to_string().hash(hasher);
-                let has_color = patch_data
-                    .get("color")
-                    .and_then(|v| v.as_str())
-                    .is_some_and(|s| !s.is_empty());
-                let has_mask = patch_data
-                    .get("mask")
-                    .and_then(|v| v.as_str())
-                    .is_some_and(|s| !s.is_empty());
-                has_color && !has_mask
-            } else {
-                patch["patchDataBase64"].as_str().unwrap_or("").hash(hasher);
-                true
-            };
-
-            if mask_from_sub_masks && let Some(sub_masks_val) = patch.get("subMasks") {
-                sub_masks_val.to_string().hash(hasher);
-            }
-
-            let invert = patch
-                .get("invert")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            invert.hash(hasher);
-        }
+fn hash_ai_bases(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
+    let steady = crate::ai::shake_reduction::is_enabled(adjustments);
+    steady.hash(hasher);
+    if steady {
+        crate::ai::shake_reduction::cache_epoch().hash(hasher);
     }
-}
-
-fn hash_ai_denoise(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
     let enabled = crate::ai::denoise::is_enabled(adjustments);
     enabled.hash(hasher);
     if enabled {
@@ -157,46 +116,17 @@ fn hash_effect_keys(adjustments: &serde_json::Value, keys: &[&str], hasher: &mut
     }
 }
 
-pub fn calculate_patch_hash(adjustments: &serde_json::Value) -> u64 {
+pub fn calculate_base_hash(adjustments: &serde_json::Value) -> u64 {
     let mut hasher = DefaultHasher::new();
-
-    hash_ai_patches(adjustments, &mut hasher);
-    hash_ai_denoise(adjustments, &mut hasher);
+    hash_ai_bases(adjustments, &mut hasher);
     hash_negative_conversion(adjustments, &mut hasher);
-
-    let uses_generated_masks = adjustments
-        .get("aiPatches")
-        .and_then(|v| v.as_array())
-        .is_some_and(|patches| {
-            patches.iter().any(|patch| {
-                patch
-                    .get("patchData")
-                    .and_then(|data| data.get("mask"))
-                    .and_then(|mask| mask.as_str())
-                    .is_none_or(|mask| mask.is_empty())
-            })
-        });
-    uses_generated_masks.hash(&mut hasher);
-
-    if uses_generated_masks {
-        hash_camera_policy(adjustments, &mut hasher);
-        hash_orientation(adjustments, &mut hasher);
-
-        for key in GEOMETRY_KEYS {
-            if let Some(val) = adjustments.get(key) {
-                key.hash(&mut hasher);
-                val.to_string().hash(&mut hasher);
-            }
-        }
-    }
-
     hasher.finish()
 }
 
 pub fn calculate_geometry_hash(adjustments: &serde_json::Value) -> u64 {
     let mut hasher = DefaultHasher::new();
 
-    calculate_patch_hash(adjustments).hash(&mut hasher);
+    calculate_base_hash(adjustments).hash(&mut hasher);
 
     for key in GEOMETRY_KEYS {
         if let Some(val) = adjustments.get(key) {
@@ -306,7 +236,7 @@ pub(crate) fn calculate_thumbnail_source_hash(
 ) -> u64 {
     let mut hasher = DefaultHasher::new();
     fingerprint.hash(&mut hasher);
-    calculate_patch_hash(adjustments).hash(&mut hasher);
+    calculate_base_hash(adjustments).hash(&mut hasher);
     (!is_geometry_identity(&get_geometry_params_from_json(path, adjustments))).hash(&mut hasher);
     // #672: the decoded base carries the recipe's lateral-CA alignment.
     crate::adjustments::rapidroom_lateral_ca::for_recipe(path, adjustments)
@@ -363,8 +293,7 @@ pub fn calculate_transform_hash(adjustments: &serde_json::Value) -> u64 {
         }
     }
 
-    hash_ai_patches(adjustments, &mut hasher);
-    hash_ai_denoise(adjustments, &mut hasher);
+    hash_ai_bases(adjustments, &mut hasher);
     hash_negative_conversion(adjustments, &mut hasher);
 
     hash_camera_policy(adjustments, &mut hasher);
@@ -376,8 +305,9 @@ pub fn calculate_full_job_hash(path: &str, adjustments: &serde_json::Value) -> u
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
     adjustments.to_string().hash(&mut hasher);
-    // A freshly generated AI-denoise result changes the GPU input without changing the JSON.
-    hash_ai_denoise(adjustments, &mut hasher);
+    // A freshly generated AI base (shake reduction, denoise, upscale) changes the GPU input
+    // without changing the JSON.
+    hash_ai_bases(adjustments, &mut hasher);
     hasher.finish()
 }
 
@@ -968,14 +898,7 @@ impl DecodeFlights {
 }
 
 pub fn clear_preview_stage_caches(state: &AppState) {
-    *state
-        .patched_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
-    *state
-        .cleanup_source_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+    *state.base_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *state
         .working_cache
         .lock()
@@ -1106,17 +1029,21 @@ mod tests {
         assert_ne!(changed, hash());
     }
 
+    /// Patches are live GPU ops: the live retouch key is what must change, while the base and
+    /// geometry stages below the retouch stay valid.
     fn assert_patch_stages_invalidated(before: &Value, after: &Value) {
-        for (stage, hash) in [
-            ("patch", calculate_patch_hash as fn(&Value) -> u64),
-            ("geometry", calculate_geometry_hash),
-            ("transform", calculate_transform_hash),
-            ("thumbnail", |adj| {
-                calculate_thumbnail_source_hash("", adj, None)
-            }),
-        ] {
-            assert_ne!(hash(before), hash(after), "stale {stage} cache");
-        }
+        use crate::masks::generation::MaskSpace;
+        use crate::retouch::live::{LiveSpace, live_key, patches_of};
+        let key = |adj: &Value| {
+            let space = LiveSpace::mask(MaskSpace {
+                size: (64, 64),
+                scale: 1.0,
+                crop_offset: (0.0, 0.0),
+            });
+            live_key(patches_of(adj), &space)
+        };
+        assert_ne!(key(before), key(after), "stale live retouch");
+        assert_eq!(calculate_base_hash(before), calculate_base_hash(after));
     }
 
     #[test]
@@ -1149,7 +1076,7 @@ mod tests {
             ] {
                 assert_ne!(hash(&before), hash(&after), "stale {map} cache");
             }
-            assert_eq!(calculate_patch_hash(&before), calculate_patch_hash(&after));
+            assert_eq!(calculate_base_hash(&before), calculate_base_hash(&after));
             assert_eq!(
                 calculate_geometry_hash(&before),
                 calculate_geometry_hash(&after)
@@ -1160,24 +1087,13 @@ mod tests {
     #[test]
     fn regenerated_same_id_equal_length_patch_invalidates_every_dependent_stage() {
         let (red, blue) = equal_length_pngs();
-        for field in ["color", "mask", "legacy"] {
+        for field in ["color", "mask"] {
             let mut before = json!({"aiPatches": [{
                 "id": "same-patch", "visible": true,
                 "patchData": {"color": red, "mask": red},
             }]});
-            if field == "legacy" {
-                before["aiPatches"][0]
-                    .as_object_mut()
-                    .unwrap()
-                    .remove("patchData");
-                before["aiPatches"][0]["patchDataBase64"] = json!(red);
-            }
             let mut after = before.clone();
-            if field == "legacy" {
-                after["aiPatches"][0]["patchDataBase64"] = json!(blue);
-            } else {
-                after["aiPatches"][0]["patchData"][field] = json!(blue);
-            }
+            after["aiPatches"][0]["patchData"][field] = json!(blue);
             assert_eq!(before.to_string().len(), after.to_string().len());
             assert_patch_stages_invalidated(&before, &after);
 
@@ -1185,6 +1101,24 @@ mod tests {
             // rebuild the patched and warped images from the replacement data.
             before["rotation"] = json!(15);
             after["rotation"] = json!(15);
+            assert_patch_stages_invalidated(&before, &after);
+        }
+    }
+
+    #[test]
+    fn long_equal_length_patch_payloads_differing_off_sample_invalidate_live_retouch() {
+        // Long payloads used to be hashed by length plus every (len / 256)-th byte.
+        let long = "A".repeat(256 * 64);
+        let mut changed = long.clone().into_bytes();
+        changed[1] = b'B';
+        let changed = String::from_utf8(changed).unwrap();
+        for field in ["color", "mask"] {
+            let before = json!({"aiPatches": [{
+                "id": "same-patch", "visible": true,
+                "patchData": {"color": long, "mask": long},
+            }]});
+            let mut after = before.clone();
+            after["aiPatches"][0]["patchData"][field] = json!(changed);
             assert_patch_stages_invalidated(&before, &after);
         }
     }
