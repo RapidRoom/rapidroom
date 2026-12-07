@@ -157,8 +157,17 @@ impl SourceTransform {
     /// frames, and fast decodes, which run no colour noise reduction): the
     /// warp applies the full lens TCA, as before.
     pub fn from_unaligned(path: &str, adjustments: &Value) -> Self {
+        Self::from_decoded(path, adjustments, None)
+    }
+
+    /// For pixels whose decode alignment is already known.
+    pub fn from_decoded(
+        path: &str,
+        adjustments: &Value,
+        alignment: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
+    ) -> Self {
         let geometry = GeometryParams {
-            decoded_lateral_ca: None,
+            decoded_lateral_ca: alignment,
             ..get_geometry_params_from_json(path, adjustments)
         };
         Self::from_geometry(geometry, adjustments)

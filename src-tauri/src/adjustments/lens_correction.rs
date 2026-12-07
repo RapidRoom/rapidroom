@@ -997,6 +997,11 @@ pub(crate) fn load_bundled_db() -> LensDatabase {
 }
 
 #[cfg(test)]
+pub(crate) fn init_test_lensfun_db() {
+    DATABASE.get_or_init(load_bundled_db);
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
