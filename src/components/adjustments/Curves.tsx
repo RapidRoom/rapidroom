@@ -21,6 +21,7 @@ import { useContextMenu } from '../../context/ContextMenuContext';
 import { useLiveValues } from '../../context/SliderKeyframeContext';
 import Text from '../ui/Text';
 import Slider from '../ui/Slider';
+import CurvePresetControl from '../rapidroom/CurvePresetControl';
 import { TextColors, TextVariants, TextWeights } from '../../types/typography';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useVideoPlaying } from '../../store/videoIntegration';
@@ -299,8 +300,9 @@ function convertParametricToPoints(settings: ParametricCurveSettings): Array<Coo
 
 const POINT_HIT_RADIUS_PX = 12;
 const MIN_POINT_GAP_X = 1;
+const MAX_CURVE_POINTS = 16;
 
-function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragStateChange }: CurveGraphProps) {
+function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, onDragStateChange }: CurveGraphProps) {
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const [curveMode, setCurveMode] = useState<'point' | 'parametric'>(adjustments.curveMode || 'point');
@@ -323,6 +325,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
   const parametricCurvesRef = useRef(parametricCurves);
 
   const lastPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragSourceRef = useRef<'mouse' | 'touch' | null>(null);
   const accumulatedPointRef = useRef<Coord>({ x: 0, y: 0 });
   const accumulatedSplitRef = useRef<number>(0);
 
@@ -510,20 +513,27 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
       onDragStateChange?.(false);
     };
 
-    if (draggingPointIndex !== null || draggingSplitKey !== null) {
-      window.addEventListener('mousemove', handleMove, { passive: false });
-      window.addEventListener('mouseup', handleUp);
+    if (draggingPointIndex === null && draggingSplitKey === null) return;
+
+    const dragSource = dragSourceRef.current;
+    if (dragSource === 'touch') {
       window.addEventListener('touchmove', handleMove, { passive: false });
       window.addEventListener('touchend', handleUp);
       window.addEventListener('touchcancel', handleUp);
+    } else {
+      window.addEventListener('mousemove', handleMove, { passive: false });
+      window.addEventListener('mouseup', handleUp);
     }
 
     return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-      window.removeEventListener('touchmove', handleMove);
-      window.removeEventListener('touchend', handleUp);
-      window.removeEventListener('touchcancel', handleUp);
+      if (dragSource === 'touch') {
+        window.removeEventListener('touchmove', handleMove);
+        window.removeEventListener('touchend', handleUp);
+        window.removeEventListener('touchcancel', handleUp);
+      } else {
+        window.removeEventListener('mousemove', handleMove);
+        window.removeEventListener('mouseup', handleUp);
+      }
     };
   }, [draggingPointIndex, draggingSplitKey, isParametricMode]);
 
@@ -558,6 +568,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
 
+    dragSourceRef.current = 'touches' in e ? 'touch' : 'mouse';
     lastPointerRef.current = { x: clientX, y: clientY };
     accumulatedPointRef.current = { ...activePoints[index] };
 
@@ -611,6 +622,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
     const x = Math.max(0, Math.min(255, ((clientX - rect.left) / rect.width) * 255));
     const y = Math.max(0, Math.min(255, 255 - ((clientY - rect.top) / rect.height) * 255));
 
+    if (activePoints.length >= MAX_CURVE_POINTS) return;
     if (activePoints.some((p: Coord) => Math.abs(p.x - x) < MIN_POINT_GAP_X)) return;
 
     onDragStateChange?.(true);
@@ -618,6 +630,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
     const newPoints = [...activePoints, { x, y }].sort((a: Coord, b: Coord) => a.x - b.x);
     const newPointIndex = newPoints.findIndex((p: Coord) => p.x === x && p.y === y);
 
+    dragSourceRef.current = 'touches' in e ? 'touch' : 'mouse';
     lastPointerRef.current = { x: clientX, y: clientY };
     accumulatedPointRef.current = { x, y };
 
@@ -857,6 +870,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
 
   return (
     <div className="select-none touch-none" ref={containerRef}>
+      {!isForMask && <CurvePresetControl adjustments={adjustments} setAdjustments={setAdjustments} />}
       <div className="flex items-center justify-between gap-2 mb-2 mt-2">
         <div className="flex items-center gap-1 p-1 rounded-lg bg-surface-secondary shrink-0">
           <button
@@ -1046,6 +1060,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
                           onMouseDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            dragSourceRef.current = 'mouse';
                             lastPointerRef.current = { x: e.clientX, y: e.clientY };
                             accumulatedSplitRef.current = value;
                             localParametricSettingsRef.current = { ...activeParametricSettings };
@@ -1054,6 +1069,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, theme, onDragState
                           onTouchStart={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            dragSourceRef.current = 'touch';
                             lastPointerRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
                             accumulatedSplitRef.current = value;
                             localParametricSettingsRef.current = { ...activeParametricSettings };

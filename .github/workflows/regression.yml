@@ -4,6 +4,7 @@ name: Regression check
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src-tauri/**'
       - 'rapidroom/regression/**'
@@ -23,6 +24,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 env:
   # 6 of the smaller raws x all 3 adjustment sets = 18 renders per run.
@@ -35,6 +37,7 @@ env:
 
 jobs:
   regression:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -55,9 +58,9 @@ jobs:
           dpkg-query -W mesa-vulkan-drivers libvulkan1
           nproc; free -g; df -h / /mnt
 
-      - name: Test before/after panel provenance
+      - name: Test comparison status and before/after panel provenance
         working-directory: rapidroom/regression
-        run: python3 -m unittest -v test_panels.py
+        run: python3 -m unittest -v test_baseline_check.py test_panels.py
 
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -147,15 +150,61 @@ jobs:
           name: ci-reference
           path: ${{ env.WORK }}/ci-reference.json
 
-      - name: Compare with ci-reference.json
-        id: compare
+      - name: Check render hashes against ci-reference.json
+        id: hashes
         if: ${{ !inputs.record && hashFiles('rapidroom/regression/ci-reference.json') != '' }}
         run: |
+          summary="$WORK/report/diff-summary.json"
+          status=0
           python3 rapidroom/regression/baseline.py check "$REFERENCE" "$WORK/run1" \
-            --json "$WORK/report/diff-summary.json" --copy-differing "$WORK/report/differing"
+            --distinct-diff-exit-code --json "$summary" --copy-differing "$WORK/report/differing" || status=$?
+          case "$status" in
+            0) echo "match=true" >> "$GITHUB_OUTPUT" ;;
+            3)
+              counts=$(jq -er 'select(.n_failed > 0) | "differ=\(.n_failed)\ntotal=\(.n_images)"' "$summary")
+              echo "$counts" >> "$GITHUB_OUTPUT"
+              ;;
+            *) exit "$status" ;;
+          esac
+
+      # Both upstream-sync merge paths require this Jobs API step to succeed.
+      - name: Compare with ci-reference.json
+        if: steps.hashes.outputs.match == 'true'
+        run: |
+          echo "### Regression: all renders match the reference" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report render differences
+        if: steps.hashes.outputs.differ != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DIFFER: ${{ steps.hashes.outputs.differ }}
+          TOTAL: ${{ steps.hashes.outputs.total }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # A rerun uses the original event. Look up the PR's labels now.
+            expected=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+              --jq 'any(.labels[]; .name == "rendering-change")')
+            if [[ "$expected" == true ]]; then
+              message="expected render change: $DIFFER of $TOTAL renders differ, awaiting the maintainer's render OK"
+              echo "### $message" >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice::$message"
+              exit 0
+            fi
+          fi
+
+          {
+            echo "### Unexpected render change: $DIFFER of $TOTAL renders differ"
+            case "$GITHUB_EVENT_NAME" in
+              pull_request) echo "Add the rendering-change label, then re-run the check if the differences are intentional." ;;
+              push) echo "Pixel differences from the committed reference fail the check on main." ;;
+              *) echo "Pixel differences from the committed reference fail this comparison." ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
       - name: Before/after panels from the checked base
-        if: failure() && github.event_name == 'pull_request' && (steps.compare.outcome == 'failure' || steps.determinism.outcome == 'failure')
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.hashes.outputs.differ != '' || steps.determinism.outcome == 'failure') }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -190,7 +239,7 @@ jobs:
           rm -rf "$WORK/run1" "$WORK/run2" "$WORK/base" "$WORK/report/differing" "$WORK/report/nondeterministic"
 
       - name: Upload the differing renders and diff summary
-        if: failure()
+        if: ${{ !cancelled() && (failure() || steps.hashes.outputs.differ != '') }}
         uses: actions/upload-artifact@v4
         with:
           name: regression-diff

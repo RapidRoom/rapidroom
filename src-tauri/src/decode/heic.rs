@@ -18,6 +18,7 @@ pub struct HeifImage {
 
 #[derive(Default)]
 struct Container {
+    dimensions: Option<(u32, u32)>,
     icc: Option<Vec<u8>>,
     nclx: Option<(ColorPrimaries, Option<HdrTransfer>)>,
     max_content_light: Option<u16>,
@@ -34,6 +35,11 @@ struct Container {
 impl Container {
     fn add_primary(&mut self, kind: &[u8; 4], payload: &[u8]) {
         match (kind, payload.split_first_chunk::<4>()) {
+            (b"ispe", Some((_, data))) if data.len() >= 8 => {
+                let width = u32::from_be_bytes(data[..4].try_into().unwrap());
+                let height = u32::from_be_bytes(data[4..8].try_into().unwrap());
+                self.dimensions = Some((width, height));
+            }
             (b"colr", Some((b"nclx", data))) if data.len() >= 4 => {
                 let primaries = u16::from_be_bytes([data[0], data[1]]);
                 let transfer = match u16::from_be_bytes([data[2], data[3]]) {
@@ -93,6 +99,10 @@ impl Container {
 
 pub fn is_heif(bytes: &[u8]) -> bool {
     has_ftyp_brand(bytes, &HEIF_BRANDS) && !is_avif(bytes)
+}
+
+pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    read_container(bytes)?.dimensions
 }
 
 fn boxes(mut data: &[u8]) -> impl Iterator<Item = (&[u8; 4], &[u8])> {

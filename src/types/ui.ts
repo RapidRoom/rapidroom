@@ -43,6 +43,7 @@ export enum Panel {
   Tethering = 'tethering',
   Filmstrip = 'filmstrip',
   Terminal = 'terminal',
+  History = 'history',
   MediaPool = 'mediaPool',
   Inspector = 'inspector',
   Effects = 'effects',
@@ -84,6 +85,7 @@ export interface UiVisibility {
 }
 
 export interface CollapsibleSectionsState {
+  [key: string]: boolean | undefined;
   basic: boolean;
   color: boolean;
   curves: boolean;

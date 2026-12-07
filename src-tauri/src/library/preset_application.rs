@@ -117,17 +117,35 @@ fn read_record(sidecar: &Path) -> Result<Option<AppliedPreset>, String> {
 }
 
 #[tauri::command]
-pub fn load_applied_preset(path: String) -> Result<Option<AppliedPreset>, String> {
+pub async fn load_applied_preset(path: String) -> Result<Option<AppliedPreset>, String> {
+    tauri::async_runtime::spawn_blocking(move || load_applied_preset_blocking(path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn load_applied_preset_blocking(path: String) -> Result<Option<AppliedPreset>, String> {
     let (_, sidecar) = crate::library::sidecars::parse_virtual_path(&path);
     read_record(&sidecar)
 }
 
 #[tauri::command]
-pub fn save_applied_preset(
+pub async fn save_applied_preset(
     path: String,
     record: Option<AppliedPreset>,
     adjustments: Option<Value>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        save_applied_preset_blocking(path, record, adjustments)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn save_applied_preset_blocking(
+    path: String,
+    record: Option<AppliedPreset>,
+    adjustments: Option<Value>,
+) -> Result<Option<String>, String> {
     if record.as_ref().is_some_and(|record| !record.valid())
         || adjustments.as_ref().is_some_and(|value| !value.is_object())
     {
@@ -291,13 +309,14 @@ mod tests {
             {"presetId":"two","name":"Two","amount":50,"adjustments":{"shadows":30}}
         ],"overrides":[{"path":["exposure"],"value":1.25},{"path":["contrast"],"value":7}],"result":controls});
         let stack: AppliedPreset = serde_json::from_value(value.clone()).unwrap();
-        save_applied_preset(source.clone(), Some(stack.clone()), Some(controls.clone())).unwrap();
+        save_applied_preset_blocking(source.clone(), Some(stack.clone()), Some(controls.clone()))
+            .unwrap();
         assert_eq!(
-            load_applied_preset(source.clone()).unwrap(),
+            load_applied_preset_blocking(source.clone()).unwrap(),
             Some(stack.clone())
         );
         assert!(
-            save_applied_preset(
+            save_applied_preset_blocking(
                 source.clone(),
                 Some(stack.clone()),
                 Some(json!({"exposure":99}))
@@ -312,8 +331,12 @@ mod tests {
         value["stack"]["entries"][1]["presetId"] = json!("one");
         let invalid: AppliedPreset = serde_json::from_value(value).unwrap();
         assert!(
-            save_applied_preset(source.clone(), Some(invalid), Some(json!({"exposure":99})))
-                .is_err()
+            save_applied_preset_blocking(
+                source.clone(),
+                Some(invalid),
+                Some(json!({"exposure":99}))
+            )
+            .is_err()
         );
         let after_rejection: Value =
             serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
@@ -323,13 +346,16 @@ mod tests {
         std::fs::write(&sidecar, serde_json::to_vec(&imported).unwrap()).unwrap();
         // Completing a paused metadata write retains recipe/Amount without
         // sending the pre-import controls back over the imported pixels.
-        save_applied_preset(source.clone(), Some(stack.clone()), None).unwrap();
+        save_applied_preset_blocking(source.clone(), Some(stack.clone()), None).unwrap();
         let after_import: Value =
             serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(after_import["adjustments"], imported["adjustments"]);
-        assert_eq!(load_applied_preset(source.clone()).unwrap(), Some(stack));
-        save_applied_preset(source.clone(), None, Some(controls.clone())).unwrap();
-        assert_eq!(load_applied_preset(source).unwrap(), None);
+        assert_eq!(
+            load_applied_preset_blocking(source.clone()).unwrap(),
+            Some(stack)
+        );
+        save_applied_preset_blocking(source.clone(), None, Some(controls.clone())).unwrap();
+        assert_eq!(load_applied_preset_blocking(source).unwrap(), None);
         let cleared: Value = serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(cleared["adjustments"], controls);
         assert_eq!(cleared["unknown"], original["unknown"]);

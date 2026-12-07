@@ -3,6 +3,7 @@ name: Quick noise fixture controls
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - rapidroom/validation/quick-noise/**
       - .github/workflows/quick-noise-fixtures.yml
@@ -15,8 +16,14 @@ on:
 permissions:
   contents: read
 
+# Pushes to main: a newer push cancels a queued or running run for an older main commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main-push') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
 jobs:
   fixture-controls:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:

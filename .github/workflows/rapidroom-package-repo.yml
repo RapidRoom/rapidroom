@@ -1,0 +1,309 @@
+name: 'RapidRoom package repository'
+
+# Publishes a signed apt and dnf repository on GitHub Pages
+# (https://rapidroom.github.io/rapidroom/) from the .deb and .rpm assets of the
+# latest three published, non-prerelease releases. The whole site is rebuilt on
+# every run, and nothing is committed to git. See rapidroom/RELEASING.md.
+#
+# A `release` event runs the copy of this file that is in the tagged commit, so
+# this job needs no checkout: it takes everything from the releases and from the
+# PACKAGE_SIGNING_KEY secret.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: rapidroom-package-repo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SITE_URL: https://rapidroom.github.io/rapidroom
+
+jobs:
+  build:
+    if: github.repository == 'RapidRoom/rapidroom' && (github.event_name != 'release' || !github.event.release.prerelease)
+    runs-on: ubuntu-24.04
+    outputs:
+      has_deb: ${{ steps.collect.outputs.has_deb }}
+      has_rpm: ${{ steps.collect.outputs.has_rpm }}
+      deb_package: ${{ steps.collect.outputs.deb_package }}
+    steps:
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apt-utils createrepo-c rpm gnupg
+
+      - name: Collect packages from the latest three published releases
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | [.published_at, .tag_name] | @tsv' \
+            | sort -r | sed -n '1,3p' > releases.tsv
+          if [[ ! -s releases.tsv ]]; then
+            echo "::error::No published, non-prerelease releases found."
+            exit 1
+          fi
+          mkdir -p debs rpms
+          : > versions.txt
+          while IFS=$'\t' read -r published tag; do
+            echo "Release ${tag} (published ${published})"
+            echo "${tag}" >> versions.txt
+            names="$(gh release view "${tag}" -R "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
+            deb="RapidRoom_${tag}_amd64.deb"
+            rpm="RapidRoom_${tag}_x86_64.rpm"
+            if grep -Fxq "$deb" <<< "$names"; then
+              gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$deb" -D debs
+              test "$(dpkg-deb -f "debs/$deb" Package)" = rapid-room
+              test "$(dpkg-deb -f "debs/$deb" Architecture)" = amd64
+            else
+              echo "::notice::${tag} has no release .deb; skipping it for apt."
+            fi
+            if grep -Fxq "$rpm" <<< "$names"; then
+              gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$rpm" -D rpms
+              test "$(rpm -qp --queryformat '%{NAME} %{VERSION} %{ARCH}' "rpms/$rpm")" = "rapid-room ${tag#v} x86_64"
+            else
+              echo "::notice::${tag} has no release .rpm; skipping it for dnf."
+            fi
+          done < releases.tsv
+          shopt -s nullglob
+          debs=(debs/*.deb)
+          rpms=(rpms/*.rpm)
+          echo "has_deb=$([[ ${#debs[@]} -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "has_rpm=$([[ ${#rpms[@]} -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [[ ${#debs[@]} -gt 0 ]]; then
+            pkg="$(dpkg-deb -f "${debs[0]}" Package)"
+            echo "deb_package=${pkg}" >> "$GITHUB_OUTPUT"
+            echo "apt package name: ${pkg}"
+          fi
+          ls -l debs rpms
+
+      - name: Import the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY" ]]; then
+            echo "::error::The PACKAGE_SIGNING_KEY secret is not set."
+            exit 1
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          fpr="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')"
+          if [[ -z "$fpr" ]]; then
+            echo "::error::No secret key found after import."
+            exit 1
+          fi
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          echo "SIGNING_FPR=$fpr" >> "$GITHUB_ENV"
+          echo "Signing key fingerprint: $fpr"
+
+      - name: Build the site
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          site="$PWD/site"
+          mkdir -p "$site/apt/pool/main/r/rapid-room" "$site/rpm"
+          touch "$site/.nojekyll"
+
+          # Public key, armored and binary (for apt's signed-by).
+          gpg --batch --armor --export "$SIGNING_FPR" > "$site/rapidroom-archive-key.asc"
+          gpg --batch --export "$SIGNING_FPR" > "$site/rapidroom-archive-key.gpg"
+
+          # ---- apt ----
+          for f in debs/*.deb; do cp "$f" "$site/apt/pool/main/r/rapid-room/"; done
+          (
+            cd "$site/apt"
+            d=dists/stable/main/binary-amd64
+            mkdir -p "$d"
+            apt-ftparchive packages pool > "$d/Packages"
+            gzip -9nk "$d/Packages"
+            apt-ftparchive \
+              -o APT::FTPArchive::Release::Origin=RapidRoom \
+              -o APT::FTPArchive::Release::Label=RapidRoom \
+              -o APT::FTPArchive::Release::Suite=stable \
+              -o APT::FTPArchive::Release::Codename=stable \
+              -o APT::FTPArchive::Release::Architectures=amd64 \
+              -o APT::FTPArchive::Release::Components=main \
+              -o APT::FTPArchive::Release::Description="RapidRoom packages" \
+              release dists/stable > dists/stable/Release
+            gpg --batch --yes --digest-algo SHA256 --default-key "$SIGNING_FPR" \
+              --clearsign -o dists/stable/InRelease dists/stable/Release
+            gpg --batch --yes --digest-algo SHA256 --default-key "$SIGNING_FPR" \
+              --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
+          )
+          gpgv --keyring "$site/rapidroom-archive-key.gpg" "$site/apt/dists/stable/InRelease"
+          gpgv --keyring "$site/rapidroom-archive-key.gpg" "$site/apt/dists/stable/Release.gpg" "$site/apt/dists/stable/Release"
+
+          # ---- dnf ----
+          # Sign copies of the rpms; the release assets stay untouched.
+          for f in rpms/*.rpm; do cp "$f" "$site/rpm/"; done
+          rpms=("$site"/rpm/*.rpm)
+          if [[ ${#rpms[@]} -gt 0 ]]; then
+            rpmsign --define "_gpg_path $GNUPGHOME" --define "_gpg_name $SIGNING_FPR" --addsign "${rpms[@]}"
+            rpmdb="$RUNNER_TEMP/rpmdb"
+            mkdir -p "$rpmdb"
+            rpm --dbpath "$rpmdb" --import "$site/rapidroom-archive-key.asc"
+            rpm --dbpath "$rpmdb" -K "${rpms[@]}"
+          else
+            echo "::notice::No release RPMs to index; skipping the Fedora install check."
+          fi
+          createrepo_c --quiet "$site/rpm"
+          gpg --batch --yes --default-key "$SIGNING_FPR" --armor --detach-sign \
+            -o "$site/rpm/repodata/repomd.xml.asc" "$site/rpm/repodata/repomd.xml"
+          gpg --batch --verify "$site/rpm/repodata/repomd.xml.asc" "$site/rpm/repodata/repomd.xml"
+
+          cat > "$site/rapidroom.repo" <<EOF
+          [rapidroom]
+          name=RapidRoom
+          baseurl=${SITE_URL}/rpm/
+          enabled=1
+          gpgcheck=1
+          repo_gpgcheck=1
+          gpgkey=${SITE_URL}/rapidroom-archive-key.asc
+          EOF
+
+          # ---- index page ----
+          fpr_spaced="$(sed -E 's/(.{4})/\1 /g; s/ +$//' <<< "$SIGNING_FPR")"
+          versions="$(paste -sd, versions.txt | sed 's/,/, /g')"
+          sed -e "s|@SITE_URL@|${SITE_URL}|g" \
+              -e "s|@FPR@|${fpr_spaced}|g" \
+              -e "s|@VERSIONS@|${versions}|g" > "$site/index.html" <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>RapidRoom package repository</title>
+          <style>
+          body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+          pre { background: #f2f2f2; color: #111; padding: .75rem 1rem; overflow-x: auto; border-radius: 6px; }
+          code { font-family: ui-monospace, monospace; }
+          @media (prefers-color-scheme: dark) { body { background: #151515; color: #e8e8e8; } pre { background: #242424; color: #e8e8e8; } a { color: #8ab4ff; } }
+          </style>
+          </head>
+          <body>
+          <h1>RapidRoom package repository</h1>
+          <p>Signed apt and dnf packages for <a href="https://github.com/RapidRoom/rapidroom">RapidRoom</a> (x86_64). Once it is set up, <code>apt upgrade</code> and <code>dnf upgrade</code> bring new releases. Current releases: @VERSIONS@.</p>
+          <h2>Fedora</h2>
+          <pre>sudo curl -fsSLo /etc/yum.repos.d/rapidroom.repo @SITE_URL@/rapidroom.repo
+          sudo dnf install rapid-room</pre>
+          <h2>Debian and Ubuntu</h2>
+          <pre>sudo install -d -m 0755 /etc/apt/keyrings
+          sudo curl -fsSLo /etc/apt/keyrings/rapidroom.gpg @SITE_URL@/rapidroom-archive-key.gpg
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rapidroom.gpg] @SITE_URL@/apt stable main" | sudo tee /etc/apt/sources.list.d/rapidroom.list
+          sudo apt update
+          sudo apt install rapid-room</pre>
+          <h2>Signing key</h2>
+          <p>Packages and repository metadata are signed with <a href="rapidroom-archive-key.asc">this key</a> (also <a href="rapidroom-archive-key.gpg">in binary form</a>). Fingerprint: <code>@FPR@</code></p>
+          </body>
+          </html>
+          HTML
+
+          find "$site" -type f | sort
+          du -sh "$site"
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gnupg"
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify-dnf:
+    name: Verify dnf install
+    needs: [build, deploy]
+    if: needs.build.outputs.has_rpm == 'true'
+    runs-on: ubuntu-24.04
+    container: fedora:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install from the live repository
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 \
+            "${SITE_URL}/rapidroom.repo" -o /etc/yum.repos.d/rapidroom.repo
+          cat /etc/yum.repos.d/rapidroom.repo
+          grep -qx 'gpgcheck=1' /etc/yum.repos.d/rapidroom.repo
+          grep -qx 'repo_gpgcheck=1' /etc/yum.repos.d/rapidroom.repo
+          for attempt in 1 2 3; do
+            if dnf --refresh --setopt=retries=10 install -y rapid-room 2>&1 | tee /tmp/dnf-install.log; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] \
+              || grep -Eiq 'GPG check FAILED|signature (verification )?(failed|failure|invalid)' /tmp/dnf-install.log \
+              || ! grep -Eiq 'curl error \((5|6|7|18|28|52|55|56)\)|status code: (408|429|5[0-9]{2})' /tmp/dnf-install.log; then
+              echo "::error::dnf install did not succeed"
+              exit 1
+            fi
+            echo "::notice::Transient download error (attempt $attempt); retrying."
+            sleep 20
+          done
+          rpm -q rapid-room
+          sig="$(rpm -q --qf '%{RSAHEADER:pgpsig}' rapid-room)"
+          echo "Package signature: $sig"
+          [[ "$sig" != "(none)" ]]
+          test -x /usr/bin/rapidroom
+
+  verify-apt:
+    name: Verify apt install
+    needs: [build, deploy]
+    if: needs.build.outputs.has_deb == 'true'
+    runs-on: ubuntu-24.04
+    container: debian:stable
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install from the live repository
+        env:
+          PACKAGE: ${{ needs.build.outputs.deb_package }}
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl
+          for i in $(seq 1 20); do
+            if curl -fsSL "${SITE_URL}/rapidroom-archive-key.gpg" -o /tmp/rapidroom.gpg; then break; fi
+            echo "Waiting for the site (attempt $i)"; sleep 15
+          done
+          install -d -m 0755 /etc/apt/keyrings
+          install -m 0644 /tmp/rapidroom.gpg /etc/apt/keyrings/rapidroom.gpg
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rapidroom.gpg] ${SITE_URL}/apt stable main" > /etc/apt/sources.list.d/rapidroom.list
+          for i in 1 2 3 4 5 6; do
+            apt-get update 2>&1 | tee /tmp/apt-update.log
+            if ! grep -E '^(W|E):.*rapidroom' /tmp/apt-update.log; then break; fi
+            echo "Repository not ready or not verified (attempt $i)"; sleep 20
+            if [[ $i -eq 6 ]]; then echo "::error::apt update did not verify the repository"; exit 1; fi
+          done
+          grep -q 'rapidroom.github.io' /tmp/apt-update.log
+          apt-cache policy "$PACKAGE"
+          apt-get install -y "$PACKAGE"
+          dpkg -s "$PACKAGE" | sed -n '1,8p'
+          test -x /usr/bin/rapidroom

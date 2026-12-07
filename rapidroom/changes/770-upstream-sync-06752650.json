@@ -1,0 +1,23 @@
+{
+  "id": "770-upstream-sync-06752650",
+  "title": "Sync RapidRAW through 06752650",
+  "category": "feature",
+  "landed": "2026-12-06",
+  "authors": ["CyberTimon", "Z41sArrebol", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/067526501",
+    "https://github.com/CyberTimon/RapidRAW/commit/ed0b35bc2",
+    "https://github.com/CyberTimon/RapidRAW/commit/b4dd01980",
+    "https://github.com/CyberTimon/RapidRAW/commit/1288685ca",
+    "https://github.com/CyberTimon/RapidRAW/commit/44bebcf7c",
+    "https://github.com/CyberTimon/RapidRAW/commit/0b76e3786",
+    "https://github.com/CyberTimon/RapidRAW/commit/76494d5d8",
+    "https://github.com/CyberTimon/RapidRAW/commit/8a46d8f5a"
+  ],
+  "upstream_issues": ["CyberTimon/RapidRAW#2355"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2397", "CyberTimon/RapidRAW#2361"],
+  "rendering_change": true,
+  "highlight": "AI shake reduction sharpens handheld blur, and retouch, clone, heal, liquify and generative fill are now live GPU edits that stay anchored to the image when you crop, rotate or transform.",
+  "notes": "Upstream rebuilt the retouch tools and generative fill as live GPU operations anchored to image content (patches are no longer composited into the base image on the CPU), added AI shake reduction in a combined Enhance section, moved hot-pixel removal to the GPU with faster demosaic and capture sharpening, made speed-edit keys follow physical key positions, and merged {sequence:N}. RapidRoom adapts: thumbnails, the editor, exports, presets and previews use upstream's anchored live retouch; the rendered-RAW denoise queue bakes patches with upstream's GPU retouch instead of the removed CPU compositor; full-payload patch hashing (CyberTimon/RapidRAW#2345) now lives in the live retouch key; base-image cache keys keep the decode epoch and load generation; RapidRoom's AI mask stale-result guard keeps upstream's geometry anchor. Thumbnails of photos with AI patches no longer force a full RAW decode, since live patches scale with the image. Render changes require maintainer review."
+}

@@ -7,6 +7,11 @@ on:
       - main
   pull_request:
 
+# Pushes to main: a newer push cancels a queued or running run for an older main commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main-push') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
 jobs:
   vitest:
     name: Vitest
@@ -24,8 +29,17 @@ jobs:
           node rapidroom/assist/generate-controls.mjs --check
           node --test rapidroom/assist/judge.test.mjs
 
+      - name: Check agent-build cache isolation
+        run: node --test rapidroom/agent-build-cache.test.mjs
+
       - name: Install dependencies
         run: npm ci
+
+      # Blocking here: upstream's lint.yml runs the same check with continue-on-error.
+      - name: Check translation catalogs
+        run: |
+          npm run i18n:check
+          node src/i18n/check-duplicate-keys.mjs
 
       - name: Run tests
         run: npm test

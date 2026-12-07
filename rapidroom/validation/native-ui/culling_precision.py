@@ -45,7 +45,9 @@ def run_culling_precision(smoke):
     source = str(smoke.case / "input/smoke.ARW")
     metadata = invoke("load_metadata", {"path": source})
     adjustments = metadata.get("adjustments") or {}
-    if adjustments.get("lensCorrectionMode") != "auto" or not adjustments.get("lensDistortionParams"):
+    # The camera recipe (Sony tables) carries no lensDistortionParams; a Lensfun profile does.
+    camera_recipe = adjustments.get("cameraLensCorrectionVersion") == 1 and adjustments.get("lensMaker")
+    if adjustments.get("lensCorrectionMode") != "auto" or not (adjustments.get("lensDistortionParams") or camera_recipe):
         raise RuntimeError("Culling regression requires the saved automatic lens payload")
     generation = invoke("begin_culling_preview_batch", {})
     rows = []
@@ -93,7 +95,6 @@ def run_culling_precision(smoke):
             &&e.getBoundingClientRect().width>0);
           if(!e)throw Error('Missing precision thumbnail');
           e.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0}));return true;""", [name])
-        wait_for(lambda: smoke.execute("""return [...document.querySelectorAll('[data-editor-info-line] [title]')]
-          .some(e=>e.title.startsWith(arguments[0]+' - '));""", [name]), "restored " + name)
+        wait_for(lambda: smoke.editor_shows(name), "restored " + name)
     smoke.stable_preview("culling-precision-restored")
     smoke.step("ordinary and Culling previews remain byte-exact after compaction", checks)

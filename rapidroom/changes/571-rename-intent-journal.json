@@ -1,0 +1,14 @@
+{
+  "id": "batch-rename-intent-journal",
+  "title": "Persist a crash-recovery intent journal during batch rename",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Batch rename journals file and directory identities before staging and uses no-clobber renames. Startup can roll back interrupted file moves or finish album and undo updates after the files reach their final names. Album path updates keep the existing JSON array and record a replay receipt so recovery cannot apply a swap twice. Startup shows a notice if recovery needs attention. Ambiguous file replacements and unavailable volumes retain the journal."
+}

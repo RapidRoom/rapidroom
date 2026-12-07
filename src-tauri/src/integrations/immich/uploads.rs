@@ -54,7 +54,7 @@ pub fn prepare_export(
     if let Ok(entries) = std::fs::read_dir(&root) {
         for entry in entries.flatten() {
             if !targets.contains_key(&entry.path()) {
-                let _ = std::fs::remove_dir_all(entry.path());
+                let _ = std::fs::remove_dir(entry.path());
             }
         }
     }
@@ -80,6 +80,13 @@ fn export_target(output: &Path) -> Option<ExportTarget> {
         .ancestors()
         .skip(1)
         .find_map(|folder| EXPORT_TARGETS.lock().unwrap().get(folder).cloned())
+}
+
+pub fn finish_export(folder: &Path) {
+    let target = EXPORT_TARGETS.lock().unwrap().remove(folder);
+    if target.is_some() {
+        let _ = std::fs::remove_dir(folder);
+    }
 }
 
 fn file_name_of(path: &Path) -> String {
@@ -125,9 +132,21 @@ pub fn on_exported(
         &target,
         output_path,
     ));
-    let _ = std::fs::remove_file(output_path);
     announce(app_handle, &file_name, result.is_ok());
-    result.map_err(|e| format!("Immich upload of {file_name} failed: {e}"))
+    complete_export(output_path, result)
+}
+
+fn complete_export(output_path: &Path, result: Result<(), String>) -> Result<(), String> {
+    if result.is_ok() {
+        let _ = std::fs::remove_file(output_path);
+    }
+    result.map_err(|error| {
+        format!(
+            "Immich upload of {} failed: {error}. Output kept at {}",
+            file_name_of(output_path),
+            output_path.display()
+        )
+    })
 }
 
 async fn upload_export(
@@ -345,6 +364,11 @@ async fn asset_for(
     upload_original(app_handle, session, &source).await
 }
 
+async fn uploaded_cache_path(session: &Session, id: &str) -> Result<PathBuf, String> {
+    let asset = session.client.asset(id).await?;
+    Ok(super::resolve::cache_path(&asset, &session.cache_dir))
+}
+
 async fn upload_original(
     app_handle: &AppHandle,
     session: &Session,
@@ -357,8 +381,7 @@ async fn upload_original(
         .await?;
     let id = uploaded.id;
 
-    let file_name = source.file_name().ok_or("Invalid file name")?;
-    let target = session.cache_dir.join(&id).join(file_name);
+    let target = uploaded_cache_path(session, &id).await?;
     std::fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
     if !target.exists() {
         std::fs::copy(source, &target)
@@ -396,4 +419,72 @@ fn file_time(path: &Path) -> String {
         .map(chrono::DateTime::<chrono::Utc>::from)
         .unwrap_or_else(|_| chrono::Utc::now())
         .to_rfc3339()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn failed_photo_upload_keeps_the_output_and_success_removes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("photo.jpg");
+        std::fs::write(&output, b"rendered").unwrap();
+        let error = complete_export(&output, Err("network unavailable".into())).unwrap_err();
+        assert!(output.exists());
+        assert!(error.contains("network unavailable"));
+        assert!(error.contains(&output.to_string_lossy().into_owned()));
+
+        complete_export(&output, Ok(())).unwrap();
+        assert!(!output.exists());
+    }
+
+    #[test]
+    fn finishing_an_empty_export_releases_its_target_and_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("batch");
+        std::fs::create_dir(&folder).unwrap();
+        EXPORT_TARGETS.lock().unwrap().insert(
+            folder.clone(),
+            ExportTarget {
+                album: ExportAlbum::None,
+                with_original: false,
+            },
+        );
+        assert!(export_target(&folder.join("photo.jpg")).is_some());
+        finish_export(&folder);
+        assert!(export_target(&folder.join("photo.jpg")).is_none());
+        assert!(!folder.exists());
+    }
+
+    #[tokio::test]
+    async fn uploaded_cache_path_uses_the_server_asset_name() {
+        const ID: &str = "00000000-0000-0000-0000-000000000001";
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 2048];
+            let _ = stream.read(&mut request).await.unwrap();
+            let body =
+                format!(r#"{{"id":"{ID}","type":"IMAGE","originalFileName":"Server:Name.ARW"}}"#);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).await.unwrap();
+        });
+        let cache_dir = tempfile::tempdir().unwrap();
+        let session = Session {
+            settings: crate::integrations::immich::ImmichSettings::default(),
+            client: Arc::new(ImmichClient::new(&format!("http://{address}"), "test-key").unwrap()),
+            server: "test".into(),
+            cache_dir: cache_dir.path().to_path_buf(),
+        };
+
+        let target = uploaded_cache_path(&session, ID).await.unwrap();
+        assert_eq!(target, cache_dir.path().join(ID).join("Server_Name.ARW"));
+        server.await.unwrap();
+    }
 }

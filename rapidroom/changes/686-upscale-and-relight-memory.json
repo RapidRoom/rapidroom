@@ -1,0 +1,12 @@
+{
+  "id": "upscale-and-relight-memory",
+  "title": "Reduce AI upscale scratch memory and bound Relight shadow allocations",
+  "category": "performance",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "AI upscale retains the same output. Relight renders the first eight visible lights in saved order and keeps any additional lights in the edit."
+}

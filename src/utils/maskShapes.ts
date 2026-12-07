@@ -101,6 +101,30 @@ export const splitPen = (points: Array<PenPoint>, closed: boolean, index: number
   return [...updated.slice(0, index + 1), inserted, ...updated.slice(index + 1)];
 };
 
+// A polygon is stored as plain corners; the pen overlay edits it as anchors without handles,
+// numbered in corner order so a selection survives the round trip.
+export const polygonAsPen = (corners: Array<Point>): Array<PenPoint> =>
+  corners.map(({ x, y }, index) => ({ id: String(index), x, y, inX: 0, inY: 0, outX: 0, outY: 0 }));
+
+export const penAsPolygon = (points: Array<PenPoint>): Array<Point> => points.map(({ x, y }) => ({ x, y }));
+
+// Removes point `index` and picks the point to keep selected: the one before it, wrapping round on a
+// closed shape (an open path's first point hands over to the new first), so repeated Delete walks
+// back along the outline. `corners` renumbers the ids the way `polygonAsPen` will on the next render.
+export const deletePenPoint = (points: Array<PenPoint>, closed: boolean, index: number, corners = false) => {
+  const remaining = points.filter((_, i) => i !== index);
+  const next = corners ? polygonAsPen(remaining) : remaining;
+  const selected = index > 0 ? index - 1 : closed ? next.length - 1 : 0;
+  return { points: next, selectedId: next[selected].id, lastId: next[next.length - 1].id };
+};
+
+// Adds a corner on the closed outline's edge `index`, at the point `nearestOnPen` found.
+export const splitPolygon = (points: Array<PenPoint>, index: number, t: number): Array<PenPoint> => {
+  const corners = penAsPolygon(points);
+  const at = cubicAt(penSegments(points, true)[index], t);
+  return polygonAsPen([...corners.slice(0, index + 1), at, ...corners.slice(index + 1)]);
+};
+
 export const isSmoothPoint = ({ inX, inY, outX, outY }: PenPoint) => {
   const inLength = Math.hypot(inX, inY);
   const outLength = Math.hypot(outX, outY);

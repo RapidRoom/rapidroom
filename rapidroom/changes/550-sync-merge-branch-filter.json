@@ -1,0 +1,14 @@
+{
+  "id": "sync-merge-branch-filter",
+  "title": "Start the sync merge workflow only for sync branch CI runs",
+  "category": "ci",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Adds a trigger-level branches filter ('sync/upstream-**') to workflow_run in .github/workflows/upstream-sync-merge.yml so workflow completions on non-sync branches no longer create skipped runs in Actions. Keeps the job-level if gate, hourly schedule fallback, and all other triggers unchanged."
+}

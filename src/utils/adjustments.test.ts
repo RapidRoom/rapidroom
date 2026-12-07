@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   INITIAL_ADJUSTMENTS,
   INITIAL_MASK_ADJUSTMENTS,
+  INITIAL_MASK_CONTAINER,
+  COPYABLE_ADJUSTMENT_KEYS,
+  PasteMode,
+  createEditorAdjustmentsSelector,
   normalizeLoadedAdjustments,
+  pastePatch,
   type Adjustments,
 } from './adjustments';
 
@@ -89,11 +94,16 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       radiusY: original.radiusY,
       rotation: original.rotation,
       feather: original.feather,
+      // Upstream stamps the geometry a sub-mask was drawn for when an edit is loaded.
+      anchor: expect.any(Object),
     });
     // The fixture predates motion blur and pixelate; normalization fills those keys with their defaults.
     const isAddedEffect = ([key]: [string, unknown]) => key.startsWith('motionBlur') || key === 'pixelateAmount';
     const entries: Array<[string, unknown]> = Object.entries(result.adjustments);
-    expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual(fixture.mask.adjustments);
+    expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual({
+      ...fixture.mask.adjustments,
+      pointColor: [],
+    });
     expect(Object.fromEntries(entries.filter(isAddedEffect))).toEqual({
       motionBlurAmount: 0,
       motionBlurAngle: 0,
@@ -105,5 +115,72 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       pixelateAmount: 0,
     });
     expect(JSON.stringify(fixture.mask)).toBe(before);
+  });
+});
+
+describe('createEditorAdjustmentsSelector', () => {
+  it('reuses its result across tonal and mask tonal edits while updating on canvas and mask structure changes', () => {
+    const select = createEditorAdjustmentsSelector();
+    const mask = { ...INITIAL_MASK_CONTAINER, id: 'm1', name: 'Mask 1', subMasks: [] };
+    const base: Adjustments = { ...INITIAL_ADJUSTMENTS, masks: [mask] };
+
+    const initial = select(base);
+    expect(select(base)).toBe(initial);
+
+    // Global tonal edit keeps the same snapshot reference.
+    const withExposure: Adjustments = { ...base, exposure: 1.25 };
+    expect(select(withExposure)).toBe(initial);
+
+    // Mask slider tonal edit keeps the same snapshot reference.
+    const withMaskExposure: Adjustments = {
+      ...withExposure,
+      masks: [{ ...mask, adjustments: { ...mask.adjustments, exposure: 0.75 } }],
+    };
+    expect(select(withMaskExposure)).toBe(initial);
+
+    // Mask structure/overlay changes produce a fresh snapshot.
+    const withMaskOpacity: Adjustments = {
+      ...withMaskExposure,
+      masks: [{ ...withMaskExposure.masks[0], opacity: 60 }],
+    };
+    const afterOpacity = select(withMaskOpacity);
+    expect(afterOpacity).not.toBe(initial);
+    expect(afterOpacity.masks[0].opacity).toBe(60);
+
+    // Canvas geometry edits produce a fresh snapshot.
+    const withRotation: Adjustments = { ...withMaskOpacity, rotation: 4 };
+    const afterRotation = select(withRotation);
+    expect(afterRotation).not.toBe(afterOpacity);
+    expect(afterRotation.rotation).toBe(4);
+  });
+});
+
+describe('pastePatch with curves', () => {
+  it('pastes all four curve keys together when only one differs from the defaults', () => {
+    const copied = {
+      ...INITIAL_ADJUSTMENTS,
+      curves: {
+        ...INITIAL_ADJUSTMENTS.curves,
+        luma: [
+          { x: 0, y: 0 },
+          { x: 128, y: 160 },
+          { x: 255, y: 255 },
+        ],
+      },
+    };
+    const patch = pastePatch(copied, INITIAL_ADJUSTMENTS, {
+      mode: PasteMode.Merge,
+      includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
+    });
+    expect(Object.keys(patch)).toEqual(
+      expect.arrayContaining(['curves', 'pointCurves', 'parametricCurve', 'curveMode']),
+    );
+    expect(patch.curveMode).toBe(copied.curveMode);
+  });
+
+  it('leaves the curves alone when none of them changed', () => {
+    const patch = pastePatch(INITIAL_ADJUSTMENTS, INITIAL_ADJUSTMENTS);
+    expect(Object.keys(patch)).not.toContain('curves');
+    expect(Object.keys(patch)).not.toContain('curveMode');
   });
 });

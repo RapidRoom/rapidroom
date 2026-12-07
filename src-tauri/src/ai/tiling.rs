@@ -1,5 +1,6 @@
 use crate::ai::denoising::DenoiseJob;
 use crate::ai::models::gpu_inference;
+use crate::ai::upscale::GAMMA;
 use anyhow::Result;
 use image::{DynamicImage, Rgb, Rgb32FImage};
 use ndarray::Array4;
@@ -58,6 +59,13 @@ const UPSCALE_TILE: TileParams = TileParams {
     output: "output",
 };
 
+const SHAKE_REDUCTION_TILE: TileParams = TileParams {
+    cs: 384,
+    margin: 16,
+    overlap: 32,
+    output: "output",
+};
+
 #[inline]
 fn mirror_coord(c: i32, size: i32) -> i32 {
     if c < 0 {
@@ -69,7 +77,7 @@ fn mirror_coord(c: i32, size: i32) -> i32 {
     }
 }
 
-fn extract_tile_mirror(img: &Rgb32FImage, x0: i32, y0: i32, cs: usize) -> Array4<f32> {
+fn extract_upscale_tile(img: &Rgb32FImage, x0: i32, y0: i32, cs: usize) -> Array4<f32> {
     let (w, h) = (img.width() as i32, img.height() as i32);
     let src = img.as_raw();
     let plane = cs * cs;
@@ -85,9 +93,10 @@ fn extract_tile_mirror(img: &Rgb32FImage, x0: i32, y0: i32, cs: usize) -> Array4
             let row = &src[sy * w as usize * 3..(sy + 1) * w as usize * 3];
             for dx in 0..cs {
                 let sx = mirror_coord(x0 + dx as i32, w) as usize * 3;
-                r[dx] = row[sx];
-                g[dx] = row[sx + 1];
-                b[dx] = row[sx + 2];
+                let encode = |v: f32| v.clamp(0.0, 1.0).powf(1.0 / GAMMA);
+                r[dx] = encode(row[sx]);
+                g[dx] = encode(row[sx + 1]);
+                b[dx] = encode(row[sx + 2]);
             }
         });
     Array4::from_shape_vec((1, 3, cs, cs), data).expect("tile buffer matches its shape")
@@ -145,10 +154,10 @@ fn tile_blend_weights(params: TileParams) -> Vec<f32> {
 
 fn run_tiled(
     img: &Rgb32FImage,
-    session: &Mutex<Session>,
     params: TileParams,
     scale: u32,
     on_progress: &dyn Fn(f32),
+    infer_tile: impl Fn(Array4<f32>) -> Result<Array4<f32>> + Send,
 ) -> Result<Rgb32FImage> {
     let s = scale as usize;
     let (width, height) = (img.width() as usize, img.height() as usize);
@@ -165,7 +174,10 @@ fn run_tiled(
     let total = xs.len() * ys.len();
 
     let mut accumulator = vec![0.0f32; out_w * out_h * 3];
-    let mut weight_sum = vec![0.0f32; out_w * out_h];
+    // Tiles arrive in raster order. Only rows shared with the next tile row
+    // need to keep their weights, and their additions stay in the original order.
+    let mut weight_sum = vec![0.0f32; out_w * (valid * s).min(out_h)];
+    let mut weight_top = 0usize;
     let origins: Vec<(i32, i32)> = ys
         .iter()
         .flat_map(|&y| xs.iter().map(move |&x| (y, x)))
@@ -176,21 +188,7 @@ fn run_tiled(
         let origins_ref = &origins;
         scope.spawn(move || {
             for &(y0, x0) in origins_ref {
-                let tile = (|| -> Result<Array4<f32>> {
-                    let crop = extract_tile_mirror(img, x0, y0, params.cs);
-                    let t_input = Tensor::from_array(crop)?;
-                    let run_options = RunOptions::new()?
-                        .with_outputs(OutputSelector::no_default().with(params.output));
-                    let mut sess = session.lock().unwrap();
-                    let outputs =
-                        gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
-                    outputs[0]
-                        .try_extract_array::<f32>()?
-                        .as_standard_layout()
-                        .into_owned()
-                        .into_dimensionality::<ndarray::Ix4>()
-                        .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
-                })();
+                let tile = infer_tile(extract_upscale_tile(img, x0, y0, params.cs));
                 let failed = tile.is_err();
                 if sender.send(tile).is_err() || failed {
                     break;
@@ -221,9 +219,20 @@ fn run_tiled(
             if first >= last {
                 continue;
             }
+            if first > weight_top {
+                let finished = (first - weight_top) * out_w;
+                normalize_upscale(
+                    &mut accumulator[weight_top * out_w * 3..first * out_w * 3],
+                    &weight_sum[..finished],
+                );
+                weight_sum.copy_within(finished.., 0);
+                let carry = weight_sum.len() - finished;
+                weight_sum[carry..].fill(0.0);
+                weight_top = first;
+            }
             accumulator[first * out_w * 3..last * out_w * 3]
                 .par_chunks_exact_mut(out_w * 3)
-                .zip(weight_sum[first * out_w..last * out_w].par_chunks_exact_mut(out_w))
+                .zip(weight_sum[..(last - first) * out_w].par_chunks_exact_mut(out_w))
                 .enumerate()
                 .for_each(|(row, (acc, wsum))| {
                     let ty = (first + row) as i32 - top;
@@ -247,17 +256,24 @@ fn run_tiled(
         Ok(())
     })?;
 
-    accumulator
+    normalize_upscale(
+        &mut accumulator[weight_top * out_w * 3..],
+        &weight_sum[..(out_h - weight_top) * out_w],
+    );
+    Rgb32FImage::from_raw(out_w as u32, out_h as u32, accumulator)
+        .ok_or_else(|| anyhow::anyhow!("Tiled output does not match its dimensions"))
+}
+
+fn normalize_upscale(pixels: &mut [f32], weights: &[f32]) {
+    pixels
         .par_chunks_exact_mut(3)
-        .zip(weight_sum.par_iter())
+        .zip(weights.par_iter())
         .for_each(|(px, &w)| {
             let inv = if w > 0.0 { 1.0 / w } else { 0.0 };
             for v in px {
                 *v = (*v * inv).clamp(0.0, 1.0);
             }
         });
-    Rgb32FImage::from_raw(out_w as u32, out_h as u32, accumulator)
-        .ok_or_else(|| anyhow::anyhow!("Tiled output does not match its dimensions"))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -410,7 +426,19 @@ pub fn run_ai_upscale(
     scale: u32,
     on_progress: &dyn Fn(f32),
 ) -> Result<Rgb32FImage> {
-    run_tiled(rgb_img, session, UPSCALE_TILE, scale, on_progress)
+    run_tiled(rgb_img, UPSCALE_TILE, scale, on_progress, |crop| {
+        let t_input = Tensor::from_array(crop)?;
+        let run_options =
+            RunOptions::new()?.with_outputs(OutputSelector::no_default().with(UPSCALE_TILE.output));
+        let mut sess = session.lock().unwrap();
+        let outputs = gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
+        outputs[0]
+            .try_extract_array::<f32>()?
+            .as_standard_layout()
+            .into_owned()
+            .into_dimensionality::<ndarray::Ix4>()
+            .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+    })
 }
 
 #[cfg(test)]
@@ -492,4 +520,114 @@ mod denoise_quality_tests {
                 .unwrap();
         }
     }
+}
+
+#[cfg(test)]
+mod upscale_memory_tests {
+    use super::*;
+
+    // A deterministic substitute for the neural net. Tile-local variation makes
+    // the overlaps exercise weighted blending even on a mirrored edge.
+    fn predict(tile: Array4<f32>) -> Result<Array4<f32>> {
+        let edge = tile.dim().2 * 2;
+        Ok(Array4::from_shape_fn((1, 3, edge, edge), |(_, c, y, x)| {
+            tile[[0, c, y / 2, x / 2]] * 0.875 + ((x + y * 3) % 11) as f32 / 100.0
+        }))
+    }
+
+    fn full_frame_reference(input: &Rgb32FImage, params: TileParams) -> Rgb32FImage {
+        let width = input.width() as usize;
+        let height = input.height() as usize;
+        let (out_w, out_h) = (width * 2, height * 2);
+        let encoded: Vec<_> = input
+            .iter()
+            .map(|v| v.clamp(0.0, 1.0).powf(1.0 / GAMMA))
+            .collect();
+        let valid = (params.cs - 2 * params.margin) * 2;
+        let margin = params.margin * 2;
+        let weights = tile_blend_weights(TileParams {
+            cs: params.cs * 2,
+            margin,
+            overlap: params.overlap * 2,
+            ..params
+        });
+        let mut sums = vec![[0.0f32; 3]; out_w * out_h];
+        let mut weights_sum = vec![0.0f32; out_w * out_h];
+        for y0 in tile_origins(height, params) {
+            for x0 in tile_origins(width, params) {
+                let crop = Array4::from_shape_fn((1, 3, params.cs, params.cs), |(_, c, y, x)| {
+                    let x = mirror_coord(x0 + x as i32, width as i32) as usize;
+                    let y = mirror_coord(y0 + y as i32, height as i32) as usize;
+                    encoded[(y * width + x) * 3 + c]
+                });
+                let tile = predict(crop).unwrap();
+                let (start_x, start_y) = (x0 * 2 + margin as i32, y0 * 2 + margin as i32);
+                for ty in 0..valid.min(out_h - start_y as usize) {
+                    for tx in 0..valid.min(out_w - start_x as usize) {
+                        let i = (start_y as usize + ty) * out_w + start_x as usize + tx;
+                        let weight = weights[ty] * weights[tx];
+                        for c in 0..3 {
+                            sums[i][c] +=
+                                tile[[0, c, margin + ty, margin + tx]].clamp(0.0, 1.0) * weight;
+                        }
+                        weights_sum[i] += weight;
+                    }
+                }
+            }
+        }
+        let values = sums
+            .into_iter()
+            .zip(weights_sum)
+            .flat_map(|(sum, weight)| {
+                let inverse = if weight > 0.0 { 1.0 / weight } else { 0.0 };
+                sum.map(|v| (v * inverse).clamp(0.0, 1.0))
+            })
+            .collect();
+        Rgb32FImage::from_raw(out_w as u32, out_h as u32, values).unwrap()
+    }
+
+    #[test]
+    fn upscale_rolling_weights_and_tile_gamma_match_full_frame_bits() {
+        let params = TileParams {
+            cs: 12,
+            margin: 2,
+            overlap: 3,
+            ..UPSCALE_TILE
+        };
+        for (w, h) in [(1, 1), (4, 17), (19, 3), (18, 23), (13, 18)] {
+            let input = Rgb32FImage::from_fn(w, h, |x, y| {
+                Rgb([
+                    x as f32 / 13.0,
+                    y as f32 / 16.0,
+                    (x as f32 - y as f32) / 29.0,
+                ])
+            });
+            let expected = full_frame_reference(&input, params);
+            let actual = run_tiled(&input, params, 2, &|_| {}, predict).unwrap();
+            assert_eq!(actual.dimensions(), expected.dimensions());
+            for (i, (&actual, &expected)) in actual.iter().zip(expected.iter()).enumerate() {
+                assert_eq!(actual.to_bits(), expected.to_bits(), "{w}x{h} sample {i}");
+            }
+        }
+    }
+}
+
+pub fn run_ai_shake_reduction(
+    rgb_img: &Rgb32FImage,
+    session: &Mutex<Session>,
+    on_progress: &dyn Fn(f32),
+) -> Result<Rgb32FImage> {
+    run_tiled(rgb_img, SHAKE_REDUCTION_TILE, 1, on_progress, |crop| {
+        let t_input = Tensor::from_array(crop)?;
+        let run_options = RunOptions::new()?
+            .with_outputs(OutputSelector::no_default().with(SHAKE_REDUCTION_TILE.output));
+        let mut sess = session.lock().unwrap();
+        let outputs = gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
+        outputs[0]
+            .try_extract_array::<f32>()?
+            .as_standard_layout()
+            .into_owned()
+            .into_dimensionality::<ndarray::Ix4>()
+            .map_err(|e| anyhow::anyhow!("Unexpected output shape: {}", e))
+    })
 }

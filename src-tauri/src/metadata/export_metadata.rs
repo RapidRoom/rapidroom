@@ -1,8 +1,10 @@
 use crate::decode::formats::is_raw_file;
 use crate::library::tagging::{COLOR_TAG_PREFIX, USER_TAG_PREFIX};
 use crate::metadata::exif_processing::{
-    format_creation_datetime, read_raw_metadata_from_path, read_rrexif_sidecar,
+    format_creation_datetime, read_focal_length_35mm_from_path, read_raw_metadata_from_path,
+    read_rrexif_sidecar,
 };
+use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::xmp;
 use crate::metadata::xmp_dom;
@@ -16,6 +18,7 @@ use little_exif::rational::{iR64, uR64};
 use quick_xml::escape::escape;
 use rawler::decoders::RawMetadata;
 use rawler::exif::ExifGPS;
+use serde::Serialize;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -24,7 +27,7 @@ use std::path::Path;
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,
     original_path: &Path,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
 ) -> bool {
     let Ok(source_metadata) = Metadata::new_from_path(original_path) else {
         return false;
@@ -35,7 +38,7 @@ fn copy_full_exif_from_source(
         if ifd.get_generic_ifd_nr() != 0 {
             continue;
         }
-        if strip_gps && ifd.get_ifd_type() == ExifTagGroup::GPS {
+        if privacy.strip_gps && ifd.get_ifd_type() == ExifTagGroup::GPS {
             continue;
         }
         for tag in ifd.get_tags() {
@@ -43,6 +46,7 @@ fn copy_full_exif_from_source(
             if !tag.is_writable()
                 || (crate::metadata::tiff_metadata::is_structural_tag(tag.as_u16())
                     && !is_resolution)
+                || privacy.should_skip_exif_tag(tag.as_u16())
             {
                 continue;
             }
@@ -108,6 +112,25 @@ fn apply_sidecar_field_overrides(metadata: &mut Metadata, map: &HashMap<String, 
         None => {
             metadata.remove_tag(ExifTag::UserComment(Vec::new()));
         }
+    }
+}
+
+fn set_iso(
+    metadata: &mut Metadata,
+    iso: u32,
+    sensitivity_type: Option<u16>,
+    recommended_exposure_index: Option<u32>,
+) {
+    let effective = recommended_exposure_index.unwrap_or(iso);
+    metadata.set_tag(ExifTag::ISO(vec![effective.min(u16::MAX as u32) as u16]));
+    if let Some(sensitivity_type) = sensitivity_type {
+        metadata.set_tag(ExifTag::SensitivityType(vec![sensitivity_type]));
+    }
+    if effective > u16::MAX as u32 || recommended_exposure_index.is_some() {
+        metadata.set_tag(ExifTag::RecommendedExposureIndex(vec![effective]));
+    }
+    if iso > u16::MAX as u32 {
+        metadata.set_tag(ExifTag::ISOSpeed(vec![iso]));
     }
 }
 
@@ -177,9 +200,9 @@ fn apply_exif_from_rawler(metadata: &mut Metadata, meta: &RawMetadata) {
         metadata.set_tag(ExifTag::FocalLength(vec![rawler_to_ur64(fl)]));
     }
     if let Some(iso) = exif.iso_speed {
-        metadata.set_tag(ExifTag::ISO(vec![iso as u16]));
+        set_iso(metadata, iso, None, None);
     } else if let Some(iso) = exif.iso_speed_ratings {
-        metadata.set_tag(ExifTag::ISO(vec![iso]));
+        set_iso(metadata, iso as u32, None, None);
     }
     if let Some(ev) = exif.exposure_bias {
         metadata.set_tag(ExifTag::ExposureCompensation(vec![rawler_to_ir64(ev)]));
@@ -292,7 +315,7 @@ pub fn write_image_with_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     output_format: &str,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     xmp: &ExportXmp,
     dpi: Option<u16>,
     is_srgb: bool,
@@ -314,11 +337,11 @@ pub fn write_image_with_metadata(
         image_bytes,
         original_path_str,
         file_type,
-        strip_gps,
+        privacy,
         dpi,
         is_srgb,
     )?;
-    embed_xmp(image_bytes, original_path_str, file_type, strip_gps, xmp);
+    embed_xmp(image_bytes, original_path_str, file_type, privacy, xmp);
 
     Ok(())
 }
@@ -327,7 +350,7 @@ fn write_exif_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     file_type: FileExtension,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     dpi: Option<u16>,
     is_srgb: bool,
 ) -> Result<(), String> {
@@ -344,7 +367,7 @@ fn write_exif_metadata(
     };
 
     let Some(mut metadata) =
-        collect_metadata_from_source(original_path_str, strip_gps, dimensions, is_srgb)
+        collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)
     else {
         return Ok(());
     };
@@ -374,7 +397,7 @@ fn write_exif_metadata(
 
 pub fn collect_metadata_from_source(
     original_path_str: &str,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     dimensions: Option<(u32, u32)>,
     is_srgb: bool,
 ) -> Option<Metadata> {
@@ -386,7 +409,7 @@ pub fn collect_metadata_from_source(
     let mut metadata = Metadata::new();
 
     let full_exif_copied = !is_raw_file(original_path_str)
-        && copy_full_exif_from_source(&mut metadata, original_path, strip_gps);
+        && copy_full_exif_from_source(&mut metadata, original_path, privacy);
     let mut source_read_success = full_exif_copied;
 
     let raw_metadata = if is_raw_file(original_path_str) {
@@ -481,17 +504,32 @@ pub fn collect_metadata_from_source(
         {
             metadata.set_tag(ExifTag::FocalLength(vec![ur]));
         }
-        if let Some(val) = map.get("FocalLengthIn35mmFilm") {
-            let cleaned = val.replace(" mm", "").replace("\"", "");
-            let trimmed = cleaned.trim();
-            if let Ok(f_val) = trimmed.parse::<f32>() {
-                metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![f_val.round() as u16]));
-            }
+        let equivalent_focal_length = if is_raw_file(original_path_str) {
+            read_focal_length_35mm_from_path(original_path).map(|value| value.round() as u16)
+        } else {
+            map.get("FocalLengthIn35mmFilm").and_then(|value| {
+                value
+                    .replace(" mm", "")
+                    .replace('"', "")
+                    .trim()
+                    .parse::<f32>()
+                    .ok()
+                    .map(|value| value.round() as u16)
+            })
+        };
+        if let Some(value) = equivalent_focal_length {
+            metadata.set_tag(ExifTag::FocalLengthIn35mmFormat(vec![value]));
         }
         if let Some(val) = map.get("ISOSpeed").or(map.get("PhotographicSensitivity"))
-            && let Ok(iso) = val.replace('"', "").trim().parse::<u16>()
+            && let Ok(iso) = val.replace('"', "").trim().parse::<u32>()
         {
-            metadata.set_tag(ExifTag::ISO(vec![iso]));
+            let sensitivity_type = map
+                .get("SensitivityType")
+                .and_then(|value| value.replace('"', "").trim().parse::<u16>().ok());
+            let recommended = map
+                .get("RecommendedExposureIndex")
+                .and_then(|value| value.replace('"', "").trim().parse::<u32>().ok());
+            set_iso(&mut metadata, iso, sensitivity_type, recommended);
         }
     }
 
@@ -576,16 +614,19 @@ pub fn collect_metadata_from_source(
                     _ => {}
                 }
             }
-            if let Some(f) =
-                exif_obj.get_field(exif::Tag::PhotographicSensitivity, exif::In::PRIMARY)
+            let iso_value = |tag| {
+                exif_obj
+                    .get_field(tag, exif::In::PRIMARY)
+                    .and_then(|field| field.value.get_uint(0))
+            };
+            let sensitivity_type =
+                iso_value(exif::Tag::SensitivityType).and_then(|value| u16::try_from(value).ok());
+            let recommended = iso_value(exif::Tag::RecommendedExposureIndex);
+            if let Some(iso) = iso_value(exif::Tag::PhotographicSensitivity)
+                .or_else(|| iso_value(exif::Tag::ISOSpeed))
+                .or(recommended)
             {
-                if let Some(val) = f.value.get_uint(0) {
-                    metadata.set_tag(ExifTag::ISO(vec![val as u16]));
-                }
-            } else if let Some(f) = exif_obj.get_field(exif::Tag::ISOSpeed, exif::In::PRIMARY)
-                && let Some(val) = f.value.get_uint(0)
-            {
-                metadata.set_tag(ExifTag::ISO(vec![val as u16]));
+                set_iso(&mut metadata, iso, sensitivity_type, recommended);
             }
             if let Some(f) = exif_obj.get_field(exif::Tag::FocalLengthIn35mmFilm, exif::In::PRIMARY)
                 && let Some(val) = f.value.get_uint(0)
@@ -595,7 +636,7 @@ pub fn collect_metadata_from_source(
         }
     }
 
-    if !strip_gps {
+    if !privacy.strip_gps {
         if is_raw_file(original_path_str) {
             if let Some(gps) = raw_metadata.and_then(|meta| meta.exif.gps) {
                 apply_gps_from_rawler(&mut metadata, gps);
@@ -627,8 +668,11 @@ pub fn collect_metadata_from_source(
     Some(metadata)
 }
 
+#[derive(Serialize)]
 pub struct ExportXmp {
     keywords: Vec<String>,
+    /// Hierarchical keywords (`Places|Europe|Paris`) for `lr:hierarchicalSubject`.
+    hierarchy: Vec<String>,
     rating: Option<String>,
     label: Option<String>,
 }
@@ -637,14 +681,23 @@ impl ExportXmp {
     pub fn from_metadata(metadata: &ImageMetadata) -> Self {
         let tags = metadata.tags.as_deref().unwrap_or_default();
         let mut keywords = Vec::new();
+        let mut hierarchy = Vec::new();
         for tag in tags.iter().filter(|t| !t.starts_with(COLOR_TAG_PREFIX)) {
-            push_keyword(
-                &mut keywords,
-                tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag),
-            );
+            let keyword = tag.strip_prefix(USER_TAG_PREFIX).unwrap_or(tag);
+            if tag.starts_with(USER_TAG_PREFIX) && keyword.contains('|') {
+                // As Lightroom exports a hierarchical keyword: its names in
+                // `dc:subject`, the whole path in `lr:hierarchicalSubject`.
+                for name in keyword.split('|') {
+                    push_keyword(&mut keywords, name);
+                }
+                push_keyword(&mut hierarchy, keyword);
+            } else {
+                push_keyword(&mut keywords, keyword);
+            }
         }
         Self {
             keywords,
+            hierarchy,
             rating: (metadata.rating > 0
                 || metadata.rating_is_explicit
                 || metadata.flag.is_some()
@@ -666,10 +719,10 @@ fn embed_xmp(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     file_type: FileExtension,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     xmp: &ExportXmp,
 ) {
-    let source_xmp = if strip_gps || is_raw_file(original_path_str) {
+    let source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
         None
     } else {
         read_source_xmp(Path::new(original_path_str))
@@ -679,7 +732,14 @@ fn embed_xmp(
     };
 
     match file_type {
-        FileExtension::JPEG => embed_jpeg_xmp(image_bytes, &packet),
+        FileExtension::JPEG => {
+            if !embed_jpeg_xmp(image_bytes, &packet)
+                && let Some(fallback) = build_minimal_export_xmp(xmp, source_xmp.as_deref())
+                && fallback != packet
+            {
+                embed_jpeg_xmp(image_bytes, &fallback);
+            }
+        }
         FileExtension::PNG { .. } => embed_png_xmp(image_bytes, &packet),
         FileExtension::WEBP => embed_webp_xmp(image_bytes, &packet),
         FileExtension::JXL => embed_jxl_xmp(image_bytes, &packet),
@@ -698,13 +758,27 @@ fn read_source_xmp(path: &Path) -> Option<String> {
 }
 
 fn build_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String> {
+    build_export_xmp_with_merge(xmp, source_xmp, true)
+}
+
+fn build_minimal_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String> {
+    build_export_xmp_with_merge(xmp, source_xmp, false)
+}
+
+fn build_export_xmp_with_merge(
+    xmp: &ExportXmp,
+    source_xmp: Option<&str>,
+    merge_source: bool,
+) -> Option<String> {
     let mut keywords = xmp.keywords.clone();
     for tag in source_xmp.map(xmp::extract_xmp_tags).unwrap_or_default() {
         push_keyword(&mut keywords, &tag);
     }
 
-    let description = export_xmp_description(xmp, &keywords);
-    if let Some(merged) = source_xmp.and_then(|source| merge_source_xmp(source, &keywords, xmp)) {
+    let description = export_xmp_description(xmp, &keywords, &xmp.hierarchy);
+    if merge_source
+        && let Some(merged) = source_xmp.and_then(|source| merge_source_xmp(source, &keywords, xmp))
+    {
         return Some(merged);
     }
     if description.is_empty() {
@@ -722,7 +796,7 @@ fn build_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String>
     ))
 }
 
-fn export_xmp_description(xmp: &ExportXmp, keywords: &[String]) -> String {
+fn export_xmp_description(xmp: &ExportXmp, keywords: &[String], hierarchy: &[String]) -> String {
     let mut properties = String::new();
     if let Some(rating) = &xmp.rating {
         properties.push_str(&format!("   <xmp:Rating>{}</xmp:Rating>\n", rating));
@@ -737,12 +811,27 @@ fn export_xmp_description(xmp: &ExportXmp, keywords: &[String]) -> String {
         let escaped: Vec<Cow<str>> = keywords.iter().map(|k| escape(k.as_str())).collect();
         properties.push_str(&format!("   {}\n", xmp::xmp_subject_bag(&escaped)));
     }
+    if !hierarchy.is_empty() {
+        properties.push_str("   <lr:hierarchicalSubject>\n    <rdf:Bag>\n");
+        for path in hierarchy {
+            properties.push_str(&format!(
+                "     <rdf:li>{}</rdf:li>\n",
+                escape(path.as_str())
+            ));
+        }
+        properties.push_str("    </rdf:Bag>\n   </lr:hierarchicalSubject>\n");
+    }
     if properties.is_empty() {
         return properties;
     }
 
     format!(
-        "  <rdf:Description rdf:about=\"\"\n    xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"\n    xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n{}  </rdf:Description>\n",
+        "  <rdf:Description rdf:about=\"\"\n    xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\"\n    xmlns:dc=\"http://purl.org/dc/elements/1.1/\"{}>\n{}  </rdf:Description>\n",
+        if hierarchy.is_empty() {
+            ""
+        } else {
+            "\n    xmlns:lr=\"http://ns.adobe.com/lightroom/1.0/\""
+        },
         properties
     )
 }
@@ -753,19 +842,20 @@ fn merge_source_xmp(source: &str, keywords: &[String], xmp: &ExportXmp) -> Optio
         xmp.rating.as_deref().and_then(|rating| rating.parse().ok()),
         xmp.label.as_deref(),
         keywords,
+        &xmp.hierarchy,
     )
     .ok()
 }
 
-fn embed_jpeg_xmp(image_bytes: &mut Vec<u8>, packet: &str) {
+fn embed_jpeg_xmp(image_bytes: &mut Vec<u8>, packet: &str) -> bool {
     const XMP_NAMESPACE: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 
     if !image_bytes.starts_with(&[0xFF, 0xD8]) {
-        return;
+        return false;
     }
     let Ok(segment_len) = u16::try_from(2 + XMP_NAMESPACE.len() + packet.len()) else {
-        log::warn!("Skipping XMP metadata: packet exceeds JPEG segment size");
-        return;
+        log::warn!("Merged XMP packet exceeds JPEG segment size");
+        return false;
     };
 
     let mut insert_at = 2;
@@ -777,7 +867,7 @@ fn embed_jpeg_xmp(image_bytes: &mut Vec<u8>, packet: &str) {
         insert_at += 2 + len as usize;
     }
     if insert_at > image_bytes.len() {
-        return;
+        return false;
     }
 
     let mut segment = Vec::with_capacity(2 + segment_len as usize);
@@ -786,6 +876,7 @@ fn embed_jpeg_xmp(image_bytes: &mut Vec<u8>, packet: &str) {
     segment.extend_from_slice(XMP_NAMESPACE);
     segment.extend_from_slice(packet.as_bytes());
     image_bytes.splice(insert_at..insert_at, segment);
+    true
 }
 
 fn embed_png_xmp(image_bytes: &mut Vec<u8>, packet: &str) {
@@ -947,7 +1038,12 @@ pub fn encode_converted_image(
     source_path_str: &str,
 ) -> Result<Vec<u8>, String> {
     let dimensions = image::GenericImageView::dimensions(image);
-    let metadata = collect_metadata_from_source(source_path_str, false, Some(dimensions), false);
+    let metadata = collect_metadata_from_source(
+        source_path_str,
+        ExportMetadataPrivacy::default(),
+        Some(dimensions),
+        false,
+    );
 
     match extension.to_lowercase().as_str() {
         "tif" | "tiff" => {
@@ -1046,6 +1142,59 @@ fn find_png_chunk(bytes: &[u8], wanted: &[u8; 4]) -> Option<usize> {
 }
 
 #[cfg(test)]
+mod export_exif_tests {
+    use super::*;
+
+    #[test]
+    fn iso_export_uses_the_standard_long_value_encoding() {
+        let mut ordinary = Metadata::new();
+        set_iso(&mut ordinary, 800, None, None);
+        assert!(matches!(
+            ordinary.get_tag(&ExifTag::ISO(Vec::new())).next(),
+            Some(ExifTag::ISO(values)) if values == &[800]
+        ));
+        assert!(
+            ordinary
+                .get_tag(&ExifTag::ISOSpeed(Vec::new()))
+                .next()
+                .is_none()
+        );
+        assert!(
+            ordinary
+                .get_tag(&ExifTag::RecommendedExposureIndex(Vec::new()))
+                .next()
+                .is_none()
+        );
+
+        let mut high = Metadata::new();
+        set_iso(&mut high, 102400, None, None);
+        assert!(matches!(
+            high.get_tag(&ExifTag::ISO(Vec::new())).next(),
+            Some(ExifTag::ISO(values)) if values == &[u16::MAX]
+        ));
+        assert!(matches!(
+            high.get_tag(&ExifTag::ISOSpeed(Vec::new())).next(),
+            Some(ExifTag::ISOSpeed(values)) if values == &[102400]
+        ));
+        assert!(matches!(
+            high.get_tag(&ExifTag::RecommendedExposureIndex(Vec::new())).next(),
+            Some(ExifTag::RecommendedExposureIndex(values)) if values == &[102400]
+        ));
+
+        let mut standard = Metadata::new();
+        set_iso(&mut standard, u16::MAX as u32, Some(2), Some(102400));
+        assert!(matches!(
+            standard.get_tag(&ExifTag::SensitivityType(Vec::new())).next(),
+            Some(ExifTag::SensitivityType(values)) if values == &[2]
+        ));
+        assert!(matches!(
+            standard.get_tag(&ExifTag::RecommendedExposureIndex(Vec::new())).next(),
+            Some(ExifTag::RecommendedExposureIndex(values)) if values == &[102400]
+        ));
+    }
+}
+
+#[cfg(test)]
 mod export_xmp_merge_tests {
     use super::*;
 
@@ -1053,6 +1202,46 @@ mod export_xmp_merge_tests {
         format!(
             r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description r:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:develop="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:orient="http://ns.adobe.com/tiff/1.0/" xmlns:e="http://ns.adobe.com/exif/1.0/">{body}</r:Description></r:RDF></x:xmpmeta>"#
         )
+    }
+
+    #[test]
+    fn oversized_source_xmp_falls_back_to_a_valid_jpeg_metadata_segment() {
+        let dir = tempfile::tempdir().unwrap();
+        let source_path = dir.path().join("source.png");
+        let oversized = source(&format!(
+            "<dc:subject><r:Bag><r:li>source</r:li></r:Bag></dc:subject><foreign:History xmlns:foreign=\"urn:foreign\">{}</foreign:History>",
+            "x".repeat(70_000)
+        ));
+        let image = image::DynamicImage::new_rgb8(1, 1);
+        let mut source_bytes = Vec::new();
+        image
+            .write_with_encoder(image::codecs::png::PngEncoder::new(&mut source_bytes))
+            .unwrap();
+        embed_png_xmp(&mut source_bytes, &oversized);
+        std::fs::write(&source_path, source_bytes).unwrap();
+
+        let xmp = ExportXmp::from_metadata(&ImageMetadata {
+            rating: 3,
+            tags: Some(vec!["user:a".into()]),
+            ..ImageMetadata::default()
+        });
+        let mut jpeg = vec![0xff, 0xd8, 0xff, 0xd9];
+        embed_xmp(
+            &mut jpeg,
+            source_path.to_str().unwrap(),
+            FileExtension::JPEG,
+            ExportMetadataPrivacy::gps_only(false),
+            &xmp,
+        );
+
+        assert_eq!(&jpeg[..4], &[0xff, 0xd8, 0xff, 0xe1]);
+        let segment_len = u16::from_be_bytes([jpeg[4], jpeg[5]]) as usize;
+        assert!(segment_len > 2 && segment_len + 4 <= jpeg.len());
+        let text = String::from_utf8_lossy(&jpeg);
+        assert!(text.contains("<xmp:Rating>3</xmp:Rating>"));
+        assert!(text.contains("<rdf:li>a</rdf:li>"));
+        assert!(text.contains("<rdf:li>source</rdf:li>"));
+        assert!(!text.contains("foreign:History"));
     }
 
     #[test]
@@ -1197,7 +1386,7 @@ mod xmp_keyword_tests {
             &mut bytes,
             source.to_str().unwrap(),
             format,
-            false,
+            ExportMetadataPrivacy::gps_only(false),
             &ExportXmp::from_metadata(&ImageMetadata {
                 tags: Some(keywords),
                 ..ImageMetadata::default()
@@ -1272,7 +1461,7 @@ mod xmp_keyword_tests {
             &mut output,
             source.to_str().unwrap(),
             "jxl",
-            false,
+            ExportMetadataPrivacy::gps_only(false),
             &xmp,
             None,
             true,
@@ -1318,7 +1507,7 @@ mod xmp_keyword_tests {
             &mut without_gps,
             source.to_str().unwrap(),
             "jxl",
-            true,
+            ExportMetadataPrivacy::gps_only(true),
             &xmp,
             None,
             true,
@@ -1361,7 +1550,7 @@ mod xmp_keyword_tests {
             &mut simple,
             "unused-source.webp",
             FileExtension::WEBP,
-            true,
+            ExportMetadataPrivacy::gps_only(true),
             &xmp,
         );
         assert_eq!(&simple[12..16], b"VP8X");
@@ -1374,5 +1563,17 @@ mod xmp_keyword_tests {
         assert_eq!(riff_size + 8, bytes.len());
         assert!(find(&bytes, b"XMP ").is_some());
         image::load_from_memory_with_format(&bytes, ImageFormat::WebP).unwrap();
+    }
+
+    #[test]
+    fn exports_write_hierarchical_keywords_as_lightroom_does() {
+        let metadata = ImageMetadata {
+            tags: Some(vec!["user:Places|Europe|Paris".into(), "user:beach".into()]),
+            ..Default::default()
+        };
+        let packet = build_export_xmp(&ExportXmp::from_metadata(&metadata), None).unwrap();
+        let parsed = crate::metadata::xmp_dom::metadata(&packet);
+        assert_eq!(parsed.tags, ["Places", "Europe", "Paris", "beach"]);
+        assert_eq!(parsed.hierarchy, ["Places|Europe|Paris"]);
     }
 }

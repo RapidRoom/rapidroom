@@ -1,0 +1,14 @@
+{
+  "id": "batch-rename-dotted-export-sidecars",
+  "title": "Keep RAW sidecars with the RAW when renaming a dotted export like IMG.CR2.jpg",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "batch_rename::attach_files now skips stem sidecars (<S>.xmp, <S>.dop, <S>.acr) for a unit whose stem <S> matches an existing image filename in the same folder. Renaming IMG.CR2.jpg leaves IMG.CR2.xmp/.dop/.acr untouched with IMG.CR2, and renaming both together attaches those sidecars to the RAW instead of failing with a duplicate-ownership error."
+}

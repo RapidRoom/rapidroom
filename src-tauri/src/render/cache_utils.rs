@@ -47,53 +47,12 @@ fn hash_camera_policy(adjustments: &serde_json::Value, hasher: &mut DefaultHashe
     }
 }
 
-fn hash_ai_patches(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
-    if let Some(patches_val) = adjustments.get("aiPatches")
-        && let Some(patches_arr) = patches_val.as_array()
-    {
-        patches_arr.len().hash(hasher);
-
-        for patch in patches_arr {
-            if let Some(id) = patch.get("id").and_then(|v| v.as_str()) {
-                id.hash(hasher);
-            }
-
-            let is_visible = patch
-                .get("visible")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(true);
-            is_visible.hash(hasher);
-
-            let mask_from_sub_masks = if let Some(patch_data) = patch.get("patchData") {
-                patch_data.to_string().hash(hasher);
-                let has_color = patch_data
-                    .get("color")
-                    .and_then(|v| v.as_str())
-                    .is_some_and(|s| !s.is_empty());
-                let has_mask = patch_data
-                    .get("mask")
-                    .and_then(|v| v.as_str())
-                    .is_some_and(|s| !s.is_empty());
-                has_color && !has_mask
-            } else {
-                patch["patchDataBase64"].as_str().unwrap_or("").hash(hasher);
-                true
-            };
-
-            if mask_from_sub_masks && let Some(sub_masks_val) = patch.get("subMasks") {
-                sub_masks_val.to_string().hash(hasher);
-            }
-
-            let invert = patch
-                .get("invert")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            invert.hash(hasher);
-        }
+fn hash_ai_bases(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
+    let steady = crate::ai::shake_reduction::is_enabled(adjustments);
+    steady.hash(hasher);
+    if steady {
+        crate::ai::shake_reduction::cache_epoch().hash(hasher);
     }
-}
-
-fn hash_ai_denoise(adjustments: &serde_json::Value, hasher: &mut DefaultHasher) {
     let enabled = crate::ai::denoise::is_enabled(adjustments);
     enabled.hash(hasher);
     if enabled {
@@ -156,46 +115,17 @@ fn hash_effect_keys(adjustments: &serde_json::Value, keys: &[&str], hasher: &mut
     }
 }
 
-pub fn calculate_patch_hash(adjustments: &serde_json::Value) -> u64 {
+pub fn calculate_base_hash(adjustments: &serde_json::Value) -> u64 {
     let mut hasher = DefaultHasher::new();
-
-    hash_ai_patches(adjustments, &mut hasher);
-    hash_ai_denoise(adjustments, &mut hasher);
+    hash_ai_bases(adjustments, &mut hasher);
     hash_negative_conversion(adjustments, &mut hasher);
-
-    let uses_generated_masks = adjustments
-        .get("aiPatches")
-        .and_then(|v| v.as_array())
-        .is_some_and(|patches| {
-            patches.iter().any(|patch| {
-                patch
-                    .get("patchData")
-                    .and_then(|data| data.get("mask"))
-                    .and_then(|mask| mask.as_str())
-                    .is_none_or(|mask| mask.is_empty())
-            })
-        });
-    uses_generated_masks.hash(&mut hasher);
-
-    if uses_generated_masks {
-        hash_camera_policy(adjustments, &mut hasher);
-        hash_orientation(adjustments, &mut hasher);
-
-        for key in GEOMETRY_KEYS {
-            if let Some(val) = adjustments.get(key) {
-                key.hash(&mut hasher);
-                val.to_string().hash(&mut hasher);
-            }
-        }
-    }
-
     hasher.finish()
 }
 
 pub fn calculate_geometry_hash(adjustments: &serde_json::Value) -> u64 {
     let mut hasher = DefaultHasher::new();
 
-    calculate_patch_hash(adjustments).hash(&mut hasher);
+    calculate_base_hash(adjustments).hash(&mut hasher);
 
     for key in GEOMETRY_KEYS {
         if let Some(val) = adjustments.get(key) {
@@ -278,10 +208,39 @@ pub fn calculate_effects_hash(adjustments: &serde_json::Value) -> u64 {
     hasher.finish()
 }
 
-pub fn calculate_thumbnail_source_hash(path: &str, adjustments: &serde_json::Value) -> u64 {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ThumbnailSourceFingerprint {
+    pub(crate) len: u64,
+    pub(crate) modified: SystemTime,
+}
+
+impl ThumbnailSourceFingerprint {
+    pub(crate) fn read(path: &Path) -> Option<Self> {
+        let metadata = path.metadata().ok()?;
+        Some(Self {
+            len: metadata.len(),
+            modified: metadata.modified().ok()?,
+        })
+    }
+
+    pub(crate) fn matches(self, path: &Path) -> bool {
+        Self::read(path) == Some(self)
+    }
+}
+
+pub(crate) fn calculate_thumbnail_source_hash(
+    path: &str,
+    adjustments: &serde_json::Value,
+    fingerprint: Option<ThumbnailSourceFingerprint>,
+) -> u64 {
     let mut hasher = DefaultHasher::new();
-    calculate_patch_hash(adjustments).hash(&mut hasher);
+    fingerprint.hash(&mut hasher);
+    calculate_base_hash(adjustments).hash(&mut hasher);
     (!is_geometry_identity(&get_geometry_params_from_json(path, adjustments))).hash(&mut hasher);
+    // #672: the decoded base carries the recipe's lateral-CA alignment.
+    crate::adjustments::rapidroom_lateral_ca::for_recipe(path, adjustments)
+        .map(|ca| ca.key())
+        .hash(&mut hasher);
     adjustments["video"]["thumbnail"]
         .as_f64()
         .map(f64::to_bits)
@@ -333,8 +292,7 @@ pub fn calculate_transform_hash(adjustments: &serde_json::Value) -> u64 {
         }
     }
 
-    hash_ai_patches(adjustments, &mut hasher);
-    hash_ai_denoise(adjustments, &mut hasher);
+    hash_ai_bases(adjustments, &mut hasher);
     hash_negative_conversion(adjustments, &mut hasher);
 
     hash_camera_policy(adjustments, &mut hasher);
@@ -346,8 +304,9 @@ pub fn calculate_full_job_hash(path: &str, adjustments: &serde_json::Value) -> u
     let mut hasher = DefaultHasher::new();
     path.hash(&mut hasher);
     adjustments.to_string().hash(&mut hasher);
-    // A freshly generated AI-denoise result changes the GPU input without changing the JSON.
-    hash_ai_denoise(adjustments, &mut hasher);
+    // A freshly generated AI base (shake reduction, denoise, upscale) changes the GPU input
+    // without changing the JSON.
+    hash_ai_bases(adjustments, &mut hasher);
     hasher.finish()
 }
 
@@ -492,7 +451,11 @@ fn decode_settings(settings: &AppSettings) -> DecodeSettings {
 }
 
 pub fn stable_decode_settings(settings: &AppSettings) -> String {
-    serde_json::to_string(&decode_settings(settings)).unwrap_or_default()
+    let base = serde_json::to_string(&decode_settings(settings)).unwrap_or_default();
+    match settings.decode_lateral_ca {
+        Some(ca) => format!("{base}{:?}", ca.key()),
+        None => base,
+    }
 }
 
 impl DecodeFingerprint {
@@ -500,6 +463,10 @@ impl DecodeFingerprint {
         let metadata = std::fs::metadata(path).ok()?;
         let mut hasher = DefaultHasher::new();
         decode_settings(settings).hash(&mut hasher);
+        // #672: a photo's lens TCA changes its decode. Unaligned decodes keep their old hash.
+        if let Some(ca) = settings.decode_lateral_ca {
+            ca.key().hash(&mut hasher);
+        }
         Some(Self {
             len: metadata.len(),
             modified: metadata.modified().ok(),
@@ -513,6 +480,10 @@ struct DecodedEntry {
     fingerprint: DecodeFingerprint,
     image: CachedImage,
     exif: HashMap<String, String>,
+    /// True when inserted only by culling preview rendering (not opened in the editor).
+    /// Moving culling selection away evicts `culling_only` entries immediately while leaving
+    /// editor-owned entries intact.
+    culling_only: bool,
 }
 
 pub struct DecodedImageCache {
@@ -520,6 +491,8 @@ pub struct DecodedImageCache {
     /// Source path of the photo in the editor. Eviction may halve other
     /// entries, and it must not drop this one while it is open.
     pinned_path: Option<String>,
+    /// Source path selected in culling. Only this photo can acquire a culling-only entry.
+    culling_retain_path: Option<String>,
     items: Vec<DecodedEntry>,
 }
 
@@ -528,6 +501,7 @@ impl DecodedImageCache {
         Self {
             capacity,
             pinned_path: None,
+            culling_retain_path: None,
             items: Vec::with_capacity(capacity),
         }
     }
@@ -542,7 +516,23 @@ impl DecodedImageCache {
 
     pub fn promote(&mut self, path: &str) {
         self.set_pinned_path(Some(path.to_owned()));
+        for entry in &mut self.items {
+            if entry.path == path {
+                entry.culling_only = false;
+            }
+        }
+        self.set_culling_retain_path(None);
         self.compact_except(path);
+    }
+
+    pub fn set_culling_retain_path(&mut self, path: Option<String>) {
+        self.items
+            .retain(|entry| !entry.culling_only || path.as_ref() == Some(&entry.path));
+        self.culling_retain_path = path;
+    }
+
+    pub fn retains_culling_path(&self, path: &str) -> bool {
+        self.culling_retain_path.as_deref() == Some(path)
     }
 
     pub fn set_capacity(&mut self, capacity: usize) {
@@ -562,10 +552,11 @@ impl DecodedImageCache {
         fingerprint: &DecodeFingerprint,
     ) -> Option<DecodedImageCacheHit> {
         let pos = self.items.iter().position(|e| e.path == path)?;
-        let entry = self.items.remove(pos);
+        let mut entry = self.items.remove(pos);
         if entry.fingerprint != *fingerprint {
             return None;
         }
+        entry.culling_only = false;
         let exact = matches!(entry.image, CachedImage::Full(_));
         let image = entry.image.expand();
         let exif = entry.exif.clone();
@@ -669,8 +660,44 @@ impl DecodedImageCache {
             fingerprint,
             image: CachedImage::Full(image),
             exif,
+            culling_only: false,
         });
         self.evict();
+    }
+
+    /// Recheck selection when a decode finishes, since culling may have moved on.
+    /// Existing editor-owned entries keep their editor ownership.
+    pub fn insert_culling_if_retained(
+        &mut self,
+        path: String,
+        fingerprint: DecodeFingerprint,
+        image: Arc<DynamicImage>,
+        exif: HashMap<String, String>,
+    ) -> bool {
+        if !self.retains_culling_path(&path) {
+            return false;
+        }
+        let mut culling_only = true;
+        if let Some(pos) = self.items.iter().position(|e| e.path == path) {
+            if !self.items[pos].culling_only {
+                if self.items[pos].fingerprint == fingerprint
+                    && matches!(self.items[pos].image, CachedImage::Full(_))
+                {
+                    return true;
+                }
+                culling_only = false;
+            }
+            self.items.remove(pos);
+        }
+        self.items.push(DecodedEntry {
+            path,
+            fingerprint,
+            image: CachedImage::Full(image),
+            exif,
+            culling_only,
+        });
+        self.evict();
+        true
     }
 
     fn compact_item(item: &mut DecodedEntry) {
@@ -870,14 +897,7 @@ impl DecodeFlights {
 }
 
 pub fn clear_preview_stage_caches(state: &AppState) {
-    *state
-        .patched_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
-    *state
-        .cleanup_source_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+    *state.base_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *state
         .working_cache
         .lock()
@@ -932,6 +952,11 @@ pub fn clear_image_caches(state: tauri::State<AppState>) {
 
 #[tauri::command]
 pub fn clear_session_caches(state: tauri::State<AppState>) {
+    state
+        .ai_bitmap_cache
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clear();
     if let Ok(mut patch_cache) = state.patch_cache.lock() {
         patch_cache.clear();
     }
@@ -963,15 +988,61 @@ mod tests {
         (RED_PNG, BLUE_PNG)
     }
 
+    #[test]
+    fn replacing_thumbnail_source_invalidates_the_virtual_copy_decode() {
+        use std::fs::{FileTimes, OpenOptions};
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("edited.png");
+        let virtual_path = format!("{}?vc=abc123", path.display());
+        let adjustments = json!({"exposure": 1.0});
+        let (red, blue) = equal_length_pngs();
+        let write_at = |bytes: &[u8], seconds| {
+            std::fs::write(&path, bytes).unwrap();
+            OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_times(FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(seconds)))
+                .unwrap();
+        };
+        let red = general_purpose::STANDARD.decode(red).unwrap();
+        let mut blue = general_purpose::STANDARD.decode(blue).unwrap();
+        write_at(&red, 1_700_000_000);
+        let hash = || {
+            calculate_thumbnail_source_hash(
+                &virtual_path,
+                &adjustments,
+                ThumbnailSourceFingerprint::read(&path),
+            )
+        };
+        let original = hash();
+
+        write_at(&blue, 1_700_000_010);
+        let changed = hash();
+        assert_ne!(original, changed);
+
+        blue.push(0);
+        write_at(&blue, 1_700_000_010);
+        assert_ne!(changed, hash());
+    }
+
+    /// Patches are live GPU ops: the live retouch key is what must change, while the base and
+    /// geometry stages below the retouch stay valid.
     fn assert_patch_stages_invalidated(before: &Value, after: &Value) {
-        for (stage, hash) in [
-            ("patch", calculate_patch_hash as fn(&Value) -> u64),
-            ("geometry", calculate_geometry_hash),
-            ("transform", calculate_transform_hash),
-            ("thumbnail", |adj| calculate_thumbnail_source_hash("", adj)),
-        ] {
-            assert_ne!(hash(before), hash(after), "stale {stage} cache");
-        }
+        use crate::masks::generation::MaskSpace;
+        use crate::retouch::live::{LiveSpace, live_key, patches_of};
+        let key = |adj: &Value| {
+            let space = LiveSpace::mask(MaskSpace {
+                size: (64, 64),
+                scale: 1.0,
+                crop_offset: (0.0, 0.0),
+            });
+            live_key(patches_of(adj), &space)
+        };
+        assert_ne!(key(before), key(after), "stale live retouch");
+        assert_eq!(calculate_base_hash(before), calculate_base_hash(after));
     }
 
     #[test]
@@ -1004,7 +1075,7 @@ mod tests {
             ] {
                 assert_ne!(hash(&before), hash(&after), "stale {map} cache");
             }
-            assert_eq!(calculate_patch_hash(&before), calculate_patch_hash(&after));
+            assert_eq!(calculate_base_hash(&before), calculate_base_hash(&after));
             assert_eq!(
                 calculate_geometry_hash(&before),
                 calculate_geometry_hash(&after)
@@ -1015,24 +1086,13 @@ mod tests {
     #[test]
     fn regenerated_same_id_equal_length_patch_invalidates_every_dependent_stage() {
         let (red, blue) = equal_length_pngs();
-        for field in ["color", "mask", "legacy"] {
+        for field in ["color", "mask"] {
             let mut before = json!({"aiPatches": [{
                 "id": "same-patch", "visible": true,
                 "patchData": {"color": red, "mask": red},
             }]});
-            if field == "legacy" {
-                before["aiPatches"][0]
-                    .as_object_mut()
-                    .unwrap()
-                    .remove("patchData");
-                before["aiPatches"][0]["patchDataBase64"] = json!(red);
-            }
             let mut after = before.clone();
-            if field == "legacy" {
-                after["aiPatches"][0]["patchDataBase64"] = json!(blue);
-            } else {
-                after["aiPatches"][0]["patchData"][field] = json!(blue);
-            }
+            after["aiPatches"][0]["patchData"][field] = json!(blue);
             assert_eq!(before.to_string().len(), after.to_string().len());
             assert_patch_stages_invalidated(&before, &after);
 
@@ -1040,6 +1100,24 @@ mod tests {
             // rebuild the patched and warped images from the replacement data.
             before["rotation"] = json!(15);
             after["rotation"] = json!(15);
+            assert_patch_stages_invalidated(&before, &after);
+        }
+    }
+
+    #[test]
+    fn long_equal_length_patch_payloads_differing_off_sample_invalidate_live_retouch() {
+        // Long payloads used to be hashed by length plus every (len / 256)-th byte.
+        let long = "A".repeat(256 * 64);
+        let mut changed = long.clone().into_bytes();
+        changed[1] = b'B';
+        let changed = String::from_utf8(changed).unwrap();
+        for field in ["color", "mask"] {
+            let before = json!({"aiPatches": [{
+                "id": "same-patch", "visible": true,
+                "patchData": {"color": long, "mask": long},
+            }]});
+            let mut after = before.clone();
+            after["aiPatches"][0]["patchData"][field] = json!(changed);
             assert_patch_stages_invalidated(&before, &after);
         }
     }
@@ -1086,8 +1164,8 @@ mod tests {
                     calculate_transform_hash(&after)
                 );
                 assert_eq!(
-                    calculate_thumbnail_source_hash("", &before),
-                    calculate_thumbnail_source_hash("", &after)
+                    calculate_thumbnail_source_hash("", &before, None),
+                    calculate_thumbnail_source_hash("", &after, None)
                 );
             }
         }
@@ -1290,5 +1368,39 @@ mod tests {
         drop(open);
         drop(pinned);
         drop(removable);
+    }
+
+    #[test]
+    fn culling_retains_only_selection_and_preserves_editor_entries() {
+        let fp = DecodeFingerprint {
+            len: 1,
+            modified: None,
+            settings_hash: 1,
+        };
+        let image = Arc::new(DynamicImage::new_rgb8(2, 2));
+        let mut cache = DecodedImageCache::new(5);
+        cache.insert("editor".into(), fp.clone(), image.clone(), HashMap::new());
+
+        let insert_culled = |cache: &mut DecodedImageCache, path: &str| {
+            cache.insert_culling_if_retained(path.into(), fp.clone(), image.clone(), HashMap::new())
+        };
+        cache.set_culling_retain_path(Some("p0".into()));
+        assert!(insert_culled(&mut cache, "p0"));
+        assert!(!insert_culled(&mut cache, "p1"));
+        assert!(cache.peek_exact("p0", &fp).is_some());
+        assert!(!cache.contains("p1", &fp));
+
+        cache.set_culling_retain_path(Some("p1".into()));
+        assert!(!cache.contains("p0", &fp));
+        assert!(!insert_culled(&mut cache, "p0"));
+        assert!(insert_culled(&mut cache, "p1"));
+
+        cache.promote("p1");
+        cache.set_culling_retain_path(Some("p2".into()));
+        assert!(insert_culled(&mut cache, "p2"));
+        cache.set_culling_retain_path(None);
+        assert!(!cache.contains("p2", &fp));
+        assert!(cache.peek_exact("p1", &fp).is_some());
+        assert!(cache.contains("editor", &fp));
     }
 }

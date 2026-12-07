@@ -1,0 +1,14 @@
+{
+  "id": "error-boundary-recovery",
+  "title": "Recover from interface errors with a recovery card instead of a blank window",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "RapidReady AppErrorBoundary by Ole N (rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf), adapted",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "An interface error now shows a recovery card with a Restore interface button instead of a blank window.",
+  "notes": "Separate boundaries wrap the app, the editor, the library and the video timeline, so one failing view leaves the rest usable. Errors are logged. Restore interface flushes pending autosave and keeps the photo's edits and history."
+}

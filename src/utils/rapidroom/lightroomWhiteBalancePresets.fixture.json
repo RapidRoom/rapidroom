@@ -1,0 +1,53 @@
+{
+  "source": "RapidRoom convert_xmp_sidecar_to_preset: raw XMP without AsShotTemperature or AsShotTint",
+  "presets": {
+    "daylight": {
+      "xmp": { "whiteBalance": "Daylight", "temperature": 5500, "tint": 10 },
+      "adjustments": {
+        "temperature": 0.0,
+        "tint": 0.0,
+        "whiteBalance": { "temperature": 5500.0, "tint": 10.0 }
+      }
+    },
+    "cloudy": {
+      "xmp": { "whiteBalance": "Cloudy", "temperature": 6500, "tint": 10 },
+      "adjustments": {
+        "temperature": 0.0,
+        "tint": 0.0,
+        "whiteBalance": { "temperature": 6500.0, "tint": 10.0 }
+      }
+    },
+    "shade": {
+      "xmp": { "whiteBalance": "Shade", "temperature": 7500, "tint": 10 },
+      "adjustments": {
+        "temperature": 0.0,
+        "tint": 0.0,
+        "whiteBalance": { "temperature": 7500.0, "tint": 10.0 }
+      }
+    },
+    "tungsten": {
+      "xmp": { "whiteBalance": "Tungsten", "temperature": 2850, "tint": 0 },
+      "adjustments": {
+        "temperature": 0.0,
+        "tint": 0.0,
+        "whiteBalance": { "temperature": 2850.0, "tint": 0.0 }
+      }
+    },
+    "fluorescent": {
+      "xmp": { "whiteBalance": "Fluorescent", "temperature": 3800, "tint": 21 },
+      "adjustments": {
+        "temperature": 0.0,
+        "tint": 0.0,
+        "whiteBalance": { "temperature": 3800.0, "tint": 21.0 }
+      }
+    },
+    "flash": {
+      "xmp": { "whiteBalance": "Flash", "temperature": 5500, "tint": 0 },
+      "adjustments": {
+        "temperature": 0.0,
+        "tint": 0.0,
+        "whiteBalance": { "temperature": 5500.0, "tint": 0.0 }
+      }
+    }
+  }
+}

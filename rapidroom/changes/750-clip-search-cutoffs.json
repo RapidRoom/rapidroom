@@ -1,0 +1,12 @@
+{
+  "id": "750-clip-search-cutoffs",
+  "title": "Library: tune CLIP text search and Find similar cut-offs",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Tuned CLIP search cut-offs on 2,000 real photos with 32 hand-labelled text queries and 20 Find similar seeds. Text search now uses a 12% relative margin below the best score clamped at a 0.25 floor (up from additive 0.03 and a 0.22 floor), and caps weak fallback results at 20. Find similar keeps its 0.85 similarity floor and caps results at 30 to trim long-tail scene bleed in large folders."
+}

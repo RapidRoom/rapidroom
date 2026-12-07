@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use super::catalog::{Catalog, RootResolution, text};
-use crate::library::albums::{AlbumItem, get_albums, save_albums};
+use crate::library::albums::{AlbumItem, get_albums, update_albums};
 
 const COLLECTION_SET: &str = "com.adobe.ag.library.group";
 const COLLECTION: &str = "com.adobe.ag.library.collection";
@@ -332,7 +332,9 @@ fn read_import(
 
 fn item_id(item: &AlbumItem) -> &str {
     match item {
-        AlbumItem::Album { id, .. } | AlbumItem::Group { id, .. } => id,
+        AlbumItem::Album { id, .. } | AlbumItem::Smart { id, .. } | AlbumItem::Group { id, .. } => {
+            id
+        }
     }
 }
 
@@ -412,10 +414,11 @@ pub async fn import_lightroom_collections(
 ) -> Result<LightroomImportPreview, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let catalog = Catalog::open(Path::new(&path))?;
-        let mut albums = get_albums(app_handle.clone())?;
-        let import = read_import(&catalog, &mappings, &albums)?;
-        merge_import(&mut albums, import.group);
-        save_albums(albums, app_handle)?;
+        let existing = get_albums(app_handle.clone())?;
+        let import = read_import(&catalog, &mappings, &existing)?;
+        update_albums(&app_handle, |current| {
+            merge_import(current, import.group);
+        })?;
         Ok(import.preview)
     })
     .await
@@ -566,7 +569,7 @@ mod tests {
                 usize::from(item_id(item) == target)
                     + match item {
                         AlbumItem::Group { children, .. } => count(children, target),
-                        AlbumItem::Album { .. } => 0,
+                        AlbumItem::Album { .. } | AlbumItem::Smart { .. } => 0,
                     }
             })
             .sum()
@@ -789,7 +792,9 @@ mod tests {
         let names: Vec<&str> = tree
             .iter()
             .map(|item| match item {
-                AlbumItem::Album { name, .. } | AlbumItem::Group { name, .. } => name.as_str(),
+                AlbumItem::Album { name, .. }
+                | AlbumItem::Smart { name, .. }
+                | AlbumItem::Group { name, .. } => name.as_str(),
             })
             .collect();
         assert_eq!(names, ["Trips", "Alpha", "zulu"]);
@@ -818,7 +823,7 @@ mod tests {
             serde_json::to_value(&trips[1]).unwrap(),
             serde_json::to_value(match &user_items[0] {
                 AlbumItem::Group { children, .. } => &children[0],
-                AlbumItem::Album { .. } => unreachable!(),
+                AlbumItem::Album { .. } | AlbumItem::Smart { .. } => unreachable!(),
             })
             .unwrap()
         );

@@ -67,7 +67,32 @@ You stay in charge. Every AI change shows up in the history and can be undone, a
 
 ## Install
 
-There are no RapidRoom release builds yet, so build from source. You need [Rust](https://www.rust-lang.org/tools/install) and [Node.js](https://nodejs.org/), and on Linux the [Tauri prerequisites](https://tauri.app/start/prerequisites/):
+### Install from the package repository
+
+On Fedora, Debian and Ubuntu (x86_64), set up the signed package repository once, and `dnf upgrade` or `apt upgrade` will bring each new release.
+
+Fedora setup is available once a release RPM is indexed.
+
+```bash
+sudo curl -fsSLo /etc/yum.repos.d/rapidroom.repo https://rapidroom.github.io/rapidroom/rapidroom.repo
+sudo dnf install rapid-room
+```
+
+Debian and Ubuntu:
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSLo /etc/apt/keyrings/rapidroom.gpg https://rapidroom.github.io/rapidroom/rapidroom-archive-key.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rapidroom.gpg] https://rapidroom.github.io/rapidroom/apt stable main" | sudo tee /etc/apt/sources.list.d/rapidroom.list
+sudo apt update
+sudo apt install rapid-room
+```
+
+The repository keeps the latest three published releases. The key fingerprint is on the [repository page](https://rapidroom.github.io/rapidroom/).
+
+### Build from source
+
+To build from source instead, you need [Rust](https://www.rust-lang.org/tools/install) and [Node.js](https://nodejs.org/), and on Linux the [Tauri prerequisites](https://tauri.app/start/prerequisites/):
 
 ```bash
 git clone https://github.com/RapidRoom/rapidroom.git

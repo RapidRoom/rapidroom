@@ -264,15 +264,33 @@ enum Delivered {
 }
 
 impl Delivered {
-    fn slot(self, uploads: &mut PlaneUploads) -> Option<(Slot, Option<f64>)> {
+    fn source_time(&self) -> Option<f64> {
         match self {
-            Delivered::Converted(slot, source) => Some((slot, source)),
+            Delivered::Converted(_, source) => *source,
+            Delivered::Pending(pending) => pending.source_time(),
+        }
+    }
+
+    fn slot(self, uploads: &mut PlaneUploads) -> Result<(Slot, Option<f64>), String> {
+        match self {
+            Delivered::Converted(slot, source) => Ok((slot, source)),
             Delivered::Pending(pending) => {
                 let source = pending.source_time();
                 pending.slot(uploads).map(|slot| (slot, source))
             }
         }
     }
+}
+
+fn read_failure(path: &Path, time: Option<f64>, error: &str) -> String {
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    let at = time.map_or_else(String::new, |time| format!(" at {:.2} s", time));
+    format!(
+        "Could not read '{}'{}: {}",
+        name.to_string_lossy(),
+        at,
+        error
+    )
 }
 
 enum Produced {
@@ -381,22 +399,32 @@ impl Feed {
                 return false;
             }
             let unplanned = self.plan.as_ref().is_some_and(|plan| !plan.keeps(index));
+            let failed = |error: String| {
+                Produced::Failed(read_failure(&self.path, Some(self.time(index)), &error))
+            };
             let produced = if unplanned || index < self.wanted.load(Ordering::Relaxed) {
                 match (reader.skip_frame(), unplanned) {
-                    (false, _) => Produced::End,
-                    (true, true) => continue,
-                    (true, false) => Produced::Skipped(index),
+                    (Err(error), _) => failed(error),
+                    (Ok(false), _) => Produced::End,
+                    (Ok(true), true) => continue,
+                    (Ok(true), false) => Produced::Skipped(index),
                 }
             } else if self.deferred {
-                reader.next_pending().map_or(Produced::End, |pending| {
-                    Produced::Frame(index, Delivered::Pending(pending))
-                })
+                match reader.next_pending() {
+                    Ok(Some(pending)) => Produced::Frame(index, Delivered::Pending(pending)),
+                    Ok(None) => Produced::End,
+                    Err(error) => failed(error),
+                }
             } else {
-                reader.next_slot().map_or(Produced::End, |slot| {
-                    Produced::Frame(index, Delivered::Converted(slot, reader.source_time()))
-                })
+                match reader.next_slot() {
+                    Ok(Some(slot)) => {
+                        Produced::Frame(index, Delivered::Converted(slot, reader.source_time()))
+                    }
+                    Ok(None) => Produced::End,
+                    Err(error) => failed(error),
+                }
             };
-            let done = matches!(produced, Produced::End);
+            let done = matches!(produced, Produced::End | Produced::Failed(_));
             if sender.send(produced).is_err() || done {
                 return false;
             }
@@ -714,10 +742,10 @@ impl FrameStream {
         while last.is_some_and(|last| self.next_frame <= last) {
             match self.receive(cancel)? {
                 Some(Produced::Frame(index, delivered)) => {
-                    let Some((slot, source)) = delivered.slot(&mut self.uploads) else {
-                        self.next_frame = u64::MAX;
-                        break;
-                    };
+                    let at = delivered.source_time();
+                    let (slot, source) = delivered
+                        .slot(&mut self.uploads)
+                        .map_err(|error| read_failure(&self.path, at, &error))?;
                     self.history.push_back(Decoded {
                         index,
                         slot,
@@ -977,5 +1005,73 @@ impl Decoders {
         self.touched.clear();
         self.streams
             .retain(|key, _| keys.contains(key) || self.warmed.contains(key));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::video::ffmpeg::probe;
+    use crate::video::libav::tests::{EIO, Fault, clip, fail, lock};
+
+    fn run(info: &MediaInfo, path: &Path) -> Vec<Produced> {
+        let feed = Feed {
+            path: path.to_path_buf(),
+            info: info.clone(),
+            range: FrameRange {
+                start: 0.0,
+                speed: 1.0,
+                fps: Some(10.0),
+                frames: None,
+                size: Some((32, 24)),
+                hwaccel: false,
+                preview: false,
+                keyframe: false,
+            },
+            anchor: 0.0,
+            step: 0.1,
+            plan: None,
+            wanted: Arc::new(AtomicU64::new(1000)),
+            tick: Arc::new(AtomicU64::new(0)),
+            deferred: false,
+        };
+        let (sender, frames) = sync_channel(256);
+        let mut reader = feed.reader(0.0).unwrap();
+        feed.run(&mut reader, (0, 200), &sender);
+        drop(sender);
+        frames.into_iter().collect()
+    }
+
+    #[test]
+    fn a_read_error_ends_the_feed_with_a_failure_but_the_real_end_does_not() {
+        let Some(_serial) = lock() else {
+            eprintln!("skipped: the FFmpeg libraries are not available or were loaded already");
+            return;
+        };
+        let path = clip();
+        let info = probe(&path).unwrap();
+
+        fail(None);
+        let produced = run(&info, &path);
+        assert!(matches!(produced.last(), Some(Produced::End)));
+        assert_eq!(produced.len(), 31);
+
+        fail(Some(Fault {
+            after: 12,
+            code: EIO,
+            times: usize::MAX,
+        }));
+        let produced = run(&info, &path);
+        fail(None);
+        let Some(Produced::Failed(error)) = produced.last() else {
+            panic!("a read error half way through the clip was taken for its end");
+        };
+        let time = error
+            .strip_prefix("Could not read 'clip.mp4' at ")
+            .and_then(|rest| rest.strip_suffix(" s: Input/output error"))
+            .and_then(|time| time.parse::<f64>().ok())
+            .unwrap_or_else(|| panic!("the failure should name the clip and time: {}", error));
+        assert!((0.0..3.0).contains(&time), "{}", error);
+        assert!(!produced.iter().any(|p| matches!(p, Produced::End)));
     }
 }
