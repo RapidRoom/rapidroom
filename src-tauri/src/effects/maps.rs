@@ -447,6 +447,7 @@ fn effect_map_geometry(geometry: Option<&GeometryParams>) -> Option<GeometryPara
     let mut params = geometry?.clone();
     params.lens_vignette_enabled = false;
     params.lens_tca_enabled = false;
+    params.lens_tca_auto = None;
     params.decoded_lateral_ca = None;
     (!is_geometry_identity(&params)).then_some(params)
 }
@@ -592,5 +593,22 @@ mod tests {
         let name = map_file_name(EffectMapKind::Depth, "abc");
         let path = map_file_path(&name).unwrap();
         assert_eq!(path.parent().unwrap(), dir.path().join("ai_maps"));
+    }
+
+    /// Maps are not colour images: Remove Chromatic Aberration must not shift
+    /// their red and blue channels, with or without the develop-time alignment.
+    #[test]
+    fn effect_maps_ignore_remove_chromatic_aberration() {
+        use crate::adjustments::auto_ca::AutoCa;
+        let fit = AutoCa {
+            red: [0.0006, 0.0, 0.0],
+            blue: [-0.0004, 0.0, 0.0],
+            reach: 0.8,
+        };
+        let geometry = GeometryParams {
+            lens_tca_auto: Some(fit),
+            ..Default::default()
+        };
+        assert!(effect_map_geometry(Some(&geometry)).is_none());
     }
 }
