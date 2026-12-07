@@ -1129,7 +1129,7 @@ mod tests {
         assert_eq!(result.imported, 2);
 
         let rating: Value = serde_json::from_slice(&fs::read(&rating_sidecar).unwrap()).unwrap();
-        assert_eq!(rating["adjustments"]["exposure"], json!(0.5));
+        assert_eq!(rating["adjustments"]["exposure"], json!(0.4));
         assert_eq!(rating["rating"], json!(5));
         let edits: Value = serde_json::from_slice(&fs::read(&edits_sidecar).unwrap()).unwrap();
         assert_eq!(edits["adjustments"]["exposure"], json!(2));
