@@ -1,0 +1,13 @@
+{
+  "id": "589-persistence-platform-fixes",
+  "title": "Protect saved settings, presets, and terminal work",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Malformed settings are backed up and writes are disabled after load failures; failed preset catalogs cannot be overwritten silently; terminal sessions receive a graceful SIGHUP grace period; Immich fallback keys are restricted before writing; MCP directory listings run on blocking workers. The settings, preset, and Immich fixes apply upstream; terminal and MCP paths are RapidRoom-only."
+}

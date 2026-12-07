@@ -208,6 +208,21 @@ it('rates only the stack cover by default and opts into all persisted members', 
   expect(useLibraryStore.getState().imageRatings['/photos/member.raw']).toBe(4);
 });
 
+it('flags exactly the named files when asked, even with whole-stack metadata on', async () => {
+  const flags: unknown[] = [];
+  mockCommand(Invokes.SetFlagForPaths, (args) => flags.push(args));
+  library({ '/photos/cover.raw': null, '/photos/member.raw': null });
+  useLibraryStore.setState((s) => ({
+    applyMetadataToStack: true,
+    imageList: s.imageList.map((i, position) => ({ ...i, stack: { id: 'burst', position } })),
+  }));
+  const actions = await mountLibraryActions();
+  actions.handleSetFlag(ImageFlag.Reject, ['/photos/cover.raw'], { exact: true });
+  await settle();
+  expect(flags).toEqual([{ paths: ['/photos/cover.raw'], flag: ImageFlag.Reject }]);
+  expect(storedFlags()).toEqual({ '/photos/cover.raw': ImageFlag.Reject, '/photos/member.raw': null });
+});
+
 it('keeps virtual copies as independent targets with whole-stack stars and flags enabled', async () => {
   const ratings: unknown[] = [];
   const flags: unknown[] = [];

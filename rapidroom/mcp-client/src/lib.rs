@@ -130,7 +130,10 @@ pub fn forward(
     .map_err(|_| "The RapidRoom endpoint is stale or the editor is not running")?;
     stream
         .set_read_timeout(Some(Duration::from_secs(
-            if request["params"]["name"] == "generate_ai_mask" {
+            if matches!(
+                request["params"]["name"].as_str(),
+                Some("generate_ai_mask" | "generate_relight_normal_map" | "generate_fog_depth_map")
+            ) {
                 630
             } else {
                 90

@@ -15,7 +15,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, FlagStatus, RawStatus } from '../types/library';
-import { LibraryViewMode, Theme } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode, Theme } from '../types/settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -444,7 +444,7 @@ describe('filtered selection after atomic metadata writes', () => {
       searchCriteria: { tags: ['keep'], text: '', mode: 'AND' },
     }));
     const { actions, unmount } = await mountLibraryActions(vi.fn());
-    actions.handleTagsChanged(['/a.raw'], []);
+    actions.handleTagsChanged(['/a.raw'], { remove: 'user:keep' });
     expect(useLibraryStore.getState().libraryActivePath).toBe('/b.raw');
     await unmount();
   });
@@ -663,5 +663,99 @@ describe('useLibraryActions.handleLibraryImageSingleClick recursive range select
     expect(useLibraryStore.getState().libraryActivePath).toBe(clickedPath);
     expect(useLibraryStore.getState().selectionAnchorPath).toBe(clickedPath);
     await unmount();
+  });
+});
+
+describe('useLibraryActions.handleTagsChanged with several photos', () => {
+  function photos(tagsByPath: Record<string, string[] | null>) {
+    useUIStore.setState({ activeView: 'library', imageSelectHandler: vi.fn() });
+    useLibraryStore.setState({
+      imageList: Object.entries(tagsByPath).map(([path, tags], modified) => ({
+        path,
+        modified,
+        is_raw: true,
+        is_edited: false,
+        is_virtual_copy: false,
+        is_video: false,
+        is_cloud_placeholder: false,
+        rating: 0,
+        exif: null,
+        group_id: null,
+        tags,
+        flag: null,
+      })) as ReturnType<typeof useLibraryStore.getState>['imageList'],
+    });
+  }
+  const tagsOf = (path: string) => useLibraryStore.getState().imageList.find((image) => image.path === path)?.tags;
+
+  it('adds a keyword to each photo without replacing its own keywords', async () => {
+    photos({ '/a.raw': ['color:red', 'user:beach', 'user:sunset'], '/b.raw': ['user:portrait'], '/c.raw': null });
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    actions.handleTagsChanged(['/a.raw', '/b.raw', '/c.raw'], { add: 'user:2026' });
+    expect(tagsOf('/a.raw')).toEqual(['color:red', 'user:2026', 'user:beach', 'user:sunset']);
+    expect(tagsOf('/b.raw')).toEqual(['user:2026', 'user:portrait']);
+    expect(tagsOf('/c.raw')).toEqual(['user:2026']);
+    await unmount();
+  });
+
+  it('removes a keyword from each photo and keeps the rest', async () => {
+    photos({ '/a.raw': ['user:beach', 'user:2026'], '/b.raw': ['user:2026'], '/c.raw': ['user:portrait'] });
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    actions.handleTagsChanged(['/a.raw', '/b.raw', '/c.raw'], { remove: 'user:2026' });
+    expect(tagsOf('/a.raw')).toEqual(['user:beach']);
+    expect(tagsOf('/b.raw')).toBeNull();
+    expect(tagsOf('/c.raw')).toEqual(['user:portrait']);
+    await unmount();
+  });
+
+  it('leaves photos whose sidecar could not be written untouched', async () => {
+    photos({ '/a.raw': ['user:beach'], '/b.raw': ['user:portrait'] });
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    actions.handleTagsChanged(['/a.raw', '/b.raw'], { add: 'user:2026' }, ['/b.raw']);
+    expect(tagsOf('/a.raw')).toEqual(['user:2026', 'user:beach']);
+    expect(tagsOf('/b.raw')).toEqual(['user:portrait']);
+    await unmount();
+  });
+
+  it('keeps both keywords when two are added one after the other', async () => {
+    photos({ '/a.raw': ['user:beach'], '/b.raw': ['user:portrait'] });
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    actions.handleTagsChanged(['/a.raw', '/b.raw'], { add: 'user:one' });
+    actions.handleTagsChanged(['/a.raw', '/b.raw'], { add: 'user:two' });
+    expect(tagsOf('/a.raw')).toEqual(['user:beach', 'user:one', 'user:two']);
+    expect(tagsOf('/b.raw')).toEqual(['user:one', 'user:portrait', 'user:two']);
+    await unmount();
+  });
+});
+
+describe('useLibraryActions.handleRate in the culling view', () => {
+  const photos = Array.from({ length: 8 }, (_, i) => `/photos/${i}.raw`);
+
+  async function rateWith(mode: LibraryDisplayMode) {
+    useUIStore.setState({ activeView: 'library' });
+    useSettingsStore.setState({
+      appSettings: { ...useSettingsStore.getState().appSettings, libraryDisplayMode: mode } as NonNullable<
+        ReturnType<typeof useSettingsStore.getState>['appSettings']
+      >,
+    });
+    useLibraryStore.setState({
+      imageList: photos.map((path, modified) => ({ path, modified, tags: [], flag: null })) as unknown as ImageFile[],
+      imageRatings: {},
+      libraryActivePath: photos[7],
+      multiSelectedPaths: photos,
+    });
+    mockCommand(Invokes.SetRatingForPaths, () => Promise.resolve());
+    const { actions, unmount } = await mountLibraryActions(vi.fn());
+    await act(async () => actions.handleRate(4));
+    await unmount();
+    return Object.keys(useLibraryStore.getState().imageRatings).sort();
+  }
+
+  it('rates only the six photos shown in the panes', async () => {
+    expect(await rateWith(LibraryDisplayMode.Cull)).toEqual(photos.slice(2).sort());
+  });
+
+  it('still rates the whole selection in the grid', async () => {
+    expect(await rateWith(LibraryDisplayMode.Grid)).toEqual([...photos].sort());
   });
 });

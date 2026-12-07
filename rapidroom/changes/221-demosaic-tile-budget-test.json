@@ -1,0 +1,16 @@
+{
+  "id": "221-demosaic-tile-budget-test",
+  "title": "A GPU test checks that the demosaic tile budget never changes pixels",
+  "category": "ci",
+  "landed": "2026-12-05",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (with Claude Code)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "decode::demosaic::tile_budget_tests (ignored without a GPU) demosaics synthetic Bayer and X-Trans mosaics at 320, 128 and 4 MiB scratch budgets and requires bit-identical output, so a tile-margin regression fails it. The budget becomes a parameter of Mosaic::run; production still uses 320 MiB. Part of #221."
+}

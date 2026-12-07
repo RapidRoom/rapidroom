@@ -1,14 +1,14 @@
 //! RapidRoom's image-loading additions. Upstream's `image_loader.rs` calls
 //! these from its decision points, so upstream syncs only meet those calls.
 
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::AppSettings;
 use crate::app::state::{AppState, PreviewTarget};
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
-use crate::decode::image_loader::{
-    composite_patches_cow, get_or_decode_pristine, load_and_composite_inner,
-};
+use crate::decode::image_loader::{get_or_decode_pristine, load_and_prepare_inner};
 use crate::render::cache_utils::{
-    DecodeFingerprint, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode, clear_preview_slot,
+    DecodeFingerprint, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode,
+    clear_preview_slot,
 };
 use crate::render::geometry::apply_orientation;
 use anyhow::Result;
@@ -21,7 +21,7 @@ use std::io::Cursor;
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
 };
 use std::time::Instant;
@@ -42,7 +42,7 @@ pub fn decode_as_raw(bytes: &[u8], path_for_ext_check: &str) -> bool {
 
 /// Decode a render source without persisting EXIF or migrating any legacy cache.
 /// Comparison rendering calls this so merely looking at a photo cannot edit it.
-pub fn load_and_composite_read_only(
+pub fn load_and_prepare_read_only(
     bytes: &[u8],
     path: &str,
     adjustments: &Value,
@@ -50,7 +50,7 @@ pub fn load_and_composite_read_only(
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, f32)> {
-    load_and_composite_inner(
+    load_and_prepare_inner(
         bytes,
         path,
         adjustments,
@@ -61,31 +61,237 @@ pub fn load_and_composite_read_only(
     )
 }
 
-/// Composites only the saved AI patches, without upstream's AI denoise or negative conversion.
-pub fn composite_patches_on_image(
-    base_image: &DynamicImage,
-    path: &str,
-    current_adjustments: &Value,
-) -> Result<DynamicImage> {
-    composite_patches_cow(
-        Cow::Borrowed(base_image),
-        base_image.dimensions(),
-        path,
-        current_adjustments,
-    )
-    .map(Cow::into_owned)
+/// A raw file's bytes, whole in memory (or mapped), or read range by range.
+pub(crate) trait RawBytes {
+    fn len(&self) -> u64;
+    /// `offset..offset + len`, or `None` past the end or on a read error.
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>>;
+    /// True once a read inside the file failed (a dropped share, a file cut
+    /// short after opening). Results read so far may be incomplete.
+    fn read_failed(&self) -> bool {
+        false
+    }
+}
+
+impl RawBytes for [u8] {
+    fn len(&self) -> u64 {
+        <[u8]>::len(self) as u64
+    }
+
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
+        let start = usize::try_from(offset).ok()?;
+        let end = usize::try_from(offset.checked_add(len)?).ok()?;
+        self.get(start..end).map(Cow::Borrowed)
+    }
+}
+
+/// Reads a file in chunks as the preview lookup asks for them. A network
+/// share sends only those chunks, and a share that drops or a file cut short
+/// gives a read error instead of the SIGBUS a memory map would raise.
+pub(crate) struct FileRanges {
+    file: std::fs::File,
+    len: u64,
+    chunks: std::cell::RefCell<HashMap<u64, std::rc::Rc<[u8]>>>,
+    failed: std::cell::Cell<bool>,
+}
+
+const FILE_RANGE_CHUNK: u64 = 256 << 10;
+
+impl FileRanges {
+    pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
+        let file = std::fs::File::open(path)?;
+        let len = file.metadata()?.len();
+        crate::library::file_ops::advise_random_access(&file);
+        Ok(Self {
+            file,
+            len,
+            chunks: Default::default(),
+            failed: Default::default(),
+        })
+    }
+
+    fn read_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        let read = self.read_exact_at(offset, len);
+        if read.is_none() {
+            self.failed.set(true);
+        }
+        read
+    }
+
+    fn read_exact_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        let mut buf = vec![0; usize::try_from(len).ok()?];
+        #[cfg(unix)]
+        std::os::unix::fs::FileExt::read_exact_at(&self.file, &mut buf, offset).ok()?;
+        #[cfg(windows)]
+        {
+            let mut done = 0;
+            while done < buf.len() {
+                let n = std::os::windows::fs::FileExt::seek_read(
+                    &self.file,
+                    &mut buf[done..],
+                    offset + done as u64,
+                )
+                .ok()?;
+                if n == 0 {
+                    return None;
+                }
+                done += n;
+            }
+        }
+        Some(buf)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn chunks_read(&self) -> usize {
+        self.chunks.borrow().len()
+    }
+
+    fn chunk(&self, index: u64) -> Option<std::rc::Rc<[u8]>> {
+        if let Some(chunk) = self.chunks.borrow().get(&index) {
+            return Some(chunk.clone());
+        }
+        let start = index * FILE_RANGE_CHUNK;
+        let chunk: std::rc::Rc<[u8]> = self
+            .read_at(start, FILE_RANGE_CHUNK.min(self.len.checked_sub(start)?))?
+            .into();
+        self.chunks.borrow_mut().insert(index, chunk.clone());
+        Some(chunk)
+    }
+}
+
+impl RawBytes for FileRanges {
+    fn len(&self) -> u64 {
+        self.len
+    }
+
+    fn read_failed(&self) -> bool {
+        self.failed.get()
+    }
+
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
+        let end = offset.checked_add(len)?;
+        if end > self.len {
+            return None;
+        }
+        if len > 2 * FILE_RANGE_CHUNK {
+            return self.read_at(offset, len).map(Cow::Owned);
+        }
+        let mut out = Vec::with_capacity(len as usize);
+        let mut at = offset;
+        while at < end {
+            let chunk = self.chunk(at / FILE_RANGE_CHUNK)?;
+            let from = (at % FILE_RANGE_CHUNK) as usize;
+            let to = chunk.len().min(from + (end - at) as usize);
+            out.extend_from_slice(chunk.get(from..to)?);
+            at += (to - from) as u64;
+        }
+        Some(Cow::Owned(out))
+    }
+}
+
+/// A raw file for header readers: mapped on a local disk, read in chunks on a
+/// network share. Readers see the same bytes either way.
+pub(crate) enum RawFile {
+    Whole(crate::library::file_ops::SourceBytes),
+    Ranges(FileRanges),
+}
+
+impl RawFile {
+    /// Like `read_file_mapped`: a local file that cannot be mapped (locked, empty)
+    /// is an error.
+    pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
+        if crate::library::file_ops::on_network_share(path) {
+            FileRanges::open(path).map(Self::Ranges)
+        } else {
+            crate::library::file_ops::read_file_mapped(path)
+                .map(Self::Whole)
+                .map_err(|e| std::io::Error::other(e.to_string()))
+        }
+    }
+
+    /// Like `open`, but a local file that cannot be mapped is read instead.
+    pub(crate) fn open_or_read(path: &Path) -> std::io::Result<Self> {
+        if crate::library::file_ops::on_network_share(path) {
+            FileRanges::open(path).map(Self::Ranges)
+        } else {
+            crate::library::file_ops::read_source_bytes(path).map(Self::Whole)
+        }
+    }
+}
+
+/// `Read + Seek` over any byte source, for parsers that take a reader. Wrap it
+/// in a `BufReader`; reads then fetch only the chunks the parser reaches.
+pub(crate) struct RawReader<'a, B: ?Sized> {
+    bytes: &'a B,
+    pos: u64,
+}
+
+impl<'a, B: RawBytes + ?Sized> RawReader<'a, B> {
+    pub(crate) fn new(bytes: &'a B) -> Self {
+        Self { bytes, pos: 0 }
+    }
+}
+
+impl<B: RawBytes + ?Sized> std::io::Read for RawReader<'_, B> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = (buf.len() as u64).min(self.bytes.len().saturating_sub(self.pos));
+        if n == 0 {
+            return Ok(0);
+        }
+        let bytes = self
+            .bytes
+            .range(self.pos, n)
+            .ok_or_else(|| std::io::Error::other("file read failed"))?;
+        buf[..bytes.len()].copy_from_slice(&bytes);
+        self.pos += n;
+        Ok(bytes.len())
+    }
+}
+
+impl<B: RawBytes + ?Sized> std::io::Seek for RawReader<'_, B> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let (base, delta) = match to {
+            std::io::SeekFrom::Start(at) => (at, 0),
+            std::io::SeekFrom::End(delta) => (self.bytes.len(), delta),
+            std::io::SeekFrom::Current(delta) => (self.pos, delta),
+        };
+        self.pos = base.checked_add_signed(delta).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek before start")
+        })?;
+        Ok(self.pos)
+    }
+}
+
+impl RawBytes for RawFile {
+    fn len(&self) -> u64 {
+        match self {
+            Self::Whole(bytes) => RawBytes::len(&**bytes),
+            Self::Ranges(file) => file.len(),
+        }
+    }
+
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
+        match self {
+            Self::Whole(bytes) => bytes.range(offset, len),
+            Self::Ranges(file) => file.range(offset, len),
+        }
+    }
+
+    fn read_failed(&self) -> bool {
+        matches!(self, Self::Ranges(file) if file.read_failed())
+    }
 }
 
 type TiffJpegPreviews = (Vec<(u64, u64)>, Option<u16>);
 
-fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
-    let le = match buf.get(..4)? {
+fn tiff_jpeg_previews<B: RawBytes + ?Sized>(buf: &B) -> Option<TiffJpegPreviews> {
+    let le = match *buf.range(0, 4)? {
         [0x49, 0x49, 0x2A, 0x00] => true,
         [0x4D, 0x4D, 0x00, 0x2A] => false,
         _ => return None,
     };
     let rd16 = |o: usize| -> Option<u64> {
-        let b: [u8; 2] = buf.get(o..o + 2)?.try_into().ok()?;
+        let b: [u8; 2] = (*buf.range(o as u64, 2)?).try_into().ok()?;
         Some(if le {
             u16::from_le_bytes(b)
         } else {
@@ -93,7 +299,7 @@ fn tiff_jpeg_previews(buf: &[u8]) -> Option<TiffJpegPreviews> {
         } as u64)
     };
     let rd32 = |o: usize| -> Option<u64> {
-        let b: [u8; 4] = buf.get(o..o + 4)?.try_into().ok()?;
+        let b: [u8; 4] = (*buf.range(o as u64, 4)?).try_into().ok()?;
         Some(if le {
             u32::from_le_bytes(b)
         } else {
@@ -179,25 +385,84 @@ fn preview_rank(max_dim: u32, min_dim: Option<u32>) -> (bool, i64) {
     }
 }
 
-fn tiff_jpeg_preview(
-    buf: &[u8],
+/// Where a JPEG's headers end, just after its start-of-scan segment.
+/// `None` when the marker walk is not clean; the caller then reads the whole stream.
+enum JpegHeaders {
+    End(u64),
+    /// Not a stream the image decoder accepts: no JPEG start marker, or no
+    /// baseline or progressive frame before the scan (a lossless raw strip).
+    Undecodable,
+}
+
+/// Walks the JPEG at `offset..offset + len` of `buf` one segment header at a time.
+fn jpeg_headers<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Option<JpegHeaders> {
+    let at = |pos: u64, n: u64| {
+        (pos + n <= len)
+            .then(|| buf.range(offset + pos, n))
+            .flatten()
+    };
+    if *at(0, 2)? != [0xFF, 0xD8] {
+        return Some(JpegHeaders::Undecodable);
+    }
+    let mut pos = 2;
+    let mut frame = false;
+    loop {
+        let &[0xFF, marker] = &*at(pos, 2)? else {
+            return None;
+        };
+        if matches!(marker, 0x00 | 0x01 | 0xD0..=0xD9 | 0xFF) {
+            return None;
+        }
+        let segment = at(pos + 2, 2)?;
+        let segment_len = u16::from_be_bytes([segment[0], segment[1]]) as u64;
+        if segment_len < 2 {
+            return None;
+        }
+        let end = pos + 2 + segment_len;
+        match marker {
+            0xC0..=0xC2 => frame = true,
+            0xDA if frame => return Some(JpegHeaders::End(end.min(len))),
+            0xDA => return Some(JpegHeaders::Undecodable),
+            _ => {}
+        }
+        pos = end;
+    }
+}
+
+/// `into_dimensions` copies the whole stream before it parses the headers.
+/// For a raw file's full-size JPEG and raw strip that is most of the file,
+/// which a network share sends in full, so hand it the headers only.
+fn jpeg_dimensions<B: RawBytes + ?Sized>(buf: &B, offset: u64, len: u64) -> Option<(u32, u32)> {
+    let dimensions = |len: u64| {
+        let bytes = buf.range(offset, len)?;
+        ImageReader::with_format(Cursor::new(&*bytes), image::ImageFormat::Jpeg)
+            .into_dimensions()
+            .ok()
+    };
+    match jpeg_headers(buf, offset, len) {
+        Some(JpegHeaders::Undecodable) => None,
+        Some(JpegHeaders::End(end)) => dimensions(end).or_else(|| dimensions(len)),
+        None => dimensions(len),
+    }
+}
+
+fn tiff_jpeg_preview<B: RawBytes + ?Sized>(
+    buf: &B,
     candidates: &[(u64, u64)],
     min_dim: Option<u32>,
 ) -> Option<DynamicImage> {
-    let mut sized: Vec<(u32, &[u8])> = candidates
+    let mut sized: Vec<(u32, (u64, u64))> = candidates
         .iter()
         .filter_map(|&(off, len)| {
-            let bytes = buf.get(off as usize..(off + len) as usize)?;
-            let (w, h) = ImageReader::with_format(Cursor::new(bytes), image::ImageFormat::Jpeg)
-                .into_dimensions()
-                .ok()?;
-            Some((w.max(h), bytes))
+            off.checked_add(len).filter(|&end| end <= buf.len())?;
+            let (w, h) = jpeg_dimensions(buf, off, len)?;
+            Some((w.max(h), (off, len)))
         })
         .collect();
     sized.sort_by_key(|&(max_dim, _)| preview_rank(max_dim, min_dim));
 
-    sized.into_iter().find_map(|(_, bytes)| {
-        image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg).ok()
+    sized.into_iter().find_map(|(_, (off, len))| {
+        image::load_from_memory_with_format(&buf.range(off, len)?, image::ImageFormat::Jpeg).ok()
     })
 }
 
@@ -224,18 +489,60 @@ fn rawler_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<(DynamicImage, O
     })
 }
 
-pub(crate) fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> {
-    let tiff_preview = tiff_jpeg_previews(bytes).and_then(|(candidates, orientation)| {
-        Some((tiff_jpeg_preview(bytes, &candidates, min_dim)?, orientation))
-    });
-    let (img, orientation) = tiff_preview.or_else(|| rawler_preview(bytes, min_dim))?;
-
-    Some(match orientation {
+fn oriented(img: DynamicImage, orientation: Option<u16>) -> DynamicImage {
+    match orientation {
         Some(o) if o > 1 => {
             apply_orientation(img, Orientation::from_u16(o).unwrap_or(Orientation::Normal))
         }
         _ => img,
-    })
+    }
+}
+
+fn tiff_embedded_preview<B: RawBytes + ?Sized>(
+    buf: &B,
+    min_dim: Option<u32>,
+) -> Option<(DynamicImage, Option<u16>)> {
+    let (candidates, orientation) = tiff_jpeg_previews(buf)?;
+    Some((tiff_jpeg_preview(buf, &candidates, min_dim)?, orientation))
+}
+
+pub(crate) fn embedded_preview(bytes: &[u8], min_dim: Option<u32>) -> Option<DynamicImage> {
+    let (img, orientation) =
+        tiff_embedded_preview(bytes, min_dim).or_else(|| rawler_preview(bytes, min_dim))?;
+    Some(oriented(img, orientation))
+}
+
+/// Same preview as `embedded_preview`, read from the file range by range.
+/// Only a file without TIFF JPEG previews is read whole, for rawler.
+fn embedded_preview_from_file(
+    file: &FileRanges,
+    path: &Path,
+    min_dim: Option<u32>,
+) -> Option<DynamicImage> {
+    let (img, orientation) = tiff_embedded_preview(file, min_dim).or_else(|| {
+        let bytes = std::fs::read(path).ok()?;
+        rawler_preview(&bytes, min_dim)
+    })?;
+    Some(oriented(img, orientation))
+}
+
+pub(crate) fn safe_embedded_preview_from_file(
+    path: &Path,
+    min_dim: Option<u32>,
+) -> Option<DynamicImage> {
+    let file = FileRanges::open(path).ok()?;
+    match panic::catch_unwind(panic::AssertUnwindSafe(|| {
+        embedded_preview_from_file(&file, path, min_dim)
+    })) {
+        Ok(preview) => preview,
+        Err(_) => {
+            log::warn!(
+                "Embedded RAW preview extraction panicked for '{}'",
+                path.display()
+            );
+            None
+        }
+    }
 }
 
 pub fn safe_embedded_preview(
@@ -252,30 +559,35 @@ pub fn safe_embedded_preview(
     }
 }
 
-/// Editor opens store a full-precision entry. Background work may reuse one,
-/// or join a decode that is already running, without entering the window.
+/// Editor opens and the selected culling photo store a full-precision entry.
+/// Other background work can reuse an existing entry or join an in-flight decode.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PristineCachePolicy {
     Store,
+    StoreCulling,
     Reuse,
 }
 
 /// A background re-decode may replace the open photo only when it is still
 /// the same file. Tethering reuses paths, so the size and the fingerprint
-/// both have to agree with the provisional buffer.
+/// both have to agree with the provisional buffer. It also has to carry the
+/// lateral-CA alignment the open photo has meanwhile been re-decoded for (#672).
 fn exact_redecode_can_replace(
     current_dimensions: (u32, u32),
     decoded_dimensions: (u32, u32),
     fingerprint_before: &Option<DecodeFingerprint>,
     fingerprint_after: &Option<DecodeFingerprint>,
+    alignment: (Option<LateralCa>, Option<LateralCa>),
 ) -> bool {
-    current_dimensions == decoded_dimensions && fingerprint_before == fingerprint_after
+    current_dimensions == decoded_dimensions
+        && fingerprint_before == fingerprint_after
+        && alignment.0 == alignment.1
 }
 
 /// A follower of a path-keyed decode flight reuses the leader's buffer when
 /// it decoded the same file with the same settings.
 pub(crate) fn follower_hit(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     flight: &Flight,
     fingerprint: &Option<DecodeFingerprint>,
     policy: PristineCachePolicy,
@@ -284,13 +596,13 @@ pub(crate) fn follower_hit(
     let Some(Ok(shared)) = flight.outcome() else {
         return None;
     };
-    let mut cache = state.decoded_image_cache.lock().unwrap();
+    let mut cache = decoded_cache.lock().unwrap();
     shared_decode_for_fingerprint(&shared, fingerprint, policy, &mut cache, path)
 }
 
 /// The flight leader stores its decode (editor opens only) and shares it with followers.
 pub(crate) fn publish_decode(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     flight: &FlightGuard<'_>,
     path_str: String,
     fingerprint: Option<DecodeFingerprint>,
@@ -301,17 +613,30 @@ pub(crate) fn publish_decode(
     let image = Arc::new(image);
     // A flip during demosaic used to throw this buffer away. The caller
     // still refuses to install it once the generation has moved, and the
-    // next visit can reuse it. Background jobs keep that buffer to
-    // themselves so they do not push viewed photos out of the window.
-    if policy == PristineCachePolicy::Store
+    // next visit can reuse it. Only the selected culling photo can add a
+    // cache entry; other background jobs keep that buffer to themselves.
+    if policy != PristineCachePolicy::Reuse
         && let Some(fp) = fingerprint.clone()
     {
-        state.decoded_image_cache.lock().unwrap().insert(
-            path_str.clone(),
-            fp,
-            Arc::clone(&image),
-            exif.clone(),
-        );
+        match policy {
+            PristineCachePolicy::Store => {
+                decoded_cache.lock().unwrap().insert(
+                    path_str.clone(),
+                    fp,
+                    Arc::clone(&image),
+                    exif.clone(),
+                );
+            }
+            PristineCachePolicy::StoreCulling => {
+                decoded_cache.lock().unwrap().insert_culling_if_retained(
+                    path_str.clone(),
+                    fp,
+                    Arc::clone(&image),
+                    exif.clone(),
+                );
+            }
+            PristineCachePolicy::Reuse => {}
+        }
     }
     flight.publish(Ok(Arc::new(SharedDecode {
         image: Arc::clone(&image),
@@ -334,32 +659,46 @@ fn shared_decode_for_fingerprint(
     if shared.fingerprint != *fingerprint {
         return None;
     }
-    if policy == PristineCachePolicy::Store
-        && let Some(fp) = fingerprint
+    if let Some(fp) = fingerprint
         && cache.peek_exact(path, fp).is_none()
     {
-        cache.insert(
-            path.to_string(),
-            fp.clone(),
-            Arc::clone(&shared.image),
-            shared.exif.clone(),
-        );
+        match policy {
+            PristineCachePolicy::Store => {
+                cache.insert(
+                    path.to_string(),
+                    fp.clone(),
+                    Arc::clone(&shared.image),
+                    shared.exif.clone(),
+                );
+            }
+            PristineCachePolicy::StoreCulling => {
+                cache.insert_culling_if_retained(
+                    path.to_string(),
+                    fp.clone(),
+                    Arc::clone(&shared.image),
+                    shared.exif.clone(),
+                );
+            }
+            PristineCachePolicy::Reuse => {}
+        }
     }
     Some((Arc::clone(&shared.image), shared.exif.clone(), true))
 }
 
 pub(crate) fn lookup_pristine(
-    state: &AppState,
+    decoded_cache: &Mutex<DecodedImageCache>,
     path: &str,
     fingerprint: &DecodeFingerprint,
     policy: PristineCachePolicy,
 ) -> Option<crate::render::cache_utils::DecodedImageCacheHit> {
-    let mut cache = state.decoded_image_cache.lock().unwrap();
+    let mut cache = decoded_cache.lock().unwrap();
     match policy {
         // The editor is opening this photo, so it becomes the newest entry.
         PristineCachePolicy::Store => cache.get_exact(path, fingerprint),
-        // A background hit must not move the entry to the end of the window.
-        PristineCachePolicy::Reuse => cache.peek_exact(path, fingerprint),
+        // Culling and background hits must not move the entry to the end of the window.
+        PristineCachePolicy::StoreCulling | PristineCachePolicy::Reuse => {
+            cache.peek_exact(path, fingerprint)
+        }
     }
 }
 
@@ -487,6 +826,13 @@ pub(crate) fn spawn_exact_redecode(
                     decoded_dimensions,
                     &fingerprint_before,
                     &fingerprint_after,
+                    (
+                        current.lateral_ca,
+                        crate::adjustments::rapidroom_lateral_ca::applied(
+                            &source_path.to_string_lossy(),
+                            settings.decode_lateral_ca,
+                        ),
+                    ),
                 )
             {
                 return;
@@ -525,9 +871,74 @@ pub(crate) fn spawn_exact_redecode(
         );
         let _ = app_handle.emit(
             "decoded-source-ready",
-            serde_json::json!({ "path": virtual_path }),
+            serde_json::json!({ "path": virtual_path, "loadGeneration": my_generation }),
         );
     });
+}
+
+/// #672: the open photo's lens TCA is part of its raw decode. When the
+/// editor's recipe asks for a different alignment than the loaded pixels
+/// carry (TCA or lens switched), decode again before rendering.
+pub(crate) fn match_lateral_ca(
+    app_handle: &tauri::AppHandle,
+    state: &AppState,
+    loaded: crate::app::state::LoadedImage,
+    adjustments: &Value,
+) -> Result<crate::app::state::LoadedImage, String> {
+    use crate::adjustments::rapidroom_lateral_ca as lateral_ca;
+    if !loaded.is_raw || loaded.source_time.is_some() || loaded.lens_source.is_some() {
+        return Ok(loaded);
+    }
+    let settings = lateral_ca::settings_for(
+        &crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default(),
+        &loaded.path,
+        adjustments,
+    );
+    let source = crate::library::sidecars::parse_virtual_path(&loaded.path).0;
+    let source_str = source.to_string_lossy().into_owned();
+    if lateral_ca::applied(&source_str, settings.decode_lateral_ca) == loaded.lateral_ca {
+        return Ok(loaded);
+    }
+    let started = Instant::now();
+    let (image, _, _) = get_or_decode_pristine(
+        state,
+        &source,
+        &settings,
+        Some((state.load_image_generation.clone(), loaded.generation)),
+        PristineCachePolicy::Store,
+    )?;
+    let current = {
+        let mut guard = state
+            .original_image
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(current) = guard
+            .as_mut()
+            .filter(|c| c.generation == loaded.generation && c.path == loaded.path)
+        else {
+            return Err("Load cancelled".to_string());
+        };
+        current.image = image;
+        current.lateral_ca = lateral_ca::applied(&source_str, settings.decode_lateral_ca);
+        current.source_epoch = state.decoded_source_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        current.clone()
+    };
+    *state
+        .full_warped_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
+    crate::render::cache_utils::clear_preview_stage_caches(state);
+    state
+        .mask_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    log::info!(
+        "Lateral CA re-decode for '{}' took {:?}",
+        loaded.path,
+        started.elapsed()
+    );
+    Ok(current)
 }
 
 #[cfg(test)]
@@ -581,7 +992,7 @@ mod embedded_preview_tests {
         let sidecar_mtime = std::fs::metadata(&sidecar).unwrap().modified().unwrap();
         let legacy_mtime = std::fs::metadata(&legacy).unwrap().modified().unwrap();
 
-        let (decoded, _) = load_and_composite_read_only(
+        let (decoded, _) = load_and_prepare_read_only(
             &bytes,
             source.to_str().unwrap(),
             &serde_json::json!({
@@ -696,6 +1107,124 @@ mod embedded_preview_tests {
         }
     }
 
+    /// File bytes whose tail is unreadable: touching it ends the test process.
+    #[cfg(unix)]
+    struct GuardedFile {
+        ptr: *mut libc::c_void,
+        len: usize,
+        file_len: usize,
+    }
+
+    #[cfg(unix)]
+    impl GuardedFile {
+        fn new(file: &[u8], readable: usize) -> Self {
+            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
+            let readable = readable.next_multiple_of(page);
+            let len = file.len().next_multiple_of(page);
+            assert!(readable < len, "nothing to guard");
+            unsafe {
+                let ptr = libc::mmap(
+                    std::ptr::null_mut(),
+                    len,
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+                    -1,
+                    0,
+                );
+                assert_ne!(ptr, libc::MAP_FAILED);
+                std::ptr::copy_nonoverlapping(file.as_ptr(), ptr.cast(), file.len());
+                let guard = ptr.cast::<u8>().add(readable).cast();
+                assert_eq!(libc::mprotect(guard, len - readable, libc::PROT_NONE), 0);
+                Self {
+                    ptr,
+                    len,
+                    file_len: file.len(),
+                }
+            }
+        }
+
+        fn bytes(&self) -> &[u8] {
+            unsafe { std::slice::from_raw_parts(self.ptr.cast(), self.file_len) }
+        }
+    }
+
+    #[cfg(unix)]
+    impl Drop for GuardedFile {
+        fn drop(&mut self) {
+            unsafe { libc::munmap(self.ptr, self.len) };
+        }
+    }
+
+    /// Raw files store a full-size JPEG and a lossless raw strip after the
+    /// preview (A7C II: 2.6 MB and 37 MB). Picking the preview must read only
+    /// their headers; copying them pulled the whole raw over a network share.
+    #[test]
+    #[cfg(unix)]
+    fn picking_a_preview_reads_only_the_headers_of_other_candidates() {
+        const LOSSLESS_STRIP_HEADER: [u8; 25] = [
+            0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x0B, 0x08, 0x00, 0x10, 0x00, 0x10, 0x01, 0x01, 0x11,
+            0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        ];
+        let tail = vec![0x5A; 256 * 1024];
+        for head in [jpeg(640, 320), LOSSLESS_STRIP_HEADER.to_vec()] {
+            let candidate = [head.as_slice(), &tail].concat();
+            let file = tiff(true, 1, &jpeg(320, 160), &candidate);
+            let guarded = GuardedFile::new(&file, file.len() - tail.len());
+            assert_eq!(
+                dims(embedded_preview(guarded.bytes(), Some(100))),
+                Some((320, 160))
+            );
+        }
+    }
+
+    fn pixels(img: Option<DynamicImage>) -> Option<(u32, u32, Vec<u8>)> {
+        img.map(|i| (i.width(), i.height(), i.into_bytes()))
+    }
+
+    /// A file read in chunks gives exactly the preview the mapped bytes give,
+    /// including a preview that crosses a chunk boundary.
+    #[test]
+    fn ranges_read_from_the_file_give_the_mapped_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        let small = jpeg(64, 32);
+        let pad = FILE_RANGE_CHUNK as usize - 100 - 104 - small.len();
+        let small = [small, vec![0; pad]].concat();
+        for le in [true, false] {
+            for orientation in [1, 6] {
+                let bytes = tiff(le, orientation, &small, &jpeg(320, 160));
+                std::fs::write(&path, &bytes).unwrap();
+                let file = FileRanges::open(&path).unwrap();
+                for min_dim in [Some(50), Some(100), None] {
+                    let read = embedded_preview_from_file(&file, &path, min_dim);
+                    assert!(read.is_some());
+                    assert_eq!(
+                        pixels(read),
+                        pixels(embedded_preview(&bytes, min_dim)),
+                        "le={le} orientation={orientation} min_dim={min_dim:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A share that drops or another client truncating the file makes the
+    /// reads fail. A mapped file would kill the app with SIGBUS here.
+    #[test]
+    fn a_file_cut_short_after_opening_gives_no_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        std::fs::write(&path, tiff(true, 1, &jpeg(64, 32), &jpeg(320, 160))).unwrap();
+        let file = FileRanges::open(&path).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(16)
+            .unwrap();
+        assert!(embedded_preview_from_file(&file, &path, Some(100)).is_none());
+    }
+
     #[test]
     fn applies_ifd0_orientation_in_both_endians() {
         for le in [true, false] {
@@ -762,8 +1291,20 @@ mod embedded_preview_tests {
 
     #[test]
     fn exact_redecode_requires_matching_dimensions_and_fingerprint() {
-        assert!(exact_redecode_can_replace((8, 8), (8, 8), &None, &None));
-        assert!(!exact_redecode_can_replace((8, 8), (7, 8), &None, &None));
+        assert!(exact_redecode_can_replace(
+            (8, 8),
+            (8, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (8, 8),
+            (7, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
 
         let dir = tempfile::tempdir().unwrap();
         let first = dir.path().join("same-name.ARW");
@@ -775,15 +1316,62 @@ mod embedded_preview_tests {
         let after = DecodeFingerprint::for_file(&second, &settings);
         assert!(before.is_some());
         assert_ne!(before, after);
-        assert!(exact_redecode_can_replace((4, 4), (4, 4), &before, &before));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &after));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &after,
+            (None, None)
+        ));
         assert!(!exact_redecode_can_replace(
             (4, 4),
             (5, 4),
             &before,
-            &before
+            &before,
+            (None, None)
         ));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &None));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &None,
+            (None, None)
+        ));
+
+        // #672: a load-time re-decode must not overwrite a newer lateral-CA re-decode.
+        let ca = Some(LateralCa::from_lensfun(
+            &[1.0003, 0.9998, 0.0, 0.0, 0.0, 0.0],
+            1.0,
+            1.0,
+        ));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, ca)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, ca)
+        ));
     }
 
     #[test]

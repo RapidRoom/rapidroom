@@ -8,6 +8,7 @@ import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
 import { composeParametricCurves } from '../utils/presetAmount';
 import { debouncedSetHistory } from './useEditorActions';
 import { useMcpBridge } from './useMcpBridge';
+import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { usePresetCatalog, setCatalogPresets } from '../store/usePresetCatalog';
 import { listMcpPresets } from '../utils/mcpPresets';
 import { useAppliedPresetStore } from '../utils/appliedPreset';
@@ -36,7 +37,7 @@ beforeEach(() => {
   mockCommand('validate_mcp_adjustments', () => undefined);
   mockCommand('load_applied_preset', () => null);
   mockCommand('save_metadata_and_update_thumbnail', () => undefined);
-  mockCommand('mcp_status', () => ({}));
+  mockCommand('mcp_control_status', () => ({ available: true, enabled: true, port: 7790, generation: 2 }));
   mockCommand('clear_editor_session', () => undefined);
   mockCommand('get_default_raw_lens_adjustments', () => ({}));
   mockCommand('sync_editor_state', () => ({
@@ -319,13 +320,28 @@ describe('MCP editor bridge review', () => {
     }
   });
 
-  it('stays idle in a build without the MCP command', async () => {
-    mockCommand('mcp_status', () => {
-      throw new Error('unsupported command');
-    });
+  it('mirrors only while AI control is listening and syncs the current draft when enabled', async () => {
+    mockCommand('mcp_control_status', () => ({ available: true, enabled: false, port: 0, generation: 3 }));
+    useEditorStore.setState({ selectedImage: image });
+    await mount();
+    await act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } }));
+    const mirrors = () => invoke.mock.calls.filter(([name]) => name === 'sync_editor_state');
+    expect(mirrors()).toHaveLength(0);
+
+    await act(async () => emit('mcp-control-changed', { available: true, enabled: true, port: 7790, generation: 2 }));
+    expect(mirrors()).toHaveLength(1);
+    expect(mirrors()[0][1]).toMatchObject({ path, adjustments: { exposure: 1 }, generation: 2 });
+
+    await act(async () => emit('mcp-control-changed', { available: true, enabled: false, port: 0, generation: 3 }));
+    await act(async () => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 2 } }));
+    expect(mirrors()).toHaveLength(1);
+  });
+
+  it('stays idle in a build without MCP', async () => {
+    mockCommand('mcp_control_status', () => ({ available: false, enabled: false, port: 0 }));
     await mount();
     expect(listenerCount('mcp-command')).toBe(0);
-    expect(invoke.mock.calls.map(([name]) => name)).toEqual(['mcp_status']);
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual(['mcp_control_status']);
   });
 
   it('opens the first photo without an existing editor session', async () => {
@@ -403,6 +419,71 @@ describe('MCP editor bridge review', () => {
     expect(useEditorStore.getState().adjustments).toEqual(base);
     useEditorStore.getState().redo();
     expect(useEditorStore.getState().adjustments).toEqual(after.adjustments);
+  });
+
+  it.each([
+    ['relightNormalMap', 'relightEnabled', 'rrmap:normal-v1-0123456789abcdef.png', 'AI: Generate Relight map'],
+    ['fogDepthMap', 'fogEnabled', 'rrmap:depth-v1-0123456789abcdef.png', 'AI: Generate Fog map'],
+  ] as const)(
+    'keeps a generated %s reference with its enable flag as one undoable step, without regenerating',
+    async (mapKey, enabledKey, reference, label) => {
+      useEditorStore.setState({ selectedImage: image });
+      await mount();
+      renderChanges();
+      const base = useEditorStore.getState().adjustments;
+      await act(async () =>
+        emit('mcp-command', {
+          requestId: 'effect-map',
+          kind: 'apply-adjustments',
+          path,
+          adjustments: { ...base, [mapKey]: reference, [enabledKey]: true },
+          baseAdjustments: base,
+          label,
+        }),
+      );
+      const after = useEditorStore.getState();
+      expect(responses.at(-1)?.error).toBeNull();
+      expect(after.adjustments[mapKey]).toBe(reference);
+      expect(after.adjustments[enabledKey]).toBe(true);
+      expect(after.history).toHaveLength(2);
+      expect(after.historyDetails[1]?.label).toBe(label);
+      expect(
+        (responses.at(-1)?.response as { adjustments: Adjustments }).adjustments[mapKey],
+        'the editor state the assistant reads back keeps the map',
+      ).toBe(reference);
+      expect(prepareAdjustmentsPayload(after.adjustments).payload[mapKey]).toBe(reference);
+      const invoked = invoke.mock.calls.map(([name]) => name);
+      expect(invoked).not.toContain('generate_relight_normal_map');
+      expect(invoked).not.toContain('generate_full_image_depth_map');
+
+      after.undo();
+      expect(useEditorStore.getState().adjustments[mapKey]).toBeNull();
+      expect(useEditorStore.getState().adjustments[enabledKey]).toBe(false);
+      useEditorStore.getState().redo();
+      expect(useEditorStore.getState().adjustments[mapKey]).toBe(reference);
+    },
+  );
+
+  it('refuses a generated effect map after the user edited during inference, keeping their edit', async () => {
+    useEditorStore.setState({ selectedImage: image });
+    await mount();
+    const base = useEditorStore.getState().adjustments;
+    const edited = { ...base, exposure: 1 };
+    await act(async () => useEditorStore.setState({ adjustments: edited }));
+    debouncedSetHistory(edited);
+    await act(async () =>
+      emit('mcp-command', {
+        requestId: 'effect-map',
+        kind: 'apply-adjustments',
+        path,
+        adjustments: { ...base, relightNormalMap: 'rrmap:normal-v1-0123456789abcdef.png', relightEnabled: true },
+        baseAdjustments: base,
+        label: 'AI: Generate Relight map',
+      }),
+    );
+    expect(responses.at(-1)?.error).toMatch(/edit changed/);
+    expect(useEditorStore.getState().adjustments).toEqual(edited);
+    expect(useEditorStore.getState().adjustments.relightNormalMap).toBeNull();
   });
 
   it('rejects a queued single-mask snapshot after a user edit without overwriting it', async () => {
@@ -532,6 +613,17 @@ describe('MCP editor bridge review', () => {
     await command('redo');
     expect(useEditorStore.getState().adjustments).toMatchObject({ exposure: 0.4, highlights: 0 });
     expect(useEditorStore.getState().history).toHaveLength(3);
+  });
+
+  it('reports only a filesystem folder as the photographer-habits library scope', async () => {
+    useLibraryStore.setState({ currentFolderPath: '/photos/current' });
+    await mount();
+    await act(async () => emit('mcp-command', { requestId: 'folder', kind: 'library-scope', path: '' }));
+    expect(responses.at(-1)).toMatchObject({ response: { path: '/photos/current' }, error: null });
+
+    useLibraryStore.setState({ currentFolderPath: 'Album: Best' });
+    await act(async () => emit('mcp-command', { requestId: 'album', kind: 'library-scope', path: '' }));
+    expect(responses.at(-1)).toMatchObject({ response: { path: null }, error: null });
   });
 
   it('reports an empty editor context before a photo is open', async () => {

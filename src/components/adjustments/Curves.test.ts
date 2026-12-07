@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import CurveGraph from './Curves';
 import {
@@ -13,6 +12,7 @@ import {
 
 vi.mock('../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('../rapidroom/CurvePresetControl', () => ({ default: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const edited = [
@@ -40,10 +40,18 @@ const props = (adjustments: Adjustments, setAdjustments: (updater: (prev: Adjust
 });
 
 describe('legacy point-mode curve state', () => {
-  it('shows the edited points instead of the stale default pointCurves', () => {
-    const html = renderToStaticMarkup(createElement(CurveGraph, props(legacyPointEdit(), vi.fn())));
-    expect(html).toContain('cx="128"');
-    expect(html).toContain('cy="243"');
+  it('shows the edited points instead of the stale default pointCurves', async () => {
+    const node = document.createElement('div');
+    document.body.append(node);
+    const root = createRoot(node);
+    try {
+      await act(async () => root.render(createElement(CurveGraph, props(legacyPointEdit(), vi.fn()))));
+      expect(node.querySelector('circle[cx="0"][cy="243"]')).toBeTruthy();
+      expect(node.querySelector('circle[cx="128"][cy="115"]')).toBeTruthy();
+    } finally {
+      await act(async () => root.unmount());
+      node.remove();
+    }
   });
 
   it('switches a native photo to parametric mode without applying the stored point curve', async () => {

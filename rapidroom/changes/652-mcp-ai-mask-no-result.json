@@ -1,0 +1,12 @@
+{
+  "id": "652-mcp-ai-mask-no-result",
+  "title": "MCP generate_ai_mask reports \"No sky found\" (and the other no-result answers) instead of a schema error",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The tool now fails with the editor's message plus \"no edit was applied\" and leaves the mask list untouched."
+}

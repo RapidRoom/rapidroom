@@ -1,0 +1,13 @@
+{
+  "id": "okeinla-denoise",
+  "title": "Optional Okeinla 1.1 AI raw denoise, saved as a linear DNG",
+  "category": "feature",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original integration of the Okeinla 1.1 weights by AyedaOk, GPL-3.0-only; adapter contract from AyedaOk/okeinla@8ce1e395 benchmark.py)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "New opt-in method in the Denoise dialog, the denoise queue and `rapidroom denoise --method okeinla`. It denoises and demosaics a Bayer RAW in one pass and saves a LinearRaw DNG (same camera, colour matrix, white balance, orientation and EXIF). The 117 MB model is downloaded from a pinned Hugging Face revision only after the user ticks a consent box; size and SHA-256 are checked and it is listed as optional in the offline model registry. A per-tile gain plus per-channel offset fit on all unclipped samples avoids the 5-27% deep-shadow lift of the adapter's gain-only fit. Best, Fast and the other methods are unchanged. Trained on one camera (Sony A7C II)."
+}

@@ -129,6 +129,7 @@ pub fn is_image_edited(
     if [
         ("noiseReduction", "aiDenoiseEnabled"),
         ("superResolution", "aiUpscaleEnabled"),
+        ("shakeReduction", "shakeReductionEnabled"),
         ("negativeConversion", "negativeConversionEnabled"),
         ("lensBlur", "lensBlurEnabled"),
         ("relight", "relightEnabled"),
@@ -290,11 +291,23 @@ pub fn read_exif_data_read_only(path: &str, file_bytes: &[u8]) -> HashMap<String
     read_exif_data_with_options(path, file_bytes, true)
 }
 
-fn read_exif_data_with_options(
+/// `read_exif_data` (or the read-only variant) from a file opened as a `RawFile`.
+pub(crate) fn read_exif_data_from_file(
     path: &str,
-    file_bytes: &[u8],
+    file: &crate::decode::rapidroom_image_loader::RawFile,
     read_only: bool,
 ) -> HashMap<String, String> {
+    read_exif_data_with_options(path, file, read_only)
+}
+
+fn read_exif_data_with_options<B>(
+    path: &str,
+    file_bytes: &B,
+    read_only: bool,
+) -> HashMap<String, String>
+where
+    B: crate::decode::rapidroom_image_loader::RawBytes + ?Sized,
+{
     let source_path = Path::new(path);
 
     let cached = if read_only {
@@ -311,7 +324,7 @@ fn read_exif_data_with_options(
             .map(|info| info.as_exif())
             .unwrap_or_default()
     } else {
-        read_exif_data_from_bytes(path, file_bytes)
+        crate::metadata::exif_processing::read_exif_data_in(path, file_bytes)
     };
     if !read_only
         && !exif_map.is_empty()

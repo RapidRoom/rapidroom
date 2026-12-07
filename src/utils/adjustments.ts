@@ -1,11 +1,13 @@
+import { normalizePointColors, type PointColor } from './pointColor';
 import type { ClipSettings } from '../types/video';
 import { Crop } from 'react-image-crop';
 import { v4 as uuidv4 } from 'uuid';
 import type { ParseKeys } from 'i18next';
-import { SubMask, SubMaskMode } from '../types/masks';
+import { Mask, SubMask, SubMaskMode } from '../types/masks';
 import type { AdjustmentLayout, AppSettings } from '../types/settings';
 import type { WhiteBalance } from './whiteBalance';
 import defaultAdjustments from './defaultAdjustments.json';
+import { withAnchors } from './maskUtils';
 
 export enum ActiveChannel {
   Blue = 'blue',
@@ -119,10 +121,17 @@ export enum DetailsAdjustment {
   NegativeExposure = 'negativeExposure',
   NegativeGreenWeight = 'negativeGreenWeight',
   NegativeRedWeight = 'negativeRedWeight',
+  ShakeReductionEnabled = 'shakeReductionEnabled',
   Sharpness = 'sharpness',
   SharpnessThreshold = 'sharpnessThreshold',
   ChromaticAberrationRedCyan = 'chromaticAberrationRedCyan',
   ChromaticAberrationBlueYellow = 'chromaticAberrationBlueYellow',
+  DefringePurpleAmount = 'defringePurpleAmount',
+  DefringePurpleHueLo = 'defringePurpleHueLo',
+  DefringePurpleHueHi = 'defringePurpleHueHi',
+  DefringeGreenAmount = 'defringeGreenAmount',
+  DefringeGreenHueLo = 'defringeGreenHueLo',
+  DefringeGreenHueHi = 'defringeGreenHueHi',
 }
 
 export enum Effect {
@@ -183,6 +192,9 @@ export enum Effect {
 export type MotionBlurType = 'linear' | 'zoom' | 'spin' | 'smooth' | 'shutter';
 export type MotionBlurLayer = 'auto' | 'subject' | 'panning' | 'uniform';
 
+// Keep in sync with MAX_RELIGHT_LIGHTS in the Relight renderer.
+export const MAX_RELIGHT_LIGHTS = 8;
+
 export interface RelightLight {
   id: string;
   type: 'point' | 'spot' | 'directional';
@@ -216,6 +228,27 @@ export const createRelightLight = (x: number, y: number): RelightLight => ({
   tint: 0,
   color: '#ffffff',
 });
+
+export function insertRelightLight<T extends Pick<Partial<Adjustments>, 'relightLights'>>(
+  adjustments: T,
+  light: RelightLight,
+  afterId?: string,
+): T {
+  const lights = adjustments.relightLights ?? [];
+  if (lights.length >= MAX_RELIGHT_LIGHTS) return adjustments;
+  const index = afterId === undefined ? lights.length : lights.findIndex((existing) => existing.id === afterId) + 1;
+  if (afterId !== undefined && index === 0) return adjustments;
+  return { ...adjustments, relightLights: [...lights.slice(0, index), light, ...lights.slice(index)] };
+}
+
+// The renderer draws the first MAX_RELIGHT_LIGHTS visible lights; the rest are kept in the edit but ignored.
+export const getRenderedRelightLightIds = (lights: Array<RelightLight>): Set<string> =>
+  new Set(
+    lights
+      .filter((light) => (light as RelightLight & { visible?: boolean }).visible !== false)
+      .slice(0, MAX_RELIGHT_LIGHTS)
+      .map((light) => light.id),
+  );
 
 export const getRelightLightColor = (light: RelightLight): string => {
   const hex = parseInt((light.color || '#ffffff').slice(1), 16);
@@ -325,6 +358,12 @@ export interface Adjustments {
   clarity: number;
   chromaticAberrationBlueYellow: number;
   chromaticAberrationRedCyan: number;
+  defringePurpleAmount: number;
+  defringePurpleHueLo: number;
+  defringePurpleHueHi: number;
+  defringeGreenAmount: number;
+  defringeGreenHueLo: number;
+  defringeGreenHueHi: number;
   colorCalibration: ColorCalibration;
   colorGrading: ColorGradingProps;
   colorNoiseReduction: number;
@@ -351,6 +390,7 @@ export interface Adjustments {
   halationAmount: number;
   highlights: number;
   hsl: Hsl;
+  pointColor?: PointColor[];
   hue: number;
   lensBlurAmount: number;
   lensBlurDiffusion: number;
@@ -431,6 +471,7 @@ export interface Adjustments {
   negativeBlueWeight: number;
   negativeContrast: number;
   negativeConversionEnabled: boolean;
+  shakeReductionEnabled: boolean;
   negativeExposure: number;
   negativeGreenWeight: number;
   negativeRedWeight: number;
@@ -474,6 +515,16 @@ export interface AiPatch {
   subMasks: Array<SubMask>;
   visible: boolean;
 }
+
+type PatchShape = { subMasks: Array<Partial<SubMask>> };
+
+const STAMP_TYPES = [Mask.Clone, Mask.Heal];
+const LIVE_TYPES = [...STAMP_TYPES, Mask.Liquify, Mask.Retouch];
+
+const hasType = (patch: PatchShape, types: Array<Mask>) =>
+  patch.subMasks.some((subMask) => !!subMask.type && types.includes(subMask.type));
+
+export const isStampPatch = (patch: PatchShape) => hasType(patch, STAMP_TYPES);
 
 export interface Color {
   color: string;
@@ -639,6 +690,7 @@ export interface MaskAdjustments {
   halationAmount: number;
   highlights: number;
   hsl: Hsl;
+  pointColor?: PointColor[];
   hue: number;
   id?: string;
   lumaNoiseReduction: number;
@@ -761,6 +813,7 @@ export const INITIAL_MASK_ADJUSTMENTS: MaskAdjustments = {
   glowAmount: 0,
   halationAmount: 0,
   highlights: 0,
+  pointColor: [],
   hsl: {
     aquas: { hue: 0, saturation: 0, luminance: 0 },
     blues: { hue: 0, saturation: 0, luminance: 0 },
@@ -931,6 +984,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
         halationAmount: containerAdjustments.halationAmount ?? INITIAL_MASK_ADJUSTMENTS.halationAmount,
         hue: containerAdjustments.hue ?? INITIAL_MASK_ADJUSTMENTS.hue,
         colorGrading: normalizeColorGrading(containerAdjustments.colorGrading),
+        pointColor: normalizePointColors(containerAdjustments.pointColor),
         hsl: normalizeHsl(containerAdjustments.hsl, INITIAL_MASK_ADJUSTMENTS.hsl),
         curves: containerAdjustments.curves ? deepCloneCurves(containerAdjustments.curves) : getDefaultCurves(),
         pointCurves:
@@ -952,13 +1006,17 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     };
   });
 
-  const normalizedAiPatches = (loadedAdjustments.aiPatches || []).map((patch: any) => ({
-    visible: true,
-    ...patch,
-    subMasks: normalizeSubMasks(patch.subMasks),
-  }));
+  const normalizedAiPatches = (loadedAdjustments.aiPatches || []).map((patch: any) => {
+    const subMasks = normalizeSubMasks(patch.subMasks);
+    return {
+      visible: true,
+      ...patch,
+      subMasks,
+      ...(hasType({ subMasks }, LIVE_TYPES) && { patchData: null }),
+    };
+  });
 
-  return {
+  return withAnchors({
     ...INITIAL_ADJUSTMENTS,
     ...loadedValues,
     guidedPerspective: {
@@ -1040,6 +1098,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     transformYOffset: loadedAdjustments.transformYOffset ?? INITIAL_ADJUSTMENTS.transformYOffset,
     colorCalibration: { ...INITIAL_ADJUSTMENTS.colorCalibration, ...(loadedAdjustments.colorCalibration || {}) },
     colorGrading: normalizeColorGrading(loadedAdjustments.colorGrading),
+    pointColor: normalizePointColors(loadedAdjustments.pointColor),
     hsl: normalizeHsl(loadedAdjustments.hsl, INITIAL_ADJUSTMENTS.hsl),
     monochromeMix: { ...INITIAL_ADJUSTMENTS.monochromeMix, ...(loadedAdjustments.monochromeMix || {}) },
     monochromeToning: { ...INITIAL_ADJUSTMENTS.monochromeToning, ...(loadedAdjustments.monochromeToning || {}) },
@@ -1067,7 +1126,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     aiPatches: normalizedAiPatches,
     activeTools: getActiveTools(loadedAdjustments),
     sharpnessThreshold: loadedAdjustments.sharpnessThreshold ?? INITIAL_ADJUSTMENTS.sharpnessThreshold,
-  };
+  } as unknown as Adjustments);
 };
 
 export const MONOCHROME_ADJUSTMENT_KEYS = [
@@ -1119,7 +1178,7 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
       keys: [ColorAdjustment.Hue],
     },
     { label: 'modals.copyPaste.groups.colorGrading', keys: [ColorAdjustment.ColorGrading] },
-    { label: 'modals.copyPaste.groups.colorMixer', keys: [ColorAdjustment.Hsl] },
+    { label: 'modals.copyPaste.groups.colorMixer', keys: [ColorAdjustment.Hsl, 'pointColor'] },
     { label: 'modals.copyPaste.groups.colorCalibration', keys: ['colorCalibration'] },
     {
       label: 'modals.copyPaste.groups.blackWhite',
@@ -1160,8 +1219,23 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
       keys: [DetailsAdjustment.AiUpscaleEnabled, DetailsAdjustment.AiUpscaleDetail],
     },
     {
+      label: 'modals.copyPaste.groups.shakeReduction',
+      keys: [DetailsAdjustment.ShakeReductionEnabled],
+    },
+    {
       label: 'modals.copyPaste.groups.chromaticAberration',
       keys: [DetailsAdjustment.ChromaticAberrationRedCyan, DetailsAdjustment.ChromaticAberrationBlueYellow],
+    },
+    {
+      label: 'modals.copyPaste.groups.defringe',
+      keys: [
+        DetailsAdjustment.DefringePurpleAmount,
+        DetailsAdjustment.DefringePurpleHueLo,
+        DetailsAdjustment.DefringePurpleHueHi,
+        DetailsAdjustment.DefringeGreenAmount,
+        DetailsAdjustment.DefringeGreenHueLo,
+        DetailsAdjustment.DefringeGreenHueHi,
+      ],
     },
     {
       label: 'modals.copyPaste.groups.negativeConversion',
@@ -1364,7 +1438,7 @@ export const pastePatch = (
     includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
   };
   const base = defaults ?? INITIAL_ADJUSTMENTS;
-  return Object.fromEntries(
+  const patch = Object.fromEntries(
     includedAdjustments
       .filter((key) => hasKey(copied, key))
       .map((key) => [key, copied[key as keyof Adjustments]] as const)
@@ -1373,6 +1447,15 @@ export const pastePatch = (
           mode !== PasteMode.Merge || JSON.stringify(value) !== JSON.stringify(base[key as keyof Adjustments]),
       ),
   ) as Partial<Adjustments>;
+  // The curves are one setting spread over four keys: keep them in step so the panel shows the curve that renders.
+  if (CURVE_ADJUSTMENT_KEYS.some((key) => hasKey(patch, key))) {
+    for (const key of CURVE_ADJUSTMENT_KEYS) {
+      if (includedAdjustments.includes(key) && hasKey(copied, key)) {
+        (patch as Record<string, unknown>)[key] = copied[key as keyof Adjustments];
+      }
+    }
+  }
+  return patch;
 };
 
 export const ADJUSTMENT_SECTIONS: Sections = {
@@ -1396,6 +1479,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     ColorAdjustment.WhiteBalance,
     ColorAdjustment.Vibrance,
     ColorAdjustment.Hsl,
+    'pointColor',
     ColorAdjustment.ColorGrading,
     'colorCalibration',
     ColorAdjustment.Hue,
@@ -1418,8 +1502,15 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     DetailsAdjustment.AiDenoiseDetail,
     DetailsAdjustment.AiUpscaleEnabled,
     DetailsAdjustment.AiUpscaleDetail,
+    DetailsAdjustment.ShakeReductionEnabled,
     DetailsAdjustment.ChromaticAberrationRedCyan,
     DetailsAdjustment.ChromaticAberrationBlueYellow,
+    DetailsAdjustment.DefringePurpleAmount,
+    DetailsAdjustment.DefringePurpleHueLo,
+    DetailsAdjustment.DefringePurpleHueHi,
+    DetailsAdjustment.DefringeGreenAmount,
+    DetailsAdjustment.DefringeGreenHueLo,
+    DetailsAdjustment.DefringeGreenHueHi,
     DetailsAdjustment.NegativeConversionEnabled,
     DetailsAdjustment.NegativeRedWeight,
     DetailsAdjustment.NegativeGreenWeight,
@@ -1612,8 +1703,12 @@ export const getVisibleAdjustmentSections = (layout?: AdjustmentLayout): string[
 
 export const DEFAULT_HIDDEN_ADJUSTMENT_TOOLS = ['chromaticAberration', 'colorCalibration'];
 
+const MERGED_TOOLS: Record<string, string> = { superResolution: 'enhance' };
+
+const currentToolId = (id: string): string => MERGED_TOOLS[id] ?? id;
+
 export const getHiddenAdjustmentTools = (layout?: AdjustmentLayout): string[] =>
-  layout?.hiddenTools ?? DEFAULT_HIDDEN_ADJUSTMENT_TOOLS;
+  layout?.hiddenTools?.map(currentToolId) ?? DEFAULT_HIDDEN_ADJUSTMENT_TOOLS;
 
 export const withAdjustmentLayout = (settings: AppSettings, changes: Partial<AdjustmentLayout>): AppSettings => ({
   ...settings,
@@ -1639,7 +1734,7 @@ export const ADJUSTMENT_SECTION_TOOLS: Record<string, Array<AdjustmentSectionToo
     { id: 'sharpening', label: 'adjustments.details.sharpening' },
     { id: 'presence', label: 'adjustments.details.presence' },
     { id: 'noiseReduction', label: 'adjustments.details.noiseReduction' },
-    { id: 'superResolution', label: 'adjustments.details.superResolution' },
+    { id: 'enhance', label: 'adjustments.details.enhance', subTools: ['shakeReduction', 'superResolution'] },
     { id: 'chromaticAberration', label: 'adjustments.details.chromaticAberration' },
     { id: 'negativeConversion', label: 'adjustments.details.negativeConversion' },
   ],
@@ -1721,7 +1816,7 @@ export const mergeActiveTools = (base: ToolStateSource, overrides: ToolStateSour
 });
 
 export const getAdjustmentToolOrder = (section: string, toolOrder?: Record<string, string[]>): string[] =>
-  reconcileOrder(getAdjustmentSectionToolIds(section), toolOrder?.[section]);
+  reconcileOrder(getAdjustmentSectionToolIds(section), toolOrder?.[section]?.map(currentToolId));
 
 export function createResetAdjustmentsForImage(_image: { width: number; height: number } | null): Adjustments {
   return { ...INITIAL_ADJUSTMENTS, aiPatches: [] };

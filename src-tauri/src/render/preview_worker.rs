@@ -8,25 +8,22 @@ use crate::rapidroom::influence::Influence;
 use crate::render::adjustment_utils::hydrate_adjustments;
 use crate::render::analytics::{calculate_histogram, calculate_waveform, encode_analytics_packet};
 use crate::render::cache_utils::{
-    calculate_full_job_hash, calculate_patch_hash, calculate_transform_hash,
+    calculate_base_hash, calculate_full_job_hash, calculate_transform_hash,
 };
 use crate::render::gpu::context::get_or_init_gpu_context;
 use crate::render::gpu::display::{self, DisplayLayer};
 use crate::render::options::{RenderOptions, resolve_render_options};
 use crate::render::preview::{EditorRender, loaded_image_cache_hash, prepare_preview_source};
 use crate::render::source::RenderSource;
-use crate::retouch::stamps::{StampCache, StampSpace};
 use image::DynamicImage;
 use imgref::ImgRef;
 use rgb::{FromSlice, RGBA8};
 use std::panic;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, Manager, ipc::InvokeResponseBody};
-
-static PREVIEW_STAMPS: Mutex<StampCache> = Mutex::new(StampCache::new());
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn process_preview_job(
@@ -41,6 +38,7 @@ pub(crate) fn process_preview_job(
     compute_waveform: bool,
     active_waveform_channel: Option<&str>,
     influence: Option<Influence>,
+    scope_mask: Option<&str>,
     source: Option<&PreviewSelection>,
     target: PreviewTarget,
 ) -> Result<Vec<u8>, String> {
@@ -65,6 +63,12 @@ pub(crate) fn process_preview_job(
         drop(hydrate_span);
         loaded
     };
+    let loaded_image = crate::decode::rapidroom_image_loader::match_lateral_ca(
+        app_handle,
+        &state,
+        loaded_image,
+        &adjustments_json,
+    )?;
     let context = get_or_init_gpu_context(&state, app_handle)?;
     let image_generation = loaded_image.generation;
     let settings_span = perf_trace::span("job.load_settings");
@@ -96,7 +100,7 @@ pub(crate) fn process_preview_job(
     let gain_weight = gain.as_ref().map_or(0.0, |(_, weight)| *weight).to_bits();
     let content = FrameContent {
         job_hash: calculate_full_job_hash(&loaded_image.path, &adjustments_json),
-        patch_hash: calculate_patch_hash(&adjustments_json),
+        patch_hash: calculate_base_hash(&adjustments_json),
         render,
     };
     // The affected-areas view is not the photo. The viewer window keeps the last real frame.
@@ -113,8 +117,10 @@ pub(crate) fn process_preview_job(
     }
 
     crate::video::frame_adjustments(app_handle, &loaded_image, &mut adjustments_json);
+    crate::masks::anchor::resolve_loaded(&mut adjustments_json, &loaded_image, None);
     let adjustments_clone = adjustments_json;
     if !crate::decode::formats::is_video_file(&loaded_image.path) {
+        crate::ai::shake_reduction::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::denoise::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
         crate::ai::upscale::ensure_generated(app_handle, &loaded_image, &adjustments_clone);
     }
@@ -223,26 +229,15 @@ pub(crate) fn process_preview_job(
         preview.scale
     };
     let unscaled_crop_offset = preview.unscaled_crop_offset;
-    let stamps = match adjustments_clone["aiPatches"].as_array() {
-        Some(patches) if loaded_image.footage => {
-            let space = StampSpace::new(
-                &processing_source.transform,
-                processing_source.pixels.dimensions(),
-                effective_scale,
-                (
-                    unscaled_crop_offset.0 * effective_scale,
-                    unscaled_crop_offset.1 * effective_scale,
-                ),
-            );
-            PREVIEW_STAMPS
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get(patches, &space)
-        }
-        _ => None,
-    };
     let processing_source = processing_source
-        .with_stamps(stamps)
+        .retouched(
+            effective_scale,
+            (
+                unscaled_crop_offset.0 * effective_scale,
+                unscaled_crop_offset.1 * effective_scale,
+            ),
+            is_raw,
+        )
         .with_footage(loaded_image.footage);
 
     let pixel_roi = if is_interactive {
@@ -286,6 +281,9 @@ pub(crate) fn process_preview_job(
                 path: loaded_image.path.clone(),
                 compute_waveform,
                 active_waveform_channel: channel_filter,
+                scope_weights: scope_mask
+                    .and_then(|id| editor_render.mask_bitmap(id))
+                    .map(|bitmap| std::sync::Arc::new(bitmap.clone())),
                 sender: tx,
                 space: render.output_space,
             })
@@ -484,10 +482,11 @@ pub fn start_analytics_worker(app_handle: tauri::AppHandle) {
             }
 
             let frame = job.frame.into_srgb();
-            let histogram_data = calculate_histogram(&frame).ok();
+            let weights = job.scope_weights.as_deref();
+            let histogram_data = calculate_histogram(&frame, weights).ok();
 
             let waveform_data = if job.compute_waveform {
-                calculate_waveform(&frame, job.active_waveform_channel.as_deref()).ok()
+                calculate_waveform(&frame, job.active_waveform_channel.as_deref(), weights).ok()
             } else {
                 None
             };
@@ -549,6 +548,7 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             job.compute_waveform,
             job.active_waveform_channel.as_deref(),
             job.influence,
+            job.scope_mask.as_deref(),
             Some(&job.source),
             PreviewTarget::Editor,
         )
@@ -592,6 +592,7 @@ fn run_viewer_job(app_handle: &tauri::AppHandle) {
             None,
             false,
             false,
+            None,
             None,
             None,
             None,

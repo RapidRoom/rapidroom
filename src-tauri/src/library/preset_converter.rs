@@ -313,11 +313,14 @@ fn probe_xmp_crop_image_dimensions(image_path: &Path) -> Option<(f64, f64)> {
 }
 
 /// RapidRAW's exposure slider moves 1.25 EV per unit, so a 1:1 copy of
-/// Lightroom's EV value overshoots (+1.23 EV becomes +1.54 EV). Scaling fixes
-/// that, but on its own it darkens an already too dark midrange. Keep it off
-/// until it can be enabled together with the tone calibration.
-const SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS: bool = false;
-const RAPIDRAW_EV_PER_EXPOSURE_UNIT: f64 = 1.25;
+/// Lightroom's EV value overshoots (+1.23 EV becomes +1.54 EV). Since the
+/// upstream tone rework (RapidRAW 38903c11) the default raw render's midtones
+/// sit close to Lightroom's, and on the calibration set (3 raws, Exposure
+/// -2/-1/+1/+2) the best match is 0.80x on every photo. Global exposure from
+/// raw sidecars is therefore scaled. Rendered sources keep their own policy,
+/// and masks stay 1:1 until local exposure is calibrated.
+const SCALE_LIGHTROOM_MASK_EXPOSURE_TO_RAPIDRAW_UNITS: bool = false;
+pub(crate) const RAPIDRAW_EV_PER_EXPOSURE_UNIT: f64 = 1.25;
 
 fn scale_lightroom_exposure(adjustments: &mut Map<String, Value>, enabled: bool) {
     if !enabled {
@@ -1079,6 +1082,27 @@ pub fn convert_xmp_sidecar_to_preset(xmp_content: &str) -> Result<Preset, String
     convert_xmp_sidecar_to_preset_with_as_shot_temperature(xmp_content, None)
 }
 
+fn xmp_image_kind_for_path(image_path: &Path) -> XmpImageKind {
+    let extension = image_path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if extension.as_deref() == Some("dng") || crate::decode::formats::is_raw_file(image_path) {
+        XmpImageKind::Raw
+    } else if matches!(extension.as_deref(), Some("jpg" | "jpeg")) {
+        XmpImageKind::RenderedJpeg
+    } else {
+        XmpImageKind::Rendered
+    }
+}
+
+/// Whether a sidecar import for this image converts global Lightroom exposure
+/// from EV to RapidRoom units (raw and DNG photos; see
+/// `RAPIDRAW_EV_PER_EXPOSURE_UNIT`).
+pub(crate) fn scales_lightroom_exposure_for_image(image_path: &Path) -> bool {
+    xmp_image_kind_for_path(image_path) == XmpImageKind::Raw
+}
+
 pub fn convert_xmp_sidecar_to_preset_for_image(
     xmp_content: &str,
     image_path: &Path,
@@ -1097,18 +1121,7 @@ pub fn convert_xmp_sidecar_to_preset_for_image_with_mask_report(
     ),
     String,
 > {
-    let extension = image_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_ascii_lowercase);
-    let image_kind =
-        if extension.as_deref() == Some("dng") || crate::decode::formats::is_raw_file(image_path) {
-            XmpImageKind::Raw
-        } else if matches!(extension.as_deref(), Some("jpg" | "jpeg")) {
-            XmpImageKind::RenderedJpeg
-        } else {
-            XmpImageKind::Rendered
-        };
+    let image_kind = xmp_image_kind_for_path(image_path);
     let geometry_needs_image_dimensions = !adobe_camera_raw_already_applied(xmp_content)?
         && (parse_xmp_attributes(xmp_content)
             .ok()
@@ -1342,6 +1355,8 @@ pub(crate) fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, 
     Ok(scalar_attributes(&properties))
 }
 
+const RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW: f64 = 0.25;
+
 pub(crate) const BASIC_MAPPINGS: &[(&str, &str)] = &[
     ("Exposure2012", "exposure"),
     ("Contrast2012", "contrast"),
@@ -1361,6 +1376,12 @@ pub(crate) const BASIC_MAPPINGS: &[(&str, &str)] = &[
         "ChromaticAberrationBlueYellow",
         "chromaticAberrationBlueYellow",
     ),
+    ("DefringePurpleAmount", "defringePurpleAmount"),
+    ("DefringePurpleHueLo", "defringePurpleHueLo"),
+    ("DefringePurpleHueHi", "defringePurpleHueHi"),
+    ("DefringeGreenAmount", "defringeGreenAmount"),
+    ("DefringeGreenHueLo", "defringeGreenHueLo"),
+    ("DefringeGreenHueHi", "defringeGreenHueHi"),
     ("PostCropVignetteAmount", "vignetteAmount"),
     ("PostCropVignetteMidpoint", "vignetteMidpoint"),
     ("PostCropVignetteFeather", "vignetteFeather"),
@@ -1482,8 +1503,20 @@ fn convert_xmp_to_preset_with_crop(
         }
     }
 
+    if image_kind == Some(XmpImageKind::Raw)
+        && let Some(dehaze) = adjustments
+            .get("dehaze")
+            .and_then(Value::as_f64)
+            .filter(|value| *value < 0.0)
+    {
+        adjustments.insert(
+            "dehaze".to_string(),
+            json!(dehaze * RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW),
+        );
+    }
+
     import_legacy_basic_adjustments(&attrs, &mut adjustments, image_kind);
-    scale_lightroom_exposure(&mut adjustments, SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS);
+    scale_lightroom_exposure(&mut adjustments, image_kind == Some(XmpImageKind::Raw));
     apply_rendered_pv5_policy(&attrs, &mut adjustments, image_kind);
     apply_rendered_pv2012_policy(&attrs, &mut adjustments, image_kind);
 
@@ -1813,7 +1846,9 @@ fn convert_xmp_to_preset_with_crop(
                 xmp_content,
                 frame.as_ref(),
                 image_path,
-                |mask| scale_lightroom_exposure(mask, SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS),
+                |mask| {
+                    scale_lightroom_exposure(mask, SCALE_LIGHTROOM_MASK_EXPOSURE_TO_RAPIDRAW_UNITS)
+                },
             );
         if let Some(report) = mask_report {
             *report = summary;
@@ -2279,7 +2314,7 @@ mod tests {
             convert_xmp_sidecar_to_preset_for_image(xml, Path::new("photo.DNG"))
                 .unwrap()
                 .adjustments["exposure"],
-            1.25
+            1.0
         );
         let baked = xml.replace(
             "a:Exposure2012=\"1.25\"",
@@ -2627,7 +2662,8 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(preset.adjustments["exposure"], json!(0.8));
+        // Lightroom EV in RapidRoom exposure units (1.25 EV per unit).
+        assert_eq!(preset.adjustments["exposure"], json!(0.64));
         assert_eq!(preset.adjustments["highlights"], json!(-46));
         assert_eq!(preset.adjustments["blacks"], json!(1));
         assert_eq!(preset.adjustments["vibrance"], json!(38));
@@ -2907,7 +2943,7 @@ mod tests {
             crs:Saturation="2"
             crs:Vibrance="33" />"#;
         let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
-        assert_eq!(raw.adjustments["exposure"], json!(0.5));
+        assert_eq!(raw.adjustments["exposure"], json!(0.4));
         assert_eq!(raw.adjustments["brightness"], json!(-5.0));
         assert_eq!(raw.adjustments["contrast"], json!(-25.0));
         assert_eq!(raw.adjustments["blacks"], json!(5.0));
@@ -2929,6 +2965,40 @@ mod tests {
         assert_eq!(pv67.adjustments["saturation"], json!(2));
         assert_eq!(pv67.adjustments["vibrance"], json!(33));
         assert!(pv67.adjustments.get("toneMapper").is_none());
+    }
+
+    #[test]
+    fn scales_only_negative_dehaze_for_raw_sidecars() {
+        let xmp = r#"<rdf:Description
+            crs:Dehaze="-40" crs:Clarity2012="-20" crs:Texture="-20" />"#;
+        let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
+        assert_eq!(raw.adjustments["dehaze"], json!(-10.0));
+        assert_eq!(raw.adjustments["clarity"], json!(-20));
+        assert_eq!(raw.adjustments["structure"], json!(-20));
+
+        let positive = convert_adobe_camera_raw_xmp_to_preset(
+            &xmp.replace("Dehaze=\"-40\"", "Dehaze=\"+40\""),
+            XmpImageKind::Raw,
+        )
+        .unwrap();
+        assert_eq!(positive.adjustments["dehaze"], json!(40));
+
+        let preset = convert_xmp_to_preset(xmp).unwrap();
+        assert_eq!(preset.adjustments["dehaze"], json!(-40));
+        let rendered =
+            convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::RenderedJpeg).unwrap();
+        assert_eq!(rendered.adjustments["dehaze"], json!(-40));
+    }
+
+    #[test]
+    fn scales_negative_dehaze_through_raw_sidecar_entry_point() {
+        let preset = convert_xmp_sidecar_to_preset_for_image(
+            r#"<rdf:Description crs:Dehaze="-40" />"#,
+            Path::new("photo.ARW"),
+        )
+        .unwrap();
+
+        assert_eq!(preset.adjustments["dehaze"], json!(-10.0));
     }
 
     #[test]
@@ -3299,6 +3369,28 @@ mod tests {
             preset.adjustments["whiteBalance"],
             json!({"temperature": 6190.0, "tint": 12.0})
         );
+    }
+
+    #[test]
+    fn named_preset_fixture_matches_absolute_sidecar_conversion() {
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../src/utils/rapidroom/lightroomWhiteBalancePresets.fixture.json"
+        ))
+        .unwrap();
+        for (name, fixture) in fixtures["presets"].as_object().unwrap() {
+            let source = &fixture["xmp"];
+            let expected = &fixture["adjustments"];
+            let xmp = format!(
+                r#"<rdf:Description crs:WhiteBalance="{}" crs:Temperature="{}" crs:Tint="{:+}" />"#,
+                source["whiteBalance"].as_str().unwrap(),
+                source["temperature"].as_i64().unwrap(),
+                source["tint"].as_i64().unwrap(),
+            );
+            let preset = convert_xmp_sidecar_to_preset(&xmp).unwrap();
+            for key in ["temperature", "tint", "whiteBalance"] {
+                assert_eq!(preset.adjustments[key], expected[key], "{name}: {key}");
+            }
+        }
     }
 
     #[test]
@@ -3777,13 +3869,12 @@ mod tests {
     }
 
     #[test]
-    fn keeps_exposure_one_to_one_while_unit_scaling_is_off() {
-        let preset = convert_adobe_camera_raw_xmp_to_preset(
-            r#"<rdf:Description crs:Exposure2012="+1.25" />"#,
-            XmpImageKind::Raw,
-        )
-        .unwrap();
+    fn scales_raw_sidecar_exposure_but_keeps_presets_one_to_one() {
+        let xmp = r#"<rdf:Description crs:Exposure2012="+1.25" />"#;
+        let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
+        assert_eq!(raw.adjustments["exposure"], json!(1.0));
 
+        let preset = convert_xmp_to_preset(xmp).unwrap();
         assert_eq!(preset.adjustments["exposure"], json!(1.25));
     }
 

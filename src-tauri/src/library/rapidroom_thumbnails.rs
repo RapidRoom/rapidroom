@@ -6,7 +6,7 @@
 //! Extracted from `library/thumbnails.rs` (glue plan #512, item 9); upstream's
 //! module keeps the orchestration and calls these at the decision points.
 //! Thumbnail bytes are unchanged.
-use crate::app::settings::{AppSettings, load_settings};
+use crate::app::settings::AppSettings;
 use crate::decode::formats::{is_raw_file, is_video_project_file, may_have_alpha};
 use crate::decode::image_loader;
 use crate::library::file_ops::is_cloud_placeholder;
@@ -18,6 +18,7 @@ use crate::library::thumbnails::{
     resolve_unedited_metadata, thumbnail_render_key,
 };
 use crate::metadata::sidecar::{ImageMetadata, is_image_edited};
+use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::geometry::Crop;
 use crate::render::gpu::context::GpuContext;
 use crate::render::options::resolve_tonemapper_override;
@@ -72,9 +73,79 @@ pub(crate) fn write_thumbnail_pair(
     result
 }
 
+pub(crate) type ThumbnailPreload<'a> = (&'a DynamicImage, ThumbnailSourceFingerprint);
+
+pub(crate) fn checked_thumbnail_preload(
+    preloaded: Option<ThumbnailPreload<'_>>,
+    source: ThumbnailSourceFingerprint,
+) -> Option<&DynamicImage> {
+    preloaded
+        .filter(|(_, fingerprint)| *fingerprint == source)
+        .map(|(image, _)| image)
+}
+
 #[cfg(test)]
 mod thumbnail_disk_cache_tests {
     use super::*;
+
+    fn write_source(path: &Path, pixels: &[u8], nanos: u32) {
+        fs::write(path, pixels).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(
+                std::time::UNIX_EPOCH + std::time::Duration::new(1_700_000_000, nanos),
+            ))
+            .unwrap();
+    }
+
+    #[test]
+    fn thumbnail_identity_same_second_replacement_misses_disk_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.bmp");
+        let pixel = |red| {
+            DynamicImage::ImageRgb8(image::RgbImage::from_pixel(16, 16, image::Rgb([red, 0, 0])))
+        };
+        let bmp = |image: &DynamicImage| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image.write_to(&mut bytes, image::ImageFormat::Bmp).unwrap();
+            bytes.into_inner()
+        };
+        let first = bmp(&pixel(255));
+        let second = bmp(&pixel(0));
+        assert_eq!(first.len(), second.len());
+        write_source(&source, &first, 100_000_000);
+        let path = source.to_str().unwrap();
+        let settings = AppSettings::default();
+        let lookup = || {
+            let hash = compute_thumbnail_cache_hash(path, &[], &settings).unwrap();
+            dir.path().join(format!("{hash}_medium.jpg"))
+        };
+        let jpeg = encode_thumbnail(&pixel(255), 16).unwrap();
+        fs::write(lookup(), &jpeg).unwrap();
+        assert!(cached_thumbnail(&lookup()));
+        write_source(&source, &second, 200_000_000);
+        assert!(!cached_thumbnail(&lookup()));
+        fs::write(lookup(), &jpeg).unwrap();
+        let mut resized = second;
+        resized.push(0);
+        write_source(&source, &resized, 200_000_000);
+        assert!(!cached_thumbnail(&lookup()));
+    }
+
+    #[test]
+    fn thumbnail_identity_rejects_stale_preloaded_pixels() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.png");
+        let pixels = DynamicImage::new_rgb8(2, 2);
+        let identity = || ThumbnailSourceFingerprint::read(&source).unwrap();
+        write_source(&source, b"old", 100_000_000);
+        let stale = identity();
+        assert!(checked_thumbnail_preload(Some((&pixels, stale)), stale).is_some());
+        write_source(&source, b"new", 200_000_000);
+        assert!(checked_thumbnail_preload(Some((&pixels, stale)), identity()).is_none());
+    }
 
     #[test]
     fn rejects_empty_and_truncated_cache_entries() {
@@ -111,38 +182,32 @@ pub(crate) fn compute_thumbnail_cache_hash(
     settings: &AppSettings,
 ) -> Option<String> {
     let (source_path, _) = parse_virtual_path(path_str);
-    let render_key =
-        crate::library::thumbnails::thumbnail_render_key(settings, is_raw_file(&source_path));
-    let img_mod_time = thumbnail_mtime(&source_path)?;
+    let fingerprint = ThumbnailSourceFingerprint::read(&source_path)?;
     Some(thumbnail_cache_hash(
         path_str,
-        img_mod_time,
+        fingerprint,
         adjustments_bytes,
-        &render_key,
+        &thumbnail_render_key(settings, is_raw_file(&source_path)),
     ))
 }
 
-fn thumbnail_mtime(source_path: &Path) -> Option<u64> {
-    Some(
-        fs::metadata(source_path)
-            .ok()?
-            .modified()
-            .ok()?
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
-            .as_secs(),
-    )
-}
-
-fn thumbnail_cache_hash(
+pub(crate) fn thumbnail_cache_hash(
     path_str: &str,
-    img_mod_time: u64,
+    fingerprint: ThumbnailSourceFingerprint,
     adjustments_bytes: &[u8],
     render_key: &str,
 ) -> String {
     let mut hasher = blake3::Hasher::new();
+    hasher.update(b"rapidroom-thumbnail-v2\0");
     hasher.update(path_str.as_bytes());
-    hasher.update(&img_mod_time.to_le_bytes());
+    hasher.update(&fingerprint.len.to_le_bytes());
+    let (before_epoch, elapsed) = match fingerprint.modified.duration_since(std::time::UNIX_EPOCH) {
+        Ok(duration) => (false, duration),
+        Err(error) => (true, error.duration()),
+    };
+    hasher.update(&[u8::from(before_epoch)]);
+    hasher.update(&elapsed.as_secs().to_le_bytes());
+    hasher.update(&elapsed.subsec_nanos().to_le_bytes());
     hasher.update(adjustments_bytes);
     hasher.update(render_key.as_bytes());
     if may_have_alpha(parse_virtual_path(path_str).0) {
@@ -171,13 +236,13 @@ pub(crate) fn invalidate_renamed_thumbnails(
 ) {
     for change in images {
         let (source_path, _) = parse_virtual_path(&change.to);
-        let Some(mtime) = thumbnail_mtime(&source_path) else {
+        let Some(fingerprint) = ThumbnailSourceFingerprint::read(&source_path) else {
             continue;
         };
         let adjustments = thumbnail_adjustment_bytes(&change.to);
         let render_key = thumbnail_render_key(settings, is_raw_file(&source_path));
         for path in [&change.from, &change.to] {
-            let hash = thumbnail_cache_hash(path, mtime, &adjustments, &render_key);
+            let hash = thumbnail_cache_hash(path, fingerprint, &adjustments, &render_key);
             for size in ["small", "medium"] {
                 let _ = fs::remove_file(thumb_cache_dir.join(format!("{hash}_{size}.jpg")));
             }
@@ -188,7 +253,7 @@ pub(crate) fn invalidate_renamed_thumbnails(
 fn can_use_embedded_preview(
     adjustments: &serde_json::Value,
     settings: &AppSettings,
-    file_bytes: &[u8],
+    raw_dimensions: impl FnOnce() -> Option<(u32, u32, bool)>,
     source_path: &Path,
 ) -> bool {
     if adjustments.is_null() {
@@ -209,10 +274,27 @@ fn can_use_embedded_preview(
     let Ok(crop) = serde_json::from_value::<Crop>(adjustments["crop"].clone()) else {
         return false;
     };
-    let Some((w, h, _)) = crate::decode::raw_processing::get_raw_dimensions(file_bytes) else {
+    let Some((w, h, _)) = raw_dimensions() else {
         return false;
     };
     full_size_crop(&crop, w, h)
+}
+
+fn embedded_thumbnail_with(
+    adjustments: &serde_json::Value,
+    settings: &AppSettings,
+    path: &Path,
+    raw_dimensions: impl FnOnce() -> Option<(u32, u32, bool)>,
+    preview: impl FnOnce(u32) -> Option<DynamicImage>,
+) -> Option<DynamicImage> {
+    if settings.always_decode_raw_thumbnails.unwrap_or(false)
+        || !can_use_embedded_preview(adjustments, settings, raw_dimensions, path)
+    {
+        return None;
+    }
+    let resolution = settings.medium_thumbnail_resolution.unwrap_or(1280);
+    let preview = preview(resolution)?;
+    (preview.width().max(preview.height()) >= (resolution as f32 * 0.95) as u32).then_some(preview)
 }
 
 pub(crate) fn thumbnail_embedded_preview(
@@ -221,14 +303,42 @@ pub(crate) fn thumbnail_embedded_preview(
     file_bytes: &[u8],
     path: &str,
 ) -> Option<DynamicImage> {
-    if settings.always_decode_raw_thumbnails.unwrap_or(false)
-        || !can_use_embedded_preview(adjustments, settings, file_bytes, Path::new(path))
-    {
-        return None;
+    embedded_thumbnail_with(
+        adjustments,
+        settings,
+        Path::new(path),
+        || crate::decode::raw_processing::get_raw_dimensions(file_bytes),
+        |resolution| image_loader::safe_embedded_preview(file_bytes, path, Some(resolution)),
+    )
+}
+
+/// The thumbnail-sized embedded preview of a raw file. On a network share
+/// the file is read range by range instead of mapped.
+pub(crate) fn embedded_thumbnail(
+    adjustments: &serde_json::Value,
+    settings: &AppSettings,
+    path: &Path,
+) -> Option<DynamicImage> {
+    if !crate::library::file_ops::on_network_share(path) {
+        let mmap = crate::library::file_ops::read_file_mapped(path).ok()?;
+        return thumbnail_embedded_preview(adjustments, settings, &mmap, &path.to_string_lossy());
     }
-    let resolution = settings.medium_thumbnail_resolution.unwrap_or(1280);
-    let preview = image_loader::safe_embedded_preview(file_bytes, path, Some(resolution))?;
-    (preview.width().max(preview.height()) >= (resolution as f32 * 0.95) as u32).then_some(preview)
+    embedded_thumbnail_with(
+        adjustments,
+        settings,
+        path,
+        || {
+            crate::decode::raw_processing::read_raw_header(path, |bytes| {
+                crate::decode::raw_processing::get_raw_dimensions(bytes)
+            })
+        },
+        |resolution| {
+            crate::decode::rapidroom_image_loader::safe_embedded_preview_from_file(
+                path,
+                Some(resolution),
+            )
+        },
+    )
 }
 
 fn full_size_crop(crop: &Crop, width: u32, height: u32) -> bool {
@@ -237,34 +347,6 @@ fn full_size_crop(crop: &Crop, width: u32, height: u32) -> bool {
         && crop.y.abs() <= 0.1
         && ((near(crop.width, width) && near(crop.height, height))
             || (near(crop.width, height) && near(crop.height, width)))
-}
-
-pub(crate) fn has_ai_patches(adjustments: &serde_json::Value) -> bool {
-    adjustments["aiPatches"]
-        .as_array()
-        .is_some_and(|patches| !patches.is_empty())
-}
-
-/// Saved repair offsets and bitmaps are in native pixels: composite before the
-/// thumbnail resize, without fast RAW shrinking (mainline rawler has no
-/// LinearRaw proxy, so this is a full decode).
-pub(crate) fn composite_repair_patches(
-    file_slice: &[u8],
-    source_path_str: &str,
-    adjustments: &serde_json::Value,
-    settings: &AppSettings,
-) -> Result<(DynamicImage, f32)> {
-    let base = image_loader::load_base_image_from_bytes(
-        file_slice,
-        source_path_str,
-        !has_ai_patches(adjustments),
-        settings,
-        None,
-    )?;
-    let prepared = image_loader::prepare_base_image(&base, source_path_str, adjustments)?;
-    let upscale = crate::ai::upscale::scale_between(&base, &prepared);
-    let img = prepared.into_owned();
-    Ok((img, upscale))
 }
 
 /// Percent crops are stored against the full frame; convert them to pixels
@@ -290,11 +372,11 @@ pub(crate) fn apply_percent_crop(
     );
 }
 
-pub fn generate_single_thumbnail_and_cache(
+pub(crate) fn generate_single_thumbnail_and_cache(
     path_str: &str,
     thumb_cache_dir: &Path,
     gpu_context: Option<&GpuContext>,
-    preloaded_image: Option<&DynamicImage>,
+    preloaded_image: Option<ThumbnailPreload<'_>>,
     force_regenerate: bool,
     app_handle: &AppHandle,
     settings: &AppSettings,
@@ -317,7 +399,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
     path_str: &str,
     thumb_cache_dir: &Path,
     gpu_context: Option<&GpuContext>,
-    preloaded_image: Option<&DynamicImage>,
+    preloaded_image: Option<ThumbnailPreload<'_>>,
     force_regenerate: bool,
     app_handle: &AppHandle,
     settings: &AppSettings,
@@ -336,6 +418,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
     }
 
     let (source_path, sidecar_path) = parse_virtual_path(path_str);
+    let fingerprint = ThumbnailSourceFingerprint::read(&source_path);
     let sidecar_is_placeholder = is_cloud_placeholder(&sidecar_path);
 
     let mut metadata: Option<ImageMetadata> = None;
@@ -381,12 +464,22 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
         return remote.map(|(small, medium)| (small, medium, rating, is_edited));
     }
 
-    let cache_hash = compute_thumbnail_cache_hash(path_str, &adjustments_bytes, settings)?;
+    let fingerprint = fingerprint?;
+    let cache_hash = thumbnail_cache_hash(
+        path_str,
+        fingerprint,
+        &adjustments_bytes,
+        &thumbnail_render_key(settings, is_raw_file(&source_path)),
+    );
 
     let small_path = thumb_cache_dir.join(format!("{}_small.jpg", cache_hash));
     let medium_path = thumb_cache_dir.join(format!("{}_medium.jpg", cache_hash));
 
-    if !force_regenerate && cached_thumbnail(&small_path) && cached_thumbnail(&medium_path) {
+    if !force_regenerate
+        && cached_thumbnail(&small_path)
+        && cached_thumbnail(&medium_path)
+        && fingerprint.matches(&source_path)
+    {
         crate::app::storage::mark_used(&small_path);
         return Some((
             small_path.to_string_lossy().into_owned(),
@@ -405,15 +498,15 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
     let target_width_small = settings.small_thumbnail_resolution.unwrap_or(480);
     let target_width_medium = settings.medium_thumbnail_resolution.unwrap_or(1280);
 
-    let current_settings = load_settings(app_handle.clone()).unwrap_or_default();
     let thumb_result = generate_thumbnail_data_with_metadata(
         path_str,
         gpu_context,
         preloaded_image,
         app_handle,
         metadata.as_ref(),
-        &current_settings,
+        settings,
         before_decode,
+        fingerprint,
     );
 
     if let Ok(thumb_image) = thumb_result
@@ -421,6 +514,7 @@ pub(crate) fn generate_single_thumbnail_and_cache_with(
             encode_thumbnail(&thumb_image, target_width_small),
             encode_thumbnail(&thumb_image, target_width_medium),
         )
+        && fingerprint.matches(&source_path)
     {
         write_thumbnail_pair(&small_path, &small_data, &medium_path, &medium_data).ok()?;
         return Some((
@@ -614,10 +708,11 @@ mod tests {
         };
         let proxy_min = thumbnail_proxy_min_dim(&mmap, 1280, Some(&crop));
         let proxy = if input_dimensions.2 && proxy_min.is_some() {
-            let image =
-                crate::decode::raw_processing::develop_raw_image(&mmap, true, 0.0, 0.0, true, None)
-                    .unwrap()
-                    .0;
+            let image = crate::decode::raw_processing::develop_raw_image(
+                &mmap, true, 0.0, 0.0, true, None, None,
+            )
+            .unwrap()
+            .0;
             assert!(image.to_rgb32f().as_raw().iter().all(|v| v.is_finite()));
             let scale = crate::decode::raw_processing::get_fast_demosaic_scale_factor(
                 &mmap,
@@ -648,7 +743,7 @@ mod tests {
             assert!(can_use_embedded_preview(
                 &value,
                 &settings,
-                b"",
+                || None,
                 Path::new("photo.ARW")
             ));
         }
@@ -663,7 +758,7 @@ mod tests {
             serde_json::json!(7),
         ] {
             assert!(
-                !can_use_embedded_preview(&value, &settings, b"", Path::new("photo.ARW")),
+                !can_use_embedded_preview(&value, &settings, || None, Path::new("photo.ARW")),
                 "{value}"
             );
         }

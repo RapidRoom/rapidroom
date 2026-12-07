@@ -1,0 +1,12 @@
+{
+  "id": "409-mcp-effect-maps",
+  "title": "MCP: assistants can generate the Relight normal map and the Fog depth map",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "New tools generate_relight_normal_map and generate_fog_depth_map run the same local models as the editor panels and store the source-bound map for the open photo as one undoable step, so an assistant can start Relight or Fog on its own. They reuse an existing map, can switch the effect on in the same step, and return a small preview. A result for another photo is refused. Like generate_ai_mask they need the editor session; no new network use beyond the verified model download the editor already does."
+}

@@ -9,12 +9,14 @@ import { useUIStore } from '../store/useUIStore';
 import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
-import { LibraryViewMode } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
+import { cullingPanePaths } from '../utils/cullingPanes';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
-import { computeSortedLibrary } from './useSortedLibrary';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import { expandStackPaths } from '../utils/photoStacks';
 import { expandGroupedPaths } from '../utils/imageGrouping';
+import { applyTagChange, type TagChange } from '../utils/tagChange';
 import { getReferenceLabel, isReferenceCandidate } from '../utils/referenceView';
 import { getImageFlag, restoreFlags, toggledFlag, withFlag } from '../utils/imageFlags';
 import { editAlbumTree } from '../utils/albums';
@@ -23,16 +25,25 @@ import {
   enqueueLibraryMetadataWrite,
   getPendingLibraryVisibleOrder,
 } from '../utils/libraryMetadataWrites';
+import { getGroupingMode } from '../utils/groupingMode';
 
-const resolveTargetPaths = (paths?: string[]) => {
+const resolveTargetPaths = (paths?: string[], exact = false) => {
   const { multiSelectedPaths, imageList } = useLibraryStore.getState();
   const selectedImage = photoEditorImage();
 
+  const inCullingPanes =
+    useUIStore.getState().activeView === 'library' &&
+    useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.Cull;
+  const shownSelection = inCullingPanes ? cullingPanePaths(multiSelectedPaths) : multiSelectedPaths;
+
   const selectedPaths = (
-    paths || (multiSelectedPaths.length > 0 ? multiSelectedPaths : selectedImage ? [selectedImage.path] : [])
+    paths || (shownSelection.length > 0 ? shownSelection : selectedImage ? [selectedImage.path] : [])
   ).filter((path) => !isProjectPath(path));
 
-  const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
+  // `exact`: the caller named every file it means, so RAW+JPEG groups and stacks are not widened.
+  if (exact) return { selectedPaths, applyToStack: false, expandedPaths: [...new Set(selectedPaths)] };
+
+  const groupingMode = getGroupingMode();
   const applyToStack = useLibraryStore.getState().applyMetadataToStack;
   const stackPaths = applyToStack ? expandStackPaths(imageList, selectedPaths) : selectedPaths;
   return {
@@ -82,8 +93,7 @@ export const clearLibrarySelection = () => {
 function trackMetadataExit(paths: string[]) {
   let metadata = snapshotLibraryMetadata(paths);
   let hiddenPaths: string[] = [];
-  const visiblePaths = () =>
-    new Set(computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).map((image) => image.path));
+  const visiblePaths = () => new Set(computeCurrentSortedLibrary().map((image) => image.path));
   return {
     capture: (apply: () => () => void) => {
       metadata = snapshotLibraryMetadata(paths);
@@ -101,9 +111,8 @@ export const advanceWhenSaved = (
   changedPaths: string[],
   undoSnapshot?: ReturnType<typeof trackMetadataExit>['snapshot'],
 ): { visibleOrder: readonly ImageFile[]; onSaved?: () => void } => {
-  const before =
-    getPendingLibraryVisibleOrder() ?? computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState());
-  const { activeView, cullingModalState } = useUIStore.getState();
+  const before = getPendingLibraryVisibleOrder() ?? computeCurrentSortedLibrary();
+  const { activeView, cullingModalState, libraryPresentation } = useUIStore.getState();
   const selection = [...useLibraryStore.getState().multiSelectedPaths];
   const scope = filterExitScope();
   const activePath =
@@ -111,7 +120,7 @@ export const advanceWhenSaved = (
       ? (useEditorStore.getState().selectedImage?.path ?? null)
       : useLibraryStore.getState().libraryActivePath;
 
-  if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen) {
+  if (!activePath || !changedPaths.includes(activePath) || cullingModalState.isOpen || libraryPresentation) {
     return { visibleOrder: before };
   }
 
@@ -127,12 +136,13 @@ export const advanceWhenSaved = (
         filterExitScope() !== scope ||
         ui.activeView !== activeView ||
         ui.cullingModalState.isOpen ||
+        ui.libraryPresentation ||
         currentPath !== activePath
       )
         return;
       const undo = undoSnapshot?.();
       if (undo && !undo.hiddenPaths.includes(activePath)) return;
-      const after = computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState());
+      const after = computeCurrentSortedLibrary();
 
       const visible = new Set(after.map((img) => img.path));
       const activeIndex = before.findIndex((img) => img.path === activePath);
@@ -226,8 +236,8 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     });
   }, []);
 
-  const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[]) => {
-    const { expandedPaths, applyToStack } = resolveTargetPaths(paths);
+  const handleSetFlag = useCallback((flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => {
+    const { expandedPaths, applyToStack } = resolveTargetPaths(paths, options?.exact);
     if (expandedPaths.length === 0) return;
 
     const { setLibrary } = useLibraryStore.getState();
@@ -314,26 +324,19 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
     });
   }, []);
 
-  const handleTagsChanged = useCallback((changedPaths: string[], newTags: { tag: string; isUser: boolean }[]) => {
+  const handleTagsChanged = useCallback((changedPaths: string[], change: TagChange, failedPaths: string[] = []) => {
     const { imageList } = useLibraryStore.getState();
-    const groupingMode = useSettingsStore.getState().appSettings?.grouping ?? 'off';
-    const pathsToUpdate = expandGroupedPaths(imageList, changedPaths, groupingMode);
+    const groupingMode = getGroupingMode();
+    const failed = new Set(failedPaths);
+    const pathsToUpdate = expandGroupedPaths(imageList, changedPaths, groupingMode).filter((path) => !failed.has(path));
+    if (pathsToUpdate.length === 0) return;
     const pathSet = new Set(pathsToUpdate);
 
     applyWithAutoAdvance(pathsToUpdate, () =>
       useLibraryStore.getState().setLibrary((state) => ({
-        imageList: state.imageList.map((image) => {
-          if (pathSet.has(image.path)) {
-            const colorTags = (image.tags || []).filter((t) => t.startsWith('color:'));
-            const prefixedNewTags = newTags.map((t) => (t.isUser ? `user:${t.tag}` : t.tag));
-            const finalTags = [...colorTags, ...prefixedNewTags].sort();
-            return {
-              ...image,
-              tags: finalTags.length > 0 ? finalTags : null,
-            };
-          }
-          return image;
-        }),
+        imageList: state.imageList.map((image) =>
+          pathSet.has(image.path) ? { ...image, tags: applyTagChange(image.tags, change) } : image,
+        ),
       })),
     );
   }, []);
@@ -371,7 +374,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         };
       });
 
-      // RapidRoom code reads image.exif and upstream code reads exifByPath; update both.
+      // Keep the EXIF index and any EXIF carried by library entries in sync.
       setLibrary((state) => {
         const exifByPath = { ...state.exifByPath };
         const imageList = state.imageList.map((img) => {
@@ -439,7 +442,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         const rangePaths =
           settings.appSettings?.libraryViewMode === LibraryViewMode.Recursive && options.visibleImagePaths
             ? options.visibleImagePaths
-            : computeSortedLibrary(libraryState, settings).map((image) => image.path);
+            : computeCurrentSortedLibrary().map((image) => image.path);
         const anchorIndex = rangePaths.indexOf(shiftAnchor);
         const currentIndex = rangePaths.indexOf(path);
 
@@ -669,7 +672,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
         let actualTarget = albumActionTarget;
         if (actualTarget) {
           const targetNode = findNode(newTree, actualTarget);
-          if (targetNode && targetNode.type === 'album') {
+          if (targetNode && targetNode.type !== 'group') {
             const pId = findParentId(newTree, actualTarget, null);
             actualTarget = pId === undefined ? null : pId;
           }

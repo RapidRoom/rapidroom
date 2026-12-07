@@ -1,0 +1,12 @@
+{
+  "id": "denoise-preview-memory",
+  "title": "Release full-size denoise results when the preview is discarded",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Closing or replacing a completed preview frees its result. A failed save remains retryable while its preview is open."
+}

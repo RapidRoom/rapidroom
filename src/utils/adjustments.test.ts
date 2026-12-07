@@ -3,8 +3,11 @@ import {
   INITIAL_ADJUSTMENTS,
   INITIAL_MASK_ADJUSTMENTS,
   INITIAL_MASK_CONTAINER,
+  COPYABLE_ADJUSTMENT_KEYS,
+  PasteMode,
   createEditorAdjustmentsSelector,
   normalizeLoadedAdjustments,
+  pastePatch,
   type Adjustments,
 } from './adjustments';
 
@@ -143,11 +146,16 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       radiusY: original.radiusY,
       rotation: original.rotation,
       feather: original.feather,
+      // Upstream stamps the geometry a sub-mask was drawn for when an edit is loaded.
+      anchor: expect.any(Object),
     });
     // The fixture predates motion blur and pixelate; normalization fills those keys with their defaults.
     const isAddedEffect = ([key]: [string, unknown]) => key.startsWith('motionBlur') || key === 'pixelateAmount';
     const entries: Array<[string, unknown]> = Object.entries(result.adjustments);
-    expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual(fixture.mask.adjustments);
+    expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual({
+      ...fixture.mask.adjustments,
+      pointColor: [],
+    });
     expect(Object.fromEntries(entries.filter(isAddedEffect))).toEqual({
       motionBlurAmount: 0,
       motionBlurAngle: 0,
@@ -196,5 +204,35 @@ describe('createEditorAdjustmentsSelector', () => {
     const afterRotation = select(withRotation);
     expect(afterRotation).not.toBe(afterOpacity);
     expect(afterRotation.rotation).toBe(4);
+  });
+});
+
+describe('pastePatch with curves', () => {
+  it('pastes all four curve keys together when only one differs from the defaults', () => {
+    const copied = {
+      ...INITIAL_ADJUSTMENTS,
+      curves: {
+        ...INITIAL_ADJUSTMENTS.curves,
+        luma: [
+          { x: 0, y: 0 },
+          { x: 128, y: 160 },
+          { x: 255, y: 255 },
+        ],
+      },
+    };
+    const patch = pastePatch(copied, INITIAL_ADJUSTMENTS, {
+      mode: PasteMode.Merge,
+      includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
+    });
+    expect(Object.keys(patch)).toEqual(
+      expect.arrayContaining(['curves', 'pointCurves', 'parametricCurve', 'curveMode']),
+    );
+    expect(patch.curveMode).toBe(copied.curveMode);
+  });
+
+  it('leaves the curves alone when none of them changed', () => {
+    const patch = pastePatch(INITIAL_ADJUSTMENTS, INITIAL_ADJUSTMENTS);
+    expect(Object.keys(patch)).not.toContain('curves');
+    expect(Object.keys(patch)).not.toContain('curveMode');
   });
 });

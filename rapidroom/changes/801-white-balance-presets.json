@@ -1,0 +1,14 @@
+{
+  "id": "white-balance-presets",
+  "title": "Add Lightroom-style white balance presets",
+  "category": "feature",
+  "landed": "2026-12-06",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Raw photos offer As Shot, Daylight, Cloudy, Shade, Tungsten, Fluorescent and Flash; other formats offer As Shot and Custom. Auto is hidden because no automatic white-balance algorithm exists. Rendering changes only when the user selects a preset.",
+  "highlight": "Choose Lightroom-style white balance presets above Temperature and Tint."
+}

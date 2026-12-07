@@ -20,6 +20,7 @@ const UNBOUND: ShortcutProps = {};
 export function useShortcuts() {
   const keybinds = useSettingsStore((state) => state.appSettings?.keybinds);
   const osPlatform = useSettingsStore((state) => state.osPlatform);
+  const lightroomKeymap = useSettingsStore((state) => !!state.appSettings?.lightroomKeymap);
   const scope = useShortcutScope();
   const layout = useSyncExternalStore(subscribeKeyboardLayout, keyboardLayout);
   return useMemo(() => {
@@ -30,7 +31,7 @@ export function useShortcuts() {
         ? { 'data-shortcut': formatShortcut(combo, osPlatform), 'aria-keyshortcuts': ariaShortcut(combo, osPlatform) }
         : UNBOUND;
     };
-  }, [keybinds, osPlatform, scope, layout]);
+  }, [keybinds, osPlatform, lightroomKeymap, scope, layout]);
 }
 
 export const useShortcut = (actions?: ShortcutAction | null) => useShortcuts()(actions);

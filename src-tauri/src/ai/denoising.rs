@@ -40,7 +40,13 @@ impl DenoisedOutput {
     }
 }
 
-pub type DenoiseResult = Arc<Mutex<Option<(u64, DenoisedOutput)>>>;
+pub type DenoiseResult = Arc<Mutex<Option<StoredResult>>>;
+
+pub struct StoredResult {
+    job_id: u64,
+    // A result being saved keeps its job ID but transfers ownership of the image.
+    output: Option<DenoisedOutput>,
+}
 
 #[derive(Default)]
 struct CancelToken {
@@ -228,6 +234,7 @@ enum DenoiseModels {
         fast: bool,
         sharpen: bool,
     },
+    Okeinla(crate::ai::tree_denoise::ModelSession),
 }
 
 struct DenoiseOptions {
@@ -235,6 +242,8 @@ struct DenoiseOptions {
     method: String,
     sharpen: bool,
     exposure_policies: HashMap<String, serde_json::Value>,
+    /// The person agreed to download a model that needs explicit consent (Okeinla).
+    allow_model_download: bool,
 }
 
 fn selected_exposure_policy(
@@ -248,12 +257,19 @@ fn selected_exposure_policy(
 }
 
 async fn denoise_session(
-    method: &str,
-    sharpen: bool,
+    options: &DenoiseOptions,
     job: &DenoiseJob,
     app_handle: &AppHandle,
     state: &AppState,
 ) -> Result<DenoiseModels, String> {
+    let (method, sharpen) = (options.method.as_str(), options.sharpen);
+    if method == "okeinla" {
+        let session =
+            crate::ai::okeinla_denoise::model(app_handle, state, job, options.allow_model_download)
+                .await
+                .map_err(|e| e.to_string())?;
+        return Ok(DenoiseModels::Okeinla(session));
+    }
     if matches!(method, "tree_best" | "tree_fast") {
         let fast = method == "tree_fast";
         let sessions = crate::ai::tree_denoise::models(app_handle, state, fast, sharpen, job)
@@ -286,10 +302,13 @@ fn store_result(
 ) -> Result<(), String> {
     let mut slot = slot.lock().unwrap();
     job.check()?;
-    if slot.as_ref().is_some_and(|(id, _)| *id > job.id) {
+    if slot.as_ref().is_some_and(|stored| stored.job_id > job.id) {
         return Err(DENOISE_CANCELLED.to_string());
     }
-    *slot = Some((job.id, image));
+    *slot = Some(StoredResult {
+        job_id: job.id,
+        output: Some(image),
+    });
     Ok(())
 }
 
@@ -298,9 +317,20 @@ pub fn create_denoise_job(state: tauri::State<'_, AppState>) -> u64 {
     state.denoise_jobs.create()
 }
 
+fn cancel_job(jobs: &DenoiseJobs, result: &DenoiseResult, job_id: u64) {
+    jobs.cancel(job_id);
+    let mut result = result.lock().unwrap();
+    if result
+        .as_ref()
+        .is_some_and(|stored| stored.job_id == job_id)
+    {
+        *result = None;
+    }
+}
+
 #[tauri::command]
 pub fn cancel_denoise(job_id: u64, state: tauri::State<'_, AppState>) {
-    state.denoise_jobs.cancel(job_id);
+    cancel_job(&state.denoise_jobs, &state.denoise_result, job_id);
 }
 
 #[tauri::command]
@@ -312,6 +342,7 @@ pub async fn apply_denoising(
     method: String,
     sharpen: Option<bool>,
     exposure_policies: Option<HashMap<String, serde_json::Value>>,
+    allow_model_download: Option<bool>,
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
@@ -329,6 +360,7 @@ pub async fn apply_denoising(
             method,
             sharpen: sharpen.unwrap_or(true),
             exposure_policies: exposure_policies.unwrap_or_default(),
+            allow_model_download: allow_model_download.unwrap_or(false),
         },
         app_handle,
         &state,
@@ -348,8 +380,7 @@ async fn run_single_denoise(
     app_handle: AppHandle,
     state: &AppState,
 ) -> Result<(), String> {
-    let ai_session =
-        denoise_session(&options.method, options.sharpen, &job, &app_handle, state).await?;
+    let ai_session = denoise_session(&options, &job, &app_handle, state).await?;
     let (source_path, _) = parse_virtual_path(&path);
     let path_str = source_path.to_string_lossy().to_string();
     let denoise_result_handle = state.denoise_result.clone();
@@ -391,6 +422,7 @@ pub async fn batch_denoise_images(
     method: String,
     sharpen: Option<bool>,
     exposure_policies: Option<HashMap<String, serde_json::Value>>,
+    allow_model_download: Option<bool>,
     app_handle: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<String>, String> {
@@ -408,6 +440,7 @@ pub async fn batch_denoise_images(
             method,
             sharpen: sharpen.unwrap_or(true),
             exposure_policies: exposure_policies.unwrap_or_default(),
+            allow_model_download: allow_model_download.unwrap_or(false),
         },
         app_handle,
         &state,
@@ -428,15 +461,18 @@ async fn run_batch_denoise(
     state: &AppState,
 ) -> Result<Vec<String>, String> {
     crate::library::file_ops::ensure_card_writable_for_paths(&paths)?;
-    let ai_session =
-        denoise_session(&options.method, options.sharpen, &job, &app_handle, state).await?;
+    let ai_session = denoise_session(&options, &job, &app_handle, state).await?;
 
     tokio::task::spawn_blocking(move || {
         run_batch(&job, &paths, |path| {
-            denoise_image(path, &options, &app_handle, ai_session.clone(), &job).map(
-                |(image, _, raw)| {
-                    raw.map_or_else(|| DenoisedOutput::Image(image), DenoisedOutput::Raw)
-                },
+            denoise_for_save(
+                path,
+                &options,
+                &app_handle,
+                ai_session.clone(),
+                &job,
+                load_settings(app_handle.clone()).unwrap_or_default(),
+                None,
             )
         })
     })
@@ -596,26 +632,34 @@ pub async fn save_denoised_image(
     state: tauri::State<'_, AppState>,
 ) -> Result<String, String> {
     crate::library::file_ops::ensure_card_writable_for_paths(&[&original_path_str])?;
-    let denoised_image = {
-        let mut slot = state.denoise_result.lock().unwrap();
-        match slot.take() {
-            Some((id, image)) if id == job_id => image,
-            other => {
-                *slot = other;
-                return Err(
-                    "No denoised image found in memory. It might have already been saved or cleared."
-                        .to_string(),
-                );
-            }
-        }
-    };
+    save_result(&state.denoise_result, job_id, |output| {
+        save_denoised_next_to(&original_path_str, output)
+    })
+}
 
-    let saved = save_denoised_next_to(&original_path_str, &denoised_image);
-    if saved.is_err() {
-        // Keep the result so the user can retry the save without denoising again.
-        let mut slot = state.denoise_result.lock().unwrap();
-        if slot.is_none() {
-            *slot = Some((job_id, denoised_image));
+fn save_result(
+    result: &DenoiseResult,
+    job_id: u64,
+    save: impl FnOnce(&DenoisedOutput) -> Result<String, String>,
+) -> Result<String, String> {
+    let output = result
+        .lock()
+        .unwrap()
+        .as_mut()
+        .filter(|stored| stored.job_id == job_id)
+        .and_then(|stored| stored.output.take())
+        .ok_or_else(|| {
+            "No denoised image found in memory. It might have already been saved or cleared."
+                .to_string()
+        })?;
+    let saved = save(&output);
+    let mut result = result.lock().unwrap();
+    if let Some(stored) = result.as_mut().filter(|stored| stored.job_id == job_id) {
+        if saved.is_ok() {
+            *result = None;
+        } else {
+            // A failed save is retryable while this job still owns the slot.
+            stored.output = Some(output);
         }
     }
     saved
@@ -828,6 +872,101 @@ fn denoise_image(
     )
 }
 
+fn denoise_for_save(
+    path: &str,
+    options: &DenoiseOptions,
+    app_handle: &AppHandle,
+    models: DenoiseModels,
+    job: &DenoiseJob,
+    settings: crate::app::settings::AppSettings,
+    recipe: Option<&queue::RenderedRecipe>,
+) -> Result<DenoisedOutput, String> {
+    let source_bytes = || {
+        let (source, _) = parse_virtual_path(path);
+        if !source.exists() {
+            return Err("File not found".to_string());
+        }
+        job.progress("Loading image...");
+        fs::read(source).map_err(|e| e.to_string())
+    };
+    prepare_output_for_save(
+        models,
+        |sessions, fast, sharpen| {
+            let (_, dng) =
+                read_tree_dng(&source_bytes()?, app_handle, sessions, fast, sharpen, job)?;
+            Ok(dng)
+        },
+        |session| {
+            let (_, dng) = read_okeinla_dng(&source_bytes()?, app_handle, session, job)?;
+            Ok(dng)
+        },
+        |models| {
+            denoise_image_with_settings(path, options, app_handle, models, job, settings, recipe)
+                .map(|(image, _, _)| image)
+        },
+    )
+}
+
+/// Best, Fast and Okeinla save their DNG as is; the other methods save a developed image.
+fn prepare_output_for_save(
+    models: DenoiseModels,
+    tree_dng: impl FnOnce(&crate::ai::tree_denoise::Models, bool, bool) -> Result<Vec<u8>, String>,
+    okeinla_dng: impl FnOnce(&crate::ai::tree_denoise::ModelSession) -> Result<Vec<u8>, String>,
+    develop: impl FnOnce(DenoiseModels) -> Result<DynamicImage, String>,
+) -> Result<DenoisedOutput, String> {
+    match models {
+        DenoiseModels::Tree {
+            sessions,
+            fast,
+            sharpen,
+        } => tree_dng(&sessions, fast, sharpen).map(DenoisedOutput::Raw),
+        DenoiseModels::Okeinla(session) => okeinla_dng(&session).map(DenoisedOutput::Raw),
+        other => develop(other).map(DenoisedOutput::Image),
+    }
+}
+
+fn read_tree_dng(
+    source: &[u8],
+    app: &AppHandle,
+    sessions: &crate::ai::tree_denoise::Models,
+    fast: bool,
+    sharpen: bool,
+    job: &DenoiseJob,
+) -> Result<(PathBuf, Vec<u8>), String> {
+    job.check()?;
+    let cached = crate::ai::tree_denoise::cached_sensor(source, app, fast, sharpen, sessions, job)
+        .map_err(|e| {
+            if job.is_cancelled() {
+                DENOISE_CANCELLED.to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
+    job.check()?;
+    Ok((cached, bytes))
+}
+
+fn read_okeinla_dng(
+    source: &[u8],
+    app: &AppHandle,
+    session: &crate::ai::tree_denoise::ModelSession,
+    job: &DenoiseJob,
+) -> Result<(PathBuf, Vec<u8>), String> {
+    job.check()?;
+    let cached =
+        crate::ai::okeinla_denoise::cached_linear(source, app, session, job).map_err(|e| {
+            if job.is_cancelled() {
+                DENOISE_CANCELLED.to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+    let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
+    job.check()?;
+    Ok((cached, bytes))
+}
+
 fn denoise_image_with_settings(
     image_path: &str,
     options: &DenoiseOptions,
@@ -853,8 +992,28 @@ fn denoise_image_with_settings(
     let file_bytes = fs::read(path).map_err(|e| e.to_string())?;
     job.check()?;
 
-    let mut original_settings = settings.clone();
-    if method == "raw9" || matches!(ai_session, DenoiseModels::Tree { .. }) {
+    // #672: decode with the lateral-CA alignment the photo's recipe renders with.
+    let mut original_settings = match source_recipe {
+        Some(recipe) => crate::adjustments::rapidroom_lateral_ca::settings_for(
+            &settings,
+            image_path,
+            recipe.adjustments(),
+        ),
+        None => {
+            let recipe = selected_exposure_policy(image_path, &options.exposure_policies);
+            crate::adjustments::rapidroom_lateral_ca::settings_for(
+                &settings,
+                image_path,
+                &crate::adjustments::rapidroom_lateral_ca::with_editor_defaults(&recipe),
+            )
+        }
+    };
+    if method == "raw9"
+        || matches!(
+            ai_session,
+            DenoiseModels::Tree { .. } | DenoiseModels::Okeinla(_)
+        )
+    {
         original_settings.use_apple_raw9 = Some(false);
     }
 
@@ -893,28 +1052,25 @@ fn denoise_image_with_settings(
     };
 
     let mut raw_output = None;
-    let mut out_dynamic = if let DenoiseModels::Tree {
-        sessions,
-        fast,
-        sharpen,
-    } = &ai_session
-    {
-        let cached = crate::ai::tree_denoise::cached_sensor(
+    let sensor = match &ai_session {
+        DenoiseModels::Tree {
+            sessions,
+            fast,
+            sharpen,
+        } => Some(read_tree_dng(
             &file_bytes,
             app_handle,
+            sessions,
             *fast,
             *sharpen,
-            sessions,
             job,
-        )
-        .map_err(|e| {
-            if job.is_cancelled() {
-                DENOISE_CANCELLED.to_string()
-            } else {
-                e.to_string()
-            }
-        })?;
-        let bytes = fs::read(&cached).map_err(|e| e.to_string())?;
+        )?),
+        DenoiseModels::Okeinla(session) => {
+            Some(read_okeinla_dng(&file_bytes, app_handle, session, job)?)
+        }
+        _ => None,
+    };
+    let mut out_dynamic = if let Some((cached, bytes)) = sensor {
         let developed = load_base_image_from_bytes(
             &bytes,
             &cached.to_string_lossy(),
@@ -1941,7 +2097,7 @@ mod tests {
             store_result(&slot, &old, image()).unwrap_err(),
             DENOISE_CANCELLED
         );
-        assert_eq!(slot.lock().unwrap().as_ref().unwrap().0, new.id);
+        assert_eq!(slot.lock().unwrap().as_ref().unwrap().job_id, new.id);
 
         let (newest, _) = job_with_events(&jobs, |_, _| false);
         jobs.cancel(newest.id);
@@ -1949,7 +2105,90 @@ mod tests {
             store_result(&slot, &newest, image()).unwrap_err(),
             DENOISE_CANCELLED
         );
-        assert_eq!(slot.lock().unwrap().as_ref().unwrap().0, new.id);
+        assert_eq!(slot.lock().unwrap().as_ref().unwrap().job_id, new.id);
+    }
+
+    #[test]
+    fn closing_a_completed_denoise_releases_its_image_only() {
+        let slot: DenoiseResult = Arc::default();
+        let jobs = Arc::new(DenoiseJobs::default());
+        let (job, _) = job_with_events(&jobs, |_, _| false);
+        let (other, _) = job_with_events(&jobs, |_, _| false);
+        let image = Rgb32FImage::new(6000, 4000);
+        let bytes = std::mem::size_of_val(image.as_raw().as_slice());
+        store_result(
+            &slot,
+            &job,
+            DenoisedOutput::Image(DynamicImage::ImageRgb32F(image)),
+        )
+        .unwrap();
+        jobs.finish(job.id);
+
+        cancel_job(&jobs, &slot, other.id);
+        assert_eq!(slot.lock().unwrap().as_ref().unwrap().job_id, job.id);
+        cancel_job(&jobs, &slot, job.id);
+        assert!(slot.lock().unwrap().is_none());
+        println!("24 MP denoise result retained after close: {bytes} bytes before, 0 bytes after");
+    }
+
+    #[test]
+    fn failed_denoise_save_retries_unless_the_dialog_closed() {
+        let slot: DenoiseResult = Arc::default();
+        let jobs = Arc::new(DenoiseJobs::default());
+        let (job, _) = job_with_events(&jobs, |_, _| false);
+        store_result(&slot, &job, DenoisedOutput::Raw(vec![1, 2, 3])).unwrap();
+
+        assert_eq!(
+            save_result(&slot, job.id, |_| Err("disk full".into())).unwrap_err(),
+            "disk full"
+        );
+        assert_eq!(
+            save_result(&slot, job.id, |output| {
+                assert!(matches!(output, DenoisedOutput::Raw(bytes) if bytes == &[1, 2, 3]));
+                assert!(save_result(&slot, job.id, |_| panic!("duplicate save")).is_err());
+                cancel_job(&jobs, &slot, job.id);
+                Err("disk still full".into())
+            })
+            .unwrap_err(),
+            "disk still full"
+        );
+        assert!(slot.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn tree_batch_publishes_sensor_bytes_without_developing_previews() {
+        let _card = crate::library::file_ops::card_mode_test_support::CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("sample.arw");
+        fs::write(&source, b"RAW fixture").unwrap();
+        let path = source.to_string_lossy().into_owned();
+        let output = b"DNG bytes from the sensor pipeline";
+        let job = DenoiseJob::testing();
+        let mut developments = 0;
+        let saved = run_batch(&job, &[path], |_| {
+            prepare_output_for_save(
+                DenoiseModels::Tree {
+                    sessions: Vec::new(),
+                    fast: true,
+                    sharpen: false,
+                },
+                |_, fast, sharpen| {
+                    assert!(fast);
+                    assert!(!sharpen);
+                    Ok(output.to_vec())
+                },
+                |_| Err("not Okeinla".into()),
+                |_| {
+                    developments += 1;
+                    Err("Batch Tree output should not be developed".into())
+                },
+            )
+        });
+
+        assert_eq!(developments, 0);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(fs::read(&saved[0]).unwrap(), output);
+        assert_eq!(fs::read(source).unwrap(), b"RAW fixture");
     }
 
     fn batch_dir() -> (tempfile::TempDir, Vec<String>) {
