@@ -344,6 +344,7 @@
             "lensDistortionAmount": 100,
             "lensDistortionEnabled": true,
             "lensCorrectionMode": "manual",
+            "cameraLensCorrectionVersion": null,
             "lensMaker": null,
             "lensModel": null,
             "guidedPerspective": {
