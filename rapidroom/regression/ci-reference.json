@@ -1,9 +1,9 @@
 {
   "_comment": "Per-image pixel hashes for the CI regression check (.github/workflows/regression.yml), recorded on a GitHub Actions runner with Mesa lavapipe. pixel_sha256 is the SHA-256 of the decoded 16-bit RGB pixels (little-endian), so TIFF container changes don't matter. Updating this file is a rendering decision that needs a maintainer's sign-off (see GOVERNANCE).",
   "kind": "rapidraw-ci-reference",
-  "created": "2026-12-01T08:49:03+00:00",
+  "created": "2026-12-07T12:00:01+00:00",
   "recorded_by": "GitHub Actions (workflow_dispatch, record)",
-  "source": "https://github.com/RapidRoom/rapidroom/actions/runs/46603943630 at 430ffa03821baeec22130168d51406097f1c4450",
+  "source": "https://github.com/RapidRoom/rapidroom/actions/runs/47805375293 at 9468714d035c1c472b666e5c22b6a7f8492d5425",
   "environment": {
     "kernel": "7.0.0-1018-aws",
     "cpu_count": 4,
@@ -20,7 +20,7 @@
       "mesa-vulkan-drivers 25.2.8-0ubuntu0.24.04.5"
     ]
   },
-  "engine_sha256": "3235e4b78936da7cded69e7b0989b5188841674accc674db6c323989c788c3f2",
+  "engine_sha256": "f5f5e92069e13bffaa4f3f655258f5214d19c4fa95cf4af03efc251e784d8e1a",
   "corpus_sha256": "09d42ceaf831e7b7cebbb85d3a6f6deabe8d37814dc19968e004b3caf522b724",
   "adjustment_sets": {
     "busy-agx-lut-effects": "7017a74e8bcee5c10f84e254b926c7fa19140985041bc96db8bd5c6a27e4df01",
@@ -118,14 +118,14 @@
       "id": "canon-r50-24mp-craw",
       "width": 6000,
       "height": 4000,
-      "pixel_sha256": "40c04efeebc55f94483ecd8cd0e7c7c5d691179a9cb3ca23a8d27c7d1223b51e"
+      "pixel_sha256": "9d187933afd3ef40df49a84c76e0d0068538dbc265599b1cd738772d5e47335e"
     },
     {
       "set": "neutral",
       "id": "fuji-xt4-26mp-lossless",
       "width": 6240,
       "height": 4160,
-      "pixel_sha256": "bf89cc4c066cae7b03b0acb2109215ca748a4a233f8e805823901ac8428f110c"
+      "pixel_sha256": "3db3916bf2303fcc2f4ddaaba9f3ac6a888edb2457c38c45af092cc613d36927"
     },
     {
       "set": "neutral",
@@ -139,21 +139,21 @@
       "id": "nikon-zfc-21mp-lossless",
       "width": 5568,
       "height": 3712,
-      "pixel_sha256": "1e168782d6202af340f8c896df41f61e1ffa79102addccf38822739ac749ef17"
+      "pixel_sha256": "bfef4673397260834829f3023f95213eb3a208c7101b123be70135f06bc8f67c"
     },
     {
       "set": "neutral",
       "id": "sony-a7c2-15mp-compressed",
       "width": 4608,
       "height": 3072,
-      "pixel_sha256": "c8546845699622766f27bf7a1d0ec26edaf72fe52f2eb30a779bf21e818d6e2d"
+      "pixel_sha256": "89361169989aa1597cfe4a668a4aee1cefbefadebd2c6b4389ad6e69a9efbdf4"
     },
     {
       "set": "neutral",
       "id": "sony-a7cr-18mp-lossless-s",
       "width": 4752,
       "height": 3168,
-      "pixel_sha256": "be75de57b65bf3d1fe30d93d82eb5f70573c9146d176176c68d0b8180c9d5f66"
+      "pixel_sha256": "3900b5a6fd938bfc9a3a4d11e86a646cfd7b5d606560d6180323a75a6470f501"
     }
   ]
 }
