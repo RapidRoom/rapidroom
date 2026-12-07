@@ -19,11 +19,11 @@ The maintainers run this locally on a real GPU. Issue #6 tracks running it in CI
 [RapidRoom/test-photos](https://github.com/RapidRoom/test-photos) holds 57 CC0 Sony raws taken by a RapidRoom maintainer (A7C II and RX100 VII), chosen for specific features: fringing and lateral CA, vignetting and distortion, high ISO, highlights, shadows, masks, text, and four three-frame HDR brackets. Its `manifest.json` gives each file's camera, lens, settings, category, why it was chosen, and bracket membership, in the same layout as `corpus.json`.
 
 ```bash
-rapidroom/regression/fetch-test-photos.sh                       # all 57 (about 2.2 GB) into ~/.cache/rapidroom-test-photos/v1
+rapidroom/regression/fetch-test-photos.sh                       # all 57 (about 2.2 GB) into ~/.cache/rapidroom-test-photos/v2
 rapidroom/regression/fetch-test-photos.sh 'japan-a7c2-hdr01-*'  # ids or globs; --list prints the ids
 ```
 
-The helper checks every file against `test-photos-v1.sha256` in this directory, so a changed release asset fails instead of silently changing a test. The regression cases above don't use these photos yet; prefer them for new review crops and behavioural checks when a photo's subject exercises the feature.
+The helper checks every file against `test-photos-v2.sha256` in this directory, so a changed release asset fails instead of silently changing a test. Release v2 is the same photos as v1 with the time-zone fields removed from their EXIF; v1 was deleted, so the cache directory is versioned and the pinned hashes are v2's. The regression cases above don't use these photos yet; prefer them for new review crops and behavioural checks when a photo's subject exercises the feature.
 
 ## CI
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Download RapidRoom's own CC0 test photos (github.com/RapidRoom/test-photos,
-# release v1) and verify each file against the SHA-256 pinned in this repo.
+# release v2) and verify each file against the SHA-256 pinned in this repo.
 #
 #   rapidroom/regression/fetch-test-photos.sh                      # all 57 raws (about 2.2 GB)
 #   rapidroom/regression/fetch-test-photos.sh 'japan-a7c2-hdr01-*' japan-rx100m7-sky-01
 #   rapidroom/regression/fetch-test-photos.sh --list               # print the ids and exit
 #
 # Arguments are ids or shell globs over ids (file names without .ARW).
-# Files go to $RAPIDROOM_TEST_PHOTOS, default ~/.cache/rapidroom-test-photos/v1.
+# Files go to $RAPIDROOM_TEST_PHOTOS, default ~/.cache/rapidroom-test-photos/v2.
 # Files already present with the right hash are not downloaded again.
 # A file with a wrong hash is deleted, and the script exits non-zero.
 # Per-file details (camera, lens, settings, category, HDR sets) are in the
@@ -16,7 +16,7 @@
 # 2 bad usage or no id matches.
 set -euo pipefail
 
-TAG=v1
+TAG=v2
 BASE="https://github.com/RapidRoom/test-photos/releases/download/$TAG"
 SUMS="$(cd "$(dirname "$0")" && pwd)/test-photos-$TAG.sha256"
 
