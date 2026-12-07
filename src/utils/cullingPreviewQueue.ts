@@ -42,10 +42,12 @@ export class CullingPreviewQueue {
   private selection: { request: CullingPreviewRequest; warmed: boolean } | null = null;
   private batch: Promise<number> = Promise.resolve(0);
   private running = false;
+  private paused = false;
 
   constructor(private services: PreviewServices) {}
 
   update(requests: CullingPreviewRequest[], active: string | null = null): void {
+    this.paused = false;
     this.requests = requests.slice(0, 9);
     this.attempted.clear();
     const selected = this.requests.find((request) => request.path === active);
@@ -59,15 +61,25 @@ export class CullingPreviewQueue {
       !this.wanted(this.current.request) ||
       (this.current.warmOnly && this.current.request.path !== active)
     ) {
-      this.epoch++;
-      this.batch = this.services.beginBatch();
-      void this.batch.catch(() => undefined);
+      this.beginBatch();
     }
     void this.pump();
   }
 
+  pause(active: string | null): void {
+    this.paused = true;
+    // The editor can join an in-flight decode for the selected photo.
+    if (this.current && this.current.request.path !== active) this.beginBatch();
+  }
+
   stop(): void {
     this.update([]);
+  }
+
+  private beginBatch(): void {
+    this.epoch++;
+    this.batch = this.services.beginBatch();
+    void this.batch.catch(() => undefined);
   }
 
   private wanted(request: CullingPreviewRequest): boolean {
@@ -78,16 +90,18 @@ export class CullingPreviewQueue {
     if (this.running) return;
     this.running = true;
     try {
-      while (true) {
+      while (!this.paused) {
         const epoch = this.epoch;
         let generation: number;
         try {
           generation = await this.batch;
         } catch (error) {
+          if (this.paused) break;
           if (epoch !== this.epoch) continue;
           for (const request of this.requests) this.services.failed(request.path, error);
           break;
         }
+        if (this.paused) break;
         if (epoch !== this.epoch) continue;
         const selection = this.selection;
         let warmOnly = false;
@@ -108,18 +122,13 @@ export class CullingPreviewQueue {
             if (selectedAtStart) selectedAtStart.warmed = true;
             continue;
           }
-          let adjustments: unknown = {};
-          try {
-            adjustments = await this.services.loadAdjustments(request.path);
-          } catch {
-            if (epoch !== this.epoch) continue;
-          }
-          if (epoch !== this.epoch) continue;
+          const adjustments = await this.services.loadAdjustments(request.path).catch(() => ({}));
+          if (this.paused || epoch !== this.epoch) continue;
           let bytes: Uint8Array;
           try {
             bytes = await this.services.render(request.path, adjustments, generation);
           } catch (error) {
-            if (epoch !== this.epoch || String(error).toLowerCase().includes('cancelled')) continue;
+            if (this.paused || epoch !== this.epoch || String(error).toLowerCase().includes('cancelled')) continue;
             bytes = await this.services.render(request.path, {}, generation);
           }
           if (epoch !== this.epoch) continue;
@@ -131,7 +140,7 @@ export class CullingPreviewQueue {
             this.attempted.delete(JSON.stringify(request));
           }
         } catch (error) {
-          if (epoch === this.epoch && !String(error).toLowerCase().includes('cancelled')) {
+          if (!this.paused && epoch === this.epoch && !String(error).toLowerCase().includes('cancelled')) {
             if (warmOnly) {
               console.warn('Could not warm culling decode:', request.path, error);
             } else {

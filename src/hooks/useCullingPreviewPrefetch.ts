@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
@@ -20,6 +20,15 @@ function setRetainedPath(path: string | null): void {
   void retainUpdates.catch(() => undefined);
 }
 
+async function invokeCullingWork<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  await retainUpdates.catch(() => undefined);
+  // The editor may have opened while this request was waiting on IPC.
+  if (useUIStore.getState().activeView === 'editor' && useEditorStore.getState().selectedImage) {
+    throw new Error('Culling preview cancelled');
+  }
+  return invoke<T>(command, args);
+}
+
 function createQueue(reportFailure: (path: string) => void): CullingPreviewQueue {
   return new CullingPreviewQueue({
     beginBatch: () => {
@@ -37,14 +46,9 @@ function createQueue(reportFailure: (path: string) => void): CullingPreviewQueue
       const metadata = await invoke<{ adjustments: Record<string, unknown> | null }>('load_metadata', { path });
       return metadata.adjustments && !metadata.adjustments.is_null ? metadata.adjustments : {};
     },
-    warm: async (path, generation) => {
-      await retainUpdates.catch(() => undefined);
-      await invoke('warm_culling_decode', { path, generation });
-    },
-    render: async (path, jsAdjustments, generation) => {
-      await retainUpdates.catch(() => undefined);
-      return invoke<Uint8Array>('generate_culling_preview_for_path', { path, jsAdjustments, generation });
-    },
+    warm: (path, generation) => invokeCullingWork<void>('warm_culling_decode', { path, generation }),
+    render: (path, jsAdjustments, generation) =>
+      invokeCullingWork<Uint8Array>('generate_culling_preview_for_path', { path, jsAdjustments, generation }),
     prepare: async (bytes) => {
       const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }));
       try {
@@ -86,25 +90,16 @@ export function useCullingPreviewPrefetch(
   const medium = useProcessStore((state) => state.mediumThumbnails);
   const small = useProcessStore((state) => state.thumbnails);
   const hasEditorImage = useEditorStore((state) => !!state.selectedImage);
-  const signature = JSON.stringify(
-    cullingPreviewWindow(paths, visible, active).map((path) => ({
-      path,
-      thumbKey: cullingPreviewKey(medium[path] || small[path] || ''),
-    })),
-  );
-  // The library stays mounted behind the editor, where culling renders would only slow the editor down.
-  // Pause there and catch up with the latest edits when the library is shown again.
   const hidden = useUIStore((state) => state.activeView === 'editor') && hasEditorImage;
+  const signature = hidden
+    ? '[]'
+    : JSON.stringify(
+        cullingPreviewWindow(paths, visible, active).map((path) => ({
+          path,
+          thumbKey: cullingPreviewKey(medium[path] || small[path] || ''),
+        })),
+      );
   const retained = active && visible.includes(active) ? active : null;
-  // Keep the selected photo's request as it was when the editor opened. The editor may be waiting on that decode
-  // (load_image joins it); cancelling it would make the editor start the decode again. Edits don't change this key.
-  const selectedRequest = useRef('[]');
-  if (!hidden) {
-    selectedRequest.current = JSON.stringify(
-      (JSON.parse(signature) as CullingPreviewRequest[]).filter((request) => request.path === retained),
-    );
-  }
-  const wanted = hidden ? selectedRequest.current : signature;
   const [failures, setFailures] = useState<Record<string, string>>({});
   const queue = useMemo(
     () =>
@@ -115,16 +110,17 @@ export function useCullingPreviewPrefetch(
       }),
     [],
   );
-  useEffect(() => setRetainedPath(retained), [retained]);
   // load_image promotes the retained decode when the editor opens, which clears the backend's retained path.
   // Send it again when the library comes back so the selected photo's warm decode is reused.
-  const wasHidden = useRef(false);
   useEffect(() => {
-    if (wasHidden.current && !hidden) setRetainedPath(retained);
-    wasHidden.current = hidden;
+    if (!hidden) setRetainedPath(retained);
   }, [hidden, retained]);
   useEffect(() => {
-    const requests = JSON.parse(wanted) as CullingPreviewRequest[];
+    if (hidden) {
+      queue.pause(retained);
+      return;
+    }
+    const requests = JSON.parse(signature) as CullingPreviewRequest[];
     setFailures((prior) =>
       Object.fromEntries(
         Object.entries(prior).filter(([path, key]) =>
@@ -133,7 +129,7 @@ export function useCullingPreviewPrefetch(
       ),
     );
     queue.update(requests, retained);
-  }, [queue, retained, wanted]);
+  }, [hidden, queue, retained, signature]);
   useEffect(
     () => () => {
       queue.stop();
