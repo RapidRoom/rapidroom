@@ -731,7 +731,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття."
+        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття.",
+        "immichExportsMessage": "Очистити збережені експорти для Immich?\n\nЦе експортовані фотографії, які не вдалося завантажити. Після очищення їх не можна буде відновити."
       },
       "storage": {
         "searchIndex": "Пошуковий індекс",
@@ -741,7 +742,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Експорти для Immich",
+        "immichExportsDesc": "Експортовані файли, які не вдалося завантажити в Immich; вони зберігаються, щоб їх можна було відновити. Видаляються через 30 днів."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

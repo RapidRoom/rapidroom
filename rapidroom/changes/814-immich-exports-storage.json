@@ -1,0 +1,14 @@
+{
+  "id": "814-immich-exports-storage",
+  "title": "Show and clear kept Immich exports in Storage, and remove them after 30 days",
+  "category": "feature",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (with Claude Code)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "When an Immich upload fails, the exported files stay in the app cache (immich-exports) so they can be recovered. Settings > Data > Storage now has an Immich exports row with their size and a Clear button, and kept exports older than 30 days are deleted at startup. A batch that is still uploading is never touched."
+}

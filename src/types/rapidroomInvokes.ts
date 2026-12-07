@@ -1,4 +1,5 @@
 export enum RapidRoomInvokes {
+  ClearImmichExports = 'clear_immich_exports',
   FindDuplicateFiles = 'find_duplicate_files',
   BatchDenoiseImages = 'batch_denoise_images',
   CancelDenoise = 'cancel_denoise',

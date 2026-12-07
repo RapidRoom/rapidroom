@@ -812,7 +812,8 @@
       "modals": {
         "searchIndexMessage": "Voleu esborrar l'índex de cerca?\n\nL'índex de cada carpeta es tornarà a crear en segon pla la propera vegada que l'obriu.",
         "confirmCacheTitle": "Confirmar eliminació de la memòria cau",
-        "confirmClearCache": "Esborrar memòria cau"
+        "confirmClearCache": "Esborrar memòria cau",
+        "immichExportsMessage": "Segur que vols esborrar les exportacions d'Immich conservades?\n\nSón fotos exportades que no s'han pogut pujar. Després no es podran recuperar."
       },
       "resetLayoutButton": "Restablir disseny",
       "statuses": {
@@ -833,7 +834,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Exportacions d'Immich",
+        "immichExportsDesc": "Exportacions que no s'han pogut pujar a Immich, conservades perquè les puguis recuperar. S'eliminen al cap de 30 dies."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

@@ -3,6 +3,7 @@ pub mod commands;
 mod config;
 mod files;
 mod media;
+pub mod rapidroom_exports;
 mod registry;
 mod resolve;
 mod secrets;
@@ -21,6 +22,7 @@ use client::ImmichClient;
 
 pub use config::ImmichSettings;
 pub use files::{ensure_local, ensure_media, project_originals_size};
+pub use rapidroom_exports::{exports_size, prune_old_exports};
 pub use thumbnails::placeholder_thumbnail;
 pub use trash::trash_remote;
 pub use uploads::{VideoUpload, add_to_album, finish_export, on_exported};

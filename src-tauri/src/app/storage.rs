@@ -238,7 +238,10 @@ pub fn evict_oldest(dir: &Path, extension: &str, limit: u64, keep: impl Fn(&Path
 pub fn initialize_caches(cache_dir: PathBuf) {
     VIDEO_CACHE.initialize(crate::video::proxy::cache_root_in(&cache_dir));
     THUMBNAIL_CACHE.initialize(cache_dir.join("thumbnails"));
-    std::thread::spawn(move || prune_search_index_stores(&cache_dir));
+    std::thread::spawn(move || {
+        crate::integrations::immich::prune_old_exports(&cache_dir);
+        prune_search_index_stores(&cache_dir);
+    });
 }
 
 pub fn reset_thumbnail_estimate() {
@@ -287,6 +290,7 @@ pub struct StorageUsage {
     metadata: u64,
     immich: u64,
     immich_projects: u64,
+    immich_exports: u64,
     models: u64,
     logs: u64,
     video_proxies: u64,
@@ -422,6 +426,7 @@ pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, St
             metadata: dir_size(&dirs.cache.join("exif")),
             immich: dir_size(&dirs.cache.join("immich")),
             immich_projects,
+            immich_exports: crate::integrations::immich::exports_size(&dirs.cache),
             models: dir_size(&dirs.data.join("models")),
             logs: dir_size(&dirs.logs),
             video_proxies,

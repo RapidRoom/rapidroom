@@ -822,7 +822,8 @@
       "modals": {
         "searchIndexMessage": "Vill du rensa sökindexet?\n\nIndexet för varje mapp byggs om i bakgrunden nästa gång du öppnar den.",
         "confirmCacheTitle": "Confirm Cache Deletion",
-        "confirmClearCache": "Clear Cache"
+        "confirmClearCache": "Clear Cache",
+        "immichExportsMessage": "Vill du verkligen rensa de sparade Immich-exporterna?\n\nDet är exporterade foton som inte kunde laddas upp. De går inte att återställa efteråt."
       },
       "resetLayoutButton": "Reset Layout",
       "statuses": {
@@ -843,7 +844,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich-exporter",
+        "immichExportsDesc": "Exporter som inte kunde laddas upp till Immich och sparas så att du kan återställa dem. Tas bort efter 30 dagar."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

@@ -49,7 +49,7 @@ pub fn prepare_export(
         .path()
         .app_cache_dir()
         .map_err(|e| e.to_string())?
-        .join("immich-exports");
+        .join(super::rapidroom_exports::FOLDER);
     let mut targets = EXPORT_TARGETS.lock().unwrap();
     if let Ok(entries) = std::fs::read_dir(&root) {
         for entry in entries.flatten() {
@@ -87,6 +87,10 @@ pub fn finish_export(folder: &Path) {
     if target.is_some() {
         let _ = std::fs::remove_dir(folder);
     }
+}
+
+pub(super) fn export_running(folder: &Path) -> bool {
+    EXPORT_TARGETS.lock().unwrap().contains_key(folder)
 }
 
 fn file_name_of(path: &Path) -> String {

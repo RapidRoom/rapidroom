@@ -24,6 +24,7 @@ interface StorageUsage {
   metadata: number;
   immich: number;
   immichProjects: number;
+  immichExports: number;
   models: number;
   logs: number;
   videoProxies: number;
@@ -119,6 +120,7 @@ const storageEntries: Array<StorageItem | StorageGroup> = [
       }),
     },
   },
+  { key: 'immichExports', color: 'bg-[#a2b59a]' },
   videoCache,
   { key: 'metadata', color: 'bg-[#8aa3a4]' },
   { key: 'logs', color: 'bg-[#8e8e8e]' },
@@ -406,6 +408,11 @@ export default function DataManagementSettings({
       message: t('settings.data.modals.immichMessage'),
       success: t('settings.data.statuses.cleared'),
     },
+    immichExports: {
+      invoke: Invokes.ClearImmichExports,
+      message: t('settings.data.modals.immichExportsMessage'),
+      success: t('settings.data.statuses.cleared'),
+    },
     metadata: {
       invoke: Invokes.ClearMetadataCache,
       message: t('settings.data.modals.metadataMessage'),
@@ -522,7 +529,9 @@ export default function DataManagementSettings({
 
   const immichConfigured = !!appSettings?.immich?.serverUrl?.trim();
   const visibleEntries = storageEntries.filter(
-    ({ key }) => key !== 'immich' || immichConfigured || (usage?.immich ?? 0) > 0,
+    ({ key }) =>
+      (key !== 'immich' || immichConfigured || (usage?.immich ?? 0) > 0) &&
+      (key !== 'immichExports' || immichConfigured || (usage?.immichExports ?? 0) > 0),
   );
 
   const tooltipOf = (key: StorageKey) => {

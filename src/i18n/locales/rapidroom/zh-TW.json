@@ -792,7 +792,8 @@
       "modals": {
         "searchIndexMessage": "確定要清除搜尋索引嗎？\n\n下次開啟每個資料夾時，其索引將在背景重建。",
         "confirmCacheTitle": "確認刪除快取",
-        "confirmClearCache": "清除快取"
+        "confirmClearCache": "清除快取",
+        "immichExportsMessage": "確定要清除保留的 Immich 匯出檔案嗎?\n\n這些是未能上傳的已匯出相片,清除後無法復原。"
       },
       "resetLayoutButton": "重設版面配置",
       "statuses": {
@@ -813,7 +814,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich 匯出檔案",
+        "immichExportsDesc": "未能上傳到 Immich 的匯出檔案,保留下來以便復原。30 天後自動刪除。"
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

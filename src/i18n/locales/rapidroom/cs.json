@@ -772,7 +772,8 @@
       "modals": {
         "searchIndexMessage": "Opravdu chcete vymazat vyhledávací index?\n\nIndex každé složky se při dalším otevření znovu vytvoří na pozadí.",
         "confirmCacheTitle": "Potvrďte smazání mezipaměti",
-        "confirmClearCache": "Vymazat mezipaměť"
+        "confirmClearCache": "Vymazat mezipaměť",
+        "immichExportsMessage": "Opravdu chcete vymazat ponechané exporty pro Immich?\n\nJde o exportované fotografie, které se nepodařilo nahrát. Poté už je nepůjde obnovit."
       },
       "resetLayoutButton": "Obnovit rozložení",
       "statuses": {
@@ -793,7 +794,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Exporty pro Immich",
+        "immichExportsDesc": "Exporty, které se nepodařilo nahrát do Immichu, ponechané pro případ obnovy. Po 30 dnech se odstraní."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

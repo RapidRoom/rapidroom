@@ -812,7 +812,8 @@
       "modals": {
         "searchIndexMessage": "Tem certeza de que deseja limpar o índice de pesquisa?\n\nO índice de cada pasta será reconstruído em segundo plano na próxima vez que você abri-la.",
         "confirmCacheTitle": "Confirmar Exclusão de Cache",
-        "confirmClearCache": "Limpar Cache"
+        "confirmClearCache": "Limpar Cache",
+        "immichExportsMessage": "Tem certeza de que quer limpar as exportações do Immich mantidas?\n\nSão fotos exportadas que não puderam ser enviadas. Depois não será possível recuperá-las."
       },
       "resetLayoutButton": "Redefinir layout",
       "statuses": {
@@ -833,7 +834,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Exportações do Immich",
+        "immichExportsDesc": "Exportações que não puderam ser enviadas ao Immich, mantidas para que você possa recuperá-las. Removidas após 30 dias."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
