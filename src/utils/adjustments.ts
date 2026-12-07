@@ -1138,7 +1138,14 @@ export const MONOCHROME_ADJUSTMENT_KEYS = [
   'monochromeToning',
 ] as const;
 
-export const CURVE_ADJUSTMENT_KEYS = ['curves', 'pointCurves', 'parametricCurve', 'curveMode'];
+export const CURVE_ADJUSTMENT_KEYS = [
+  'curves',
+  'pointCurves',
+  'parametricCurve',
+  'curveMode',
+  'nestedLookCurves',
+  'importedLightroomCurves',
+];
 
 export interface AdjustmentGroup {
   label: ParseKeys;
@@ -1164,7 +1171,7 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
     },
     {
       label: 'modals.copyPaste.groups.curves',
-      keys: ['curves', 'pointCurves', 'parametricCurve', 'curveMode', 'nestedLookCurves', 'importedLightroomCurves'],
+      keys: CURVE_ADJUSTMENT_KEYS,
     },
   ],
   color: [
@@ -1447,7 +1454,7 @@ export const pastePatch = (
           mode !== PasteMode.Merge || JSON.stringify(value) !== JSON.stringify(base[key as keyof Adjustments]),
       ),
   ) as Partial<Adjustments>;
-  // The curves are one setting spread over four keys: keep them in step so the panel shows the curve that renders.
+  // The curves are one setting spread over multiple keys: keep them in step so the panel shows the curve that renders.
   if (CURVE_ADJUSTMENT_KEYS.some((key) => hasKey(patch, key))) {
     for (const key of CURVE_ADJUSTMENT_KEYS) {
       if (includedAdjustments.includes(key) && hasKey(copied, key)) {
@@ -1471,7 +1478,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     'cameraExposureCompensation',
     'toneMapper',
   ],
-  curves: ['curves', 'pointCurves', 'parametricCurve', 'curveMode', 'nestedLookCurves', 'importedLightroomCurves'],
+  curves: CURVE_ADJUSTMENT_KEYS,
   color: [
     ColorAdjustment.Saturation,
     ColorAdjustment.Temperature,

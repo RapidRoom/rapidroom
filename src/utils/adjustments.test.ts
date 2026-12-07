@@ -208,7 +208,7 @@ describe('createEditorAdjustmentsSelector', () => {
 });
 
 describe('pastePatch with curves', () => {
-  it('pastes all four curve keys together when only one differs from the defaults', () => {
+  it('pastes the whole curve state together when only one differs from the defaults', () => {
     const copied = {
       ...INITIAL_ADJUSTMENTS,
       curves: {
@@ -225,9 +225,18 @@ describe('pastePatch with curves', () => {
       includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
     });
     expect(Object.keys(patch)).toEqual(
-      expect.arrayContaining(['curves', 'pointCurves', 'parametricCurve', 'curveMode']),
+      expect.arrayContaining([
+        'curves',
+        'pointCurves',
+        'parametricCurve',
+        'curveMode',
+        'nestedLookCurves',
+        'importedLightroomCurves',
+      ]),
     );
     expect(patch.curveMode).toBe(copied.curveMode);
+    expect(patch.importedLightroomCurves).toBe(false);
+    expect(patch.nestedLookCurves).toEqual([]);
   });
 
   it('leaves the curves alone when none of them changed', () => {

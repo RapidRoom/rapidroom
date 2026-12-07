@@ -178,6 +178,8 @@ it('saves the current curve set through the preset catalog', async () => {
     pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
     parametricCurve: INITIAL_ADJUSTMENTS.parametricCurve,
     curveMode: 'point',
+    nestedLookCurves: [],
+    importedLightroomCurves: false,
   });
 });
 

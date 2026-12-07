@@ -183,7 +183,7 @@ export function mixAdjustments(
     }
     return target;
   };
-  const imported = Boolean(before.importedLightroomCurves || preset.importedLightroomCurves);
+  const imported = preset.importedLightroomCurves ?? before.importedLightroomCurves;
   const hasRetainedLook = imported && (before.nestedLookCurves?.length ?? 0) > 0;
   const pointSource =
     before.curveMode === 'parametric' || hasRetainedLook ? (before.pointCurves ?? before.curves) : before.curves;
