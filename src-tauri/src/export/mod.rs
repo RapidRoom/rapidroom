@@ -284,7 +284,7 @@ fn wait_for_ai_bases(
                 app_handle,
                 path,
                 base,
-                crate::ai::denoise::DenoiseMethod::from_adjustments(adjustments),
+                crate::ai::denoise::Layer::for_recipe(path, adjustments),
             )?
         {
             return Ok(false);
