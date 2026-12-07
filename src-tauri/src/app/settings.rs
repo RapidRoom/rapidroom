@@ -887,6 +887,8 @@ pub struct AppSettings {
     pub auto_advance_on_rate: Option<bool>,
     pub hide_collapsed_panels: Option<bool>,
     #[serde(default)]
+    pub check_for_updates: Option<bool>,
+    #[serde(default)]
     pub folder_icons: Option<HashMap<String, String>>,
     #[serde(default)]
     pub folder_capture_time_shift_minutes: Option<HashMap<String, i32>>,
@@ -1141,6 +1143,7 @@ impl Default for AppSettings {
             enable_tool_focus_mode: Some(false),
             auto_advance_on_rate: Some(false),
             hide_collapsed_panels: Some(false),
+            check_for_updates: Some(true),
             folder_icons: Some(HashMap::new()),
             folder_capture_time_shift_minutes: Some(HashMap::new()),
             raw_preprocessing_color_nr: Some(0.5),

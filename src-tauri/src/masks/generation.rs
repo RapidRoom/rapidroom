@@ -19,12 +19,13 @@ use crate::masks::shapes::{
     generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_pen_bitmap,
     generate_polygon_bitmap, generate_radial_bitmap, generate_rectangle_bitmap,
 };
+use crate::masks::source::{MaskBase, MaskSource};
 use crate::masks::transform::{TransformParams, output_to_source};
 use crate::render::geometry::apply_geometry_warp;
 use crate::render::image_processing::{
     apply_cpu_default_raw_processing, working_display_image_to_srgb8,
 };
-use crate::render::preview::{get_cached_full_warped_image, get_cached_full_warped_image_for_path};
+use crate::render::preview::mask_source;
 use crate::retouch::live::{LiveSpace, live_key, live_retouch, patches_of};
 
 const MASK_CACHE_LIMIT_BYTES: usize = 128 * 1024 * 1024;
@@ -124,6 +125,12 @@ impl MaskDefinition {
             .any(|sm| matches!(sm.mask_type.as_str(), "color" | "luminance" | "match-brush"))
     }
 
+    pub fn analyses_warped_image(&self) -> bool {
+        self.sub_masks
+            .iter()
+            .any(|sm| sm.mask_type == "match-brush")
+    }
+
     pub fn follows_content(&self) -> bool {
         self.sub_masks
             .iter()
@@ -144,12 +151,12 @@ pub struct MaskSpace {
 
 #[derive(Clone, Copy, Default)]
 pub struct MaskContent<'a> {
-    pub image: Option<&'a DynamicImage>,
+    pub image: Option<&'a MaskSource>,
     pub patches: &'a [Value],
 }
 
 impl<'a> MaskContent<'a> {
-    pub fn of(adjustments: &'a Value, image: Option<&'a DynamicImage>) -> Self {
+    pub fn of(adjustments: &'a Value, image: Option<&'a MaskSource>) -> Self {
         Self {
             image,
             patches: patches_of(adjustments),
@@ -224,7 +231,8 @@ fn generate_sub_mask_with_cache(
             crop_offset,
         });
         if let Some(retouch) = live_retouch(content.patches, &space) {
-            retouch.apply_to_mask(&mut bitmap);
+            let size = bitmap.dimensions();
+            retouch.follow(&mut bitmap, 1, size);
         }
     }
     Some(bitmap)
@@ -236,7 +244,7 @@ fn sub_mask_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&DynamicImage>,
+    warped_image: Option<&MaskSource>,
     ai_cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
     match sub_mask.mask_type.as_str() {
@@ -538,7 +546,7 @@ pub fn generate_mask_overlay(
         _ => &[],
     };
     let content = MaskContent {
-        image: warped_image.as_deref(),
+        image: warped_image.as_ref(),
         patches,
     };
 
@@ -583,7 +591,7 @@ pub fn sample_mask_reference(
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<[u8; 3]>, String> {
     crate::render::adjustment_utils::hydrate_adjustments(&state, &mut js_adjustments);
-    let warped = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped = mask_source(&state, None, &js_adjustments, false)?;
     let (width, height) = warped.dimensions();
     let frame = crate::render::source::Frame::from_adjustments(&js_adjustments);
     let transform = TransformParams {
@@ -601,22 +609,22 @@ pub fn sample_mask_reference(
         && source_y >= 0.0
         && (source_x as u32) < width
         && (source_y as u32) < height;
-    Ok(inside.then(|| {
-        let pixel = warped.get_pixel(source_x as u32, source_y as u32);
-        [pixel[0], pixel[1], pixel[2]]
-    }))
+    Ok(inside.then(|| warped.rgb8(source_x as u32, source_y as u32)))
 }
 
 pub fn resolve_warped_image_for_masks(
     state: &tauri::State<AppState>,
     adjustments: &serde_json::Value,
     masks: &[MaskDefinition],
-) -> Option<Arc<DynamicImage>> {
-    if masks.iter().any(|m| m.requires_warped_image()) {
-        get_cached_full_warped_image(state, adjustments).ok()
-    } else {
-        None
-    }
+) -> Option<MaskSource> {
+    masks
+        .iter()
+        .any(MaskDefinition::requires_warped_image)
+        .then(|| {
+            let analysis = masks.iter().any(MaskDefinition::analyses_warped_image);
+            mask_source(state, None, adjustments, analysis).ok()
+        })
+        .flatten()
 }
 
 fn build_full_source_image(base_image: &DynamicImage, is_raw: bool) -> Cow<'_, DynamicImage> {
@@ -705,19 +713,19 @@ pub fn build_warped_image_for_masks(
     path: &str,
     adjustments: &serde_json::Value,
     masks: &[MaskDefinition],
-) -> Option<DynamicImage> {
+) -> Option<MaskSource> {
     masks
         .iter()
         .any(MaskDefinition::requires_warped_image)
         .then(|| {
-            build_mask_source(
+            MaskSource::full(Arc::new(build_mask_source(
                 base_image,
                 base_scale,
                 is_raw,
                 path,
                 adjustments,
                 crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
-            )
+            )))
         })
 }
 
@@ -744,6 +752,7 @@ pub fn get_cached_or_generate_masks(
     scale: f32,
     crop_offset: (f32, f32),
     adjustments: &serde_json::Value,
+    base: Option<MaskBase>,
 ) -> GeneratedMasks {
     cached_or_generate_masks(
         state,
@@ -755,6 +764,7 @@ pub fn get_cached_or_generate_masks(
         scale,
         crop_offset,
         adjustments,
+        base,
     )
 }
 
@@ -768,6 +778,7 @@ pub(crate) fn get_cached_or_generate_masks_for_loaded(
     scale: f32,
     crop_offset: (f32, f32),
     adjustments: &serde_json::Value,
+    base: Option<MaskBase>,
 ) -> GeneratedMasks {
     cached_or_generate_masks(
         state,
@@ -779,6 +790,7 @@ pub(crate) fn get_cached_or_generate_masks_for_loaded(
         scale,
         crop_offset,
         adjustments,
+        base,
     )
 }
 
@@ -841,8 +853,10 @@ fn cached_or_generate_masks(
     scale: f32,
     crop_offset: (f32, f32),
     adjustments: &serde_json::Value,
+    base: Option<MaskBase>,
 ) -> GeneratedMasks {
     let mut combined_hasher = DefaultHasher::new();
+    let fallback = std::cell::OnceCell::new();
     let mut bitmaps = Vec::with_capacity(definitions.len());
     let mut owners = Vec::with_capacity(definitions.len());
 
@@ -853,6 +867,7 @@ fn cached_or_generate_masks(
         image.map(|image| image.generation).hash(&mut hasher);
         if def.requires_warped_image() {
             crate::render::cache_utils::calculate_geometry_hash(adjustments).hash(&mut hasher);
+            base.map(|base| base.units.to_bits()).hash(&mut hasher);
         }
         if def.follows_content() {
             let space = LiveSpace::mask(MaskSpace {
@@ -880,16 +895,26 @@ fn cached_or_generate_masks(
             let warped_image = def
                 .requires_warped_image()
                 .then(|| {
-                    if let Some(image) = image {
-                        crate::render::preview::get_cached_full_warped_image_for_loaded(
+                    match image {
+                        Some(image) => crate::render::preview::mask_source_for_loaded(
                             state,
                             image,
                             adjustments,
-                        )
-                        .ok()
-                    } else {
-                        get_cached_full_warped_image_for_path(state, Some(path), adjustments).ok()
+                            def.analyses_warped_image(),
+                        ),
+                        None => {
+                            mask_source(state, Some(path), adjustments, def.analyses_warped_image())
+                        }
                     }
+                    .ok()
+                    .or_else(|| {
+                        let base = base?;
+                        Some(
+                            fallback
+                                .get_or_init(|| base.source(path, adjustments, scale))
+                                .clone(),
+                        )
+                    })
                 })
                 .flatten();
             let generated = generate_mask_with_cache(
@@ -898,7 +923,7 @@ fn cached_or_generate_masks(
                 height,
                 scale,
                 crop_offset,
-                MaskContent::of(adjustments, warped_image.as_deref()),
+                MaskContent::of(adjustments, warped_image.as_ref()),
                 Some(&state.ai_bitmap_cache),
             )?;
 

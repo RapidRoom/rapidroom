@@ -514,6 +514,11 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             total_scale,
             scaled_crop_offset,
             &adjustments,
+            Some(crate::masks::source::MaskBase {
+                image: &base.image,
+                units: base.image.width() as f32 / base.original_dims.0.max(1) as f32,
+                is_raw,
+            }),
         )
         .bitmaps;
 
@@ -539,8 +544,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                    path_str,
-                    &meta.adjustments,
+                    &source,
                     (preview_w, preview_h),
                     scaled_crop_offset,
                     {

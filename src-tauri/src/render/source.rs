@@ -259,6 +259,13 @@ impl SourceTransform {
     pub fn output_size(&self, source: (u32, u32)) -> (u32, u32) {
         fit(self.frame.size(self.working_size(source)), self.output_fit)
     }
+
+    pub fn texel_scale(&self, source: (u32, u32)) -> f32 {
+        let long = |size: (u32, u32)| size.0.max(size.1).max(1) as f32;
+        let working = self.working_size(source);
+        let frame = self.frame.size(working);
+        long(source) / long(working) * long(frame) / long(fit(frame, self.output_fit))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -282,6 +289,7 @@ pub struct RenderSource<'a> {
     pub adjustments: &'a Value,
     pub transform: SourceTransform,
     pub retouch: Option<Arc<LiveRetouch>>,
+    pub patches: &'a [Value],
     pub footage: bool,
     pub noise_key: u64,
 }
@@ -299,6 +307,7 @@ impl<'a> RenderSource<'a> {
             adjustments,
             transform,
             retouch: None,
+            patches: &[],
             footage: false,
             noise_key: 0,
         }
@@ -316,6 +325,7 @@ impl<'a> RenderSource<'a> {
             adjustments,
             transform,
             retouch: None,
+            patches: &[],
             footage: false,
             noise_key: 0,
         }
@@ -380,8 +390,12 @@ impl<'a> RenderSource<'a> {
         Self::new(image, id, adjustments, transform)
     }
 
-    pub fn with_retouch(self, retouch: Option<Arc<LiveRetouch>>) -> Self {
-        Self { retouch, ..self }
+    pub fn with_retouch(self, patches: &'a [Value], space: &LiveSpace) -> Self {
+        Self {
+            retouch: live_retouch(patches, space),
+            patches,
+            ..self
+        }
     }
 
     pub fn retouched(self, scale: f32, crop_offset: (f32, f32), is_raw: bool) -> Self {
@@ -392,8 +406,12 @@ impl<'a> RenderSource<'a> {
             crop_offset,
             crate::adjustments::negative_conversion::effective_is_raw(is_raw, self.adjustments),
         );
-        let retouch = live_retouch(patches_of(self.adjustments), &space);
-        self.with_retouch(retouch)
+        let patches = patches_of(self.adjustments);
+        self.with_retouch(patches, &space)
+    }
+
+    pub fn follow(&self) -> Option<Arc<LiveRetouch>> {
+        self.retouch.as_ref()?.following(self.patches)
     }
 
     pub fn with_footage(self, footage: bool) -> Self {
@@ -421,6 +439,10 @@ impl<'a> RenderSource<'a> {
 
     pub fn size(&self) -> (u32, u32) {
         self.transform.output_size(self.pixels.dimensions())
+    }
+
+    pub fn texel_scale(&self) -> f32 {
+        self.transform.texel_scale(self.pixels.dimensions())
     }
 
     pub fn identity(&self) -> u64 {
@@ -483,16 +505,26 @@ impl<'a> RenderSource<'a> {
         }
         if transform.effects {
             let adjustments = self.adjustments;
-            if let Some(job) =
-                crate::effects::relight::prepare(adjustments, transform.warp.as_ref(), working_size)
-            {
+            let follow = crate::effects::maps::uses_maps(adjustments)
+                .then(|| self.follow())
+                .flatten();
+            let follow = follow.as_deref();
+            if let Some(job) = crate::effects::relight::prepare(
+                adjustments,
+                transform.warp.as_ref(),
+                working_size,
+                follow,
+            ) {
                 stage(enc, &mut current, working_size, &|enc, src, dst| {
                     crate::effects::relight::encode(enc, &job, src, dst)
                 });
             }
-            if let Some(job) =
-                crate::effects::fog::prepare(adjustments, transform.warp.as_ref(), working_size)
-            {
+            if let Some(job) = crate::effects::fog::prepare(
+                adjustments,
+                transform.warp.as_ref(),
+                working_size,
+                follow,
+            ) {
                 stage(enc, &mut current, working_size, &|enc, src, dst| {
                     crate::effects::fog::encode(enc, &job, src, dst)
                 });
@@ -501,6 +533,7 @@ impl<'a> RenderSource<'a> {
                 adjustments,
                 transform.warp.as_ref(),
                 working_size,
+                follow,
             ) {
                 stage(enc, &mut current, working_size, &|enc, src, dst| {
                     crate::effects::lens_blur::encode(enc, &job, src, dst)

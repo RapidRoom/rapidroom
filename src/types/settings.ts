@@ -202,6 +202,7 @@ export interface AppSettings {
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;
   hideCollapsedPanels?: boolean;
+  checkForUpdates?: boolean;
   openTreeSections?: string[];
   folderIcons?: Record<string, string>;
   folderCaptureTimeShiftMinutes?: Record<string, number>;
