@@ -1,0 +1,12 @@
+{
+  "id": "portable-export-names",
+  "title": "Export, import and video project names stay valid on Windows and SMB shares",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "One helper in library/file_naming.rs now cleans every name built from a template, subfolder, date folder, preserved source folder or video project name: reserved device names (CON, NUL, COM1-9, LPT1-9, with any extension), trailing dots and spaces, invalid characters, and 255 byte limits. Batch rename validation uses the same rules."
+}

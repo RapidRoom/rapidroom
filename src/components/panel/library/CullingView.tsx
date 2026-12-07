@@ -31,6 +31,7 @@ import Text from '../../ui/Text';
 import { TextColors, TextVariants, TextWeights } from '../../../types/typography';
 import { useCullingPreviewPrefetch } from '../../../hooks/useCullingPreviewPrefetch';
 import { cullingPreviewKey } from '../../../utils/cullingPreviewQueue';
+import { cullingPanePaths } from '../../../utils/cullingPanes';
 import { useImageRenderSize } from '../../../hooks/useImageRenderSize';
 import { useUIStore } from '../../../store/useUIStore';
 import { useProcessStore } from '../../../store/useProcessStore';
@@ -42,6 +43,7 @@ import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import { keywordAddNeeded, reportFailedTagWrites } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
+import { getGroupingMode } from '../../../utils/groupingMode';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
@@ -121,11 +123,7 @@ export function CullingPreview({
   const { handleRate, handleToggleFlag, handleSetColorLabel, handleTagsChanged } = useLibraryActions();
   const USER_TAG_PREFIX = 'user:';
   const getPathsToUpdate = () =>
-    expandGroupedPaths(
-      useLibraryStore.getState().imageList,
-      [image.path],
-      useSettingsStore.getState().appSettings?.grouping ?? 'off',
-    );
+    expandGroupedPaths(useLibraryStore.getState().imageList, [image.path], getGroupingMode());
 
   const currentColor = useMemo(() => {
     return image.tags?.find((t) => t.startsWith('color:'))?.substring(6) || null;
@@ -1155,7 +1153,7 @@ export default function CullingView(props: any) {
     ],
   );
 
-  const displayPaths = multiSelectedPaths.slice(-6);
+  const displayPaths = cullingPanePaths(multiSelectedPaths);
   const displayImages = displayPaths
     .map((p: string) => imageList.find((img: ImageFile) => img.path === p))
     .filter(Boolean);

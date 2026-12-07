@@ -41,6 +41,7 @@ export interface CropSectionsState {
 interface ConfirmModalState {
   confirmText?: string;
   confirmVariant?: string;
+  defaultToSecondary?: boolean;
   isOpen: boolean;
   message?: string;
   messageClassName?: string;
@@ -82,6 +83,11 @@ export const CLOSED_MERGE_MODAL_STATE: MergeModalState = {
 interface CullingModalState {
   isOpen: boolean;
   pathsToCull: Array<string>;
+}
+
+interface DuplicatesModalState {
+  isOpen: boolean;
+  paths: Array<string>;
 }
 
 export type WorkspaceMode = 'photo' | 'video';
@@ -590,6 +596,7 @@ export interface UIState extends RapidRoomUIState {
   confirmModalState: ConfirmModalState;
   mergeModalState: MergeModalState;
   cullingModalState: CullingModalState;
+  duplicatesModalState: DuplicatesModalState;
   collageModalState: CollageModalState;
   openModals: number;
 
@@ -602,6 +609,7 @@ export interface UIState extends RapidRoomUIState {
   libraryRefreshHandler: (() => Promise<void>) | null;
   setLibraryRefreshHandler: (handler: (() => Promise<void>) | null) => void;
   searchFocusRequest: number;
+  smartAlbumEditRequest: number;
   requestSearchFocus: () => void;
   toggleFullScreen: () => void;
   toggleViewerWindow: () => void;
@@ -687,6 +695,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   confirmModalState: { isOpen: false },
   mergeModalState: CLOSED_MERGE_MODAL_STATE,
   cullingModalState: { isOpen: false, pathsToCull: [] },
+  duplicatesModalState: { isOpen: false, paths: [] },
   collageModalState: { isOpen: false, sourceImages: [] },
   openModals: 0,
 
@@ -842,6 +851,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   libraryRefreshHandler: null,
   setLibraryRefreshHandler: (handler) => set({ libraryRefreshHandler: handler }),
   searchFocusRequest: 0,
+  smartAlbumEditRequest: 0,
   requestSearchFocus: () => set((state) => ({ searchFocusRequest: state.searchFocusRequest + 1 })),
 }));
 

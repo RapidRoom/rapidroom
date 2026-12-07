@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::{AppHandle, Emitter};
 
 const CULL_TASK_ID: &str = "culling";
-const ANALYSIS_DIM: u32 = 720;
+pub(crate) const ANALYSIS_DIM: u32 = 720;
 const FACE_DIM: u32 = 2048;
 const FOCUS_TILE: u32 = 48;
 const FOCUS_PEAK_SHARE: usize = 10;
@@ -53,7 +53,7 @@ impl Sensitivity {
         }
     }
 
-    fn blur_focus(self) -> f64 {
+    pub(crate) fn blur_focus(self) -> f64 {
         match self {
             Sensitivity::Low => 350.0,
             Sensitivity::Medium => 850.0,
@@ -131,7 +131,7 @@ fn laplacian_variance(image: &GrayImage, x0: u32, y0: u32, width: u32, height: u
     sum_sq as f64 / count - mean * mean
 }
 
-fn peak_focus(image: &GrayImage) -> f64 {
+pub(crate) fn peak_focus(image: &GrayImage) -> f64 {
     let (width, height) = image.dimensions();
     let tile = FOCUS_TILE.min(width).min(height).max(1);
     let mut tiles: Vec<f64> = (0..height / tile)

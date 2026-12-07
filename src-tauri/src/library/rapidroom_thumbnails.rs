@@ -327,7 +327,11 @@ pub(crate) fn embedded_thumbnail(
         adjustments,
         settings,
         path,
-        || crate::decode::raw_processing::get_raw_dimensions(&fs::read(path).ok()?),
+        || {
+            crate::decode::raw_processing::read_raw_header(path, |bytes| {
+                crate::decode::raw_processing::get_raw_dimensions(bytes)
+            })
+        },
         |resolution| {
             crate::decode::rapidroom_image_loader::safe_embedded_preview_from_file(
                 path,

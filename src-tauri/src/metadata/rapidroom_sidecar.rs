@@ -5,7 +5,7 @@
 use crate::library::file_ops;
 use crate::metadata::exif_cache::save_exif_to_rrcache;
 use crate::metadata::exif_processing::{read_rrexif_sidecar, truncate_large_exif};
-use crate::metadata::sidecar::{ImageFlag, ImageMetadata, read_exif_data, remove_legacy_rating};
+use crate::metadata::sidecar::{ImageFlag, ImageMetadata, remove_legacy_rating};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -188,24 +188,49 @@ impl Drop for SidecarFileLock {
     }
 }
 
-/// Whether `path` still names the file `file` has open.
+/// Whether `path` still names the file `file` has open. The answer must not come from a cache:
+/// a stale answer lets two writers each think they hold the lock.
 fn names_open_file(file: &fs::File, path: &Path) -> bool {
-    let (Ok(open), Ok(named)) = (file.metadata(), fs::symlink_metadata(path)) else {
-        return false;
-    };
     #[cfg(unix)]
     {
-        use std::os::unix::fs::MetadataExt;
-        open.dev() == named.dev() && open.ino() == named.ino()
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let (Ok(open), Ok(named)) = (file.metadata(), fs::symlink_metadata(path)) else {
+            return false;
+        };
+        // No links left means the holder before us deleted it. `lstat` alone can be answered from
+        // a network file system's attribute cache, so also open the name again. SMB and NFSv4
+        // resolve the name on the server at open. NFSv3 re-checks only the cached file, so there
+        // a holder's silly-renamed lock file can still pass until that holder's last close.
+        if open.nlink() == 0 || open.dev() != named.dev() || open.ino() != named.ino() {
+            return false;
+        }
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .and_then(|fresh| fresh.metadata())
+            .is_ok_and(|fresh| fresh.dev() == open.dev() && fresh.ino() == open.ino())
     }
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        open.creation_time() == named.creation_time()
+        use crate::library::rapidroom_file_ops::receipt_file_id;
+        use std::os::windows::fs::OpenOptionsExt;
+        // Creation times are not unique (NTFS tunneling hands a recreated name the old one), so
+        // compare the volume serial and file index. Access mode 0 reads attributes only, and the
+        // flag opens a link itself instead of what it points at.
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let Ok(named) = fs::OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+        else {
+            return false;
+        };
+        matches!((receipt_file_id(file), receipt_file_id(&named)), (Ok(a), Ok(b)) if a == b)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = (open, named);
+        let _ = (file, path);
         true
     }
 }
@@ -252,6 +277,12 @@ fn lock_file_at(
                     Err(error) => return Err(error),
                 }
             }
+            // On SMB a name the holder before us deleted stays "delete pending" until every handle
+            // on it closes, and creating it fails with ENOENT until then. Try again, bounded.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && attempt < max_retries => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                continue;
+            }
             Err(error) => return Err(error),
         };
         if let Err(error) = file.lock() {
@@ -279,6 +310,9 @@ fn lock_file_at(
     }
 }
 
+/// TODO(sunset): only cleans up after versions up to 2.5.x. Remove it, and its listing call, after a
+/// few releases.
+///
 /// Deletes lock files that an older version, or a crashed run, left next to photos. Takes the
 /// candidates a folder scan already saw, so a listing makes no extra directory read.
 ///
@@ -340,20 +374,29 @@ pub(crate) fn unwritten_refresh(
     (*remembered == stamp).then(|| fresh.clone())
 }
 
+fn insert_unwritten_refresh(
+    memo: &mut UnwrittenRefreshes,
+    image_path: &Path,
+    stamp: FileStamp,
+    fresh: HashMap<String, String>,
+) {
+    if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
+        // Drop one entry, any one: emptying the memo would make a big read-only folder
+        // parse nearly every photo again on each pass.
+        if let Some(victim) = memo.keys().next().cloned() {
+            memo.remove(&victim);
+        }
+    }
+    memo.insert(image_path.to_path_buf(), (stamp, fresh));
+}
+
 pub(crate) fn remember_unwritten_refresh(
     image_path: &Path,
     stamp: FileStamp,
     fresh: HashMap<String, String>,
 ) {
     if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
-        if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
-            // Drop one entry, any one: emptying the memo would make a big read-only folder
-            // parse nearly every photo again on each pass.
-            if let Some(victim) = memo.keys().next().cloned() {
-                memo.remove(&victim);
-            }
-        }
-        memo.insert(image_path.to_path_buf(), (stamp, fresh));
+        insert_unwritten_refresh(&mut memo, image_path, stamp, fresh);
     }
 }
 
@@ -391,22 +434,17 @@ mod unwritten_refresh_tests {
         let paths: Vec<PathBuf> = (0..MAX_UNWRITTEN_REFRESHES + 50)
             .map(|n| dir.join(format!("{n}.tif")))
             .collect();
+        let mut memo = UnwrittenRefreshes::default();
         for path in &paths {
-            remember_unwritten_refresh(path, (1, 2), exif("Canon"));
+            insert_unwritten_refresh(&mut memo, path, (1, 2), exif("Canon"));
         }
         let kept = paths
             .iter()
-            .filter(|path| unwritten_refresh(path, (1, 2)).is_some())
+            .filter(|path| memo.get(*path).is_some_and(|(stamp, _)| *stamp == (1, 2)))
             .count();
-        // Other tests share the memo, so only bound it: it never exceeds the cap, and filling
-        // it past the cap keeps nearly everything we put in instead of starting over.
-        assert!(UNWRITTEN_REFRESHES.lock().unwrap().len() <= MAX_UNWRITTEN_REFRESHES);
-        assert!(kept >= MAX_UNWRITTEN_REFRESHES - 8, "only {kept} kept");
-        let last = paths.last().unwrap();
-        assert!(unwritten_refresh(last, (1, 2)).is_some());
-        for path in &paths {
-            forget_unwritten_refresh(path);
-        }
+        assert_eq!(memo.len(), MAX_UNWRITTEN_REFRESHES);
+        assert_eq!(kept, MAX_UNWRITTEN_REFRESHES);
+        assert!(memo.contains_key(paths.last().unwrap()));
     }
 }
 
@@ -563,6 +601,40 @@ mod lock_file_tests {
         assert!(result.is_err());
         // The write mutex was released with the error: other sidecars still lock.
         drop(lock_sidecar(&dir.path().join("b.jpg.rrdata")).unwrap());
+    }
+
+    #[test]
+    fn names_open_file_follows_the_file_not_the_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(lock_name("a.jpg.rrdata"));
+        let open = || {
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&path)
+                .unwrap()
+        };
+        let file = open();
+        assert!(names_open_file(&file, &path));
+
+        // The same name now belongs to a new file.
+        fs::remove_file(&path).unwrap();
+        assert!(!names_open_file(&file, &path));
+        let replacement = open();
+        assert!(!names_open_file(&file, &path));
+        assert!(names_open_file(&replacement, &path));
+
+        // A link to the file is not the file.
+        let link = dir.path().join("link");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            assert!(!names_open_file(&replacement, &link));
+        }
+        #[cfg(not(unix))]
+        let _ = link;
     }
 
     #[test]
@@ -804,7 +876,53 @@ pub fn parse_sidecar_metadata(content: &str) -> Option<ImageMetadata> {
     let object = value.as_object_mut()?;
     object.entry("version").or_insert(serde_json::json!(1));
     object.entry("rating").or_insert(serde_json::json!(0));
-    serde_json::from_value(value).ok()
+    let mut metadata: ImageMetadata = serde_json::from_value(value).ok()?;
+    adopt_rapidready_color_label(&mut metadata);
+    Some(metadata)
+}
+
+/// RapidReady writes `.rrdata` directly. It keeps its colour label in a top-level `color` field,
+/// and prefixes every other tag with `user:`, so our `color:<name>` tag comes back as
+/// `user:color:<name>`. Read both as the label, with the top-level field (the newer write) first,
+/// then `color:<name>`, then `user:color:<name>`, and leave one `color:<name>` tag and no
+/// top-level field. The file changes on the next save, not on read.
+pub(crate) fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
+    const NATIVE: &str = "color:";
+    const PREFIXED: &str = "user:color:";
+    let label_in = |tag: &str, prefix: &str| {
+        let name = tag.trim().strip_prefix(prefix)?.trim();
+        (!name.is_empty()).then(|| name.to_string())
+    };
+
+    let top_level = match metadata.extra.get("color") {
+        Some(Value::String(name)) => Some(name.trim().to_string()),
+        _ => None,
+    };
+    let tags = metadata.tags.as_deref().unwrap_or_default();
+    let has_prefixed = tags.iter().any(|tag| label_in(tag, PREFIXED).is_some());
+    if top_level.is_none() && !has_prefixed {
+        return;
+    }
+
+    let label = top_level
+        .filter(|name| !name.is_empty())
+        .or_else(|| tags.iter().find_map(|tag| label_in(tag, NATIVE)))
+        .or_else(|| tags.iter().find_map(|tag| label_in(tag, PREFIXED)));
+    let is_label_tag =
+        |tag: &String| label_in(tag, NATIVE).is_some() || label_in(tag, PREFIXED).is_some();
+    let first = tags.iter().position(is_label_tag).unwrap_or(0);
+    let mut rebuilt: Vec<String> = tags.iter().filter(|t| !is_label_tag(t)).cloned().collect();
+    if let Some(label) = label {
+        rebuilt.insert(first.min(rebuilt.len()), format!("{NATIVE}{label}"));
+    }
+    if matches!(metadata.extra.get("color"), Some(Value::String(_))) {
+        metadata.extra.remove("color");
+    }
+    metadata.tags = if rebuilt.is_empty() && metadata.tags.is_none() {
+        None
+    } else {
+        Some(rebuilt)
+    };
 }
 
 fn read_sidecar(sidecar_path: &Path) -> (ImageMetadata, bool) {
@@ -887,10 +1005,10 @@ pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageM
             meta.exif = Some(cached_exif);
         } else {
             let source_path_str = source_path.to_string_lossy();
-            let extracted_exif = if let Ok(mmap) = file_ops::read_file_mapped(source_path) {
-                read_exif_data(&source_path_str, &mmap)
-            } else if let Ok(bytes) = std::fs::read(source_path) {
-                read_exif_data(&source_path_str, &bytes)
+            let extracted_exif = if let Ok(file) =
+                crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path)
+            {
+                crate::metadata::sidecar::read_exif_data_from_file(&source_path_str, &file, false)
             } else {
                 std::collections::HashMap::new()
             };
@@ -1240,5 +1358,164 @@ mod poisoned_write_lock {
 
         let saved = update_sidecar_file(&sidecar, |metadata| metadata.rating = 3).unwrap();
         assert_eq!(saved.rating, 3);
+    }
+}
+
+/// Sidecars as RapidReady (`on370/rapidready` @ 013c5bfc, `write_sidecar_rrdata` in
+/// `rapidready-core/src/culling.rs`) leaves them. It patches the existing file in place, so
+/// RapidRoom's own fields stay. It rewrites `rating`, `flag`, `tags` and `color`, prefixes every
+/// tag that lacks `user:`/`ai:` with `user:`, and never writes `rating_is_explicit`.
+#[cfg(test)]
+mod rapidready_color_label_tests {
+    use super::*;
+
+    // RapidRoom wrote `color:green` and `user:trip`. RapidReady read them back as the plain tags
+    // `color:green` and `trip` (it strips `user:`), then saved with the label turned into a tag.
+    const SAVED_OUR_LABEL: &str = r#"{
+  "version": 1,
+  "rating": 4,
+  "rating_is_explicit": true,
+  "adjustments": {"exposure": 0.7},
+  "flag": null,
+  "tags": ["user:color:green", "user:trip"]
+}"#;
+
+    // The user set the label inside RapidReady: its own `color` field, with the pick flag.
+    const LABELLED_IN_RAPIDREADY: &str = r#"{
+  "version": 1,
+  "rating": 0,
+  "adjustments": null,
+  "flag": "pick",
+  "tags": ["user:trip"],
+  "color": "blue"
+}"#;
+
+    // RapidRoom's `color:red` tag survived as `user:color:red`, then the user chose green in RapidReady.
+    const RELABELLED_IN_RAPIDREADY: &str = r#"{
+  "version": 1,
+  "rating": 2,
+  "adjustments": null,
+  "flag": null,
+  "tags": ["user:color:red", "user:trip", "ai:dog"],
+  "color": "green"
+}"#;
+
+    fn saved_after_rating(sidecar: &Path) -> Value {
+        update_sidecar_file(sidecar, |m| m.rating = 5).unwrap();
+        serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap()
+    }
+
+    fn tags(metadata: &ImageMetadata) -> Vec<&str> {
+        metadata.tags.iter().flatten().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn prefixed_label_tag_is_read_as_the_label_and_fixed_on_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00001.ARW.rrdata");
+        fs::write(&sidecar, SAVED_OUR_LABEL).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:green", "user:trip"]);
+        assert_eq!(
+            fs::read_to_string(&sidecar).unwrap(),
+            SAVED_OUR_LABEL,
+            "reading never writes"
+        );
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:green", "user:trip"])
+        );
+        assert_eq!(saved["adjustments"]["exposure"], 0.7);
+        assert_eq!(saved["rating_is_explicit"], true);
+    }
+
+    #[test]
+    fn top_level_color_field_is_read_as_the_label_and_moved_into_the_tags_on_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00002.ARW.rrdata");
+        fs::write(&sidecar, LABELLED_IN_RAPIDREADY).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:blue", "user:trip"]);
+        assert_eq!(loaded.flag, Some(ImageFlag::Pick));
+        assert!(!loaded.extra.contains_key("color"));
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:blue", "user:trip"])
+        );
+        assert!(saved.get("color").is_none(), "{saved}");
+        assert_eq!(saved["flag"], "pick");
+    }
+
+    #[test]
+    fn rapidreadys_own_label_wins_over_an_older_label_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00003.ARW.rrdata");
+        fs::write(&sidecar, RELABELLED_IN_RAPIDREADY).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:green", "user:trip", "ai:dog"]);
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:green", "user:trip", "ai:dog"])
+        );
+        assert!(saved.get("color").is_none());
+    }
+
+    #[test]
+    fn changing_the_label_in_rapidroom_is_not_undone_by_a_leftover_color_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00004.ARW.rrdata");
+        fs::write(&sidecar, LABELLED_IN_RAPIDREADY).unwrap();
+
+        update_sidecar_file(&sidecar, |m| {
+            let others = m
+                .tags
+                .iter()
+                .flatten()
+                .filter(|t| !t.starts_with("color:"))
+                .cloned();
+            m.tags = Some(
+                std::iter::once("color:red".to_string())
+                    .chain(others)
+                    .collect(),
+            );
+        })
+        .unwrap();
+
+        assert_eq!(tags(&load_sidecar(&sidecar)), ["color:red", "user:trip"]);
+    }
+
+    #[test]
+    fn native_label_tags_and_unrelated_color_fields_are_left_alone() {
+        let plain = parse_sidecar_metadata(
+            r#"{"version":1,"rating":1,"adjustments":null,"tags":["user:trip","color:red"]}"#,
+        )
+        .unwrap();
+        assert_eq!(tags(&plain), ["user:trip", "color:red"]);
+
+        let odd = parse_sidecar_metadata(
+            r#"{"version":1,"rating":1,"adjustments":null,"color":{"space":"p3"},"tags":null}"#,
+        )
+        .unwrap();
+        assert_eq!(odd.extra["color"], serde_json::json!({"space": "p3"}));
+        assert!(odd.tags.is_none());
+    }
+
+    #[test]
+    fn an_empty_or_cleared_color_field_does_not_invent_a_label() {
+        let empty = parse_sidecar_metadata(
+            r#"{"version":1,"rating":0,"adjustments":null,"color":"","tags":["user:trip"]}"#,
+        )
+        .unwrap();
+        assert_eq!(tags(&empty), ["user:trip"]);
+        assert!(!empty.extra.contains_key("color"));
     }
 }

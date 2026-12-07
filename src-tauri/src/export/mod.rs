@@ -48,6 +48,7 @@ use crate::export::tasks::{
     register_export_task,
 };
 use crate::export::watermark::{WatermarkCacheGuard, clear_watermark_cache};
+use crate::library::file_naming;
 use crate::library::file_ops::generate_filename_from_template;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
@@ -472,15 +473,7 @@ pub(crate) async fn export_images_impl(
                             .unwrap_or(std::path::Path::new(""))
                             .to_path_buf();
                         if let Some(sub) = &export_settings.subfolder {
-                            let mut trimmed = sub.trim();
-
-                            while trimmed.starts_with('/') || trimmed.starts_with('\\') {
-                                trimmed = &trimmed[1..];
-                            }
-
-                            if !trimmed.is_empty() {
-                                dir = dir.join(trimmed);
-                            }
+                            dir.push(file_naming::portable_relative_dir(sub));
                         }
 
                         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -515,7 +508,12 @@ pub(crate) async fn export_images_impl(
                         output_folder_path.join(&new_filename)
                     };
 
-                let extension = output_format.to_lowercase();
+                let (resolved_path, extension) = resolve_export_output(
+                    output_path,
+                    &output_format,
+                    is_explicit_file_path && total_paths == 1,
+                );
+                output_path = resolved_path;
 
                 rapidroom_export::prepare_instagram_settings(&mut export_settings, &extension)?;
 
@@ -605,18 +603,27 @@ pub(crate) async fn export_images_impl(
                         }
                     };
                     hydrate_adjustments(&state, &mut js_adjustments);
+                    let framing = rapidroom_export::resolve_instagram_framing(
+                        &export_settings,
+                        &image_path_str,
+                        &sidecar,
+                    );
+                    let export_xmp =
+                        crate::metadata::export_metadata::ExportXmp::from_metadata(&sidecar);
                     let fingerprint =
                         (on_conflict == ConflictAction::OverwriteIfChanged).then(|| {
                             export_records.fingerprint(
                                 &source_path,
                                 &js_adjustments,
-                                &output_format,
+                                &extension,
                                 &export_settings,
                                 &settings,
                                 is_raw,
+                                framing.as_ref(),
+                                &export_xmp,
                             )
                         });
-                    Ok((sidecar, js_adjustments, fingerprint))
+                    Ok((js_adjustments, framing, export_xmp, fingerprint))
                 };
 
                 let is_unchanged = |fingerprint: &Option<String>| {
@@ -629,7 +636,7 @@ pub(crate) async fn export_images_impl(
                 let mut loaded = None;
                 if outputs_exist && on_conflict == ConflictAction::OverwriteIfChanged {
                     let prepared = load_adjustments()?;
-                    if is_unchanged(&prepared.2) {
+                    if is_unchanged(&prepared.3) {
                         return skip();
                     }
                     loaded = Some(prepared);
@@ -643,7 +650,7 @@ pub(crate) async fn export_images_impl(
                     loaded = None;
                 }
 
-                let (sidecar, js_adjustments, fingerprint) = match loaded {
+                let (js_adjustments, framing, export_xmp, fingerprint) = match loaded {
                     Some(prepared) => prepared,
                     None => load_adjustments()?,
                 };
@@ -651,15 +658,7 @@ pub(crate) async fn export_images_impl(
                     return skip();
                 }
 
-                let framing = rapidroom_export::resolve_instagram_framing(
-                    &export_settings,
-                    &image_path_str,
-                    &sidecar,
-                );
-
-                let export_xmp =
-                    crate::metadata::export_metadata::ExportXmp::from_metadata(&sidecar);
-
+                let mut primary_write_started = false;
                 let result: Result<(), String> = (|| {
                     if extension == "cube" {
                         let cube_bytes = export_adjustments_as_lut(
@@ -671,6 +670,7 @@ pub(crate) async fn export_images_impl(
                             &cancellation_token_clone,
                         )?;
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
+                        primary_write_started = true;
                         #[cfg(target_os = "android")]
                         {
                             let file_name = output_path
@@ -815,6 +815,7 @@ pub(crate) async fn export_images_impl(
                         base_image = None;
                     }
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
+                    primary_write_started = true;
                     save_image_with_metadata(
                         &final_image.image,
                         final_image.hdr.as_ref(),
@@ -896,6 +897,8 @@ pub(crate) async fn export_images_impl(
                         Some(fingerprint) => export_records.record(&output_path, fingerprint),
                         None => export_records.forget(&output_path),
                     }
+                } else if primary_write_started {
+                    export_records.forget(&output_path);
                 }
                 report_progress();
 
@@ -918,6 +921,7 @@ pub(crate) async fn export_images_impl(
             }
         }
 
+        crate::integrations::immich::finish_export(Path::new(&output_folder_path));
         let records = Arc::clone(&export_records);
         let _ = tokio::task::spawn_blocking(move || records.save()).await;
 
@@ -1019,6 +1023,35 @@ pub(crate) async fn export_images_and_wait(
     }
 }
 
+fn resolve_export_output(
+    mut path: PathBuf,
+    panel_format: &str,
+    explicit_file: bool,
+) -> (PathBuf, String) {
+    let panel_format = panel_format.to_lowercase();
+    let path_format = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_lowercase)
+        .filter(|extension| {
+            matches!(
+                extension.as_str(),
+                "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "jxl" | "avif" | "cube"
+            )
+        });
+    if explicit_file {
+        if let Some(path_format) = path_format {
+            return (path, path_format);
+        }
+        path.set_file_name(format!(
+            "{}.{}",
+            path.file_name().unwrap_or_default().to_string_lossy(),
+            panel_format
+        ));
+    }
+    (path, panel_format)
+}
+
 fn export_file_stem(
     filename_template: Option<&str>,
     source_path: &std::path::Path,
@@ -1044,26 +1077,13 @@ fn export_file_stem(
 // The template is typed by the user, and literal text in it is copied as is.
 // Keep the result a single, visible file name inside the chosen folder.
 fn safe_export_stem(rendered: &str, source_path: &std::path::Path) -> String {
-    fn clean(name: &str) -> String {
-        let replaced: String = name
-            .chars()
-            .map(|c| match c {
-                '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
-                c if c.is_control() => '_',
-                c => c,
-            })
-            .collect();
-        replaced
-            .trim_matches(|c: char| c == '.' || c.is_whitespace())
-            .to_string()
-    }
-    let stem = clean(rendered);
+    let stem = file_naming::portable_stem(rendered, '_');
     if !stem.is_empty() {
         return stem;
     }
     let original = source_path
         .file_stem()
-        .map(|stem| clean(&stem.to_string_lossy()))
+        .map(|stem| file_naming::portable_stem(&stem.to_string_lossy(), '_'))
         .unwrap_or_default();
     if original.is_empty() {
         "export".to_string()
@@ -1207,6 +1227,21 @@ pub async fn run_headless_export(
     Ok(())
 }
 
+fn portable_relative_dir_components(rel_dir: &Path) -> PathBuf {
+    rel_dir
+        .components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(name) => Some(file_naming::portable_component(
+                &name.to_string_lossy(),
+                '_',
+                255,
+            ))
+            .filter(|name| !name.is_empty()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn relative_dir_is_safe(rel_dir: &Path) -> bool {
     rel_dir.components().all(|component| {
         matches!(
@@ -1262,7 +1297,7 @@ fn relative_export_dir_for_preserved_folders(
         .and_then(|(_, rel_path)| {
             let rel_dir = rel_path.parent().unwrap_or_else(|| Path::new(""));
             if relative_dir_is_safe(rel_dir) {
-                Some(rel_dir.to_path_buf())
+                Some(portable_relative_dir_components(rel_dir))
             } else {
                 None
             }
@@ -1304,6 +1339,30 @@ mod export_file_stem_tests {
     }
 
     #[test]
+    fn explicit_export_paths_resolve_format_before_rendering() {
+        let resolve = |path, format| resolve_export_output(PathBuf::from(path), format, true);
+        assert_eq!(
+            resolve("/exports/holiday", "jpeg"),
+            (PathBuf::from("/exports/holiday.jpeg"), "jpeg".into())
+        );
+        assert_eq!(
+            resolve("/exports/2026.12.01 beach", "jpeg"),
+            (
+                PathBuf::from("/exports/2026.12.01 beach.jpeg"),
+                "jpeg".into()
+            )
+        );
+        assert_eq!(
+            resolve("/exports/recipe.cube", "jpeg"),
+            (PathBuf::from("/exports/recipe.cube"), "cube".into())
+        );
+        assert_eq!(
+            resolve("/exports/photo.PNG", "jpeg"),
+            (PathBuf::from("/exports/photo.PNG"), "png".into())
+        );
+    }
+
+    #[test]
     fn ordinary_templates_are_unchanged() {
         assert_eq!(stem("{original_filename}_edited"), "IMG_0001_edited");
         assert_eq!(stem("trip IMG-1 (final)"), "trip IMG-1 (final)");
@@ -1311,5 +1370,33 @@ mod export_file_stem_tests {
             export_file_stem(Some("a<b>"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
             "a_b__VC02"
         );
+    }
+
+    #[test]
+    fn templates_cannot_produce_windows_device_names() {
+        assert_eq!(stem("CON"), "_CON");
+        assert_eq!(stem("nul.edited"), "_nul.edited");
+        assert_eq!(stem("com1"), "_com1");
+        assert_eq!(stem("LPT9. "), "_LPT9");
+        assert_eq!(stem("{original_filename}."), "IMG_0001");
+        assert_eq!(
+            export_file_stem(Some("AUX"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
+            "_AUX_VC02"
+        );
+    }
+
+    #[test]
+    fn long_templates_fit_in_a_file_name() {
+        let name = format!("{}.jpg", stem(&"写".repeat(200)));
+        assert!(name.len() <= 255, "{}", name.len());
+    }
+
+    #[test]
+    fn preserved_folders_are_made_portable() {
+        let rel = relative_export_dir_for_preserved_folders(
+            Path::new("/photos/Trip./CON/IMG_1.jpg"),
+            &["/photos".to_string()],
+        );
+        assert_eq!(rel, Some(PathBuf::from("Trip/_CON")));
     }
 }

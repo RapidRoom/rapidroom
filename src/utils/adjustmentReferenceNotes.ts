@@ -179,8 +179,9 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   lensBlurShape: 'Bokeh shape: `circle`, `hexagon`, `octagon` or `ring`.',
   lensBlurDepthMap: 'Depth map the GUI generates when lens blur is turned on. Without it the blur does nothing.',
   relightEnabled:
-    'Enables relight using a source-space normal map; the GUI generates it on explicit activation. Off by default.',
-  relightNormalMap: 'Generated source-space normal map. Set by the GUI; leave its encoded data alone.',
+    'Enables relight using a source-space normal map. Off by default. Run `generate_relight_normal_map` first.',
+  relightNormalMap:
+    'Generated source-space normal map. Made by the GUI or `generate_relight_normal_map`; never write it by hand.',
   relightLights:
     'Array of point, spot or directional lights. Replacing the array replaces all lights; preserve existing entries and stable IDs.',
   relightAmbient: 'Adds ambient illumination to the relit surface.',
@@ -188,8 +189,9 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   relightShine: 'Increases the specular highlight contribution.',
   relightShadows: 'Enables shadows cast by relight lights.',
   relightShadowSoftness: 'Softens relight shadow edges.',
-  fogEnabled: 'Enables atmospheric fog using a generated depth map. Off by default.',
-  fogDepthMap: 'Generated source-space depth map. Set by the GUI; leave its encoded data alone.',
+  fogEnabled:
+    'Enables atmospheric fog using a generated depth map. Off by default. Run `generate_fog_depth_map` first.',
+  fogDepthMap: 'Generated source-space depth map. Made by the GUI or `generate_fog_depth_map`; never write it by hand.',
   fogAmount: 'Increases the fog blend strength; 0 leaves the image unchanged.',
   fogStart: 'Moves the start of fog farther into the depth range.',
   fogDensity: 'Increases optical fog density.',
@@ -254,6 +256,8 @@ export const MASK_TYPE_NOTES: Record<string, string> = {
   'match-brush': 'Paints a selection refined against nearby colour, tone and texture. GUI only.',
   luminance: 'Selects tones like the pixel at `targetX`, `targetY`; picked in the GUI.',
   pen: 'Freeform vector path mask (`points`, `closed`, `feather` 0–1) drawn with Bezier handles in the GUI.',
+  polygon:
+    'Straight-edged outline: `points` `[{x, y}]` corners in image pixels, closed back to the first; renders from 3 points (non-zero fill), `feather` 0–1. Over MCP, `upsert_mask` also takes `viewPoints` (0–1 fractions of the cropped view) instead of `points`.',
   'quick-eraser': 'AI removal area for generative edits. GUI only.',
   radial:
     'Ellipse around `centerX`, `centerY` with `radiusX`, `radiusY` (pixels) and `rotation` (degrees); full effect inside. `feather` 0–1.',

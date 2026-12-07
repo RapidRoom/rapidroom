@@ -6,11 +6,12 @@ use crate::metadata::sidecar::{
 };
 use crate::metadata::xmp_dom;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use std::ffi::OsStr;
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 /// How XMP sidecars are named and how edits on both sides are merged.
 #[derive(Clone, Copy, Default, Debug)]
@@ -131,7 +132,8 @@ fn modified(path: &Path) -> Option<std::time::SystemTime> {
 
 /// The Adobe name (`IMG_0001.xmp`) or the darktable name (`IMG_0001.ARW.xmp`).
 /// When both exist, the one modified last is the photo's sidecar; on equal
-/// times the name chosen in Settings wins.
+/// times the name chosen in Settings wins. The JPEG of a RAW+JPEG pair never
+/// uses the Adobe name; see `pairs_with_raw`.
 pub fn resolve_xmp_path(image_path: &Path) -> Option<PathBuf> {
     resolve_xmp_path_with(image_path, XmpPolicy::current())
 }
@@ -147,17 +149,27 @@ fn resolve_xmp_path_with(image_path: &Path, policy: XmpPolicy) -> Option<PathBuf
         named_xmp(parent, name)
     };
     if adobe.is_none() && darktable.is_none() {
-        for candidate in fs::read_dir(parent)
-            .ok()?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|candidate| is_xmp_sidecar_path(candidate))
-        {
-            if candidate.file_stem() == Some(stem) {
-                adobe.get_or_insert(candidate);
-            } else if candidate.file_stem() == Some(name) {
-                darktable.get_or_insert(candidate);
-            }
-        }
+        (adobe, darktable) = with_folder_xmps(parent, |folder| {
+            let darktable = (name != stem)
+                .then(|| folder.xmps.get(name).cloned())
+                .flatten();
+            (folder.xmps.get(stem).cloned(), darktable)
+        })?;
+    }
+    // One folder scan answers both: is there a raw, and this photo's own name.
+    if adobe.is_some()
+        && name != stem
+        && !crate::decode::formats::is_raw_file(image_path)
+        && let Some(own) = with_folder_xmps(parent, |folder| {
+            folder
+                .raw_stems
+                .contains(stem)
+                .then(|| folder.xmps.get(name).cloned())
+        })
+        .flatten()
+    {
+        adobe = None;
+        darktable = darktable.or(own);
     }
     match (adobe, darktable) {
         (Some(adobe), Some(darktable)) => {
@@ -172,8 +184,97 @@ fn resolve_xmp_path_with(image_path: &Path, policy: XmpPolicy) -> Option<PathBuf
     }
 }
 
+/// A photo that is not a raw, next to a raw with the same stem (`IMG.JPG` and
+/// `IMG.ARW`, or a HEIF of a RAW+HEIF pair). The Adobe name `IMG.xmp` belongs
+/// to the raw, as in Lightroom, so this photo reads and writes only its own
+/// `IMG.JPG.xmp`. Otherwise either photo's edits would reach the other.
+fn pairs_with_raw(image_path: &Path) -> bool {
+    let (Some(parent), Some(stem), Some(name)) = (
+        image_path.parent(),
+        image_path.file_stem(),
+        image_path.file_name(),
+    ) else {
+        return false;
+    };
+    name != stem
+        && !crate::decode::formats::is_raw_file(image_path)
+        && with_folder_xmps(parent, |folder| folder.raw_stems.contains(stem)).unwrap_or(false)
+}
+
+/// What the XMP lookups need from one listing of a folder.
+struct FolderScan {
+    /// The first `.Xmp`-style sidecar for each stem, in directory order.
+    xmps: HashMap<OsString, PathBuf>,
+    /// The stems of the raw files.
+    raw_stems: HashSet<OsString>,
+}
+
+fn scan_folder_xmps(folder: &Path) -> Option<FolderScan> {
+    let mut scan = FolderScan {
+        xmps: HashMap::new(),
+        raw_stems: HashSet::new(),
+    };
+    for path in fs::read_dir(folder)
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+    {
+        let Some(stem) = path.file_stem() else {
+            continue;
+        };
+        if is_xmp_sidecar_path(&path) {
+            scan.xmps.entry(stem.to_os_string()).or_insert(path);
+        } else if crate::decode::formats::is_raw_file(&path) {
+            scan.raw_stems.insert(stem.to_os_string());
+        }
+    }
+    Some(scan)
+}
+
+struct FolderXmps {
+    modified: SystemTime,
+    scan: FolderScan,
+}
+
+const CACHED_XMP_FOLDERS: usize = 64;
+/// A scan made this soon after the folder last changed may have missed a
+/// change in the same timestamp tick (2 s on FAT cards), so it is not kept.
+const SETTLED_FOLDER_AGE: Duration = Duration::from_secs(3);
+
+static FOLDER_XMPS: LazyLock<Mutex<HashMap<PathBuf, FolderXmps>>> = LazyLock::new(Default::default);
+
+/// Mixed-case sidecars (`IMG.Xmp`, `IMG.ARW.xMP`) and the raw of a pair
+/// (`pairs_with_raw`) need a folder scan. A folder
+/// load asks once or twice per photo without an exact-case sidecar, and on a
+/// network share each scan of a big folder takes over a second, so a folder's
+/// scan is reused until the folder changes. Adding, removing or renaming a
+/// sidecar changes the folder's mtime. `None` when the folder cannot be listed.
+fn with_folder_xmps<T>(folder: &Path, read: impl FnOnce(&FolderScan) -> T) -> Option<T> {
+    let Some(modified) = fs::metadata(folder).and_then(|m| m.modified()).ok() else {
+        return Some(read(&scan_folder_xmps(folder)?));
+    };
+    let cache = || FOLDER_XMPS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(folder_xmps) = cache().get(folder).filter(|f| f.modified == modified) {
+        return Some(read(&folder_xmps.scan));
+    }
+    let scan = scan_folder_xmps(folder)?;
+    let found = read(&scan);
+    let settled = SystemTime::now()
+        .duration_since(modified)
+        .is_ok_and(|age| age >= SETTLED_FOLDER_AGE);
+    let mut cache = cache();
+    if settled {
+        if cache.len() >= CACHED_XMP_FOLDERS {
+            cache.clear();
+        }
+        cache.insert(folder.to_path_buf(), FolderXmps { modified, scan });
+    } else {
+        cache.remove(folder);
+    }
+    Some(found)
+}
+
 fn new_xmp_path(image_path: &Path, policy: XmpPolicy) -> PathBuf {
-    if policy.darktable_names {
+    if policy.darktable_names || pairs_with_raw(image_path) {
         let mut name = image_path.as_os_str().to_os_string();
         name.push(".xmp");
         PathBuf::from(name)
@@ -1177,6 +1278,80 @@ fn agreement_after_write(
         label: (packet_label(written).unwrap_or_default() == label)
             .then_some(label)
             .or_else(|| base.label.clone()),
+    }
+}
+
+#[cfg(all(test, unix))]
+mod folder_xmp_scan_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+
+    fn age(folder: &Path) {
+        let past = SystemTime::now() - Duration::from_secs(60);
+        fs::File::open(folder).unwrap().set_modified(past).unwrap();
+    }
+
+    fn readable(folder: &Path, yes: bool) {
+        let mode = if yes { 0o755 } else { 0o311 };
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// A folder load used to list the whole folder for every photo without an
+    /// `.xmp`. Here the folder stops being listable after the first lookup, as a
+    /// stand-in for a slow share; stat and the direct checks still work.
+    #[test]
+    fn one_folder_scan_serves_every_photo_until_the_folder_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("shoot");
+        fs::create_dir(&folder).unwrap();
+        for name in ["a.ARW", "b.ARW", "c.ARW", "d.ARW", "b.Xmp", "d.ARW.xMp"] {
+            fs::write(folder.join(name), b"x").unwrap();
+        }
+        age(&folder);
+        let photo = |name: &str| folder.join(name);
+
+        assert_eq!(resolve_xmp_path(&photo("a.ARW")), None);
+        readable(&folder, false);
+        if fs::read_dir(&folder).is_ok() {
+            readable(&folder, true);
+            return; // running as root: permissions cannot stop the listing
+        }
+        assert_eq!(resolve_xmp_path(&photo("b.ARW")), Some(photo("b.Xmp")));
+        assert_eq!(resolve_xmp_path(&photo("c.ARW")), None);
+        assert_eq!(resolve_xmp_path(&photo("d.ARW")), Some(photo("d.ARW.xMp")));
+
+        // Exact-case sidecars are still checked live, so one that appears
+        // while the scan is cached wins at once.
+        fs::write(folder.join("b.xmp"), b"x").unwrap();
+        assert_eq!(resolve_xmp_path(&photo("b.ARW")), Some(photo("b.xmp")));
+        fs::write(folder.join("c.XMP"), b"x").unwrap();
+        assert_eq!(resolve_xmp_path(&photo("c.ARW")), Some(photo("c.XMP")));
+
+        // A new mixed-case sidecar changes the folder's mtime: scanned again.
+        readable(&folder, true);
+        fs::write(folder.join("a.xMP"), b"x").unwrap();
+        age(&folder);
+        assert_eq!(resolve_xmp_path(&photo("a.ARW")), Some(photo("a.xMP")));
+        fs::remove_file(folder.join("a.xMP")).unwrap();
+        assert_eq!(resolve_xmp_path(&photo("a.ARW")), None);
+    }
+
+    /// A folder that changed moments ago may change again within the same
+    /// timestamp tick, so its scan is not reused.
+    #[test]
+    fn a_folder_that_just_changed_is_scanned_every_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("d.ARW");
+        fs::write(&photo, b"x").unwrap();
+        assert_eq!(resolve_xmp_path(&photo), None);
+        let modified = fs::metadata(dir.path()).unwrap().modified().unwrap();
+        fs::write(dir.path().join("d.Xmp"), b"x").unwrap();
+        fs::File::open(dir.path())
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(resolve_xmp_path(&photo), Some(dir.path().join("d.Xmp")));
     }
 }
 
@@ -2225,6 +2400,236 @@ mod interop_tests {
             at(&p.adobe(), xmp_time);
             at(&p.sidecar, rrdata_time);
             assert_eq!(p.load().rating, expected, "{xmp_time} vs {rrdata_time}");
+        }
+    }
+
+    /// Another photo in the raw's folder, such as the JPEG of a RAW+JPEG pair.
+    /// The caller keeps `p`, which owns the folder.
+    fn sibling(p: &Photo, name: &str) -> Photo {
+        let raw = p.raw.with_file_name(name);
+        fs::write(&raw, b"jpeg").unwrap();
+        Photo {
+            _dir: tempfile::tempdir().unwrap(),
+            sidecar: get_primary_sidecar_path(&raw),
+            raw,
+        }
+    }
+
+    fn rated_with(rating: u8, tags: &[&str]) -> ImageMetadata {
+        ImageMetadata {
+            rating,
+            rating_is_explicit: true,
+            tags: Some(tags.iter().map(|tag| tag.to_string()).collect()),
+            ..Default::default()
+        }
+    }
+
+    fn packet(path: &Path) -> xmp_dom::Metadata {
+        xmp_dom::metadata(&fs::read_to_string(path).unwrap())
+    }
+
+    /// #710: `IMG_0001.xmp` belongs to the raw of a RAW+JPEG pair (as in
+    /// Lightroom). The JPEG never reads or writes it and keeps its own
+    /// `IMG_0001.JPG.xmp`, so neither photo's edits reach the other, in either
+    /// order and with newest-wins on or off.
+    #[test]
+    fn a_raw_jpeg_pair_never_takes_the_other_photos_edits() {
+        let _card = CardMode::off();
+        for newest_wins in [false, true] {
+            for jpeg_first in [false, true] {
+                let case = format!("newest_wins {newest_wins}, jpeg first {jpeg_first}");
+                let _policy = Policy::set(false, newest_wins);
+                let raw = photo();
+                fs::write(raw.adobe(), LIGHTROOM).unwrap();
+                raw.write(&raw.load());
+                let agreed = tags(&raw.load()).join(",");
+                assert_eq!(agreed, AGREED_TAGS.join(","), "{case}");
+                let jpeg = sibling(&raw, "IMG_0001.JPG");
+                assert_eq!(resolve_xmp_path(&jpeg.raw), None, "{case}");
+                // On main the JPEG took the raw's keywords, rating and label here.
+                let loaded = jpeg.load();
+                assert!(tags(&loaded).is_empty(), "{case}");
+                assert_eq!(loaded.rating, 0, "{case}");
+
+                let edit_jpeg = || {
+                    jpeg.write(&rated_with(5, &["color:blue", "user:jpeg-only"]));
+                };
+                let edit_raw = || {
+                    let mut metadata = raw.load();
+                    metadata.rating = 1;
+                    metadata.rating_is_explicit = true;
+                    metadata
+                        .tags
+                        .as_mut()
+                        .unwrap()
+                        .retain(|tag| tag != "user:beach");
+                    raw.save(&metadata);
+                    sync_xmp_retaining_subjects(
+                        &raw.raw,
+                        &raw.sidecar,
+                        &metadata,
+                        true,
+                        XmpCullingUpdate::All,
+                        |tag| tag != "user:beach",
+                    );
+                };
+                if jpeg_first {
+                    edit_jpeg();
+                    edit_raw();
+                } else {
+                    edit_raw();
+                    edit_jpeg();
+                }
+
+                // Each photo's XMP holds only its own edits.
+                let raw_packet = packet(&raw.adobe());
+                assert_eq!(raw_packet.rating, Some(1), "{case}");
+                assert_eq!(raw_packet.label.as_deref(), Some("Red"), "{case}");
+                assert!(!raw_packet.tags.contains(&"beach".into()), "{case}");
+                assert!(!raw_packet.tags.contains(&"jpeg-only".into()), "{case}");
+                let jpeg_packet = packet(&jpeg.darktable());
+                assert_eq!(jpeg_packet.rating, Some(5), "{case}");
+                assert_eq!(jpeg_packet.label.as_deref(), Some("Blue"), "{case}");
+                assert_eq!(jpeg_packet.tags, ["jpeg-only"], "{case}");
+                assert!(!raw.darktable().exists(), "{case}");
+
+                // And each photo loads only its own edits, twice (no drift).
+                for _ in 0..2 {
+                    let raw_now = raw.load();
+                    assert_eq!(raw_now.rating, 1, "{case}");
+                    assert_eq!(
+                        tags(&raw_now),
+                        [
+                            "color:red",
+                            "user:Animals|dog",
+                            "user:Places|Europe|Paris",
+                            "user:canine"
+                        ],
+                        "{case}"
+                    );
+                    let jpeg_now = jpeg.load();
+                    assert_eq!(jpeg_now.rating, 5, "{case}");
+                    assert_eq!(tags(&jpeg_now), ["color:blue", "user:jpeg-only"], "{case}");
+                }
+            }
+        }
+    }
+
+    /// #710: with no XMP yet, each photo of a pair creates its own file. With
+    /// darktable names the raw's is `IMG_0001.ARW.xmp`; with Adobe names it is
+    /// `IMG_0001.xmp`, and the JPEG's is `IMG_0001.JPG.xmp` either way.
+    #[test]
+    fn each_photo_of_a_pair_creates_its_own_xmp_under_both_names() {
+        let _card = CardMode::off();
+        for darktable_names in [false, true] {
+            for newest_wins in [false, true] {
+                let case = format!("darktable {darktable_names}, newest_wins {newest_wins}");
+                let _policy = Policy::set(darktable_names, newest_wins);
+                let raw = photo();
+                let jpeg = sibling(&raw, "IMG_0001.JPG");
+                jpeg.write(&rated_with(4, &["color:green", "user:from-jpeg"]));
+                raw.write(&rated_with(2, &["color:purple", "user:from-raw"]));
+                jpeg.write(&rated_with(5, &["color:green", "user:from-jpeg"]));
+
+                let (raw_xmp, other) = if darktable_names {
+                    (raw.darktable(), raw.adobe())
+                } else {
+                    (raw.adobe(), raw.darktable())
+                };
+                assert!(!other.exists(), "{case}");
+                assert_eq!(resolve_xmp_path(&raw.raw), Some(raw_xmp.clone()), "{case}");
+                assert_eq!(
+                    resolve_xmp_path(&jpeg.raw),
+                    Some(jpeg.darktable()),
+                    "{case}"
+                );
+                assert_eq!(packet(&raw_xmp).rating, Some(2), "{case}");
+                assert_eq!(packet(&raw_xmp).tags, ["from-raw"], "{case}");
+                assert_eq!(packet(&jpeg.darktable()).rating, Some(5), "{case}");
+                assert_eq!(packet(&jpeg.darktable()).tags, ["from-jpeg"], "{case}");
+                assert_eq!(
+                    tags(&raw.load()),
+                    ["color:purple", "user:from-raw"],
+                    "{case}"
+                );
+                assert_eq!(raw.load().rating, 2, "{case}");
+                assert_eq!(
+                    tags(&jpeg.load()),
+                    ["color:green", "user:from-jpeg"],
+                    "{case}"
+                );
+                assert_eq!(jpeg.load().rating, 5, "{case}");
+            }
+        }
+    }
+
+    /// #710: a JPEG on its own keeps `IMG_0001.xmp` (unchanged single-file
+    /// behaviour). When its raw is added later, that file becomes the raw's: the
+    /// JPEG loses nothing, writes `IMG_0001.JPG.xmp` from then on, and the raw
+    /// adopts the old file like any XMP it has no base for (it only adds).
+    #[test]
+    fn a_jpeg_whose_raw_arrives_later_keeps_its_metadata() {
+        let _card = CardMode::off();
+        for newest_wins in [false, true] {
+            let case = format!("newest_wins {newest_wins}");
+            let _policy = Policy::set(false, newest_wins);
+            let raw = photo();
+            let jpeg = sibling(&raw, "IMG_0001.JPG");
+            fs::remove_file(&raw.raw).unwrap();
+            jpeg.write(&rated_with(
+                4,
+                &["color:green", "user:beach", "user:sunset"],
+            ));
+            assert_eq!(resolve_xmp_path(&jpeg.raw), Some(jpeg.adobe()), "{case}");
+            jpeg.write(&jpeg.load());
+            let before = fs::read(jpeg.adobe()).unwrap();
+            assert_eq!(packet(&jpeg.adobe()).rating, Some(4), "{case}");
+
+            // The raw is copied in (a second card, a later import).
+            fs::write(&raw.raw, b"raw").unwrap();
+            let loaded = jpeg.load();
+            assert_eq!(loaded.rating, 4, "{case}");
+            assert_eq!(
+                tags(&loaded),
+                ["color:green", "user:beach", "user:sunset"],
+                "{case}"
+            );
+
+            // The JPEG's next edit goes to its own file, complete.
+            let mut edited = loaded.clone();
+            edited.rating = 2;
+            edited
+                .tags
+                .as_mut()
+                .unwrap()
+                .retain(|tag| tag != "user:beach");
+            jpeg.save(&edited);
+            sync_xmp_retaining_subjects(
+                &jpeg.raw,
+                &jpeg.sidecar,
+                &edited,
+                true,
+                XmpCullingUpdate::All,
+                |tag| tag != "user:beach",
+            );
+            assert_eq!(fs::read(jpeg.adobe()).unwrap(), before, "{case}");
+            assert_eq!(packet(&jpeg.darktable()).rating, Some(2), "{case}");
+            assert_eq!(packet(&jpeg.darktable()).tags, ["sunset"], "{case}");
+
+            // The raw adopts the old file; its edits stay its own.
+            let adopted = raw.load();
+            assert_eq!(adopted.rating, 4, "{case}");
+            assert_eq!(
+                tags(&adopted),
+                ["color:green", "user:beach", "user:sunset"],
+                "{case}"
+            );
+            raw.write(&rated_with(1, &["color:red", "user:raw-only"]));
+            for _ in 0..2 {
+                let jpeg_now = jpeg.load();
+                assert_eq!(jpeg_now.rating, 2, "{case}");
+                assert_eq!(tags(&jpeg_now), ["color:green", "user:sunset"], "{case}");
+            }
         }
     }
 }

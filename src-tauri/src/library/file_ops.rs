@@ -161,8 +161,9 @@ pub fn on_network_share(path: &Path) -> bool {
     })
 }
 
-/// A whole file for a decode: mapped, or read into memory on a network share,
-/// where a mapped page the share fails to deliver kills the app with SIGBUS.
+/// A whole file: mapped on a local disk, or read into memory on a network
+/// share, where a mapped page the share fails to deliver (a timeout on a soft
+/// mount, a file truncated by another client) kills the app with SIGBUS.
 pub enum SourceBytes {
     Mapped(Mmap),
     Read(Vec<u8>),
@@ -179,18 +180,27 @@ impl std::ops::Deref for SourceBytes {
     }
 }
 
-/// Maps the file, or reads it when it is on a network share or cannot be mapped.
-pub fn read_source_bytes(path: &Path) -> std::io::Result<SourceBytes> {
-    if !on_network_share(path) {
-        match read_file_mapped(path) {
-            Ok(mmap) => return Ok(SourceBytes::Mapped(mmap)),
-            Err(e) => log::warn!("Fallback read for {}: {}", path.display(), e),
-        }
+impl AsRef<[u8]> for SourceBytes {
+    fn as_ref(&self) -> &[u8] {
+        self
     }
-    fs::read(path).map(SourceBytes::Read)
 }
 
-pub fn read_file_mapped(path: &Path) -> Result<Mmap, ReadFileError> {
+/// The whole file, falling back to a plain read when it cannot be mapped.
+pub fn read_source_bytes(path: &Path) -> std::io::Result<SourceBytes> {
+    match read_file_mapped(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(e) => {
+            log::warn!("Fallback read for {}: {}", path.display(), e);
+            fs::read(path).map(SourceBytes::Read)
+        }
+    }
+}
+
+/// The whole file. Local files are memory-mapped; files on a network share are
+/// read into memory, so no caller holds a mapping a share can pull away.
+/// Header readers should use `RawFile`, which reads only what they look at.
+pub fn read_file_mapped(path: &Path) -> Result<SourceBytes, ReadFileError> {
     if !path.is_file() {
         return Err(ReadFileError::Invalid);
     }
@@ -205,13 +215,19 @@ pub fn read_file_mapped(path: &Path) -> Result<Mmap, ReadFileError> {
     if let Err(fs::TryLockError::WouldBlock) = file.try_lock_shared() {
         return Err(ReadFileError::Locked);
     }
+    if on_network_share(path) {
+        let len = file.metadata().map_err(ReadFileError::Io)?.len();
+        let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
+        std::io::Read::read_to_end(&mut &file, &mut bytes).map_err(ReadFileError::Io)?;
+        return Ok(SourceBytes::Read(bytes));
+    }
     let mmap = unsafe {
         MmapOptions::new()
             .len(file.metadata().map_err(ReadFileError::Io)?.len() as usize)
             .map(&file)
             .map_err(ReadFileError::Io)?
     };
-    Ok(mmap)
+    Ok(SourceBytes::Mapped(mmap))
 }
 
 pub fn write_unique_output(
@@ -450,6 +466,49 @@ pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
 }
 
 pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, false, None)
+}
+
+/// The files that move or are deleted with a photo. In a RAW+JPEG pair the
+/// raw owns `IMG.xmp` (the JPEG uses `IMG.JPG.xmp`), so the JPEG leaves it
+/// behind and only the raw takes it along.
+pub(crate) fn find_files_owned_by_photo(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, true, None)
+}
+
+/// Like `find_files_owned_by_photo`, for a caller that already listed the photo's folder with
+/// `list_files_in`. Looking up many photos of one folder then costs one directory read, not one each.
+pub(crate) fn find_files_owned_by_photo_in(
+    source_image_path: &Path,
+    folder_files: &[PathBuf],
+) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, true, Some(folder_files))
+}
+
+/// The regular files directly inside `dir`, including symlinks to files. The entry type comes from
+/// the directory listing itself, so only symlinks (and entries whose type the listing lacks) cost a
+/// `stat`; on a network share that is one round trip per entry saved.
+pub(crate) fn list_files_in(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| match entry.file_type() {
+                    Ok(kind) if kind.is_file() => true,
+                    Ok(kind) if kind.is_dir() => false,
+                    _ => entry.path().is_file(),
+                })
+                .map(|entry| entry.path())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn associated_files(
+    source_image_path: &Path,
+    raw_owns_pair_xmp: bool,
+    folder_files: Option<&[PathBuf]>,
+) -> Result<Vec<PathBuf>, String> {
     let mut associated_files = vec![source_image_path.to_path_buf()];
     if is_video_project_file(source_image_path) {
         return Ok(associated_files);
@@ -475,35 +534,54 @@ pub(crate) fn find_all_associated_files(source_image_path: &Path) -> Result<Vec<
     let source_filename = source_os_filename.to_string_lossy();
     let source_stem = source_image_path.file_stem();
 
-    if let Ok(entries) = fs::read_dir(parent_dir) {
-        for entry in entries.filter_map(Result::ok) {
-            let entry_path = entry.path();
-            if !entry_path.is_file() {
-                continue;
-            }
-
-            let entry_os_filename = entry.file_name();
-            let entry_filename = entry_os_filename.to_string_lossy();
-
-            // `<name>.rrdata` or `<name>.<virtual copy id>.rrdata`, never another
-            // image's edits such as `IMG.CR2.jpg.rrdata`.
-            let is_sidecar = entry_filename
-                .strip_prefix(&*source_filename)
-                .and_then(|rest| {
-                    rest.strip_suffix(".rrdata")
-                        .or_else(|| rest.strip_suffix(".rrhistory"))
-                })
-                .is_some_and(|rest| {
-                    rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
-                });
-            // `<stem>.xmp`/`.XMP` or `<name>.xmp`/`.XMP` sidecars.
-            let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(&entry_path)
-                && (entry_path.file_stem() == Some(source_os_filename)
-                    || (source_stem.is_some() && entry_path.file_stem() == source_stem));
-            if is_sidecar || is_xmp {
-                associated_files.push(entry_path);
-            }
+    let mut stem_xmps = Vec::new();
+    let mut raw_pair_member = false;
+    let listed;
+    let folder_files = match folder_files {
+        Some(files) => files,
+        None => {
+            listed = list_files_in(parent_dir);
+            &listed
         }
+    };
+    for entry_path in folder_files.iter().cloned() {
+        let entry_os_filename = entry_path.file_name().unwrap_or_default().to_os_string();
+        let entry_filename = entry_os_filename.to_string_lossy();
+
+        // `<name>.rrdata` or `<name>.<virtual copy id>.rrdata`, never another
+        // image's edits such as `IMG.CR2.jpg.rrdata`.
+        let is_sidecar = entry_filename
+            .strip_prefix(&*source_filename)
+            .and_then(|rest| {
+                rest.strip_suffix(".rrdata")
+                    .or_else(|| rest.strip_suffix(".rrhistory"))
+            })
+            .is_some_and(|rest| {
+                rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
+            });
+        // `<stem>.xmp`/`.XMP` or `<name>.xmp`/`.XMP` sidecars.
+        let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(&entry_path)
+            && (entry_path.file_stem() == Some(source_os_filename)
+                || (source_stem.is_some() && entry_path.file_stem() == source_stem));
+        if raw_owns_pair_xmp
+            && entry_path != source_image_path
+            && source_stem.is_some()
+            && entry_path.file_stem() == source_stem
+            && crate::decode::formats::is_raw_file(&entry_path)
+        {
+            raw_pair_member = true;
+        }
+        if is_xmp && entry_path.file_stem() != Some(source_os_filename) {
+            stem_xmps.push(entry_path);
+        } else if is_sidecar || is_xmp {
+            associated_files.push(entry_path);
+        }
+    }
+    let source_is_pair_jpeg = raw_pair_member
+        && source_stem != Some(source_os_filename)
+        && !crate::decode::formats::is_raw_file(source_image_path);
+    if !source_is_pair_jpeg {
+        associated_files.extend(stem_xmps);
     }
 
     Ok(associated_files)

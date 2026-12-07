@@ -74,7 +74,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "중복 찾기"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -164,6 +165,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "기존 편집을 유지했습니다. 지원되는 조정은 가져오지 않았습니다."
+    },
+    "library": {
+      "findDuplicates": "보기에서 중복 찾기"
     }
   },
   "denoiseQueue": {
@@ -222,11 +226,20 @@
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "클릭하여 꼭짓점을 추가합니다. 첫 번째 꼭짓점을 클릭하면 도형이 닫힙니다. Backspace 키로 마지막 꼭짓점을 제거합니다.",
+        "editHint": "꼭짓점을 드래그하여 이동합니다. 윤곽선을 클릭하면 꼭짓점이 추가됩니다. 제거하려면 꼭짓점을 선택하고 Delete 키를 누르거나 마우스 오른쪽 버튼으로 클릭하세요."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "초점 거리"
+      },
+      "sharpness": {
+        "label": "선명도",
+        "measuring": "측정 중…",
+        "none": "점수 없음"
       }
     },
     "presets": {
@@ -354,6 +367,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -375,6 +409,13 @@
         "oneOnly": "1점만",
         "threeOnly": "3점만",
         "twoOnly": "2점만"
+      },
+      "sharpness": {
+        "title": "선명도로 필터",
+        "all": "전체",
+        "blurry": "흐림",
+        "sharp": "선명",
+        "hint": "선명도는 비슷한 조건에서 찍은 사진끼리 비교합니다. 고감도 ISO 야간 사진은 주간 사진보다 점수가 낮습니다."
       }
     },
     "header": {
@@ -426,6 +467,33 @@
       "previous": "이전 사진",
       "seconds": "{{seconds}}초",
       "title": "프레젠테이션"
+    },
+    "aiSearch": {
+      "button": "설명으로 검색",
+      "buttonTooltip": "기기 내 AI로 설명 검색 (Shift+Enter)",
+      "findSimilar": "유사한 사진 찾기",
+      "textBanner": "“{{query}}”와 일치하는 사진",
+      "similarBanner": "{{name}}와 비슷한 사진",
+      "indexed": "{{total}}장 중 {{indexed}}장 색인됨",
+      "clear": "지우기",
+      "unavailable": "먼저 설정에서 AI 태그 지정을 켜세요. AI 태그 지정이 실행되는 동안 사진이 검색용으로 색인됩니다.",
+      "failed": "AI 검색 실패: {{error}}",
+      "stopIndex": "검색 색인 생성 중지",
+      "noCloseMatches": "“{{query}}”와 비슷한 사진이 없습니다. 가장 가까운 사진을 표시합니다.",
+      "englishHint": "설명은 영어로 입력할 때 가장 잘 작동합니다."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "검색 색인"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "선명도"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -607,6 +675,50 @@
       "undoLast_one": "마지막 이름 변경 취소 (사진 {{count}}장)",
       "undoLast_other": "마지막 이름 변경 취소 (사진 {{count}}장)",
       "undone": "이름 변경을 취소했습니다"
+    },
+    "duplicates": {
+      "title": "중복 파일 찾기",
+      "scope": "확인할 사진: {{total}}. 바이트가 완전히 같은 파일만 중복으로 봅니다.",
+      "keepRules": "남길 사본 정하기",
+      "rule": {
+        "worked": "편집, 별점, 선택, 색상 레이블 또는 태그가 있는 사본이 항상 우선합니다",
+        "preferredFolder": "선호 폴더",
+        "format": "파일 형식",
+        "modified": "파일 날짜",
+        "shortestPath": "가장 짧은 경로"
+      },
+      "preferOlder": "오래된 것",
+      "preferNewer": "최신 것",
+      "moveUp": "위로",
+      "moveDown": "아래로",
+      "removeRule": "규칙 제거",
+      "removeFolder": "폴더 제거",
+      "addFolder": "폴더 추가",
+      "addRule": "규칙 추가",
+      "noPreferredFolders": "아직 폴더가 없습니다. 목록에서 위에 있는 폴더의 사본이 우선합니다.",
+      "tieBreak": "규칙은 위에서 아래로 적용되어 사본이 하나 남을 때까지 좁힙니다. 동점이면 알파벳순으로 첫 경로가 남습니다.",
+      "marksOnly": "아무것도 삭제하거나 이동하지 않습니다. 남는 사본에는 되돌릴 수 있는 거부 플래그만 붙습니다.",
+      "start": "중복 찾기",
+      "stage": {
+        "size": "파일 크기 비교 중…",
+        "head": "각 파일의 앞부분 비교 중…",
+        "full": "파일 전체 비교 중…",
+        "sidecars": "사이드카 파일 크기 확인 중…"
+      },
+      "slowNote": "네트워크 공유 폴더는 시간이 걸릴 수 있습니다.",
+      "groupHeader": "동일한 사본 {{copies}}개 · 각 {{size}}",
+      "keep": "남기기",
+      "extra": "남는 사본",
+      "worked": "편집 또는 평가됨",
+      "failed": "중복 찾기 실패",
+      "noneFound": "중복을 찾지 못했습니다",
+      "noneFoundDesc": "파일 {{total}}개를 확인했습니다. 동일한 사본이 있는 파일이 없습니다.",
+      "resultsTitle": "동일한 파일 그룹: {{groups}}",
+      "reclaimable": "남는 사본이 차지하는 공간(사이드카 포함): {{size}}",
+      "markRejected": "남는 사본을 거부로 표시 ({{extras}})",
+      "markedToast": "거부로 표시됨: {{extras}}. 파일은 아직 디스크에 있습니다. 지우려면 {{rejected}}(으)로 필터링한 뒤 {{deleteRejected}}을(를) 사용하세요.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -625,6 +737,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -645,6 +759,7 @@
       "logsButton": "열기",
       "logsDesc": "문제 해결을 위해 애플리케이션 로그 파일을 봅니다. 로그 위치:",
       "modals": {
+        "searchIndexMessage": "검색 색인을 지우시겠습니까?\n\n각 폴더의 색인은 다음에 폴더를 열 때 백그라운드에서 다시 작성됩니다.",
         "confirmCacheTitle": "캐시 삭제 확인",
         "confirmClearCache": "캐시 지우기"
       },
@@ -660,6 +775,8 @@
         "resettingLayout": "작업 공간 초기화 중..."
       },
       "storage": {
+        "searchIndex": "검색 색인",
+        "searchIndexDesc": "AI 검색에 사용됩니다. 폴더를 다시 열 때 백그라운드에서 다시 작성됩니다.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
@@ -704,14 +821,17 @@
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other."
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins."
     },
     "keybinds": {
       "actions": {
         "cycle_lights_out": "Lights Out 순환",
         "cycle_lights_out_reverse": "Lights Out 역순 순환",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -808,6 +928,20 @@
     "history": {
       "speed_other": "속도 변경",
       "transition_other": "전환 효과 편집"
+    }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "마스크",
+      "tooltips": {
+        "scopeSelectedMask": "스코프: 선택한 마스크만",
+        "scopeWholeImage": "스코프: 전체 이미지"
+      }
+    }
+  },
+  "masks": {
+    "types": {
+      "polygon": "다각형"
     }
   }
 }

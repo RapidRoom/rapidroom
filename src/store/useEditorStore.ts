@@ -8,9 +8,6 @@ import {
 } from '../utils/editHistory';
 import { create } from 'zustand';
 import debounce from 'lodash.debounce';
-import { invoke } from '@tauri-apps/api/core';
-import { toast } from 'react-toastify';
-import { Invokes } from '../types/invokes';
 import { Adjustments, INITIAL_ADJUSTMENTS, MaskContainer, CropGeometry, pickCropGeometry } from '../utils/adjustments';
 import {
   SelectedImage,
@@ -88,6 +85,8 @@ interface EditorState {
   displayRevision: number;
   activeWaveformChannel: string;
   waveformHeight: number;
+  /** Session only: weigh the scopes by the selected mask while one is selected. */
+  scopesFollowMask: boolean;
 
   // Interaction State
   isSliderDragging: boolean;
@@ -215,13 +214,6 @@ export const debouncedSetHistory = debounce((newAdj: Adjustments, label?: string
   else useEditorStore.getState().pushHistory(newAdj);
 }, 500);
 
-export const debouncedSave = debounce((path: string, adjustmentsToSave: Adjustments) => {
-  invoke(Invokes.SaveMetadataAndUpdateThumbnail, { path, adjustments: adjustmentsToSave }).catch((err) => {
-    console.error('Auto-save failed:', err);
-    toast.error(`Failed to save changes: ${err}`);
-  });
-}, 300);
-
 type CanvasToolState = Pick<
   EditorState,
   | 'isWbPickerActive'
@@ -267,6 +259,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   displayRevision: 0,
   activeWaveformChannel: 'luma',
   waveformHeight: 220,
+  scopesFollowMask: false,
 
   isSliderDragging: false,
   influence: null,
