@@ -40,7 +40,8 @@ import { useCloudStore } from '../../store/useCloudStore';
 import { useCloudUsage } from '../../hooks/useCloudUsage';
 import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { useUIStore } from '../../store/useUIStore';
+import { workspaceForPreset } from '../../utils/workspacePreset';
+import { useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
 import Dropdown, { OptionItem } from '../ui/Dropdown';
@@ -77,6 +78,7 @@ import SettingItem, { SettingsSection, settingTitle, TooltipLabel } from './sett
 import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
 import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
 import type { ParseKeys } from 'i18next';
+import { syncProcessingSettings } from '../../utils/processingSettings';
 
 interface ConfirmModalState {
   confirmText: string;
@@ -920,28 +922,33 @@ export default function SettingsPanel({
     if (appSettings?.aiProvider !== aiProvider) {
       setAiProvider(appSettings?.aiProvider || 'cpu');
     }
-    setProcessingSettings({
-      editorPreviewResolution: appSettings?.editorPreviewResolution || 1920,
-      smallThumbnailResolution: appSettings?.smallThumbnailResolution || 480,
-      mediumThumbnailResolution: appSettings?.mediumThumbnailResolution || 1280,
-      rawHighlightCompression: appSettings?.rawHighlightCompression ?? 2.5,
-      baselineExposure: appSettings?.baselineExposure ?? DEFAULT_BASELINE_EXPOSURE,
-      processingBackend: appSettings?.processingBackend || 'auto',
-      linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
-      highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
-      useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
-      useWgpuRenderer:
-        appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' || osPlatform === 'android' ? false : true),
-      thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
-      imageCacheSize: appSettings?.imageCacheSize ?? 5,
-      rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
-      captureSharpening: appSettings?.captureSharpening ?? 100,
-      applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
-      useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
-      removeHotPixels: appSettings?.removeHotPixels ?? true,
-    });
-    setRestartRequired(false);
-  }, [appSettings]);
+    setProcessingSettings((current) =>
+      syncProcessingSettings(
+        {
+          editorPreviewResolution: appSettings?.editorPreviewResolution || 1920,
+          smallThumbnailResolution: appSettings?.smallThumbnailResolution || 480,
+          mediumThumbnailResolution: appSettings?.mediumThumbnailResolution || 1280,
+          rawHighlightCompression: appSettings?.rawHighlightCompression ?? 2.5,
+          baselineExposure: appSettings?.baselineExposure ?? DEFAULT_BASELINE_EXPOSURE,
+          processingBackend: appSettings?.processingBackend || 'auto',
+          linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
+          highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
+          useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
+          useWgpuRenderer:
+            appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' || osPlatform === 'android' ? false : true),
+          thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
+          imageCacheSize: appSettings?.imageCacheSize ?? 5,
+          rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
+          captureSharpening: appSettings?.captureSharpening ?? 100,
+          applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
+          useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
+          removeHotPixels: appSettings?.removeHotPixels ?? true,
+        },
+        current,
+        restartRequired,
+      ),
+    );
+  }, [appSettings, restartRequired]);
 
   useEffect(() => {
     invoke<string[]>('get_lensfun_makers').then(setLensMakers).catch(console.error);
@@ -973,6 +980,42 @@ export default function SettingsPanel({
         await invoke('clear_image_caches');
       }
     }
+  };
+
+  const workspaceMode = useUIStore((state) => state.workspaceMode);
+  const selectWorkspacePreset = async (value: 'rapidroom' | 'lightroom') => {
+    if (value === (appSettings?.workspacePreset ?? 'rapidroom') || workspaceMode === 'video') return;
+    const ui = useUIStore.getState();
+    const current = {
+      leftPanelWidth: ui.leftPanelWidth,
+      rightPanelWidth: ui.rightPanelWidth,
+      leftTopHeight: ui.leftTopHeight,
+      rightTopHeight: ui.rightTopHeight,
+      bottomDockHeight: ui.bottomDockHeight,
+      bottomPanelHeight: ui.bottomPanelHeight,
+      panelLayout: ui.panelLayout,
+      activePanels: ui.activePanels,
+      panelSwitcherPlacement: ui.panelSwitcherPlacement,
+      layoutVersion: WORKSPACE_LAYOUT_VERSION,
+      filmstripColumns: ui.filmstripColumns,
+      filmstripShowFileInfo: ui.filmstripShowFileInfo,
+    };
+    const tethering = await invoke<boolean>(Invokes.IsTetheringSupported).catch(() => false);
+    const workspace = workspaceForPreset(value, current, appSettings?.rapidroomWorkspaceBackup, {
+      tethering,
+      terminal: ui.terminalSupported,
+    });
+    ui.setUI({
+      ...workspace,
+      activePanel: workspace.activePanels.rightTop || null,
+      renderedPanel: workspace.activePanels.rightTop || null,
+    });
+    await onSettingsChange({
+      ...appSettings,
+      workspacePreset: value,
+      workspace,
+      rapidroomWorkspaceBackup: value === 'lightroom' ? current : appSettings?.rapidroomWorkspaceBackup,
+    });
   };
 
   const handleSaveAndRelaunch = async () => {
@@ -1295,6 +1338,33 @@ export default function SettingsPanel({
                                     }
                                   />
                                 </SettingItem>
+                                <SettingItem
+                                  label={t('settings.general.xmpNaming')}
+                                  description={t('settings.general.xmpNamingDesc')}
+                                >
+                                  <Dropdown
+                                    onChange={(value) =>
+                                      onSettingsChange({ ...appSettings, xmpNaming: value as 'adobe' | 'darktable' })
+                                    }
+                                    options={[
+                                      { value: 'adobe', label: t('settings.general.xmpNamingAdobe') },
+                                      { value: 'darktable', label: t('settings.general.xmpNamingDarktable') },
+                                    ]}
+                                    value={appSettings?.xmpNaming ?? 'adobe'}
+                                    triggerClassName="bg-bg-primary"
+                                  />
+                                </SettingItem>
+                                <SettingItem
+                                  inline
+                                  label={t('settings.general.xmpNewestWins')}
+                                  description={t('settings.general.xmpNewestWinsDesc')}
+                                >
+                                  <Switch
+                                    checked={appSettings?.xmpNewestWins ?? false}
+                                    id="xmp-newest-wins-toggle"
+                                    onChange={(checked) => onSettingsChange({ ...appSettings, xmpNewestWins: checked })}
+                                  />
+                                </SettingItem>
                               </div>
                             </motion.div>
                           )}
@@ -1340,6 +1410,40 @@ export default function SettingsPanel({
                       </SettingItem>
 
                       <FocusPeakingSetting appSettings={appSettings} onSettingsChange={onSettingsChange} />
+
+                      <SettingItem
+                        label={t('settings.general.workspacePreset')}
+                        description={t('settings.general.workspacePresetDesc')}
+                      >
+                        <div className="relative w-fit">
+                          <select
+                            aria-label={t('settings.general.workspacePreset')}
+                            value={appSettings?.workspacePreset ?? 'rapidroom'}
+                            disabled={workspaceMode === 'video'}
+                            onChange={(e) => selectWorkspacePreset(e.target.value as 'rapidroom' | 'lightroom')}
+                            className="appearance-none rounded border border-border-color bg-surface px-3 py-2 pr-8 text-text-primary disabled:opacity-50"
+                          >
+                            <option value="rapidroom">RapidRoom</option>
+                            <option value="lightroom">Lightroom Classic</option>
+                          </select>
+                          <ChevronDown
+                            aria-hidden="true"
+                            size={16}
+                            className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                          />
+                        </div>
+                      </SettingItem>
+                      <SettingItem
+                        label={t('settings.general.lightroomKeymap')}
+                        description={t('settings.general.lightroomKeymapDesc')}
+                      >
+                        <Switch
+                          id="lightroom-keymap-toggle"
+                          checked={!!appSettings?.lightroomKeymap}
+                          label={t('settings.general.lightroomKeymap')}
+                          onChange={(checked) => onSettingsChange({ ...appSettings, lightroomKeymap: checked })}
+                        />
+                      </SettingItem>
 
                       <SettingItem
                         label={t('settings.general.compactAdjustments')}
@@ -2282,7 +2386,10 @@ export default function SettingsPanel({
                                       value={processingSettings.imageCacheSize}
                                       defaultValue={5}
                                       onChange={(e) =>
-                                        handleProcessingSettingChange('imageCacheSize', parseInt(String(e.target.value)))
+                                        handleProcessingSettingChange(
+                                          'imageCacheSize',
+                                          parseInt(String(e.target.value)),
+                                        )
                                       }
                                       fillOrigin="min"
                                     />

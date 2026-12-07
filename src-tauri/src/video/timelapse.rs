@@ -24,8 +24,6 @@ use crate::decode::image_loader::decode_pristine;
 use crate::decode::white_balance::{WhiteBalance, adaptation_log_gains, rgb_to_lms};
 use crate::export::geometry::resize_unclamped;
 use crate::export::tasks::estimate_export_memory;
-use crate::library::file_ops::read_file_mapped;
-use crate::metadata::exif_processing::read_exposure_settings;
 use crate::render::cache_utils::stable_decode_settings;
 use crate::render::color_space::{srgb_transfer, working_luma};
 use crate::render::gpu::compute::{self, Slot};
@@ -422,8 +420,8 @@ pub fn linearized(image: &DynamicImage) -> DynamicImage {
 }
 
 fn exposure_of(path: &str) -> Option<f32> {
-    let bytes = read_file_mapped(Path::new(path)).ok()?;
-    let settings = read_exposure_settings(path, &bytes);
+    let file = crate::decode::rapidroom_image_loader::RawFile::open(Path::new(path)).ok()?;
+    let settings = crate::metadata::exif_processing::read_exposure_settings_in(path, &file);
     let time = settings.seconds.filter(|time| *time > 0.0)? as f64;
     let iso = settings.iso.filter(|iso| *iso > 0)? as f64;
     let aperture = settings.f_number.filter(|aperture| *aperture > 0.0)? as f64;

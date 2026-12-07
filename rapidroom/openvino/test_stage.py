@@ -59,6 +59,26 @@ class StageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             STAGE.verify(self.source, self.manifest)
 
+    def test_dependencies_must_be_bundled_or_known_system_libraries(self):
+        manifest = copy.deepcopy(self.manifest)
+        # The GPU plugin's OpenCL loader comes from the system and is optional at install time.
+        manifest['files'][0]['needed'] = ['libc.so.6', 'libOpenCL.so.1', 'runtime.so.1']
+        STAGE.verify(self.source, manifest)
+        manifest['files'][0]['needed'].append('libcuda.so.1')
+        with self.assertRaises(ValueError):
+            STAGE.verify(self.source, manifest)
+
+    def test_committed_manifest_ships_the_gpu_plugin_with_only_opencl_as_system_dependency(self):
+        import json
+        manifest = json.loads(STAGE.MANIFEST.read_text())
+        plugin = next(row for row in manifest['files'] if row['file'] == 'libopenvino_intel_gpu_plugin.so')
+        self.assertEqual(plugin['rpath'], ['$ORIGIN'])
+        self.assertIn('libOpenCL.so.1', plugin['needed'])
+        bundled = {row['file'] for row in manifest['files']} | set(manifest['aliases'])
+        system = [name for name in plugin['needed'] if name not in bundled]
+        self.assertEqual(set(system) - STAGE.SYSTEM_LIBRARIES, {'libOpenCL.so.1'})
+        self.assertEqual(manifest['bytes_unique'], sum(row['bytes'] for row in manifest['files']))
+
     def test_copy_failure_cleans_only_new_output(self):
         invalid = copy.deepcopy(self.manifest)
         invalid['notices'] = [{'file': 'missing', 'bytes': 1, 'sha256': '0'*64}]

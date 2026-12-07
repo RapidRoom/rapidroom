@@ -30,6 +30,12 @@ export const getDefaultAdjustmentsFor = async (path: string): Promise<Adjustment
   return loaded ? structuredClone(loaded) : (await fetchImageDefaults(path)).adjustments;
 };
 
+/** Returns a check that is true while the photo open now is still the one open when this was called. */
+export const captureOpenImage = () => {
+  const path = useEditorStore.getState().selectedImage?.path ?? null;
+  return () => (useEditorStore.getState().selectedImage?.path ?? null) === path;
+};
+
 export const getOpenImageDefaults = async (): Promise<Adjustments> => {
   const { selectedImage } = useEditorStore.getState();
   return selectedImage ? getDefaultAdjustmentsFor(selectedImage.path) : structuredClone(INITIAL_ADJUSTMENTS);

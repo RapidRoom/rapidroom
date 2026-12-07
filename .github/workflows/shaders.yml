@@ -14,6 +14,7 @@ on:
       - 'src-tauri/Cargo.lock'
       - '.github/workflows/shaders.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src-tauri/src/shaders/**'
       - 'src-tauri/src/render/**'
@@ -31,6 +32,7 @@ concurrency:
 
 jobs:
   compile:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.platform }}
     strategy:

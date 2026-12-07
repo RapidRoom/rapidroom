@@ -1,0 +1,13 @@
+{
+  "id": "618-rust-validation",
+  "title": "Hardening: .cube LUTs with an input-range line load, shaper LUTs and NaN samples are refused clearly, replaced raws re-read their as-shot data, damaged AI patches no longer panic, effect-map references stay in the cache folder",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (code review 2026-12)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": false,
+  "notes": "Low-severity items of the 2026-12 code review. Files that failed to load before (a LUT_3D_INPUT_RANGE line after LUT_3D_SIZE) now load; nothing that loaded before changes. The as-shot cache is keyed on size and modification time for raws too and is bounded. Same bugs exist upstream."
+}

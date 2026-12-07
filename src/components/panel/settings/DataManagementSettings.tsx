@@ -19,6 +19,7 @@ interface StorageUsage {
   aiDenoise: number;
   aiUpscale: number;
   aiMaps: number;
+  searchIndex: number;
   metadata: number;
   immich: number;
   immichProjects: number;
@@ -96,6 +97,7 @@ const storageEntries: Array<StorageItem | StorageGroup> = [
       set: (settings, gb) => ({ ...settings, aiMapsCacheLimitGb: gb }),
     },
   },
+  { key: 'searchIndex', color: 'bg-[#8b9bb4]' },
   { key: 'models', color: 'bg-[#b0a189]' },
   {
     key: 'immich',
@@ -375,6 +377,11 @@ export default function DataManagementSettings({
       message: t('settings.data.modals.aiMapsMessage'),
       success: t('settings.data.statuses.cleared'),
     },
+    searchIndex: {
+      invoke: Invokes.ClearSearchIndex,
+      message: t('settings.data.modals.searchIndexMessage'),
+      success: t('settings.data.statuses.cleared'),
+    },
     models: {
       invoke: Invokes.ClearAiModels,
       message: t('settings.data.modals.modelsMessage'),
@@ -477,7 +484,9 @@ export default function DataManagementSettings({
           const { resetWorkspaceLayout, workspaceMode, videoLayout } = useUIStore.getState();
           const workspace = resetWorkspaceLayout(false);
           const key = workspaceSettingsKey(layoutSlot(workspaceMode, videoLayout));
-          await onSettingsChange({ ...appSettings, [key]: workspace } as AppSettings);
+          const resetPreset =
+            workspaceMode === 'video' ? {} : { workspacePreset: 'rapidroom', rapidroomWorkspaceBackup: undefined };
+          await onSettingsChange({ ...appSettings, ...resetPreset, [key]: workspace } as AppSettings);
           return t('settings.data.statuses.layoutResetSuccess');
         }),
     });

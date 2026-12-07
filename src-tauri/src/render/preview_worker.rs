@@ -41,6 +41,7 @@ pub(crate) fn process_preview_job(
     compute_waveform: bool,
     active_waveform_channel: Option<&str>,
     influence: Option<Influence>,
+    scope_mask: Option<&str>,
     source: Option<&PreviewSelection>,
     target: PreviewTarget,
 ) -> Result<Vec<u8>, String> {
@@ -286,6 +287,9 @@ pub(crate) fn process_preview_job(
                 path: loaded_image.path.clone(),
                 compute_waveform,
                 active_waveform_channel: channel_filter,
+                scope_weights: scope_mask
+                    .and_then(|id| editor_render.mask_bitmap(id))
+                    .map(|bitmap| std::sync::Arc::new(bitmap.clone())),
                 sender: tx,
                 space: render.output_space,
             })
@@ -484,10 +488,11 @@ pub fn start_analytics_worker(app_handle: tauri::AppHandle) {
             }
 
             let frame = job.frame.into_srgb();
-            let histogram_data = calculate_histogram(&frame).ok();
+            let weights = job.scope_weights.as_deref();
+            let histogram_data = calculate_histogram(&frame, weights).ok();
 
             let waveform_data = if job.compute_waveform {
-                calculate_waveform(&frame, job.active_waveform_channel.as_deref()).ok()
+                calculate_waveform(&frame, job.active_waveform_channel.as_deref(), weights).ok()
             } else {
                 None
             };
@@ -549,6 +554,7 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             job.compute_waveform,
             job.active_waveform_channel.as_deref(),
             job.influence,
+            job.scope_mask.as_deref(),
             Some(&job.source),
             PreviewTarget::Editor,
         )
@@ -592,6 +598,7 @@ fn run_viewer_job(app_handle: &tauri::AppHandle) {
             None,
             false,
             false,
+            None,
             None,
             None,
             None,

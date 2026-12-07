@@ -1,6 +1,8 @@
+import { usePointColorPicker } from '../../../hooks/usePointColorPicker';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
+import ClippingPreviewFilter, { CLIPPING_PREVIEW_FILTER_ID } from '../../rapidroom/ClippingPreviewFilter';
 import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { Stage, Layer, Ellipse, Line, Transformer, Group, Circle, Rect, Arrow } from 'react-konva';
@@ -23,6 +25,7 @@ import {
   GuideOrientation,
   RelightLight,
   createRelightLight,
+  insertRelightLight,
 } from '../../../utils/adjustments';
 import { Mask, SubMask, SubMaskMode, ToolType, type MaskParameters } from '../../../types/masks';
 import { AppSettings } from '../../../types/settings';
@@ -31,6 +34,7 @@ import { Invokes } from '../../../types/invokes';
 import { Panel } from '../../../types/ui';
 import { RenderSize } from '../../../hooks/useImageRenderSize';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import { useWarpMatrices } from '../../../hooks/useWarpMatrices';
 import { useTranslation } from 'react-i18next';
 import {
   isVideoPlaying as isPlaybackRunning,
@@ -70,6 +74,7 @@ import CloneSourceOverlay from './overlays/CloneSourceOverlay';
 import { ROTATE_RING_PX, rotateCursor } from '../../../utils/rotateCursor';
 import {
   PenMaskShape,
+  PolygonMaskShape,
   PlaneEllipseShape,
   PlaneRectangleShape,
   RectangleMaskShape,
@@ -127,12 +132,6 @@ interface DirectPatchMarker {
   cy: number;
   isAi: boolean;
   isLoading: boolean;
-}
-
-interface GuidedPerspectiveResult {
-  valid?: boolean;
-  forwardH?: number[];
-  forward_h?: number[];
 }
 
 declare global {
@@ -215,8 +214,6 @@ interface MaskOverlayProps {
   zoomScale: number;
 }
 
-const IDENTITY_3X3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-
 const WB_DRAG_THRESHOLD = 4;
 const WB_SWATCH_OFFSET = 18;
 
@@ -273,43 +270,6 @@ const SampleOutline = ({ x, y, width, height, zoomScale, dashed = false }: Sampl
     />
   </>
 );
-
-function multiply3x3(a: number[], b: number[]): number[] {
-  if (!a || !b) return IDENTITY_3X3;
-  const out = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  for (let i = 0; i < 3; i++) {
-    for (let j = 0; j < 3; j++) {
-      out[i * 3 + j] = a[i * 3 + 0] * b[0 * 3 + j] + a[i * 3 + 1] * b[1 * 3 + j] + a[i * 3 + 2] * b[2 * 3 + j];
-    }
-  }
-  return out;
-}
-
-function invert3x3(h: number[]): number[] {
-  if (!h) return IDENTITY_3X3;
-  const a = h[0],
-    b = h[1],
-    c = h[2],
-    d = h[3],
-    e = h[4],
-    f = h[5],
-    g = h[6],
-    hh = h[7],
-    i = h[8];
-  const A = e * i - f * hh,
-    B = f * g - d * i,
-    C = d * hh - e * g;
-  const D = c * hh - b * i,
-    E = a * i - c * g,
-    F = b * g - a * hh;
-  const G = b * f - c * e,
-    H = c * d - a * f,
-    I = a * e - b * d;
-  const det = a * A + b * B + c * C;
-  if (Math.abs(det) < 1e-15) return IDENTITY_3X3;
-  const inv = 1.0 / det;
-  return [A * inv, D * inv, G * inv, B * inv, E * inv, H * inv, C * inv, F * inv, I * inv];
-}
 
 function project3x3(h: number[], x: number, y: number): { x: number; y: number } {
   if (!h) return { x, y };
@@ -1096,15 +1056,22 @@ const MaskOverlay = memo(
       strokeWidth: isSelected ? 3 : 2,
     };
 
-    if (subMask.type === Mask.Rectangle || subMask.type === Mask.Pen || (subMask.type === Mask.Radial && p.plane)) {
+    if (
+      subMask.type === Mask.Rectangle ||
+      subMask.type === Mask.Pen ||
+      subMask.type === Mask.Polygon ||
+      (subMask.type === Mask.Radial && p.plane)
+    ) {
       const ShapeMask =
         subMask.type === Mask.Pen
           ? PenMaskShape
-          : subMask.type === Mask.Radial
-            ? PlaneEllipseShape
-            : p.plane
-              ? PlaneRectangleShape
-              : RectangleMaskShape;
+          : subMask.type === Mask.Polygon
+            ? PolygonMaskShape
+            : subMask.type === Mask.Radial
+              ? PlaneEllipseShape
+              : p.plane
+                ? PlaneRectangleShape
+                : RectangleMaskShape;
       return (
         <ShapeMask
           parameters={p}
@@ -1653,6 +1620,8 @@ const ImageCanvas = memo(
     subscribeViewTransform,
   }: ImageCanvasProps) => {
     const interactivePatch = useEditorStore((state) => state.interactivePatch);
+    const clippingPreview = useEditorStore((state) => state.clippingPreview);
+    const previewShowsInfluence = useEditorStore((state) => state.previewShowsInfluence);
     const isVideoPlaying = useVideoPlaying();
     const liveStamps = useVideoRetouch() && isAiEditing;
     const maskContainer = isMasking
@@ -1726,8 +1695,7 @@ const ImageCanvas = memo(
     const [draftGuideLine, setDraftGuideLine] = useState<{ p1: Coord; p2: Coord } | null>(null);
     const [localDragLines, setLocalDragLines] = useState<GuideLine[] | null>(null);
 
-    const [forwardH, setForwardH] = useState<number[]>(IDENTITY_3X3);
-    const [invH, setInvH] = useState<number[]>(IDENTITY_3X3);
+    const { forwardH, invH } = useWarpMatrices(selectedImage, adjustments);
 
     const [isCropViewVisible, setIsCropViewVisible] = useState(false);
     const cropImageRef = useRef<HTMLImageElement>(null);
@@ -2137,6 +2105,12 @@ const ImageCanvas = memo(
       zoomScale: effectiveZoomScale,
       setAdjustments,
     });
+    const { isActive: isPointColorPickerActive, start: startPointColorPick } = usePointColorPicker({
+      getCanvasPointer,
+      imageRenderSize,
+      zoomScale: effectiveZoomScale,
+      setAdjustments,
+    });
     const brushStageSize = (brushSettings?.size ?? 0) / effectiveZoomScale;
     const brushImageSpaceSize = brushStageSize / (imageRenderSize.scale || 1);
 
@@ -2468,71 +2442,6 @@ const ImageCanvas = memo(
       [subscribeViewTransform],
     );
 
-    useEffect(() => {
-      const calcMatrix = async () => {
-        if (!selectedImage?.width || !selectedImage?.height) return;
-        const Ow = selectedImage.width;
-        const Oh = selectedImage.height;
-        let guidedH = IDENTITY_3X3;
-        const lines = adjustments.guidedPerspective?.lines || [];
-        if (lines.length >= 2) {
-          try {
-            const res: GuidedPerspectiveResult = await invoke('calculate_guided_perspective', {
-              lines,
-              width: Ow,
-              height: Oh,
-            });
-            const calculatedH = res.forwardH ?? res.forward_h;
-            if (res.valid && calculatedH) {
-              guidedH = calculatedH;
-            }
-          } catch (e) {
-            console.error('Matrix calculation failed', e);
-          }
-        }
-        const ref_dim = 2000.0;
-        const p_vert = ((adjustments.transformVertical ?? 0) / 100000.0) * (ref_dim / Oh);
-        const p_horiz = (-(adjustments.transformHorizontal ?? 0) / 100000.0) * (ref_dim / Ow);
-        const theta = ((adjustments.transformRotate ?? 0) * Math.PI) / 180.0;
-        const aspect = adjustments.transformAspect ?? 0;
-        const aspect_factor = aspect >= 0.0 ? 1.0 + aspect / 100.0 : 1.0 / (1.0 + Math.abs(aspect) / 100.0);
-        const scale_factor = (adjustments.transformScale ?? 100) / 100.0;
-        const off_x = ((adjustments.transformXOffset ?? 0) / 100.0) * Ow;
-        const off_y = ((adjustments.transformYOffset ?? 0) / 100.0) * Oh;
-
-        const cx = Ow / 2.0;
-        const cy = Oh / 2.0;
-        const t_center = [1, 0, cx, 0, 1, cy, 0, 0, 1];
-        const t_uncenter = [1, 0, -cx, 0, 1, -cy, 0, 0, 1];
-        const m_perspective = [1, 0, 0, 0, 1, 0, p_horiz, p_vert, 1];
-        const m_rotate = [Math.cos(theta), -Math.sin(theta), 0, Math.sin(theta), Math.cos(theta), 0, 0, 0, 1];
-        const m_scale = [scale_factor * aspect_factor, 0, 0, 0, scale_factor, 0, 0, 0, 1];
-        const m_offset = [1, 0, off_x, 0, 1, off_y, 0, 0, 1];
-
-        let f = multiply3x3(t_center, m_offset);
-        f = multiply3x3(f, m_perspective);
-        f = multiply3x3(f, m_rotate);
-        f = multiply3x3(f, m_scale);
-        f = multiply3x3(f, guidedH);
-        f = multiply3x3(f, t_uncenter);
-
-        setForwardH(f);
-        setInvH(invert3x3(f));
-      };
-      calcMatrix();
-    }, [
-      selectedImage?.width,
-      selectedImage?.height,
-      adjustments.guidedPerspective?.lines,
-      adjustments.transformVertical,
-      adjustments.transformHorizontal,
-      adjustments.transformRotate,
-      adjustments.transformAspect,
-      adjustments.transformScale,
-      adjustments.transformXOffset,
-      adjustments.transformYOffset,
-    ]);
-
     const mapUvToScreen = useCallback(
       (uv: Coord, isWarped = false) => {
         if (!uncroppedImageRenderSize?.width || !uncroppedImageRenderSize?.height) return { x: 0, y: 0 };
@@ -2667,8 +2576,13 @@ const ImageCanvas = memo(
       (pos: Coord) => {
         const uv = mapCanvasPointToUv(pos, true);
         const light = createRelightLight(uv.x, uv.y);
-        setAdjustments((prev: Adjustments) => ({ ...prev, relightLights: [...(prev.relightLights || []), light] }));
-        setEditor({ activeRelightLightId: light.id });
+        let inserted = false;
+        setAdjustments((prev: Adjustments) => {
+          const next = insertRelightLight(prev, light);
+          inserted = next !== prev;
+          return next;
+        });
+        if (inserted) setEditor({ activeRelightLightId: light.id });
       },
       [mapCanvasPointToUv, setAdjustments, setEditor],
     );
@@ -2969,6 +2883,10 @@ const ImageCanvas = memo(
           return;
         }
 
+        if (isPointColorPickerActive) {
+          void startPointColorPick(e);
+          return;
+        }
         if (isMixerPickerActive) {
           startMixerPick(e);
           return;
@@ -3037,13 +2955,14 @@ const ImageCanvas = memo(
             };
           } else if (activeSubMask.type === Mask.Rectangle) {
             initialParams = { ...initialParams, centerX: x, centerY: y, width: 0, height: 0, rotation: 0 };
-          } else if (activeSubMask.type === Mask.Pen) {
+          } else if (activeSubMask.type === Mask.Pen || activeSubMask.type === Mask.Polygon) {
             const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
             const shown =
               maskTrackWarp && isMasking
                 ? mapParameters(activeSubMask.type, activeSubMask.parameters, maskTrackWarp)
                 : activeSubMask.parameters;
-            initialParams = { ...shown, points: [...(shown.points ?? []), newPenPoint({ x, y })] };
+            const point = activeSubMask.type === Mask.Pen ? newPenPoint({ x, y }) : { x, y };
+            initialParams = { ...shown, points: [...(shown.points ?? []), point] };
             updateSubMask(activeId, { parameters: initialParams });
           }
 
@@ -3180,6 +3099,8 @@ const ImageCanvas = memo(
         isWbPickerActive,
         isInsideImage,
         isMixerPickerActive,
+        isPointColorPickerActive,
+        startPointColorPick,
         startMixerPick,
         isInitialDrawing,
         maskTrackWarp,
@@ -3228,6 +3149,7 @@ const ImageCanvas = memo(
           return;
         }
 
+        if (isPointColorPickerActive) return;
         if (isMixerPickerActive) {
           return;
         }
@@ -3477,6 +3399,8 @@ const ImageCanvas = memo(
         isToolActive,
         isWbPickerActive,
         isMixerPickerActive,
+        isPointColorPickerActive,
+        startPointColorPick,
         keyPickerMaskId,
         isInitialDrawing,
         activeMaskId,
@@ -3590,7 +3514,7 @@ const ImageCanvas = memo(
         isDrawing.current = false;
         const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
 
-        if (activeSubMask.type === Mask.Pen) {
+        if (activeSubMask.type === Mask.Pen || activeSubMask.type === Mask.Polygon) {
           if (localInitialDrawParams) updateSubMask(activeId, { parameters: localInitialDrawParams });
           setLocalInitialDrawParams(null);
           dragStartPointer.current = null;
@@ -3808,30 +3732,53 @@ const ImageCanvas = memo(
       }
     }, [resetWbSample]);
 
+    const drawingHandlers = useRef({ move: handleMove, end: handleUp });
+    useLayoutEffect(() => {
+      drawingHandlers.current = { move: handleMove, end: handleUp };
+    }, [handleMove, handleUp]);
+    const removeTouchListeners = useRef<(() => void) | null>(null);
+    const watchDrawing = isToolActive || isWbPickerActive;
+
     useEffect(() => {
-      if (!isToolActive && !isWbPickerActive) return;
-
-      function onGlobalMove(e: MouseEvent | TouchEvent) {
-        if (!isDrawing.current) return;
-        handleMove(e);
-      }
-
-      function onGlobalUp() {
-        if (!isDrawing.current) return;
-        handleUp();
-      }
-
-      window.addEventListener('mousemove', onGlobalMove, { passive: false });
-      window.addEventListener('mouseup', onGlobalUp);
-      window.addEventListener('touchmove', onGlobalMove, { passive: false });
-      window.addEventListener('touchcancel', onGlobalUp);
-      return () => {
-        window.removeEventListener('mousemove', onGlobalMove);
-        window.removeEventListener('mouseup', onGlobalUp);
-        window.removeEventListener('touchmove', onGlobalMove);
-        window.removeEventListener('touchcancel', onGlobalUp);
+      if (!watchDrawing) return;
+      const move = (event: MouseEvent) => {
+        if (isDrawing.current) drawingHandlers.current.move(event);
       };
-    }, [isToolActive, isWbPickerActive, handleMove, handleUp]);
+      const end = () => {
+        if (isDrawing.current) drawingHandlers.current.end();
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', end);
+      return () => {
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', end);
+        removeTouchListeners.current?.();
+      };
+    }, [watchDrawing]);
+
+    const handleDrawingTouchStart = (event: KonvaPointerEvent) => {
+      handleStart(event);
+      if (!watchDrawing || !isDrawing.current) return;
+      removeTouchListeners.current?.();
+      const move = (event: TouchEvent) => {
+        if (isDrawing.current) drawingHandlers.current.move(event);
+      };
+      const end = () => {
+        removeTouchListeners.current?.();
+        if (isDrawing.current) drawingHandlers.current.end();
+      };
+      // The canvas already sets touch-action: none. This window listener only
+      // keeps the current stroke tracking outside the canvas.
+      window.addEventListener('touchmove', move, { passive: true });
+      window.addEventListener('touchend', end);
+      window.addEventListener('touchcancel', end);
+      removeTouchListeners.current = () => {
+        window.removeEventListener('touchmove', move);
+        window.removeEventListener('touchend', end);
+        window.removeEventListener('touchcancel', end);
+        removeTouchListeners.current = null;
+      };
+    };
 
     const handleStraightenMouseDown = (e: KonvaPointerEvent) => {
       if ('button' in e.evt && e.evt.button !== 0 && !('touches' in e.evt)) {
@@ -3955,6 +3902,7 @@ const ImageCanvas = memo(
         return 'crosshair';
       }
       if (isMixerPickerDragging) return 'move';
+      if (isPointColorPickerActive) return 'crosshair';
       if (isMixerPickerActive || keyPickerMaskId) return pickerHover.visible ? 'none' : 'crosshair';
       if (isParametricActive) return 'crosshair';
       if (isInitialDrawing) return 'crosshair';
@@ -3972,6 +3920,7 @@ const ImageCanvas = memo(
       isWbPickerActive,
       isMixerPickerDragging,
       isMixerPickerActive,
+      isPointColorPickerActive,
       wbBox,
       pickerHover.visible,
       isInitialDrawing,
@@ -4038,6 +3987,10 @@ const ImageCanvas = memo(
             overflow: 'visible',
           };
 
+    const activeClippingMode =
+      !isWgpuActive && !isCropping && !showOriginal && !previewShowsInfluence ? (clippingPreview?.mode ?? null) : null;
+    const clippingFilter = activeClippingMode ? `url(#${CLIPPING_PREVIEW_FILTER_ID})` : undefined;
+
     return (
       <div className="relative" style={{ width: '100%', height: '100%', cursor: effectiveCursor }}>
         <div
@@ -4057,9 +4010,11 @@ const ImageCanvas = memo(
           >
             <div className="absolute inset-0 w-full h-full">
               <svg className="pointer-events-none" style={imageBoxStyle}>
+                {activeClippingMode && <ClippingPreviewFilter mode={activeClippingMode} />}
                 {displayState.base && (!isWgpuActive || isWgpuHandoffFading) && (
                   <image
                     href={displayState.base}
+                    filter={clippingFilter}
                     x="0"
                     y="0"
                     width="100%"
@@ -4075,6 +4030,7 @@ const ImageCanvas = memo(
                 {displayState.fade && !isWgpuActive && (
                   <image
                     href={displayState.fade}
+                    filter={clippingFilter}
                     x="0"
                     y="0"
                     width="100%"
@@ -4090,6 +4046,7 @@ const ImageCanvas = memo(
                 {visiblePatch && !isWgpuActive && (
                   <image
                     href={visiblePatch.url}
+                    filter={clippingFilter}
                     x={`${visiblePatch.normX * 100}%`}
                     y={`${visiblePatch.normY * 100}%`}
                     width={`${visiblePatch.normW * 100}%`}
@@ -4199,6 +4156,7 @@ const ImageCanvas = memo(
                   isAiEditing ||
                   isWbPickerActive ||
                   isMixerPickerActive ||
+                  isPointColorPickerActive ||
                   showRelightLights ||
                   showCenterMarker) &&
                   viewportWidth > 0 &&
@@ -4225,7 +4183,7 @@ const ImageCanvas = memo(
                         height={viewportHeight}
                         onMouseDown={handleStart}
                         onDblClick={isMixerPickerActive ? resetMixerPick : undefined}
-                        onTouchStart={handleStart}
+                        onTouchStart={handleDrawingTouchStart}
                         onMouseEnter={handleMouseEnter}
                         onMouseLeave={handleMouseLeave}
                         onMouseMove={handleMove}

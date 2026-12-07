@@ -1337,6 +1337,8 @@ fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, St
     Ok(scalar_attributes(&properties))
 }
 
+const RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW: f64 = 0.25;
+
 pub(crate) const BASIC_MAPPINGS: &[(&str, &str)] = &[
     ("Exposure2012", "exposure"),
     ("Contrast2012", "contrast"),
@@ -1481,6 +1483,18 @@ fn convert_xmp_to_preset_with_crop(
                 adjustments.insert(rr_key.to_string(), json_val);
             }
         }
+    }
+
+    if image_kind == Some(XmpImageKind::Raw)
+        && let Some(dehaze) = adjustments
+            .get("dehaze")
+            .and_then(Value::as_f64)
+            .filter(|value| *value < 0.0)
+    {
+        adjustments.insert(
+            "dehaze".to_string(),
+            json!(dehaze * RAW_NEGATIVE_DEHAZE_TO_RAPIDRAW),
+        );
     }
 
     import_legacy_basic_adjustments(&attrs, &mut adjustments, image_kind);
@@ -2939,6 +2953,40 @@ mod tests {
     }
 
     #[test]
+    fn scales_only_negative_dehaze_for_raw_sidecars() {
+        let xmp = r#"<rdf:Description
+            crs:Dehaze="-40" crs:Clarity2012="-20" crs:Texture="-20" />"#;
+        let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
+        assert_eq!(raw.adjustments["dehaze"], json!(-10.0));
+        assert_eq!(raw.adjustments["clarity"], json!(-20));
+        assert_eq!(raw.adjustments["structure"], json!(-20));
+
+        let positive = convert_adobe_camera_raw_xmp_to_preset(
+            &xmp.replace("Dehaze=\"-40\"", "Dehaze=\"+40\""),
+            XmpImageKind::Raw,
+        )
+        .unwrap();
+        assert_eq!(positive.adjustments["dehaze"], json!(40));
+
+        let preset = convert_xmp_to_preset(xmp).unwrap();
+        assert_eq!(preset.adjustments["dehaze"], json!(-40));
+        let rendered =
+            convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::RenderedJpeg).unwrap();
+        assert_eq!(rendered.adjustments["dehaze"], json!(-40));
+    }
+
+    #[test]
+    fn scales_negative_dehaze_through_raw_sidecar_entry_point() {
+        let preset = convert_xmp_sidecar_to_preset_for_image(
+            r#"<rdf:Description crs:Dehaze="-40" />"#,
+            Path::new("photo.ARW"),
+        )
+        .unwrap();
+
+        assert_eq!(preset.adjustments["dehaze"], json!(-10.0));
+    }
+
+    #[test]
     fn prefers_pv2012_values_and_curves_over_legacy_fallbacks() {
         let preset = convert_xmp_to_preset(
             r#"<rdf:Description
@@ -3306,6 +3354,28 @@ mod tests {
             preset.adjustments["whiteBalance"],
             json!({"temperature": 6190.0, "tint": 12.0})
         );
+    }
+
+    #[test]
+    fn named_preset_fixture_matches_absolute_sidecar_conversion() {
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../src/utils/rapidroom/lightroomWhiteBalancePresets.fixture.json"
+        ))
+        .unwrap();
+        for (name, fixture) in fixtures["presets"].as_object().unwrap() {
+            let source = &fixture["xmp"];
+            let expected = &fixture["adjustments"];
+            let xmp = format!(
+                r#"<rdf:Description crs:WhiteBalance="{}" crs:Temperature="{}" crs:Tint="{:+}" />"#,
+                source["whiteBalance"].as_str().unwrap(),
+                source["temperature"].as_i64().unwrap(),
+                source["tint"].as_i64().unwrap(),
+            );
+            let preset = convert_xmp_sidecar_to_preset(&xmp).unwrap();
+            for key in ["temperature", "tint", "whiteBalance"] {
+                assert_eq!(preset.adjustments[key], expected[key], "{name}: {key}");
+            }
+        }
     }
 
     #[test]

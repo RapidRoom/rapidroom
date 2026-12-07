@@ -19,7 +19,7 @@ use crate::ai::models::AiState;
 use crate::app::launch_request::ExternalEditSession;
 use crate::decode::as_shot::AsShot;
 use crate::integrations::tethering::CameraSession;
-use crate::merge::MergeSession;
+use crate::merge::MergeSlot;
 use crate::render::analytics::AnalyticsFrame;
 use crate::render::cache_utils::{DecodeFlights, DecodedImageCache};
 use crate::render::color_space::OutputColorSpace;
@@ -267,6 +267,7 @@ pub struct PreviewJob {
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
     pub influence: Option<crate::rapidroom::influence::Influence>,
+    pub scope_mask: Option<String>,
     pub responder: tokio::sync::oneshot::Sender<Result<Vec<u8>, String>>,
 }
 
@@ -310,6 +311,7 @@ pub struct AnalyticsJob {
     pub frame: AnalyticsFrame,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
+    pub scope_weights: Option<crate::render::analytics::ScopeWeights>,
 }
 
 pub struct AnalyticsConfig {
@@ -317,6 +319,7 @@ pub struct AnalyticsConfig {
     pub path: String,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
+    pub scope_weights: Option<crate::render::analytics::ScopeWeights>,
     pub sender: Sender<AnalyticsJob>,
     pub space: OutputColorSpace,
 }
@@ -330,6 +333,10 @@ pub struct ThumbnailManager {
     pub queue: Mutex<VecDeque<String>>,
     pub cvar: Condvar,
     pub processing_now: Mutex<HashSet<String>>,
+    /// Paths asked for again while a worker was already on them: run once more when it finishes.
+    pub rerun: Mutex<HashSet<String>>,
+    /// Paths whose result was thrown away as stale once already: the next result is kept.
+    pub retried: Mutex<HashSet<String>>,
     pub rotational_disk: AtomicBool,
     pub io_gate: Mutex<()>,
 }
@@ -340,6 +347,8 @@ impl ThumbnailManager {
             queue: Mutex::new(VecDeque::new()),
             cvar: Condvar::new(),
             processing_now: Mutex::new(HashSet::new()),
+            rerun: Mutex::new(HashSet::new()),
+            retried: Mutex::new(HashSet::new()),
             rotational_disk: AtomicBool::new(false),
             io_gate: Mutex::new(()),
         })
@@ -386,10 +395,38 @@ pub struct McpEditorState {
 }
 
 #[cfg(feature = "mcp")]
+#[derive(Default)]
+pub struct McpMirror {
+    pub port: u16,
+    pub generation: u64,
+    pub editor: Option<McpEditorState>,
+}
+
+#[cfg(feature = "mcp")]
+impl McpMirror {
+    pub fn stop(&mut self) {
+        self.port = 0;
+        self.generation += 1;
+        self.editor = None;
+    }
+
+    pub fn publish(
+        &mut self,
+        generation: u64,
+        editor: Option<McpEditorState>,
+    ) -> Result<(), String> {
+        if self.port == 0 || generation != self.generation {
+            return Err("AI control session changed".into());
+        }
+        self.editor = editor;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "mcp")]
 pub struct McpRuntime {
     pub server: TokioMutex<Option<tokio::task::JoinHandle<()>>>,
-    pub port: Mutex<u16>,
-    pub editor_state: Mutex<Option<McpEditorState>>,
+    pub mirror: Mutex<McpMirror>,
     pub ui_waiters: Mutex<HashMap<String, oneshot::Sender<Result<serde_json::Value, String>>>>,
     pub(crate) name_echoes: Mutex<crate::app::assistant_text::NameEchoes>,
 }
@@ -399,8 +436,7 @@ impl McpRuntime {
     pub fn new() -> Self {
         Self {
             server: TokioMutex::new(None),
-            port: Mutex::new(0),
-            editor_state: Mutex::new(None),
+            mirror: Mutex::default(),
             ui_waiters: Mutex::new(HashMap::new()),
             name_echoes: Mutex::new(crate::app::assistant_text::NameEchoes::default()),
         }
@@ -429,7 +465,7 @@ pub struct AppState {
     pub export_task_token: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     pub denoise_result: crate::ai::denoising::DenoiseResult,
     pub denoise_jobs: crate::ai::denoising::DenoiseJobs,
-    pub merge_session: Arc<Mutex<Option<Box<dyn MergeSession>>>>,
+    pub merge_session: Arc<Mutex<MergeSlot>>,
     pub merge_generation: Arc<AtomicU64>,
     pub indexing_task_handle: Mutex<Option<JoinHandle<()>>>,
     pub lut_cache: Mutex<LutCache>,
@@ -443,6 +479,7 @@ pub struct AppState {
     pub analytics_worker_tx: Mutex<Option<Sender<AnalyticsJob>>>,
     pub analytics_channel: Mutex<Option<tauri::ipc::Channel>>,
     pub mask_cache: Mutex<HashMap<u64, GrayImage>>,
+    pub ai_bitmap_cache: Mutex<crate::masks::ai::AiBitmapCache>,
     pub patch_cache: Mutex<HashMap<String, serde_json::Value>>,
     pub uncropped_source_cache: Mutex<HashMap<u64, Arc<DynamicImage>>>,
     pub thumbnail_source_cache: Mutex<HashMap<String, Arc<ThumbnailSource>>>,

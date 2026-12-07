@@ -1,0 +1,12 @@
+{
+  "id": "stream-video-audio",
+  "title": "Bound audio memory use when reversing video or mixing nested sequences",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Reverse audio retains a fixed-size block in memory. Nested mixes stream to the cache. WAV output retains the existing sample order and format."
+}

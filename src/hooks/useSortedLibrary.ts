@@ -1,6 +1,6 @@
 import { captureSortTime } from '../utils/captureTime';
 import { useMemo } from 'react';
-import { useLibraryStore } from '../store/useLibraryStore';
+import { SimilaritySearch, useLibraryStore } from '../store/useLibraryStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import {
   RawStatus,
@@ -14,7 +14,14 @@ import {
 import { GroupingMode } from '../types/settings';
 import { buildImageGroups, GroupBadgeInfo, GroupId } from '../utils/imageGrouping';
 import { collapseStacks } from '../utils/photoStacks';
-
+import { useFocusScoreStore } from '../store/useFocusScoreStore';
+import { getGroupingMode, useGroupingMode } from '../utils/groupingMode';
+import {
+  type FocusScores,
+  compareSharpness,
+  matchesSharpnessFilter,
+  sharpnessFilterActive,
+} from '../utils/focusScores';
 
 export const ADVANCED_QUERY_REGEX =
   /^(iso|aperture|f|shutter|s|focal|mm|rating|color|camera|make|model|lens)(?=\s*[:<>=])\s*(?::)?\s*(>=|<=|>|<|=)?\s*(.+)$/i;
@@ -49,10 +56,24 @@ const parseFocalLength = (val: string | undefined): number => {
 
 const nameCollator = new Intl.Collator(undefined, { numeric: true });
 
+// Folder tree order: compare folder names level by level, so a folder comes
+// right before its sub-folders and "2024-02" sorts before "2024-10".
+export const compareFolders = (pathA: string, pathB: string): number => {
+  const folderOf = (path: string) => path.split('?vc=')[0].split(/[\\/]/).slice(0, -1);
+  const a = folderOf(pathA);
+  const b = folderOf(pathB);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    // The numeric collator reads "Trip 01" and "Trip 1" as equal; the tie-break keeps two folders apart.
+    const order = nameCollator.compare(a[i], b[i]) || a[i].localeCompare(b[i]);
+    if (order !== 0) return order;
+  }
+  return a.length - b.length;
+};
+
 const normalizeExifDate = (val: string | undefined): string =>
   val ? val.trim().replace(/^(\d{4})[:-](\d{2})[:-](\d{2})[T ]?/, '$1-$2-$3 ') : '';
 
-const EXIF_SORT_KEYS = new Set(['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
+const EXIF_SORT_KEYS = new Set(['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length']);
 const EXIF_QUERY_FIELDS = new Set([
   'iso',
   'aperture',
@@ -67,6 +88,7 @@ const EXIF_QUERY_FIELDS = new Set([
   'lens',
 ]);
 const NO_EXIF: Record<string, Record<string, string>> = {};
+const NO_FOCUS_SCORES: FocusScores = {};
 
 function usesExif(sortCriteria: { key: string }, searchCriteria: { tags: string[] }): boolean {
   if (EXIF_SORT_KEYS.has(sortCriteria.key)) return true;
@@ -121,10 +143,12 @@ type LibrarySortState = Pick<
   ReturnType<typeof useLibraryStore.getState>,
   'imageList' | 'imageRatings' | 'filterCriteria' | 'sortCriteria'
 > & {
+  similaritySearch?: SimilaritySearch | null;
   searchCriteria: SearchCriteria;
   denoiseStatuses?: Record<string, { marked: boolean; denoised: boolean }>;
   expandedStacks?: Set<string>;
   exifByPath?: Record<string, Record<string, string>>;
+  focusScores?: FocusScores;
 };
 
 type SettingsSortState = {
@@ -138,6 +162,7 @@ function computeGroupedLibrary(
 ): GroupedLibrary {
   const { imageList, imageRatings, filterCriteria, searchCriteria, sortCriteria } = libraryState;
   const exifByPath: Record<string, Record<string, string>> = libraryState.exifByPath ?? NO_EXIF;
+  const focusScores = libraryState.focusScores ?? NO_FOCUS_SCORES;
   const { appSettings } = settingsState;
 
   const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
@@ -166,6 +191,9 @@ function computeGroupedLibrary(
     }
 
     if (!matchesFlagFilter(image.flag, filterCriteria.flagStatus)) return false;
+
+    if (!matchesSharpnessFilter(focusScores[image.path], filterCriteria.sharpness, filterCriteria.sharpnessLevel))
+      return false;
 
     return matchesColorFilter(image.tags, filterCriteria.colors);
   };
@@ -228,10 +256,12 @@ function computeGroupedLibrary(
     }
   };
 
-  const isSearchActive = parsedTags.length > 0 || lowerCaseSearchText !== '';
+  const similarityScores = libraryState.similaritySearch?.scores ?? null;
+  const isSearchActive = parsedTags.length > 0 || lowerCaseSearchText !== '' || similarityScores !== null;
 
   const matchesSearch = (image: ImageFile): boolean => {
     if (!isSearchActive) return true;
+    if (similarityScores && similarityScores[image.path] === undefined) return false;
 
     const lowerCaseImageTags = (image.tags || []).map((t) => t.toLowerCase().replace('user:', ''));
     const filename = image?.path?.split(/[\\/]/)?.pop()?.toLowerCase() || '';
@@ -318,7 +348,8 @@ function computeGroupedLibrary(
   for (const image of list) {
     names.set(image, image.path.split(/[\\/]/).pop() || image.path);
     values.set(image, getNumericSortValue(image));
-    if (key === 'date_taken') dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
+    if (key === 'date_taken' || key === 'folder_date')
+      dates.set(image, normalizeExifDate(exifByPath[image.path]?.DateTimeOriginal));
   }
   const compareNames = (a: ImageFile, b: ImageFile) => {
     const nameA = names.get(a)!;
@@ -326,24 +357,41 @@ function computeGroupedLibrary(
     return nameCollator.compare(nameA, nameB) || nameA.localeCompare(nameB);
   };
 
+  const compareCapture = (a: ImageFile, b: ImageFile) => {
+    const exifA = exifByPath[a.path] ?? a.exif;
+    const exifB = exifByPath[b.path] ?? b.exif;
+    const dateA = dates.get(a)!;
+    const dateB = dates.get(b)!;
+    const timeA = captureSortTime(exifA);
+    const timeB = captureSortTime(exifB);
+    if (timeA !== null && timeB !== null) return timeA - timeB || a.modified - b.modified;
+    if (timeA === null && timeB !== null) return dateA ? 1 : -1;
+    if (timeB === null && timeA !== null) return dateB ? -1 : 1;
+    if (dateA !== dateB) return dateA < dateB ? -1 : 1;
+    return a.modified - b.modified;
+  };
+
   list.sort((a, b) => {
+    if (similarityScores) {
+      // Best match first, whatever the sort setting; ties keep name order.
+      return (similarityScores[b.path] ?? 0) - (similarityScores[a.path] ?? 0) || compareNames(a, b);
+    }
+    if (key === 'sharpness') {
+      // Unscored photos stay last whichever way the sort runs.
+      return (
+        compareSharpness(focusScores[a.path], focusScores[b.path], order !== SortDirection.Ascending) ||
+        compareNames(a, b)
+      );
+    }
     let comparison: number;
 
     switch (key) {
-      case 'date_taken': {
-        const exifA = exifByPath[a.path] ?? a.exif;
-        const exifB = exifByPath[b.path] ?? b.exif;
-        const dateA = dates.get(a)!;
-        const dateB = dates.get(b)!;
-        const timeA = captureSortTime(exifA);
-        const timeB = captureSortTime(exifB);
-        if (timeA !== null && timeB !== null) comparison = timeA - timeB || a.modified - b.modified;
-        else if (timeA === null && timeB !== null) comparison = dateA ? 1 : -1;
-        else if (timeB === null && timeA !== null) comparison = dateB ? -1 : 1;
-        else if (dateA !== dateB) comparison = dateA < dateB ? -1 : 1;
-        else comparison = a.modified - b.modified;
+      case 'date_taken':
+        comparison = compareCapture(a, b);
         break;
-      }
+      case 'folder_date':
+        comparison = compareFolders(a.path, b.path) || compareCapture(a, b);
+        break;
       case 'iso':
       case 'shutter_speed':
       case 'aperture':
@@ -386,6 +434,13 @@ export function computeSortedLibrary(libraryState: LibrarySortState, settingsSta
   return computeGroupedLibrary(libraryState, settingsState, { includeBadges: false }).displayList;
 }
 
+export function computeCurrentSortedLibrary(): ImageFile[] {
+  const { appSettings } = useSettingsStore.getState();
+  return computeSortedLibrary(useLibraryStore.getState(), {
+    appSettings: { ...appSettings, grouping: getGroupingMode() },
+  });
+}
+
 export function useSortedLibrary() {
   const expandedStacks = useLibraryStore((state) => state.expandedStacks);
   const imageList = useLibraryStore((state) => state.imageList);
@@ -394,13 +449,16 @@ export function useSortedLibrary() {
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const sortCriteria = useLibraryStore((state) => state.sortCriteria);
+  const similaritySearch = useLibraryStore((state) => state.similaritySearch);
   const needsExif = useLibraryStore((state) => usesExif(state.sortCriteria, state.searchCriteria));
   const exifByPath = useLibraryStore((state) => (needsExif ? state.exifByPath : NO_EXIF));
+  const needsFocusScores = useLibraryStore(
+    (state) => state.sortCriteria.key === 'sharpness' || sharpnessFilterActive(state.filterCriteria),
+  );
+  const focusScores = useFocusScoreStore((state) => (needsFocusScores ? state.scores : NO_FOCUS_SCORES));
 
-  const appSettings = useSettingsStore((state) => state.appSettings);
-
-  const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
-  const groupEditedFiles = appSettings?.groupEditedFiles ?? true;
+  const groupingMode = useGroupingMode();
+  const groupEditedFiles = useSettingsStore((state) => state.appSettings?.groupEditedFiles ?? true);
 
   const grouped = useMemo(() => {
     return computeGroupedLibrary(
@@ -410,11 +468,13 @@ export function useSortedLibrary() {
         filterCriteria,
         searchCriteria,
         sortCriteria,
+        similaritySearch,
         denoiseStatuses,
         expandedStacks,
         exifByPath,
+        focusScores,
       },
-      { appSettings },
+      { appSettings: { grouping: groupingMode, groupEditedFiles } },
       { includeBadges: false },
     );
   }, [
@@ -424,9 +484,12 @@ export function useSortedLibrary() {
     imageRatings,
     filterCriteria,
     searchCriteria,
-    appSettings,
+    similaritySearch,
+    groupingMode,
+    groupEditedFiles,
     denoiseStatuses,
     exifByPath,
+    focusScores,
   ]);
 
   const badges = useMemo(

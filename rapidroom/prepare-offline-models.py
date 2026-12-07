@@ -33,7 +33,8 @@ def load_registry(path):
         if (not re.fullmatch(r"[a-f0-9]{64}", asset["sha256"])
                 or type(asset["bytes"]) is not int
                 or not 0 < asset["bytes"] <= 2 * 1024**3
-                or type(asset["application_pin"]) is not bool):
+                or type(asset["application_pin"]) is not bool
+                or type(asset.get("optional", False)) is not bool):
             raise ValueError("Invalid model size, checksum or pin status: " + name)
     return registry["assets"]
 
@@ -137,11 +138,14 @@ def main():
             exists = destination.exists() or destination.is_symlink()
             result["assets"].append({"file": asset["file"], "bytes": asset["bytes"],
                                      "verified": valid, "application_pin": asset["application_pin"],
+                                     "optional": asset.get("optional", False),
                                      "status": "verified" if valid else "invalid" if exists else "missing"})
         if args.prepare:
             if any(row["status"] == "invalid" for row in result["assets"]):
                 raise ValueError("Invalid existing cache entry; no files replaced. Inspect it manually.")
-            missing = [asset for asset, row in zip(assets, result["assets"]) if not row["verified"]]
+            # An optional model (Okeinla) is copied when the source has it; it is never required.
+            missing = [asset for asset, row in zip(assets, result["assets"]) if not row["verified"]
+                       and not (row["optional"] and not (args.source_dir / asset["file"]).exists())]
             # Validate every needed source before creating the destination or copying anything.
             for asset in missing:
                 if not identity(args.source_dir / asset["file"], asset):
@@ -158,9 +162,13 @@ def main():
                     if prepare(asset, args.source_dir, args.cache):
                         result["copied"].append(asset["file"])
                 for asset, row in zip(assets, result["assets"]):
-                    valid = identity(args.cache / asset["file"], asset)
-                    row.update(verified=valid, status="verified" if valid else "invalid")
-        result["complete"] = all(row["verified"] for row in result["assets"])
+                    destination = args.cache / asset["file"]
+                    valid = identity(destination, asset)
+                    exists = destination.exists() or destination.is_symlink()
+                    row.update(verified=valid,
+                               status="verified" if valid else "invalid" if exists else "missing")
+        result["complete"] = all(row["verified"] or (row["optional"] and row["status"] == "missing")
+                                 for row in result["assets"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         result["error"] = str(error)
     print(json.dumps(result, indent=2))

@@ -63,6 +63,11 @@ class PackageTests(unittest.TestCase):
             subprocess.run(['md5sum', '--check', 'DEBIAN/md5sums'], cwd=after,
                            stdout=subprocess.DEVNULL, check=True)
             self.assertNotIn('999999', (after / 'DEBIAN/control').read_text())
+            control_text = (after / 'DEBIAN/control').read_text()
+            self.assertIn('Recommends: ocl-icd-libopencl1', control_text)
+            self.assertIn('Suggests: intel-opencl-icd', control_text)
+            self.assertLess(control_text.index('Suggests:'), control_text.index('Description:'))
+            self.assertNotIn('ocl-icd', subprocess.check_output(['dpkg-deb', '--field', str(package), 'Depends'], text=True))
             (after / PACKAGE.RUNTIME / 'notices/license.txt').write_bytes(b'broken\n')
             with self.assertRaises(ValueError):
                 PACKAGE.verify_tree(root, after)
@@ -132,6 +137,10 @@ class PackageTests(unittest.TestCase):
             info = subprocess.check_output(['rpm', '-qp', '--qf', '%{NAME} %{VERSION} %{LICENSE}', str(package)], text=True)
             self.assertEqual(info, 'runtime-test 1.0 ' + PACKAGE.RPM_LICENSE)
             self.assertIn('fixture-recommend', subprocess.check_output(['rpm', '-qp', '--recommends', str(package)], text=True))
+            recommends = subprocess.check_output(['rpm', '-qp', '--recommends', str(package)], text=True)
+            self.assertIn('libOpenCL.so.1()(64bit)', recommends)
+            self.assertIn('intel-opencl', subprocess.check_output(['rpm', '-qp', '--suggests', str(package)], text=True))
+            self.assertNotIn('libOpenCL', subprocess.check_output(['rpm', '-qp', '--requires', str(package)], text=True))
             files = subprocess.check_output(['rpm', '-qpl', str(package)], text=True).split('\n')
             self.assertIn('/' + (PACKAGE.RUNTIME / 'runtime.so.1').as_posix(), files)
             self.assertFalse(any('.build-id' in f for f in files))
@@ -143,6 +152,15 @@ class PackageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 PACKAGE.finalize(root, target, ['rpm'])
             self.assertEqual(package.read_bytes(), original)
+
+
+class WeakDependencyTests(unittest.TestCase):
+    def test_deb_fields_merge_without_duplicates_and_stay_above_the_description(self):
+        control = 'Package: x\nRecommends: ocl-icd-libopencl1, other\nDescription: d\n long\n'
+        merged = PACKAGE.add_deb_weak_dependencies(control)
+        self.assertIn('Recommends: ocl-icd-libopencl1, other\n', merged)
+        self.assertIn('Suggests: intel-opencl-icd\nDescription: d\n long\n', merged)
+        self.assertEqual(PACKAGE.add_deb_weak_dependencies(merged), merged)
 
 
 if __name__ == '__main__':

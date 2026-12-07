@@ -1,5 +1,6 @@
 use crate::library::albums::sync_album_path_changes;
 use crate::library::file_ops::{ensure_card_tree_writable, ensure_card_writable};
+use crate::library::rapidroom_delete::{self, DeleteOutcome};
 use anyhow::Result;
 use rayon::prelude::*;
 use serde::Serialize;
@@ -321,34 +322,34 @@ pub(crate) fn rename_folder_on_disk(path: &str, new_name: &str) -> Result<String
 }
 
 #[tauri::command]
-pub fn delete_folder(path: String, app_handle: AppHandle) -> Result<(), String> {
-    delete_folder_on_disk(&path)?;
+pub fn delete_folder(path: String, app_handle: AppHandle) -> Result<DeleteOutcome, String> {
+    let outcome = delete_folder_on_disk(&path)?;
+    if outcome.not_trashed.is_empty() {
+        let mut deletions = HashSet::new();
+        deletions.insert(path);
+        sync_album_path_changes(&app_handle, None, Some(&deletions), None);
+    }
+    Ok(outcome)
+}
+
+/// Moves the folder to the trash. If the trash refuses it, the folder stays and the outcome says so.
+pub(crate) fn delete_folder_on_disk(path: &str) -> Result<DeleteOutcome, String> {
+    ensure_card_tree_writable(Path::new(path))?;
+    Ok(rapidroom_delete::trash_folder(
+        path,
+        &rapidroom_delete::system_trash,
+    ))
+}
+
+/// Permanent delete of a folder the trash refused, after the user said yes.
+#[tauri::command]
+pub fn delete_folder_permanently(path: String, app_handle: AppHandle) -> Result<(), String> {
+    ensure_card_tree_writable(Path::new(&path))?;
+    fs::remove_dir_all(&path).map_err(|e| e.to_string())?;
 
     let mut deletions = HashSet::new();
     deletions.insert(path);
     sync_album_path_changes(&app_handle, None, Some(&deletions), None);
-
-    Ok(())
-}
-
-pub(crate) fn delete_folder_on_disk(path: &str) -> Result<(), String> {
-    ensure_card_tree_writable(Path::new(path))?;
-    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
-    {
-        if let Err(trash_error) = trash::delete(path) {
-            log::warn!(
-                "Failed to move folder to trash: {}. Falling back to permanent delete.",
-                trash_error
-            );
-            fs::remove_dir_all(path).map_err(|e| e.to_string())?;
-        }
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        fs::remove_dir_all(path).map_err(|e| e.to_string())?;
-    }
-
     Ok(())
 }
 

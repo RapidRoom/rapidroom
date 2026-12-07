@@ -101,6 +101,8 @@ export const createSubMask = (
       };
     case Mask.Pen:
       return { ...common, parameters: { points: [], closed: false, feather: 0.02 } };
+    case Mask.Polygon:
+      return { ...common, parameters: { points: [], feather: 0.02 } };
     case Mask.Brush:
       return { ...common, parameters: { lines: [] } };
     case Mask.Flow:
@@ -139,6 +141,7 @@ export const initialDrawParameters = (type: Mask): Record<string, unknown> | nul
     case Mask.Rectangle:
       return { isInitialDraw: true, width: 0, height: 0 };
     case Mask.Pen:
+    case Mask.Polygon:
       return { isInitialDraw: true };
     case Mask.Linear:
     case Mask.Radial:

@@ -1,0 +1,13 @@
+{
+  "id": "no-silent-permanent-delete",
+  "title": "Deleting never falls back to a permanent delete on its own; RapidRoom asks when the trash can't take a file",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7", "sebastian-xyz"],
+  "source": "RapidReady (on370/rapidready@013c5bfcb19d210d413a531bd241aac64afdafbf), network mount detection by sebastian-xyz, adapted by yojen7 with Claude Code",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "If the trash can't take a photo or folder (for example on a network share without a trash), RapidRoom now asks before deleting it permanently, and the delete dialog says when the photos are on a network share.",
+  "notes": "Before, a failed move to the trash deleted the files for good without asking. Now the files stay on disk, the app reports what was trashed and what was not, and deletes the rest only after a yes. Delete-after-import already kept the source when the trash failed; its message now says so. Network shares are recognised from /proc/self/mountinfo (SMB, NFS, sshfs, gvfs, kio-fuse); other platforms always answer 'not a network share' and still get the question when the trash fails. Android and iOS have no trash, so deleting there now asks. The delete dialog's network note is not shown for the right-click delete menu, which has no dialog; the question after a failed trash is."
+}

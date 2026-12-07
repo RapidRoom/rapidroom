@@ -20,9 +20,17 @@ use std::{
 use tauri::Emitter;
 use tauri::Manager;
 
+/// Best, Fast and DeepSharpen stay on the CPU. Measured on the Arc 140V iGPU (Lunar Lake), whole
+/// denoise of a 24 MP raw: Best 70-82 s on the GPU and 53-96 s on the CPU, so no gain; Fast
+/// 50-62 s on the GPU and 17-28 s on the CPU, so 2-3x slower. The GPU path, its precision and the
+/// CPU retry work for these graphs, so flip this to try another GPU. Okeinla, which is far
+/// heavier, is 2x faster on the GPU and uses it.
+const TREE_MODELS_ON_GPU: bool = false;
+/// OpenVINO GPU precision for the float16 TreeNet graphs, when `TREE_MODELS_ON_GPU` is set.
+const TREE_GPU_PRECISION: &str = "FP16";
 const TILE: usize = 256;
 const OVERLAP: usize = 64;
-pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v2";
+pub(crate) const PIPELINE: &str = "rawforge-bayer-malvar-f16-cpu-colour-cosine-v3";
 const CACHE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
 pub struct Model {
@@ -49,6 +57,9 @@ pub const SHARPEN: Model = Model {
 pub struct ModelSession {
     pub session: Arc<Mutex<Session>>,
     pub profile: String,
+    /// Set when the session runs on the GPU: the model file, to build a CPU session from if the
+    /// GPU fails. `None` for CPU sessions.
+    pub gpu_path: Option<PathBuf>,
 }
 pub type Models = Vec<ModelSession>;
 
@@ -68,7 +79,7 @@ fn force_cpu_probe() -> bool {
     }
 }
 
-fn session_profile(provider: &str) -> String {
+pub(super) fn session_profile(provider: &str) -> String {
     #[cfg(all(
         feature = "native-openvino",
         target_os = "linux",
@@ -84,7 +95,7 @@ fn session_profile(provider: &str) -> String {
     format!("{provider}:{bundle}:{}", ort::info())
 }
 
-fn model_session(path: &Path) -> Result<ModelSession> {
+pub(super) fn model_session(path: &Path) -> Result<ModelSession> {
     #[cfg(all(
         feature = "native-openvino",
         target_os = "linux",
@@ -111,6 +122,7 @@ fn model_session(path: &Path) -> Result<ModelSession> {
                 return Ok(ModelSession {
                     session: Arc::new(Mutex::new(session)),
                     profile: session_profile("OpenVINO CPU"),
+                    gpu_path: None,
                 });
             }
             Err(error) => {
@@ -121,19 +133,113 @@ fn model_session(path: &Path) -> Result<ModelSession> {
     Ok(ModelSession {
         session: Arc::new(Mutex::new(cpu_session(path)?)),
         profile: session_profile("CPU"),
+        gpu_path: None,
     })
 }
 
-fn cpu_threads() -> usize {
+/// The Intel GPU through the OpenVINO plugin, when the staged runtime ships it and the GPU
+/// Acceleration setting is on and the GPU has not failed this session; otherwise (or if the
+/// model does not compile there) the CPU choice of `model_session`. A GPU that cannot compile
+/// the model is remembered like a mid-run failure, so later models skip the attempt.
+pub(super) fn model_session_on(
+    path: &Path,
+    allow_gpu: bool,
+    precision: &str,
+) -> Result<ModelSession> {
+    #[cfg(all(
+        feature = "native-openvino",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ))]
+    if allow_gpu
+        && !crate::ai::device_fallback::OPENVINO_GPU.gpu_failed()
+        && crate::ai::openvino_runtime::gpu_plugin()
+    {
+        match openvino_gpu_session(path, precision) {
+            Ok(session) => {
+                return Ok(ModelSession {
+                    session: Arc::new(Mutex::new(session)),
+                    profile: session_profile(&format!("OpenVINO GPU {precision}")),
+                    gpu_path: Some(path.to_path_buf()),
+                });
+            }
+            Err(error) => {
+                let cpu = model_session(path)?;
+                // No Intel GPU, no OpenCL runtime or an unsupported graph: expected on many machines.
+                if crate::ai::device_fallback::OPENVINO_GPU.record_gpu_failure() {
+                    log::info!("OpenVINO GPU unavailable, using the CPU for AI denoise: {error:#}");
+                }
+                return Ok(cpu);
+            }
+        }
+    }
+    let _ = (allow_gpu, precision);
+    model_session(path)
+}
+
+#[cfg(all(
+    feature = "native-openvino",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+pub(super) fn openvino_gpu_session(path: &Path, precision: &str) -> Result<Session> {
+    crate::ai::models::session_builder()
+        .map_err(ort_anyhow)?
+        .with_execution_providers([ort::ep::OpenVINO::default()
+            .with_device_type("GPU")
+            .with_precision(precision)
+            .with_num_streams(1)
+            .build()
+            .error_on_failure()])
+        .map_err(ort_anyhow)?
+        .commit_from_file(path)
+        .map_err(ort_anyhow)
+}
+
+/// CPU sessions built after a GPU failure, one per model file, shared by every later job.
+static CPU_FALLBACKS: Mutex<std::collections::BTreeMap<PathBuf, ModelSession>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+pub(crate) fn clear_cpu_fallbacks() {
+    CPU_FALLBACKS.lock().unwrap().clear();
+}
+
+/// The same model on the CPU, for a session that ran (or would run) on the GPU. CPU sessions
+/// are returned unchanged.
+pub(super) fn cpu_equivalent(session: &ModelSession) -> Result<ModelSession> {
+    let Some(path) = &session.gpu_path else {
+        return Ok(session.clone());
+    };
+    if let Some(cpu) = CPU_FALLBACKS.lock().unwrap().get(path) {
+        return Ok(cpu.clone());
+    }
+    let cpu = model_session(path)?;
+    CPU_FALLBACKS
+        .lock()
+        .unwrap()
+        .insert(path.clone(), cpu.clone());
+    Ok(cpu)
+}
+
+/// A session fit to use now: a GPU session is replaced by its CPU equivalent once the GPU failed.
+pub(super) fn usable(session: ModelSession) -> Result<ModelSession> {
+    if session.gpu_path.is_some() && crate::ai::device_fallback::OPENVINO_GPU.gpu_failed() {
+        cpu_equivalent(&session)
+    } else {
+        Ok(session)
+    }
+}
+
+pub(super) fn cpu_threads() -> usize {
     std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(4)
 }
-fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
+pub(super) fn ort_anyhow(error: impl std::fmt::Display) -> anyhow::Error {
     anyhow!("{error}")
 }
 
-fn cpu_session(path: &Path) -> Result<Session> {
+pub(super) fn cpu_session(path: &Path) -> Result<Session> {
     crate::ai::models::session_builder()
         .map_err(ort_anyhow)?
         .with_execution_providers([ort::ep::CPU::default().build()])
@@ -189,13 +295,21 @@ async fn models_with_download(
     let mut result = Vec::new();
     for model in wanted {
         job.check().map_err(anyhow::Error::msg)?;
-        if let Some(session) = state
+        let cached = state
             .ai_state
             .lock()
             .unwrap()
             .as_ref()
-            .and_then(|s| s.tree_models.get(model.file).cloned())
-        {
+            .and_then(|s| s.tree_models.get(model.file).cloned());
+        if let Some(session) = cached {
+            let session = tokio::task::spawn_blocking(move || usable(session)).await??;
+            state
+                .ai_state
+                .lock()
+                .unwrap()
+                .get_or_insert_with(crate::ai::models::AiState::default)
+                .tree_models
+                .insert(model.file, session.clone());
             result.push(session);
             continue;
         }
@@ -236,7 +350,11 @@ async fn models_with_download(
         }
         job.check().map_err(anyhow::Error::msg)?;
         let path = dir.join(model.file);
-        let session = tokio::task::spawn_blocking(move || model_session(&path)).await??;
+        let allow_gpu = TREE_MODELS_ON_GPU && crate::ai::models::gpu_acceleration_enabled(app);
+        let session = tokio::task::spawn_blocking(move || {
+            model_session_on(&path, allow_gpu, TREE_GPU_PRECISION)
+        })
+        .await??;
         job.check().map_err(anyhow::Error::msg)?;
         let mut ai = state.ai_state.lock().unwrap();
         ai.get_or_insert_with(crate::ai::models::AiState::default)
@@ -249,13 +367,13 @@ async fn models_with_download(
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Area {
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
+pub(super) struct Area {
+    pub(super) x: usize,
+    pub(super) y: usize,
+    pub(super) w: usize,
+    pub(super) h: usize,
 }
-fn area(raw: &RawImage) -> Result<Area> {
+pub(super) fn area(raw: &RawImage) -> Result<Area> {
     ensure!(
         raw.cpp == 1,
         "AI raw denoise requires a Bayer RAW, not a linear DNG or RGB image. Choose More methods for this file."
@@ -316,16 +434,16 @@ fn area(raw: &RawImage) -> Result<Area> {
     ensure!(pixels == raw.width * raw.height, "Invalid RAW buffer");
     Ok(Area { x, y, w, h })
 }
-fn black(raw: &RawImage, y: usize, x: usize) -> f32 {
+pub(super) fn black(raw: &RawImage, y: usize, x: usize) -> f32 {
     raw.blacklevel.levels
         [(y % raw.blacklevel.height) * raw.blacklevel.width + x % raw.blacklevel.width]
         .as_f32()
 }
-fn black_levels(black: &rawler::decoders::BlackLevel) -> Vec<f32> {
+pub(super) fn black_levels(black: &rawler::decoders::BlackLevel) -> Vec<f32> {
     black.levels.iter().map(|level| level.as_f32()).collect()
 }
 
-fn orientation_tag(orientation: Option<rawler::decoders::Orientation>) -> u16 {
+pub(super) fn orientation_tag(orientation: Option<rawler::decoders::Orientation>) -> u16 {
     orientation
         .unwrap_or(rawler::decoders::Orientation::Normal)
         .to_u16()
@@ -426,7 +544,9 @@ fn convolve(
     }
     sum / 8.
 }
-fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f16>> {
+/// Malvar demosaic to planar RGB. The result is not clamped: out-of-range samples are real signal
+/// (noise below black, channels beyond the matrix's white), and `restore_colour` needs them unbiased.
+fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f32>> {
     // Malvar 5x5 kernels, adapted from colour-demosaicing (BSD-3-Clause).
     const G: [f64; 25] = [
         0., 0., -1., 0., 0., 0., 0., 2., 0., 0., -1., 2., 4., 2., -1., 0., 0., 2., 0., 0., 0., 0.,
@@ -440,7 +560,7 @@ fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f1
         0., 0., -1.5, 0., 0., 0., 2., 0., 2., 0., -1.5, 0., 6., 0., -1.5, 0., 2., 0., 2., 0., 0.,
         0., -1.5, 0., 0.,
     ];
-    let mut rgb = vec![f16::ZERO; 3 * w * h];
+    let mut rgb = vec![0f32; 3 * w * h];
     for y in 0..h {
         job.check().map_err(anyhow::Error::msg)?;
         for x in 0..w {
@@ -468,11 +588,15 @@ fn malvar(mosaic: &[f64], w: usize, h: usize, job: &DenoiseJob) -> Result<Vec<f1
                 ],
             };
             for c in 0..3 {
-                rgb[c * w * h + y * w + x] = f16::from_f64(channels[c].clamp(0., 1.));
+                rgb[c * w * h + y * w + x] = channels[c] as f32;
             }
         }
     }
     Ok(rgb)
+}
+/// The model was trained on [0, 1] input, so only its input is clamped.
+fn model_input(rgb: &[f32]) -> Vec<f16> {
+    rgb.iter().map(|v| f16::from_f32(v.clamp(0., 1.))).collect()
 }
 
 fn infer(
@@ -549,11 +673,30 @@ fn infer(
     }
     Ok(output.into_iter().map(f16::from_f32).collect())
 }
+/// Put the whole-image low frequencies of the unclamped source back into the model output, then
+/// write it into the CFA.
+fn restore_sensor(
+    raw: &mut RawImage,
+    a: Area,
+    matrix: &Matrix3<f64>,
+    rgb: Vec<f16>,
+    job: &DenoiseJob,
+) -> Result<()> {
+    job.progress("Restoring whole-image colour…");
+    let reference = malvar(&normalized_mosaic(raw, a, matrix, job)?, a.w, a.h, job)?;
+    let mut corrected: Vec<f32> = rgb.into_iter().map(f16::to_f32).collect();
+    crate::ai::denoise_quality::restore_colour(&mut corrected, &reference, a.w, a.h, || {
+        job.check()
+    })
+    .map_err(anyhow::Error::msg)?;
+    drop(reference);
+    restore(raw, a, matrix, &corrected, job)
+}
 fn restore(
     raw: &mut RawImage,
     a: Area,
     matrix: &Matrix3<f64>,
-    rgb: &[f16],
+    rgb: &[f32],
     job: &DenoiseJob,
 ) -> Result<()> {
     let inverse = matrix
@@ -567,9 +710,9 @@ fn restore(
             let i = y * a.w + x;
             let v = inverse
                 * Vector3::new(
-                    rgb[i].to_f64(),
-                    rgb[a.w * a.h + i].to_f64(),
-                    rgb[2 * a.w * a.h + i].to_f64(),
+                    rgb[i] as f64,
+                    rgb[a.w * a.h + i] as f64,
+                    rgb[2 * a.w * a.h + i] as f64,
                 );
             let c = if y % 2 == 0 && x % 2 == 0 {
                 0
@@ -578,7 +721,8 @@ fn restore(
             } else {
                 1
             };
-            let camera = ((v[c] * 65536. - 1.).clamp(0., 65535.).floor() / 65535.) as f32;
+            // Float DNG: keep noise below black instead of clamping it up to black.
+            let camera = (v[c] as f32).min(1.);
             let b = black(raw, a.y + y, a.x + x);
             data[(a.y + y) * raw.width + a.x + x] = camera * (white - b) + b;
         }
@@ -588,11 +732,11 @@ fn restore(
 }
 
 #[derive(Serialize, Deserialize)]
-struct CacheRecord {
-    key: String,
-    hash: String,
+pub(super) struct CacheRecord {
+    pub(super) key: String,
+    pub(super) hash: String,
 }
-fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
+pub(super) fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     let record: CacheRecord =
         serde_json::from_slice(&fs::read(dir.join("cache.json")).ok()?).ok()?;
     if record.key != key {
@@ -602,11 +746,17 @@ fn cache_hit(dir: &Path, key: &str) -> Option<PathBuf> {
     let bytes = fs::read(&path).ok()?;
     (blake3::hash(&bytes).to_hex().as_str() == record.hash).then_some(path)
 }
-fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetadata) -> Result<()> {
+/// Best and Fast write `Uncompressed`; their DNGs must stay byte-identical.
+pub(super) fn write_dng(
+    path: &Path,
+    raw: &RawImage,
+    metadata: &rawler::decoders::RawMetadata,
+    compression: rawler::dng::DngCompression,
+) -> Result<()> {
     use rawler::{
         dng::{
-            CompressionParams, CropMode, DNG_VERSION_V1_4, DngCompression,
-            DngPhotometricConversion, writer::DngWriter,
+            CompressionParams, CropMode, DNG_VERSION_V1_4, DngPhotometricConversion,
+            writer::DngWriter,
         },
         tags::{ExifTag, TiffCommonTag},
     };
@@ -618,7 +768,7 @@ fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetada
     frame.raw_image(
         raw,
         CropMode::Best,
-        DngCompression::Uncompressed,
+        compression,
         DngPhotometricConversion::Original,
         &CompressionParams::default(),
     )?;
@@ -655,7 +805,7 @@ fn write_dng(path: &Path, raw: &RawImage, metadata: &rawler::decoders::RawMetada
     file.sync_all()?;
     Ok(())
 }
-fn evict(root: &Path, keep: &Path) {
+pub(super) fn evict(root: &Path, keep: &Path) {
     let mut entries = Vec::new();
     let mut size = 0;
     if let Ok(dirs) = fs::read_dir(root) {
@@ -693,7 +843,23 @@ pub fn cached_sensor(
     job: &DenoiseJob,
 ) -> Result<PathBuf> {
     let root = app.path().app_cache_dir()?.join("raw-denoise");
-    cached_sensor_at(bytes, &root, fast, sharpen, models, job)
+    let on_gpu = models.iter().any(|m| m.gpu_path.is_some());
+    crate::ai::device_fallback::run_with_cpu_retry(
+        &crate::ai::device_fallback::OPENVINO_GPU,
+        on_gpu,
+        || job.check().is_err(),
+        "AI raw denoise",
+        |gpu| {
+            if gpu {
+                return cached_sensor_at(bytes, &root, fast, sharpen, models, job);
+            }
+            let cpu = models
+                .iter()
+                .map(cpu_equivalent)
+                .collect::<Result<Models>>()?;
+            cached_sensor_at(bytes, &root, fast, sharpen, &cpu, job)
+        },
+    )
 }
 fn cached_sensor_at(
     bytes: &[u8],
@@ -737,7 +903,7 @@ fn cached_sensor_at(
     );
     job.progress("Preparing linear RAW model input…");
     let mosaic = normalized_mosaic(&raw, a, &matrix, job)?;
-    let mut rgb = malvar(&mosaic, a.w, a.h, job)?;
+    let mut rgb = model_input(&malvar(&mosaic, a.w, a.h, job)?);
     drop(mosaic);
     for (i, model) in models.iter().enumerate() {
         rgb = infer(
@@ -748,24 +914,19 @@ fn cached_sensor_at(
             &model.session,
             if i == 0 { "Denoising" } else { "Sharpening" },
             job,
-        )?;
+        )
+        .map_err(|e| crate::ai::device_fallback::gpu_error(model.gpu_path.is_some(), e))?;
     }
-    job.progress("Restoring whole-image colour…");
-    let reference = malvar(&normalized_mosaic(&raw, a, &matrix, job)?, a.w, a.h, job)?;
-    let reference: Vec<f32> = reference.into_iter().map(f16::to_f32).collect();
-    let mut corrected: Vec<f32> = rgb.into_iter().map(f16::to_f32).collect();
-    crate::ai::denoise_quality::restore_colour(&mut corrected, &reference, a.w, a.h, || {
-        job.check()
-    })
-    .map_err(anyhow::Error::msg)?;
-    drop(reference);
-    let rgb: Vec<f16> = corrected.into_iter().map(f16::from_f32).collect();
-    restore(&mut raw, a, &matrix, &rgb, job)?;
-    drop(rgb);
+    restore_sensor(&mut raw, a, &matrix, rgb, job)?;
     job.check().map_err(anyhow::Error::msg)?;
     let staging = tempfile::Builder::new().prefix(".tree-").tempdir_in(root)?;
     let path = staging.path().join("sensor.dng");
-    write_dng(&path, &raw, &metadata)?;
+    write_dng(
+        &path,
+        &raw,
+        &metadata,
+        rawler::dng::DngCompression::Uncompressed,
+    )?;
     job.check().map_err(anyhow::Error::msg)?;
     let record = CacheRecord {
         key: key.clone(),
@@ -864,8 +1025,107 @@ mod tests {
         let actual = malvar(&input, 4, 2, &DenoiseJob::testing()).unwrap();
         for (i, pixel) in expected.iter().enumerate() {
             for c in 0..3 {
-                assert!((actual[c * 8 + i].to_f64() - pixel[c]).abs() < 0.0002);
+                assert!((actual[c * 8 + i] as f64 - pixel[c]).abs() < 0.0002);
             }
+        }
+    }
+    /// Mean of each CFA colour (R, G, B) of the active area, normalised by black/white. The
+    /// 64-pixel border is skipped: the whole-image low-pass reaches 62 pixels past an edge.
+    fn channel_means(raw: &RawImage, a: Area) -> [f64; 3] {
+        let data = raw.data.as_f32();
+        let (mut sum, mut count) = ([0f64; 3], [0f64; 3]);
+        for y in 64..a.h - 64 {
+            for x in 64..a.w - 64 {
+                let c = match (y % 2, x % 2) {
+                    (0, 0) => 0,
+                    (1, 1) => 2,
+                    _ => 1,
+                };
+                let b = black(raw, a.y + y, a.x + x);
+                let white = raw.whitelevel.0[0] as f32;
+                sum[c] += ((data[(a.y + y) * raw.width + a.x + x] - b) / (white - b)) as f64;
+                count[c] += 1.;
+            }
+        }
+        [sum[0] / count[0], sum[1] / count[1], sum[2] / count[2]]
+    }
+    /// Run the pipeline around the model on a synthetic Bayer frame, with a 5x5 box blur standing
+    /// in for the model. Channel means must survive: a denoiser only removes zero-mean noise, and
+    /// the restored low frequencies must come from the unclamped source, not from the model's
+    /// [0, 1] input.
+    fn identity_denoise_means(signal: [f64; 3], noise: f64) -> ([f64; 3], [f64; 3]) {
+        // Rec2020 from a camera whose red is strong and blue weak (the matrix has no white balance).
+        let matrix = Matrix3::from_row_slice(&[
+            1.861, 0.036, -0.115, -0.125, 1.488, -0.762, -0.031, -0.42, 2.127,
+        ]);
+        let mut raw = sensor("RGGB");
+        let a = area(&raw).unwrap();
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut data = raw.data.as_f32().into_owned();
+        for y in 0..a.h {
+            for x in 0..a.w {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                // Sum of two uniforms, scaled to a standard deviation of `noise`.
+                let u = (state >> 40) as f64 / (1u64 << 24) as f64;
+                let v = ((state >> 8) & 0xff_ffff) as f64 / (1u64 << 24) as f64;
+                let n = (u + v - 1.) * 6f64.sqrt() * noise;
+                let c = match (y % 2, x % 2) {
+                    (0, 0) => 0,
+                    (1, 1) => 2,
+                    _ => 1,
+                };
+                let b = black(&raw, a.y + y, a.x + x);
+                data[(a.y + y) * raw.width + a.x + x] =
+                    b + ((signal[c] + n) * (4100. - b as f64)) as f32;
+            }
+        }
+        raw.data = RawImageData::Float(data);
+        let before = channel_means(&raw, a);
+        let job = DenoiseJob::testing();
+        let mosaic = normalized_mosaic(&raw, a, &matrix, &job).unwrap();
+        let rgb = model_input(&malvar(&mosaic, a.w, a.h, &job).unwrap());
+        let mut blurred = rgb.clone();
+        for (plane, out) in rgb.chunks(a.w * a.h).zip(blurred.chunks_mut(a.w * a.h)) {
+            for y in 0..a.h {
+                for x in 0..a.w {
+                    let mut sum = 0.;
+                    for dy in -2isize..=2 {
+                        for dx in -2isize..=2 {
+                            let yy = (y as isize + dy).clamp(0, a.h as isize - 1) as usize;
+                            let xx = (x as isize + dx).clamp(0, a.w as isize - 1) as usize;
+                            sum += plane[yy * a.w + xx].to_f32();
+                        }
+                    }
+                    out[y * a.w + x] = f16::from_f32(sum / 25.);
+                }
+            }
+        }
+        restore_sensor(&mut raw, a, &matrix, blurred, &job).unwrap();
+        (before, channel_means(&raw, a))
+    }
+    #[test]
+    fn noisy_deep_shadows_keep_their_channel_balance() {
+        // Mean 0.5-1.4% of white with 1.5% noise: a third of Rec2020 blue is below zero. Before the
+        // fix this read +50% red, +40% green and +100% blue.
+        let (before, after) = identity_denoise_means([0.007, 0.014, 0.0055], 0.015);
+        for c in 0..3 {
+            assert!(
+                (after[c] / before[c] - 1.).abs() < 0.05,
+                "channel {c}: {before:?} -> {after:?}"
+            );
+        }
+    }
+    #[test]
+    fn warm_highlights_keep_their_red() {
+        // Camera red 0.8 is 1.49 in Rec2020 and is clamped for the model; red must come back.
+        let (before, after) = identity_denoise_means([0.8, 0.4, 0.1], 0.004);
+        for c in 0..3 {
+            assert!(
+                (after[c] / before[c] - 1.).abs() < 0.01,
+                "channel {c}: {before:?} -> {after:?}"
+            );
         }
     }
     #[test]
@@ -877,7 +1137,7 @@ mod tests {
             &mut raw,
             a,
             &Matrix3::identity(),
-            &vec![f16::from_f32(0.25); 3 * a.w * a.h],
+            &vec![0.25; 3 * a.w * a.h],
             &DenoiseJob::testing(),
         )
         .unwrap();
@@ -885,7 +1145,7 @@ mod tests {
         assert_eq!(black_levels(&raw.blacklevel), vec![100., 200., 300., 400.]);
         assert_eq!(raw.whitelevel.0, vec![4100]);
         let b = black(&raw, a.y, a.x);
-        let expected = b + 16383. / 65535. * (4100. - b);
+        let expected = b + 0.25 * (4100. - b);
         assert!((raw.data.as_f32()[a.y * raw.width + a.x] - expected).abs() < 0.001);
     }
     #[test]
@@ -916,7 +1176,13 @@ mod tests {
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sensor.dng");
-        write_dng(&path, &raw, &metadata).unwrap();
+        write_dng(
+            &path,
+            &raw,
+            &metadata,
+            rawler::dng::DngCompression::Uncompressed,
+        )
+        .unwrap();
         let bytes = fs::read(path).unwrap();
         let source = RawSource::new_from_slice(&bytes);
         let decoder = rawler::get_decoder(&source).unwrap();
