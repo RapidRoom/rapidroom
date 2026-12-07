@@ -24,7 +24,7 @@ on:
         required: false
         default: ''
       mode:
-        description: 'build = release binary artifact; check = cargo fmt, clippy -D warnings and cargo test --lib (no artifact)'
+        description: 'build = release binary artifact; check = fmt, clippy and library tests, including the terminal feature (no artifact)'
         required: false
         type: choice
         options: [build, check]
@@ -62,7 +62,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: agent-build-ubuntu-22.04
+          shared-key: agent-build-ubuntu-22.04-${{ inputs.repo }}
 
       - uses: actions/setup-node@v4
         with:
@@ -79,6 +79,14 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --all-targets --all-features -- -D warnings
           cargo test --lib
+
+      - name: Check terminal feature
+        if: inputs.mode == 'check'
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo clippy --features terminal -- -D warnings
+          cargo test --lib --features terminal -- platform::terminal
 
       - name: Build
         if: inputs.mode != 'check'

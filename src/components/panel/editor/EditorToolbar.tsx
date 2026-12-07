@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
-import { CompareMode, GroupingMode } from '../../../types/settings';
+import { CompareMode } from '../../../types/settings';
 import { SelectedImage } from '../../../types/editor';
 import type { Adjustments } from '../../../utils/adjustments';
 import AppliedPresetBadge from '../../ui/AppliedPresetBadge';
@@ -33,6 +33,7 @@ import { useShortcut, useShortcuts } from '../../../hooks/useShortcuts';
 import { findGroupVariants, getVariantLabel } from '../../../utils/imageGrouping';
 import { captureMoment } from '../../../utils/exif';
 import SoftProofButton from '../../rapidroom/print/SoftProofButton';
+import { useGroupingMode } from '../../../utils/groupingMode';
 
 const COMPARE_MODES = [
   { mode: 'toggle', icon: Eye, label: 'editor.compare.toggle' },
@@ -198,7 +199,7 @@ const EditorToolbar = memo(
     const imageList = useLibraryStore((s) => s.imageList);
     const appSettings = useSettingsStore((s) => s.appSettings);
     const handleSettingsChange = useSettingsStore((s) => s.handleSettingsChange);
-    const groupingMode: GroupingMode = appSettings?.grouping ?? 'off';
+    const groupingMode = useGroupingMode();
 
     const variantOptions = useMemo(() => {
       if (groupingMode === 'off' || !onImageSelect) return [];

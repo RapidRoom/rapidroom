@@ -1,3 +1,5 @@
+import LightroomLibrarySidebar from './components/panel/right/LightroomLibrarySidebar';
+import LightroomSidebar from './components/panel/LightroomSidebar';
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -79,7 +81,7 @@ import {
   usableActivePanel,
   useUIStore,
 } from './store/useUIStore';
-import { findAlbum, useLibraryStore } from './store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from './store/useLibraryStore';
 import { canvasToolState, useEditorStore } from './store/useEditorStore';
 import { JobKind, useProcessStore } from './store/useProcessStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -87,6 +89,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useThumbnails } from './hooks/useThumbnails';
 import { ImageDimensions } from './hooks/useImageRenderSize';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { loadAlbumTree, refreshAlbumTree } from './utils/albums';
 import { useTauriListeners } from './hooks/useTauriListeners';
 import { transferFiles, useFileOperations } from './hooks/useFileOperations';
 import { useAppContextMenus } from './hooks/useAppContextMenus';
@@ -97,7 +100,7 @@ import { useExternalEditSession } from './hooks/useExternalEditSession';
 import ExternalEditBar from './components/panel/ExternalEditBar';
 import { Status } from './types/export';
 
-import { useEditorActions } from './hooks/useEditorActions';
+import { editorCloseGuard, useEditorActions } from './hooks/useEditorActions';
 import { useLibraryActions } from './hooks/useLibraryActions';
 import { useProductivityActions } from './hooks/useProductivityActions';
 
@@ -112,6 +115,8 @@ import {
   RapidRoomTerminalPanel,
 } from './components/views/RapidRoomAppShell';
 import './i18n';
+import { useTranslation } from 'react-i18next';
+import AppErrorBoundary from './components/ui/AppErrorBoundary';
 
 import { Invokes } from './types/invokes';
 import { ImageFile } from './types/library';
@@ -124,6 +129,7 @@ import { isImmichAlbumId } from './utils/immichApi';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
+import { useFocusScoreEvents } from './hooks/useFocusScores';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -248,6 +254,7 @@ function ImageDragOverlayNode({ activeItem }: { activeItem: { path: string; path
 }
 
 function App() {
+  const { t } = useTranslation();
   const [activeImageDragItem, setActiveImageDragItem] = useState<{ path: string; paths: string[] } | null>(null);
   const [activeVideoDrag, setActiveVideoDrag] = useState<
     (Pick<VideoDragData, 'label' | 'icon'> & { tile: boolean }) | null
@@ -303,15 +310,17 @@ function App() {
     })),
   );
 
-  const { rootPaths, currentFolderPath, expandedFolders, multiSelectedPaths, setLibrary } = useLibraryStore(
-    useShallow((state) => ({
-      rootPaths: state.rootPaths,
-      currentFolderPath: state.currentFolderPath,
-      expandedFolders: state.expandedFolders,
-      multiSelectedPaths: state.multiSelectedPaths,
-      setLibrary: state.setLibrary,
-    })),
-  );
+  const { rootPaths, currentFolderPath, expandedFolders, multiSelectedPaths, libraryActivePath, setLibrary } =
+    useLibraryStore(
+      useShallow((state) => ({
+        rootPaths: state.rootPaths,
+        currentFolderPath: state.currentFolderPath,
+        expandedFolders: state.expandedFolders,
+        multiSelectedPaths: state.multiSelectedPaths,
+        libraryActivePath: state.libraryActivePath,
+        setLibrary: state.setLibrary,
+      })),
+    );
 
   const { selectedImage, activeMaskContainerId, activeAiPatchContainerId, wgpuPhase, setEditor } = useEditorStore(
     useShallow((state) => ({
@@ -507,10 +516,21 @@ function App() {
   const handleLibraryRefresh = useCallback(async () => {
     if (currentFolderPath) {
       if (currentFolderPath.startsWith('Album: ')) {
-        const { activeAlbumId, albumTree } = useLibraryStore.getState();
+        const { activeAlbumId } = useLibraryStore.getState();
         if (activeAlbumId) {
-          const album = findAlbum(albumTree, activeAlbumId);
-          if (album) await handleSelectAlbum(album.id, album.name, album.images, true);
+          const albumTree = await refreshAlbumTree();
+          const album = findAlbumItem(albumTree, activeAlbumId);
+          if (album)
+            await handleSelectAlbum(
+              album.id,
+              album.name,
+              album.type === 'album' ? album.images : [],
+              true,
+              false,
+              false,
+              undefined,
+              album.type === 'smart',
+            );
           else if (isImmichAlbumId(activeAlbumId))
             await handleSelectAlbum(activeAlbumId, currentFolderPath.slice('Album: '.length), [], true);
         }
@@ -585,6 +605,7 @@ function App() {
     handleImageSelect,
     handleBackToLibrary,
     handleLibraryRefresh,
+    handleSelectAlbum,
     handleRenameFiles,
     handleImportClick,
     refreshAllFolderTrees,
@@ -605,6 +626,7 @@ function App() {
   });
 
   useAndroidBackHandler();
+  useFocusScoreEvents();
 
   useKeyboardShortcuts({
     sortedImageList,
@@ -819,10 +841,12 @@ function App() {
   }, [setUI]);
 
   useEffect(() => {
-    const unguard = guardWindowClose(projectCloseGuard);
+    const unguardProject = guardWindowClose(projectCloseGuard);
+    const unguardEditor = guardWindowClose(editorCloseGuard);
     const unlisten = watchWindowClose();
     return () => {
-      unguard();
+      unguardProject();
+      unguardEditor();
       void unlisten.then((stop) => stop());
     };
   }, []);
@@ -885,8 +909,8 @@ function App() {
   const renderAppPanel = useCallback(
     (panelId: Panel) => {
       switch (panelId) {
-        case Panel.FolderTree:
-          return (
+        case Panel.FolderTree: {
+          const tree = (
             <FolderTree
               isResizing={isResizing}
               onContextMenu={handleFolderTreeContextMenu}
@@ -901,6 +925,17 @@ function App() {
               isInstantTransition={isInstantTransition}
             />
           );
+          return appSettings?.workspacePreset === 'lightroom' && activeView === 'editor' ? (
+            <LightroomSidebar
+              onNavigateToCommunity={() => setUI({ activeView: 'community' })}
+              onZoom={handleZoomChange}
+            >
+              {tree}
+            </LightroomSidebar>
+          ) : (
+            tree
+          );
+        }
         case Panel.Export:
           return (
             <ExportPanel
@@ -916,7 +951,9 @@ function App() {
             />
           );
         case Panel.Adjustments:
-          return (
+          return appSettings?.workspacePreset === 'lightroom' && activeView === 'library' ? (
+            <LightroomLibrarySidebar />
+          ) : (
             <LookPanelFrame>
               <AdjustmentSliderResetProvider>
                 <LookSliderKeyframes>
@@ -987,6 +1024,8 @@ function App() {
       }
     },
     [
+      activeView,
+      handleZoomChange,
       isResizing,
       handleFolderTreeContextMenu,
       handleAlbumTreeContextMenu,
@@ -1125,12 +1164,14 @@ function App() {
 
     if (!isPoolTile && active.data.current?.type === 'library-image' && over?.data.current?.type === 'album') {
       const targetAlbumId = over.data.current.id;
+      const targetAlbum = findAlbumItem(useLibraryStore.getState().albumTree, targetAlbumId);
+      if (targetAlbum?.type === 'smart') return;
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
       invoke(Invokes.AddToAlbum, { albumId: targetAlbumId, paths: sourcePaths })
-        .then(() => invoke(Invokes.GetAlbums))
-        .then((updatedTree: any) => {
-          useLibraryStore.getState().setLibrary({ albumTree: updatedTree, multiSelectedPaths: [] });
+        .then(loadAlbumTree)
+        .then(() => {
+          useLibraryStore.getState().setLibrary({ multiSelectedPaths: [] });
           handleLibraryRefresh();
         })
         .catch((err) => {
@@ -1222,6 +1263,38 @@ function App() {
             {appSettings?.decorations || (!isWindowFullScreen && <TitleBar />)}
           </div>
         )}
+        {appSettings?.workspacePreset === 'lightroom' &&
+          (activeView === 'library' || activeView === 'editor') &&
+          !isFullScreen && (
+            <nav
+              aria-label={t('lightroomWorkspace.modules')}
+              className="lights-out-chrome h-11 shrink-0 flex items-center justify-end gap-6 px-6 border-b border-surface"
+            >
+              <button
+                aria-current={activeView === 'library' ? 'page' : undefined}
+                onClick={handleBackToLibrary}
+                className={activeView === 'library' ? 'text-text-primary font-semibold' : 'text-text-secondary'}
+              >
+                {t('lightroomWorkspace.library')}
+              </button>
+              <button
+                aria-current={activeView === 'editor' ? 'page' : undefined}
+                disabled={!selectedImage && !libraryActivePath}
+                onClick={() => {
+                  const path =
+                    activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
+                  if (path && activeView !== 'editor') handleImageSelect(path, true);
+                }}
+                className={
+                  activeView === 'editor'
+                    ? 'text-text-primary font-semibold'
+                    : 'text-text-secondary disabled:opacity-40'
+                }
+              >
+                {t('lightroomWorkspace.develop')}
+              </button>
+            </nav>
+          )}
         <div
           className={clsx(
             'lights-out-content flex-1 flex flex-col min-h-0',
@@ -1257,37 +1330,39 @@ function App() {
                   )}
                 >
                   {selectedImage && (
-                    <EditorView
-                      transformWrapperRef={transformWrapperRef}
-                      wgpuBackgroundRef={wgpuBackgroundRef}
-                      isResizing={isResizing}
-                      layoutMode={layoutMode}
-                      isAndroid={isAndroid}
-                      compactEditorPanelHeight={compactEditorPanelHeight}
-                      compactEditorPanelCollapsedHeight={compactEditorPanelCollapsedHeight}
-                      timelineMaxHeight={timelineMaxHeight}
-                      thumbnailAspectRatio={thumbnailAspectRatio}
-                      sortedImageList={sortedImageList}
-                      createResizeHandler={createResizeHandler}
-                      createResizeResetHandler={createResizeResetHandler}
-                      handleBackToLibrary={handleBackToLibrary}
-                      handleEditorContextMenu={handleEditorContextMenu}
-                      handleThumbnailContextMenu={handleThumbnailContextMenu}
-                      handleMainLibraryContextMenu={handleMainLibraryContextMenu}
-                      handleImageClick={handleImageClick}
-                      handleClearSelection={handleClearSelection}
-                      handleCopyAdjustments={handleCopyAdjustments}
-                      handlePasteAdjustments={handlePasteAdjustments}
-                      handleRate={handleRate}
-                      handleZoomChange={handleZoomChange}
-                      handlePanelSelect={handlePanelSelect}
-                      requestThumbnails={requestThumbnails}
-                      renderAppPanel={renderAppPanel}
-                      sidePanels={panelsBesideViewer ? rightPanels(uiVisibility.rightPanel) : null}
-                      rightPanelOpen={uiVisibility.rightPanel}
-                      leftPanels={leftBesideViewer ? leftPanels(uiVisibility.leftPanel) : null}
-                      leftPanelOpen={uiVisibility.leftPanel}
-                    />
+                    <AppErrorBoundary scope="editor" resetKey={selectedImage.path}>
+                      <EditorView
+                        transformWrapperRef={transformWrapperRef}
+                        wgpuBackgroundRef={wgpuBackgroundRef}
+                        isResizing={isResizing}
+                        layoutMode={layoutMode}
+                        isAndroid={isAndroid}
+                        compactEditorPanelHeight={compactEditorPanelHeight}
+                        compactEditorPanelCollapsedHeight={compactEditorPanelCollapsedHeight}
+                        timelineMaxHeight={timelineMaxHeight}
+                        thumbnailAspectRatio={thumbnailAspectRatio}
+                        sortedImageList={sortedImageList}
+                        createResizeHandler={createResizeHandler}
+                        createResizeResetHandler={createResizeResetHandler}
+                        handleBackToLibrary={handleBackToLibrary}
+                        handleEditorContextMenu={handleEditorContextMenu}
+                        handleThumbnailContextMenu={handleThumbnailContextMenu}
+                        handleMainLibraryContextMenu={handleMainLibraryContextMenu}
+                        handleImageClick={handleImageClick}
+                        handleClearSelection={handleClearSelection}
+                        handleCopyAdjustments={handleCopyAdjustments}
+                        handlePasteAdjustments={handlePasteAdjustments}
+                        handleRate={handleRate}
+                        handleZoomChange={handleZoomChange}
+                        handlePanelSelect={handlePanelSelect}
+                        requestThumbnails={requestThumbnails}
+                        renderAppPanel={renderAppPanel}
+                        sidePanels={panelsBesideViewer ? rightPanels(uiVisibility.rightPanel) : null}
+                        rightPanelOpen={uiVisibility.rightPanel}
+                        leftPanels={leftBesideViewer ? leftPanels(uiVisibility.leftPanel) : null}
+                        leftPanelOpen={uiVisibility.leftPanel}
+                      />
+                    </AppErrorBoundary>
                   )}
                 </div>
                 <div
@@ -1296,35 +1371,37 @@ function App() {
                     activeView === 'editor' && selectedImage ? 'hidden' : 'flex',
                   )}
                 >
-                  <LibraryView
-                    {...rapidRoomApp.libraryViewProps}
-                    sortedImageList={sortedImageList}
-                    groupBadgeInfo={groupBadgeInfo}
-                    thumbnailSize={thumbnailSize}
-                    thumbnailAspectRatio={thumbnailAspectRatio}
-                    libraryViewMode={libraryViewMode}
-                    isAndroid={isAndroid}
-                    layoutMode={layoutMode}
-                    setThumbnailSize={setThumbnailSize}
-                    setThumbnailAspectRatio={setThumbnailAspectRatio}
-                    setLibraryViewMode={setLibraryViewMode}
-                    handleClearSelection={handleClearSelection}
-                    handleLibraryImageSingleClick={handleLibraryImageSingleClick}
-                    handleImageSelect={handleImageSelect}
-                    handleRate={handleRate}
-                    handleThumbnailContextMenu={handleThumbnailContextMenu}
-                    handleMainLibraryContextMenu={handleMainLibraryContextMenu}
-                    handleContinueSession={handleContinueSession}
-                    handleGoHome={handleGoHome}
-                    handleOpenFolder={handleOpenFolder}
-                    handleNavigateToFolder={handleNavigateToFolder}
-                    handleImportClick={handleImportClick}
-                    handleLibraryRefresh={handleLibraryRefresh}
-                    handleCopyAdjustments={handleCopyAdjustments}
-                    handlePasteAdjustments={handlePasteAdjustments}
-                    handleResetAdjustments={handleResetAdjustments}
-                    requestThumbnails={requestThumbnails}
-                  />
+                  <AppErrorBoundary scope="library">
+                    <LibraryView
+                      {...rapidRoomApp.libraryViewProps}
+                      sortedImageList={sortedImageList}
+                      groupBadgeInfo={groupBadgeInfo}
+                      thumbnailSize={thumbnailSize}
+                      thumbnailAspectRatio={thumbnailAspectRatio}
+                      libraryViewMode={libraryViewMode}
+                      isAndroid={isAndroid}
+                      layoutMode={layoutMode}
+                      setThumbnailSize={setThumbnailSize}
+                      setThumbnailAspectRatio={setThumbnailAspectRatio}
+                      setLibraryViewMode={setLibraryViewMode}
+                      handleClearSelection={handleClearSelection}
+                      handleLibraryImageSingleClick={handleLibraryImageSingleClick}
+                      handleImageSelect={handleImageSelect}
+                      handleRate={handleRate}
+                      handleThumbnailContextMenu={handleThumbnailContextMenu}
+                      handleMainLibraryContextMenu={handleMainLibraryContextMenu}
+                      handleContinueSession={handleContinueSession}
+                      handleGoHome={handleGoHome}
+                      handleOpenFolder={handleOpenFolder}
+                      handleNavigateToFolder={handleNavigateToFolder}
+                      handleImportClick={handleImportClick}
+                      handleLibraryRefresh={handleLibraryRefresh}
+                      handleCopyAdjustments={handleCopyAdjustments}
+                      handlePasteAdjustments={handlePasteAdjustments}
+                      handleResetAdjustments={handleResetAdjustments}
+                      requestThumbnails={requestThumbnails}
+                    />
+                  </AppErrorBoundary>
                 </div>
                 {isSettingsOpen && appSettings && hasMainContent && (
                   <div className="absolute inset-0 z-50 flex bg-bg-secondary rounded-lg">

@@ -124,6 +124,14 @@ class Smoke:
             {bubbles:true,code:arguments[0],key:arguments[1],ctrlKey:arguments[2]}));
           return true;""", [code, key, ctrl])
 
+    def editor_shows(self, name):
+        """The editor is open on `name`: its toolbar (around Back to Library) names the photo."""
+        return self.execute("""const back=document.querySelector('[data-bench-id="back-to-library"]');
+          const bar=back?.parentElement?.parentElement;
+          return !!bar && bar.innerText.includes(arguments[0]) &&
+            !!document.querySelector('button[data-bench-id="undo"]') &&
+            document.body.innerText.includes('Exposure');""", [name])
+
     def slider(self, label):
         return self.execute("""const e=[...document.querySelectorAll('input[type=range]')]
           .find(e=>e.parentElement.parentElement.textContent.trim().startsWith(arguments[0]));
@@ -138,7 +146,7 @@ class Smoke:
           .find(e=>e.parentElement.parentElement.textContent.trim().startsWith(arguments[0]));
           const r=e.getBoundingClientRect(),x=r.left+(arguments[1]-Number(e.min)) /
             (Number(e.max)-Number(e.min))*r.width;
-        e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1,
+          e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1,
             clientX:x,clientY:r.top+r.height/2}));return true;""", [label, value])
         time.sleep(0.3)  # React installs the document drag listeners after mousedown.
         self.execute("""document.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,button:0}));return true;""")
@@ -393,9 +401,8 @@ class Smoke:
         self.execute("""const e=[...document.images].find(e=>e.src.startsWith('asset:') && e.alt==='smoke.ARW');
           if(!e)throw Error('Smoke thumbnail missing');
           e.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0}));return true;""")
-        wait_for(lambda: self.execute("return [...document.querySelectorAll('[data-editor-info-line] [title]')]"
-                                      ".some(e=>e.title==='smoke.ARW - 4608 × 3072') && "
-                                      "document.body.innerText.includes('Exposure');"), "editor opens")
+        # Dimensions are no longer shown in the editor; the exported JPEG's are checked below.
+        wait_for(lambda: self.editor_shows("smoke.ARW"), "editor opens")
         rect = self.execute("""const e=[...document.querySelectorAll('svg')]
           .filter(e=>e.getBoundingClientRect().width>500 && e.getBoundingClientRect().height>300)[0];
           if(!e)throw Error('Preview bounds missing');const r=e.getBoundingClientRect();
@@ -406,6 +413,9 @@ class Smoke:
         wait_for(lambda: "[process_preview_job] full" in (self.case / "app.log").read_text(),
                  "GPU-processed editor preview")
         baseline = self.stable_preview("preview")
+        if (self.case / "lightroom-test.json").exists():
+            from lightroom import run_lightroom_checks
+            run_lightroom_checks(self, wait_for, baseline)
         self.step("native preview", {"roi": self.roi, "capture": str(baseline.relative_to(self.case))})
         if (self.case / "print-proof-test.json").exists():
             from print_proof import run_proof_checks
@@ -423,12 +433,18 @@ class Smoke:
             wait_for(lambda: self.slider("Exposure")["value"] == 0, "neutral fit-resolution preview")
             baseline = self.stable_preview("post-zoom-fit")
             self.step("post-zoom fit preview", {"capture": str(baseline.relative_to(self.case))})
+        if (self.case / "af-points-test.json").exists():
+            from af_points import run_af_points_checks
+            run_af_points_checks(self, wait_for, baseline)
         if (self.case / "style-stack-test.json").exists():
             from style_stack import run_style_stack_checks
             run_style_stack_checks(self, wait_for, baseline)
         if (self.case / "presets-test.json").exists():
             from presets import run_preset_checks
             run_preset_checks(self, wait_for, baseline)
+        if (self.case / "point-color-test.json").exists():
+            from point_color import run_point_color_checks
+            run_point_color_checks(self, wait_for, baseline)
         if (self.case / "lightroom-ai-masks-test.json").exists():
             from lightroom_ai_masks import run_ai_mask_checks
             run_ai_mask_checks(self, wait_for)
@@ -471,7 +487,7 @@ class Smoke:
             if undo_count >= 4:
                 raise RuntimeError("Undo did not restore the edited sliders")
             before_undo = [self.slider(label)["value"] for label in ("Exposure", "Contrast")]
-            self.execute("""const e=document.querySelector('button[data-tooltip^="Undo ("]');
+            self.execute("""const e=document.querySelector('button[data-bench-id="undo"]');
               if(!e||e.disabled)throw Error('Undo unavailable');e.click();return true;""")
             wait_for(lambda: [self.slider(label)["value"] for label in ("Exposure", "Contrast")] != before_undo,
                      "Undo changes edited sliders")
@@ -485,12 +501,12 @@ class Smoke:
             from crop_noop import run_crop_checks
             run_crop_checks(self.case, self, restored)
         self.key("Comma", ",", True)
-        wait_for(lambda: self.execute("return !!document.querySelector('#switch-enable-compact-sliders');"), "settings")
-        self.execute("""const e=document.querySelector('#switch-enable-compact-sliders');
+        wait_for(lambda: self.execute("return !!document.querySelector('#compact-adjustments-toggle');"), "settings")
+        self.execute("""const e=document.querySelector('#compact-adjustments-toggle');
           e.closest('label').scrollIntoView({block:'center'});if(!e.checked)e.click();return true;""")
         self.capture("settings-compact")
         self.key("Escape", "Escape")
-        wait_for(lambda: self.execute("return !document.querySelector('#switch-enable-compact-sliders');"),
+        wait_for(lambda: self.execute("return !document.querySelector('#compact-adjustments-toggle');"),
                  "settings overlay closes")
         wait_for(lambda: self.execute("return !!document.querySelector('input[type=range][aria-label=Exposure]');"),
                  "Compact adjustment layout")
@@ -560,6 +576,9 @@ class Smoke:
         elif (self.case / "mcp-clients-test.json").exists() and not (self.case / "terminal-test.json").exists():
             from mcp_clients import run_client_checks
             self.step("real Claude Code and Codex edit the open photo", run_client_checks(self.case, self))
+        if (self.case / "mask-probe-test.json").exists():
+            from mask_probe import run_mask_probe_checks
+            run_mask_probe_checks(self.case, self)
         if (self.case / "mask-drop-test.json").exists():
             from mask_drop import run_mask_drop_checks
             run_mask_drop_checks(self, wait_for)
@@ -570,7 +589,7 @@ class Smoke:
         app.wait(timeout=10)
         if app.returncode != 0:
             raise RuntimeError("App did not quit cleanly")
-        if (self.case / "mcp-packaging-test.json").exists():
+        if (self.case / "mcp-packaging-test.json").exists() or (self.case / "point-color-mcp-test.json").exists():
             if (self.case / "config/io.github.CyberTimon.RapidRAW/mcp-endpoint.json").exists():
                 raise RuntimeError("Endpoint file survived clean app exit")
             self.step("endpoint removed on app exit", {"endpoint_exists": False})
@@ -618,7 +637,7 @@ def launch(args):
         raise RuntimeError("Fixture differs from the published CC0 corpus")
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    if args.mcp_clients and not args.crop_noop:
+    if args.mcp_clients and not args.crop_noop and not args.point_color_mcp and not args.mask_probe:
         # Resolve version-manager wrappers before isolating the app's XDG paths.
         for name in ("claude", "codex"):
             binary = shutil.which(name)
@@ -691,6 +710,12 @@ def launch(args):
                         str(wheel_source), "-o", str(case / "native-wheel.so"), *flags], check=True)
         save(case / "native-wheel-injector.json", {"source_sha256": sha(wheel_source),
              "library_sha256": sha(case / "native-wheel.so"), "method": "GTK GDK_SCROLL_UP/DOWN through gtk_widget_event(WebView)"})
+    if args.af_points:
+        save(case / "af-points-test.json", {"issue": 634, "fixture": FIXTURE})
+    if args.point_color:
+        save(case / "point-color-test.json", {"issue": 160})
+    if args.point_color_mcp:
+        save(case / "point-color-mcp-test.json", {"issue": 160, "real_model_requests": False})
     if args.stacks:
         from stacks import prepare_stacks
         prepare_stacks(case)
@@ -709,6 +734,8 @@ def launch(args):
         save(case / "mcp-measure-test.json", {"issue": 117, "real_model_requests": True})
     if args.mcp_revisions:
         save(case / "mcp-revisions-test.json", {"issue": 148, "real_model_requests": True})
+    if args.lightroom:
+        save(case / "lightroom-test.json", {"issue":157})
     if args.mcp_compact or args.mcp_compact_baseline:
         save(case / "mcp-compact-test.json", {"issue": 147, "baseline": args.mcp_compact_baseline, "real_model_requests": not args.mcp_compact_baseline})
     if args.mcp_masks:
@@ -742,8 +769,11 @@ def launch(args):
         save(case / "untrusted-text-test.json", {"issue": 165, "real_model_requests": False})
     if args.crop_noop:
         save(case / "crop-noop-test.json", {"issue": 149, "real_model_requests": False})
+    if args.mask_probe:
+        save(case / "mask-probe-test.json", {"issue": 629, "real_model_requests": bool(args.probe_photos),
+             "photos": str(args.probe_photos.resolve()) if args.probe_photos else None})
     if args.mcp_clients:
-        if not args.crop_noop and not args.mcp_compact_baseline and not args.untrusted_text and not args.crs_interop and not args.lightroom_ai_masks and not args.xmp_photo_policy:
+        if not args.crop_noop and not args.mask_probe and not args.mcp_compact_baseline and not args.point_color_mcp and not args.untrusted_text and not args.crs_interop and not args.lightroom_ai_masks and not args.xmp_photo_policy:
             save(case / "mcp-clients-test.json", {"clients": ["claude", "codex"], "real_model_requests": True})
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -855,6 +885,7 @@ def main():
     parser.add_argument("--raw-dir", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--lock", type=Path, default=Path("/tmp/rapidroom-build.lock"))
+    parser.add_argument("--lightroom", action="store_true", help="Check optional Lightroom workspace, keymap and snapshots")
     parser.add_argument("--atomic-exports", action="store_true", help="Check real default/overwrite exports and complete final JPEG visibility")
     parser.add_argument("--file-transfers", action="store_true", help="Check native collision-safe copies/imports, paired sidecars and visible summaries")
     parser.add_argument("--filter-chips", action="store_true", help="Native numeric/text chip editing, Escape, Backspace, arrows and independent x-delete")
@@ -871,6 +902,10 @@ def main():
     parser.add_argument("--mcp-revisions", action="store_true", help="Real clients read latest state across a GUI edit and receive strict stale-write details")
     parser.add_argument("--mcp-compact", action="store_true", help="Measure three-mask compact payloads and verify real clients with local schemas")
     parser.add_argument("--mcp-compact-baseline", action="store_true", help="Capture old three-mask payload bytes without real model requests")
+    parser.add_argument("--point-color-mcp", action="store_true", help="Check Point Color through authenticated local MCP and the public UI, without model requests")
+    parser.add_argument("--point-color", action="store_true", help="Pick a Point Color and verify zero-shift pixels, shifts and Undo")
+    parser.add_argument("--mask-probe", action="store_true", help="Check sub-mask add/subtract/intersect composition through private MCP reads; with --probe-photos also render AI masks")
+    parser.add_argument("--probe-photos", type=Path, help="Folder of photos copied into the owned case for --mask-probe AI mask renders")
     parser.add_argument("--crop-noop", action="store_true", help="Check native crop history/revision/sidecars with private MCP reads; no model requests")
     parser.add_argument("--compare-read-only", action="store_true", help="Check real Original/pinned comparison rendering never writes sidecars or legacy EXIF")
     parser.add_argument("--zoom", action="store_true", help="Check wheel stops, continuous pinch and common zoom ceiling")
@@ -889,6 +924,7 @@ def main():
     parser.add_argument("--mask-drop", action="store_true", help="Check mask creation drop insertion on a sub-mask row")
     parser.add_argument("--untrusted-text", action="store_true", help="Check hostile descriptive text against real authenticated MCP without model requests")
     parser.add_argument("--stacks", action="store_true", help="Manual and capture-time stacks, sidecars, cover and native grid/filmstrip")
+    parser.add_argument("--af-points", action="store_true", help="Press H for the AF overlay on the CC0 ILCE-7CM2 photo, then off; the preview pixels must not change")
     parser.add_argument("--palette", action="store_true", help="Keyboard-only palette edits, aliases, preview/cancel and Undo")
     parser.add_argument("--inside", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -902,7 +938,9 @@ def main():
     if args.dock_layout:
         args.terminal = True
         WIDTH, HEIGHT = 1800, 1048
-    if args.mcp_skill or args.mcp_masks or args.mcp_history or args.mcp_measure or args.mcp_revisions or args.mcp_compact or args.mcp_compact_baseline or args.crop_noop or args.untrusted_text or args.crs_interop or args.lightroom_ai_masks or args.xmp_photo_policy:
+    if args.point_color_mcp:
+        args.point_color = args.mcp_clients = True
+    if args.mcp_skill or args.mcp_masks or args.mcp_history or args.mcp_measure or args.mcp_revisions or args.mcp_compact or args.mcp_compact_baseline or args.crop_noop or args.mask_probe or args.untrusted_text or args.crs_interop or args.lightroom_ai_masks or args.xmp_photo_policy:
         args.mcp_clients = True
     if args.mcp_skill and (not args.skill_source or not args.skill_source.is_dir()):
         parser.error("--mcp-skill requires --skill-source matching the pinned app commit")

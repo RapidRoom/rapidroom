@@ -1,0 +1,14 @@
+{
+  "id": "network-share-ranges",
+  "title": "Raw thumbnails on network shares read only the bytes they need, and a dropped share no longer crashes the app",
+  "category": "performance",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "On SMB, NFS and other network mounts the thumbnail path no longer memory-maps raw files: embedded previews are read in 256 KB chunks where the parser looks, and full decodes read the file into memory. A mapped page the share cannot deliver (timeout on a soft mount, file truncated by another client) raised SIGBUS. Header reads also tell the kernel not to read ahead. Sony A7C II thumbnails from a NAS over Wi-Fi: about 8.8 MB to 0.95 MB read and 161 to 50 ms per photo; thumbnails are byte-identical. EXIF reads and other header readers still map the file."
+}

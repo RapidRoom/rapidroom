@@ -1,7 +1,7 @@
 import { Mask, SubMask } from '../../types/masks';
 import { MotionTrack, Quad, TrackAttach, TrackExits, TrackKey } from '../../types/video';
 import type { AiPatch, Coord, MaskContainer } from '../adjustments';
-import { PenPoint, penBounds, rectangleBounds } from '../maskShapes';
+import { PenPoint, Point, penBounds, polygonAsPen, rectangleBounds } from '../maskShapes';
 import { getStrokeCenter } from '../maskUtils';
 import {
   Bounds,
@@ -158,6 +158,7 @@ const TRACKABLE = new Set<string>([
   Mask.Linear,
   Mask.Rectangle,
   Mask.Pen,
+  Mask.Polygon,
   Mask.Brush,
   Mask.Flow,
   Mask.Clone,
@@ -582,6 +583,12 @@ export const mapParameters = (type: string, parameters: Parameters | undefined, 
       points: (parameters.points ?? []).map((point: PenPoint) => mapPenPoint(warp, point)),
     };
   }
+  if (type === Mask.Polygon) {
+    return {
+      ...parameters,
+      points: (parameters.points ?? []).map((point: Point) => warpPoint(warp, point.x, point.y)),
+    };
+  }
   if (type === Mask.Linear) {
     const start = warpPoint(warp, parameters.startX, parameters.startY);
     const end = warpPoint(warp, parameters.endX, parameters.endY);
@@ -683,6 +690,7 @@ const shapeBounds = (subMask: SubMask, width: number, height: number): Bounds | 
   }
   if (subMask.type === Mask.Rectangle) return rectangleBounds(p);
   if (subMask.type === Mask.Pen) return p.points?.length ? penBounds(p.points) : null;
+  if (subMask.type === Mask.Polygon) return p.points?.length ? penBounds(polygonAsPen(p.points)) : null;
   if (subMask.type === Mask.Linear) {
     const half = (Math.min(width, height) * LINEAR_REGION_SHARE) / 2;
     const x = (p.startX + p.endX) / 2;

@@ -4,7 +4,7 @@
 //! history write never rolls back or fails the saved edit.
 use std::collections::HashSet;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,63 @@ pub(crate) struct HistorySaveReport {
     history: Option<HistoryDocument>,
     adjustments: Value,
     history_warning: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryDocumentShell<'a> {
+    version: u32,
+    current_step_id: Uuid,
+    compacted_steps: u64,
+    steps: &'a [HistoryStep],
+    snapshots: &'a [HistorySnapshot],
+}
+
+struct PrettyMeasure {
+    bytes: usize,
+    newlines: usize,
+}
+
+impl Write for PrettyMeasure {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.bytes += buf.len();
+        self.newlines += buf.iter().filter(|&&b| b == b'\n').count();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn measure_pretty<T: Serialize>(value: &T) -> Result<(usize, usize), String> {
+    let mut measure = PrettyMeasure {
+        bytes: 0,
+        newlines: 0,
+    };
+    serde_json::to_writer_pretty(&mut measure, value).map_err(|error| error.to_string())?;
+    Ok((measure.bytes, measure.newlines))
+}
+
+fn decimal_digits(value: u64) -> usize {
+    if value == 0 {
+        return 1;
+    }
+    let mut digits = 0;
+    let mut n = value;
+    while n > 0 {
+        digits += 1;
+        n /= 10;
+    }
+    digits
+}
+
+fn next_removable_step(steps: &[HistoryStep], current: Uuid) -> Option<usize> {
+    steps
+        .iter()
+        .position(|step| step.actor == Actor::Imported && step.id != current)
+        .or_else(|| (1..steps.len()).find(|&index| steps[index].id != current))
+        .or_else(|| steps.iter().position(|step| step.id != current))
 }
 
 /// `photo.ARW.rrdata` → `photo.ARW.rrhistory`; `photo.ARW.a1b2c3.rrdata` → `photo.ARW.a1b2c3.rrhistory`.
@@ -227,26 +284,73 @@ impl HistoryDocument {
     /// Drop imported rows first, then the oldest editable rows (keeping the initial row while
     /// possible), never the current step or a named snapshot. Above 16 MiB nothing is written.
     fn compact(&mut self) -> Result<Vec<u8>, String> {
+        self.compact_with_pass_count().map(|(bytes, _)| bytes)
+    }
+
+    fn compact_with_pass_count(&mut self) -> Result<(Vec<u8>, usize), String> {
         self.validate(false)?;
+        let current = self.current_step_id;
+
+        // First enforce the step-count cap without serialising dropped steps.
+        while self.steps.len() > MAX_STEPS {
+            let Some(index) = next_removable_step(&self.steps, current) else {
+                break;
+            };
+            self.steps.remove(index);
+            self.compacted_steps = self.compacted_steps.saturating_add(1);
+        }
+
+        // Measure the document shell (including snapshots) and each remaining step once with
+        // zero heap allocation, then drop steps in O(1) by subtracting their exact indented sizes.
+        let initial_compacted_digits = decimal_digits(self.compacted_steps);
+        let shell = HistoryDocumentShell {
+            version: self.version,
+            current_step_id: self.current_step_id,
+            compacted_steps: self.compacted_steps,
+            steps: &[],
+            snapshots: &self.snapshots,
+        };
+        let (shell_bytes, _) = measure_pretty(&shell)?;
+        let mut step_sizes = Vec::with_capacity(self.steps.len());
+        let mut total_steps_bytes = 0usize;
+        for step in &self.steps {
+            let (bytes, newlines) = measure_pretty(step)?;
+            // Inside `"steps": [\n ... \n  ]`, each line of a step is indented by 4 spaces.
+            let indented = bytes + 4 * (newlines + 1);
+            total_steps_bytes += indented;
+            step_sizes.push(indented);
+        }
+
+        while self.steps.len() > 1 {
+            let digit_delta = decimal_digits(self.compacted_steps) - initial_compacted_digits;
+            // Non-empty `"steps": [\n...\n  ]` adds 4 bytes over `"steps": []`, plus `,\n` between steps.
+            let estimated =
+                shell_bytes + digit_delta + 4 + total_steps_bytes + 2 * (self.steps.len() - 1);
+            if estimated <= TARGET_BYTES {
+                break;
+            }
+            let Some(index) = next_removable_step(&self.steps, current) else {
+                break;
+            };
+            self.steps.remove(index);
+            total_steps_bytes -= step_sizes.remove(index);
+            self.compacted_steps = self.compacted_steps.saturating_add(1);
+        }
+
+        let mut passes = 0usize;
         loop {
+            passes += 1;
             let bytes = serde_json::to_vec_pretty(self).map_err(|error| error.to_string())?;
             if self.steps.len() <= MAX_STEPS && bytes.len() <= TARGET_BYTES {
-                return Ok(bytes);
+                return Ok((bytes, passes));
             }
-            let current = self.current_step_id;
-            let removable = self
-                .steps
-                .iter()
-                .position(|step| step.actor == Actor::Imported && step.id != current)
-                .or_else(|| (1..self.steps.len()).find(|&index| self.steps[index].id != current))
-                .or_else(|| self.steps.iter().position(|step| step.id != current));
-            let Some(index) = removable else {
+            let Some(index) = next_removable_step(&self.steps, current) else {
                 if bytes.len() > MAX_BYTES {
                     return Err(
                         "History exceeds 16 MiB; edits saved, previous history retained".into(),
                     );
                 }
-                return Ok(bytes);
+                return Ok((bytes, passes));
             };
             self.steps.remove(index);
             self.compacted_steps = self.compacted_steps.saturating_add(1);
@@ -416,7 +520,7 @@ fn changed_keys(from: &Value, to: &Value) -> Vec<String> {
     keys
 }
 
-fn emit_warning(app: &AppHandle, path: &str, warning: Option<String>) {
+pub(crate) fn emit_warning(app: &AppHandle, path: &str, warning: Option<String>) {
     if let Some(warning) = warning {
         let _ = app.emit(WARNING_EVENT, json!({ "path": path, "warning": warning }));
     }
@@ -444,17 +548,6 @@ pub(crate) fn record_saved_step(
     emit_warning(app, path, warning);
 }
 
-/// A library batch action (paste/sync, Reset, auto lens) on one photo, recorded as a user step.
-pub(crate) fn record_library_step(
-    app: &AppHandle,
-    path: &str,
-    before: &Value,
-    after: &ImageMetadata,
-    label: &str,
-) {
-    record_saved_step(app, path, before, &after.adjustments, label, Actor::User);
-}
-
 /// A committed background AI result, recorded as one assistant step.
 pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, after: &Value) {
     record_saved_step(
@@ -468,9 +561,14 @@ pub(crate) fn record_ai_completion(app: &AppHandle, path: &str, before: &Value, 
 }
 
 #[tauri::command]
-pub(crate) fn read_edit_history(path: String) -> Result<HistoryRead, String> {
-    let (_, sidecar) = parse_virtual_path(&path);
-    let _guard = lock_sidecar(&sidecar).map_err(|error| error.to_string())?;
+pub(crate) async fn read_edit_history(path: String) -> Result<HistoryRead, String> {
+    tauri::async_runtime::spawn_blocking(move || read_edit_history_unlocked(&path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn read_edit_history_unlocked(path: &str) -> Result<HistoryRead, String> {
+    let (_, sidecar) = parse_virtual_path(path);
     crate::library::sidecars::read_sidecar_report_snapshot(&sidecar)?;
     Ok(read_history(&sidecar))
 }
@@ -573,6 +671,20 @@ mod reference_checks {
         )
         .unwrap()
         .1
+    }
+
+    #[test]
+    fn history_read_does_not_need_to_create_a_lock_file() {
+        let (_dir, sidecar) = fixture();
+        let image = sidecar.with_file_name("photo.ARW");
+        fs::write(&image, b"raw").unwrap();
+        update_recorded(&sidecar, "Exposure", Actor::User, |metadata| {
+            metadata.adjustments["exposure"] = json!(0.8);
+        });
+        fs::create_dir(sidecar.with_file_name(".photo.ARW.rrdata.rapidroom-lock")).unwrap();
+
+        let read = read_edit_history_unlocked(&image.to_string_lossy()).unwrap();
+        assert!(read.history.is_some());
     }
 
     #[test]
@@ -801,5 +913,218 @@ mod reference_checks {
             .is_err()
         );
         assert_eq!(fs::read(history_path(&path)).unwrap(), previous);
+    }
+
+    /// Reference check + before/after benchmark for linear compaction (#574):
+    /// proves byte-for-byte identity with the old quadratic compactor across several document
+    /// shapes (masked steps, named snapshots, MAX_STEPS overflow across digit boundaries,
+    /// imported steps, mid-history current step, and oversized single current step).
+    #[test]
+    fn linear_compaction_is_byte_identical_to_quadratic_across_documents() {
+        fn quadratic_compact_baseline(doc: &mut HistoryDocument) -> (Vec<u8>, usize, usize) {
+            let mut passes = 0usize;
+            let mut total_bytes_serialized = 0usize;
+            loop {
+                passes += 1;
+                let bytes = serde_json::to_vec_pretty(doc).unwrap();
+                total_bytes_serialized += bytes.len();
+                if doc.steps.len() <= MAX_STEPS && bytes.len() <= TARGET_BYTES {
+                    return (bytes, passes, total_bytes_serialized);
+                }
+                let Some(index) = next_removable_step(&doc.steps, doc.current_step_id) else {
+                    return (bytes, passes, total_bytes_serialized);
+                };
+                doc.steps.remove(index);
+                doc.compacted_steps = doc.compacted_steps.saturating_add(1);
+            }
+        }
+
+        fn make_step(i: usize, actor: Actor, blob: Option<&str>) -> HistoryStep {
+            let mut adjustments = json!({ "exposure": i as f64 / 10.0 });
+            if let Some(mask) = blob {
+                adjustments["masks"] = json!([{ "id": format!("m-{i}"), "maskDataBase64": mask }]);
+            }
+            HistoryStep {
+                id: Uuid::new_v4(),
+                label: if i == 0 {
+                    "Initial state".into()
+                } else {
+                    format!("Step {i}")
+                },
+                actor,
+                timestamp: (actor != Actor::Imported).then_some(1000 + i as u64),
+                changed_keys: if i == 0 {
+                    vec![]
+                } else {
+                    vec!["exposure".into()]
+                },
+                adjustments,
+                display: None,
+                source: (actor == Actor::Imported).then_some("xmp".into()),
+            }
+        }
+
+        let assert_byte_identical = |label: &str,
+                                     original: HistoryDocument|
+         -> (
+            usize,
+            usize,
+            usize,
+            std::time::Duration,
+            std::time::Duration,
+        ) {
+            let mut before_doc = original.clone();
+            let before_start = std::time::Instant::now();
+            let (before_bytes, before_passes, before_serialized_bytes) =
+                quadratic_compact_baseline(&mut before_doc);
+            let before_elapsed = before_start.elapsed();
+
+            let mut after_doc = original;
+            let after_start = std::time::Instant::now();
+            let (after_bytes, after_passes) = after_doc.compact_with_pass_count().unwrap();
+            let after_elapsed = after_start.elapsed();
+
+            assert_eq!(after_bytes, before_bytes, "{label}: output bytes diverged");
+            assert_eq!(
+                after_doc.compacted_steps, before_doc.compacted_steps,
+                "{label}: compacted_steps diverged"
+            );
+            assert_eq!(
+                after_doc.steps.iter().map(|s| s.id).collect::<Vec<_>>(),
+                before_doc.steps.iter().map(|s| s.id).collect::<Vec<_>>(),
+                "{label}: surviving step IDs diverged"
+            );
+            assert_eq!(
+                after_passes, 1,
+                "{label}: expected exactly 1 full-doc serialization pass"
+            );
+
+            // Output remains a strict version-1 HistoryDocument readable by older versions.
+            let decoded: HistoryDocument = serde_json::from_slice(&after_bytes).unwrap();
+            assert_eq!(decoded.version, 1, "{label}");
+            assert_eq!(decoded.steps.len(), after_doc.steps.len(), "{label}");
+            assert_eq!(decoded.snapshots, after_doc.snapshots, "{label}");
+            (
+                before_passes,
+                after_passes,
+                before_serialized_bytes,
+                before_elapsed,
+                after_elapsed,
+            )
+        };
+
+        // 1. 50 masked steps (300 KiB each, ~15 MiB total) — main benchmark case.
+        let mask_300k = "A".repeat(300 * 1024);
+        let masked_steps: Vec<HistoryStep> = (0..50)
+            .map(|i| {
+                make_step(
+                    i,
+                    if i == 0 { Actor::System } else { Actor::User },
+                    Some(&mask_300k),
+                )
+            })
+            .collect();
+        let masked_doc = HistoryDocument {
+            version: 1,
+            current_step_id: masked_steps.last().unwrap().id,
+            compacted_steps: 0,
+            steps: masked_steps,
+            snapshots: vec![],
+        };
+        let (before_passes, after_passes, before_serialized, before_elapsed, after_elapsed) =
+            assert_byte_identical("50x300KiB masked steps", masked_doc);
+        assert!(
+            before_passes >= 40,
+            "expected >=40 quadratic passes, got {before_passes}"
+        );
+        assert!(before_serialized > TARGET_BYTES * 100);
+        eprintln!(
+            "compact benchmark (50 x 300 KiB steps): before={} passes ({:.1} MiB serialized, {:?}), after={} pass ({:?})",
+            before_passes,
+            before_serialized as f64 / (1024.0 * 1024.0),
+            before_elapsed,
+            after_passes,
+            after_elapsed,
+        );
+
+        // 2. Masked steps + large named snapshots (snapshots must stay intact and count in shell size).
+        let mask_200k = "B".repeat(200 * 1024);
+        let mask_400k = "C".repeat(400 * 1024);
+        let snap_steps: Vec<HistoryStep> = (0..25)
+            .map(|i| {
+                make_step(
+                    i,
+                    if i == 0 { Actor::System } else { Actor::User },
+                    Some(&mask_200k),
+                )
+            })
+            .collect();
+        let snap_doc = HistoryDocument {
+            version: 1,
+            current_step_id: snap_steps[12].id, // current in the middle (undo state)
+            compacted_steps: 7,                 // crosses 9 -> 10 digit boundary during compaction
+            steps: snap_steps,
+            snapshots: vec![
+                HistorySnapshot {
+                    id: Uuid::new_v4(),
+                    name: "Portrait mask".into(),
+                    created_at: 100,
+                    adjustments: json!({ "exposure": 0.4, "masks": [{ "maskDataBase64": mask_400k }] }),
+                },
+                HistorySnapshot {
+                    id: Uuid::new_v4(),
+                    name: "Clean base".into(),
+                    created_at: 200,
+                    adjustments: json!({ "exposure": 0.0 }),
+                },
+            ],
+        };
+        assert_byte_identical("25 masked steps + large snapshots + undo current", snap_doc);
+
+        // 3. MAX_STEPS overflow (65 small steps) crossing 99 -> 100 digit boundary.
+        let many_steps: Vec<HistoryStep> = (0..65)
+            .map(|i| make_step(i, if i == 0 { Actor::System } else { Actor::User }, None))
+            .collect();
+        let overflow_doc = HistoryDocument {
+            version: 1,
+            current_step_id: many_steps.last().unwrap().id,
+            compacted_steps: 90,
+            steps: many_steps,
+            snapshots: vec![],
+        };
+        assert_byte_identical("65 small steps crossing 99->100 digits", overflow_doc);
+
+        // 4. Mixed Imported + User steps with masks (imported steps must be dropped first).
+        let mut mixed_steps = vec![
+            make_step(0, Actor::Imported, Some(&mask_200k)),
+            make_step(1, Actor::Imported, Some(&mask_200k)),
+        ];
+        for i in 2..18 {
+            mixed_steps.push(make_step(i, Actor::User, Some(&mask_200k)));
+        }
+        let mixed_doc = HistoryDocument {
+            version: 1,
+            current_step_id: mixed_steps.last().unwrap().id,
+            compacted_steps: 0,
+            steps: mixed_steps,
+            snapshots: vec![],
+        };
+        assert_byte_identical("mixed imported + masked user steps", mixed_doc);
+
+        // 5. Current step at index 0 exceeding TARGET_BYTES (falls back to keeping only current).
+        let huge = "D".repeat(TARGET_BYTES + 1024);
+        let current_at_zero = vec![
+            make_step(0, Actor::User, Some(&huge)),
+            make_step(1, Actor::User, Some(&mask_200k)),
+            make_step(2, Actor::User, Some(&mask_200k)),
+        ];
+        let huge_doc = HistoryDocument {
+            version: 1,
+            current_step_id: current_at_zero[0].id,
+            compacted_steps: 0,
+            steps: current_at_zero,
+            snapshots: vec![],
+        };
+        assert_byte_identical("oversized current step at index 0", huge_doc);
     }
 }

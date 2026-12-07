@@ -6,6 +6,7 @@ name: MCP unit tests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src-tauri/**'
       - 'src/**'
@@ -29,6 +30,7 @@ permissions:
 
 jobs:
   mcp-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || startsWith(github.head_ref, 'sync/upstream-')
     name: MCP unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 90

@@ -3,22 +3,116 @@ use crate::ai::processing::{
 };
 
 use crate::masks::morphology::{GrowFeatherParameters, apply_grow_and_feather, gaussian_blur_mask};
-use crate::masks::transform::{TransformParams, transform_full_mask};
+use crate::masks::transform::{Remap, TransformParams, transform_full_mask};
+use crate::render::geometry::{GeometryParams, WarpModel};
 use base64::{Engine as _, engine::general_purpose};
 use image::GrayImage;
 use rayon::prelude::*;
+use serde::Deserialize;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
+const BITMAP_CACHE_BYTES: usize = 128 * 1024 * 1024;
+const BITMAP_CACHE_ENTRIES: usize = 32;
+
+#[derive(Default)]
+pub struct AiBitmapCache {
+    entries: HashMap<blake3::Hash, Arc<GrayImage>>,
+    bytes: usize,
+    generation: u64,
+    #[cfg(test)]
+    decodes: usize,
+}
+
+impl AiBitmapCache {
+    #[cfg(test)]
+    pub(crate) fn decode_count(&self) -> usize {
+        self.decodes
+    }
+
+    pub fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.entries.clear();
+        self.bytes = 0;
+    }
+}
+
+fn cached_bitmap(cache: &Mutex<AiBitmapCache>, data_url: &str) -> Option<Arc<GrayImage>> {
+    let key = blake3::hash(data_url.as_bytes());
+    let generation = {
+        let cache = cache.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(bitmap) = cache.entries.get(&key) {
+            return Some(bitmap.clone());
+        }
+        cache.generation
+    };
+
+    let bitmap = Arc::new(decode_ai_bitmap(data_url)?);
+    let bytes = bitmap.as_raw().len();
+    let mut cache = cache.lock().unwrap_or_else(|error| error.into_inner());
+    #[cfg(test)]
+    {
+        cache.decodes += 1;
+    }
+    if cache.generation != generation || bytes > BITMAP_CACHE_BYTES {
+        return Some(bitmap);
+    }
+    if let Some(existing) = cache.entries.get(&key) {
+        return Some(existing.clone());
+    }
+    if cache.entries.len() >= BITMAP_CACHE_ENTRIES || cache.bytes + bytes > BITMAP_CACHE_BYTES {
+        cache.entries.clear();
+        cache.bytes = 0;
+    }
+    cache.entries.insert(key, bitmap.clone());
+    cache.bytes += bytes;
+    Some(bitmap)
+}
+
+#[derive(Deserialize)]
+struct SourceWarp {
+    from: Option<GeometryParams>,
+    to: Option<GeometryParams>,
+}
+
+fn generate_ai_bitmap(
+    params_value: &Value,
+    data_url: &str,
+    tf: &TransformParams,
+    cache: Option<&Mutex<AiBitmapCache>>,
+) -> Option<GrayImage> {
+    let full_mask_image = match cache {
+        Some(cache) => cached_bitmap(cache, data_url)?,
+        None => Arc::new(decode_ai_bitmap(data_url)?),
+    };
+    let dims = full_mask_image.dimensions();
+    let remap = params_value
+        .get("sourceWarp")
+        .and_then(|warp| SourceWarp::deserialize(warp).ok())
+        .map(|warp| {
+            let model = |params: &Option<GeometryParams>| {
+                params
+                    .as_ref()
+                    .map(|params| WarpModel::new(params, dims.0, dims.1))
+            };
+            Remap::new(model(&warp.from).as_ref(), model(&warp.to).as_ref(), dims)
+        });
+
+    Some(transform_full_mask(
+        &full_mask_image,
+        tf,
+        false,
+        remap.as_ref(),
+    ))
+}
+
+#[cfg(test)]
 fn generate_ai_bitmap_from_full_mask(
     full_mask_image: &GrayImage,
     tf: &TransformParams,
 ) -> GrayImage {
-    transform_full_mask(full_mask_image, tf, false)
-}
-
-pub fn generate_ai_bitmap_from_base64(data_url: &str, tf: &TransformParams) -> Option<GrayImage> {
-    let full_mask_image = decode_ai_bitmap(data_url)?;
-    Some(generate_ai_bitmap_from_full_mask(&full_mask_image, tf))
+    transform_full_mask(full_mask_image, tf, false, None)
 }
 
 fn decode_ai_bitmap(data_url: &str) -> Option<GrayImage> {
@@ -37,10 +131,10 @@ pub fn generate_ai_sky_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
+    cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
-    let params: AiSkyMaskParameters = serde_json::from_value(params_value.clone()).ok()?;
-    let grow_feather: GrowFeatherParameters =
-        serde_json::from_value(params_value.clone()).unwrap_or_default();
+    let params = AiSkyMaskParameters::deserialize(params_value).ok()?;
+    let grow_feather = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
     let data_url = params.mask_data_base64?;
 
     let tf = TransformParams {
@@ -53,7 +147,7 @@ pub fn generate_ai_sky_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf)?;
+    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
 
     apply_grow_and_feather(
         &mut mask,
@@ -74,10 +168,10 @@ pub fn generate_ai_depth_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
+    cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
-    let params: AiDepthMaskParameters = serde_json::from_value(params_value.clone()).ok()?;
-    let grow_feather: GrowFeatherParameters =
-        serde_json::from_value(params_value.clone()).unwrap_or_default();
+    let params = AiDepthMaskParameters::deserialize(params_value).ok()?;
+    let grow_feather = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
     let data_url = params.mask_data_base64?;
     let mask_scale = params_value["maskScale"].as_f64().unwrap_or(1.0) as f32;
 
@@ -92,7 +186,7 @@ pub fn generate_ai_depth_bitmap(
         crop_offset,
     };
 
-    let mut depth_map = generate_ai_bitmap_from_base64(&data_url, &tf)?;
+    let mut depth_map = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
     if mask_scale < 1.0 {
         depth_map = gaussian_blur_mask(&depth_map, tf.scale * UPSAMPLED_DEPTH_SMOOTHING);
     }
@@ -147,10 +241,10 @@ pub fn generate_ai_foreground_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
+    cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
-    let params: AiForegroundMaskParameters = serde_json::from_value(params_value.clone()).ok()?;
-    let grow_feather: GrowFeatherParameters =
-        serde_json::from_value(params_value.clone()).unwrap_or_default();
+    let params = AiForegroundMaskParameters::deserialize(params_value).ok()?;
+    let grow_feather = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
     let data_url = params.mask_data_base64?;
 
     let tf = TransformParams {
@@ -163,7 +257,7 @@ pub fn generate_ai_foreground_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf)?;
+    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
 
     apply_grow_and_feather(
         &mut mask,
@@ -182,10 +276,10 @@ pub fn generate_ai_subject_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
+    cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
-    let params: AiSubjectMaskParameters = serde_json::from_value(params_value.clone()).ok()?;
-    let grow_feather: GrowFeatherParameters =
-        serde_json::from_value(params_value.clone()).unwrap_or_default();
+    let params = AiSubjectMaskParameters::deserialize(params_value).ok()?;
+    let grow_feather = GrowFeatherParameters::deserialize(params_value).unwrap_or_default();
     let data_url = params.mask_data_base64?;
 
     let tf = TransformParams {
@@ -198,7 +292,7 @@ pub fn generate_ai_subject_bitmap(
         scale,
         crop_offset,
     };
-    let mut mask = generate_ai_bitmap_from_base64(&data_url, &tf)?;
+    let mut mask = generate_ai_bitmap(params_value, &data_url, &tf, cache)?;
 
     apply_grow_and_feather(
         &mut mask,
@@ -330,14 +424,14 @@ mod ai_transform_sampling_tests {
     #[test]
     fn excluded_depths_stay_empty_at_native_scale() {
         let params = depth_parameters(40.0, 60.0);
-        let mask = generate_ai_depth_bitmap(&params, 8, 8, 1.0, (0.0, 0.0)).unwrap();
+        let mask = generate_ai_depth_bitmap(&params, 8, 8, 1.0, (0.0, 0.0), None).unwrap();
         assert!(mask.as_raw().iter().all(|value| *value == 0));
     }
 
     #[test]
     fn selected_depths_retain_partial_coverage_on_reduction() {
         let params = depth_parameters(80.0, 100.0);
-        let native = generate_ai_depth_bitmap(&params, 8, 8, 1.0, (0.0, 0.0)).unwrap();
+        let native = generate_ai_depth_bitmap(&params, 8, 8, 1.0, (0.0, 0.0), None).unwrap();
         assert_eq!(
             native
                 .as_raw()
@@ -352,7 +446,7 @@ mod ai_transform_sampling_tests {
     fn upsampled_depth_mask_is_smoothed() {
         let mut selected = depth_parameters(80.0, 100.0);
         selected["maskScale"] = serde_json::json!(0.5);
-        let upsampled = generate_ai_depth_bitmap(&selected, 16, 16, 1.0, (0.0, 0.0)).unwrap();
+        let upsampled = generate_ai_depth_bitmap(&selected, 16, 16, 1.0, (0.0, 0.0), None).unwrap();
         assert!(upsampled.as_raw().contains(&0) && upsampled.as_raw().contains(&255));
         assert!(upsampled.as_raw().iter().any(|&v| v > 0 && v < 255));
     }

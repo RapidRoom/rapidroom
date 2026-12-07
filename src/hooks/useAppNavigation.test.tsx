@@ -4,17 +4,22 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SelectedImage } from '../types/editor';
 import { Invokes } from '../types/invokes';
-import { type ImageFile } from '../types/library';
-import { type AppSettings } from '../types/settings';
+import { RawStatus, type ImageFile, type SmartAlbum } from '../types/library';
+import { LibraryDisplayMode, LibraryViewMode, type AppSettings } from '../types/settings';
 import { useEditorStore } from '../store/useEditorStore';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useUIStore } from '../store/useUIStore';
+import { Panel } from '../types/ui';
+import { createLightroomWorkspace } from '../utils/lightroomWorkspace';
 import { mockCommand, invoke } from '../test/tauriMock';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { AppNavigationProps, useAppNavigation } from './useAppNavigation';
+import { useSavedHistorySync } from './useRapidRoomHistory';
+import { debouncedSave, waitForPendingEditorSaves } from './useEditorActions';
 import { CARD_OPENED_ALBUM_ID } from '../utils/cardMode';
+import { editorDraftWrite, loadSavedHistory, useSavedHistoryStore, type SavedHistory } from '../utils/savedHistory';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,6 +27,7 @@ const initialEditorState = useEditorStore.getState();
 const initialLibraryState = useLibraryStore.getState();
 const initialUiState = useUIStore.getState();
 const initialSettingsState = useSettingsStore.getState();
+const initialSavedHistoryState = useSavedHistoryStore.getState();
 vi.mock('@tauri-apps/api/path', () => ({
   resolve: async (path: string) => (path.startsWith('/') ? path : '/cwd/' + path),
   dirname: async (path: string) => path.slice(0, path.lastIndexOf('/')),
@@ -34,6 +40,7 @@ afterEach(() => {
   useLibraryStore.setState(initialLibraryState, true);
   useUIStore.setState(initialUiState, true);
   useSettingsStore.setState(initialSettingsState, true);
+  useSavedHistoryStore.setState(initialSavedHistoryState, true);
 });
 
 function selectedImage(path: string): SelectedImage {
@@ -313,7 +320,7 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
   const file = (path: string) => ({ path, is_raw: true, rating: 2 }) as ImageFile;
   function setup() {
     useSettingsStore.setState({
-      appSettings: { rootFolders: ['/configured'], libraryViewMode: 'flat' } as AppSettings,
+      appSettings: { rootFolders: ['/configured'], libraryViewMode: LibraryViewMode.Flat } as AppSettings,
     });
     mockCommand(Invokes.GetFolderTree, ({ path } = {}) => ({ path, name: 'Folder', children: [] }));
     mockCommand(Invokes.ReadExifForPaths, () => ({}));
@@ -390,6 +397,47 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       expect(useLibraryStore.getState().imageList).toEqual(filesB);
       expect(useLibraryStore.getState().currentFolderPath).toBe('/B');
       expect(useEditorStore.getState().selectedImage?.path).toBe('/B/b.ARW');
+    } finally {
+      await unmount();
+    }
+  });
+  it('keeps the newest result when two reads of one folder finish out of order', async () => {
+    setup();
+    mockCommand('cancel_thumbnail_generation', () => undefined);
+    mockCommand('start_background_indexing', () => undefined);
+    const older = [file('/A/recursive.ARW')];
+    const newer = [file('/A/flat.ARW')];
+    let resolveOlder!: (value: ImageFile[]) => void;
+    let resolveNewer!: (value: ImageFile[]) => void;
+    mockCommand(Invokes.ListImagesRecursive, () => new Promise<ImageFile[]>((resolve) => (resolveOlder = resolve)));
+    mockCommand(Invokes.ListImagesInDir, () => new Promise<ImageFile[]>((resolve) => (resolveNewer = resolve)));
+    useSettingsStore.setState({
+      appSettings: { ...useSettingsStore.getState().appSettings!, libraryViewMode: LibraryViewMode.Recursive },
+    });
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      let first!: Promise<void>;
+      await act(async () => {
+        first = navigation.handleSelectSubfolder('/A');
+        await Promise.resolve();
+      });
+      useSettingsStore.setState({
+        appSettings: { ...useSettingsStore.getState().appSettings!, libraryViewMode: LibraryViewMode.Flat },
+      });
+      let second!: Promise<void>;
+      await act(async () => {
+        second = navigation.handleSelectSubfolder('/A');
+        await Promise.resolve();
+      });
+      await act(async () => {
+        resolveNewer(newer);
+        await second;
+      });
+      await act(async () => {
+        resolveOlder(older);
+        await first;
+      });
+      expect(useLibraryStore.getState().imageList).toEqual(newer);
     } finally {
       await unmount();
     }
@@ -531,8 +579,783 @@ describe('external file folder context (CLI/Open With and MCP)', () => {
       await act(async () => navigation.handleOpenImage(photo.path));
       expect(useEditorStore.getState().selectedImage?.path).toBe(photo.path);
       await act(async () => new Promise((resolve) => setTimeout(resolve, 650)));
-      expect(useLibraryStore.getState().imageList[0].exif).toEqual({ ISO: '800' });
+      expect(useLibraryStore.getState().exifByPath[photo.path]).toEqual({ ISO: '800' });
       expect(useLibraryStore.getState().currentFolderPath).toBe('/A');
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('saves an unqueued edit when switching photos before the 50 ms idle timer fires', async () => {
+    const pathA = '/photos/edited.NEF';
+    const pathB = '/photos/next.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const edited = { ...INITIAL_ADJUSTMENTS, exposure: 0.85 };
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+    mockCommand('is_image_cached', () => false);
+
+    useEditorStore.setState({ selectedImage: selectedImage(pathA), adjustments: initial });
+    useEditorStore.setState({ adjustments: edited });
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleImageSelect(pathB));
+      await waitForPendingEditorSaves();
+
+      const saves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndUpdateThumbnail);
+      expect(saves).toEqual([[Invokes.SaveMetadataAndUpdateThumbnail, { path: pathA, adjustments: edited }]]);
+    } finally {
+      debouncedSave.cancel();
+      await unmount();
+    }
+  });
+
+  it('flushes an edit that lands while handleImageSelect awaits the backend cache check', async () => {
+    const pathA = '/photos/mid-switch-a.NEF';
+    const pathB = '/photos/mid-switch-b.NEF';
+    const initial = { ...INITIAL_ADJUSTMENTS };
+    const midSwitchEdit = { ...INITIAL_ADJUSTMENTS, contrast: 33 };
+
+    let resolveCached!: (cached: boolean) => void;
+    mockCommand(
+      'is_image_cached',
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveCached = resolve;
+        }),
+    );
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+
+    useUIStore.setState({ activeView: 'editor' });
+    useEditorStore.setState({
+      selectedImage: selectedImage(pathA),
+      adjustments: initial,
+      wgpuPhase: 'live',
+    });
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      const switching = navigation.handleImageSelect(pathB);
+      // Edit photo A while handleImageSelect is awaiting is_image_cached.
+      useEditorStore.setState({ adjustments: midSwitchEdit });
+      await act(async () => {
+        resolveCached(false);
+        await switching;
+      });
+      await waitForPendingEditorSaves();
+
+      const saves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndUpdateThumbnail);
+      expect(saves).toEqual([[Invokes.SaveMetadataAndUpdateThumbnail, { path: pathA, adjustments: midSwitchEdit }]]);
+    } finally {
+      debouncedSave.cancel();
+      await unmount();
+    }
+  });
+});
+
+describe('culling browse', () => {
+  const pathA = '/photos/cull-a.NEF';
+  const pathB = '/photos/cull-b.NEF';
+
+  function setupCulling() {
+    useSettingsStore.setState({ appSettings: { libraryDisplayMode: LibraryDisplayMode.Cull } as AppSettings });
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480 }));
+    mockCommand(Invokes.LoadMetadata, () => ({ adjustments: { is_null: true } }));
+  }
+
+  it('keeps arrow selection out of the editor session until a photo is opened for editing', async () => {
+    setupCulling();
+    useLibraryStore.setState({ isViewLoading: true });
+    useEditorStore.setState({ selectedImage: { ...selectedImage(pathA), isReady: false } });
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      invoke.mockClear();
+      await act(async () => navigation.handleImageSelect(pathB, false));
+
+      expect(useEditorStore.getState().selectedImage).toBeNull();
+      expect(useLibraryStore.getState().isViewLoading).toBe(false);
+      expect(invoke).not.toHaveBeenCalledWith(Invokes.LoadImage, expect.anything());
+
+      await act(async () => navigation.handleImageSelect(pathB, true));
+      expect(useEditorStore.getState().selectedImage?.path).toBe(pathB);
+      expect(useUIStore.getState().activeView).toBe('editor');
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('loads the active photo when culling is left for the grid', async () => {
+    setupCulling();
+    useLibraryStore.setState({ libraryActivePath: pathB, multiSelectedPaths: [pathB] });
+    const { unmount } = await mountNavigation(createRefs());
+    try {
+      expect(useEditorStore.getState().selectedImage).toBeNull();
+      await act(async () =>
+        useSettingsStore.setState({ appSettings: { libraryDisplayMode: LibraryDisplayMode.Grid } as AppSettings }),
+      );
+      await waitUntil(() => useEditorStore.getState().selectedImage?.path === pathB);
+      expect(useUIStore.getState().activeView).toBe('library');
+    } finally {
+      await unmount();
+    }
+  });
+});
+
+describe('useAppNavigation cache-hit saved History reload', () => {
+  it('loads saved History when reopening a cached photo so subsequent saves include History', async () => {
+    const pathA = '/photos/a.NEF';
+    const pathB = '/photos/b.NEF';
+    const step1 = { ...INITIAL_ADJUSTMENTS };
+    const step2 = { ...INITIAL_ADJUSTMENTS, exposure: 0.75 };
+    const savedA: SavedHistory = {
+      version: 1,
+      currentStepId: 'a-2',
+      compactedSteps: 2,
+      steps: [
+        { id: 'a-1', label: 'Initial state', actor: 'system', timestamp: 1, changedKeys: [], adjustments: step1 },
+        { id: 'a-2', label: 'Exposure', actor: 'user', timestamp: 2, changedKeys: ['exposure'], adjustments: step2 },
+      ],
+      snapshots: [{ id: 'snap-a', name: 'Look A', createdAt: 3, adjustments: step2 }],
+    };
+
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    mockCommand(Invokes.LoadMetadata, ({ path } = {}) => ({
+      adjustments: path === pathA ? step2 : INITIAL_ADJUSTMENTS,
+    }));
+    mockCommand(Invokes.ReadEditHistory, ({ path } = {}) => ({
+      history: path === pathA ? savedA : null,
+      warning: null,
+      writable: true,
+    }));
+    mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+      history: null,
+      adjustments,
+      historyWarning: null,
+    }));
+
+    // 1. Cold-load A through the loader path.
+    useEditorStore.setState({ selectedImage: selectedImage(pathA), adjustments: step2 });
+    useEditorStore.getState().resetHistory(step2, pathA);
+    await loadSavedHistory(pathA);
+    expect(useSavedHistoryStore.getState().path).toBe(pathA);
+
+    const refs = createRefs();
+    refs.cachedEditStateRef.current = {
+      adjustments: step2,
+      finalPreviewUrl: null,
+      histogram: null,
+      originalSize: { width: 640, height: 480 },
+      selectedImage: selectedImage(pathA),
+      uncroppedPreviewUrl: null,
+      waveform: null,
+    };
+
+    const { navigation, unmount } = await mountNavigation(refs);
+    try {
+      // 2. Select B (stashes A's history and caches A; simulate B loading its own saved history).
+      await act(async () => navigation.handleImageSelect(pathB));
+      useEditorStore.setState({ selectedImage: selectedImage(pathB), adjustments: INITIAL_ADJUSTMENTS });
+      useEditorStore.getState().resetHistory(INITIAL_ADJUSTMENTS, pathB);
+      await loadSavedHistory(pathB);
+      expect(useSavedHistoryStore.getState().path).toBe(pathB);
+
+      // 3. Reopen A through the cache-hit path.
+      await act(async () => navigation.handleImageSelect(pathA));
+      await waitUntil(() => useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().writable);
+
+      expect(useSavedHistoryStore.getState()).toMatchObject({
+        path: pathA,
+        writable: true,
+        compacted: 2,
+        stepIds: ['a-1', 'a-2'],
+        snapshots: savedA.snapshots,
+      });
+
+      // 4. Edit A and save: must use save_metadata_and_edit_history with prior steps preserved.
+      const step3 = { ...step2, contrast: 20 };
+      useEditorStore.getState().pushHistory(step3);
+      useEditorStore.getState().setEditor({ adjustments: step3 });
+      await editorDraftWrite(pathA, step3)();
+
+      const historySaves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndEditHistory);
+      expect(historySaves).toHaveLength(1);
+      const savedReq = (historySaves[0][1] as { history: SavedHistory }).history;
+      expect(savedReq.compactedSteps).toBe(2);
+      expect(savedReq.steps.map((step) => step.id).slice(0, 2)).toEqual(['a-1', 'a-2']);
+      expect(savedReq.steps).toHaveLength(3);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('reloads saved History after background LoadMetadata updates stale cached adjustments', async () => {
+    const pathA = '/photos/stale-cache.NEF';
+    const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.25 };
+    const freshDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };
+    const diskHistory: SavedHistory = {
+      version: 1,
+      currentStepId: 'disk-2',
+      compactedSteps: 1,
+      steps: [
+        {
+          id: 'disk-1',
+          label: 'Initial state',
+          actor: 'system',
+          timestamp: 1,
+          changedKeys: [],
+          adjustments: INITIAL_ADJUSTMENTS,
+        },
+        {
+          id: 'disk-2',
+          label: 'Paste (Library)',
+          actor: 'user',
+          timestamp: 2,
+          changedKeys: ['exposure'],
+          adjustments: freshDisk,
+        },
+      ],
+      snapshots: [],
+    };
+
+    globalImageCache.set(pathA, {
+      adjustments: staleCached,
+      histogram: null,
+      waveform: null,
+      finalPreviewUrl: null,
+      uncroppedPreviewUrl: null,
+      selectedImage: selectedImage(pathA),
+      originalSize: { width: 640, height: 480 },
+    });
+
+    let resolveMetadata!: (meta: unknown) => void;
+    const pendingMetadata = new Promise((resolve) => {
+      resolveMetadata = resolve;
+    });
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    mockCommand(Invokes.LoadMetadata, () => pendingMetadata);
+    mockCommand(Invokes.ReadEditHistory, () => ({ history: diskHistory, warning: null, writable: true }));
+    mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+      history: null,
+      adjustments,
+      historyWarning: null,
+    }));
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleImageSelect(pathA));
+      await waitUntil(
+        () => useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().warning !== null,
+      );
+      // Before LoadMetadata finishes, cached adjustments do not match diskHistory's current step,
+      // so History stays read-only instead of writable with empty stepIds.
+      expect(useEditorStore.getState().history).toHaveLength(1);
+      expect(useSavedHistoryStore.getState().writable).toBe(false);
+
+      // Background LoadMetadata finishes with freshDisk -> reloads History and restores both disk steps.
+      await act(async () => {
+        resolveMetadata({ adjustments: freshDisk });
+        await pendingMetadata;
+      });
+      await waitUntil(() => useEditorStore.getState().history.length === 2);
+
+      expect(useSavedHistoryStore.getState()).toMatchObject({
+        path: pathA,
+        writable: true,
+        compacted: 1,
+        stepIds: ['disk-1', 'disk-2'],
+      });
+
+      const next = { ...freshDisk, contrast: 15 };
+      useEditorStore.getState().pushHistory(next);
+      useEditorStore.getState().setEditor({ adjustments: next });
+      await editorDraftWrite(pathA, next)();
+
+      const historySaves = invoke.mock.calls.filter(([name]) => name === Invokes.SaveMetadataAndEditHistory);
+      expect(historySaves).toHaveLength(1);
+      expect((historySaves[0][1] as { history: SavedHistory }).history.steps).toHaveLength(3);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('keeps edits made while a cached metadata reload is pending', async () => {
+    const pathA = '/photos/cache-edit-race.NEF';
+    const cached = { ...INITIAL_ADJUSTMENTS, exposure: 0.25 };
+    const freshDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };
+    globalImageCache.set(pathA, {
+      adjustments: cached,
+      histogram: null,
+      waveform: null,
+      finalPreviewUrl: null,
+      uncroppedPreviewUrl: null,
+      selectedImage: selectedImage(pathA),
+      originalSize: { width: 640, height: 480 },
+    });
+    let resolveMetadata!: (meta: unknown) => void;
+    const pendingMetadata = new Promise((resolve) => {
+      resolveMetadata = resolve;
+    });
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    mockCommand(Invokes.LoadMetadata, () => pendingMetadata);
+    mockCommand(Invokes.ReadEditHistory, () => ({ history: null, warning: null, writable: true }));
+
+    const { navigation, unmount } = await mountNavigation(createRefs());
+    try {
+      await act(async () => navigation.handleImageSelect(pathA));
+      const edited = { ...cached, contrast: 42 };
+      await act(async () => useEditorStore.getState().setEditor({ adjustments: edited }));
+      await act(async () => {
+        resolveMetadata({ adjustments: freshDisk });
+        await pendingMetadata;
+      });
+      await waitUntil(() => invoke.mock.calls.some(([name]) => name === Invokes.LoadMetadata));
+      expect(useEditorStore.getState().adjustments).toBe(edited);
+      expect(useEditorStore.getState().history).toEqual([cached]);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('does not queue or flush a stale cached recipe when loadSavedHistory publishes snapshots and writable', async () => {
+    const pathA = '/photos/stale-sync-a.NEF';
+    const pathB = '/photos/stale-sync-b.NEF';
+    const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.1 };
+    const newerDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.8 };
+    const diskHistory: SavedHistory = {
+      version: 1,
+      currentStepId: 'disk-2',
+      compactedSteps: 0,
+      steps: [
+        {
+          id: 'disk-1',
+          label: 'Initial state',
+          actor: 'system',
+          timestamp: 1,
+          changedKeys: [],
+          adjustments: INITIAL_ADJUSTMENTS,
+        },
+        {
+          id: 'disk-2',
+          label: 'Exposure',
+          actor: 'user',
+          timestamp: 2,
+          changedKeys: ['exposure'],
+          adjustments: newerDisk,
+        },
+      ],
+      snapshots: [{ id: 'snap-1', name: 'Disk Look', createdAt: 3, adjustments: newerDisk }],
+    };
+
+    globalImageCache.set(pathA, {
+      adjustments: staleCached,
+      histogram: null,
+      waveform: null,
+      finalPreviewUrl: null,
+      uncroppedPreviewUrl: null,
+      selectedImage: selectedImage(pathA),
+      originalSize: { width: 640, height: 480 },
+    });
+
+    mockCommand('is_image_cached', () => false);
+    mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+    // Keep LoadMetadata pending so we reproduce switching away before metadata refresh completes.
+    mockCommand(Invokes.LoadMetadata, () => new Promise(() => {}));
+    mockCommand(Invokes.ReadEditHistory, ({ path } = {}) => ({
+      history: path === pathA ? diskHistory : null,
+      warning: null,
+      writable: true,
+    }));
+    mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+    mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+      history: null,
+      adjustments,
+      historyWarning: null,
+    }));
+
+    let navigation!: ReturnType<typeof useAppNavigation>;
+    function HarnessWithSync() {
+      useSavedHistorySync();
+      navigation = useAppNavigation({ clearThumbnailQueue: () => {}, refs: createRefs() });
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => root.render(createElement(HarnessWithSync)));
+    try {
+      await act(async () => navigation.handleImageSelect(pathA));
+      await waitUntil(
+        () => useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().snapshots.length === 1,
+      );
+      expect(useSavedHistoryStore.getState().writable).toBe(false);
+
+      // Switch to B while LoadMetadata for A is still pending: A must not be written!
+      await act(async () => navigation.handleImageSelect(pathB));
+      await waitForPendingEditorSaves();
+
+      const writes = invoke.mock.calls.filter(
+        ([name]) => name === Invokes.SaveMetadataAndUpdateThumbnail || name === Invokes.SaveMetadataAndEditHistory,
+      );
+      expect(writes).toEqual([]);
+    } finally {
+      debouncedSave.cancel();
+      await act(async () => root.unmount());
+    }
+  });
+
+  it.each([false, true])(
+    'keeps stale cache History read-only (metadata returns during drag: %s)',
+    async (metadataDuringDrag) => {
+      const pathA = '/photos/stale-quick-edit.NEF';
+      const staleCached = { ...INITIAL_ADJUSTMENTS, exposure: 0.1 };
+      const newerDisk = { ...INITIAL_ADJUSTMENTS, exposure: 1.8 };
+      const diskHistory: SavedHistory = {
+        version: 1,
+        currentStepId: 'd2',
+        compactedSteps: 0,
+        steps: [
+          {
+            id: 'd1',
+            label: 'Initial state',
+            actor: 'system',
+            timestamp: 1,
+            changedKeys: [],
+            adjustments: INITIAL_ADJUSTMENTS,
+          },
+          {
+            id: 'd2',
+            label: 'Exposure',
+            actor: 'user',
+            timestamp: 2,
+            changedKeys: ['exposure'],
+            adjustments: newerDisk,
+          },
+        ],
+        snapshots: [{ id: 'snap-1', name: 'Disk Look', createdAt: 3, adjustments: newerDisk }],
+      };
+
+      globalImageCache.set(pathA, {
+        adjustments: staleCached,
+        histogram: null,
+        waveform: null,
+        finalPreviewUrl: null,
+        uncroppedPreviewUrl: null,
+        selectedImage: selectedImage(pathA),
+        originalSize: { width: 640, height: 480 },
+      });
+
+      mockCommand('is_image_cached', () => false);
+      mockCommand(Invokes.LoadImage, () => ({ width: 640, height: 480, load_generation: 1 }));
+      const metadata = Promise.withResolvers<{ adjustments: typeof newerDisk }>();
+      const history = Promise.withResolvers<{ history: SavedHistory; warning: null; writable: boolean }>();
+      mockCommand(Invokes.LoadMetadata, () => metadata.promise);
+      mockCommand(Invokes.ReadEditHistory, () => history.promise);
+      mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
+      mockCommand(Invokes.SaveMetadataAndEditHistory, ({ adjustments } = {}) => ({
+        history: null,
+        adjustments,
+        historyWarning: null,
+      }));
+
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleImageSelect(pathA));
+        if (metadataDuringDrag) {
+          useEditorStore.getState().setEditor({ isSliderDragging: true });
+          await act(async () => metadata.resolve({ adjustments: newerDisk }));
+        }
+        await act(async () => history.resolve({ history: diskHistory, warning: null, writable: true }));
+        await waitUntil(
+          () =>
+            useSavedHistoryStore.getState().path === pathA && useSavedHistoryStore.getState().snapshots.length === 1,
+        );
+
+        // Stale one-step cache against newer disk steps d1, d2 must stay read-only, not writable with stepIds: [].
+        expect(useSavedHistoryStore.getState()).toMatchObject({
+          path: pathA,
+          writable: false,
+          stepIds: [],
+          snapshots: diskHistory.snapshots,
+        });
+
+        // Making one quick edit while LoadMetadata is still pending must not overwrite .rrhistory and drop d1, d2.
+        const quickEdit = { ...staleCached, contrast: 22 };
+        useEditorStore.getState().pushHistory(quickEdit);
+        useEditorStore.getState().setEditor({ adjustments: quickEdit });
+        await editorDraftWrite(pathA, quickEdit)();
+
+        expect(invoke).not.toHaveBeenCalledWith(Invokes.SaveMetadataAndEditHistory, expect.anything());
+        expect(invoke).toHaveBeenCalledWith(Invokes.SaveMetadataAndUpdateThumbnail, {
+          path: pathA,
+          adjustments: quickEdit,
+        });
+      } finally {
+        useEditorStore.getState().setEditor({ isSliderDragging: false });
+        await unmount();
+      }
+    },
+  );
+});
+
+function setWorkspaceView(activeView: 'library' | 'editor') {
+  const layout = createLightroomWorkspace(initialUiState);
+  useUIStore.setState({
+    ...layout,
+    activeView,
+    panelLayout: { ...layout.panelLayout, bottom: layout.panelLayout.bottom ?? [] },
+    activePanels: { ...layout.activePanels, bottom: layout.activePanels.bottom ?? null },
+    panelSwitcherPlacement: {
+      ...layout.panelSwitcherPlacement,
+      bottom: layout.panelSwitcherPlacement.bottom ?? 'top',
+    },
+  });
+}
+
+describe('workspace module panel routing', () => {
+  it.each(['rapidroom', 'lightroom'] as const)(
+    'selects the Library module panel only in %s mode',
+    async (workspace) => {
+      const image = selectedImage('/photos/current.NEF');
+      const before = { ...INITIAL_ADJUSTMENTS, exposure: 0.4 };
+      useEditorStore.setState({ selectedImage: image, adjustments: before });
+      useLibraryStore.setState({ imageList: [{ path: image.path } as ImageFile] });
+      useSettingsStore.setState({
+        appSettings: { ...initialSettingsState.appSettings, workspacePreset: workspace } as AppSettings,
+      });
+      setWorkspaceView('editor');
+      useUIStore.getState().setPanel(Panel.Metadata);
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleBackToLibrary());
+        expect(useUIStore.getState().activeView).toBe('library');
+        expect(useUIStore.getState().activePanels.rightTop).toBe(
+          workspace === 'lightroom' ? Panel.Adjustments : Panel.Metadata,
+        );
+        expect(useEditorStore.getState().adjustments).toEqual(before);
+        expect(useLibraryStore.getState().libraryActivePath).toBe(image.path);
+      } finally {
+        await unmount();
+      }
+    },
+  );
+  it.each(['rapidroom', 'lightroom'] as const)(
+    'selects the Develop module panel only in %s mode, including the same photo',
+    async (workspace) => {
+      const image = selectedImage('/photos/current.NEF');
+      const before = { ...INITIAL_ADJUSTMENTS, exposure: 0.4 };
+      useEditorStore.setState({ selectedImage: image, adjustments: before });
+      useSettingsStore.setState({
+        appSettings: { ...initialSettingsState.appSettings, workspacePreset: workspace } as AppSettings,
+      });
+      setWorkspaceView('library');
+      useUIStore.getState().setPanel(Panel.Metadata);
+      const { navigation, unmount } = await mountNavigation(createRefs());
+      try {
+        await act(async () => navigation.handleImageSelect(image.path, true));
+        expect(useUIStore.getState().activeView).toBe('editor');
+        expect(useUIStore.getState().activePanels.rightTop).toBe(
+          workspace === 'lightroom' ? Panel.Adjustments : Panel.Metadata,
+        );
+        expect(useEditorStore.getState().adjustments).toEqual(before);
+      } finally {
+        await unmount();
+      }
+    },
+  );
+});
+
+describe('smart album scopes', () => {
+  const smartFixture = (scopePath: string): SmartAlbum => ({
+    type: 'smart',
+    id: 'smart-offline',
+    name: 'Saved rules',
+    rules: {
+      version: 1,
+      scope: { type: 'folder', path: scopePath },
+      filter: { colors: [], rating: 4, ratingOperator: 'gte', rawStatus: RawStatus.All },
+      search: { tags: ['iso>=1600'], text: '', mode: 'AND' },
+      sort: { key: 'iso', order: 'desc' },
+      grouping: 'raw',
+    },
+  });
+
+  function setup(album: SmartAlbum) {
+    invoke.mockClear();
+    useLibraryStore.setState({
+      albumTree: [album],
+      activeAlbumId: null,
+      currentFolderPath: '/photos',
+      rootPaths: ['/photos'],
+    });
+    useSettingsStore.setState({ appSettings: { grouping: 'off' } as AppSettings });
+    mockCommand('cancel_thumbnail_generation', () => {});
+    mockCommand(Invokes.SaveSettings, () => {});
+  }
+
+  it('reports an unavailable folder instead of showing a successful empty album', async () => {
+    const album = smartFixture('/offline/trip');
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => {
+      throw new Error('folder does not exist');
+    });
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let result: boolean | undefined;
+      await act(async () => {
+        result = await navigation.handleSelectAlbum(album.id, album.name, []);
+      });
+
+      expect(result).toBe(false);
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/offline/trip',
+        recursive: true,
+      });
+      expect(useLibraryStore.getState()).toMatchObject({
+        activeAlbumId: album.id,
+        currentFolderPath: 'Album: Saved rules',
+        smartAlbumError: 'folderUnavailable',
+        imageList: [],
+        isViewLoading: false,
+      });
+      expect(invoke.mock.calls.some(([command]) => command === Invokes.GetAlbumImages)).toBe(false);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('ignores a late listing failure after another folder was opened', async () => {
+    const album = smartFixture('/offline/trip');
+    setup(album);
+    let fail!: () => void;
+    mockCommand(
+      Invokes.ListSmartAlbumImages,
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error('folder does not exist'));
+        }),
+    );
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let pending!: Promise<boolean | undefined>;
+      await act(async () => {
+        pending = navigation.handleSelectAlbum(album.id, album.name, []);
+      });
+      useLibraryStore.setState({
+        currentFolderPath: '/other',
+        activeAlbumId: null,
+        imageList: [{ path: '/other/a.jpg' } as ImageFile],
+        smartAlbumError: null,
+      });
+      await act(async () => {
+        fail();
+        await pending;
+      });
+
+      expect(useLibraryStore.getState().imageList).toHaveLength(1);
+      expect(useLibraryStore.getState().smartAlbumError).toBeNull();
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('loads the recursive scope and applies the saved rules', async () => {
+    const album = smartFixture('/photos/trip');
+    setup(album);
+    const files: ImageFile[] = [
+      { path: '/photos/trip/high.raw', rating: 5, iso: 3200 },
+      { path: '/photos/trip/low.raw', rating: 1, iso: 100 },
+    ].map(({ path, rating, iso }) => ({
+      exif: { PhotographicSensitivity: String(iso) },
+      flag: null,
+      group_id: null,
+      is_cloud_placeholder: false,
+      is_edited: false,
+      is_raw: true,
+      is_virtual_copy: false,
+      is_video: false,
+      modified: 0,
+      path,
+      rating,
+      tags: [],
+    }));
+    mockCommand(Invokes.ListSmartAlbumImages, () => files);
+    mockCommand(Invokes.ReadExifForPaths, () => ({}));
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      let result: boolean | undefined;
+      await act(async () => {
+        result = await navigation.handleSelectAlbum(album.id, album.name, []);
+      });
+
+      expect(result).toBe(true);
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/photos/trip',
+        recursive: true,
+      });
+      expect(useLibraryStore.getState()).toMatchObject({
+        activeAlbumId: album.id,
+        smartAlbumError: null,
+        smartAlbumGrouping: 'raw',
+        imageList: files,
+        filterCriteria: { rating: 4 },
+        searchCriteria: { tags: ['iso>=1600'], mode: 'AND' },
+        sortCriteria: { key: 'iso', order: 'desc' },
+      });
+      expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');
+      expect(invoke.mock.calls.some(([command]) => command === Invokes.SaveSettings)).toBe(false);
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('uses a flat listing when the saved folder scope is not recursive', async () => {
+    const album = smartFixture('/photos/trip');
+    album.rules.scope.recursive = false;
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => []);
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      await act(async () => navigation.handleSelectAlbum(album.id, album.name, []));
+
+      expect(invoke).toHaveBeenCalledWith(Invokes.ListSmartAlbumImages, {
+        path: '/photos/trip',
+        recursive: false,
+      });
+    } finally {
+      await unmount();
+    }
+  });
+
+  it('keeps unsaved view tweaks when refreshing a smart album', async () => {
+    const album = smartFixture('/photos/trip');
+    setup(album);
+    mockCommand(Invokes.ListSmartAlbumImages, () => []);
+    const { navigation, unmount } = await mountNavigation(createRefs());
+
+    try {
+      await act(async () => navigation.handleSelectAlbum(album.id, album.name, []));
+      useLibraryStore.getState().setFilterCriteria({ rating: 2, colors: ['blue'] });
+      useLibraryStore.getState().setSearchCriteria({ text: 'unsaved search' });
+      useLibraryStore.getState().setSortCriteria({ key: 'name', order: 'asc' });
+      useLibraryStore.setState({ smartAlbumGrouping: 'jpeg' });
+
+      await act(async () =>
+        navigation.handleSelectAlbum(album.id, album.name, [], true, false, false, undefined, true),
+      );
+
+      expect(useLibraryStore.getState()).toMatchObject({
+        filterCriteria: { rating: 2, colors: ['blue'] },
+        searchCriteria: { text: 'unsaved search' },
+        sortCriteria: { key: 'name', order: 'asc' },
+        smartAlbumGrouping: 'jpeg',
+      });
+      expect(useSettingsStore.getState().appSettings?.grouping).toBe('off');
     } finally {
       await unmount();
     }

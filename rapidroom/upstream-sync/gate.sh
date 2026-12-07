@@ -32,6 +32,9 @@ for line in lines[start + 1:]:
         break
     if line.strip() and not line.lstrip().startswith("#"):
         block.append(line)
+# The draft-skip change added this one trigger-type line; it does not change which paths trigger a run.
+if block and block[0] == "    types: [opened, synchronize, reopened, ready_for_review]":
+    block = block[1:]
 expected = ["    paths:", *[f"      - '{pattern}'" for pattern in patterns]]
 if block != expected:
     sys.exit(1)
@@ -86,7 +89,12 @@ PY
 }
 
 render_changed() {
-  jq -e '[.jobs[].steps[] | select(.name == "Compare with ci-reference.json" or .name == "Determinism (run 1 vs run 2)") | .conclusion] | any(. == "failure")' "$1" >/dev/null
+  jq -e 'any(.jobs[].steps[];
+    if .name == "Report render differences" then
+      .conclusion == "success" or .conclusion == "failure"
+    else
+      (.name == "Compare with ci-reference.json" or .name == "Determinism (run 1 vs run 2)") and .conclusion == "failure"
+    end)' "$1" >/dev/null
 }
 
 report_human() {

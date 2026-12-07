@@ -13,7 +13,7 @@ use crate::video::libav::encode::Muxer;
 use crate::video::libav::q2d;
 use crate::video::libav::video::{VideoPipe, VideoSpec};
 use crate::video::model::{Item, MediaKind, VideoProject};
-use crate::video::proxy::{self, PROXY_FORMAT, write_cache_file};
+use crate::video::proxy::{self, PROXY_FORMAT};
 use crate::video::stabilization::{AnalysisState, job_state};
 
 pub(crate) const JOB: CachedJob = CachedJob {
@@ -187,8 +187,7 @@ fn reverse_video(
 
 fn build(source: &Path, info: &MediaInfo, target: &Path, job: &JobContext) -> Result<(), String> {
     if info.has_audio {
-        let audio = crate::video::audio::reversed_wav(source)?;
-        write_cache_file(&target.with_extension(AUDIO_EXTENSION), &audio)
+        crate::video::audio::write_reversed_wav(source, &target.with_extension(AUDIO_EXTENSION))
             .map_err(|e| format!("Could not save the reversed audio: {}", e))?;
     }
     if job.is_cancelled() {

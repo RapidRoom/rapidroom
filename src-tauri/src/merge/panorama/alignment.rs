@@ -202,6 +202,9 @@ fn optimize(
     options: &BundleOptions,
     pruning_threshold: f64,
 ) {
+    if observations.is_empty() {
+        return;
+    }
     bundle_adjust(cameras, lens, observations, reference, options);
     for _ in 0..MAX_PRUNING_ROUNDS {
         let errors = pair_errors(cameras, lens, observations);
@@ -281,6 +284,9 @@ pub fn align_images(
     }
     let selected: Vec<&AlignmentImage> = included.iter().map(|&i| &images[i]).collect();
     let mut observations = build_observations(&verified, &index_of);
+    if observations.is_empty() {
+        return Err("Could not align the images".to_string());
+    }
 
     progress("Estimating camera alignment...".to_string());
     let focals = initial_focals(&selected, &observations);
@@ -353,4 +359,34 @@ pub fn align_images(
         orientation,
         photometric,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_observations_do_not_panic_during_pair_pruning() {
+        let mut cameras = vec![Camera {
+            rotation: nalgebra::Matrix3::identity(),
+            focal: 1000.0,
+            width: 1000.0,
+            height: 1000.0,
+        }];
+        let mut lens = Lens::default();
+        let mut observations = Vec::new();
+        optimize(
+            &mut cameras,
+            &mut lens,
+            &mut observations,
+            0,
+            &BundleOptions {
+                shared_focal: true,
+                estimate_distortion: false,
+                huber_threshold: 1.0,
+            },
+            1.0,
+        );
+        assert!(observations.is_empty());
+    }
 }

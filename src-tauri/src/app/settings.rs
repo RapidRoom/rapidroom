@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,8 @@ pub struct FilterCriteria {
     pub rating_exact: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating_operator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharpness_level: Option<String>,
 }
 
 impl Default for FilterCriteria {
@@ -50,6 +52,7 @@ impl Default for FilterCriteria {
             colors: Vec::new(),
             rating_exact: false,
             rating_operator: None,
+            sharpness_level: None,
         }
     }
 }
@@ -170,6 +173,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "saturation",
         "vibrance",
         "hsl",
+        "pointColor",
         "hue",
         "colorGrading",
         "colorCalibration",
@@ -195,8 +199,15 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "aiDenoiseDetail",
         "aiUpscaleEnabled",
         "aiUpscaleDetail",
+        "shakeReductionEnabled",
         "chromaticAberrationRedCyan",
         "chromaticAberrationBlueYellow",
+        "defringePurpleAmount",
+        "defringePurpleHueLo",
+        "defringePurpleHueHi",
+        "defringeGreenAmount",
+        "defringeGreenHueLo",
+        "defringeGreenHueHi",
         "negativeConversionEnabled",
         "negativeRedWeight",
         "negativeGreenWeight",
@@ -362,6 +373,8 @@ pub struct ExportPreset {
     pub dont_enlarge: bool,
     pub keep_metadata: bool,
     pub strip_gps: bool,
+    #[serde(default)]
+    pub strip_private_metadata: Option<bool>,
     pub filename_template: String,
     pub enable_watermark: bool,
     pub watermark_path: Option<String>,
@@ -449,6 +462,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dont_enlarge: true,
             keep_metadata: true,
             strip_gps: false,
+            strip_private_metadata: Some(false),
             filename_template: "{original_filename}".to_string(),
             enable_watermark: false,
             watermark_path: None,
@@ -501,6 +515,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dont_enlarge: true,
             keep_metadata: false,
             strip_gps: true,
+            strip_private_metadata: Some(false),
             filename_template: "{original_filename}_web".to_string(),
             enable_watermark: false,
             watermark_path: None,
@@ -559,6 +574,8 @@ pub struct AdjustmentLayout {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom_panel_height: Option<u32>,
     pub left_panel_width: u32,
     pub right_panel_width: u32,
     pub left_top_height: u32,
@@ -631,6 +648,7 @@ impl Default for WorkspaceState {
             panel_switcher_placement,
             layout_version: 1,
             bottom_dock_height: None,
+            bottom_panel_height: None,
             filmstrip_columns: default_filmstrip_columns(),
             filmstrip_show_file_info: false,
         }
@@ -662,6 +680,10 @@ pub fn default_ai_maps_cache_limit_gb() -> u32 {
 }
 
 pub fn default_ai_upscale_cache_limit_gb() -> u32 {
+    25
+}
+
+pub fn default_ai_shake_reduction_cache_limit_gb() -> u32 {
     25
 }
 
@@ -777,6 +799,12 @@ pub struct AppSettings {
     pub enable_xmp_sync: Option<bool>,
     #[serde(default)]
     pub create_xmp_if_missing: Option<bool>,
+    /// `"adobe"` (`IMG_0001.xmp`, the default) or `"darktable"` (`IMG_0001.ARW.xmp`) for new XMP files.
+    #[serde(default)]
+    pub xmp_naming: Option<String>,
+    /// Merge XMP and `.rrdata` edits by which side changed since the last sync.
+    #[serde(default)]
+    pub xmp_newest_wins: Option<bool>,
     #[serde(default)]
     pub write_jpeg_metadata: Option<bool>,
     #[serde(default)]
@@ -821,6 +849,8 @@ pub struct AppSettings {
     pub ai_maps_cache_limit_gb: Option<u32>,
     #[serde(default)]
     pub ai_upscale_cache_limit_gb: Option<u32>,
+    #[serde(default)]
+    pub ai_shake_reduction_cache_limit_gb: Option<u32>,
     #[serde(default)]
     pub video_cache_limit_gb: Option<u32>,
     #[serde(default)]
@@ -870,6 +900,11 @@ pub struct AppSettings {
     pub use_apple_raw9: Option<bool>,
     #[serde(default)]
     pub remove_hot_pixels: Option<bool>,
+    /// Not a saved setting: the red/blue alignment one photo's raw decode
+    /// applies before colour noise reduction, from its lens TCA (#672). Part of
+    /// the decode cache key; see `rapidroom_lateral_ca::settings_for`.
+    #[serde(skip)]
+    pub decode_lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
     #[serde(default)]
     pub exif_overlay: Option<String>,
     #[serde(default)]
@@ -910,6 +945,12 @@ pub struct AppSettings {
     #[serde(default)]
     pub workspace: WorkspaceState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_preset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rapidroom_workspace_backup: Option<WorkspaceState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lightroom_keymap: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal_settings: Option<Value>,
     #[serde(default)]
     pub mcp_enabled: bool,
@@ -926,6 +967,8 @@ pub struct AppSettings {
     pub develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slider_reset_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicate_keep_rules: Option<Value>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1046,6 +1089,8 @@ impl Default for AppSettings {
             display_edit_icon: Some(true),
             enable_xmp_sync: Some(true),
             create_xmp_if_missing: Some(false),
+            xmp_naming: None,
+            xmp_newest_wins: Some(false),
             write_jpeg_metadata: Some(false),
             is_waveform_visible: Some(false),
             waveform_height: Some(220),
@@ -1077,6 +1122,7 @@ impl Default for AppSettings {
             thumbnail_cache_limit_gb: Some(default_thumbnail_cache_limit_gb()),
             ai_maps_cache_limit_gb: Some(default_ai_maps_cache_limit_gb()),
             ai_upscale_cache_limit_gb: Some(default_ai_upscale_cache_limit_gb()),
+            ai_shake_reduction_cache_limit_gb: Some(default_ai_shake_reduction_cache_limit_gb()),
             video_cache_limit_gb: Some(default_video_cache_limit_gb()),
             export_worker_threads: None,
             export_memory_limit: None,
@@ -1102,6 +1148,7 @@ impl Default for AppSettings {
             apply_preprocessing_to_non_raws: Some(false),
             use_apple_raw9: Some(false),
             remove_hot_pixels: Some(true),
+            decode_lateral_ca: None,
             exif_overlay: Some("off".to_string()),
             shooting_info_visibility: Some("always".to_string()),
             language: Some("en".to_string()),
@@ -1120,6 +1167,9 @@ impl Default for AppSettings {
             adjustment_layout: AdjustmentLayout::default(),
             adjustment_density: None,
             workspace: WorkspaceState::default(),
+            workspace_preset: None,
+            rapidroom_workspace_backup: None,
+            lightroom_keymap: None,
             terminal_settings: None,
             mcp_enabled: false,
             video_workspace: None,
@@ -1133,6 +1183,7 @@ impl Default for AppSettings {
                 ..Default::default()
             },
             slider_reset_target: None,
+            duplicate_keep_rules: None,
         }
     }
 }
@@ -1159,6 +1210,17 @@ static SETTINGS_CACHE: LazyLock<Mutex<Option<AppSettings>>> = LazyLock::new(|| M
 
 fn settings_cache() -> std::sync::MutexGuard<'static, Option<AppSettings>> {
     SETTINGS_CACHE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// XMP naming and merge settings for code that has no `AppHandle`.
+pub(crate) fn cached_xmp_policy() -> crate::metadata::xmp::XmpPolicy {
+    settings_cache()
+        .as_ref()
+        .map(|settings| crate::metadata::xmp::XmpPolicy {
+            darktable_names: settings.xmp_naming.as_deref() == Some("darktable"),
+            newest_wins: settings.xmp_newest_wins.unwrap_or(false),
+        })
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -1310,15 +1372,54 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
     AppSettings::deserialize(&Value::Object(merged)).unwrap_or_default()
 }
 
+fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    // `load_settings` re-reads a file that failed to parse on every call, so reuse an
+    // identical backup instead of writing a new one each time.
+    let prefix = format!("{name}.corrupt-");
+    if let Some(dir) = path.parent()
+        && let Ok(entries) = fs::read_dir(dir)
+    {
+        for entry in entries.flatten() {
+            let candidate = entry.path();
+            if entry.file_name().to_string_lossy().starts_with(&prefix)
+                && fs::read(&candidate).is_ok_and(|bytes| bytes == content.as_bytes())
+            {
+                return Ok(candidate);
+            }
+        }
+    }
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_millis();
+    let backup = path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    fs::write(&backup, content).map_err(|error| error.to_string())?;
+    Ok(backup)
+}
+
+fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
+    if !path.exists() {
+        return Ok(AppSettings::default());
+    }
+    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    if !matches!(
+        serde_json::from_str::<Value>(&content),
+        Ok(Value::Object(_))
+    ) {
+        let backup = backup_corrupt_settings(path, &content)?;
+        return Err(format!(
+            "Settings file {} is not a valid JSON object. The original was copied to {}.",
+            path.display(),
+            backup.display()
+        ));
+    }
+    Ok(settings_from_disk_json(&content))
+}
+
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {
     let path = get_settings_path(app_handle)?;
-
-    let mut settings: AppSettings = if path.exists() {
-        let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        settings_from_disk_json(&content)
-    } else {
-        AppSettings::default()
-    };
+    let mut settings: AppSettings = read_settings_file(&path)?;
 
     let all_current_keys = all_available_adjustments();
     let default_included = default_included_adjustments();
@@ -1437,6 +1538,8 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
         .unwrap()
         .set_capacity(cache_size);
     crate::app::storage::apply_cache_limits(&settings);
+    crate::library::tagging::search::SEARCH_INDEX
+        .set_tagging_enabled(settings.enable_ai_tagging.unwrap_or(false));
 
     if previous_gpu_acceleration != Some(settings.ai_gpu_acceleration) {
         crate::ai::models::reset_ai_sessions(&state.ai_state);
@@ -1526,5 +1629,47 @@ mod rapidroom_tests {
         saved["enableBaselineExposure"] = serde_json::json!(false);
         let turned_off: AppSettings = serde_json::from_value(saved).unwrap();
         assert!(!turned_off.enable_baseline_exposure);
+    }
+
+    #[test]
+    fn malformed_settings_are_preserved_and_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = br#"{"theme":"dark",}"#;
+        fs::write(&path, original).unwrap();
+
+        let error = read_settings_file(&path).unwrap_err();
+        let backups: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .contains(".corrupt-")
+            })
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(&backups[0]).unwrap(), original);
+        assert!(error.contains(backups[0].to_string_lossy().as_ref()));
+        assert_eq!(fs::read(&path).unwrap(), original);
+
+        // Every later read of the same broken file reuses that backup.
+        for _ in 0..3 {
+            read_settings_file(&path).unwrap_err();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let count = fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains(".corrupt-")
+            })
+            .count();
+        assert_eq!(count, 1);
     }
 }

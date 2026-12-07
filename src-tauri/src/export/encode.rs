@@ -1,5 +1,6 @@
 use crate::export::gain_map;
 use crate::export::settings::{ExportSettings, HdrOutput, TiffBitDepth};
+use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::tiff_metadata::{TiffSamples, encode_tiff_with_metadata};
 use crate::metadata::{exif_processing, export_metadata};
 use crate::render::color_space::OutputColorSpace;
@@ -62,11 +63,12 @@ pub fn save_image_with_metadata(
 
     let is_srgb = export_settings.color_space_for(&extension) == OutputColorSpace::Srgb
         && export_settings.print_profile.is_none();
+    let privacy = ExportMetadataPrivacy::from_settings(export_settings);
     let tiff_metadata =
         if export_settings.keep_metadata && matches!(extension.as_str(), "tif" | "tiff") {
             export_metadata::collect_metadata_from_source(
                 source_path_str,
-                export_settings.strip_gps,
+                privacy,
                 Some(image.dimensions()),
                 is_srgb,
             )
@@ -82,7 +84,7 @@ pub fn save_image_with_metadata(
             &mut image_bytes,
             source_path_str,
             &extension,
-            export_settings.strip_gps,
+            privacy,
             export_xmp,
             export_settings.dpi,
             is_srgb,
@@ -573,7 +575,7 @@ mod dpi_tests {
                 &mut bytes,
                 source_path.to_str().unwrap(),
                 format,
-                true,
+                ExportMetadataPrivacy::gps_only(true),
                 &export_metadata::ExportXmp::from_metadata(&ImageMetadata::default()),
                 Some(300),
                 true,

@@ -56,7 +56,7 @@ export const hasPaddedSequence = (template: string): boolean => PADDED_SEQUENCE.
 export const DEFAULT_FILENAME_TEMPLATE = '{original_filename}_edited';
 
 export const isUniqueFilenameTemplate = (template: string): boolean =>
-  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || hasPaddedSequence(template);
+  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || PADDED_SEQUENCE.test(template);
 
 export type TiffBitDepth = 8 | 16;
 
@@ -165,6 +165,7 @@ export interface ExportSettings {
     color: string;
   } | null;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   watermark: WatermarkSettings | null;
   exportMasks?: boolean;
   exportOriginal?: {
@@ -282,6 +283,7 @@ export interface ExportPreset {
   keepMetadata: boolean;
   preserveTimestamps: boolean;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   exportMasks?: boolean;
   exportOriginal?: boolean;
   originalCrop?: boolean;

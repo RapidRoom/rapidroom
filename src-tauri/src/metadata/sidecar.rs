@@ -2,7 +2,9 @@ use crate::adjustments::lens_correction::{has_lens_selection, same_lens_selectio
 use crate::decode::as_shot::AsShot;
 use crate::decode::formats::is_video_file;
 use crate::metadata::exif_cache::{get_file_stamp, save_exif_to_rrcache};
-use crate::metadata::exif_processing::{read_exif_data_from_bytes, read_rrexif_sidecar};
+use crate::metadata::exif_processing::{
+    read_exif_data_from_bytes, read_rrexif_sidecar, read_rrexif_sidecar_read_only,
+};
 use crate::render::adjustment_utils::{
     differs_from_default, is_default_adjustments, is_effect_enabled, is_tool_active, is_unedited,
 };
@@ -127,6 +129,7 @@ pub fn is_image_edited(
     if [
         ("noiseReduction", "aiDenoiseEnabled"),
         ("superResolution", "aiUpscaleEnabled"),
+        ("shakeReduction", "shakeReductionEnabled"),
         ("negativeConversion", "negativeConversionEnabled"),
         ("lensBlur", "lensBlurEnabled"),
         ("relight", "relightEnabled"),
@@ -288,14 +291,31 @@ pub fn read_exif_data_read_only(path: &str, file_bytes: &[u8]) -> HashMap<String
     read_exif_data_with_options(path, file_bytes, true)
 }
 
-fn read_exif_data_with_options(
+/// `read_exif_data` (or the read-only variant) from a file opened as a `RawFile`.
+pub(crate) fn read_exif_data_from_file(
     path: &str,
-    file_bytes: &[u8],
+    file: &crate::decode::rapidroom_image_loader::RawFile,
     read_only: bool,
 ) -> HashMap<String, String> {
+    read_exif_data_with_options(path, file, read_only)
+}
+
+fn read_exif_data_with_options<B>(
+    path: &str,
+    file_bytes: &B,
+    read_only: bool,
+) -> HashMap<String, String>
+where
+    B: crate::decode::rapidroom_image_loader::RawBytes + ?Sized,
+{
     let source_path = Path::new(path);
 
-    if let Some(cached_exif) = read_rrexif_sidecar(source_path) {
+    let cached = if read_only {
+        read_rrexif_sidecar_read_only(source_path)
+    } else {
+        read_rrexif_sidecar(source_path)
+    };
+    if let Some(cached_exif) = cached {
         return cached_exif;
     }
 
@@ -304,7 +324,7 @@ fn read_exif_data_with_options(
             .map(|info| info.as_exif())
             .unwrap_or_default()
     } else {
-        read_exif_data_from_bytes(path, file_bytes)
+        crate::metadata::exif_processing::read_exif_data_in(path, file_bytes)
     };
     if !read_only
         && !exif_map.is_empty()

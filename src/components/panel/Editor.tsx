@@ -20,11 +20,10 @@ import {
   CropGeometry,
   MaskContainer,
   INITIAL_ADJUSTMENTS,
+  createEditorAdjustmentsSelector,
   isSameCropGeometry,
-  omitTonalAdjustments,
   pickCropGeometry,
 } from '../../utils/adjustments';
-import { useShallow } from 'zustand/react/shallow';
 import { prepareAdjustmentsPayload } from '../../utils/backendPayload';
 import {
   calculateCenteredCrop,
@@ -44,6 +43,8 @@ import { canvasBackgroundRgb, editorViewportBackgroundClass } from '../../utils/
 import ReferencePane from './editor/ReferencePane';
 import SpeedEditOverlay from './editor/overlays/SpeedEditOverlay';
 import InfluenceLabel from '../rapidroom/InfluenceLabel';
+import ClippingPreviewLabel from '../rapidroom/ClippingPreviewLabel';
+import type { ClippingPreviewMode } from '../../utils/rapidroom/clippingPreview';
 import WatermarkCanvasOverlay, { useWatermarkFitFrame } from './editor/overlays/WatermarkPlacer';
 import { Mask, SubMask } from '../../types/masks';
 import { CompareView } from '../../types/settings';
@@ -66,6 +67,7 @@ import {
 } from '../../store/videoIntegration';
 import ViewerModePill from '../video/ViewerModePill';
 import { useAiMasking } from '../../hooks/useAiMasking';
+import { useMaskAnchoring } from '../../hooks/useMaskAnchoring';
 import { useEditorActions, withRotation } from '../../hooks/useEditorActions';
 import { getDpr, transformFromPercent, zoomLimits, isAtMaxZoom, wheelZoomScale } from '../../utils/zoom';
 import { useDevicePixelRatio } from '../../hooks/useDevicePixelRatio';
@@ -77,6 +79,10 @@ import {
 } from '../../hooks/useRapidRoomEditor';
 import { useRapidRoomFocusPeaking } from '../../hooks/useRapidRoomFocusPeaking';
 import FocusPeakingChip from '../rapidroom/FocusPeakingChip';
+import AfPointsChip from '../rapidroom/AfPointsChip';
+import { EditorAfOverlay } from '../rapidroom/AfPointsOverlay';
+import { useAfAreas } from '../../hooks/useAfPoints';
+import { mapAfAreas } from '../../utils/afPoints';
 import { preserveCompareViewport } from '../../utils/compareViewport';
 import { interpretWheel, movedBeyondClick } from '../../utils/canvasControls';
 import { getVisibleImageRegion } from '../../utils/previewResolution';
@@ -209,6 +215,7 @@ interface WgpuRenderState {
   checker: boolean;
   focusPeaking: boolean;
   focusPeakingSensitivity: number;
+  clippingPreview: ClippingPreviewMode | null;
 }
 
 interface EditorProps {
@@ -235,14 +242,14 @@ export default function Editor({
     useRapidRoomEditor();
   const isLoading = useLibraryStore((s) => s.isViewLoading);
   const selectedImage = useEditorStore((s) => s.selectedImage);
-  const adjustments = useEditorStore(useShallow((s) => omitTonalAdjustments(s.adjustments)));
+  const selectCanvasAdjustments = useMemo(() => createEditorAdjustmentsSelector(), []);
+  const adjustments = useEditorStore((s) => selectCanvasAdjustments(s.adjustments));
   const finalPreviewUrl = useEditorStore((s) => s.finalPreviewUrl);
   const uncroppedAdjustedPreviewUrl = useEditorStore((s) => s.uncroppedAdjustedPreviewUrl);
   const showOriginal = useEditorStore((s) => s.showOriginal);
   const compareView = useEditorStore((s) => s.compareView);
   const splitPosition = useEditorStore((s) => s.splitPosition);
   const originalPreview = useEditorStore((s) => s.originalPreview);
-  const isSliderDragging = useEditorStore((s) => s.isSliderDragging);
   const targetZoom = useEditorStore((s) => s.zoom);
   const zoomRequest = useEditorStore((s) => s.zoomRequest);
   const dpr = useDevicePixelRatio();
@@ -251,8 +258,8 @@ export default function Editor({
   const overlayRotation = useEditorStore((s) => s.overlayRotation);
   const isStraightenActive = useEditorStore((s) => s.isStraightenActive);
   const isWbPickerActive = useEditorStore((s) => s.isWbPickerActive);
+  const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null || s.isPointColorPickerActive);
   const isRelightPickerActive = useEditorStore((s) => s.isRelightPickerActive);
-  const isMixerPickerActive = useEditorStore((s) => s.mixerPickerProperty !== null);
   const isKeyPickerActive = useEditorStore((s) => s.keyPickerMaskId !== null);
   const liveRotation = useEditorStore((s) => s.liveRotation);
   const brushSettings = useEditorStore((s) => s.brushSettings);
@@ -262,6 +269,8 @@ export default function Editor({
   const activeAiSubMaskId = useEditorStore((s) => s.activeAiSubMaskId);
   const isMaskControlHovered = useEditorStore((s) => s.isMaskControlHovered);
   const wgpuPhase = useEditorStore((s) => s.wgpuPhase);
+  const clippingPreview = useEditorStore((s) => s.clippingPreview);
+  const previewShowsInfluence = useEditorStore((s) => s.previewShowsInfluence);
 
   const setEditor = useEditorStore((s) => s.setEditor);
   useEffect(() => () => setEditor({ zoomRequest: null }), [setEditor]);
@@ -270,7 +279,7 @@ export default function Editor({
 
   const isAndroid = osPlatform === 'android';
 
-  const { handleGenerateAiMask, handleQuickErase, handleDirectPatch } = useAiMasking();
+  const { handleGenerateAiMask, handleQuickErase, handleStampSource } = useAiMasking();
   const { setAdjustments, toggleCompare, selectCompareMode, handleZoomChange } = useEditorActions();
 
   const [crop, setCrop] = useState<Crop | null>(null);
@@ -282,6 +291,7 @@ export default function Editor({
   const [isMaskTouchInteracting, setIsMaskTouchInteracting] = useState(false);
   const [isLoaderVisible, setIsLoaderVisible] = useState(false);
   const [showExifDateView, setShowExifDateView] = useState(false);
+  const handleToggleDateView = useCallback(() => setShowExifDateView((prev) => !prev), []);
   const [maskOverlay, setMaskOverlay] = useState<MaskOverlayImage | null>(null);
   const [transformScale, setTransformScale] = useState(1);
 
@@ -541,6 +551,7 @@ export default function Editor({
   const isCropping = activePanel === Panel.Crop;
   const isMasking = activePanel === Panel.Masks;
   const isAiEditing = activePanel === Panel.Ai;
+  useMaskAnchoring(isMasking, isAiEditing);
   const isVideoPlaying = useVideoPlaying();
   const activeMaskContainer = isMasking
     ? adjustments.masks?.find((c: MaskContainer) => c.id === activeMaskContainerId)
@@ -1812,6 +1823,33 @@ export default function Editor({
     adjustments,
     programCanvas !== null,
   );
+  const afPointsOn = useUIStore((s) => s.afPoints);
+  const afAreas = useAfAreas(selectedImage?.path, afPointsOn && programCanvas === null);
+  const afRects = useMemo(
+    () =>
+      selectedImage && afAreas
+        ? mapAfAreas(afAreas, {
+            width: selectedImage.width,
+            height: selectedImage.height,
+            orientationSteps: adjustments.orientationSteps,
+            flipHorizontal: adjustments.flipHorizontal,
+            flipVertical: adjustments.flipVertical,
+            rotation: adjustments.rotation,
+            crop: adjustments.crop,
+          })
+        : [],
+    [
+      afAreas,
+      selectedImage,
+      adjustments.orientationSteps,
+      adjustments.flipHorizontal,
+      adjustments.flipVertical,
+      adjustments.rotation,
+      adjustments.crop,
+    ],
+  );
+  const activeClippingMode: ClippingPreviewMode | null =
+    !isCropping && !showOriginal && !previewShowsInfluence ? (clippingPreview?.mode ?? null) : null;
   const wgpuStateRef = useRef<WgpuRenderState>({
     useWgpuRenderer: appSettings?.useWgpuRenderer,
     path: contentPath,
@@ -1827,6 +1865,7 @@ export default function Editor({
     checker: cutoutView,
     focusPeaking,
     focusPeakingSensitivity,
+    clippingPreview: activeClippingMode,
   });
   const syncWgpuRef = useRef<() => void>(() => {});
 
@@ -1850,6 +1889,7 @@ export default function Editor({
       checker: cutoutView,
       focusPeaking,
       focusPeakingSensitivity,
+      clippingPreview: activeClippingMode,
     };
   }, [
     appSettings?.useWgpuRenderer,
@@ -1871,6 +1911,7 @@ export default function Editor({
     cutoutView,
     focusPeaking,
     focusPeakingSensitivity,
+    activeClippingMode,
   ]);
 
   useEffect(() => {
@@ -1897,6 +1938,7 @@ export default function Editor({
     cutoutView,
     focusPeaking,
     focusPeakingSensitivity,
+    activeClippingMode,
   ]);
 
   useEffect(() => {
@@ -2041,7 +2083,7 @@ export default function Editor({
 
       const isArming = state.wgpuPhase === 'arming';
       const checker = state.checker ? CHECKER_CELL * dpr : 0;
-      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity}`;
+      const currentTransform = `${state.path},${isArming},${windowWidth},${windowHeight},${screenX},${screenY},${screenW},${screenH},${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')},${split.splitOrigin},${split.splitNormal},${split.splitOffset},${checker},${state.focusPeaking},${state.focusPeakingSensitivity},${state.clippingPreview ?? 'off'}`;
 
       if (lastWgpuTransformRef.current !== currentTransform && !isInvoking) {
         lastWgpuTransformRef.current = currentTransform;
@@ -2069,6 +2111,7 @@ export default function Editor({
             checker,
             focusPeaking: state.focusPeaking ? 1 : 0,
             focusPeakingSensitivity: state.focusPeakingSensitivity,
+            clippingPreview: state.clippingPreview ?? 'off',
             ...split,
             path: sentPath,
             awaitPresent: isArming,
@@ -2897,7 +2940,7 @@ export default function Editor({
           compareMode={appSettings?.compareMode ?? 'toggle'}
           {...toolbarProps}
           showDateView={showExifDateView}
-          onToggleDateView={() => setShowExifDateView((prev) => !prev)}
+          onToggleDateView={handleToggleDateView}
           onZoomChange={handleZoomChange}
         />
       </div>
@@ -2976,13 +3019,12 @@ export default function Editor({
               isMasking={isMasking}
               isStraightenActive={isStraightenActive}
               isRotationActive={isRotationActive}
-              isSliderDragging={isSliderDragging}
               maskOverlay={maskOverlay}
               onGenerateAiMask={handleGenerateAiMask}
               onSelectAiPatchContainer={handleSelectAiPatchContainer}
               onSelectMaskContainer={handleSelectMaskContainer}
               onLiveMaskPreview={handleLiveMaskPreview}
-              onDirectPatch={handleDirectPatch}
+              onStampSource={handleStampSource}
               onQuickErase={handleQuickErase}
               onSelectAiSubMask={handleSelectAiSubMask}
               onSelectMask={handleSelectMask}
@@ -3028,12 +3070,23 @@ export default function Editor({
           )}
           {straightenOverlay}
           <FocusPeakingChip active={focusPeaking && !isCropping && !showOriginal} />
+          <AfPointsChip
+            active={afPointsOn && programCanvas === null && !isCropping && !showOriginal}
+            empty={afAreas !== null && afRects.length === 0}
+          />
           <InfluenceLabel />
+          <ClippingPreviewLabel hidden={isCropping || showOriginal || previewShowsInfluence} />
         </div>
         <WatermarkCanvasOverlay
           imageRenderSize={imageRenderSize}
           subscribeViewTransform={subscribeViewTransform}
           containerRef={imageContainerRef}
+          hidden={isCropping || isMasking || isAiEditing || showOriginal || activeCompareView !== 'off'}
+        />
+        <EditorAfOverlay
+          rects={afRects}
+          renderFrame={imageRenderSize}
+          subscribeViewTransform={subscribeViewTransform}
           hidden={isCropping || isMasking || isAiEditing || showOriginal || activeCompareView !== 'off'}
         />
         <SpeedEditOverlay />

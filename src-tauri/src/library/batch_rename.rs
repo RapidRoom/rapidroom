@@ -14,10 +14,11 @@ use crate::decode::formats::{is_raw_file, is_supported_image_file};
 use crate::library::file_naming::{self, NamingContext, PhotoFacts};
 use crate::library::file_ops::ensure_card_writable_for_paths;
 use crate::library::sidecars::parse_virtual_path;
-use crate::library::two_phase_rename::FileMove;
+use crate::library::two_phase_rename::{FileMove, RenameFinalization};
 
 /// Sidecars named after the image file: `IMG.ARW.xmp`.
-const IMAGE_SIDECAR_EXTENSIONS: &[&str] = &["rrdata", "rrhistory", "rrexif", "xmp", "dop", "pp3"];
+const IMAGE_SIDECAR_EXTENSIONS: &[&str] =
+    &["rrdata", "rrhistory", "rrexif", "xmp", "acr", "dop", "pp3"];
 /// Sidecars named after the stem: `IMG.xmp`.
 const STEM_SIDECAR_EXTENSIONS: &[&str] = &["xmp", "acr", "dop"];
 /// Camera files RapidRoom does not open but that are part of a pair.
@@ -88,7 +89,7 @@ pub struct PathChange {
 }
 
 /// What a rename (or its undo) did, for albums, caches and the frontend.
-#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RenameOutcome {
     /// Every file that moved.
@@ -128,6 +129,8 @@ struct UnitFile {
     /// Everything after `stem.`, kept as written: `ARW`, `ARW.xmp`, `ARW.a1b2c3.rrdata`.
     rest: String,
     kind: EntryKind,
+    /// True for stem-only sidecars (`<stem>.xmp`, `<stem>.dop`, `<stem>.acr`).
+    stem_sidecar: bool,
     /// The virtual copy id for `IMG.ARW.<id>.rrdata`.
     virtual_copy: Option<String>,
 }
@@ -373,11 +376,21 @@ fn attach_files(units: &mut [PhotoUnit]) -> Result<(), String> {
     let mut listings = HashMap::new();
     let mut claimed: HashSet<PathBuf> = HashSet::new();
     for unit in units.iter_mut() {
+        let dir_entries = list_dir(&mut listings, &unit.dir)?;
+        let unit_stem_lower = unit.stem.to_lowercase();
+        let stem_is_existing_image = dir_entries.iter().any(|(entry_name, _)| {
+            entry_name.to_lowercase() == unit_stem_lower && is_image_name(entry_name)
+        });
         let mut files = Vec::new();
-        for (name, path) in list_dir(&mut listings, &unit.dir)? {
+        for (name, path) in dir_entries {
             let Some(file) = classify(name, &unit.stem, path) else {
                 continue;
             };
+            // If a folder holds `IMG.CR2`, `IMG.CR2.xmp` and `IMG.CR2.jpg`, the
+            // stem sidecar `<IMG.CR2>.xmp` belongs to `IMG.CR2`, not `IMG.CR2.jpg`.
+            if file.stem_sidecar && stem_is_existing_image {
+                continue;
+            }
             if !claimed.insert(path.clone()) {
                 return Err(format!(
                     "{} belongs to more than one selected photo",
@@ -392,22 +405,32 @@ fn attach_files(units: &mut [PhotoUnit]) -> Result<(), String> {
     Ok(())
 }
 
+fn is_image_ext(ext: &str) -> bool {
+    !ext.is_empty()
+        && (is_supported_image_file(format!("x.{}", ext))
+            || PAIR_ONLY_EXTENSIONS
+                .iter()
+                .any(|e| e.eq_ignore_ascii_case(ext)))
+}
+
+fn is_image_name(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(is_image_ext)
+}
+
 /// Decides whether a directory entry belongs to the photo with this stem.
 fn classify(name: &str, stem: &str, path: &Path) -> Option<UnitFile> {
     let rest = strip_prefix_ignore_case(name, stem)?.strip_prefix('.')?;
     let parts: Vec<&str> = rest.split('.').collect();
     let is_one_of = |ext: &str, list: &[&str]| list.iter().any(|e| e.eq_ignore_ascii_case(ext));
-    let is_image_ext = |ext: &str| {
-        !ext.is_empty()
-            && (is_supported_image_file(format!("x.{}", ext))
-                || is_one_of(ext, PAIR_ONLY_EXTENSIONS))
-    };
 
-    let (kind, virtual_copy) = match parts.as_slice() {
-        [ext] if is_image_ext(ext) => (EntryKind::Image, None),
-        [ext] if is_one_of(ext, STEM_SIDECAR_EXTENSIONS) => (EntryKind::Sidecar, None),
+    let (kind, stem_sidecar, virtual_copy) = match parts.as_slice() {
+        [ext] if is_image_ext(ext) => (EntryKind::Image, false, None),
+        [ext] if is_one_of(ext, STEM_SIDECAR_EXTENSIONS) => (EntryKind::Sidecar, true, None),
         [image, ext] if is_image_ext(image) && is_one_of(ext, IMAGE_SIDECAR_EXTENSIONS) => {
-            (EntryKind::Sidecar, None)
+            (EntryKind::Sidecar, false, None)
         }
         // Exact virtual copy ids only: `IMG.CR2.jpg.rrdata` belongs to IMG.CR2.jpg.
         [image, id, ext]
@@ -419,6 +442,7 @@ fn classify(name: &str, stem: &str, path: &Path) -> Option<UnitFile> {
             // The copy is identified by its `.rrdata`; its `.rrhistory` only travels with it.
             (
                 EntryKind::Sidecar,
+                false,
                 ext.eq_ignore_ascii_case("rrdata").then(|| id.to_string()),
             )
         }
@@ -428,6 +452,7 @@ fn classify(name: &str, stem: &str, path: &Path) -> Option<UnitFile> {
         path: path.to_path_buf(),
         rest: rest.to_string(),
         kind,
+        stem_sidecar,
         virtual_copy,
     })
 }
@@ -561,11 +586,27 @@ fn mark_conflicts(entries: &mut [PreviewEntry]) -> usize {
 }
 
 /// Carries out a plan. Nothing is renamed if the plan has errors or conflicts.
+#[cfg(test)]
 pub fn apply_plan(plan: &RenamePlan) -> Result<RenameOutcome, String> {
+    apply_plan_with_intent(plan, None)
+}
+
+/// Carries out a plan, recording a crash-recovery intent journal when `intent_path` is provided.
+pub fn apply_plan_with_intent(
+    plan: &RenamePlan,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     if !plan.is_ready() {
         return Err(plan.refusal());
     }
-    crate::library::two_phase_rename::execute(&plan.moves)?;
+    match intent_path {
+        Some(path) => crate::library::two_phase_rename::execute_with_journal(
+            &plan.moves,
+            path,
+            RenameFinalization::new(plan.outcome.clone(), false),
+        )?,
+        None => crate::library::two_phase_rename::execute(&plan.moves)?,
+    }
     Ok(plan.outcome.clone())
 }
 
@@ -584,13 +625,31 @@ pub struct UndoInfo {
     pub file_count: usize,
 }
 
+#[cfg(test)]
 pub fn save_journal(journal_path: &Path, outcome: &RenameOutcome) -> Result<(), String> {
-    if outcome.files.is_empty() {
+    finalize_undo_record(
+        journal_path,
+        &RenameFinalization::new(outcome.clone(), false),
+    )
+}
+
+pub(crate) fn finalize_undo_record(
+    journal_path: &Path,
+    record: &RenameFinalization,
+) -> Result<(), String> {
+    if record.undo {
+        return match fs::remove_file(journal_path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("Could not remove the undo record: {e}")),
+        };
+    }
+    if record.outcome.files.is_empty() {
         return Ok(());
     }
     let journal = RenameJournal {
-        renamed_at: Utc::now().to_rfc3339(),
-        outcome: outcome.clone(),
+        renamed_at: record.renamed_at.clone(),
+        outcome: record.outcome.clone(),
     };
     let json = serde_json::to_string_pretty(&journal).map_err(|e| e.to_string())?;
     if let Some(parent) = journal_path.parent() {
@@ -626,7 +685,15 @@ pub fn undo_info(journal_path: &Path) -> Option<UndoInfo> {
 
 /// Moves the files of the last rename back. Refuses if any of them was moved,
 /// deleted or replaced since, or if an old name has been taken.
+#[cfg(test)]
 pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
+    undo_from_journal_with_intent(journal_path, None)
+}
+
+pub fn undo_from_journal_with_intent(
+    journal_path: &Path,
+    intent_path: Option<&Path>,
+) -> Result<RenameOutcome, String> {
     let journal = load_journal(journal_path).ok_or("There is no rename to undo.")?;
     let reversed = journal.outcome.reversed();
     let sources: Vec<String> = reversed.files.iter().map(|c| c.from.clone()).collect();
@@ -647,8 +714,17 @@ pub fn undo_from_journal(journal_path: &Path) -> Result<RenameOutcome, String> {
         .iter()
         .map(|c| FileMove::new(&c.from, &c.to))
         .collect();
-    crate::library::two_phase_rename::execute(&moves)?;
-    let _ = fs::remove_file(journal_path);
+    match intent_path {
+        Some(path) => crate::library::two_phase_rename::execute_with_journal(
+            &moves,
+            path,
+            RenameFinalization::new(reversed.clone(), true),
+        )?,
+        None => {
+            crate::library::two_phase_rename::execute(&moves)?;
+            fs::remove_file(journal_path).map_err(|e| e.to_string())?;
+        }
+    }
     Ok(reversed)
 }
 
@@ -1101,5 +1177,96 @@ mod tests {
         let _mode = CardMode::on(&card);
         assert!(plan_rename(&[p(&a)], "b", &RenameOptions::default()).is_err());
         assert_eq!(names(&card), vec!["a.jpg"]);
+    }
+
+    #[test]
+    fn renaming_dotted_export_preserves_raw_sidecars() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        touch(d, "IMG.CR2");
+        touch(d, "IMG.CR2.xmp");
+        touch(d, "IMG.CR2.dop");
+        touch(d, "IMG.CR2.acr");
+        let export = touch(d, "IMG.CR2.jpg");
+        touch(d, "IMG.CR2.jpg.rrdata");
+
+        rename(&[p(&export)], "beach").unwrap();
+        assert_eq!(
+            names(d),
+            vec![
+                "IMG.CR2",
+                "IMG.CR2.acr",
+                "IMG.CR2.dop",
+                "IMG.CR2.xmp",
+                "beach.jpg",
+                "beach.jpg.rrdata",
+            ]
+        );
+        assert_eq!(
+            fs::read_to_string(d.join("IMG.CR2.xmp")).unwrap(),
+            "IMG.CR2.xmp"
+        );
+        assert_eq!(
+            fs::read_to_string(d.join("beach.jpg")).unwrap(),
+            "IMG.CR2.jpg"
+        );
+    }
+
+    #[test]
+    fn renaming_raw_and_dotted_export_together_keeps_xmp_dop_and_acr_with_raw() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let raw = touch(d, "IMG.CR2");
+        touch(d, "IMG.CR2.xmp");
+        touch(d, "IMG.CR2.dop");
+        touch(d, "IMG.CR2.ACR");
+        let export = touch(d, "IMG.CR2.jpg");
+        touch(d, "IMG.CR2.jpg.rrdata");
+
+        let outcome = rename(&[p(&raw), p(&export)], "shot_{sequence}").unwrap();
+        let map = outcome.image_map();
+        let raw_stem = Path::new(&map[&p(&raw)])
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let export_stem = Path::new(&map[&p(&export)])
+            .file_stem()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert_ne!(raw_stem, export_stem);
+
+        assert_eq!(
+            fs::read_to_string(d.join(format!("{raw_stem}.CR2.xmp"))).unwrap(),
+            "IMG.CR2.xmp"
+        );
+        assert_eq!(
+            fs::read_to_string(d.join(format!("{raw_stem}.CR2.dop"))).unwrap(),
+            "IMG.CR2.dop"
+        );
+        assert_eq!(
+            fs::read_to_string(d.join(format!("{raw_stem}.CR2.ACR"))).unwrap(),
+            "IMG.CR2.ACR"
+        );
+        assert_eq!(
+            fs::read_to_string(d.join(format!("{export_stem}.jpg.rrdata"))).unwrap(),
+            "IMG.CR2.jpg.rrdata"
+        );
+        assert!(!d.join("IMG.CR2.ACR").exists());
+        assert!(!d.join(format!("{export_stem}.xmp")).exists());
+        assert!(!d.join(format!("{export_stem}.dop")).exists());
+        assert!(!d.join(format!("{export_stem}.ACR")).exists());
+    }
+
+    #[test]
+    fn standalone_dotted_export_still_keeps_its_own_stem_sidecar() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let export = touch(d, "IMG.CR2.jpg");
+        touch(d, "IMG.CR2.xmp");
+
+        rename(&[p(&export)], "beach").unwrap();
+        assert_eq!(names(d), vec!["beach.jpg", "beach.xmp"]);
     }
 }

@@ -1,0 +1,14 @@
+{
+  "id": "cache-hit-saved-history",
+  "title": "Load saved History when reopening a photo from the editor cache",
+  "category": "fix",
+  "landed": "2026-12-02",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Calls loadSavedHistory(path) in the handleImageSelect cache-hit path (and after background metadata refresh confirms or replaces cached adjustments), guards History sync subscriptions while loadSavedHistory publishes loaded state so reading a cached photo never queues a write, merges earlier disk steps when an edit lands during load, keeps History read-only when local history (including an unverified stale one-step cache entry) cannot be reconciled with newer disk steps, and adds a load-generation guard against out-of-order reads."
+}

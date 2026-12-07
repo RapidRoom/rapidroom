@@ -17,6 +17,16 @@ def digest(path):
 
 
 MANIFEST = Path(__file__).parent / "openvino/runtime-manifest.json"
+# What the staged libraries may link against besides each other: the C/C++ runtime that every
+# supported distribution has, and the OpenCL loader. The Intel GPU plugin needs libOpenCL.so.1
+# from the system (with Intel's compute runtime behind it). It is not bundled and not required:
+# without it the plugin fails to load and RapidRoom stays on the CPU. Packages list it as a
+# weak dependency only (package_runtime.py).
+SYSTEM_LIBRARIES = {
+    "ld-linux-x86-64.so.2", "libc.so.6", "libdl.so.2", "libgcc_s.so.1", "libm.so.6",
+    "libpthread.so.0", "librt.so.1", "libstdc++.so.6", "libz.so.1",
+}
+OPTIONAL_SYSTEM_LIBRARIES = {"libOpenCL.so.1"}
 
 
 def verify(source, manifest):
@@ -45,6 +55,11 @@ def verify(source, manifest):
     for alias, target in manifest["aliases"].items():
         if Path(alias).name != alias or alias in (".", "..") or alias in expected or target not in expected:
             raise ValueError("invalid runtime alias")
+    allowed = expected | set(manifest["aliases"]) | SYSTEM_LIBRARIES | OPTIONAL_SYSTEM_LIBRARIES
+    for row in manifest["files"]:
+        for name in row.get("needed", []):
+            if name not in allowed:
+                raise ValueError("unexpected runtime dependency: " + row["file"] + " needs " + name)
     return sum(row["bytes"] for row in manifest["files"])
 
 

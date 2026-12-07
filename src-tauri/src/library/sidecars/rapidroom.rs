@@ -246,8 +246,11 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
     let has_supported_metadata = extract_xmp_rating(&xmp_content).is_some()
         || extract_xmp_label(&xmp_content).is_some()
         || !extract_xmp_tags(&xmp_content).is_empty();
-    let settings_report =
-        crate::integrations::lightroom_report::settings_report(&xmp_content, &converted_preset);
+    let settings_report = crate::integrations::lightroom_report::settings_report_for_image(
+        &xmp_content,
+        &converted_preset,
+        &source_path,
+    );
     let unchanged = !has_supported_adjustments && !has_supported_metadata;
     let not_transferred = preset_converter::lightroom_settings_not_transferred_with_mask_summary(
         &xmp_content,
@@ -280,74 +283,80 @@ pub(super) fn import_xmp_adjustments_to_sidecar_with_draft(
             kept_stored_auto_profile: false,
         });
     }
-    let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
-    if let Some(pending) = pending_adjustments {
-        if !pending.is_object() {
-            return Err("Pending editor adjustments must be an object".to_string());
-        }
-        metadata.adjustments = pending.clone();
-    }
-    let mut kept_stored_auto_profile = false;
-    if has_supported_adjustments {
-        // Captured before fresh defaults invent a profile. A later Auto import
-        // must not replace coefficients that were already resolved.
-        let stored_auto = stored_auto_profile(&metadata.adjustments);
-        apply_fresh_raw_defaults(
-            &mut metadata,
-            &source_path,
-            &sidecar_path,
-            settings,
-            lens_db,
-        );
-        let before = metadata.adjustments.clone();
-        let imported = converted_preset.adjustments;
-        merge_imported_adjustments(&mut metadata.adjustments, imported.clone());
-        normalize_lens_policy_version(&before, &imported, &mut metadata.adjustments, 100.0);
-        let imported_exposure_without_policy = imported.get("exposure").is_some()
-            && imported.get("cameraExposureCompensation").is_none();
-        if imported_exposure_without_policy
-            && metadata
-                .adjustments
-                .get("cameraExposureCompensation")
-                .and_then(Value::as_bool)
-                == Some(true)
-        {
-            metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
-        }
-        let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
-        if imported_auto {
-            if let Some(stored) = stored_auto {
-                restore_stored_auto_profile(&mut metadata.adjustments, &stored);
-                kept_stored_auto_profile = true;
-            } else {
-                // Fresh defaults may have stored a profile before the source
-                // EXIF was the one this import should resolve against.
-                clear_lens_identity(&mut metadata.adjustments);
-                resolve_unresolved_auto_lens(&mut metadata, &source_path, &sidecar_path, lens_db);
-            }
-        } else {
-            resolve_lens_params_in_adjustments(
-                &mut metadata.adjustments,
-                &metadata.exif,
-                lens_db,
-                &source_path,
-            );
-        }
+    if let Some(pending) = pending_adjustments
+        && !pending.is_object()
+    {
+        return Err("Pending editor adjustments must be an object".to_string());
     }
     let draft_preserved = !has_supported_adjustments && pending_adjustments.is_some();
-    let preserved_adjustments =
-        (!has_supported_adjustments).then(|| std::mem::take(&mut metadata.adjustments));
-    merge_xmp_metadata_fields(&xmp_content, &mut metadata);
-    if let Some(preserved) = preserved_adjustments {
-        metadata.adjustments = preserved;
-    }
+    let will_write = has_supported_adjustments || has_supported_metadata || draft_preserved;
+    let fallback_exif = has_supported_adjustments
+        .then(|| crate::metadata::exif_processing::read_exif_for_query(&sidecar_path, &source_path))
+        .flatten();
+    let mut kept_stored_auto_profile = false;
 
-    if has_supported_adjustments || has_supported_metadata || draft_preserved {
-        let json_string =
-            serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
-        write_file_atomic(&sidecar_path, json_string.as_bytes())
-            .map_err(|error| error.to_string())?;
-    }
+    let mut apply_xmp_import = |metadata: &mut ImageMetadata| {
+        if let Some(pending) = pending_adjustments {
+            metadata.adjustments = pending.clone();
+        }
+        if has_supported_adjustments {
+            if metadata.exif.is_none() {
+                metadata.exif = fallback_exif.clone();
+            }
+            // Captured before fresh defaults invent a profile. A later Auto import
+            // must not replace coefficients that were already resolved.
+            let stored_auto = stored_auto_profile(&metadata.adjustments);
+            apply_fresh_raw_defaults(metadata, &source_path, &sidecar_path, settings, lens_db);
+            let before = metadata.adjustments.clone();
+            let imported = converted_preset.adjustments.clone();
+            merge_imported_adjustments(&mut metadata.adjustments, imported.clone());
+            normalize_lens_policy_version(&before, &imported, &mut metadata.adjustments, 100.0);
+            let imported_exposure_without_policy = imported.get("exposure").is_some()
+                && imported.get("cameraExposureCompensation").is_none();
+            if imported_exposure_without_policy
+                && metadata
+                    .adjustments
+                    .get("cameraExposureCompensation")
+                    .and_then(Value::as_bool)
+                    == Some(true)
+            {
+                metadata.adjustments["cameraExposureCompensation"] = Value::Bool(false);
+            }
+            let imported_auto = imported["lensCorrectionMode"].as_str() == Some("auto");
+            if imported_auto {
+                if let Some(stored) = stored_auto {
+                    restore_stored_auto_profile(&mut metadata.adjustments, &stored);
+                    kept_stored_auto_profile = true;
+                } else {
+                    // Fresh defaults may have stored a profile before the source
+                    // EXIF was the one this import should resolve against.
+                    clear_lens_identity(&mut metadata.adjustments);
+                    resolve_unresolved_auto_lens(metadata, &source_path, &sidecar_path, lens_db);
+                }
+            } else {
+                resolve_lens_params_in_adjustments(
+                    &mut metadata.adjustments,
+                    &metadata.exif,
+                    lens_db,
+                    &source_path,
+                );
+            }
+        }
+        let preserved_adjustments =
+            (!has_supported_adjustments).then(|| std::mem::take(&mut metadata.adjustments));
+        merge_xmp_metadata_fields(&xmp_content, metadata);
+        if let Some(preserved) = preserved_adjustments {
+            metadata.adjustments = preserved;
+        }
+    };
+
+    let metadata = if will_write {
+        crate::metadata::sidecar::update_sidecar_file(&sidecar_path, apply_xmp_import)?
+    } else {
+        let mut metadata = crate::metadata::sidecar::load_sidecar(&sidecar_path);
+        apply_xmp_import(&mut metadata);
+        metadata
+    };
 
     Ok(ImportedXmpSidecar {
         sidecar_path,
@@ -396,12 +405,32 @@ pub(super) fn hydrate_imported_xmp_exif(
 }
 
 #[tauri::command]
-pub fn import_xmp_adjustments_for_image(
+pub async fn import_xmp_adjustments_for_image(
     path: String,
     xmp_path: Option<String>,
     pending_adjustments: Option<Value>,
     app_handle: AppHandle,
-    state: tauri::State<AppState>,
+) -> Result<XmpImageImportResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app_handle.state::<AppState>();
+        import_xmp_adjustments_for_image_blocking(
+            path,
+            xmp_path,
+            pending_adjustments,
+            app_handle.clone(),
+            &state,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn import_xmp_adjustments_for_image_blocking(
+    path: String,
+    xmp_path: Option<String>,
+    pending_adjustments: Option<Value>,
+    app_handle: AppHandle,
+    state: &tauri::State<'_, AppState>,
 ) -> Result<XmpImageImportResult, String> {
     ensure_card_writable_for_paths(&[&path])?;
     let xmp_path = xmp_path
@@ -429,7 +458,7 @@ pub fn import_xmp_adjustments_for_image(
 
     let draft_preserved = imported.draft_preserved;
     if adjustments_applied || imported.metadata_applied || draft_preserved {
-        queue_import_thumbnail_refresh(path, app_handle.clone(), &state);
+        queue_import_thumbnail_refresh(path, app_handle.clone(), state);
     }
 
     log::info!(
@@ -655,16 +684,7 @@ pub(super) fn publish_analyzed_adjustments(
     snapshot: &Value,
     analyzed: ImageMetadata,
 ) -> Result<ImageMetadata, String> {
-    let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
-    let mut latest = read_analysis_sidecar(sidecar)?;
-    // Analysis runs without either lock. Recheck its inputs before publishing,
-    // and change only adjustments in the latest document, never a stale copy.
-    if ["adjustments", "exif", "denoise"]
-        .iter()
-        .any(|key| latest.get(*key) != snapshot.get(*key))
-    {
-        return Err("Skipped analysis because the photo recipe changed".into());
-    }
+    let stamp_before = crate::metadata::exif_cache::get_file_stamp(source);
     let mut file = fs::File::open(source).map_err(|e| e.to_string())?;
     let mut hasher = blake3::Hasher::new();
     let mut buffer = [0; 128 * 1024];
@@ -675,7 +695,22 @@ pub(super) fn publish_analyzed_adjustments(
         }
         hasher.update(&buffer[..count]);
     }
-    if hasher.finalize() != source_hash {
+    let stamp_after = crate::metadata::exif_cache::get_file_stamp(source);
+    if hasher.finalize() != source_hash || stamp_before != stamp_after {
+        return Err("Skipped analysis because the source image changed".into());
+    }
+
+    let _guard = lock_sidecar(sidecar).map_err(|e| e.to_string())?;
+    let mut latest = read_analysis_sidecar(sidecar)?;
+    // Analysis runs without either lock. Recheck its inputs before publishing,
+    // and change only adjustments in the latest document, never a stale copy.
+    if ["adjustments", "exif", "denoise"]
+        .iter()
+        .any(|key| latest.get(*key) != snapshot.get(*key))
+    {
+        return Err("Skipped analysis because the photo recipe changed".into());
+    }
+    if crate::metadata::exif_cache::get_file_stamp(source) != stamp_after {
         return Err("Skipped analysis because the source image changed".into());
     }
     latest["adjustments"] = analyzed.adjustments;
@@ -1039,16 +1074,20 @@ pub async fn get_default_raw_lens_adjustments(
 /// Missing sidecars receive the same read-only fresh RAW defaults as the editor;
 /// malformed existing sidecars refuse comparison instead of being misrepresented as empty.
 #[tauri::command]
-pub fn read_compare_adjustments(
+pub async fn read_compare_adjustments(
     path: String,
     app_handle: AppHandle,
 ) -> Result<serde_json::Value, String> {
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
-    let lens_db = crate::adjustments::lens_correction::database();
-    let (source_path, sidecar_path) = parse_virtual_path(&path);
-    let mut metadata = read_sidecar_report_snapshot(&sidecar_path)?;
-    apply_compare_defaults(&mut metadata, &source_path, &settings, lens_db);
-    serde_json::to_value(metadata.adjustments).map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let lens_db = crate::adjustments::lens_correction::database();
+        let (source_path, sidecar_path) = parse_virtual_path(&path);
+        let mut metadata = read_sidecar_report_snapshot(&sidecar_path)?;
+        apply_compare_defaults(&mut metadata, &source_path, &settings, lens_db);
+        serde_json::to_value(metadata.adjustments).map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 pub(super) fn apply_compare_defaults(
@@ -1074,10 +1113,10 @@ pub(super) fn apply_compare_defaults(
     }
     if metadata.exif.is_none() {
         let source = source_path.to_string_lossy();
-        let exif = if let Ok(bytes) = read_file_mapped(source_path) {
-            crate::metadata::exif_processing::read_exif_data_from_bytes(&source, &bytes)
-        } else if let Ok(bytes) = fs::read(source_path) {
-            crate::metadata::exif_processing::read_exif_data_from_bytes(&source, &bytes)
+        let exif = if let Ok(file) =
+            crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path)
+        {
+            crate::metadata::exif_processing::read_exif_data_in(&source, &file)
         } else {
             Default::default()
         };

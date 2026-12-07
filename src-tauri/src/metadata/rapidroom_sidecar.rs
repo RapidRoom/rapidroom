@@ -5,7 +5,7 @@
 use crate::library::file_ops;
 use crate::metadata::exif_cache::save_exif_to_rrcache;
 use crate::metadata::exif_processing::{read_rrexif_sidecar, truncate_large_exif};
-use crate::metadata::sidecar::{ImageFlag, ImageMetadata, read_exif_data, remove_legacy_rating};
+use crate::metadata::sidecar::{ImageFlag, ImageMetadata, remove_legacy_rating};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -56,8 +56,58 @@ static SIDECAR_WRITE_LOCK: Mutex<()> = Mutex::new(());
 pub static SIDECAR_LAYOUT_LOCK: Mutex<()> = Mutex::new(());
 
 pub struct SidecarWriteGuard {
-    _files: Vec<fs::File>,
+    _files: Vec<SidecarFileLock>,
     _mutex: MutexGuard<'static, ()>,
+    targets: Vec<PathBuf>,
+}
+
+thread_local! {
+    /// Lock targets this thread holds, so a nested writer can tell whether it
+    /// already owns a sidecar's lock (the write mutex is not re-entrant).
+    static HELD: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+impl Drop for SidecarWriteGuard {
+    fn drop(&mut self) {
+        HELD.with(|held| {
+            let mut held = held.borrow_mut();
+            for target in &self.targets {
+                if let Some(index) = held.iter().position(|t| t == target) {
+                    held.remove(index);
+                }
+            }
+        });
+    }
+}
+
+fn lock_target(path: &Path) -> std::io::Result<PathBuf> {
+    Ok(if path.is_symlink() {
+        fs::canonicalize(path)?
+    } else {
+        path.parent()
+            .and_then(|p| p.canonicalize().ok())
+            .map(|p| p.join(path.file_name().unwrap_or_default()))
+            .unwrap_or_else(|| path.to_path_buf())
+    })
+}
+
+/// Runs `f` holding `path`'s write lock: the caller's, when this thread already
+/// holds it, or a new one. `None` when this thread holds only other sidecars'
+/// locks (taking another here would deadlock) or the lock cannot be taken.
+/// No XMP writer holds another photo's lock today; a new one that does would
+/// skip recording the XMP sync base (main's behaviour, never a lost edit).
+pub fn with_sidecar_lock<R>(path: &Path, f: impl FnOnce() -> R) -> Option<R> {
+    let target = lock_target(path).ok()?;
+    let (holds_this, holds_any) =
+        HELD.with(|held| (held.borrow().contains(&target), !held.borrow().is_empty()));
+    if holds_this {
+        Some(f())
+    } else if holds_any {
+        None
+    } else {
+        let _guard = lock_sidecar(path).ok()?;
+        Some(f())
+    }
 }
 
 // All ordinary and dedicated writers acquire in this order. The file guard also
@@ -78,31 +128,114 @@ pub fn lock_sidecars(paths: &[PathBuf]) -> std::io::Result<SidecarWriteGuard> {
                 file_ops::CARD_READ_ONLY_ERROR,
             ));
         }
-        targets.push(if path.is_symlink() {
-            fs::canonicalize(path)?
-        } else {
-            path.parent()
-                .and_then(|p| p.canonicalize().ok())
-                .map(|p| p.join(path.file_name().unwrap_or_default()))
-                .unwrap_or_else(|| path.clone())
-        });
+        targets.push(lock_target(path)?);
     }
     targets.sort();
     targets.dedup();
+    // The mutex guards no data, so a writer that panicked leaves nothing to repair.
     let mutex = SIDECAR_WRITE_LOCK
         .lock()
-        .map_err(|_| std::io::Error::other("Sidecar write lock poisoned"))?;
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let files = targets
         .iter()
         .map(|p| lock_sidecar_file(p))
         .collect::<std::io::Result<Vec<_>>>()?;
+    HELD.with(|held| held.borrow_mut().extend(targets.iter().cloned()));
     Ok(SidecarWriteGuard {
         _files: files,
         _mutex: mutex,
+        targets,
     })
 }
 
-fn lock_sidecar_file(path: &Path) -> std::io::Result<fs::File> {
+/// Suffix of the hidden per-sidecar lock file: `.NAME.rrdata.rapidroom-lock`.
+const LOCK_FILE_SUFFIX: &str = ".rrdata.rapidroom-lock";
+
+/// How often a lock attempt starts over because the holder before us deleted the lock file (or
+/// the name could not be opened). Real contention clears within a couple of rounds; past the cap
+/// the attempt fails, so a broken lock path cannot spin forever holding the global write mutex.
+const MAX_LOCK_FILE_RETRIES: usize = 16;
+
+/// True for the exact names `lock_sidecar` creates: `.` + a sidecar name + `.rapidroom-lock`.
+pub fn is_lock_file_name(name: &str) -> bool {
+    name.len() > 1 + LOCK_FILE_SUFFIX.len()
+        && name.starts_with('.')
+        && name.ends_with(LOCK_FILE_SUFFIX)
+}
+
+/// An exclusive OS lock on a sidecar's hidden lock file. The file exists only while the lock is
+/// held: dropping the guard (also on an error or a panic) deletes it, then releases the lock.
+pub struct SidecarFileLock {
+    file: fs::File,
+    path: PathBuf,
+    remove_on_drop: bool,
+}
+
+impl std::ops::Deref for SidecarFileLock {
+    type Target = fs::File;
+    fn deref(&self) -> &fs::File {
+        &self.file
+    }
+}
+
+impl Drop for SidecarFileLock {
+    fn drop(&mut self) {
+        // Delete while the lock is still held. A process already waiting on this file then gets
+        // the lock on a file that is gone, sees that in `lock_sidecar_file`, and starts over.
+        if self.remove_on_drop {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Whether `path` still names the file `file` has open. The answer must not come from a cache:
+/// a stale answer lets two writers each think they hold the lock.
+fn names_open_file(file: &fs::File, path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let (Ok(open), Ok(named)) = (file.metadata(), fs::symlink_metadata(path)) else {
+            return false;
+        };
+        // No links left means the holder before us deleted it. `lstat` alone can be answered from
+        // a network file system's attribute cache, so also open the name again. SMB and NFSv4
+        // resolve the name on the server at open. NFSv3 re-checks only the cached file, so there
+        // a holder's silly-renamed lock file can still pass until that holder's last close.
+        if open.nlink() == 0 || open.dev() != named.dev() || open.ino() != named.ino() {
+            return false;
+        }
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)
+            .and_then(|fresh| fresh.metadata())
+            .is_ok_and(|fresh| fresh.dev() == open.dev() && fresh.ino() == open.ino())
+    }
+    #[cfg(windows)]
+    {
+        use crate::library::rapidroom_file_ops::receipt_file_id;
+        use std::os::windows::fs::OpenOptionsExt;
+        // Creation times are not unique (NTFS tunneling hands a recreated name the old one), so
+        // compare the volume serial and file index. Access mode 0 reads attributes only, and the
+        // flag opens a link itself instead of what it points at.
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let Ok(named) = fs::OpenOptions::new()
+            .access_mode(0)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+        else {
+            return false;
+        };
+        matches!((receipt_file_id(file), receipt_file_id(&named)), (Ok(a), Ok(b)) if a == b)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (file, path);
+        true
+    }
+}
+
+fn lock_sidecar_file(path: &Path) -> std::io::Result<SidecarFileLock> {
     let target = if path.is_symlink() {
         fs::canonicalize(path)?
     } else {
@@ -112,18 +245,474 @@ fn lock_sidecar_file(path: &Path) -> std::io::Result<fs::File> {
         .file_name()
         .ok_or_else(|| std::io::Error::other("Missing filename"))?
         .to_string_lossy();
-    let file = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(target.with_file_name(format!(".{name}.rapidroom-lock")))?;
-    file.lock()?;
-    Ok(file)
+    let lock_path = target.with_file_name(format!(".{name}.rapidroom-lock"));
+    lock_file_at(&lock_path, MAX_LOCK_FILE_RETRIES, &|| {})
+}
+
+/// `after_lock` runs once the OS lock is held, before the identity check (a test hook).
+fn lock_file_at(
+    lock_path: &Path,
+    max_retries: usize,
+    after_lock: &dyn Fn(),
+) -> std::io::Result<SidecarFileLock> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true);
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        // `create_new` tells us whether this call made the file, so a failed lock can clean up.
+        let (file, created) = match options.clone().create_new(true).open(lock_path) {
+            Ok(file) => (file, true),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                match options.open(lock_path) {
+                    Ok(file) => (file, false),
+                    // Deleted since `create_new` looked, or a dangling link: `create_new` never
+                    // follows a link, the plain open does and finds nothing.
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                        if attempt >= max_retries {
+                            return Err(error);
+                        }
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            // On SMB a name the holder before us deleted stays "delete pending" until every handle
+            // on it closes, and creating it fails with ENOENT until then. Try again, bounded.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && attempt < max_retries => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        if let Err(error) = file.lock() {
+            if created {
+                let _ = fs::remove_file(lock_path);
+            }
+            return Err(error);
+        }
+        after_lock();
+        // The previous holder deletes the file before releasing it. If the file we waited on is
+        // not the one at the path any more, our lock protects nothing: start over.
+        if names_open_file(&file, lock_path) {
+            return Ok(SidecarFileLock {
+                file,
+                path: lock_path.to_path_buf(),
+                remove_on_drop: true,
+            });
+        }
+        if attempt >= max_retries {
+            // A lock on a file nobody else looks at would exclude nobody.
+            return Err(std::io::Error::other(
+                "sidecar lock file kept being replaced",
+            ));
+        }
+    }
+}
+
+/// TODO(sunset): only cleans up after versions up to 2.5.x. Remove it, and its listing call, after a
+/// few releases.
+///
+/// Deletes lock files that an older version, or a crashed run, left next to photos. Takes the
+/// candidates a folder scan already saw, so a listing makes no extra directory read.
+///
+/// Conservative on purpose: a candidate goes only if its name matches `is_lock_file_name`, it is
+/// a regular file (no symlink) of zero bytes (the lock files are never written to), the folder is
+/// not the read-only card, and its lock is free right now. A lock held by a live writer, in this
+/// or another process, stays. Returns how many files were removed.
+pub fn remove_stale_lock_files(candidates: &[PathBuf]) -> usize {
+    candidates
+        .iter()
+        .filter(|path| remove_stale_lock_file(path))
+        .count()
+}
+
+fn remove_stale_lock_file(path: &Path) -> bool {
+    if !path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(is_lock_file_name)
+        || file_ops::is_card_read_only_path(path)
+    {
+        return false;
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() && meta.len() == 0 => {}
+        _ => return false,
+    }
+    let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(path) else {
+        return false;
+    };
+    // Same order as a writer releasing: delete while holding the lock. The checks on the opened
+    // handle matter more than the ones on the path above, which a swap could have outdated.
+    file.try_lock().is_ok()
+        && names_open_file(&file, path)
+        && file
+            .metadata()
+            .is_ok_and(|meta| meta.is_file() && meta.len() == 0)
+        && fs::remove_file(path).is_ok()
+}
+
+type FileStamp = (u128, u64);
+type UnwrittenRefreshes = HashMap<PathBuf, (FileStamp, HashMap<String, String>)>;
+
+/// Keeps the memo of unwritten refreshes bounded.
+const MAX_UNWRITTEN_REFRESHES: usize = 1024;
+
+/// File EXIF of photos whose refreshed snapshot could not be saved (read-only mount, lost
+/// permission), keyed by path with the file stamp it was read at. Without it, every read of such
+/// a photo would map and parse the whole file again. In memory only: a restart tries again.
+static UNWRITTEN_REFRESHES: std::sync::LazyLock<Mutex<UnwrittenRefreshes>> =
+    std::sync::LazyLock::new(Default::default);
+
+pub(crate) fn unwritten_refresh(
+    image_path: &Path,
+    stamp: FileStamp,
+) -> Option<HashMap<String, String>> {
+    let memo = UNWRITTEN_REFRESHES.lock().ok()?;
+    let (remembered, fresh) = memo.get(image_path)?;
+    (*remembered == stamp).then(|| fresh.clone())
+}
+
+fn insert_unwritten_refresh(
+    memo: &mut UnwrittenRefreshes,
+    image_path: &Path,
+    stamp: FileStamp,
+    fresh: HashMap<String, String>,
+) {
+    if memo.len() >= MAX_UNWRITTEN_REFRESHES && !memo.contains_key(image_path) {
+        // Drop one entry, any one: emptying the memo would make a big read-only folder
+        // parse nearly every photo again on each pass.
+        if let Some(victim) = memo.keys().next().cloned() {
+            memo.remove(&victim);
+        }
+    }
+    memo.insert(image_path.to_path_buf(), (stamp, fresh));
+}
+
+pub(crate) fn remember_unwritten_refresh(
+    image_path: &Path,
+    stamp: FileStamp,
+    fresh: HashMap<String, String>,
+) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        insert_unwritten_refresh(&mut memo, image_path, stamp, fresh);
+    }
+}
+
+pub(crate) fn forget_unwritten_refresh(image_path: &Path) {
+    if let Ok(mut memo) = UNWRITTEN_REFRESHES.lock() {
+        memo.remove(image_path);
+    }
 }
 
 #[cfg(test)]
-pub fn lock_sidecar_as_external_writer(path: &Path) -> std::io::Result<fs::File> {
+mod unwritten_refresh_tests {
+    use super::*;
+
+    fn exif(make: &str) -> HashMap<String, String> {
+        HashMap::from([("Make".to_string(), make.to_string())])
+    }
+
+    #[test]
+    fn an_entry_is_served_only_for_the_stamp_it_was_read_at() {
+        let path = PathBuf::from("/unwritten-refresh-test/stamp.tif");
+        remember_unwritten_refresh(&path, (10, 20), exif("Nikon"));
+        assert_eq!(unwritten_refresh(&path, (10, 20)).unwrap()["Make"], "Nikon");
+        assert!(unwritten_refresh(&path, (11, 20)).is_none());
+        assert!(unwritten_refresh(&path, (10, 21)).is_none());
+        remember_unwritten_refresh(&path, (11, 20), exif("Leica"));
+        assert_eq!(unwritten_refresh(&path, (11, 20)).unwrap()["Make"], "Leica");
+        assert!(unwritten_refresh(&path, (10, 20)).is_none());
+        forget_unwritten_refresh(&path);
+        assert!(unwritten_refresh(&path, (11, 20)).is_none());
+    }
+
+    #[test]
+    fn a_full_memo_drops_one_entry_not_all_of_them() {
+        let dir = PathBuf::from("/unwritten-refresh-test/full");
+        let paths: Vec<PathBuf> = (0..MAX_UNWRITTEN_REFRESHES + 50)
+            .map(|n| dir.join(format!("{n}.tif")))
+            .collect();
+        let mut memo = UnwrittenRefreshes::default();
+        for path in &paths {
+            insert_unwritten_refresh(&mut memo, path, (1, 2), exif("Canon"));
+        }
+        let kept = paths
+            .iter()
+            .filter(|path| memo.get(*path).is_some_and(|(stamp, _)| *stamp == (1, 2)))
+            .count();
+        assert_eq!(memo.len(), MAX_UNWRITTEN_REFRESHES);
+        assert_eq!(kept, MAX_UNWRITTEN_REFRESHES);
+        assert!(memo.contains_key(paths.last().unwrap()));
+    }
+}
+
+#[cfg(test)]
+mod lock_file_tests {
+    use super::*;
+    use crate::library::rapidroom_file_ops::card_mode_test_support::CardMode;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, mpsc};
+    use std::thread;
+    use std::time::Duration;
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn lock_name(sidecar: &str) -> String {
+        format!(".{sidecar}.rapidroom-lock")
+    }
+
+    #[test]
+    fn a_write_leaves_no_lock_file_behind() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("a.jpg.rrdata");
+
+        {
+            let _guard = lock_sidecar(&sidecar).unwrap();
+            assert!(dir.path().join(lock_name("a.jpg.rrdata")).exists());
+        }
+        assert!(names(dir.path()).is_empty());
+
+        file_ops::write_file_atomic(&sidecar, br#"{"version":1}"#).unwrap();
+        assert_eq!(names(dir.path()), ["a.jpg.rrdata"]);
+    }
+
+    #[test]
+    fn a_failed_write_leaves_no_lock_file_behind() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        // A directory where the sidecar should be makes the write fail under the lock.
+        let sidecar = dir.path().join("a.jpg.rrdata");
+        fs::create_dir(&sidecar).unwrap();
+        assert!(file_ops::write_file_atomic(&sidecar, b"{}").is_err());
+        assert_eq!(names(dir.path()), ["a.jpg.rrdata"]);
+    }
+
+    #[test]
+    fn a_panic_under_the_lock_leaves_no_lock_file_behind() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("a.jpg.rrdata");
+        let result = std::panic::catch_unwind(|| {
+            let _guard = lock_sidecar(&sidecar).unwrap();
+            panic!("writer died");
+        });
+        assert!(result.is_err());
+        assert!(names(dir.path()).is_empty());
+        // The lock is free again.
+        drop(lock_sidecar(&sidecar).unwrap());
+        assert!(names(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn concurrent_writes_to_one_sidecar_are_serialized() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = Arc::new(dir.path().join("a.jpg.rrdata"));
+        fs::write(&*sidecar, "0").unwrap();
+        let inside = Arc::new(AtomicBool::new(false));
+        let writers: Vec<_> = (0..8)
+            .map(|_| {
+                let (sidecar, inside) = (sidecar.clone(), inside.clone());
+                thread::spawn(move || {
+                    for _ in 0..5 {
+                        let _guard = lock_sidecar(&sidecar).unwrap();
+                        assert!(!inside.swap(true, Ordering::SeqCst), "two writers at once");
+                        let count: u32 = fs::read_to_string(&*sidecar).unwrap().parse().unwrap();
+                        thread::sleep(Duration::from_millis(2));
+                        fs::write(&*sidecar, (count + 1).to_string()).unwrap();
+                        inside.store(false, Ordering::SeqCst);
+                    }
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        assert_eq!(fs::read_to_string(&*sidecar).unwrap(), "40");
+        assert_eq!(names(dir.path()), ["a.jpg.rrdata"]);
+    }
+
+    #[test]
+    fn a_waiting_writer_takes_a_fresh_lock_after_the_holder_deletes_the_file() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("a.jpg.rrdata");
+        let lock_path = dir.path().join(lock_name("a.jpg.rrdata"));
+        // Another process holds the lock while this one starts waiting for it.
+        let other_process = lock_sidecar_file(&sidecar).unwrap();
+        let (locked_tx, locked_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let waiter = {
+            let sidecar = sidecar.clone();
+            thread::spawn(move || {
+                let _guard = lock_sidecar(&sidecar).unwrap();
+                locked_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+            })
+        };
+        thread::sleep(Duration::from_millis(200));
+        assert!(locked_rx.try_recv().is_err(), "waiter ignored the lock");
+        drop(other_process);
+        locked_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        // The waiter now holds the lock file that is on disk, not the deleted one.
+        let competing = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&lock_path)
+            .unwrap();
+        assert!(matches!(
+            competing.try_lock(),
+            Err(fs::TryLockError::WouldBlock)
+        ));
+        drop(competing);
+        release_tx.send(()).unwrap();
+        waiter.join().unwrap();
+        assert!(names(dir.path()).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_symlink_at_the_lock_path_fails_instead_of_spinning() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("a.jpg.rrdata");
+        std::os::unix::fs::symlink(
+            dir.path().join("missing"),
+            dir.path().join(lock_name("a.jpg.rrdata")),
+        )
+        .unwrap();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            tx.send(lock_sidecar(&sidecar).map(|_| ())).unwrap();
+        });
+        let result = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("lock_sidecar kept spinning on a dangling lock link");
+        assert!(result.is_err());
+        // The write mutex was released with the error: other sidecars still lock.
+        drop(lock_sidecar(&dir.path().join("b.jpg.rrdata")).unwrap());
+    }
+
+    #[test]
+    fn names_open_file_follows_the_file_not_the_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(lock_name("a.jpg.rrdata"));
+        let open = || {
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&path)
+                .unwrap()
+        };
+        let file = open();
+        assert!(names_open_file(&file, &path));
+
+        // The same name now belongs to a new file.
+        fs::remove_file(&path).unwrap();
+        assert!(!names_open_file(&file, &path));
+        let replacement = open();
+        assert!(!names_open_file(&file, &path));
+        assert!(names_open_file(&replacement, &path));
+
+        // A link to the file is not the file.
+        let link = dir.path().join("link");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            assert!(!names_open_file(&replacement, &link));
+        }
+        #[cfg(not(unix))]
+        let _ = link;
+    }
+
+    #[test]
+    fn a_lock_file_that_keeps_being_replaced_is_an_error_not_a_dead_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join(lock_name("a.jpg.rrdata"));
+        let rounds = std::cell::Cell::new(0);
+        // Every round, the file we locked is swapped for a new one before we check it.
+        let replace = || {
+            rounds.set(rounds.get() + 1);
+            fs::remove_file(&lock_path).unwrap();
+            fs::write(&lock_path, "").unwrap();
+        };
+        let error = lock_file_at(&lock_path, 3, &replace)
+            .err()
+            .expect("must fail");
+        assert!(error.to_string().contains("kept being replaced"), "{error}");
+        assert_eq!(rounds.get(), 3);
+    }
+
+    #[test]
+    fn cleanup_removes_only_stale_lock_files() {
+        let _card = CardMode::off();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let stale = [
+            ".a.jpg.rrdata.rapidroom-lock",
+            ".b.ARW.rrdata.rapidroom-lock",
+        ];
+        let kept_files = [
+            ("a.jpg", "photo"),
+            ("a.jpg.rrdata", "{}"),
+            // Not the exact pattern.
+            ("a.jpg.rrdata.rapidroom-lock", ""),
+            (".a.jpg.rapidroom-lock", ""),
+            (".rrdata.rapidroom-lock", ""),
+            (".notes.rrdata.rapidroom-lock.txt", ""),
+            // Matches the pattern but holds data.
+            (".full.jpg.rrdata.rapidroom-lock", "not a lock file"),
+        ];
+        for name in stale {
+            fs::write(root.join(name), "").unwrap();
+        }
+        for (name, contents) in kept_files {
+            fs::write(root.join(name), contents).unwrap();
+        }
+        // A directory and a symlink with a matching name.
+        fs::create_dir(root.join(".dir.jpg.rrdata.rapidroom-lock")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("a.jpg", root.join(".link.jpg.rrdata.rapidroom-lock")).unwrap();
+        // A live writer's lock.
+        let held = lock_sidecar_file(&root.join("held.jpg.rrdata")).unwrap();
+
+        let candidates: Vec<PathBuf> = names(root).iter().map(|n| root.join(n)).collect();
+        assert_eq!(remove_stale_lock_files(&candidates), stale.len());
+
+        let left = names(root);
+        for name in stale {
+            assert!(!left.contains(&name.to_string()), "{name} should be gone");
+        }
+        for (name, _) in kept_files {
+            assert!(left.contains(&name.to_string()), "{name} should stay");
+        }
+        for name in [
+            ".dir.jpg.rrdata.rapidroom-lock",
+            &lock_name("held.jpg.rrdata"),
+        ] {
+            assert!(left.contains(&name.to_string()), "{name} should stay");
+        }
+        #[cfg(unix)]
+        assert!(left.contains(&".link.jpg.rrdata.rapidroom-lock".to_string()));
+        drop(held);
+        assert!(!root.join(lock_name("held.jpg.rrdata")).exists());
+    }
+}
+
+#[cfg(test)]
+pub fn lock_sidecar_as_external_writer(path: &Path) -> std::io::Result<SidecarFileLock> {
     // Simulate a different process: it has its own mutex but shares the OS lock.
     lock_sidecar_file(path)
 }
@@ -151,9 +740,10 @@ pub fn write_sidecar_locked(path: &Path, contents: impl AsRef<[u8]>) -> std::io:
     file_ops::write_file_atomic_unmerged(path, &bytes)
 }
 
-pub fn metadata_bytes_preserving_owned(
+fn metadata_bytes_with_owned_override(
     path: &Path,
     metadata: &ImageMetadata,
+    override_owned: Option<(&str, Value)>,
 ) -> std::io::Result<Vec<u8>> {
     let mut value = serde_json::to_value(metadata).map_err(std::io::Error::other)?;
     if let Ok(bytes) = fs::read(path)
@@ -161,9 +751,23 @@ pub fn metadata_bytes_preserving_owned(
     {
         preserve_sidecar_owned_fields(&current, value.as_object_mut().unwrap());
     }
+    if let Some((key, field_value)) = override_owned {
+        value
+            .as_object_mut()
+            .unwrap()
+            .insert(key.into(), field_value);
+    }
     serde_json::to_vec_pretty(&value).map_err(std::io::Error::other)
 }
 
+pub fn metadata_bytes_preserving_owned(
+    path: &Path,
+    metadata: &ImageMetadata,
+) -> std::io::Result<Vec<u8>> {
+    metadata_bytes_with_owned_override(path, metadata, None)
+}
+
+#[cfg(test)]
 pub fn update_applied_preset(path: &Path, record: Value) -> Result<(), String> {
     update_applied_preset_with_adjustments(path, record, None).map(|_| ())
 }
@@ -272,7 +876,53 @@ pub fn parse_sidecar_metadata(content: &str) -> Option<ImageMetadata> {
     let object = value.as_object_mut()?;
     object.entry("version").or_insert(serde_json::json!(1));
     object.entry("rating").or_insert(serde_json::json!(0));
-    serde_json::from_value(value).ok()
+    let mut metadata: ImageMetadata = serde_json::from_value(value).ok()?;
+    adopt_rapidready_color_label(&mut metadata);
+    Some(metadata)
+}
+
+/// RapidReady writes `.rrdata` directly. It keeps its colour label in a top-level `color` field,
+/// and prefixes every other tag with `user:`, so our `color:<name>` tag comes back as
+/// `user:color:<name>`. Read both as the label, with the top-level field (the newer write) first,
+/// then `color:<name>`, then `user:color:<name>`, and leave one `color:<name>` tag and no
+/// top-level field. The file changes on the next save, not on read.
+pub(crate) fn adopt_rapidready_color_label(metadata: &mut ImageMetadata) {
+    const NATIVE: &str = "color:";
+    const PREFIXED: &str = "user:color:";
+    let label_in = |tag: &str, prefix: &str| {
+        let name = tag.trim().strip_prefix(prefix)?.trim();
+        (!name.is_empty()).then(|| name.to_string())
+    };
+
+    let top_level = match metadata.extra.get("color") {
+        Some(Value::String(name)) => Some(name.trim().to_string()),
+        _ => None,
+    };
+    let tags = metadata.tags.as_deref().unwrap_or_default();
+    let has_prefixed = tags.iter().any(|tag| label_in(tag, PREFIXED).is_some());
+    if top_level.is_none() && !has_prefixed {
+        return;
+    }
+
+    let label = top_level
+        .filter(|name| !name.is_empty())
+        .or_else(|| tags.iter().find_map(|tag| label_in(tag, NATIVE)))
+        .or_else(|| tags.iter().find_map(|tag| label_in(tag, PREFIXED)));
+    let is_label_tag =
+        |tag: &String| label_in(tag, NATIVE).is_some() || label_in(tag, PREFIXED).is_some();
+    let first = tags.iter().position(is_label_tag).unwrap_or(0);
+    let mut rebuilt: Vec<String> = tags.iter().filter(|t| !is_label_tag(t)).cloned().collect();
+    if let Some(label) = label {
+        rebuilt.insert(first.min(rebuilt.len()), format!("{NATIVE}{label}"));
+    }
+    if matches!(metadata.extra.get("color"), Some(Value::String(_))) {
+        metadata.extra.remove("color");
+    }
+    metadata.tags = if rebuilt.is_empty() && metadata.tags.is_none() {
+        None
+    } else {
+        Some(rebuilt)
+    };
 }
 
 fn read_sidecar(sidecar_path: &Path) -> (ImageMetadata, bool) {
@@ -355,10 +1005,10 @@ pub fn load_sidecar_with_exif(sidecar_path: &Path, source_path: &Path) -> ImageM
             meta.exif = Some(cached_exif);
         } else {
             let source_path_str = source_path.to_string_lossy();
-            let extracted_exif = if let Ok(mmap) = file_ops::read_file_mapped(source_path) {
-                read_exif_data(&source_path_str, &mmap)
-            } else if let Ok(bytes) = std::fs::read(source_path) {
-                read_exif_data(&source_path_str, &bytes)
+            let extracted_exif = if let Ok(file) =
+                crate::decode::rapidroom_image_loader::RawFile::open_or_read(source_path)
+            {
+                crate::metadata::sidecar::read_exif_data_from_file(&source_path_str, &file, false)
             } else {
                 std::collections::HashMap::new()
             };
@@ -382,18 +1032,17 @@ pub fn update_sidecar_file(
     update_sidecar_file_with(sidecar_path, update, |_| ()).map(|(metadata, ())| metadata)
 }
 
-/// `update_sidecar_file`, then `after_write` while the sidecar lock is still held
-/// (the History companion is written there, after the authoritative sidecar).
-pub fn update_sidecar_file_with<R>(
+fn update_sidecar_file_inner<R>(
     sidecar_path: &Path,
+    override_owned: Option<(&str, Value)>,
     update: impl FnOnce(&mut ImageMetadata),
     after_write: impl FnOnce(&ImageMetadata) -> R,
 ) -> Result<(ImageMetadata, R), String> {
     let _guard = lock_sidecar(sidecar_path).map_err(|e| e.to_string())?;
     let mut metadata = load_sidecar_unlocked(sidecar_path);
     update(&mut metadata);
-    let bytes =
-        metadata_bytes_preserving_owned(sidecar_path, &metadata).map_err(|e| e.to_string())?;
+    let bytes = metadata_bytes_with_owned_override(sidecar_path, &metadata, override_owned)
+        .map_err(|e| e.to_string())?;
     file_ops::write_file_atomic_unmerged(sidecar_path, &bytes).map_err(|error| {
         format!(
             "Failed to save metadata to {}: {error}",
@@ -402,6 +1051,32 @@ pub fn update_sidecar_file_with<R>(
     })?;
     let after = after_write(&metadata);
     Ok((metadata, after))
+}
+
+/// `update_sidecar_file`, then `after_write` while the sidecar lock is still held
+/// (the History companion is written there, after the authoritative sidecar).
+pub fn update_sidecar_file_with<R>(
+    sidecar_path: &Path,
+    update: impl FnOnce(&mut ImageMetadata),
+    after_write: impl FnOnce(&ImageMetadata) -> R,
+) -> Result<(ImageMetadata, R), String> {
+    update_sidecar_file_inner(sidecar_path, None, update, after_write)
+}
+
+/// Like `update_sidecar_file_with`, but atomically clears `appliedPreset` in the same
+/// locked sidecar transaction (used by library reset so an error cannot be swallowed
+/// and an older reset cannot later clear a newer Style).
+pub fn update_sidecar_file_clearing_applied_preset_with<R>(
+    sidecar_path: &Path,
+    update: impl FnOnce(&mut ImageMetadata),
+    after_write: impl FnOnce(&ImageMetadata) -> R,
+) -> Result<(ImageMetadata, R), String> {
+    update_sidecar_file_inner(
+        sidecar_path,
+        Some(("appliedPreset", Value::Null)),
+        update,
+        after_write,
+    )
 }
 
 /// The body of `sidecar::update_primary_metadata`: a locked, owned-field-preserving update.
@@ -662,5 +1337,185 @@ mod unreadable_sidecar_tests {
         fs::write(&sidecar, "  \n").unwrap();
         assert!(load_sidecar(&sidecar).adjustments.is_null());
         assert!(update_sidecar_file(&sidecar, |m| m.rating = 2).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod poisoned_write_lock {
+    use super::*;
+
+    #[test]
+    fn a_panicking_update_does_not_disable_later_sidecar_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("photo.jpg.rrdata");
+        let panicked = std::thread::spawn({
+            let sidecar = sidecar.clone();
+            move || update_sidecar_file(&sidecar, |_| panic!("update closure panicked"))
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(SIDECAR_WRITE_LOCK.is_poisoned());
+
+        let saved = update_sidecar_file(&sidecar, |metadata| metadata.rating = 3).unwrap();
+        assert_eq!(saved.rating, 3);
+    }
+}
+
+/// Sidecars as RapidReady (`on370/rapidready` @ 013c5bfc, `write_sidecar_rrdata` in
+/// `rapidready-core/src/culling.rs`) leaves them. It patches the existing file in place, so
+/// RapidRoom's own fields stay. It rewrites `rating`, `flag`, `tags` and `color`, prefixes every
+/// tag that lacks `user:`/`ai:` with `user:`, and never writes `rating_is_explicit`.
+#[cfg(test)]
+mod rapidready_color_label_tests {
+    use super::*;
+
+    // RapidRoom wrote `color:green` and `user:trip`. RapidReady read them back as the plain tags
+    // `color:green` and `trip` (it strips `user:`), then saved with the label turned into a tag.
+    const SAVED_OUR_LABEL: &str = r#"{
+  "version": 1,
+  "rating": 4,
+  "rating_is_explicit": true,
+  "adjustments": {"exposure": 0.7},
+  "flag": null,
+  "tags": ["user:color:green", "user:trip"]
+}"#;
+
+    // The user set the label inside RapidReady: its own `color` field, with the pick flag.
+    const LABELLED_IN_RAPIDREADY: &str = r#"{
+  "version": 1,
+  "rating": 0,
+  "adjustments": null,
+  "flag": "pick",
+  "tags": ["user:trip"],
+  "color": "blue"
+}"#;
+
+    // RapidRoom's `color:red` tag survived as `user:color:red`, then the user chose green in RapidReady.
+    const RELABELLED_IN_RAPIDREADY: &str = r#"{
+  "version": 1,
+  "rating": 2,
+  "adjustments": null,
+  "flag": null,
+  "tags": ["user:color:red", "user:trip", "ai:dog"],
+  "color": "green"
+}"#;
+
+    fn saved_after_rating(sidecar: &Path) -> Value {
+        update_sidecar_file(sidecar, |m| m.rating = 5).unwrap();
+        serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap()
+    }
+
+    fn tags(metadata: &ImageMetadata) -> Vec<&str> {
+        metadata.tags.iter().flatten().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn prefixed_label_tag_is_read_as_the_label_and_fixed_on_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00001.ARW.rrdata");
+        fs::write(&sidecar, SAVED_OUR_LABEL).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:green", "user:trip"]);
+        assert_eq!(
+            fs::read_to_string(&sidecar).unwrap(),
+            SAVED_OUR_LABEL,
+            "reading never writes"
+        );
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:green", "user:trip"])
+        );
+        assert_eq!(saved["adjustments"]["exposure"], 0.7);
+        assert_eq!(saved["rating_is_explicit"], true);
+    }
+
+    #[test]
+    fn top_level_color_field_is_read_as_the_label_and_moved_into_the_tags_on_the_next_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00002.ARW.rrdata");
+        fs::write(&sidecar, LABELLED_IN_RAPIDREADY).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:blue", "user:trip"]);
+        assert_eq!(loaded.flag, Some(ImageFlag::Pick));
+        assert!(!loaded.extra.contains_key("color"));
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:blue", "user:trip"])
+        );
+        assert!(saved.get("color").is_none(), "{saved}");
+        assert_eq!(saved["flag"], "pick");
+    }
+
+    #[test]
+    fn rapidreadys_own_label_wins_over_an_older_label_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00003.ARW.rrdata");
+        fs::write(&sidecar, RELABELLED_IN_RAPIDREADY).unwrap();
+
+        let loaded = load_sidecar(&sidecar);
+        assert_eq!(tags(&loaded), ["color:green", "user:trip", "ai:dog"]);
+
+        let saved = saved_after_rating(&sidecar);
+        assert_eq!(
+            saved["tags"],
+            serde_json::json!(["color:green", "user:trip", "ai:dog"])
+        );
+        assert!(saved.get("color").is_none());
+    }
+
+    #[test]
+    fn changing_the_label_in_rapidroom_is_not_undone_by_a_leftover_color_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let sidecar = dir.path().join("DSC00004.ARW.rrdata");
+        fs::write(&sidecar, LABELLED_IN_RAPIDREADY).unwrap();
+
+        update_sidecar_file(&sidecar, |m| {
+            let others = m
+                .tags
+                .iter()
+                .flatten()
+                .filter(|t| !t.starts_with("color:"))
+                .cloned();
+            m.tags = Some(
+                std::iter::once("color:red".to_string())
+                    .chain(others)
+                    .collect(),
+            );
+        })
+        .unwrap();
+
+        assert_eq!(tags(&load_sidecar(&sidecar)), ["color:red", "user:trip"]);
+    }
+
+    #[test]
+    fn native_label_tags_and_unrelated_color_fields_are_left_alone() {
+        let plain = parse_sidecar_metadata(
+            r#"{"version":1,"rating":1,"adjustments":null,"tags":["user:trip","color:red"]}"#,
+        )
+        .unwrap();
+        assert_eq!(tags(&plain), ["user:trip", "color:red"]);
+
+        let odd = parse_sidecar_metadata(
+            r#"{"version":1,"rating":1,"adjustments":null,"color":{"space":"p3"},"tags":null}"#,
+        )
+        .unwrap();
+        assert_eq!(odd.extra["color"], serde_json::json!({"space": "p3"}));
+        assert!(odd.tags.is_none());
+    }
+
+    #[test]
+    fn an_empty_or_cleared_color_field_does_not_invent_a_label() {
+        let empty = parse_sidecar_metadata(
+            r#"{"version":1,"rating":0,"adjustments":null,"color":"","tags":["user:trip"]}"#,
+        )
+        .unwrap();
+        assert_eq!(tags(&empty), ["user:trip"]);
+        assert!(!empty.extra.contains_key("color"));
     }
 }

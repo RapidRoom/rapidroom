@@ -22,6 +22,7 @@ pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
     "halationAmount",
     "highlights",
     "hsl",
+    "pointColor",
     "hue",
     "lumaNoiseReduction",
     "motionBlurAmount",
@@ -45,12 +46,13 @@ pub(super) const LOCAL_ADJUSTMENTS: &[&str] = &[
     "whites",
 ];
 // Every `Mask` the GUI can add (src/types/masks.ts); a test keeps the two lists equal.
-const TYPES: &[&str] = &[
+pub(super) const TYPES: &[&str] = &[
     "all",
     "radial",
     "linear",
     "rectangle",
     "pen",
+    "polygon",
     "color",
     "luminance",
     "brush",
@@ -81,6 +83,7 @@ const FACE_PARTS: &[&str] = &[
     "hair",
 ];
 const AI_BOX: [&str; 4] = ["startX", "startY", "endX", "endY"];
+pub(super) const MAX_VIEW_POINTS: usize = 1000;
 
 fn number(min: f64, max: f64, description: &str) -> Value {
     json!({"type":"number","minimum":min,"maximum":max,"description":description})
@@ -247,6 +250,23 @@ fn parameters_schema(kind: &str) -> Value {
                 number(0.0, 1.0, "0–1, not percent; default 0.02."),
             );
         }
+        "polygon" => {
+            p.insert(
+                "points".into(),
+                json!({"type":"array","maxItems":10000,"items":object(json!({"x":coordinate(),"y":coordinate()}), &["x","y"]),
+                    "description":"Corners in original-image pixels, in drawing order; the outline closes back to the first. Renders from 3 points; a self-crossing outline fills every loop (non-zero winding)."}),
+            );
+            let fraction = number(0.0, 1.0, "Fraction of the cropped view.");
+            p.insert(
+                "viewPoints".into(),
+                json!({"type":"array","minItems":3,"maxItems":MAX_VIEW_POINTS,"items":object(json!({"x":fraction,"y":fraction}), &["x","y"]),
+                    "description":"upsert_mask/upsert_masks only, instead of points: corners as 0–1 fractions of the cropped, corrected view (convert_coordinates' view space). Stored as points in original-image pixels."}),
+            );
+            p.insert(
+                "feather".into(),
+                number(0.0, 1.0, "0–1, not percent; default 0.02."),
+            );
+        }
         "color" | "luminance" => {
             p.insert(
                 "tolerance".into(),
@@ -302,7 +322,7 @@ fn parameters_schema(kind: &str) -> Value {
             number(
                 0.0,
                 100.0,
-                "Panel feather percent (radial, rectangle, pen and brush use 0–1 instead).",
+                "Panel feather percent (radial, rectangle, pen, polygon and brush use 0–1 instead).",
             ),
         );
     }
@@ -320,6 +340,10 @@ fn parameters_schema(kind: &str) -> Value {
         p.insert("maskDataBase64".into(),json!({"type":["string","null"],"description":"Existing generated mask PNG bytes in Base64. This edit does not run a model or make a cloud request."}));
         // Older sidecars spell it in snake case; the AI job journal reads both.
         p.insert("mask_data_base64".into(), json!({"type":["string","null"]}));
+        p.insert(
+            "sourceWarp".into(),
+            json!({"type":"object","description":"Lens/transform geometry the stored result was generated under and the current one; written by the app."}),
+        );
         p.insert(
             "aiSource".into(),
             json!({"type":"string","minLength":1,"maxLength":128,
@@ -356,6 +380,12 @@ fn parameters_schema(kind: &str) -> Value {
     }
     // The GUI retains this flag while drawing an unfinished local mask.
     p.insert("isInitialDraw".into(), json!({"type":"boolean"}));
+    // Upstream stamps the geometry a component was drawn or generated under, so it follows later
+    // rotation, flips and transforms.
+    p.insert(
+        "anchor".into(),
+        json!({"type":"object","description":"Geometry the component was drawn under; written by the app. Leave it as read."}),
+    );
     let mut schema = object(Value::Object(p), &required);
     if kind == "linear" {
         schema["description"] = json!(
@@ -607,6 +637,11 @@ pub(super) fn validate_mask(value: &Value, partial: bool) -> Result<(), String> 
             {
                 return Err("AI subject box needs all of startX, startY, endX and endY".into());
             }
+            if params.get("viewPoints").is_some() {
+                return Err(
+                    "viewPoints is converted to points only by upsert_mask and upsert_masks".into(),
+                );
+            }
             if let Some(source) = params["aiSource"].as_str()
                 && !source.bytes().all(|byte| byte.is_ascii_hexdigit())
             {
@@ -705,7 +740,9 @@ mod tests {
             }
         }
         for kind in TYPES {
-            let parameters = fields(&parameters_schema(kind));
+            let mut parameters = fields(&parameters_schema(kind));
+            // Input only: converted to points before anything is stored or read back.
+            parameters.as_object_mut().unwrap().remove("viewPoints");
             let mut payload = json!({"mask":{"subMasks":[{"parameters":parameters}]}});
             for i in 0..20 {
                 payload[format!("a{i:02}")] = json!("z".repeat(256));
@@ -783,12 +820,20 @@ mod tests {
             let rules = parameters_schema(kind);
             let mut parameters = json!({});
             for (key, rule) in rules["properties"].as_object().unwrap() {
+                // Input only, converted by the upsert tools; validate_mask refuses it.
+                if key == "viewPoints" {
+                    continue;
+                }
                 parameters[key] = match key.as_str() {
+                    "points" if *kind == "polygon" => {
+                        json!([{"x":10,"y":10},{"x":40,"y":20},{"x":20,"y":40}])
+                    }
                     "lines" => {
                         json!([{"tool":"brush","brushSize":20,"feather":0.5,"points":[{"x":20,"y":20}]}])
                     }
                     "maskDataBase64" | "mask_data_base64" => json!(bitmap),
                     "aiSource" => json!("0123456789abcdef0123456789abcdef"),
+                    "anchor" | "sourceWarp" => json!({}),
                     "prompt" => json!("red car"),
                     "parts" => json!(["faceSkin", "lips"]),
                     "points" => json!([
@@ -822,7 +867,10 @@ mod tests {
                 64,
                 1.0,
                 (0.0, 0.0),
-                Some(&warped),
+                crate::masks::generation::MaskContent {
+                    image: Some(&warped),
+                    ..Default::default()
+                },
             );
             assert!(
                 rendered.is_some(),

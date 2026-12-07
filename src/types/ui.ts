@@ -85,6 +85,7 @@ export interface UiVisibility {
 }
 
 export interface CollapsibleSectionsState {
+  [key: string]: boolean | undefined;
   basic: boolean;
   color: boolean;
   curves: boolean;

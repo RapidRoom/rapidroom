@@ -274,16 +274,18 @@ pub fn run() {
             crate::render::gpu::context::register_app_handle(&app_handle);
             adjustments::develop_defaults::refresh(&app_handle);
 
-            if !is_headless {
-                crate::integrations::immich::start(&app_handle);
-            }
-
             if let Ok(cache_dir) = app_handle.path().app_cache_dir() {
                 crate::ai::denoise::initialize_cache_dir(&cache_dir);
                 crate::ai::upscale::initialize_cache_dir(&cache_dir);
+                crate::ai::shake_reduction::initialize_cache_dir(&cache_dir);
                 crate::effects::maps::initialize_cache_dir(cache_dir.clone());
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
                 crate::app::storage::initialize_caches(cache_dir);
+            }
+            crate::library::rapidroom_file_ops::recover_interrupted_rename(&app_handle, !is_headless);
+
+            if !is_headless {
+                crate::integrations::immich::start(&app_handle);
             }
 
             {
@@ -631,7 +633,7 @@ pub fn run() {
             export_task_token: Arc::new(Mutex::new(None)),
             denoise_result: Arc::new(Mutex::new(None)),
             denoise_jobs: ai::denoising::DenoiseJobs::default(),
-            merge_session: Arc::new(Mutex::new(None)),
+            merge_session: Arc::new(Mutex::new(crate::merge::MergeSlot::default())),
             merge_generation: Arc::new(AtomicU64::new(0)),
             indexing_task_handle: Mutex::new(None),
             lut_cache: Mutex::new(LutCache::new(LUT_CACHE_BUDGET_BYTES)),
@@ -645,6 +647,7 @@ pub fn run() {
             analytics_worker_tx: Mutex::new(None),
             analytics_channel: Mutex::new(None),
             mask_cache: Mutex::new(HashMap::new()),
+            ai_bitmap_cache: Default::default(),
             patch_cache: Mutex::new(HashMap::new()),
             uncropped_source_cache: Mutex::new(HashMap::new()),
             thumbnail_source_cache: Mutex::new(HashMap::new()),
@@ -654,8 +657,8 @@ pub fn run() {
             full_warped_cache: Mutex::new(None),
             full_warped_build_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
-            patched_cache: Mutex::new(None),
-            cleanup_source_cache: Mutex::new(None),
+            base_cache: Mutex::new(None),
+            base_build_lock: Mutex::new(()),
             working_cache: Mutex::new(None),
             decoded_image_cache: Mutex::new(DecodedImageCache::new(5)),
             decode_permit: Arc::new(tokio::sync::Semaphore::new(1)),
@@ -712,6 +715,7 @@ pub fn run() {
             platform::viewer_window::get_viewer_frame,
             platform::viewer_window::release_viewer_video,
             render::commands::sample_preview_area,
+            render::commands::sample_point_color_input,
             platform::android::resolve_android_content_uri_name,
             render::cache_utils::clear_session_caches,
             render::cache_utils::clear_image_caches,
@@ -735,6 +739,7 @@ pub fn run() {
             ai::commands::get_depth_preview,
             ai::denoise::clear_ai_denoise_cache,
             ai::upscale::clear_ai_upscale_cache,
+            ai::shake_reduction::clear_ai_shake_reduction_cache,
             ai::jobs::get_ai_jobs_status,
             ai::jobs::get_pending_ai_paths,
             ai::jobs::pause_ai_jobs,
@@ -744,10 +749,7 @@ pub fn run() {
             ai::jobs::retry_failed_ai_jobs,
             ai::commands::cancel_ai_task,
             retouch::inpainting::invoke_generative_replace_with_mask_def,
-            retouch::inpainting::generate_manual_cleanup_patch,
             retouch::inpainting::find_clone_source,
-            retouch::inpainting::generate_liquify_patch,
-            retouch::inpainting::generate_retouch_patch,
             decode::image_loader::load_image,
             decode::image_loader::is_image_cached,
             decode::image_preload::preload_images,
@@ -765,6 +767,7 @@ pub fn run() {
             adjustments::auto_straighten::calculate_auto_straighten,
             library::sidecars::apply_auto_straighten_to_paths,
             masks::generation::generate_mask_overlay,
+            masks::anchor::reanchor_sub_masks,
             masks::generation::sample_mask_reference,
             library::listing::update_exif_fields,
             library::listing::get_supported_file_types,
@@ -777,6 +780,7 @@ pub fn run() {
             library::thumbnails::update_thumbnail_queue,
             library::folders::create_folder,
             library::folders::delete_folder,
+            library::folders::delete_folder_permanently,
             library::file_ops::copy_files,
             library::file_ops::move_files,
             library::folders::rename_folder,
@@ -785,6 +789,8 @@ pub fn run() {
             library::file_ops::show_in_finder,
             library::file_ops::delete_files_from_disk,
             library::file_ops::delete_files_with_associated,
+            library::file_ops::delete_files_permanently,
+            library::file_ops::paths_on_network_share,
             library::sidecars::save_metadata_and_update_thumbnail,
             library::sidecars::apply_adjustments_to_paths,
             library::sidecars::load_metadata,
@@ -803,6 +809,7 @@ pub fn run() {
             library::sidecars::clear_all_sidecars,
             library::thumbnails::clear_thumbnail_cache,
             app::storage::get_storage_usage,
+            app::storage::clear_search_index,
             app::storage::clear_ai_maps_cache,
             app::storage::clear_metadata_cache,
             app::storage::clear_immich_cache,
@@ -818,11 +825,16 @@ pub fn run() {
             library::albums::set_opened_album,
             library::albums::get_album_images,
             library::tagging::start_background_indexing,
+            library::tagging::search::search_images_by_text,
+            library::tagging::search::find_similar_images,
+            library::tagging::search::cancel_search_index,
+            library::tagging::search::set_search_index_paused,
             library::tagging::clear_ai_tags,
             library::tagging::clear_all_tags,
             library::tagging::add_tag_for_paths,
             library::tagging::remove_tag_for_paths,
             library::culling::cull_images,
+            library::duplicates::find_duplicate_files,
             adjustments::lens_correction::get_lensfun_makers,
             adjustments::lens_correction::get_lensfun_lenses_for_maker,
             adjustments::lens_correction::get_lens_correction_info,
@@ -843,6 +855,7 @@ pub fn run() {
             integrations::immich::commands::immich_sync_status,
             integrations::immich::commands::immich_flush,
             integrations::immich::commands::immich_prepare_export,
+            integrations::immich::commands::immich_finish_export,
             integrations::immich::commands::immich_remove_from_album,
             integrations::immich::commands::immich_timeline,
             integrations::immich::commands::immich_media_refs,
@@ -924,6 +937,7 @@ pub fn run() {
                     api.prevent_exit();
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
+                    metadata::exif_cache::flush_all_dirty_caches();
                     let code = resolve_exit_code(code, process_exit_code());
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();
@@ -939,6 +953,7 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     video::export::cancel_for_exit(app_handle);
                     video::project_files::finish_writes();
+                    metadata::exif_cache::flush_all_dirty_caches();
                     let code = process_exit_code();
                     rapidroom::plugins::close_terminal_sessions(app_handle);
                     render::gpu::fallback::abandon_attempt();

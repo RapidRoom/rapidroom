@@ -48,10 +48,11 @@ use crate::export::tasks::{
     register_export_task,
 };
 use crate::export::watermark::{WatermarkCacheGuard, clear_watermark_cache};
+use crate::library::file_naming;
 use crate::library::file_ops::generate_filename_from_template;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
-    MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
+    MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
 };
 use crate::metadata::exif_processing;
 use crate::render::adjustment_utils::hydrate_adjustments;
@@ -59,7 +60,7 @@ use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_with_precision;
 use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::options::RenderOptions;
-use crate::render::preview::cached_patched_image;
+use crate::render::preview::cached_base_image;
 use crate::render::source::{RenderSource, fit_to_gpu, source_id};
 use crate::render::uniforms::get_all_adjustments_from_json;
 
@@ -84,10 +85,17 @@ fn process_image_for_export_pipeline(
     renders: &[(RenderOptions, RenderOutputPrecision)],
     image_id: u64,
 ) -> Result<Vec<DynamicImage>, String> {
+    let anchored = crate::masks::anchor::anchored(
+        js_adjustments,
+        path,
+        crate::masks::anchor::original_dims(base_image, base_scale),
+    );
+    let js_adjustments = &*anchored;
     let (fitted, fit_scale) = fit_to_gpu(context, base_image);
     let scale = fit_scale * base_scale;
     let source = RenderSource::edited(&fitted, image_id, path, js_adjustments).scaled(scale);
     let crop_offset = source.crop_offset();
+    let source = source.retouched(scale, crop_offset, is_raw);
     let (img_w, img_h) = source.size();
 
     let mask_definitions: Vec<MaskDefinition> = js_adjustments
@@ -112,7 +120,7 @@ fn process_image_for_export_pipeline(
                 img_h,
                 scale,
                 crop_offset,
-                warped_image.as_deref(),
+                MaskContent::of(js_adjustments, warped_image.as_ref()),
             )
         })
         .collect();
@@ -278,12 +286,19 @@ fn wait_for_ai_bases(
     cancellation_token: &AtomicBool,
 ) -> Result<(), String> {
     let generate = || -> Result<bool, String> {
+        let steady = crate::ai::shake_reduction::is_enabled(adjustments);
+        let alignment = crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments);
+        if steady
+            && !crate::ai::shake_reduction::generate_for_base(app_handle, path, base, alignment)?
+        {
+            return Ok(false);
+        }
         if crate::ai::denoise::is_enabled(adjustments)
             && !crate::ai::denoise::generate_for_base(
                 app_handle,
                 path,
                 base,
-                crate::ai::denoise::DenoiseMethod::from_adjustments(adjustments),
+                crate::ai::denoise::Layer::for_recipe(path, adjustments),
             )?
         {
             return Ok(false);
@@ -473,15 +488,7 @@ pub(crate) async fn export_images_impl(
                             .unwrap_or(std::path::Path::new(""))
                             .to_path_buf();
                         if let Some(sub) = &export_settings.subfolder {
-                            let mut trimmed = sub.trim();
-
-                            while trimmed.starts_with('/') || trimmed.starts_with('\\') {
-                                trimmed = &trimmed[1..];
-                            }
-
-                            if !trimmed.is_empty() {
-                                dir = dir.join(trimmed);
-                            }
+                            dir.push(file_naming::portable_relative_dir(sub));
                         }
 
                         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -516,7 +523,12 @@ pub(crate) async fn export_images_impl(
                         output_folder_path.join(&new_filename)
                     };
 
-                let extension = output_format.to_lowercase();
+                let (resolved_path, extension) = resolve_export_output(
+                    output_path,
+                    &output_format,
+                    is_explicit_file_path && total_paths == 1,
+                );
+                output_path = resolved_path;
 
                 rapidroom_export::prepare_instagram_settings(&mut export_settings, &extension)?;
 
@@ -606,18 +618,27 @@ pub(crate) async fn export_images_impl(
                         }
                     };
                     hydrate_adjustments(&state, &mut js_adjustments);
+                    let framing = rapidroom_export::resolve_instagram_framing(
+                        &export_settings,
+                        &image_path_str,
+                        &sidecar,
+                    );
+                    let export_xmp =
+                        crate::metadata::export_metadata::ExportXmp::from_metadata(&sidecar);
                     let fingerprint =
                         (on_conflict == ConflictAction::OverwriteIfChanged).then(|| {
                             export_records.fingerprint(
                                 &source_path,
                                 &js_adjustments,
-                                &output_format,
+                                &extension,
                                 &export_settings,
                                 &settings,
                                 is_raw,
+                                framing.as_ref(),
+                                &export_xmp,
                             )
                         });
-                    Ok((sidecar, js_adjustments, fingerprint))
+                    Ok((js_adjustments, framing, export_xmp, fingerprint))
                 };
 
                 let is_unchanged = |fingerprint: &Option<String>| {
@@ -630,7 +651,7 @@ pub(crate) async fn export_images_impl(
                 let mut loaded = None;
                 if outputs_exist && on_conflict == ConflictAction::OverwriteIfChanged {
                     let prepared = load_adjustments()?;
-                    if is_unchanged(&prepared.2) {
+                    if is_unchanged(&prepared.3) {
                         return skip();
                     }
                     loaded = Some(prepared);
@@ -644,7 +665,7 @@ pub(crate) async fn export_images_impl(
                     loaded = None;
                 }
 
-                let (sidecar, js_adjustments, fingerprint) = match loaded {
+                let (js_adjustments, framing, export_xmp, fingerprint) = match loaded {
                     Some(prepared) => prepared,
                     None => load_adjustments()?,
                 };
@@ -652,15 +673,7 @@ pub(crate) async fn export_images_impl(
                     return skip();
                 }
 
-                let framing = rapidroom_export::resolve_instagram_framing(
-                    &export_settings,
-                    &image_path_str,
-                    &sidecar,
-                );
-
-                let export_xmp =
-                    crate::metadata::export_metadata::ExportXmp::from_metadata(&sidecar);
-
+                let mut primary_write_started = false;
                 let result: Result<(), String> = (|| {
                     if extension == "cube" {
                         let cube_bytes = export_adjustments_as_lut(
@@ -672,6 +685,7 @@ pub(crate) async fn export_images_impl(
                             &cancellation_token_clone,
                         )?;
                         ensure_export_not_cancelled(&cancellation_token_clone)?;
+                        primary_write_started = true;
                         #[cfg(target_os = "android")]
                         {
                             let file_name = output_path
@@ -703,6 +717,14 @@ pub(crate) async fn export_images_impl(
                             .filter(|loaded| {
                                 parse_virtual_path(&loaded.path).0
                                     == parse_virtual_path(&source_path_str).0
+                            })
+                            // #672: the editor's pixels carry its recipe's lateral-CA alignment.
+                            .filter(|loaded| {
+                                loaded.lateral_ca
+                                    == crate::adjustments::rapidroom_lateral_ca::decoded(
+                                        &image_path_str,
+                                        &js_adjustments,
+                                    )
                             })
                     } else {
                         None
@@ -736,7 +758,14 @@ pub(crate) async fn export_images_impl(
                             (Arc::clone(&loaded_image.image), loaded_image.path.as_str())
                         }
                         None => (
-                            Arc::new(load_export_source_image(&source_path_str, &settings)?),
+                            Arc::new(load_export_source_image(
+                                &source_path_str,
+                                &crate::adjustments::rapidroom_lateral_ca::settings_for(
+                                    &settings,
+                                    &image_path_str,
+                                    &js_adjustments,
+                                ),
+                            )?),
                             source_path_str.as_str(),
                         ),
                     };
@@ -750,34 +779,24 @@ pub(crate) async fn export_images_impl(
                         )?;
                     }
 
-                    let cached_patched = loaded_image.as_ref().and_then(|loaded_image| {
-                        cached_patched_image(&state, &loaded_image.image, &js_adjustments)
+                    let cached_base = loaded_image.as_ref().and_then(|loaded_image| {
+                        cached_base_image(&state, &loaded_image.image, &js_adjustments)
                     });
-                    let prepare_base = |adjustments: &Value| -> Result<Arc<DynamicImage>, String> {
-                        match prepare_base_image(&source_image, source_image_path, adjustments)
-                            .map_err(|e| format!("Failed to composite AI patches: {}", e))?
-                        {
-                            Cow::Owned(prepared) => Ok(Arc::new(prepared)),
-                            Cow::Borrowed(_) => Ok(Arc::clone(&source_image)),
+                    let prepare_base = |adjustments: &Value| -> Arc<DynamicImage> {
+                        match prepare_base_image(&source_image, source_image_path, adjustments) {
+                            Cow::Owned(prepared) => Arc::new(prepared),
+                            Cow::Borrowed(_) => Arc::clone(&source_image),
                         }
                     };
 
-                    let base_image = match cached_patched {
-                        Some(patched) => patched,
-                        None => prepare_base(&js_adjustments)?,
-                    };
+                    let base_image = cached_base.unwrap_or_else(|| prepare_base(&js_adjustments));
                     let base_scale = crate::ai::upscale::scale_between(&source_image, &base_image);
-                    let original_render = export_settings
-                        .export_original
-                        .as_ref()
-                        .map(|options| {
-                            let adjustments = original_export_adjustments(&js_adjustments, options);
-                            prepare_base(&adjustments).map(|base| {
-                                let scale = crate::ai::upscale::scale_between(&source_image, &base);
-                                (base, scale, adjustments)
-                            })
-                        })
-                        .transpose()?;
+                    let original_render = export_settings.export_original.as_ref().map(|options| {
+                        let adjustments = original_export_adjustments(&js_adjustments, options);
+                        let base = prepare_base(&adjustments);
+                        let scale = crate::ai::upscale::scale_between(&source_image, &base);
+                        (base, scale, adjustments)
+                    });
                     drop(source_image);
                     let mut base_image = Some(base_image);
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
@@ -816,6 +835,7 @@ pub(crate) async fn export_images_impl(
                         base_image = None;
                     }
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
+                    primary_write_started = true;
                     save_image_with_metadata(
                         &final_image.image,
                         final_image.hdr.as_ref(),
@@ -897,6 +917,8 @@ pub(crate) async fn export_images_impl(
                         Some(fingerprint) => export_records.record(&output_path, fingerprint),
                         None => export_records.forget(&output_path),
                     }
+                } else if primary_write_started {
+                    export_records.forget(&output_path);
                 }
                 report_progress();
 
@@ -919,6 +941,7 @@ pub(crate) async fn export_images_impl(
             }
         }
 
+        crate::integrations::immich::finish_export(Path::new(&output_folder_path));
         let records = Arc::clone(&export_records);
         let _ = tokio::task::spawn_blocking(move || records.save()).await;
 
@@ -1020,6 +1043,35 @@ pub(crate) async fn export_images_and_wait(
     }
 }
 
+fn resolve_export_output(
+    mut path: PathBuf,
+    panel_format: &str,
+    explicit_file: bool,
+) -> (PathBuf, String) {
+    let panel_format = panel_format.to_lowercase();
+    let path_format = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_lowercase)
+        .filter(|extension| {
+            matches!(
+                extension.as_str(),
+                "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "jxl" | "avif" | "cube"
+            )
+        });
+    if explicit_file {
+        if let Some(path_format) = path_format {
+            return (path, path_format);
+        }
+        path.set_file_name(format!(
+            "{}.{}",
+            path.file_name().unwrap_or_default().to_string_lossy(),
+            panel_format
+        ));
+    }
+    (path, panel_format)
+}
+
 fn export_file_stem(
     filename_template: Option<&str>,
     source_path: &std::path::Path,
@@ -1035,9 +1087,28 @@ fn export_file_stem(
         total,
         &file_date,
     );
+    let stem = safe_export_stem(&stem, source_path);
     match copy_number {
         Some(copy_number) => format!("{}_VC{:02}", stem, copy_number),
         None => stem,
+    }
+}
+
+// The template is typed by the user, and literal text in it is copied as is.
+// Keep the result a single, visible file name inside the chosen folder.
+fn safe_export_stem(rendered: &str, source_path: &std::path::Path) -> String {
+    let stem = file_naming::portable_stem(rendered, '_');
+    if !stem.is_empty() {
+        return stem;
+    }
+    let original = source_path
+        .file_stem()
+        .map(|stem| file_naming::portable_stem(&stem.to_string_lossy(), '_'))
+        .unwrap_or_default();
+    if original.is_empty() {
+        "export".to_string()
+    } else {
+        original
     }
 }
 
@@ -1176,6 +1247,21 @@ pub async fn run_headless_export(
     Ok(())
 }
 
+fn portable_relative_dir_components(rel_dir: &Path) -> PathBuf {
+    rel_dir
+        .components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(name) => Some(file_naming::portable_component(
+                &name.to_string_lossy(),
+                '_',
+                255,
+            ))
+            .filter(|name| !name.is_empty()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn relative_dir_is_safe(rel_dir: &Path) -> bool {
     rel_dir.components().all(|component| {
         matches!(
@@ -1231,9 +1317,106 @@ fn relative_export_dir_for_preserved_folders(
         .and_then(|(_, rel_path)| {
             let rel_dir = rel_path.parent().unwrap_or_else(|| Path::new(""));
             if relative_dir_is_safe(rel_dir) {
-                Some(rel_dir.to_path_buf())
+                Some(portable_relative_dir_components(rel_dir))
             } else {
                 None
             }
         })
+}
+
+#[cfg(test)]
+mod export_file_stem_tests {
+    use super::*;
+    use std::path::Path;
+
+    fn stem(template: &str) -> String {
+        export_file_stem(
+            Some(template),
+            Path::new("/photos/IMG_0001.jpg"),
+            1,
+            1,
+            None,
+        )
+    }
+
+    #[test]
+    fn blank_template_falls_back_to_the_original_name() {
+        assert_eq!(stem(""), "IMG_0001");
+        assert_eq!(stem("   "), "IMG_0001");
+        assert_eq!(stem("..."), "IMG_0001");
+    }
+
+    #[test]
+    fn separators_and_parent_references_cannot_leave_the_folder() {
+        assert_eq!(stem("../{original_filename}"), "_IMG_0001");
+        assert_eq!(stem("a/b"), "a_b");
+        assert_eq!(stem("..\\..\\x"), "_.._x");
+        for template in ["../x", "a/b", "/abs/x", "C:\\x", "{original_filename}/"] {
+            let name = format!("{}.jpg", stem(template));
+            assert!(!name.starts_with('.'));
+            assert_eq!(Path::new(&name).components().count(), 1, "{template}");
+        }
+    }
+
+    #[test]
+    fn explicit_export_paths_resolve_format_before_rendering() {
+        let resolve = |path, format| resolve_export_output(PathBuf::from(path), format, true);
+        assert_eq!(
+            resolve("/exports/holiday", "jpeg"),
+            (PathBuf::from("/exports/holiday.jpeg"), "jpeg".into())
+        );
+        assert_eq!(
+            resolve("/exports/2026.12.01 beach", "jpeg"),
+            (
+                PathBuf::from("/exports/2026.12.01 beach.jpeg"),
+                "jpeg".into()
+            )
+        );
+        assert_eq!(
+            resolve("/exports/recipe.cube", "jpeg"),
+            (PathBuf::from("/exports/recipe.cube"), "cube".into())
+        );
+        assert_eq!(
+            resolve("/exports/photo.PNG", "jpeg"),
+            (PathBuf::from("/exports/photo.PNG"), "png".into())
+        );
+    }
+
+    #[test]
+    fn ordinary_templates_are_unchanged() {
+        assert_eq!(stem("{original_filename}_edited"), "IMG_0001_edited");
+        assert_eq!(stem("trip IMG-1 (final)"), "trip IMG-1 (final)");
+        assert_eq!(
+            export_file_stem(Some("a<b>"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
+            "a_b__VC02"
+        );
+    }
+
+    #[test]
+    fn templates_cannot_produce_windows_device_names() {
+        assert_eq!(stem("CON"), "_CON");
+        assert_eq!(stem("nul.edited"), "_nul.edited");
+        assert_eq!(stem("com1"), "_com1");
+        assert_eq!(stem("LPT9. "), "_LPT9");
+        assert_eq!(stem("{original_filename}."), "IMG_0001");
+        assert_eq!(
+            export_file_stem(Some("AUX"), Path::new("/p/IMG_2.jpg"), 1, 1, Some(2)),
+            "_AUX_VC02"
+        );
+    }
+
+    #[test]
+    fn long_templates_fit_in_a_file_name() {
+        let name = format!("{}.jpg", stem(&"写".repeat(200)));
+        assert!(name.len() <= 255, "{}", name.len());
+    }
+
+    #[test]
+    fn preserved_folders_are_made_portable() {
+        let rel = relative_export_dir_for_preserved_folders(
+            Path::new("/photos/Trip./CON/IMG_1.jpg"),
+            &["/photos".to_string()],
+        );
+        assert_eq!(rel, Some(PathBuf::from("Trip/_CON")));
+    }
 }

@@ -90,8 +90,7 @@ pub fn save_api_key(app_handle: &AppHandle, api_key: &str) -> Result<ApiKeyInfo,
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fs::write(&path, api_key).map_err(|e| e.to_string())?;
-        restrict_permissions(&path);
+        write_api_key_file(&path, api_key)?;
     }
     Ok(ApiKeyInfo {
         api_key: api_key.to_string(),
@@ -100,10 +99,50 @@ pub fn save_api_key(app_handle: &AppHandle, api_key: &str) -> Result<ApiKeyInfo,
 }
 
 #[cfg(unix)]
-fn restrict_permissions(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+fn write_api_key_file(path: &Path, api_key: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|error| error.to_string())?;
+    file.set_permissions(fs::Permissions::from_mode(0o600))
+        .map_err(|error| error.to_string())?;
+    file.write_all(api_key.as_bytes())
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(not(unix))]
-fn restrict_permissions(_path: &Path) {}
+fn write_api_key_file(path: &Path, api_key: &str) -> Result<(), String> {
+    fs::write(path, api_key).map_err(|error| error.to_string())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn fallback_key_is_owner_only_and_survives_rewrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("immich-api-key");
+        write_api_key_file(&path, "first").unwrap();
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "first");
+
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        write_api_key_file(&path, "second").unwrap();
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "second");
+    }
+}

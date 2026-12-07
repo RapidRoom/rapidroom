@@ -1,3 +1,5 @@
+import { MAX_RELIGHT_LIGHTS } from '../../../utils/adjustments';
+
 export interface DepthPreview {
   width: number;
   height: number;
@@ -40,7 +42,7 @@ export const MODE_FOG = 1;
 export const MODE_RELIGHT = 2;
 export const MODE_MOTION = 3;
 export const MODE_MASK = 4;
-export const MAX_LIGHTS = 8;
+export const MAX_LIGHTS = MAX_RELIGHT_LIGHTS;
 export const DEPTH_SCALE = 0.85;
 const FOV = (32 * Math.PI) / 180;
 

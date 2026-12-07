@@ -77,6 +77,7 @@ export function useExportSettings(settings?: AppSettings | null) {
   const [keepMetadata, setKeepMetadata] = useState(true);
   const [preserveTimestamps, setPreserveTimestamps] = useState(false);
   const [stripGps, setStripGps] = useState(true);
+  const [stripPrivateMetadata, setStripPrivateMetadata] = useState(false);
   const [exportMasks, setExportMasks] = useState(false);
   const [exportOriginal, setExportOriginal] = useState(false);
   const [originalCrop, setOriginalCrop] = useState(true);
@@ -119,6 +120,7 @@ export function useExportSettings(settings?: AppSettings | null) {
     setKeepMetadata(preset.keepMetadata);
     setPreserveTimestamps(preset.preserveTimestamps ?? false);
     setStripGps(preset.stripGps);
+    setStripPrivateMetadata(preset.stripPrivateMetadata ?? false);
     setExportMasks(preset.exportMasks ?? false);
     setExportOriginal(preset.exportOriginal ?? false);
     setOriginalCrop(preset.originalCrop ?? true);
@@ -158,6 +160,7 @@ export function useExportSettings(settings?: AppSettings | null) {
       keepMetadata,
       preserveTimestamps,
       stripGps,
+      stripPrivateMetadata,
       exportMasks,
       exportOriginal,
       originalCrop,
@@ -195,6 +198,7 @@ export function useExportSettings(settings?: AppSettings | null) {
       keepMetadata,
       preserveTimestamps,
       stripGps,
+      stripPrivateMetadata,
       exportMasks,
       exportOriginal,
       originalCrop,
@@ -274,6 +278,8 @@ export function useExportSettings(settings?: AppSettings | null) {
     setPreserveTimestamps,
     stripGps,
     setStripGps,
+    stripPrivateMetadata,
+    setStripPrivateMetadata,
     exportMasks,
     setExportMasks,
     exportOriginal,

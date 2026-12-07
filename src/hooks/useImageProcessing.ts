@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useMemo } from 'react';
+import React, { useCallback, useEffect, useEffectEvent, useRef, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { consumeBatchAdjustment } from '../utils/autoSyncBatch';
 import { listen } from '@tauri-apps/api/event';
 import debounce from 'lodash.debounce';
 import throttle from 'lodash.throttle';
@@ -15,6 +16,7 @@ import {
   saveVideoLook,
 } from '../store/videoIntegration';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS } from '../utils/adjustments';
+import { includeWhiteBalanceOffsets } from '../utils/adjustmentCapture';
 import { Invokes } from '../types/invokes';
 import { Panel } from '../types/ui';
 import { debouncedSave, getOriginalAdjustments } from './useEditorActions';
@@ -32,6 +34,8 @@ import { prepareAdjustmentsPayload } from '../utils/backendPayload';
 import { calculateTargetResolution, getVisibleImageRegion } from '../utils/previewResolution';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import { useInfluencePreview } from './rapidroom/useInfluencePreview';
+import { useClippingPreview } from './rapidroom/useClippingPreview';
+import { scopeMaskFor } from '../utils/rapidroom/scopeMask';
 
 const isWgpuRender = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer.slice(0, 11)) === 'WGPU_RENDER';
 
@@ -42,6 +46,12 @@ const isSameIgnoringCrop = (a: Adjustments, b: Adjustments) => {
   }
   return true;
 };
+
+type PreviewSource = { path: string; loadGeneration: number };
+
+function isReadySource(image: ReturnType<typeof useEditorStore.getState>['selectedImage'], source: PreviewSource) {
+  return image?.isReady && image.path === source.path && image.loadGeneration === source.loadGeneration;
+}
 
 export function useImageProcessing(
   transformWrapperRef: React.RefObject<TransformWrapper | null>,
@@ -67,21 +77,27 @@ export function useImageProcessing(
   const compareView = useEditorStore((state) => state.compareView);
   const influence = useEditorStore((state) => state.influence);
   const softProof = useEditorStore((state) => state.softProof);
+  const clippingPreview = useEditorStore((state) => state.clippingPreview);
   const showOriginal = useEditorStore((state) => state.showOriginal);
   const referencePath = useEditorStore((state) => comparisonReferencePath(state.referenceView));
   const setEditor = useEditorStore((state) => state.setEditor);
 
   const activeView = useUIStore((state) => state.activeView);
   useInfluencePreview(activeView === 'editor');
+  useClippingPreview(activeView === 'editor');
+  const suppressShowClipping = !!clippingPreview && !!(previewOverride ?? adjustments).showClipping;
   const activePanel = useUIStore(usableActivePanel);
+  const scopeMask = useEditorStore((state) => scopeMaskFor(state, activePanel));
   const isViewerOpen = useUIStore((state) => state.isViewerOpen);
   const appSettings = useSettingsStore((state) => state.appSettings);
   const multiSelectedPaths = useLibraryStore((state) => state.multiSelectedPaths);
 
   const uncroppedJobIdRef = useRef(0);
   const latestUncroppedJobIdRef = useRef(0);
+  const pendingDecodedSourceRef = useRef<PreviewSource | null>(null);
   const lastUncroppedRequestRef = useRef<{
     path: string;
+    loadGeneration: number;
     adjustments: Adjustments;
     res: number;
     revision: number;
@@ -215,13 +231,19 @@ export function useImageProcessing(
         return selected?.path === currentPath && selected.loadGeneration === loadGeneration;
       };
 
-      const { payload, markSent } = prepareAdjustmentsPayload(currentAdjustments);
+      const suppressOverlay = !!useEditorStore.getState().clippingPreview && currentAdjustments.showClipping;
+      const { payload, markSent } = prepareAdjustmentsPayload(
+        suppressOverlay ? { ...currentAdjustments, showClipping: false } : currentAdjustments,
+      );
 
       const jobId = ++previewJobIdRef.current;
       const roi = calculateROI();
       const shown = useEditorStore.getState().influence;
       const proof = useEditorStore.getState().softProof;
       const isCurrentProof = () => proof === useEditorStore.getState().softProof;
+      const weighedBy = shown
+        ? null
+        : scopeMaskFor(useEditorStore.getState(), usableActivePanel(useUIStore.getState()));
 
       try {
         const request = invoke<ArrayBuffer>(Invokes.ApplyAdjustments, {
@@ -237,6 +259,7 @@ export function useImageProcessing(
           activeWaveformChannel: activeWaveformChannelRef.current || null,
           influence: shown ? { kind: shown.kind, index: shown.index } : null,
           softProof: proof,
+          scopeMask: weighedBy,
         });
         if (!dragging && !shown) renderOriginal(targetRes);
         const buffer = await request;
@@ -280,7 +303,7 @@ export function useImageProcessing(
               const prevPatchUrl = state.interactivePatch?.url;
               if (prevPatchUrl) setTimeout(() => URL.revokeObjectURL(prevPatchUrl), 100);
               return {
-                ...(shown && { previewShowsInfluence: true }),
+                previewShowsInfluence: !!shown,
                 interactivePatch: {
                   url,
                   normX: patchX / fullW,
@@ -382,20 +405,22 @@ export function useImageProcessing(
   const throttledUncroppedPreview = useMemo(
     () =>
       throttle(
-        (adj: Adjustments, targetResolution: number) => {
-          const requestedImage = useEditorStore.getState().selectedImage;
-          if (!requestedImage?.isReady || editorFramePending()) return;
+        (source: PreviewSource, adj: Adjustments, targetResolution: number) => {
+          const stillCurrent = () => isReadySource(useEditorStore.getState().selectedImage, source);
+          if (!stillCurrent() || editorFramePending()) return;
           const jobId = ++uncroppedJobIdRef.current;
           const { payload, markSent } = prepareAdjustmentsPayload(adj);
           const proof = useEditorStore.getState().softProof;
           invoke<ArrayBuffer>(Invokes.GenerateUncroppedPreview, {
+            imagePath: source.path,
+            loadGeneration: source.loadGeneration,
             jsAdjustments: payload,
             targetResolution,
             softProof: proof,
           })
             .then(async (buffer) => {
+              if (!stillCurrent() || !buffer?.byteLength) return;
               markSent();
-              if (!buffer || buffer.byteLength === 0) return;
               const url = URL.createObjectURL(new Blob([buffer], { type: 'image/jpeg' }));
               const image = new Image();
               image.src = url;
@@ -403,7 +428,7 @@ export function useImageProcessing(
               if (
                 jobId < latestUncroppedJobIdRef.current ||
                 proof !== useEditorStore.getState().softProof ||
-                useEditorStore.getState().selectedImage?.path !== requestedImage.path
+                !stillCurrent()
               ) {
                 URL.revokeObjectURL(url);
                 return;
@@ -421,6 +446,8 @@ export function useImageProcessing(
       ),
     [],
   );
+
+  useEffect(() => () => throttledUncroppedPreview.cancel(), [throttledUncroppedPreview]);
 
   const fittedDisplayMax = useMemo(() => {
     if (!selectedImage?.width || !selectedImage?.height) return 0;
@@ -490,12 +517,20 @@ export function useImageProcessing(
 
   useEffect(() => {
     const path = selectedImage?.path;
-    if (activeView !== 'editor' || activePanel !== Panel.Crop || !selectedImage?.isReady || !path) {
+    const loadGeneration = selectedImage?.loadGeneration;
+    if (
+      activeView !== 'editor' ||
+      activePanel !== Panel.Crop ||
+      !selectedImage?.isReady ||
+      !path ||
+      loadGeneration === undefined
+    ) {
       lastUncroppedRequestRef.current = null;
       return;
     }
     if (editorFramePending()) return;
-    const last = lastUncroppedRequestRef.current?.path === path ? lastUncroppedRequestRef.current : null;
+    const previous = lastUncroppedRequestRef.current;
+    const last = previous?.path === path && previous.loadGeneration === loadGeneration ? previous : null;
     const res = Math.max(uncroppedTargetRes, last?.res ?? 0);
     if (
       last &&
@@ -505,36 +540,69 @@ export function useImageProcessing(
       isSameIgnoringCrop(last.adjustments, adjustments)
     )
       return;
-    lastUncroppedRequestRef.current = { path, adjustments, res, revision: displayRevision, proof: softProof };
-    throttledUncroppedPreview(adjustments, res);
+    lastUncroppedRequestRef.current = {
+      path,
+      loadGeneration,
+      adjustments,
+      res,
+      revision: displayRevision,
+      proof: softProof,
+    };
+    throttledUncroppedPreview({ path, loadGeneration }, adjustments, res);
   }, [
     activeView,
     adjustments,
     activePanel,
     selectedImage?.path,
     selectedImage?.isReady,
+    selectedImage?.loadGeneration,
     uncroppedTargetRes,
     throttledUncroppedPreview,
     displayRevision,
     softProof,
   ]);
 
+  const refreshDecodedSource = useEffectEvent(() => {
+    const source = pendingDecodedSourceRef.current;
+    if (!source) return;
+
+    const editor = useEditorStore.getState();
+    const liveImage = editor.selectedImage;
+    if (
+      liveImage?.path !== source.path ||
+      (liveImage.loadGeneration !== undefined && liveImage.loadGeneration !== source.loadGeneration)
+    ) {
+      pendingDecodedSourceRef.current = null;
+      return;
+    }
+    if (!isReadySource(liveImage, source) || !isReadySource(selectedImage, source)) return;
+
+    pendingDecodedSourceRef.current = null;
+    const targetRes = calculateTargetRes();
+    currentResRef.current = targetRes;
+    const renderAdjustments = editor.previewOverride ?? editor.adjustments;
+    applyAdjustments(renderAdjustments, false, targetRes);
+    const ui = useUIStore.getState();
+    if (ui.activeView === 'editor' && ui.activePanel === Panel.Crop) {
+      throttledUncroppedPreview(source, renderAdjustments, uncroppedTargetRes);
+    }
+  });
+
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
-    listen<{ path: string }>('decoded-source-ready', (event) => {
-      if (!active) return;
-      const path = event.payload?.path;
-      const editor = useEditorStore.getState();
-      if (!path || editor.selectedImage?.path !== path || !editor.selectedImage.isReady) return;
-      const targetRes = calculateTargetRes();
-      currentResRef.current = targetRes;
-      const renderAdjustments = editor.previewOverride ?? editor.adjustments;
-      applyAdjustments(renderAdjustments, false, targetRes);
-      const ui = useUIStore.getState();
-      if (ui.activeView === 'editor' && ui.activePanel === Panel.Crop) {
-        throttledUncroppedPreview(renderAdjustments, uncroppedTargetRes);
-      }
+    listen<PreviewSource>('decoded-source-ready', ({ payload }) => {
+      if (!active || !payload) return;
+      const liveImage = useEditorStore.getState().selectedImage;
+      if (
+        liveImage?.path !== payload.path ||
+        (liveImage.loadGeneration !== undefined && liveImage.loadGeneration !== payload.loadGeneration)
+      )
+        return;
+      const pending = pendingDecodedSourceRef.current;
+      if (pending?.path === payload.path && pending.loadGeneration > payload.loadGeneration) return;
+      pendingDecodedSourceRef.current = payload;
+      refreshDecodedSource();
     }).then((stop) => {
       if (active) unlisten = stop;
       else stop();
@@ -543,7 +611,11 @@ export function useImageProcessing(
       active = false;
       unlisten?.();
     };
-  }, [applyAdjustments, calculateTargetRes, currentResRef, throttledUncroppedPreview, uncroppedTargetRes]);
+  }, []);
+
+  useEffect(() => {
+    refreshDecodedSource();
+  }, [selectedImage]);
 
   const requestHiFiZoom = useMemo(
     () =>
@@ -668,9 +740,10 @@ export function useImageProcessing(
 
         if (hasAdjustmentsChanged) {
           debouncedSave(selectedImage.path, adjustments);
+          const isBatchResult = consumeBatchAdjustment(selectedImage.path, adjustments);
 
           const otherPaths = multiSelectedPaths.filter((p) => p !== selectedImage.path);
-          if (appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {
+          if (!isBatchResult && appSettings?.copyPasteSettings?.autoSync && otherPaths.length > 0) {
             const delta: Partial<Adjustments> = {};
             const includedKeys = appSettings?.copyPasteSettings?.includedAdjustments || COPYABLE_ADJUSTMENT_KEYS;
             for (const key of Object.keys(adjustments) as Array<keyof Adjustments>) {
@@ -686,14 +759,21 @@ export function useImageProcessing(
             ) {
               delta.lensCorrectionMode = adjustments.lensCorrectionMode;
             }
+            includeWhiteBalanceOffsets(adjustments, delta, includedKeys);
             if (Object.keys(delta).length > 0) {
               otherPaths.forEach((p) => globalImageCache.delete(p));
-              invoke(Invokes.ApplyAdjustmentsToPaths, {
+              invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(Invokes.ApplyAdjustmentsToPaths, {
                 paths: otherPaths,
                 adjustments: copyLensPolicyVersion(adjustments, delta),
-              }).catch((err) => {
-                console.error('Failed to apply adjustments to multi-selection:', err);
-              });
+              })
+                .then((result) => {
+                  if (result?.failed?.length) {
+                    console.error('Failed to apply adjustments to multi-selection:', result.failed);
+                  }
+                })
+                .catch((err) => {
+                  console.error('Failed to apply adjustments to multi-selection:', err);
+                });
             }
           }
 
@@ -729,6 +809,8 @@ export function useImageProcessing(
     displayRevision,
     influence,
     softProof,
+    suppressShowClipping,
+    scopeMask,
   ]);
 
   return {
