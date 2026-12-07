@@ -89,6 +89,22 @@ impl LateralCa {
     }
 }
 
+/// `tag` for a cached AI result (denoise or upscale layer) made from a decode
+/// with `alignment`. A layer made from an aligned decode never serves an
+/// unaligned one, or the other way round: the colour noise reduction ran on
+/// different pixels, and no warp turns one into the other. Unaligned decodes
+/// keep the tag they had before #672, so their layers stay valid.
+pub fn cache_tag(tag: &str, alignment: Option<LateralCa>) -> String {
+    let mut tagged = tag.to_string();
+    if let Some(ca) = alignment {
+        tagged.push_str("+lca");
+        for bits in ca.key() {
+            tagged.push_str(&format!(":{bits:016x}"));
+        }
+    }
+    tagged
+}
+
 fn source_key(path: &str) -> String {
     crate::library::sidecars::parse_virtual_path(path)
         .0
@@ -404,6 +420,94 @@ mod tests {
         let plain = develop(&frame, None).to_rgb32f();
         let identity = develop(&frame, Some(LateralCa::IDENTITY)).to_rgb32f();
         assert!(plain.as_raw() == identity.as_raw());
+    }
+
+    /// AI-denoise layers made before #672 come from the unaligned decode, after
+    /// its colour NR. Such a layer already shows no red shift, and warping it
+    /// by the lens TCA would bring back main's overshoot, so it cannot serve an
+    /// aligned decode. Layers are keyed on the alignment: a TCA-on photo makes
+    /// its own layer once, and a TCA-off photo keeps the layer it had.
+    #[test]
+    fn legacy_denoise_layer_is_regenerated_for_the_aligned_decode() {
+        use crate::ai::base_cache::{BaseCache, entry_key, source_string};
+        use crate::ai::denoise::{DenoiseMethod, Layer};
+        static LAYERS: BaseCache = BaseCache::new(
+            "lateral-ca-layer-test",
+            "bin",
+            b"RRTESTL1",
+            b"RRTESTL0",
+            "lateral-ca-layer-test",
+            "Lateral CA layer test",
+        );
+        let (frame, ca) = lens_frame();
+        let legacy_base = develop(&frame, None);
+        let aligned_base = develop(&frame, Some(ca));
+        let layer = |base: &DynamicImage| image::imageops::blur(&base.to_rgb32f(), 1.0);
+        let legacy = layer(&legacy_base);
+
+        let as_is = red_shift(&legacy);
+        let warped = warp_image_geometry(
+            &DynamicImage::ImageRgb32F(legacy.clone()),
+            lens_warp(None, &ca),
+        );
+        let warped = red_shift(&warped.to_rgb32f());
+
+        // While the layer regenerates, the editor blends the old layer into the
+        // aligned decode: a partial amount must not show a fringe either.
+        let mut mixed = aligned_base.to_rgb32f();
+        let legacy_half: Vec<half::f16> = legacy
+            .as_raw()
+            .iter()
+            .map(|&v| half::f16::from_f32(v))
+            .collect();
+        crate::ai::denoise::blend_into(&mut mixed, &legacy_half, (0.5, 0.15));
+        let mixed = red_shift(&mixed);
+
+        eprintln!(
+            "legacy layer red shift px: as is {as_is:+.3}, warped by TCA {warped:+.3}, \
+             half amount on the aligned decode {mixed:+.3}"
+        );
+        assert!(as_is.abs() < 0.25, "legacy layer reads {as_is:+.3} px");
+        assert!(
+            warped < -SHIFT_PX * 0.6,
+            "warping a legacy layer should overshoot like main, got {warped:+.3} px"
+        );
+        assert!(mixed.abs() < 0.25, "half amount reads {mixed:+.3} px");
+
+        let path = "/nonexistent/lateral-ca-layer-test.ARW";
+        let source = source_string(path);
+        let unaligned = Layer {
+            method: DenoiseMethod::Nind,
+            alignment: None,
+        }
+        .key(&source);
+        let aligned = Layer {
+            method: DenoiseMethod::Nind,
+            alignment: Some(ca),
+        }
+        .key(&source);
+        // Unaligned layers keep main's key, so layers already on disk still serve them.
+        assert_eq!(unaligned, entry_key(&source, DenoiseMethod::Nind.tag()));
+        assert_ne!(aligned, unaligned);
+
+        // Main made the layer from the unaligned decode.
+        assert!(LAYERS.regenerates(path, &legacy_base, &unaligned, legacy.clone()));
+        // TCA off decodes exactly as main did: the layer stays.
+        let again = develop(&frame, None);
+        assert!(!LAYERS.regenerates(path, &again, &unaligned, legacy));
+        // TCA on: the aligned decode finds no layer of its own (the AI queue and
+        // exports check exactly this), makes one once, and then keeps it.
+        assert!(!LAYERS.has_entry(&aligned, &source));
+        assert!(LAYERS.regenerates(path, &aligned_base, &aligned, layer(&aligned_base)));
+        assert!(!LAYERS.regenerates(path, &aligned_base, &aligned, layer(&legacy_base)));
+        let stored = LAYERS.load(&aligned, &source).unwrap();
+        let regenerated = red_shift(&stored.to_rgb32f());
+        assert!(
+            regenerated.abs() < 0.25,
+            "regenerated layer reads {regenerated:+.3} px"
+        );
+        // Switching TCA off again finds the old layer, still valid for that decode.
+        assert!(!LAYERS.regenerates(path, &again, &unaligned, layer(&aligned_base)));
     }
 
     /// `for_recipe` turns the alignment off exactly when the warp's TCA is off.
