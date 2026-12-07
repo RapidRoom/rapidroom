@@ -29,6 +29,7 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
     ['subhead', t.textSubhead, t.sectionBody],
     ['section title', t.textTitle, t.panel],
     ['button text', t.controlText, t.control],
+    ['hovered button text', t.controlHoverText, t.controlHover],
     ['selected row text', t.selectionText, t.selection],
   ])('keeps %s text at AA (4.5:1 or more)', (_name, foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
@@ -73,7 +74,17 @@ describe('Classic dark', () => {
 
   it('leaves every text colour as it is in Classic', () => {
     const dark = classicTokens('classic-dark');
-    for (const key of ['textLabel', 'textValue', 'textSubhead', 'textTitle', 'controlText', 'sliderHandle'] as const) {
+    const shared = [
+      'textLabel',
+      'textValue',
+      'textSubhead',
+      'textTitle',
+      'controlText',
+      'controlHoverText',
+      'selectionText',
+      'sliderHandle',
+    ] as const;
+    for (const key of shared) {
       expect(dark[key]).toBe(CLASSIC_TOKENS[key]);
     }
   });

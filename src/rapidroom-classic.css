@@ -15,14 +15,12 @@ html[data-classic] .classic-slider-label {
   line-height: 1.2;
   font-weight: 400;
   text-align: right;
-  color: var(--classic-text-label);
 }
 
 html[data-classic] .classic-slider-value {
   font-size: var(--classic-font-label);
   line-height: 1.2;
   font-weight: 400;
-  color: var(--classic-text-value);
 }
 
 html[data-classic] .classic-slider-track {
@@ -67,6 +65,20 @@ html[data-classic] .classic-slider-input::-moz-range-thumb {
 html[data-classic] .classic-section {
   background-color: var(--classic-panel);
   border-radius: var(--classic-radius-section);
+  /* The band and body are Classic greys under every colour theme, so the theme's text
+     colours inside them take the Classic greys too (AA against the body). */
+  --color-text-primary: var(--classic-text-label);
+  --color-text-secondary: var(--classic-text-subhead);
+}
+
+/* Slider text takes the Classic greys only on a Classic surface; elsewhere it keeps
+   the colour theme's text colours, which are AA against that theme's panels. */
+html[data-classic] .classic-section .classic-slider-label {
+  color: var(--classic-text-label);
+}
+
+html[data-classic] .classic-section .classic-slider-value {
+  color: var(--classic-text-value);
 }
 
 html[data-classic] .classic-section-header {
@@ -117,7 +129,8 @@ html[data-classic] .classic-button {
 }
 
 html[data-classic] .classic-button:not(:disabled):hover {
-  background-color: color-mix(in srgb, var(--classic-control) 85%, white);
+  color: var(--classic-control-hover-text);
+  background-color: var(--classic-control-hover);
 }
 
 html[data-classic] .classic-slider-row > .relative {

@@ -16,6 +16,8 @@ export interface ClassicTokens {
   control: string;
   controlBorder: string;
   controlText: string;
+  controlHover: string;
+  controlHoverText: string;
   selection: string;
   selectionText: string;
   textLabel: string;
@@ -38,6 +40,8 @@ export const CLASSIC_TOKENS: ClassicTokens = {
   control: '#575757',
   controlBorder: '#3a3a3a',
   controlText: '#d0d0d0',
+  controlHover: '#707070',
+  controlHoverText: '#ffffff',
   selection: '#b2b2b2',
   selectionText: '#202020',
   textLabel: '#c0c0c0',
@@ -59,8 +63,8 @@ export const CLASSIC_DARK_GREYS: Partial<ClassicTokens> = {
   scope: '#242424',
   control: '#404040',
   controlBorder: '#262626',
+  controlHover: '#5d5d5d',
   selection: '#8c8c8c',
-  selectionText: '#101010',
   sliderTrack: '#555555',
   sliderTrackEdge: '#1a1a1a',
   sliderHandleRim: '#0d0d0d',
@@ -102,6 +106,8 @@ export function classicCssVariables(variant: ClassicVariant): Record<string, str
     '--classic-control': t.control,
     '--classic-control-border': t.controlBorder,
     '--classic-control-text': t.controlText,
+    '--classic-control-hover': t.controlHover,
+    '--classic-control-hover-text': t.controlHoverText,
     '--classic-selection': t.selection,
     '--classic-selection-text': t.selectionText,
     '--classic-text-label': t.textLabel,
