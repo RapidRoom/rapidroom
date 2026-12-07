@@ -49,6 +49,9 @@ fn calculate_resize_target(
     current_h: u32,
     resize_opts: &ResizeOptions,
 ) -> (u32, u32) {
+    if resize_opts.value == 0 {
+        return (1, 1);
+    }
     if resize_opts.dont_enlarge {
         let exceeds = match resize_opts.mode {
             ResizeMode::LongEdge => current_w.max(current_h) > resize_opts.value,
@@ -261,7 +264,9 @@ fn compute_fused_geometry(
     // The padded canvas only approximates the ratio in whole pixels; derive the
     // resized edge from the ratio itself so e.g. 4:5 at 1080 wide is always 1350.
     let (final_w, final_h) = match (pad_ratio, resize_opts) {
-        (Some(ratio), Some(opts)) if (final_w, final_h) != (canvas_w, canvas_h) => {
+        (Some(ratio), Some(opts))
+            if opts.value != 0 && (final_w, final_h) != (canvas_w, canvas_h) =>
+        {
             if resize_fixes_width(&opts.mode, canvas_w, canvas_h) {
                 (final_w, (final_w as f64 / ratio).round() as u32)
             } else {
@@ -658,6 +663,15 @@ mod tests {
             assert_eq!((geometry.canvas_w, geometry.canvas_h), expected);
             assert_eq!(resized.width().max(resized.height()), long_edge);
         }
+    }
+
+    #[test]
+    fn zero_resize_value_keeps_a_nonempty_export() {
+        let settings = resize_only_settings(ResizeMode::Width, 0);
+        let image = DynamicImage::new_luma8(32, 12);
+        let (resized, _) = apply_export_geometry(image, &settings, OutputColorSpace::Srgb).unwrap();
+        assert_eq!(resized.dimensions(), (1, 1));
+        assert_eq!(compute_export_output_size(32, 12, &settings), (1, 1));
     }
 
     #[test]

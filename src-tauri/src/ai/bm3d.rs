@@ -244,13 +244,19 @@ fn run_bm3d_step_joint(
 
             for (k, &(lx, ly)) in group_locs.iter().enumerate() {
                 let patch_offset = k * BLOCK_AREA;
+                // Where no other patch can overlap, use the adjacent nonzero window weight.
+                let min_x = usize::from(lx == 0);
+                let max_x = BLOCK_SIZE - 1 - usize::from(lx == w - BLOCK_SIZE);
+                let min_y = usize::from(ly == 0);
+                let max_y = BLOCK_SIZE - 1 - usize::from(ly == h - BLOCK_SIZE);
                 for dy in 0..BLOCK_SIZE {
                     let row_global = (ly + dy) * w + lx;
                     let row_patch = dy * BLOCK_SIZE;
+                    let row_window = dy.clamp(min_y, max_y) * BLOCK_SIZE;
                     for dx in 0..BLOCK_SIZE {
                         let idx = row_global + dx;
                         let val = noisy_stack[patch_offset + row_patch + dx];
-                        let w_val = tables.kaiser[row_patch + dx] * weight;
+                        let w_val = tables.kaiser[row_window + dx.clamp(min_x, max_x)] * weight;
                         num_acc.add(idx, val * w_val);
                         den_acc.add(idx, w_val);
                     }
@@ -389,7 +395,9 @@ fn block_matching_joint(
     }
 
     let valid_slice = &mut candidates[0..cand_count];
-    valid_slice.sort_unstable_by(|a, b| a.dist.partial_cmp(&b.dist).unwrap_or(Ordering::Equal));
+    // Keep the reference patch when other candidates have the same distance.
+    valid_slice[1..]
+        .sort_unstable_by(|a, b| a.dist.partial_cmp(&b.dist).unwrap_or(Ordering::Equal));
 
     let limit = MAX_GROUP_SIZE.min(cand_count);
     let p2_limit = prev_power_of_two(limit);
@@ -765,6 +773,14 @@ mod tests {
         };
         let filtered = bm3d_process_joint(&channels, 40, 30, &params, &tables, &progress);
         let filtered_y = &filtered[0];
+
+        for (px, py) in [(0, 0), (39, 0), (0, 29), (39, 29), (39, 15), (20, 29)] {
+            let idx = py * 40 + px;
+            assert!(
+                (filtered_y[idx] - y[idx]).abs() > 1e-3,
+                "perimeter pixel ({px}, {py}) was left unfiltered"
+            );
+        }
 
         // Right-edge columns (32..39) and bottom-edge rows (22..29) were previously
         // outside the reference patch grid; verify their interior pixels are filtered.

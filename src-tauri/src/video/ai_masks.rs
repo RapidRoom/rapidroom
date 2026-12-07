@@ -216,7 +216,7 @@ fn mask_for(
 
 struct MaskFrames<'a, F> {
     mask_fn: F,
-    path: &'a str,
+    sequence_id: &'a str,
     subjects: Option<(&'a [f64], Vec<[f64; 4]>)>,
     previous: Option<GrayImage>,
     pending: Vec<(f64, GrayImage)>,
@@ -259,7 +259,7 @@ where
     F: FnMut(&str, &DynamicImage, Option<[f64; 4]>) -> Result<Value, String>,
 {
     fn key(&mut self, image: &DynamicImage, time: f64) -> Result<Map, String> {
-        let key = format!("{}#video-mask-{:.4}", self.path, time);
+        let key = format!("video-mask-{}-{:016x}", self.sequence_id, time.to_bits());
         let subject = self
             .subjects
             .as_ref()
@@ -343,7 +343,7 @@ fn compute(
         mask_fn: |key: &str, image: &DynamicImage, subject: Option<[f64; 4]>| {
             mask_for(&state, models, model, key, image, subject)
         },
-        path: &request.path,
+        sequence_id: &id,
         subjects,
         previous: None,
         pending: Vec::new(),
@@ -489,7 +489,7 @@ mod tests {
                     Ok(ok_json.clone())
                 }
             },
-            path: "clip.mp4",
+            sequence_id: "test-sequence",
             subjects: None,
             previous: None,
             pending: Vec::new(),
@@ -512,7 +512,7 @@ mod tests {
             mask_fn: |_: &str, _: &DynamicImage, _: Option<[f64; 4]>| -> Result<Value, String> {
                 Ok(ok_json.clone())
             },
-            path: "clip.mp4",
+            sequence_id: "test-sequence",
             subjects: None,
             previous: None,
             pending: Vec::new(),
