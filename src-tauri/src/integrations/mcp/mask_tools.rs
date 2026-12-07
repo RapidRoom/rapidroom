@@ -630,6 +630,7 @@ mod tests {
             source_time: None,
             footage: false,
             lens_source: None,
+            lateral_ca: None,
         };
         let edit = json!({"orientationSteps":1,"crop":{"x":4,"y":8,"width":16,"height":32}});
         assert_eq!(

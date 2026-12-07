@@ -8,7 +8,7 @@ use crate::masks::generation::{
 };
 use crate::render::cache_utils::{calculate_geometry_hash, calculate_image_cache_hash};
 use crate::render::geometry::{
-    Crop, crop_in_pixels, get_geometry_params_from_json, is_geometry_identity,
+    Crop, GeometryParams, crop_in_pixels, get_geometry_params_from_json, is_geometry_identity,
 };
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::processor::RenderRequest;
@@ -110,7 +110,10 @@ pub fn prepare_preview_source(
     let target_w = ((full_w_px as f64 * target_scale).round() as u32).max(1);
     let target_h = ((full_h_px as f64 * target_scale).round() as u32).max(1);
 
-    let geometry = get_geometry_params_from_json(loaded_image.lens_path(), adjustments);
+    let geometry = GeometryParams {
+        decoded_lateral_ca: loaded_image.lateral_ca,
+        ..get_geometry_params_from_json(loaded_image.lens_path(), adjustments)
+    };
     let warp = (!is_geometry_identity(&geometry)).then_some(geometry);
     let texture_scale =
         context.limits.max_texture_dimension_2d as f64 / full_w_px.max(full_h_px).max(1) as f64;
@@ -334,6 +337,7 @@ pub(crate) fn get_cached_full_warped_image_for_loaded(
                 loaded_image.is_raw,
                 loaded_image.lens_path(),
                 js_adjustments,
+                loaded_image.lateral_ca,
             ))
         },
     ))

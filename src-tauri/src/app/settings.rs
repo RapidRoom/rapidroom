@@ -900,6 +900,11 @@ pub struct AppSettings {
     pub use_apple_raw9: Option<bool>,
     #[serde(default)]
     pub remove_hot_pixels: Option<bool>,
+    /// Not a saved setting: the red/blue alignment one photo's raw decode
+    /// applies before colour noise reduction, from its lens TCA (#672). Part of
+    /// the decode cache key; see `rapidroom_lateral_ca::settings_for`.
+    #[serde(skip)]
+    pub decode_lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
     #[serde(default)]
     pub exif_overlay: Option<String>,
     #[serde(default)]
@@ -1143,6 +1148,7 @@ impl Default for AppSettings {
             apply_preprocessing_to_non_raws: Some(false),
             use_apple_raw9: Some(false),
             remove_hot_pixels: Some(true),
+            decode_lateral_ca: None,
             exif_overlay: Some("off".to_string()),
             shooting_info_visibility: Some("always".to_string()),
             language: Some("en".to_string()),

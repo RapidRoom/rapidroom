@@ -1,5 +1,6 @@
+use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, entry_key, source_string};
-use crate::ai::denoise::DenoiseMethod;
+use crate::ai::denoise::{DenoiseMethod, Layer};
 use crate::ai::shake_reduction;
 use crate::app::state::{AppState, LoadedImage};
 use crate::decode::formats::is_raw_file;
@@ -56,10 +57,19 @@ fn denoise_input(adjustments: &serde_json::Value) -> Option<DenoiseMethod> {
         .then(|| DenoiseMethod::from_adjustments(adjustments))
 }
 
-fn key(path: &str, denoise: Option<DenoiseMethod>, steady: bool) -> String {
+/// `alignment` is the lateral-CA alignment (#672) of the decode the upscale is
+/// made from, as for the AI-denoise layer it may start from.
+fn key(
+    path: &str,
+    alignment: Option<LateralCa>,
+    denoise: Option<DenoiseMethod>,
+    steady: bool,
+) -> String {
     let input = denoise.map_or("none", DenoiseMethod::tag);
     let tag = format!("{MODEL_TAG}+{input}");
-    entry_key(&source_string(path), &shake_reduction::tag(&tag, steady))
+    let tag = shake_reduction::tag(&tag, steady);
+    let tag = rapidroom_lateral_ca::cache_tag(&tag, alignment);
+    entry_key(&source_string(path), &tag)
 }
 
 pub fn scale_between(base: &DynamicImage, prepared: &DynamicImage) -> f32 {
@@ -494,9 +504,10 @@ pub fn apply_ai_upscale<'a>(
     }
     let source = source_string(path);
     let steady = shake_reduction::is_enabled(adjustments);
+    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     let load = |input| {
         CACHE
-            .load(&key(path, input, steady), &source)
+            .load(&key(path, alignment, input, steady), &source)
             .filter(|entry| (entry.width, entry.height) == (w * FACTOR, h * FACTOR))
     };
 
@@ -525,15 +536,23 @@ pub fn apply_ai_upscale<'a>(
 fn input_for(
     base: &DynamicImage,
     path: &str,
+    alignment: Option<LateralCa>,
     denoise: Option<DenoiseMethod>,
     steady: bool,
 ) -> Result<Rgb32FImage, String> {
     let input = match denoise {
-        None => shake_reduction::steadied(base, path, steady)?,
-        Some(method) => crate::ai::denoise::full_strength(path, method, steady)
-            .filter(|entry| (entry.width, entry.height) == base.dimensions())
-            .map(|entry| Cow::Owned(DynamicImage::ImageRgb32F(entry.to_rgb32f())))
-            .ok_or_else(|| "AI denoise result is not available".to_string())?,
+        None => shake_reduction::steadied(base, path, steady, alignment)?,
+        Some(method) => crate::ai::denoise::full_strength(
+            path,
+            Layer {
+                method,
+                steady,
+                alignment,
+            },
+        )
+        .filter(|entry| (entry.width, entry.height) == base.dimensions())
+        .map(|entry| Cow::Owned(DynamicImage::ImageRgb32F(entry.to_rgb32f())))
+        .ok_or_else(|| "AI denoise result is not available".to_string())?,
     };
     Ok(model_input(input, base, path).into_owned())
 }
@@ -579,10 +598,23 @@ async fn load_session(app_handle: tauri::AppHandle) -> Result<Session, String> {
         .map_err(|e| e.to_string())
 }
 
-fn waiting_for_denoise(path: &str, denoise: Option<DenoiseMethod>, steady: bool) -> bool {
+fn waiting_for_denoise(
+    path: &str,
+    alignment: Option<LateralCa>,
+    denoise: Option<DenoiseMethod>,
+    steady: bool,
+) -> bool {
     denoise.is_some_and(|method| {
         crate::ai::denoise::is_generating(path)
-            || crate::ai::denoise::full_strength(path, method, steady).is_none()
+            || crate::ai::denoise::full_strength(
+                path,
+                Layer {
+                    method,
+                    steady,
+                    alignment,
+                },
+            )
+            .is_none()
     })
 }
 
@@ -596,14 +628,15 @@ pub fn ensure_generated(
     }
     let path = loaded_image.path.clone();
     let steady = shake_reduction::is_enabled(adjustments);
-    if shake_reduction::is_waiting(&path, steady) {
+    let alignment = loaded_image.lateral_ca;
+    if shake_reduction::is_waiting(&path, steady, alignment) {
         return;
     }
     for input in inputs(adjustments) {
-        if waiting_for_denoise(&path, input, steady) {
+        if waiting_for_denoise(&path, alignment, input, steady) {
             continue;
         }
-        let key = key(&path, input, steady);
+        let key = key(&path, alignment, input, steady);
         if CACHE.is_pending(&key) {
             return;
         }
@@ -618,7 +651,11 @@ pub fn ensure_generated(
             false,
             load_session(app_handle.clone()),
             move |session, base, progress| {
-                run_upscaler(input_for(base, &path, input, steady)?, &session, progress)
+                run_upscaler(
+                    input_for(base, &path, alignment, input, steady)?,
+                    &session,
+                    progress,
+                )
             },
         );
         return;
@@ -628,19 +665,14 @@ pub fn ensure_generated(
 pub fn has_cached_entry(path: &str, adjustments: &serde_json::Value) -> bool {
     let source = source_string(path);
     let steady = shake_reduction::is_enabled(adjustments);
+    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     inputs(adjustments)
         .into_iter()
-        .all(|input| CACHE.has_entry(&key(path, input, steady), &source))
+        .all(|input| CACHE.has_entry(&key(path, alignment, input, steady), &source))
 }
 
 pub fn is_generating(path: &str) -> bool {
-    [None, Some(DenoiseMethod::Nind), Some(DenoiseMethod::Bm3d)]
-        .into_iter()
-        .any(|input| {
-            [false, true]
-                .into_iter()
-                .any(|steady| CACHE.is_pending(&key(path, input, steady)))
-        })
+    CACHE.is_pending_source(&source_string(path))
 }
 
 pub fn generate_for_base(
@@ -650,11 +682,12 @@ pub fn generate_for_base(
     adjustments: &serde_json::Value,
 ) -> Result<bool, String> {
     let steady = shake_reduction::is_enabled(adjustments);
-    if let Some(waiting) = shake_reduction::wait(path, steady) {
+    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
+    if let Some(waiting) = shake_reduction::wait(path, steady, alignment) {
         return waiting;
     }
     for input in inputs(adjustments) {
-        if waiting_for_denoise(path, input, steady) {
+        if waiting_for_denoise(path, alignment, input, steady) {
             return if crate::ai::denoise::is_generating(path) {
                 Ok(false)
             } else {
@@ -665,10 +698,14 @@ pub fn generate_for_base(
             app_handle,
             path,
             base,
-            key(path, input, steady),
+            key(path, alignment, input, steady),
             load_session(app_handle.clone()),
             |session, base, progress| {
-                run_upscaler(input_for(base, path, input, steady)?, &session, progress)
+                run_upscaler(
+                    input_for(base, path, alignment, input, steady)?,
+                    &session,
+                    progress,
+                )
             },
         )?;
         if !generated {

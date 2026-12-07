@@ -444,6 +444,10 @@ pub(crate) struct RenderedRecipe {
 }
 
 impl RenderedRecipe {
+    pub(crate) fn adjustments(&self) -> &Value {
+        &self.snapshot.adjustments
+    }
+
     #[cfg(test)]
     fn load(path: &str, ident: &Value) -> Result<Option<Self>, String> {
         Self::load_with_context(path, ident, None)

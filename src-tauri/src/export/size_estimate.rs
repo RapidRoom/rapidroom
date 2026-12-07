@@ -356,7 +356,7 @@ pub async fn estimate_export_sizes(
         }
 
         let (fitted, fit_scale) = fit_to_gpu(&context, &original_image);
-        let source = RenderSource::edited(
+        let source = RenderSource::edited_unaligned(
             &fitted,
             source_id("batch-estimate", &source_path_str, &js_adjustments),
             &source_path_str,

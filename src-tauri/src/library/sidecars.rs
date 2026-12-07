@@ -730,7 +730,16 @@ async fn update_sidecars_from_images(
                             create_xmp_if_missing,
                         );
                     }
-                    Ok(fingerprint.map(|fingerprint| (image, fingerprint)))
+                    // #672: this base has no lateral-CA alignment, so a recipe with TCA decodes its own.
+                    Ok(fingerprint
+                        .filter(|_| {
+                            crate::adjustments::rapidroom_lateral_ca::for_recipe(
+                                path,
+                                &existing_metadata.adjustments,
+                            )
+                            .is_none()
+                        })
+                        .map(|fingerprint| (image, fingerprint)))
                 })()
                 .map_err(|e| eprintln!("Failed to apply {} to {}: {}", operation, path, e))
                 .ok()

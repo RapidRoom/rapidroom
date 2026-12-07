@@ -656,13 +656,20 @@ pub fn build_full_warped_image<'a>(
     )
 }
 
+/// `decoded` is the lateral-CA alignment `base_image` carries (#672).
 pub fn build_full_warped_image_rgb8(
     base_image: &DynamicImage,
     is_raw: bool,
     path: &str,
     adjustments: &serde_json::Value,
+    decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 ) -> DynamicImage {
-    let warped = build_full_warped_image(base_image, is_raw, path, adjustments);
+    let warped = crate::render::geometry::apply_geometry_warp_to(
+        build_full_source_image(base_image, is_raw),
+        path,
+        adjustments,
+        decoded,
+    );
     DynamicImage::ImageRgb8(working_display_image_to_srgb8(&warped))
 }
 
@@ -672,6 +679,7 @@ pub fn build_mask_source(
     is_raw: bool,
     path: &str,
     adjustments: &serde_json::Value,
+    decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 ) -> DynamicImage {
     let canonical = (base_scale != 1.0).then(|| {
         let (w, h) = base_image.dimensions();
@@ -686,6 +694,7 @@ pub fn build_mask_source(
         crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments),
         path,
         adjustments,
+        decoded,
     )
 }
 
@@ -700,7 +709,16 @@ pub fn build_warped_image_for_masks(
     masks
         .iter()
         .any(MaskDefinition::requires_warped_image)
-        .then(|| build_mask_source(base_image, base_scale, is_raw, path, adjustments))
+        .then(|| {
+            build_mask_source(
+                base_image,
+                base_scale,
+                is_raw,
+                path,
+                adjustments,
+                crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+            )
+        })
 }
 
 pub struct GeneratedMasks {

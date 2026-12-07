@@ -18,7 +18,7 @@ use crate::render::gpu::compute::upload_image;
 use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::image_processing::{apply_linear_to_srgb, apply_working_display_to_srgb};
 use crate::render::preview::{base_image, prepared_base};
-use crate::render::source::{Frame, RenderSource, fit_to_gpu, source_id};
+use crate::render::source::{Frame, RenderSource, SourceTransform, fit_to_gpu, source_id};
 use crate::retouch::clone_heal::{Bounds, SearchImage, find_source_offset, stroke_anchor};
 use crate::retouch::live::patches_of;
 use crate::video::gpu::slot_image;
@@ -52,13 +52,14 @@ pub(crate) fn retouched_base(
     path: &str,
     adjustments: &Value,
     is_raw: bool,
+    decoded_lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 ) -> Result<Option<DynamicImage>, String> {
     let (fitted, scale) = fit_to_gpu(context, base);
-    let mut source = RenderSource::edited(
+    let mut source = RenderSource::new(
         &fitted,
         source_id("generative-source", path, adjustments),
-        path,
         adjustments,
+        SourceTransform::from_decoded(path, adjustments, decoded_lateral_ca),
     )
     .scaled(scale);
     source.transform.effects = false;
@@ -106,6 +107,7 @@ fn retouched_source(
         loaded_image.lens_path(),
         &adjustments,
         loaded_image.is_raw,
+        loaded_image.lateral_ca,
     )?;
     Ok((retouched.map_or(base, Arc::new), is_raw))
 }

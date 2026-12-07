@@ -114,6 +114,7 @@ fn render(
         orientation: rawler::Orientation::Normal,
         denoise: 0.0,
         floor: [0.0; 3],
+        lateral_ca: None,
     };
     let image = with_kernels(&gpu.device, |kernels| {
         mosaic.run(kernels, gpu, domain, &finish, budget)

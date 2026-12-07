@@ -2,6 +2,7 @@ use image::Rgb32FImage;
 use rayon::prelude::*;
 
 use super::{Camera, FILL_SUPPORT_DIVISOR, Finish, PLATEAU_SHARE, SAMPLE_BAND_PX};
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::ai::denoise::{block_means, restore_means};
 use crate::render::color_space::{fit_gamut, working_luma};
 use crate::render::geometry::oriented_rgb32f;
@@ -34,6 +35,10 @@ pub(super) fn finish(
     finish: &Finish,
 ) -> Rgb32FImage {
     let shift = finish.shift();
+    let aligned = finish
+        .lateral_ca
+        .map(|ca| align_lateral_ca(data, width, height, &ca));
+    let data = aligned.as_deref().unwrap_or(data);
     let highlights = finish
         .camera
         .map(|camera| Highlights::new(data, width, height, camera, shift));
@@ -53,6 +58,45 @@ pub(super) fn finish(
         }
     }
     image
+}
+
+/// Mirrors `aligned()` in develop.wgsl.
+fn align_lateral_ca(
+    data: &[[f32; 3]],
+    width: usize,
+    height: usize,
+    ca: &LateralCa,
+) -> Vec<[f32; 3]> {
+    let [kr, kb] = ca.gpu();
+    let (cx, cy) = (width as f32 * 0.5, height as f32 * 0.5);
+    let half_diagonal = cx.hypot(cy);
+    let sample = |x: f32, y: f32, c: usize| -> f32 {
+        let qx = x.clamp(0.0, width as f32 - 1.0);
+        let qy = y.clamp(0.0, height as f32 - 1.0);
+        let x0 = (qx.floor() as usize).min(width.max(2) - 2);
+        let y0 = (qy.floor() as usize).min(height.max(2) - 2);
+        let (wx, wy) = (qx - x0 as f32, qy - y0 as f32);
+        let i = y0 * width + x0;
+        let j = i + width;
+        let top = data[i][c] * (1.0 - wx) + data[i + 1][c] * wx;
+        let bot = data[j][c] * (1.0 - wx) + data[j + 1][c] * wx;
+        top * (1.0 - wy) + bot * wy
+    };
+    let mut out = vec![[0.0f32; 3]; data.len()];
+    out.par_chunks_mut(width).enumerate().for_each(|(y, row)| {
+        for (x, pixel) in row.iter_mut().enumerate() {
+            let (dx, dy) = (x as f32 - cx, y as f32 - cy);
+            let r = dx.hypot(dy) / half_diagonal;
+            let vr = kr[0] + r * (kr[1] + r * kr[2]);
+            let vb = kb[0] + r * (kb[1] + r * kb[2]);
+            *pixel = [
+                sample(cx + dx * vr, cy + dy * vr, 0),
+                data[y * width + x][1],
+                sample(cx + dx * vb, cy + dy * vb, 2),
+            ];
+        }
+    });
+    out
 }
 
 #[derive(Clone, Copy, Default)]

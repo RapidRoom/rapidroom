@@ -1,4 +1,5 @@
 use crate::adjustments::capture_sharpening::Capture;
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::decode::as_shot::AsShot;
 use crate::decode::demosaic::{Mosaic, black_levels, mosaic_domain};
 use crate::decode::develop::{self, Camera, Finish};
@@ -297,6 +298,7 @@ pub fn develop_raw_image(
     _highlight_compression: f32,
     denoise: f32,
     remove_hot_pixels: bool,
+    lateral_ca: Option<LateralCa>,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, Capture)> {
     let check_cancel = || -> Result<()> {
@@ -350,6 +352,7 @@ pub fn develop_raw_image(
         orientation,
         denoise,
         floor,
+        lateral_ca,
     };
 
     if cfa_balance.is_some() {
@@ -461,9 +464,10 @@ pub fn develop_raw_image(
 
     let image = rgb_pixels_to_rgb(data, crop.d.w as u32, crop.d.h as u32)?;
     Ok((
-        develop::enhance(
+        develop::enhance_aligned(
             apply_orientation(DynamicImage::ImageRgb32F(image), orientation),
             denoise,
+            lateral_ca,
         ),
         Capture::default(),
     ))

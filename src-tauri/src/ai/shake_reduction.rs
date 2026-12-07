@@ -1,3 +1,4 @@
+use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, CachedBase, entry_key, source_string};
 use crate::ai::guided_filter::box_mean;
 use crate::app::state::{AppState, LoadedImage};
@@ -61,12 +62,13 @@ pub fn tag(input: &str, steady: bool) -> Cow<'_, str> {
     }
 }
 
-fn key(path: &str) -> String {
-    entry_key(&source_string(path), MODEL_TAG)
+fn key(path: &str, alignment: Option<LateralCa>) -> String {
+    let tag = rapidroom_lateral_ca::cache_tag(MODEL_TAG, alignment);
+    entry_key(&source_string(path), &tag)
 }
 
-fn full_strength(path: &str) -> Option<Arc<CachedBase>> {
-    CACHE.load(&key(path), &source_string(path))
+fn full_strength(path: &str, alignment: Option<LateralCa>) -> Option<Arc<CachedBase>> {
+    CACHE.load(&key(path, alignment), &source_string(path))
 }
 
 pub fn apply_shake_reduction<'a>(
@@ -77,7 +79,7 @@ pub fn apply_shake_reduction<'a>(
     if !is_enabled(adjustments) {
         return Cow::Borrowed(base);
     }
-    let Some(entry) = full_strength(path) else {
+    let Some(entry) = full_strength(path, rapidroom_lateral_ca::decoded(path, adjustments)) else {
         return Cow::Borrowed(base);
     };
     let (w, h) = base.dimensions();
@@ -95,22 +97,27 @@ pub fn steadied<'a>(
     base: &'a DynamicImage,
     path: &str,
     steady: bool,
+    alignment: Option<LateralCa>,
 ) -> Result<Cow<'a, DynamicImage>, String> {
     if !steady {
         return Ok(Cow::Borrowed(base));
     }
-    full_strength(path)
+    full_strength(path, alignment)
         .filter(|entry| (entry.width, entry.height) == base.dimensions())
         .map(|entry| Cow::Owned(DynamicImage::ImageRgb32F(entry.to_rgb32f())))
         .ok_or_else(|| "Shake reduction result is not available".to_string())
 }
 
-pub fn is_waiting(path: &str, steady: bool) -> bool {
-    steady && (is_generating(path) || !has_cached_entry(path))
+pub fn is_waiting(path: &str, steady: bool, alignment: Option<LateralCa>) -> bool {
+    steady && (is_generating(path) || !has_cached_entry(path, alignment))
 }
 
-pub fn wait(path: &str, steady: bool) -> Option<Result<bool, String>> {
-    is_waiting(path, steady).then(|| {
+pub fn wait(
+    path: &str,
+    steady: bool,
+    alignment: Option<LateralCa>,
+) -> Option<Result<bool, String>> {
+    is_waiting(path, steady, alignment).then(|| {
         if is_generating(path) {
             Ok(false)
         } else {
@@ -325,7 +332,11 @@ pub fn ensure_generated(
         return;
     }
     let source = source_string(&loaded_image.path);
-    let Some(job) = CACHE.job(entry_key(&source, MODEL_TAG), &loaded_image.image, source) else {
+    let Some(job) = CACHE.job(
+        key(&loaded_image.path, loaded_image.lateral_ca),
+        &loaded_image.image,
+        source,
+    ) else {
         return;
     };
     CACHE.spawn(
@@ -338,24 +349,25 @@ pub fn ensure_generated(
     );
 }
 
-pub fn has_cached_entry(path: &str) -> bool {
-    CACHE.has_entry(&key(path), &source_string(path))
+pub fn has_cached_entry(path: &str, alignment: Option<LateralCa>) -> bool {
+    CACHE.has_entry(&key(path, alignment), &source_string(path))
 }
 
 pub fn is_generating(path: &str) -> bool {
-    CACHE.is_pending(&key(path))
+    CACHE.is_pending_source(&source_string(path))
 }
 
 pub fn generate_for_base(
     app_handle: &tauri::AppHandle,
     path: &str,
     base: &DynamicImage,
+    alignment: Option<LateralCa>,
 ) -> Result<bool, String> {
     CACHE.generate_blocking(
         app_handle,
         path,
         base,
-        key(path),
+        key(path, alignment),
         load_session(app_handle.clone()),
         |session, base, progress| run_shake_reduction(base, &session, progress),
     )

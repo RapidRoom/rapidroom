@@ -117,6 +117,7 @@ pub(crate) fn process_source_view(
                 path,
                 &repair_adjustments,
                 is_raw,
+                None,
             )
             .map_err(|e| format!("Cannot composite source repairs: {e}"))?
         };

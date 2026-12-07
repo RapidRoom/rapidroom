@@ -12,6 +12,7 @@ struct Finish {
     planes: array<vec4<u32>, 5>,
     cells: vec4<u32>,
     pyr: array<vec4<u32>, 32>,
+    ca: array<vec4<f32>, 2>,
 }
 
 @group(0) @binding(0) var<uniform> F: Finish;
@@ -25,6 +26,7 @@ struct Finish {
 const HIGHLIGHTS: u32 = 1u;
 const DENOISE: u32 = 2u;
 const COLOR: u32 = 8u;
+const LATERAL_CA: u32 = 16u;
 
 const CLIP_THRESHOLD: f32 = 0.985;
 const SOFT_THRESHOLD: f32 = 0.90;
@@ -112,9 +114,41 @@ fn croot(v: f32) -> f32 {
     return select(0.0, pow(v, 1.0 / 3.0), v > 0.0);
 }
 
+fn cam_channel(p: vec2<f32>, c: u32) -> f32 {
+    let size = F.dims.xy;
+    let q = clamp(p, vec2<f32>(0.0), vec2<f32>(size) - 1.0);
+    let p0 = min(vec2<u32>(floor(q)), max(size, vec2<u32>(2u)) - 2u);
+    let w = q - vec2<f32>(p0);
+    let i = (p0.y * size.x + p0.x) * 3u + c;
+    let j = i + size.x * 3u;
+    let top = cam[i] * (1.0 - w.x) + cam[i + 3u] * w.x;
+    let bot = cam[j] * (1.0 - w.x) + cam[j + 3u] * w.x;
+    return top * (1.0 - w.y) + bot * w.y;
+}
+
+// Lateral CA (#672): red and blue sampled at radially scaled points, before
+// highlight rebuild and colour noise reduction see them.
+fn aligned(x: i32, y: i32, green: f32) -> vec3<f32> {
+    let c = vec2<f32>(F.dims.xy) * 0.5;
+    let d = vec2<f32>(f32(x), f32(y)) - c;
+    let r = length(d) / length(c);
+    let kr = F.ca[0].xyz;
+    let kb = F.ca[1].xyz;
+    return vec3<f32>(
+        cam_channel(c + d * (kr.x + r * (kr.y + r * kr.z)), 0u),
+        green,
+        cam_channel(c + d * (kb.x + r * (kb.y + r * kb.z)), 2u),
+    );
+}
+
 fn observed(x: i32, y: i32) -> vec3<f32> {
     let w = i32(F.dims.x);
-    let i = u32(clamp(y, 0, i32(F.dims.y) - 1) * w + clamp(x, 0, w - 1)) * 3u;
+    let cx = clamp(x, 0, w - 1);
+    let cy = clamp(y, 0, i32(F.dims.y) - 1);
+    let i = u32(cy * w + cx) * 3u;
+    if (flag(LATERAL_CA)) {
+        return aligned(cx, cy, cam[i + 1u]);
+    }
     return vec3<f32>(cam[i], cam[i + 1u], cam[i + 2u]);
 }
 
