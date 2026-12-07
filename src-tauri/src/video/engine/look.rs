@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager};
 use wgpu::util::DeviceExt;
 
 use crate::adjustments::lut_processing::get_or_load_lut;
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::ai::commands::png_data_url;
 use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
@@ -208,6 +209,7 @@ pub fn cutout_of<'a>(
 pub struct LookTarget<'a> {
     pub path: &'a str,
     pub is_raw: bool,
+    pub alignment: Option<LateralCa>,
     pub full_size: (u32, u32),
     pub time: Option<f64>,
     pub source_peak: Option<f32>,
@@ -640,7 +642,7 @@ pub fn render_look(
         source,
         frame_id,
         json,
-        SourceTransform::from_unaligned(target.path, json),
+        SourceTransform::from_decoded(target.path, json, target.alignment),
     )
     .scaled(base_scale)
     .with_footage(target.footage);

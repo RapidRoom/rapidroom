@@ -158,15 +158,19 @@ pub fn editor_settings(settings: &AppSettings, path: &str) -> AppSettings {
     settings_for(settings, path, &editor_recipe(path, settings))
 }
 
-fn unaligned() -> &'static Mutex<HashSet<String>> {
-    static UNALIGNED: std::sync::OnceLock<Mutex<HashSet<String>>> = std::sync::OnceLock::new();
+type AlignmentKey = (String, [u64; 6]);
+
+fn unaligned() -> &'static Mutex<HashSet<AlignmentKey>> {
+    static UNALIGNED: std::sync::OnceLock<Mutex<HashSet<AlignmentKey>>> =
+        std::sync::OnceLock::new();
     UNALIGNED.get_or_init(Default::default)
 }
 
-/// Notes whether the last raw decode of `path` could align at all. It cannot
-/// when it fell back to the embedded preview or another decoder.
-pub fn record_route(path: &str, aligns: bool) {
-    let key = source_key(path);
+/// Track fallback for the requested alignment. An unaligned decode of the same
+/// file (for example, for a timelapse) has its own cache entry and route.
+pub fn record_route(path: &str, requested: Option<LateralCa>, aligns: bool) {
+    let Some(ca) = requested else { return };
+    let key = (source_key(path), ca.key());
     let mut set = unaligned().lock().unwrap_or_else(|e| e.into_inner());
     if aligns {
         set.remove(&key);
@@ -181,7 +185,7 @@ pub fn applied(path: &str, requested: Option<LateralCa>) -> Option<LateralCa> {
     let skipped = unaligned()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .contains(&source_key(path));
+        .contains(&(source_key(path), ca.key()));
     (!skipped).then_some(ca)
 }
 

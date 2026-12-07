@@ -277,7 +277,6 @@ fn decode_base_image(
         ) {
             Ok(image) => {
                 record_embedded_preview(false);
-                lateral_ca::record_route(path_for_ext_check, false);
                 return Ok((image, None));
             }
             Err(e) => log::warn!(
@@ -304,7 +303,7 @@ fn decode_base_image(
         }) {
             Ok(Ok((image, capture))) => {
                 record_embedded_preview(false);
-                lateral_ca::record_route(path_for_ext_check, true);
+                lateral_ca::record_route(path_for_ext_check, aligned, true);
                 Ok((image, Some(capture)))
             }
             Ok(Err(e)) => {
@@ -322,7 +321,11 @@ fn decode_base_image(
                 embedded_preview_instead(bytes, path_for_ext_check)
                     .inspect(|_| {
                         record_embedded_preview(true);
-                        lateral_ca::record_route(path_for_ext_check, false);
+                        lateral_ca::record_route(
+                            path_for_ext_check,
+                            settings.decode_lateral_ca,
+                            false,
+                        );
                     })
                     .map(|image| (image, None))
                     .ok_or(classified)
@@ -332,7 +335,11 @@ fn decode_base_image(
                 embedded_preview_instead(bytes, path_for_ext_check)
                     .inspect(|_| {
                         record_embedded_preview(true);
-                        lateral_ca::record_route(path_for_ext_check, false);
+                        lateral_ca::record_route(
+                            path_for_ext_check,
+                            settings.decode_lateral_ca,
+                            false,
+                        );
                     })
                     .map(|image| (image, None))
                     .ok_or_else(|| anyhow!("Failed to process RAW file: {}", path_for_ext_check))
@@ -340,7 +347,7 @@ fn decode_base_image(
         }
     } else {
         if is_raw_file(path_for_ext_check) {
-            lateral_ca::record_route(path_for_ext_check, false);
+            lateral_ca::record_route(path_for_ext_check, settings.decode_lateral_ca, false);
         }
         let (image, linear_peak) = load_image_with_orientation(bytes, cancel_token)?;
         if let Some(peak) = linear_peak {
