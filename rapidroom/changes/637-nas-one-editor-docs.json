@@ -1,0 +1,14 @@
+{
+  "id": "637-nas-one-editor-docs",
+  "title": "Document editing a NAS folder from one computer at a time",
+  "category": "ci",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original documentation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "New rapidroom/docs/SHARED-LIBRARY.md: with a library on a shared NAS, edit a folder from one computer at a time. Keywords, ratings and colour labels already sync through the sidecars; edits made at the same time on two computers are not merged and the last save wins."
+}
