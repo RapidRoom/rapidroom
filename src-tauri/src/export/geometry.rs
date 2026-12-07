@@ -204,15 +204,14 @@ fn calculate_border_thickness(
     Some((border_x, border_y))
 }
 
-fn compute_export_geometry(
-    src_w: u32,
-    src_h: u32,
-    settings: &ExportSettings,
-) -> Option<ExportGeometry> {
-    if src_w == 0 || src_h == 0 {
-        return None;
-    }
+struct PreResizeCanvas {
+    canvas_w: u32,
+    canvas_h: u32,
+    border: Option<(u32, u32)>,
+    pad_target: Option<(u32, u32)>,
+}
 
+fn pre_resize_canvas_size(src_w: u32, src_h: u32, settings: &ExportSettings) -> PreResizeCanvas {
     let border = settings
         .border
         .as_ref()
@@ -224,13 +223,33 @@ fn compute_export_geometry(
         .pad
         .as_ref()
         .and_then(|pad| calculate_pad_target(bordered_w, bordered_h, pad));
+    let (canvas_w, canvas_h) = pad_target.unwrap_or((bordered_w, bordered_h));
+    PreResizeCanvas {
+        canvas_w,
+        canvas_h,
+        border,
+        pad_target,
+    }
+}
 
-    if border.is_none() && pad_target.is_none() {
+fn compute_export_geometry(
+    src_w: u32,
+    src_h: u32,
+    settings: &ExportSettings,
+) -> Option<ExportGeometry> {
+    if src_w == 0 || src_h == 0 {
         return None;
     }
 
-    let (canvas_w, canvas_h) = pad_target.unwrap_or((bordered_w, bordered_h));
-    let pad_ratio = pad_target
+    let pre = pre_resize_canvas_size(src_w, src_h, settings);
+    let (border_src_x, border_src_y) = pre.border.unwrap_or((0, 0));
+
+    if pre.border.is_none() && pre.pad_target.is_none() {
+        return None;
+    }
+
+    let pad_ratio = pre
+        .pad_target
         .and(settings.pad.as_ref())
         .map(|pad| pad.ratio_width as f64 / pad.ratio_height as f64);
 
@@ -239,11 +258,30 @@ fn compute_export_geometry(
         src_h,
         border_src_x,
         border_src_y,
-        canvas_w,
-        canvas_h,
+        pre.canvas_w,
+        pre.canvas_h,
         settings.resize.as_ref(),
         pad_ratio,
     ))
+}
+
+pub(crate) fn resize_dictates_output(src_w: u32, src_h: u32, settings: &ExportSettings) -> bool {
+    if settings.instagram.is_some() {
+        return true;
+    }
+    let Some(resize_opts) = &settings.resize else {
+        return false;
+    };
+    if !resize_opts.dont_enlarge {
+        return true;
+    }
+    let pre = pre_resize_canvas_size(src_w, src_h, settings);
+    match resize_opts.mode {
+        ResizeMode::LongEdge => pre.canvas_w.max(pre.canvas_h) > resize_opts.value,
+        ResizeMode::ShortEdge => pre.canvas_w.min(pre.canvas_h) > resize_opts.value,
+        ResizeMode::Width => pre.canvas_w > resize_opts.value,
+        ResizeMode::Height => pre.canvas_h > resize_opts.value,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

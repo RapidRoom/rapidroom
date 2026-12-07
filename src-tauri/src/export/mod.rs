@@ -157,6 +157,7 @@ fn process_image_for_export_pipeline(
 struct ExportImage {
     image: DynamicImage,
     hdr: Option<DynamicImage>,
+    clamped: Option<rapidroom_export::ExportClampedItem>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -238,9 +239,42 @@ fn process_image_for_export(
             .map(|(image, _)| image)
     });
 
+    let image = images.next().ok_or("Export produced no image")??;
+    let hdr = images.next().transpose()?;
+    let max_texture_dimension = context.limits.max_texture_dimension_2d;
+    let clamped = rapidroom_export::compute_export_size_clamp_for_base(
+        (base_image.width(), base_image.height()),
+        base_scale,
+        js_adjustments,
+        export_settings,
+        output_format,
+        max_texture_dimension,
+    )
+    .map(|clamp| {
+        let (actual_width, actual_height) = (image.width(), image.height());
+        log::warn!(
+            "Export for '{}' shrunk to GPU texture limit ({} px): requested {}x{}, actual {}x{}",
+            path,
+            max_texture_dimension,
+            clamp.requested_width,
+            clamp.requested_height,
+            actual_width,
+            actual_height,
+        );
+        rapidroom_export::ExportClampedItem {
+            path: path.to_string(),
+            requested_width: clamp.requested_width,
+            requested_height: clamp.requested_height,
+            actual_width,
+            actual_height,
+            max_texture_dimension,
+        }
+    });
+
     Ok(ExportImage {
-        image: images.next().ok_or("Export produced no image")??,
-        hdr: images.next().transpose()?,
+        image,
+        hdr,
+        clamped,
     })
 }
 
@@ -312,7 +346,9 @@ pub(crate) async fn export_images_impl(
     adjustments_mode: ExportAdjustmentsMode,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
-    completion_tx: Option<tokio::sync::oneshot::Sender<Result<usize, Vec<String>>>>,
+    completion_tx: Option<
+        tokio::sync::oneshot::Sender<Result<rapidroom_export::ExportRunResult, Vec<String>>>,
+    >,
 ) -> Result<(), String> {
     rapidroom_export::ensure_export_destination_writable(
         &paths,
@@ -345,6 +381,8 @@ pub(crate) async fn export_images_impl(
     let context = Arc::new(context);
     let progress_counter = Arc::new(AtomicUsize::new(0));
     let skipped_counter = Arc::new(AtomicUsize::new(0));
+    let clamped_exports: Arc<Mutex<Vec<(usize, rapidroom_export::ExportClampedItem)>>> =
+        Arc::new(Mutex::new(Vec::new()));
 
     let available_cores = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -422,6 +460,7 @@ pub(crate) async fn export_images_impl(
             let context_clone = Arc::clone(&context);
             let progress_counter_clone = Arc::clone(&progress_counter);
             let skipped_counter_clone = Arc::clone(&skipped_counter);
+            let clamped_exports_clone = Arc::clone(&clamped_exports);
             let output_folder_path = output_folder_path.to_path_buf();
             let base_origin_folders = base_origin_folders.clone();
             let mut export_settings = export_settings.clone();
@@ -839,6 +878,12 @@ pub(crate) async fn export_images_impl(
                         &export_xmp,
                         &export_settings,
                     )?;
+                    if let Some(clamped) = final_image.clamped {
+                        clamped_exports_clone
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push((global_index, clamped));
+                    }
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
 
                     if export_settings.preserve_timestamps {
@@ -943,6 +988,18 @@ pub(crate) async fn export_images_impl(
         let errors: Vec<String> = results.into_iter().filter_map(Result::err).collect();
         let error_count = errors.len();
         let skipped_count = skipped_counter.load(Ordering::SeqCst);
+        let clamped_exports = {
+            let mut items = std::mem::take(
+                &mut *clamped_exports
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner),
+            );
+            items.sort_by_key(|(index, _)| *index);
+            items
+                .into_iter()
+                .map(|(_, item)| item)
+                .collect::<Vec<rapidroom_export::ExportClampedItem>>()
+        };
         let export_state = app_handle.state::<AppState>();
         let finalized = finish_export_task(
             &export_state.export_task_token,
@@ -982,6 +1039,7 @@ pub(crate) async fn export_images_impl(
                             "exported": total_paths.saturating_sub(skipped_count),
                             "skipped": skipped_count,
                             "instagramOutputFolder": instagram_output_folder.map(|p| p.to_string_lossy()),
+                            "clampedExports": &clamped_exports,
                         }),
                     );
                 }
@@ -996,7 +1054,10 @@ pub(crate) async fn export_images_impl(
             if error_count > 0 {
                 let _ = tx.send(Err(errors));
             } else {
-                let _ = tx.send(Ok(skipped_count));
+                let _ = tx.send(Ok(rapidroom_export::ExportRunResult {
+                    skipped: skipped_count,
+                    clamped: clamped_exports,
+                }));
             }
         }
     });
@@ -1015,7 +1076,7 @@ pub(crate) async fn export_images_and_wait(
     adjustments_mode: ExportAdjustmentsMode,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
-) -> Result<usize, String> {
+) -> Result<rapidroom_export::ExportRunResult, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     export_images_impl(
         paths,
@@ -1032,7 +1093,7 @@ pub(crate) async fn export_images_and_wait(
     .await?;
 
     match rx.await {
-        Ok(Ok(skipped)) => Ok(skipped),
+        Ok(Ok(result)) => Ok(result),
         Ok(Err(errors)) => Err(rapidroom_export::format_export_errors(&errors)),
         Err(_) => Err("Export task panicked or was cancelled.".to_string()),
     }
@@ -1220,7 +1281,7 @@ pub async fn run_headless_export(
     };
 
     let total = paths.len();
-    let skipped = export_images_and_wait(
+    let result = export_images_and_wait(
         paths,
         session.output,
         is_explicit_file_path,
@@ -1232,10 +1293,21 @@ pub async fn run_headless_export(
         app_handle.clone(),
     )
     .await?;
-    if skipped > 0 {
+    for item in &result.clamped {
+        cli_println!(
+            "Warning: '{}' was shrunk to the GPU texture limit ({} px): requested {}x{}, exported {}x{}.",
+            item.path,
+            item.max_texture_dimension,
+            item.requested_width,
+            item.requested_height,
+            item.actual_width,
+            item.actual_height,
+        );
+    }
+    if result.skipped > 0 {
         cli_println!(
             "Skipped {} of {} images because their output files already exist.",
-            skipped,
+            result.skipped,
             total
         );
     }
