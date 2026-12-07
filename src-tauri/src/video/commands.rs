@@ -519,6 +519,7 @@ fn grade_filmstrip(
             &LookTarget {
                 path,
                 is_raw: false,
+                alignment: None,
                 full_size: (info.width, info.height),
                 time: Some(index as f64 * info.duration / count as f64),
                 source_peak: None,

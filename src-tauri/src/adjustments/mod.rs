@@ -10,6 +10,7 @@ pub mod guided_perspective;
 pub mod lens_correction;
 pub mod lut_processing;
 pub mod negative_conversion;
+pub mod rapidroom_lateral_ca;
 #[allow(dead_code)]
 pub mod rapidroom_lens;
 pub mod white_balance_picker;

@@ -2,6 +2,7 @@ use crate::adjustments::guided_perspective::{
     GuideLine, compute_guided_homography, count_valid_lines,
 };
 use crate::adjustments::lens_correction::{LensProfile, lens_profile};
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use image::{DynamicImage, GenericImageView, Rgb32FImage, Rgba};
 use imageproc::geometric_transformations::{Border, Interpolation, rotate_about_center};
 use nalgebra::{Matrix3 as NaMatrix3, Vector3 as NaVector3};
@@ -71,6 +72,10 @@ pub struct GeometryParams {
     pub lens_tca_auto: Option<crate::adjustments::auto_ca::AutoCa>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sony_distortion: Option<[i16; crate::adjustments::rapidroom_lens::SONY_KNOTS]>,
+    /// Red/blue alignment the raw develop already applied (#672). The warp's
+    /// TCA is the requested one less this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoded_lateral_ca: Option<LateralCa>,
     #[serde(default)]
     pub guided_lines: Vec<GuideLine>,
     #[serde(default)]
@@ -97,6 +102,7 @@ impl Default for GeometryParams {
             lens: None,
             lens_tca_auto: None,
             sony_distortion: None,
+            decoded_lateral_ca: None,
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
         }
@@ -132,6 +138,52 @@ impl GeometryParams {
         })
     }
 
+    /// The warp's red/blue radial scales and their radius unit per half
+    /// diagonal. Without a develop-time alignment this is the lens TCA as before.
+    fn warp_tca(&self) -> Option<([f64; 3], [f64; 3], f64)> {
+        let amount = self.lens_tca_amount as f64;
+        let decoded = self
+            .decoded_lateral_ca
+            .filter(|ca| ca.measurement.is_none());
+        let Some(decoded) = decoded else {
+            let channel =
+                |v: f64, c: f64, b: f64| [1.0 + (v - 1.0) * amount, c * amount, b * amount];
+            let scale = self.lens.as_ref().map_or(0.0, |l| l.distortion_scale);
+            if self.decoded_lateral_ca.is_some() {
+                return self.lens_tca().map(|t| {
+                    let wanted = LateralCa::from_lensfun(t, scale, amount);
+                    (wanted.red, wanted.blue, 1.0)
+                });
+            }
+            return self
+                .lens_tca()
+                .map(|t| (channel(t[0], t[2], t[4]), channel(t[1], t[3], t[5]), scale));
+        };
+        let wanted = match (self.lens_tca(), self.lens.as_ref()) {
+            (Some(tca), Some(lens)) => LateralCa::from_lensfun(tca, lens.distortion_scale, amount),
+            _ => LateralCa::IDENTITY,
+        };
+        let residual = wanted.after(&decoded);
+        (!residual.is_identity()).then_some((residual.red, residual.blue, 1.0))
+    }
+
+    fn warp_auto_tca(&self) -> Option<crate::adjustments::auto_ca::AutoCa> {
+        use crate::adjustments::auto_ca::AutoCa;
+        let applied = self.decoded_lateral_ca.and_then(|ca| ca.measurement);
+        // A fit belongs to its source. If that source has already been decoded
+        // with Remove CA enabled, trust the fit carried by the actual pixels.
+        match (self.lens_tca_auto, applied) {
+            (Some(fit), None) => Some(fit),
+            (None, Some(fit)) => Some(AutoCa {
+                red: fit.red.map(|k| -k),
+                blue: fit.blue.map(|k| -k),
+                reach: fit.reach,
+            }),
+            _ => None,
+        }
+        .filter(|fit| fit.red != [0.0; 3] || fit.blue != [0.0; 3])
+    }
+
     fn lens_vignetting(&self) -> Option<&[f64; 3]> {
         self.lens
             .as_ref()
@@ -144,19 +196,22 @@ pub fn get_geometry_params_from_json(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> GeometryParams {
+    use crate::adjustments::{auto_ca, rapidroom_lateral_ca};
+    let requested = rapidroom_lateral_ca::for_recipe(path, adjustments);
     let mut params = GeometryParams {
         lens: lens_profile(path, adjustments),
         sony_distortion: crate::adjustments::rapidroom_lens::distortion_for_source(
             path,
             adjustments,
         ),
+        decoded_lateral_ca: rapidroom_lateral_ca::applied(path, requested),
         ..user_geometry_params(adjustments)
     };
-    params.lens_tca_auto = auto_ca_to_apply(
-        adjustments["autoLateralCa"].as_bool().unwrap_or(false),
-        crate::adjustments::auto_ca::measured(path),
-        params.lens_tca().is_some(),
-    );
+    params.lens_tca_auto = requested.and_then(|ca| ca.measurement);
+    if auto_ca::enabled(adjustments) && !auto_ca::is_raw(path) {
+        params.lens_tca_auto =
+            auto_ca_to_apply(true, auto_ca::measured(path), params.lens_tca().is_some());
+    }
     params
 }
 
@@ -212,6 +267,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         lens: None,
         lens_tca_auto: None,
         sony_distortion: None,
+        decoded_lateral_ca: None,
         guided_lines,
         guided_perspective_enabled,
     }
@@ -463,14 +519,10 @@ impl WarpModel {
             )
         });
 
-        let tca_amount = params.lens_tca_amount as f64;
-        let tca_channel =
-            |v: f64, c: f64, b: f64| [1.0 + (v - 1.0) * tca_amount, c * tca_amount, b * tca_amount];
-        let (tca_red, tca_blue) = params
-            .lens_tca()
-            .map_or(([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]), |t| {
-                (tca_channel(t[0], t[2], t[4]), tca_channel(t[1], t[3], t[5]))
-            });
+        let warp_tca = params.warp_tca();
+        let tca_auto = params.warp_auto_tca();
+        let (tca_red, tca_blue, tca_unit) =
+            warp_tca.unwrap_or(([1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0));
 
         let mut model = Self {
             forward,
@@ -487,13 +539,9 @@ impl WarpModel {
             auto_crop_scale: 1.0,
             tca_red,
             tca_blue,
-            tca_scale: if params.lens_tca_auto.is_some() {
-                1.0 / half_diagonal
-            } else {
-                radial_scale
-            },
-            tca_auto: params.lens_tca_auto,
-            has_tca: params.lens_tca().is_some() || params.lens_tca_auto.is_some(),
+            tca_scale: tca_unit / half_diagonal,
+            tca_auto,
+            has_tca: warp_tca.is_some() || tca_auto.is_some(),
             vignette_k: params.lens_vignetting().copied().unwrap_or_default(),
             vignette_scale: lens.map_or(0.0, |l| l.vignetting_scale) / half_diagonal,
             vignette_amount: params.lens_vignette_amount as f64,
@@ -604,11 +652,16 @@ impl WarpModel {
 
     fn tca_scales(&self, dx: f64, dy: f64) -> (f32, f32) {
         let r = dx.hypot(dy) * self.tca_scale;
-        if let Some(auto) = &self.tca_auto {
-            return (auto.scale(0, r as f32), auto.scale(1, r as f32));
-        }
         let scale = |[v, c, b]: [f64; 3]| (v + r * (c + r * b)) as f32;
-        (scale(self.tca_red), scale(self.tca_blue))
+        let (red, blue) = (scale(self.tca_red), scale(self.tca_blue));
+        if let Some(auto) = self.tca_auto {
+            let radius = (dx.hypot(dy) * self.max_radius_sq_inv.sqrt()) as f32;
+            return (
+                red + (auto.scale(0, radius) - 1.0),
+                blue + (auto.scale(1, radius) - 1.0),
+            );
+        }
+        (red, blue)
     }
 
     fn vignette_gain(&self, dx: f64, dy: f64) -> f32 {
@@ -913,8 +966,26 @@ pub fn apply_geometry_warp<'a>(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> Cow<'a, DynamicImage> {
+    apply_geometry_warp_to(
+        image,
+        path,
+        adjustments,
+        crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+    )
+}
+
+/// [`apply_geometry_warp`] for pixels whose lateral-CA alignment is known (#672).
+pub fn apply_geometry_warp_to<'a>(
+    image: impl IntoCowImage<'a>,
+    path: &str,
+    adjustments: &serde_json::Value,
+    decoded: Option<LateralCa>,
+) -> Cow<'a, DynamicImage> {
     let image = image.into_cow();
-    let params = get_geometry_params_from_json(path, adjustments);
+    let params = GeometryParams {
+        decoded_lateral_ca: decoded,
+        ..get_geometry_params_from_json(path, adjustments)
+    };
     if !is_geometry_identity(&params) {
         Cow::Owned(warp_image_geometry(image.as_ref(), params))
     } else {
@@ -1043,8 +1114,8 @@ pub fn is_geometry_identity(params: &GeometryParams) -> bool {
     is_manual_geometry_identity(params)
         && params.sony_distortion().is_none()
         && params.lens_distortion().is_none()
-        && params.lens_tca().is_none()
-        && params.lens_tca_auto.is_none()
+        && params.warp_tca().is_none()
+        && params.warp_auto_tca().is_none()
         && params.lens_vignetting().is_none()
 }
 

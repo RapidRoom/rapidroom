@@ -259,11 +259,11 @@ fn sub_mask_id(sub_mask: &Value) -> Option<&str> {
 fn plan(adjustments: &Value, path: &str, source_id: &str) -> Vec<Job> {
     let mut jobs = Vec::new();
 
-    let denoise_method = DenoiseMethod::from_adjustments(adjustments);
-    if crate::ai::denoise::is_enabled(adjustments)
-        && !crate::ai::denoise::has_cached_entry(path, denoise_method)
-    {
-        jobs.push(Job::Denoise(denoise_method));
+    if crate::ai::denoise::is_enabled(adjustments) {
+        let denoise = crate::ai::denoise::Layer::for_recipe(path, adjustments);
+        if !crate::ai::denoise::has_cached_entry(path, denoise) {
+            jobs.push(Job::Denoise(denoise.method));
+        }
     }
     if crate::ai::upscale::is_enabled(adjustments)
         && !crate::ai::upscale::has_cached_entry(path, adjustments)
@@ -815,9 +815,19 @@ struct JobResults {
     maps: Vec<(EffectMapKind, String)>,
 }
 
-fn decode_source(app_handle: &AppHandle, source_path: &Path) -> Result<Arc<DynamicImage>, String> {
+fn decode_source(
+    app_handle: &AppHandle,
+    source_path: &Path,
+    path: &str,
+    adjustments: &Value,
+) -> Result<Arc<DynamicImage>, String> {
     let state = app_handle.state::<AppState>();
-    let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+    // #672: the same lateral-CA alignment as the editor's decode of this recipe.
+    let settings = crate::adjustments::rapidroom_lateral_ca::settings_for(
+        &crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default(),
+        path,
+        adjustments,
+    );
     // Same flight as the editor, so a returned photo with a pending AI job is
     // not decoded twice. A half entry is a miss. The job must not insert:
     // a background Full entry pushes the photos just viewed out of the window.
@@ -946,7 +956,7 @@ fn run_jobs(
     }
 
     let source_path = parse_virtual_path(path).0;
-    let base = decode_source(app_handle, &source_path)?;
+    let base = decode_source(app_handle, &source_path, path, adjustments)?;
     let is_raw = crate::decode::formats::is_raw_file(&source_path);
     let mut warped_image: Option<DynamicImage> = None;
     let mut errors = Vec::new();
@@ -975,7 +985,11 @@ fn run_jobs(
 
         let job_result = match &job {
             Job::Denoise(method) => {
-                match crate::ai::denoise::generate_for_base(app_handle, path, &base, *method) {
+                let layer = crate::ai::denoise::Layer {
+                    method: *method,
+                    ..crate::ai::denoise::Layer::for_recipe(path, adjustments)
+                };
+                match crate::ai::denoise::generate_for_base(app_handle, path, &base, layer) {
                     Ok(false) => {
                         outcome = Outcome::Deferred;
                         continue;
@@ -1010,7 +1024,14 @@ fn run_jobs(
                 sub_mask_id, kind, ..
             } => {
                 let warped = warped_image.get_or_insert_with(|| {
-                    build_ai_source_image(&base, is_raw, path, &geometry_adjustments(adjustments))
+                    build_ai_source_image(
+                        &base,
+                        is_raw,
+                        path,
+                        &geometry_adjustments(adjustments),
+                        // `base` was decoded for the full recipe.
+                        crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+                    )
                 });
                 generate_mask(
                     app_handle,

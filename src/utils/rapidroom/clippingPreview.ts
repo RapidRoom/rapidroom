@@ -140,26 +140,6 @@ export const thresholdChannelByte = (
   return normalized > shadowThreshold ? 255 : 0;
 };
 
-/**
- * Thresholds an 8-bit RGBA image buffer into Lightroom's per-channel clipping
- * preview. Alpha is preserved unchanged.
- */
-export const applyClippingThreshold = (
-  rgba: Uint8ClampedArray,
-  mode: ClippingPreviewMode,
-  out: Uint8ClampedArray = new Uint8ClampedArray(rgba.length),
-  highlightThreshold = HIGHLIGHT_CLIP_THRESHOLD,
-  shadowThreshold = SHADOW_CLIP_THRESHOLD,
-): Uint8ClampedArray => {
-  for (let i = 0; i + 3 < rgba.length; i += 4) {
-    out[i] = thresholdChannelByte(rgba[i], mode, highlightThreshold, shadowThreshold);
-    out[i + 1] = thresholdChannelByte(rgba[i + 1], mode, highlightThreshold, shadowThreshold);
-    out[i + 2] = thresholdChannelByte(rgba[i + 2], mode, highlightThreshold, shadowThreshold);
-    out[i + 3] = rgba[i + 3];
-  }
-  return out;
-};
-
 // The WebView preview is a decoded JPEG (quality 75-94, 4:2:0), which moves a clipped
 // 255 or crushed 0 channel by a few levels; an exact threshold leaves a third or more
 // of clipped pixels unmarked. The SVG table widens both ends by this many levels.

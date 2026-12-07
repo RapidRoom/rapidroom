@@ -83,11 +83,14 @@ fn tca_point(c: vec2<f32>, p: vec2<f32>, k: vec3<f32>) -> vec2<f32> {
 }
 
 // Remove Chromatic Aberration: scale 1 + k0 + k1 r^2 + k2 r^4, held beyond reach.
-fn tca_auto_point(c: vec2<f32>, p: vec2<f32>, k: vec4<f32>) -> vec2<f32> {
+fn tca_auto_point(c: vec2<f32>, p: vec2<f32>, k: vec4<f32>, table: vec3<f32>) -> vec2<f32> {
     let d = p - c;
-    let r = min(length(d) * params.tca_scale, k.w);
+    let radius = length(d);
+    let r = min(radius * sqrt(params.max_radius_sq_inv), k.w);
     let r2 = r * r;
-    return c + d * (1.0 + k.x + r2 * (k.y + r2 * k.z));
+    let rt = radius * params.tca_scale;
+    let scale = table.x + rt * (table.y + rt * table.z);
+    return c + d * (scale + k.x + r2 * (k.y + r2 * k.z));
 }
 
 fn sony_knot(index: u32) -> f32 {
@@ -138,9 +141,9 @@ fn tf_warp(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         if ((flags & WARP_TCA_AUTO) != 0u) {
             rgb = vec3<f32>(
-                sample_channel(tca_auto_point(c, p, params.tca_auto_red), size, 0u),
+                sample_channel(tca_auto_point(c, p, params.tca_auto_red, params.tca_red), size, 0u),
                 sample_channel(p, size, 1u),
-                sample_channel(tca_auto_point(c, p, params.tca_auto_blue), size, 2u),
+                sample_channel(tca_auto_point(c, p, params.tca_auto_blue, params.tca_blue), size, 2u),
             );
         } else if ((flags & WARP_TCA) != 0u) {
             rgb = vec3<f32>(

@@ -1,3 +1,4 @@
+use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, CachedBase, HALF_CHUNK, entry_key, source_string};
 use crate::app::state::{AppState, LoadedImage};
 use crate::render::adjustment_utils::is_effect_enabled;
@@ -43,7 +44,7 @@ pub fn require_result(path: &str, adjustments: &serde_json::Value) -> Result<(),
     if !is_enabled(adjustments) || adjustments["aiDenoiseAmount"].as_f64() == Some(0.0) {
         return Ok(());
     }
-    if has_cached_entry(path, DenoiseMethod::from_adjustments(adjustments)) {
+    if has_cached_entry(path, Layer::for_recipe(path, adjustments)) {
         return Ok(());
     }
     let source = source_string(path);
@@ -63,8 +64,6 @@ pub enum DenoiseMethod {
 }
 
 impl DenoiseMethod {
-    const ALL: [Self; 2] = [Self::Nind, Self::Bm3d];
-
     pub fn from_adjustments(adjustments: &serde_json::Value) -> Self {
         match adjustments["aiDenoiseMethod"].as_str() {
             Some("bm3d") => Self::Bm3d,
@@ -80,15 +79,40 @@ impl DenoiseMethod {
     }
 }
 
+/// A cached AI-denoise layer: its method, and the lateral-CA alignment (#672)
+/// of the decode it is made from. Layers made before #672 came from unaligned
+/// decodes and have no alignment in their key, so a photo whose decode is now
+/// aligned does not find them and makes a new layer.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Layer {
+    pub method: DenoiseMethod,
+    pub alignment: Option<LateralCa>,
+}
+
+impl Layer {
+    /// The layer a render of `path` under `adjustments` blends.
+    pub fn for_recipe(path: &str, adjustments: &serde_json::Value) -> Self {
+        Self {
+            method: DenoiseMethod::from_adjustments(adjustments),
+            alignment: rapidroom_lateral_ca::decoded(path, adjustments),
+        }
+    }
+
+    pub(crate) fn key(self, source: &str) -> String {
+        let tag = rapidroom_lateral_ca::cache_tag(self.method.tag(), self.alignment);
+        entry_key(source, &tag)
+    }
+}
+
 type Session = Arc<Mutex<ort::session::Session>>;
 
 pub fn cache_epoch() -> u64 {
     CACHE.epoch()
 }
 
-pub fn full_strength(path: &str, method: DenoiseMethod) -> Option<Arc<CachedBase>> {
+pub fn full_strength(path: &str, layer: Layer) -> Option<Arc<CachedBase>> {
     let source = source_string(path);
-    CACHE.load(&entry_key(&source, method.tag()), &source)
+    CACHE.load(&layer.key(&source), &source)
 }
 
 pub fn blend_strength(adjustments: &serde_json::Value) -> (f32, f32) {
@@ -138,8 +162,7 @@ pub fn apply_ai_denoise<'a>(
         return Cow::Borrowed(base);
     }
 
-    let method = DenoiseMethod::from_adjustments(adjustments);
-    let Some(entry) = full_strength(path, method) else {
+    let Some(entry) = full_strength(path, Layer::for_recipe(path, adjustments)) else {
         return Cow::Borrowed(base);
     };
 
@@ -486,11 +509,11 @@ pub fn ensure_generated(
 
     let source = source_string(&loaded_image.path);
     let method = DenoiseMethod::from_adjustments(adjustments);
-    let Some(job) = CACHE.job(
-        entry_key(&source, method.tag()),
-        &loaded_image.image,
-        source,
-    ) else {
+    let layer = Layer {
+        method,
+        alignment: loaded_image.lateral_ca,
+    };
+    let Some(job) = CACHE.job(layer.key(&source), &loaded_image.image, source) else {
         return;
     };
     let session = load_session(app_handle.clone(), method);
@@ -504,31 +527,28 @@ pub fn ensure_generated(
     );
 }
 
-pub fn has_cached_entry(path: &str, method: DenoiseMethod) -> bool {
+pub fn has_cached_entry(path: &str, layer: Layer) -> bool {
     let source = source_string(path);
-    CACHE.has_entry(&entry_key(&source, method.tag()), &source)
+    CACHE.has_entry(&layer.key(&source), &source)
 }
 
 pub fn is_generating(path: &str) -> bool {
-    let source = source_string(path);
-    DenoiseMethod::ALL
-        .iter()
-        .any(|&method| CACHE.is_pending(&entry_key(&source, method.tag())))
+    CACHE.is_pending_source(&source_string(path))
 }
 
 pub fn generate_for_base(
     app_handle: &tauri::AppHandle,
     path: &str,
     base: &DynamicImage,
-    method: DenoiseMethod,
+    layer: Layer,
 ) -> Result<bool, String> {
-    let key = entry_key(&source_string(path), method.tag());
+    let key = layer.key(&source_string(path));
     CACHE.generate_blocking(
         app_handle,
         path,
         base,
         key,
-        load_session(app_handle.clone(), method),
+        load_session(app_handle.clone(), layer.method),
         |session, base, progress| run_denoiser(base, session.as_ref(), progress),
     )
 }

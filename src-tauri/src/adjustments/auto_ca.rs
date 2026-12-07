@@ -11,7 +11,7 @@
 //! Adapted from RAWmakase's `crates/rawmakase-model/src/lens/auto_ca.rs`, copyright
 //! 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski
 //! (from pch/rawmakase@82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4). Changed: the result
-//! is an [`AutoCa`] polynomial that RapidRoom's lens warp evaluates, the measurement
+//! is an [`AutoCa`] polynomial that RapidRoom evaluates during raw develop or in the lens warp, the measurement
 //! is cached per source file, and the tests are RapidRoom's.
 
 use rayon::prelude::*;
@@ -426,6 +426,57 @@ fn fit_scale(shifts: &[Shift], c: usize) -> Option<[f32; 3]> {
 
 const CACHE_LIMIT: usize = 64;
 
+type RawMeasurement = std::sync::Arc<OnceLock<Option<AutoCa>>>;
+type RawStamp = (u64, Option<std::time::SystemTime>);
+type RawCache = Mutex<HashMap<std::path::PathBuf, (RawStamp, RawMeasurement)>>;
+
+fn raw_cache() -> &'static RawCache {
+    static CACHE: OnceLock<RawCache> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+pub fn enabled(adjustments: &serde_json::Value) -> bool {
+    adjustments["autoLateralCa"].as_bool().unwrap_or(false)
+}
+
+/// Full-size demosaiced camera channels, before colour conversion, highlight
+/// reconstruction and colour NR. All recipes of the same source reuse the fit.
+pub fn measure_raw(path: &std::path::Path) -> Option<AutoCa> {
+    if crate::library::file_ops::is_cloud_placeholder(path) {
+        return None;
+    }
+    let metadata = std::fs::metadata(path).ok()?;
+    let stamp = (metadata.len(), metadata.modified().ok());
+    let entry = {
+        let mut cache = raw_cache().lock().unwrap();
+        if let Some((cached_stamp, entry)) = cache.get(path)
+            && *cached_stamp == stamp
+        {
+            entry.clone()
+        } else {
+            if cache.len() >= CACHE_LIMIT {
+                cache.clear();
+            }
+            let entry = RawMeasurement::default();
+            cache.insert(path.to_owned(), (stamp, entry.clone()));
+            entry
+        }
+    };
+    *entry.get_or_init(|| {
+        let result = std::panic::catch_unwind(|| {
+            let bytes = crate::library::file_ops::read_source_bytes(path)?;
+            crate::decode::raw_processing::develop_for_ca(&bytes)
+        });
+        let image = result.ok()?.ok()?;
+        verdict(fit_shifts(
+            bytemuck::cast_slice(image.as_raw()),
+            image.width(),
+            image.height(),
+            [0.5, 0.5],
+        ))
+    })
+}
+
 struct Entry {
     long_edge: u32,
     fit: Option<AutoCa>,
@@ -481,7 +532,7 @@ pub fn prime(path: &str, image: &image::DynamicImage) {
 
 /// [`prime`], when the edit asks for Remove Chromatic Aberration.
 pub fn prime_for_edit(path: &str, image: &image::DynamicImage, adjustments: &serde_json::Value) {
-    if adjustments["autoLateralCa"].as_bool().unwrap_or(false) {
+    if enabled(adjustments) && !is_raw(path) {
         prime(path, image);
     }
 }
@@ -493,8 +544,16 @@ pub fn measured(path: &str) -> Option<AutoCa> {
     cache().lock().unwrap().get(path)?.fit
 }
 
+pub fn is_raw(path: &str) -> bool {
+    crate::decode::formats::is_raw_file(crate::library::sidecars::parse_virtual_path(path).0)
+}
+
 pub fn forget(path: &str) {
     cache().lock().unwrap().remove(path);
+    raw_cache()
+        .lock()
+        .unwrap()
+        .remove(&crate::library::sidecars::parse_virtual_path(path).0);
 }
 
 #[cfg(test)]
@@ -597,12 +656,14 @@ mod tests {
             let pixels: &[[f32; 3]] = bytemuck::cast_slice(image.as_raw());
             match fit_shifts(pixels, w, h, CENTRE) {
                 Some((fit, largest, half, _)) => {
-                    let at = |c: usize| (fit.scale(c, 0.7) - 1.0) * 0.7 * half;
-                    println!(
-                        "MEASURE {path} {w}x{h} red {:+.3} px blue {:+.3} px largest {largest:.3} px",
-                        at(0),
-                        at(1)
-                    );
+                    for r in [0.5, 0.7, 0.9] {
+                        let at = |c: usize| (fit.scale(c, r) - 1.0) * r * half;
+                        println!(
+                            "MEASURE {path} {w}x{h} r={r:.1} red {:+.3} px blue {:+.3} px largest {largest:.3} px",
+                            at(0),
+                            at(1)
+                        );
+                    }
                 }
                 None => println!("MEASURE {path} {w}x{h} no fit"),
             }

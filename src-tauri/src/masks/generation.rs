@@ -575,13 +575,20 @@ pub fn build_full_warped_image<'a>(
     )
 }
 
+/// `decoded` is the lateral-CA alignment `base_image` carries (#672).
 pub fn build_full_warped_image_rgb8(
     base_image: &DynamicImage,
     is_raw: bool,
     path: &str,
     adjustments: &serde_json::Value,
+    decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 ) -> DynamicImage {
-    let warped = build_full_warped_image(base_image, is_raw, path, adjustments);
+    let warped = crate::render::geometry::apply_geometry_warp_to(
+        build_full_source_image(base_image, is_raw),
+        path,
+        adjustments,
+        decoded,
+    );
     DynamicImage::ImageRgb8(working_display_image_to_srgb8(&warped))
 }
 
@@ -607,6 +614,7 @@ pub fn build_warped_image_for_masks<'a>(
             crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments),
             path,
             adjustments,
+            crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
         )))
     } else {
         None

@@ -66,6 +66,12 @@ pub(crate) fn process_preview_job(
         drop(hydrate_span);
         loaded
     };
+    let loaded_image = crate::decode::rapidroom_image_loader::match_lateral_ca(
+        app_handle,
+        &state,
+        loaded_image,
+        &adjustments_json,
+    )?;
     let context = get_or_init_gpu_context(&state, app_handle)?;
     let image_generation = loaded_image.generation;
     let settings_span = perf_trace::span("job.load_settings");

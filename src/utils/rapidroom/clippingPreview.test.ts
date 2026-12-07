@@ -4,7 +4,6 @@ import {
   INITIAL_CLIPPING_PREVIEW_STATE,
   activeClippingPreview,
   altShowsClipping,
-  applyClippingThreshold,
   clippingAttributes,
   clippingModeForSlider,
   clippingTargetForSlider,
@@ -135,30 +134,7 @@ describe('clippingPreview state machine', () => {
   });
 });
 
-describe('applyClippingThreshold', () => {
-  it('thresholds a tiny RGBA buffer per channel for highlights and shadows while preserving alpha', () => {
-    // 6 pixels:
-    // 0: mid grey (128, 128, 128, 255) -> unclipped in both
-    // 1: R clipped, B crushed (255, 128, 0, 200) -> highlights: red, shadows: yellow
-    // 2: R+G clipped (255, 255, 128, 255) -> highlights: yellow, shadows: white
-    // 3: all three clipped (255, 255, 255, 180) -> highlights: white, shadows: white
-    // 4: all three crushed (0, 0, 0, 255) -> highlights: black, shadows: black
-    // 5: just inside bounds (254, 1, 128, 255) -> unclipped in both
-    const input = new Uint8ClampedArray([
-      128, 128, 128, 255, 255, 128, 0, 200, 255, 255, 128, 255, 255, 255, 255, 180, 0, 0, 0, 255, 254, 1, 128, 255,
-    ]);
-
-    const highlights = applyClippingThreshold(input, 'highlights');
-    expect(Array.from(highlights)).toEqual([
-      0, 0, 0, 255, 255, 0, 0, 200, 255, 255, 0, 255, 255, 255, 255, 180, 0, 0, 0, 255, 0, 0, 0, 255,
-    ]);
-
-    const shadows = applyClippingThreshold(input, 'shadows');
-    expect(Array.from(shadows)).toEqual([
-      255, 255, 255, 255, 255, 255, 0, 200, 255, 255, 255, 255, 255, 255, 255, 180, 0, 0, 0, 255, 255, 255, 255, 255,
-    ]);
-  });
-
+describe('clipping transfer tables', () => {
   it('builds 256-entry SVG transfer tables widened for JPEG error on the WebView path', () => {
     const hi = clippingTransferTable('highlights').split(' ');
     const lo = clippingTransferTable('shadows').split(' ');
