@@ -368,7 +368,11 @@ pub(crate) fn composite_repair_patches(
         file_slice,
         source_path_str,
         !has_ai_patches(adjustments),
-        settings,
+        &crate::adjustments::rapidroom_lateral_ca::settings_for(
+            settings,
+            source_path_str,
+            adjustments,
+        ),
         None,
     )?;
     let prepared = image_loader::prepare_base_image(&base, source_path_str, adjustments)?;
@@ -736,10 +740,11 @@ mod tests {
         };
         let proxy_min = thumbnail_proxy_min_dim(&mmap, 1280, Some(&crop));
         let proxy = if input_dimensions.2 && proxy_min.is_some() {
-            let image =
-                crate::decode::raw_processing::develop_raw_image(&mmap, true, 0.0, 0.0, true, None)
-                    .unwrap()
-                    .0;
+            let image = crate::decode::raw_processing::develop_raw_image(
+                &mmap, true, 0.0, 0.0, true, None, None,
+            )
+            .unwrap()
+            .0;
             assert!(image.to_rgb32f().as_raw().iter().all(|v| v.is_finite()));
             let scale = crate::decode::raw_processing::get_fast_demosaic_scale_factor(
                 &mmap,

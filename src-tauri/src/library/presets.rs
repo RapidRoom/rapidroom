@@ -282,8 +282,12 @@ pub async fn generate_all_community_previews(
                     calculate_patch_hash(&scaled_adjustments).hash(&mut hasher);
                     hasher.finish()
                 };
-                let source =
-                    RenderSource::edited(&converted, source_id, image_path, &scaled_adjustments);
+                let source = RenderSource::edited_unaligned(
+                    &converted,
+                    source_id,
+                    image_path,
+                    &scaled_adjustments,
+                );
                 let (img_w, img_h) = source.size();
 
                 let mask_definitions: Vec<MaskDefinition> =

@@ -640,7 +640,7 @@ pub fn render_look(
         source,
         frame_id,
         json,
-        SourceTransform::from_adjustments(target.path, json),
+        SourceTransform::from_unaligned(target.path, json),
     )
     .scaled(base_scale)
     .with_footage(target.footage);

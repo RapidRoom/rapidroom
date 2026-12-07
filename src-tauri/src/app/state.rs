@@ -177,6 +177,8 @@ pub struct LoadedImage {
     pub source_time: Option<f64>,
     pub footage: bool,
     pub lens_source: Option<String>,
+    /// Red/blue alignment the raw decode of `image` applied (#672).
+    pub lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 }
 
 impl LoadedImage {

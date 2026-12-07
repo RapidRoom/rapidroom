@@ -1,6 +1,7 @@
 //! RapidRoom's image-loading additions. Upstream's `image_loader.rs` calls
 //! these from its decision points, so upstream syncs only meet those calls.
 
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::AppSettings;
 use crate::app::state::{AppState, PreviewTarget};
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
@@ -586,14 +587,18 @@ pub enum PristineCachePolicy {
 
 /// A background re-decode may replace the open photo only when it is still
 /// the same file. Tethering reuses paths, so the size and the fingerprint
-/// both have to agree with the provisional buffer.
+/// both have to agree with the provisional buffer. It also has to carry the
+/// lateral-CA alignment the open photo has meanwhile been re-decoded for (#672).
 fn exact_redecode_can_replace(
     current_dimensions: (u32, u32),
     decoded_dimensions: (u32, u32),
     fingerprint_before: &Option<DecodeFingerprint>,
     fingerprint_after: &Option<DecodeFingerprint>,
+    alignment: (Option<LateralCa>, Option<LateralCa>),
 ) -> bool {
-    current_dimensions == decoded_dimensions && fingerprint_before == fingerprint_after
+    current_dimensions == decoded_dimensions
+        && fingerprint_before == fingerprint_after
+        && alignment.0 == alignment.1
 }
 
 /// A follower of a path-keyed decode flight reuses the leader's buffer when
@@ -838,6 +843,13 @@ pub(crate) fn spawn_exact_redecode(
                     decoded_dimensions,
                     &fingerprint_before,
                     &fingerprint_after,
+                    (
+                        current.lateral_ca,
+                        crate::adjustments::rapidroom_lateral_ca::applied(
+                            &source_path.to_string_lossy(),
+                            settings.decode_lateral_ca,
+                        ),
+                    ),
                 )
             {
                 return;
@@ -879,6 +891,71 @@ pub(crate) fn spawn_exact_redecode(
             serde_json::json!({ "path": virtual_path, "loadGeneration": my_generation }),
         );
     });
+}
+
+/// #672: the open photo's lens TCA is part of its raw decode. When the
+/// editor's recipe asks for a different alignment than the loaded pixels
+/// carry (TCA or lens switched), decode again before rendering.
+pub(crate) fn match_lateral_ca(
+    app_handle: &tauri::AppHandle,
+    state: &AppState,
+    loaded: crate::app::state::LoadedImage,
+    adjustments: &Value,
+) -> Result<crate::app::state::LoadedImage, String> {
+    use crate::adjustments::rapidroom_lateral_ca as lateral_ca;
+    if !loaded.is_raw || loaded.source_time.is_some() || loaded.lens_source.is_some() {
+        return Ok(loaded);
+    }
+    let settings = lateral_ca::settings_for(
+        &crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default(),
+        &loaded.path,
+        adjustments,
+    );
+    let source = crate::library::sidecars::parse_virtual_path(&loaded.path).0;
+    let source_str = source.to_string_lossy().into_owned();
+    if lateral_ca::applied(&source_str, settings.decode_lateral_ca) == loaded.lateral_ca {
+        return Ok(loaded);
+    }
+    let started = Instant::now();
+    let (image, _, _) = get_or_decode_pristine(
+        state,
+        &source,
+        &settings,
+        Some((state.load_image_generation.clone(), loaded.generation)),
+        PristineCachePolicy::Store,
+    )?;
+    let current = {
+        let mut guard = state
+            .original_image
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(current) = guard
+            .as_mut()
+            .filter(|c| c.generation == loaded.generation && c.path == loaded.path)
+        else {
+            return Err("Load cancelled".to_string());
+        };
+        current.image = image;
+        current.lateral_ca = lateral_ca::applied(&source_str, settings.decode_lateral_ca);
+        current.source_epoch = state.decoded_source_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        current.clone()
+    };
+    *state
+        .full_warped_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
+    crate::render::cache_utils::clear_preview_stage_caches(state);
+    state
+        .mask_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    log::info!(
+        "Lateral CA re-decode for '{}' took {:?}",
+        loaded.path,
+        started.elapsed()
+    );
+    Ok(current)
 }
 
 #[cfg(test)]
@@ -1231,8 +1308,20 @@ mod embedded_preview_tests {
 
     #[test]
     fn exact_redecode_requires_matching_dimensions_and_fingerprint() {
-        assert!(exact_redecode_can_replace((8, 8), (8, 8), &None, &None));
-        assert!(!exact_redecode_can_replace((8, 8), (7, 8), &None, &None));
+        assert!(exact_redecode_can_replace(
+            (8, 8),
+            (8, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (8, 8),
+            (7, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
 
         let dir = tempfile::tempdir().unwrap();
         let first = dir.path().join("same-name.ARW");
@@ -1244,15 +1333,62 @@ mod embedded_preview_tests {
         let after = DecodeFingerprint::for_file(&second, &settings);
         assert!(before.is_some());
         assert_ne!(before, after);
-        assert!(exact_redecode_can_replace((4, 4), (4, 4), &before, &before));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &after));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &after,
+            (None, None)
+        ));
         assert!(!exact_redecode_can_replace(
             (4, 4),
             (5, 4),
             &before,
-            &before
+            &before,
+            (None, None)
         ));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &None));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &None,
+            (None, None)
+        ));
+
+        // #672: a load-time re-decode must not overwrite a newer lateral-CA re-decode.
+        let ca = Some(LateralCa::from_lensfun(
+            &[1.0003, 0.9998, 0.0, 0.0, 0.0, 0.0],
+            1.0,
+            1.0,
+        ));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, ca)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, ca)
+        ));
     }
 
     #[test]

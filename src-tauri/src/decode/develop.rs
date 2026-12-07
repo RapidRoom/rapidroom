@@ -9,6 +9,7 @@ use rawler::Orientation;
 use rayon::prelude::*;
 use wgpu::util::DeviceExt;
 
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::decode::gpu_fallback::{Load, on_gpu, scoped};
 use crate::render::color_space::{GamutCompression, compression_uniform, with_shader_prelude};
 use crate::render::gpu::context::DecodeGpu;
@@ -33,6 +34,7 @@ const PLATEAU_SHARE: u32 = 5000;
 const HIGHLIGHTS: u32 = 1;
 const DENOISE: u32 = 2;
 const COLOR: u32 = 8;
+const LATERAL_CA: u32 = 16;
 
 const ENTRIES: &[&str] = &[
     "hl_hist",
@@ -69,6 +71,8 @@ pub struct Finish {
     pub camera: Option<Camera>,
     pub orientation: Orientation,
     pub denoise: f32,
+    /// Red/blue alignment applied to the input before anything else (#672).
+    pub lateral_ca: Option<LateralCa>,
 }
 
 #[repr(C)]
@@ -87,6 +91,7 @@ struct Params {
     planes: [[u32; 4]; 5],
     cells: [u32; 4],
     pyr: [[u32; 4]; 2 * PYRAMID_LEVELS],
+    ca: [[f32; 4]; 2],
 }
 
 struct Kernels {
@@ -270,6 +275,11 @@ fn layout(w: u32, h: u32, finish: &Finish) -> Layout {
     let mut flags = 0;
     flags |= if highlights { HIGHLIGHTS | COLOR } else { 0 };
     flags |= if denoise { DENOISE } else { 0 };
+    flags |= if finish.lateral_ca.is_some() {
+        LATERAL_CA
+    } else {
+        0
+    };
 
     let cell = (w.max(h) / 1024).clamp(1, 8);
     let gw = w.div_ceil(cell);
@@ -397,6 +407,7 @@ fn layout(w: u32, h: u32, finish: &Finish) -> Layout {
         ],
         cells,
         pyr,
+        ca: finish.lateral_ca.map_or([[0.0; 4]; 2], |ca| ca.gpu()),
     };
 
     let mut plan = Plan { ops: Vec::new() };
@@ -542,7 +553,15 @@ pub fn finish_rgb(data: &[[f32; 3]], width: u32, height: u32, finish: &Finish) -
 }
 
 pub fn enhance(image: DynamicImage, denoise: f32) -> DynamicImage {
-    if denoise <= 0.0 {
+    enhance_aligned(image, denoise, None)
+}
+
+pub fn enhance_aligned(
+    image: DynamicImage,
+    denoise: f32,
+    lateral_ca: Option<LateralCa>,
+) -> DynamicImage {
+    if denoise <= 0.0 && lateral_ca.is_none() {
         return image;
     }
     let image = into_rgb32f_parallel(image);
@@ -555,6 +574,7 @@ pub fn enhance(image: DynamicImage, denoise: f32) -> DynamicImage {
             camera: None,
             orientation: Orientation::Normal,
             denoise: denoise.max(0.0),
+            lateral_ca,
         },
     );
     DynamicImage::ImageRgb32F(enhanced)
