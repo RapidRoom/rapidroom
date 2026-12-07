@@ -67,6 +67,9 @@ pub struct MaskBase<'a> {
     pub image: &'a DynamicImage,
     pub units: f32,
     pub is_raw: bool,
+    /// The lateral-CA alignment (#672) the decode of `image` applied: the
+    /// recipe's for render decodes, `None` for unaligned (fast) decodes.
+    pub lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 }
 
 impl MaskBase<'_> {
@@ -78,7 +81,7 @@ impl MaskBase<'_> {
             self.is_raw,
             path,
             adjustments,
-            crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+            self.lateral_ca,
         );
         MaskSource::Image {
             units: self.units * image.width() as f32 / self.image.width().max(1) as f32,

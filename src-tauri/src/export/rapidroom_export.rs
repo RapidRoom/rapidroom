@@ -150,6 +150,11 @@ pub(crate) fn process_source_view(
     };
     let crop_offset = baked_crop.unwrap_or_else(|| source.crop_offset());
     let (img_w, img_h) = source.size();
+    // The baked source carries no warp, but the motion-blur depth map still
+    // needs the lens/transform warp, as `MotionBlurs::new(path, ..)` applied before.
+    let blur_source = baked_crop
+        .is_some()
+        .then(|| RenderSource::edited(&fitted, options.job_hash, path, js_adjustments));
 
     let mask_definitions: Vec<MaskDefinition> = parse_mask_definitions(js_adjustments);
 
@@ -191,7 +196,7 @@ pub(crate) fn process_source_view(
             roi: None,
             hsl_probe: false,
             motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                &source,
+                blur_source.as_ref().unwrap_or(&source),
                 (img_w, img_h),
                 crop_offset,
                 base_image.width().max(base_image.height()) as f32 * fit_scale,

@@ -314,6 +314,8 @@ pub async fn generate_all_community_previews(
                             image: &converted,
                             units: *base_scale,
                             is_raw: *is_raw,
+                            // Unaligned, as the preview's own source (edited_unaligned).
+                            lateral_ca: None,
                         }
                         .source(
                             image_path,

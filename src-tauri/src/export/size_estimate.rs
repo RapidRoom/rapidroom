@@ -400,6 +400,8 @@ pub async fn estimate_export_sizes(
                 image: &original_image,
                 units: raw_scale_factor,
                 is_raw,
+                // A fast decode without the #672 alignment (edited_unaligned above).
+                lateral_ca: None,
             }),
         )
         .bitmaps;

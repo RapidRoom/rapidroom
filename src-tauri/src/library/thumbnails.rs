@@ -518,6 +518,11 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 image: &base.image,
                 units: base.image.width() as f32 / base.original_dims.0.max(1) as f32,
                 is_raw,
+                // As the thumbnail's own warp (get_geometry_params_from_json).
+                lateral_ca: crate::adjustments::rapidroom_lateral_ca::decoded(
+                    path_str,
+                    &adjustments,
+                ),
             }),
         )
         .bitmaps;
