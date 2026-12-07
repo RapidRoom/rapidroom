@@ -1,4 +1,3 @@
-
 use super::*;
 use base64::{Engine as _, engine::general_purpose};
 use image::{Rgb, RgbImage};

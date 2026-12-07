@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// A horizontal ramp with a hue that changes down the frame, so every scope has spread.

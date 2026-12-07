@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::render::source::SourceTransform;
 use crate::render::uniforms::AllAdjustments;

@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::render::geometry::Crop;
 use rawler::imgop::{Dim2, Point, Rect};

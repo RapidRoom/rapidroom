@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn results_for(id: &str) -> JobResults {

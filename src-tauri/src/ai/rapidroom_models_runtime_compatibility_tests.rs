@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::ai::denoising::DenoiseJob;
 use crate::ai::lama::run_lama_inpainting;

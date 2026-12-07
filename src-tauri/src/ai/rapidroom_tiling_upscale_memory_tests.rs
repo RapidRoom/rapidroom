@@ -1,4 +1,3 @@
-
 use super::*;
 
 // A deterministic substitute for the neural net. Tile-local variation makes

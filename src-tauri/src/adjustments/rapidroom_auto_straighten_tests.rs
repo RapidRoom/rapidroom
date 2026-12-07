@@ -1,4 +1,3 @@
-
 use super::*;
 use image::Luma;
 use imageproc::geometric_transformations::{Border, Interpolation, rotate_about_center};

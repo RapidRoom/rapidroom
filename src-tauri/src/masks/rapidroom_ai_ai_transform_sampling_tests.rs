@@ -1,4 +1,3 @@
-
 use super::*;
 use image::{DynamicImage, ImageFormat, Luma, imageops};
 use std::io::Cursor;

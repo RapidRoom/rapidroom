@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::decode::baseline_exposure::RawExposure;
 use crate::decode::white_balance::WhiteBalance;

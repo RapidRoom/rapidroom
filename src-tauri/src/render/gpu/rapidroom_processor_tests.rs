@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::app::test_support::sample_values;
 use image::{DynamicImage, ImageBuffer, Luma, Rgb};

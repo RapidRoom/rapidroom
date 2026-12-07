@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn noisy_image(w: u32, h: u32) -> Rgb32FImage {
