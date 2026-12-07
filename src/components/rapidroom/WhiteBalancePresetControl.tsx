@@ -21,7 +21,8 @@ export default function WhiteBalancePresetControl({ adjustments, setAdjustments 
   const isRaw = useEditorStore((state) => state.selectedImage?.isRaw ?? false);
   const isReady = useEditorStore((state) => state.selectedImage?.isReady ?? false);
   const activePreset = activeWhiteBalancePreset(adjustments);
-  const options = whiteBalancePresetOptions(isRaw).map((id) => ({
+  const availablePresets = whiteBalancePresetOptions(isRaw);
+  const options = availablePresets.map((id) => ({
     disabled: id === 'custom',
     label: t(`adjustments.color.whiteBalancePreset.${id}`),
     value: id,
@@ -47,7 +48,7 @@ export default function WhiteBalancePresetControl({ adjustments, setAdjustments 
         onChange={selectPreset}
         options={options}
         triggerClassName="bg-surface-secondary mr-0! px-2! py-1.5!"
-        value={activePreset}
+        value={availablePresets.includes(activePreset) ? activePreset : 'custom'}
       />
     </div>
   );

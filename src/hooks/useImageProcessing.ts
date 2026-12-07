@@ -16,6 +16,7 @@ import {
   saveVideoLook,
 } from '../store/videoIntegration';
 import { Adjustments, COPYABLE_ADJUSTMENT_KEYS } from '../utils/adjustments';
+import { includeWhiteBalanceOffsets } from '../utils/adjustmentCapture';
 import { Invokes } from '../types/invokes';
 import { Panel } from '../types/ui';
 import { debouncedSave, getOriginalAdjustments } from './useEditorActions';
@@ -735,6 +736,7 @@ export function useImageProcessing(
             ) {
               delta.lensCorrectionMode = adjustments.lensCorrectionMode;
             }
+            includeWhiteBalanceOffsets(adjustments, delta, includedKeys);
             if (Object.keys(delta).length > 0) {
               otherPaths.forEach((p) => globalImageCache.delete(p));
               invoke<{ failed?: Array<{ path: string; error: string }> } | undefined>(Invokes.ApplyAdjustmentsToPaths, {

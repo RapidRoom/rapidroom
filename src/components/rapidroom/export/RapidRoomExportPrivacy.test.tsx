@@ -106,6 +106,7 @@ it('renders Remove private metadata next to Remove GPS and sends stripPrivateMet
     el.textContent?.includes('export.metadata.removePrivateMetadata'),
   );
   expect(label).toBeTruthy();
+  expect(label!.previousElementSibling?.textContent).toContain('export.metadata.removeGps');
   const checkbox = label!.querySelector('input[type="checkbox"]') as HTMLInputElement;
   expect(checkbox.checked).toBe(false);
 

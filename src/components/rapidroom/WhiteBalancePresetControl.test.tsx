@@ -88,6 +88,21 @@ it('shows only As Shot and Custom for non-raw photos', async () => {
   expect(options[1].getAttribute('disabled')).not.toBeNull();
 });
 
+it('shows Custom when a rendered photo has an absolute RAW preset value', async () => {
+  await act(async () => {
+    useEditorStore.setState({
+      selectedImage: { ...image, path: '/photo.jpg', isRaw: false },
+      adjustments: {
+        ...INITIAL_ADJUSTMENTS,
+        whiteBalance: { temperature: 5500, tint: 10 },
+      },
+    });
+  });
+
+  const trigger = container.querySelector('button[aria-haspopup="listbox"]');
+  expect(trigger?.textContent).toBe('adjustments.color.whiteBalancePreset.custom');
+});
+
 function Harness() {
   const adjustments = useEditorStore((state) => state.adjustments);
   const { setAdjustments } = useEditorActions();

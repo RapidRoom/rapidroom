@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { captureAdjustments } from '../adjustmentCapture';
 import { INITIAL_ADJUSTMENTS } from '../adjustments';
+import { mixAdjustments } from '../presetAmount';
 import { withKelvinWhiteBalance, withRelativeWhiteBalance } from '../whiteBalance';
 import fixture from './lightroomWhiteBalancePresets.fixture.json';
 import {
@@ -44,6 +46,16 @@ describe('white balance presets', () => {
     expect(activeWhiteBalancePreset(kelvinMove)).toBe('custom');
     expect(activeWhiteBalancePreset(relativeMove)).toBe('custom');
     expect(activeWhiteBalancePreset({ ...daylight, tint: 1 })).toBe('custom');
+  });
+
+  it('keeps a captured RAW preset exact when applied over relative white balance', () => {
+    const daylight = applyWhiteBalancePreset(INITIAL_ADJUSTMENTS, 'daylight');
+    const captured = captureAdjustments(daylight, ['whiteBalance', 'temperature', 'tint'], INITIAL_ADJUSTMENTS);
+    const target = { ...INITIAL_ADJUSTMENTS, temperature: 12, tint: -8 };
+    const applied = { ...target, ...mixAdjustments(captured, 100, target) };
+
+    expect(applied).toMatchObject({ temperature: 0, tint: 0, whiteBalance: daylight.whiteBalance });
+    expect(activeWhiteBalancePreset(applied)).toBe('daylight');
   });
 
   it('resets absolute and relative controls for As Shot', () => {
