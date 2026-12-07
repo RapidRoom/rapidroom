@@ -12,7 +12,6 @@ interface NamedPreset {
 interface ExportPresetsListProps<T extends NamedPreset, B extends string> {
   presets: Array<T>;
   currentSettings: Omit<T, 'id' | 'name'>;
-  newPresetDefaults?: Partial<Omit<T, 'id' | 'name'>>;
   onApplyPreset: (preset: T) => void;
   onPresetsChange: (presets: Array<T>) => void;
   builtIns?: Array<OptionItem<B>>;
@@ -26,7 +25,6 @@ interface ExportPresetsListProps<T extends NamedPreset, B extends string> {
 export default function ExportPresetsList<T extends NamedPreset, B extends string = string>({
   presets,
   currentSettings,
-  newPresetDefaults,
   onApplyPreset,
   onPresetsChange,
   builtIns = [],
@@ -62,7 +60,6 @@ export default function ExportPresetsList<T extends NamedPreset, B extends strin
       id: uuidv4(),
       name: newPresetName.trim(),
       ...currentSettings,
-      ...newPresetDefaults,
     } as T;
 
     onPresetsChange([...presets, newPreset]);

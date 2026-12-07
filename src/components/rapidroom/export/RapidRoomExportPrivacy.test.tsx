@@ -103,59 +103,93 @@ async function mountPanel(presets: ExportPreset[]) {
   return () => latest;
 }
 
-it.each([
-  { profile: 'fresh settings', presets: [], startsOn: true },
-  { profile: 'legacy last-used settings', presets: [{ ...legacyPreset, id: '__last_used__' }], startsOn: false },
-])('uses the expected privacy setting for $profile and exports with privacy on', async ({ presets, startsOn }) => {
-  await mountPanel(presets);
-
+function getPrivacyCheckbox() {
   const label = [...host.querySelectorAll('label')].find((el) =>
     el.textContent?.includes('export.metadata.removePrivateMetadata'),
   );
   expect(label).toBeTruthy();
   expect(label!.previousElementSibling?.textContent).toContain('export.metadata.removeGps');
-  const checkbox = label!.querySelector('input[type="checkbox"]') as HTMLInputElement;
-  expect(checkbox.checked).toBe(startsOn);
+  return label!.querySelector('input[type="checkbox"]') as HTMLInputElement;
+}
 
-  if (!startsOn) {
-    await act(async () => checkbox.click());
-    expect(checkbox.checked).toBe(true);
-  }
-
+async function clickExport() {
   const exportButton = [...host.querySelectorAll('button')].find((el) =>
     el.textContent?.includes('export.status.exportSingle'),
   )!;
   await act(async () => exportButton.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  return mocks.invoke.mock.calls.filter(([command]) => command === Invokes.ExportImages).at(-1)?.[1];
+}
 
-  const call = mocks.invoke.mock.calls.find(([command]) => command === Invokes.ExportImages)?.[1];
-  expect(call).toMatchObject({
-    exportSettings: {
-      keepMetadata: true,
-      stripGps: true,
-      stripPrivateMetadata: true,
-    },
-  });
-});
-
-it('saves a new preset with privacy on while preserving existing saved settings', async () => {
-  const lastUsed = { ...legacyPreset, id: '__last_used__' };
-  const settings = await mountPanel([legacyPreset, lastUsed]);
-
+async function saveNewPreset(presetName: string) {
   const add = host.querySelector<HTMLButtonElement>('[data-tooltip="ui.exportPresets.saveAsNewTooltip"]')!;
   await act(async () => add.click());
 
   const name = host.querySelector<HTMLInputElement>('[placeholder="ui.exportPresets.presetNamePlaceholder"]')!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Share');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, presetName);
     name.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await act(async () => name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+}
 
-  const { exportPresets } = settings();
+it.each([
+  { profile: 'fresh settings', presets: [], startsOn: true },
+  { profile: 'legacy last-used settings', presets: [{ ...legacyPreset, id: '__last_used__' }], startsOn: false },
+])('uses the expected privacy setting for $profile and exports that setting', async ({ presets, startsOn }) => {
+  await mountPanel(presets);
+
+  const checkbox = getPrivacyCheckbox();
+  expect(checkbox.checked).toBe(startsOn);
+
+  expect(await clickExport()).toMatchObject({
+    exportSettings: {
+      keepMetadata: true,
+      stripGps: true,
+      stripPrivateMetadata: startsOn,
+    },
+  });
+
+  if (!startsOn) {
+    await act(async () => checkbox.click());
+    expect(checkbox.checked).toBe(true);
+    expect(await clickExport()).toMatchObject({
+      exportSettings: {
+        keepMetadata: true,
+        stripGps: true,
+        stripPrivateMetadata: true,
+      },
+    });
+  }
+});
+
+it('saves a new preset with the current privacy setting from fresh settings, explicit off, and legacy settings', async () => {
+  const freshSettings = await mountPanel([]);
+  await saveNewPreset('Fresh Share');
+  expect(freshSettings().exportPresets?.find((preset) => preset.name === 'Fresh Share')).toMatchObject({
+    stripPrivateMetadata: true,
+  });
+
+  const checkbox = getPrivacyCheckbox();
+  await act(async () => checkbox.click());
+  expect(checkbox.checked).toBe(false);
+  await saveNewPreset('Archive Full');
+  expect(freshSettings().exportPresets?.find((preset) => preset.name === 'Archive Full')).toMatchObject({
+    stripPrivateMetadata: false,
+  });
+
+  await act(async () => root?.unmount());
+  host.remove();
+  resetExportSessionSettings();
+
+  const lastUsed = { ...legacyPreset, id: '__last_used__' };
+  const legacySettings = await mountPanel([legacyPreset, lastUsed]);
+  await saveNewPreset('Legacy Copy');
+
+  const { exportPresets } = legacySettings();
   expect(exportPresets).toContainEqual(legacyPreset);
   expect(exportPresets).toContainEqual(lastUsed);
-  expect(exportPresets?.find((preset) => preset.name === 'Share')).toMatchObject({
+  expect(exportPresets?.find((preset) => preset.name === 'Legacy Copy')).toMatchObject({
     fileFormat: legacyPreset.fileFormat,
-    stripPrivateMetadata: true,
+    stripPrivateMetadata: false,
   });
 });
