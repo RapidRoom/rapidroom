@@ -41,6 +41,7 @@ import { useCloudUsage } from '../../hooks/useCloudUsage';
 import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { workspaceForPreset } from '../../utils/workspacePreset';
+import { isClassicPreset, normalizeWorkspacePreset, type WorkspacePreset } from '../../utils/rapidroom/classicPreset';
 import { useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -990,8 +991,14 @@ export default function SettingsPanel({
   };
 
   const workspaceMode = useUIStore((state) => state.workspaceMode);
-  const selectWorkspacePreset = async (value: 'rapidroom' | 'lightroom') => {
-    if (value === (appSettings?.workspacePreset ?? 'rapidroom') || workspaceMode === 'video') return;
+  const selectWorkspacePreset = async (value: WorkspacePreset) => {
+    const previous = normalizeWorkspacePreset(appSettings?.workspacePreset);
+    if (value === previous || workspaceMode === 'video') return;
+    if (isClassicPreset(value) && isClassicPreset(previous)) {
+      // Classic and Classic dark share one layout; only the greys change.
+      await onSettingsChange({ ...appSettings, workspacePreset: value });
+      return;
+    }
     const ui = useUIStore.getState();
     const current = {
       leftPanelWidth: ui.leftPanelWidth,
@@ -1021,7 +1028,7 @@ export default function SettingsPanel({
       ...appSettings,
       workspacePreset: value,
       workspace,
-      rapidroomWorkspaceBackup: value === 'lightroom' ? current : appSettings?.rapidroomWorkspaceBackup,
+      rapidroomWorkspaceBackup: isClassicPreset(value) ? current : appSettings?.rapidroomWorkspaceBackup,
     });
   };
 
@@ -1425,13 +1432,14 @@ export default function SettingsPanel({
                         <div className="relative w-fit">
                           <select
                             aria-label={t('settings.general.workspacePreset')}
-                            value={appSettings?.workspacePreset ?? 'rapidroom'}
+                            value={normalizeWorkspacePreset(appSettings?.workspacePreset)}
                             disabled={workspaceMode === 'video'}
-                            onChange={(e) => selectWorkspacePreset(e.target.value as 'rapidroom' | 'lightroom')}
+                            onChange={(e) => selectWorkspacePreset(e.target.value as WorkspacePreset)}
                             className="appearance-none rounded border border-border-color bg-surface px-3 py-2 pr-8 text-text-primary disabled:opacity-50"
                           >
                             <option value="rapidroom">RapidRoom</option>
-                            <option value="lightroom">Lightroom Classic</option>
+                            <option value="classic">{t('settings.general.workspacePresetClassic')}</option>
+                            <option value="classic-dark">{t('settings.general.workspacePresetClassicDark')}</option>
                           </select>
                           <ChevronDown
                             aria-hidden="true"

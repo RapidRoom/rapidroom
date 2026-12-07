@@ -37,6 +37,7 @@ import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
 import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
+import { isClassicPreset } from '../utils/rapidroom/classicPreset';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -242,7 +243,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       clearLibrarySelection();
     }
     setUI({ activeView: 'library', slideDirection: 1 });
-    if (useSettingsStore.getState().appSettings?.workspacePreset === 'lightroom') {
+    if (isClassicPreset(useSettingsStore.getState().appSettings?.workspacePreset)) {
       useUIStore.getState().setPanel(Panel.Adjustments);
     }
   }, [refs]);
@@ -264,7 +265,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (openInEditor) {
         setUI({ activeView: 'editor' });
-        if (useSettingsStore.getState().appSettings?.workspacePreset === 'lightroom') {
+        if (isClassicPreset(useSettingsStore.getState().appSettings?.workspacePreset)) {
           useUIStore.getState().setPanel(Panel.Adjustments);
         }
       }

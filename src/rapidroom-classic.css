@@ -1,0 +1,125 @@
+/*
+ * The Classic look. Every rule is scoped to html[data-classic], which is set only
+ * while a Classic preset is selected, so the default look is untouched. The
+ * --classic-* values come from src/utils/rapidroom/classicTokens.ts.
+ */
+
+/* Sliders: one row, thin inset track, no fill, pointed handle with its tip up. */
+html[data-classic] .classic-slider-row {
+  margin-bottom: 0;
+  min-height: var(--classic-slider-row);
+}
+
+html[data-classic] .classic-slider-label {
+  font-size: var(--classic-font-label);
+  line-height: 1.2;
+  font-weight: 400;
+  text-align: right;
+  color: var(--classic-text-label);
+}
+
+html[data-classic] .classic-slider-value {
+  font-size: var(--classic-font-label);
+  line-height: 1.2;
+  font-weight: 400;
+  color: var(--classic-text-value);
+}
+
+html[data-classic] .classic-slider-track {
+  height: 3px;
+  border-radius: 0;
+  background-color: var(--classic-slider-track);
+  border-top: 1px solid var(--classic-slider-track-edge);
+}
+
+html[data-classic] .classic-slider-fill {
+  display: none;
+}
+
+html[data-classic] .classic-slider-tick {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  background-color: var(--classic-slider-track-edge);
+  pointer-events: none;
+}
+
+html[data-classic] .classic-slider-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 15px;
+  border: 0;
+  border-radius: 0;
+  background: var(--classic-slider-handle-image) center / 100% 100% no-repeat;
+}
+
+html[data-classic] .classic-slider-input::-moz-range-thumb {
+  width: 11px;
+  height: 15px;
+  border: 0;
+  border-radius: 0;
+  background: var(--classic-slider-handle-image) center / 100% 100% no-repeat;
+}
+
+/* Sections: a full-width band, the title and disclosure triangle at the right, an inset body. */
+html[data-classic] .classic-section {
+  background-color: var(--classic-panel);
+  border-radius: var(--classic-radius-section);
+}
+
+html[data-classic] .classic-section-header {
+  min-height: var(--classic-section-header);
+  padding: 0 8px;
+  border-radius: var(--classic-radius-section);
+}
+
+html[data-classic] .classic-section-header:hover {
+  background-color: var(--classic-panel);
+}
+
+html[data-classic] .classic-section-title {
+  font-size: var(--classic-font-title);
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: right;
+  color: var(--classic-text-title);
+}
+
+html[data-classic] .classic-section-triangle {
+  width: 14px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--classic-text-title);
+}
+
+html[data-classic] .classic-section-body {
+  margin: 0 4px 4px;
+  padding: 6px 8px;
+  background-color: var(--classic-section-body);
+  border: 1px solid var(--classic-section-edge);
+  border-radius: var(--classic-radius-section);
+}
+
+/* Buttons: flat grey rectangles with a darker 1px edge. */
+html[data-classic] .classic-button {
+  padding: 3px 12px;
+  font-size: var(--classic-font-label);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--classic-control-text);
+  background-color: var(--classic-control);
+  border: 1px solid var(--classic-control-border);
+  border-radius: var(--classic-radius-control);
+  box-shadow: none;
+}
+
+html[data-classic] .classic-button:not(:disabled):hover {
+  background-color: color-mix(in srgb, var(--classic-control) 85%, white);
+}
+
+html[data-classic] .classic-slider-row > .relative {
+  height: var(--classic-slider-row);
+}
