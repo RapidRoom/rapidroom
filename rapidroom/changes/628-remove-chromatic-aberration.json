@@ -3,13 +3,9 @@
   "title": "Remove Chromatic Aberration: lateral CA measured from the photo, with Lightroom's AutoLateralCA mapped",
   "category": "feature",
   "landed": "2026-12-03",
-  "authors": [
-    "yojen7"
-  ],
+  "authors": ["yojen7"],
   "source": "rapidroom with Claude; estimator adapted from pch/rawmakase@82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4 (MIT)",
-  "commits": [
-    "https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4"
-  ],
+  "commits": ["https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4"],
   "upstream_issues": [],
   "upstream_prs": [],
   "rendering_change": true,

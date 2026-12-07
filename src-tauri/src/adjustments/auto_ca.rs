@@ -439,8 +439,9 @@ pub fn enabled(adjustments: &serde_json::Value) -> bool {
     adjustments["autoLateralCa"].as_bool().unwrap_or(false)
 }
 
-/// Full-size demosaiced camera channels, before colour conversion, highlight
-/// reconstruction and colour NR. All recipes of the same source reuse the fit.
+/// Full-size pre-NR inputs to develop, normally demosaiced camera channels
+/// before colour conversion and highlight reconstruction. All recipes of the
+/// same source reuse the fit.
 pub fn measure_raw(path: &std::path::Path) -> Option<AutoCa> {
     if crate::library::file_ops::is_cloud_placeholder(path) {
         return None;

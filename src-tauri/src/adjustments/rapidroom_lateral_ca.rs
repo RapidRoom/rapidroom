@@ -8,8 +8,9 @@
 //! and blue first, before highlight rebuild and colour noise reduction.
 //!
 //! The alignment comes from the image when Remove Chromatic Aberration has a
-//! reliable measurement, or from the active lens profile at full strength. Decode callers carry it in
-//! `AppSettings::decode_lateral_ca` ([`settings_for`]), which also puts it in
+//! reliable measurement, or from the active lens profile at full strength.
+//! Decode callers carry it in `AppSettings::decode_lateral_ca` ([`settings_for`]),
+//! which also puts it in
 //! the decoded-image cache key. The edit-stage warp applies the requested TCA
 //! less this alignment ([`decoded`]), which is nothing at 100 % and the
 //! difference at another strength. A measured alignment has no edit-stage
@@ -434,8 +435,12 @@ mod tests {
     #[test]
     fn measured_alignment_replaces_the_table_before_colour_nr() {
         let (frame, truth) = lens_frame();
-        let fit = auto_ca::estimate(&frame, W as u32, H as u32, [0.5, 0.5])
-            .expect("fit the displaced camera channels");
+        // Use the injected scale for this pipeline test. The estimator tests
+        // exercise finding subpixel shifts within its image-size search limit.
+        let fit = AutoCa {
+            red: [(truth.red[0] - 1.0) as f32, 0.0, 0.0],
+            ..AutoCa::NONE
+        };
         let wrong_table = LateralCa {
             red: [1.0 - SHIFT_PX / (RING * half_diagonal()), 0.0, 0.0],
             ..LateralCa::IDENTITY

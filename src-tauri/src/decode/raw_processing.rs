@@ -476,17 +476,13 @@ fn develop_raw(
         return Ok((DynamicImage::ImageRgb32F(image), capture));
     }
 
-    if measure {
-        if channels < 3 {
-            return Err(anyhow!(
-                "No separate colour channels for lateral CA measurement"
-            ));
-        }
-        let data = map_crop(data, width, channels, crop, |p| [p[0], p[1], p[2]]);
-        let image = rgb_pixels_to_rgb(data, crop.d.w as u32, crop.d.h as u32)?;
-        return Ok((DynamicImage::ImageRgb32F(image), Capture::default()));
+    if measure && channels < 3 {
+        return Err(anyhow!(
+            "No separate colour channels for lateral CA measurement"
+        ));
     }
-
+    // This fallback feeds working RGB to develop. The measurement must see
+    // the same channels the alignment will sample.
     let data = match (channels, &camera_to_working) {
         (1, _) => map_crop(data, width, channels, crop, |p| {
             [p[0].clamp(0.0, clamp_limit); 3]
