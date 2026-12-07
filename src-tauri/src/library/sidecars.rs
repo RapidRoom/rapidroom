@@ -14,8 +14,8 @@ use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warni
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
     add_to_thumbnail_queue, emit_thumbnail_cache_setup_error, emit_thumbnail_generated,
-    generate_single_thumbnail_and_cache, has_ai_patches, increment_thumbnail_progress,
-    resolve_thumbnail_cache_dir, stream_thumbnail_regeneration,
+    generate_single_thumbnail_and_cache, increment_thumbnail_progress, resolve_thumbnail_cache_dir,
+    stream_thumbnail_regeneration,
 };
 use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
@@ -730,11 +730,8 @@ async fn update_sidecars_from_images(
                             create_xmp_if_missing,
                         );
                     }
-                    // A fast analysis base cannot stand in for native repair coordinates,
-                    // which require a fresh full-resolution base for the thumbnail.
                     // #672: this base has no lateral-CA alignment, so a recipe with TCA decodes its own.
                     Ok(fingerprint
-                        .filter(|_| !fast_decode || !has_ai_patches(&existing_metadata.adjustments))
                         .filter(|_| {
                             crate::adjustments::rapidroom_lateral_ca::for_recipe(
                                 path,

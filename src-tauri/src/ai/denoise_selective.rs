@@ -234,7 +234,7 @@ fn compose(pair_path: &Path, output: &Path, amount: f32, invert: bool) -> Result
         pair.height,
         1.0,
         (0.0, 0.0),
-        None,
+        crate::masks::generation::MaskContent::default(),
     )
     .ok_or("Saved Subject mask could not be rendered")?;
     let mut result = original.clone();

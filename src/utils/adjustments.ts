@@ -3,10 +3,11 @@ import type { ClipSettings } from '../types/video';
 import { Crop } from 'react-image-crop';
 import { v4 as uuidv4 } from 'uuid';
 import type { ParseKeys } from 'i18next';
-import { SubMask, SubMaskMode } from '../types/masks';
+import { Mask, SubMask, SubMaskMode } from '../types/masks';
 import type { AdjustmentLayout, AppSettings } from '../types/settings';
 import type { WhiteBalance } from './whiteBalance';
 import defaultAdjustments from './defaultAdjustments.json';
+import { withAnchors } from './maskUtils';
 
 export enum ActiveChannel {
   Blue = 'blue',
@@ -120,6 +121,7 @@ export enum DetailsAdjustment {
   NegativeExposure = 'negativeExposure',
   NegativeGreenWeight = 'negativeGreenWeight',
   NegativeRedWeight = 'negativeRedWeight',
+  ShakeReductionEnabled = 'shakeReductionEnabled',
   Sharpness = 'sharpness',
   SharpnessThreshold = 'sharpnessThreshold',
   ChromaticAberrationRedCyan = 'chromaticAberrationRedCyan',
@@ -466,6 +468,7 @@ export interface Adjustments {
   negativeBlueWeight: number;
   negativeContrast: number;
   negativeConversionEnabled: boolean;
+  shakeReductionEnabled: boolean;
   negativeExposure: number;
   negativeGreenWeight: number;
   negativeRedWeight: number;
@@ -509,6 +512,16 @@ export interface AiPatch {
   subMasks: Array<SubMask>;
   visible: boolean;
 }
+
+type PatchShape = { subMasks: Array<Partial<SubMask>> };
+
+const STAMP_TYPES = [Mask.Clone, Mask.Heal];
+const LIVE_TYPES = [...STAMP_TYPES, Mask.Liquify, Mask.Retouch];
+
+const hasType = (patch: PatchShape, types: Array<Mask>) =>
+  patch.subMasks.some((subMask) => !!subMask.type && types.includes(subMask.type));
+
+export const isStampPatch = (patch: PatchShape) => hasType(patch, STAMP_TYPES);
 
 export interface Color {
   color: string;
@@ -980,13 +993,17 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     };
   });
 
-  const normalizedAiPatches = (loadedAdjustments.aiPatches || []).map((patch: any) => ({
-    visible: true,
-    ...patch,
-    subMasks: normalizeSubMasks(patch.subMasks),
-  }));
+  const normalizedAiPatches = (loadedAdjustments.aiPatches || []).map((patch: any) => {
+    const subMasks = normalizeSubMasks(patch.subMasks);
+    return {
+      visible: true,
+      ...patch,
+      subMasks,
+      ...(hasType({ subMasks }, LIVE_TYPES) && { patchData: null }),
+    };
+  });
 
-  return {
+  return withAnchors({
     ...INITIAL_ADJUSTMENTS,
     ...loadedValues,
     guidedPerspective: {
@@ -1082,7 +1099,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     aiPatches: normalizedAiPatches,
     activeTools: getActiveTools(loadedAdjustments),
     sharpnessThreshold: loadedAdjustments.sharpnessThreshold ?? INITIAL_ADJUSTMENTS.sharpnessThreshold,
-  };
+  } as unknown as Adjustments);
 };
 
 export const MONOCHROME_ADJUSTMENT_KEYS = [
@@ -1173,6 +1190,10 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
     {
       label: 'modals.copyPaste.groups.aiUpscale',
       keys: [DetailsAdjustment.AiUpscaleEnabled, DetailsAdjustment.AiUpscaleDetail],
+    },
+    {
+      label: 'modals.copyPaste.groups.shakeReduction',
+      keys: [DetailsAdjustment.ShakeReductionEnabled],
     },
     {
       label: 'modals.copyPaste.groups.chromaticAberration',
@@ -1454,6 +1475,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     DetailsAdjustment.AiDenoiseDetail,
     DetailsAdjustment.AiUpscaleEnabled,
     DetailsAdjustment.AiUpscaleDetail,
+    DetailsAdjustment.ShakeReductionEnabled,
     DetailsAdjustment.ChromaticAberrationRedCyan,
     DetailsAdjustment.ChromaticAberrationBlueYellow,
     DetailsAdjustment.DefringePurpleAmount,
@@ -1654,8 +1676,12 @@ export const getVisibleAdjustmentSections = (layout?: AdjustmentLayout): string[
 
 export const DEFAULT_HIDDEN_ADJUSTMENT_TOOLS = ['chromaticAberration', 'colorCalibration'];
 
+const MERGED_TOOLS: Record<string, string> = { superResolution: 'enhance' };
+
+const currentToolId = (id: string): string => MERGED_TOOLS[id] ?? id;
+
 export const getHiddenAdjustmentTools = (layout?: AdjustmentLayout): string[] =>
-  layout?.hiddenTools ?? DEFAULT_HIDDEN_ADJUSTMENT_TOOLS;
+  layout?.hiddenTools?.map(currentToolId) ?? DEFAULT_HIDDEN_ADJUSTMENT_TOOLS;
 
 export const withAdjustmentLayout = (settings: AppSettings, changes: Partial<AdjustmentLayout>): AppSettings => ({
   ...settings,
@@ -1681,7 +1707,7 @@ export const ADJUSTMENT_SECTION_TOOLS: Record<string, Array<AdjustmentSectionToo
     { id: 'sharpening', label: 'adjustments.details.sharpening' },
     { id: 'presence', label: 'adjustments.details.presence' },
     { id: 'noiseReduction', label: 'adjustments.details.noiseReduction' },
-    { id: 'superResolution', label: 'adjustments.details.superResolution' },
+    { id: 'enhance', label: 'adjustments.details.enhance', subTools: ['shakeReduction', 'superResolution'] },
     { id: 'chromaticAberration', label: 'adjustments.details.chromaticAberration' },
     { id: 'negativeConversion', label: 'adjustments.details.negativeConversion' },
   ],
@@ -1763,7 +1789,7 @@ export const mergeActiveTools = (base: ToolStateSource, overrides: ToolStateSour
 });
 
 export const getAdjustmentToolOrder = (section: string, toolOrder?: Record<string, string[]>): string[] =>
-  reconcileOrder(getAdjustmentSectionToolIds(section), toolOrder?.[section]);
+  reconcileOrder(getAdjustmentSectionToolIds(section), toolOrder?.[section]?.map(currentToolId));
 
 export function createResetAdjustmentsForImage(_image: { width: number; height: number } | null): Adjustments {
   return { ...INITIAL_ADJUSTMENTS, aiPatches: [] };

@@ -60,6 +60,7 @@ import { type Option, Panel } from '../types/ui';
 import { type SelectedImage } from '../types/editor';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import i18n from 'i18next';
+import { withAnchors } from '../utils/maskUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import {
   photoEditorImage,
@@ -404,7 +405,7 @@ export function useEditorActions() {
       setEditor((state) => {
         if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
-        const newAdjustments = typeof value === 'function' ? value(prev) : { ...prev, ...value };
+        const newAdjustments = withAnchors(typeof value === 'function' ? value(prev) : { ...prev, ...value });
         if (newAdjustments === prev) return state;
         if (state.selectedImage) {
           bufferEditorDraftDuringImport(state.selectedImage.path, newAdjustments);
