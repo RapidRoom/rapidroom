@@ -152,12 +152,16 @@ jobs:
       - name: Compare with ci-reference.json
         id: compare
         if: ${{ !inputs.record && hashFiles('rapidroom/regression/ci-reference.json') != '' }}
+        # A PR labelled rendering-change changes pixels on purpose: differences are reported, not failed.
+        # They still need the maintainer's render OK, and the reference is refreshed when it merges.
+        # Without the label, any difference is unexpected and fails the check. Determinism always fails.
+        continue-on-error: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'rendering-change') }}
         run: |
           python3 rapidroom/regression/baseline.py check "$REFERENCE" "$WORK/run1" \
             --json "$WORK/report/diff-summary.json" --copy-differing "$WORK/report/differing"
 
       - name: Before/after panels from the checked base
-        if: failure() && github.event_name == 'pull_request' && (steps.compare.outcome == 'failure' || steps.determinism.outcome == 'failure')
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.compare.outcome == 'failure' || steps.determinism.outcome == 'failure') }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -191,8 +195,24 @@ jobs:
           find "$WORK/run1" -name '*.log' -exec cp --parents '{}' "$WORK/report/logs" \; 2>/dev/null || true
           rm -rf "$WORK/run1" "$WORK/run2" "$WORK/base" "$WORK/report/differing" "$WORK/report/nondeterministic"
 
+      - name: Summary
+        if: ${{ !cancelled() && steps.compare.outcome != '' && steps.compare.outcome != 'skipped' }}
+        run: |
+          total=$(jq -r '.n_images // "?"' "$WORK/report/diff-summary.json" 2>/dev/null || echo "?")
+          differ=$(jq -r '.n_failed // "?"' "$WORK/report/diff-summary.json" 2>/dev/null || echo "?")
+          if [ "${{ steps.compare.outcome }}" = "success" ]; then
+            echo "### Regression: all renders match the reference" >> "$GITHUB_STEP_SUMMARY"
+          elif [ "${{ steps.compare.conclusion }}" = "success" ]; then
+            echo "### Regression: expected render change ($differ of $total renders differ)" >> "$GITHUB_STEP_SUMMARY"
+            echo "This PR is labelled rendering-change. Renders were deterministic. The differences need the maintainer's render OK; the before/after panels are in the regression-diff artifact." >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Expected render change: $differ of $total renders differ from the reference (awaiting the maintainer's render OK)."
+          else
+            echo "### Regression: UNEXPECTED render change ($differ of $total renders differ)" >> "$GITHUB_STEP_SUMMARY"
+            echo "This PR is not labelled rendering-change, so pixel changes are treated as a bug." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload the differing renders and diff summary
-        if: failure()
+        if: ${{ failure() || steps.compare.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
         with:
           name: regression-diff

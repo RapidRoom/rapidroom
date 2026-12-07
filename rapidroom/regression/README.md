@@ -18,6 +18,8 @@ The maintainers run this locally on a real GPU. Issue #6 tracks running it in CI
 
 `.github/workflows/regression.yml` runs a subset of the check on GitHub Actions (ubuntu-24.04, no GPU). It runs on pull requests that touch `src-tauri/**` or `rapidroom/regression/**`, on pushes to `main`, and on demand (workflow_dispatch). It isn't a required check yet.
 
+**Expected render changes.** On a PR labelled `rendering-change`, differences from `ci-reference.json` are reported, not failed: the check passes with a notice and a job summary ("expected render change: N of 18 renders differ"), and the before/after panels are still uploaded. The maintainer's render OK is still needed, and the reference is refreshed when the PR merges. Without the label, any difference fails the check as an unexpected change. Renders that differ between the two runs (determinism) always fail. Adding or removing the label re-runs the check.
+
 - **Renderer:** Mesa lavapipe, the software Vulkan driver (`mesa-vulkan-drivers`). The headless export still starts GTK, so it runs under `xvfb-run`.
 - **Subset:** 6 raws × all 3 adjustment sets = 18 renders: `sony-a7cr-18mp-lossless-s` (Sony lossless M/S), `sony-a7c2-15mp-compressed`, `canon-r50-24mp-craw`, `nikon-zfc-21mp-lossless`, `fuji-xt4-26mp-lossless` (X-Trans) and `google-pixel7pro-dng` (phone DNG). The raws are cached with `actions/cache`, keyed on `corpus.json`'s hash.
 - **Reference:** lavapipe renders differently from a GPU, so the reference can't come from the maintainers' machines. It is recorded on the runner as `ci-reference.json`: per image, the dimensions and the SHA-256 of the decoded 16-bit pixels. `baseline.py check` compares only those.
