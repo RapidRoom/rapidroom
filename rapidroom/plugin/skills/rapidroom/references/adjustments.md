@@ -185,6 +185,12 @@ The raw-photo GUI presets write the following absolute `whiteBalance` values and
 | `aiUpscaleEnabled` | boolean | `false` |              |      |       | Turns on upstream 2× AI super-resolution: the model runs once per photo (cached) and the editor and export work at twice the resolution. Global only. |
 | `aiUpscaleDetail`  | number  | `30`    | 0 to 100     | 1    |       | + adds back more noise-aware fine detail from the source on the 2× result (0–100, default 30). Needs `aiUpscaleEnabled`.                              |
 
+### Shake Reduction
+
+| Key                     | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                      |
+| ----------------------- | ------- | ------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shakeReductionEnabled` | boolean | `false` |              |      |       | Turns on upstream AI shake reduction: a model sharpens blur from handheld camera shake once per photo (cached) before AI denoise and upscale. Global only. |
+
 ### Chromatic Aberration
 
 | Key                             | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                            |

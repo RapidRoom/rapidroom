@@ -107,11 +107,13 @@ fn render(
         black: [512.0; 4],
         scale: 1.0 / (WHITE - 512.0),
         wb: [2.1, 1.0, 1.6],
+        noise: 0.0,
     };
     let finish = Finish {
         camera: None,
         orientation: rawler::Orientation::Normal,
         denoise: 0.0,
+        floor: [0.0; 3],
         lateral_ca: None,
     };
     let image = with_kernels(&gpu.device, |kernels| {

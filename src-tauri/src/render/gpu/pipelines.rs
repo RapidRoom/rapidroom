@@ -17,8 +17,7 @@ type SpecializedPipelines =
 
 pub const ALL_SHADER_FEATURES: u32 = u32::MAX;
 #[cfg(test)]
-pub const SHADER_FEATURES: [u32; 16] = [
-    F_NOISE_REDUCTION,
+pub const SHADER_FEATURES: [u32; 15] = [
     F_HSL,
     F_MASKS,
     F_SHARPEN,
@@ -35,8 +34,6 @@ pub const SHADER_FEATURES: [u32; 16] = [
     F_INFLUENCE,
     F_DEFRINGE,
 ];
-
-const F_NOISE_REDUCTION: u32 = 1;
 
 const F_HSL: u32 = 2;
 
@@ -94,11 +91,6 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
             features |= flag;
         }
     };
-    set(
-        F_NOISE_REDUCTION,
-        any(g.luma_noise_reduction, |m| m.luma_noise_reduction)
-            || any(g.color_noise_reduction, |m| m.color_noise_reduction),
-    );
     set(
         F_HSL,
         hsl_nonzero(&g.hsl) || masks.iter().any(|m| hsl_nonzero(&m.hsl)),

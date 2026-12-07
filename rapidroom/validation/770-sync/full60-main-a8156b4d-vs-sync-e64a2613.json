@@ -1,0 +1,2002 @@
+{
+  "kind": "rapidraw-baseline-compare",
+  "created": "2026-12-05T17:29:34-10:00",
+  "refdir": "/run/media/josh/PHOTOBACKUP/rapidroom-scratch/rendering-review/full60-main-a8156b4d",
+  "testdir": "/run/media/josh/PHOTOBACKUP/rapidroom-scratch/rendering-review/full60-sync-e64a2613",
+  "ref_engine": {
+    "path": "/mnt/build/tmp/sync-1205/bin/main-a8156b4d/rapidroom-RapidRoom-rapidroom-a8156b4d3c7d/rapidroom",
+    "sha256": "73f4b51874499a6a8b289f3f493d0eeddd1feea319415d8ac694bb5de4893cd0",
+    "build_info": null,
+    "package": null
+  },
+  "test_engine": {
+    "path": "/mnt/build/tmp/sync-1205/bin/sync-e64a2613/rapidroom-RapidRoom-rapidroom-e64a2613cd6d/rapidroom",
+    "sha256": "3fbe8da8675b9518f06bcfd10c13880fa82e43688f8cc2d57077e584496b7fdb",
+    "build_info": null,
+    "package": null
+  },
+  "tolerances_file": "regression/tolerances.json",
+  "profile": "exact",
+  "tolerances": {
+    "_why": "Same machine, same GPU driver. Measured: 60/60 renders bit-identical run to run, and 60/60 bit-identical between the daily build and stock 1.6.4. Any difference here is a real change.",
+    "max_abs": 0,
+    "mean_abs": 0,
+    "psnr_db_min": 1000,
+    "pct_over_threshold": 0,
+    "de00_mean": 0,
+    "de00_p99": 0
+  },
+  "pixel_threshold_codes": 257,
+  "de00_downsample_long_side": 1024,
+  "same_environment": true,
+  "reference_check": null,
+  "n_compared": 60,
+  "n_missing": 0,
+  "n_failed": 60,
+  "n_identical": 0,
+  "worst": {
+    "max_abs": 45386,
+    "mean_abs": 3569.215599152778,
+    "psnr_db_min": 22.750359740167685,
+    "pct_over_threshold": 99.83571666666667,
+    "de00_mean": 4.346537302730851,
+    "de00_p99": 15.67935689001453,
+    "de00_max": 27.6490284801036
+  },
+  "pass": false,
+  "images": [
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "apple-iphone12pro-proraw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        3024,
+        4032
+      ],
+      "test_size": [
+        3024,
+        4032
+      ],
+      "ref_pixel_sha256": "8393dcafd962aad6c46ef9b4916e6d08bb3f052f76d6c8c9ce3ab287d76b4650",
+      "test_pixel_sha256": "db7c7d37974a3f9a12c5070c5b6b1a2fd3a8e23d610c52d8d77f501edfbfa0d5",
+      "identical": false,
+      "max_abs": 4636,
+      "mean_abs": 89.70458313212116,
+      "psnr_db": 52.81570023295784,
+      "pct_over_threshold": 9.705819056017468,
+      "de00_mean": 0.051489367098410566,
+      "de00_p99": 0.29909802261276014,
+      "de00_max": 1.7937380582525257,
+      "violations": [
+        "max_abs 4636 > 0",
+        "mean_abs 89.705 > 0",
+        "PSNR 52.8 < 1000",
+        "pct>thr 9.7058% > 0%",
+        "dE00 mean 0.0515 > 0",
+        "dE00 p99 0.299 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "canon-r50-24mp-craw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "9f4970ad849ce9843c0ae96dc2c26c276f10240ce1af32e08c4e66905719251b",
+      "test_pixel_sha256": "fab4e57039db5eab248b98f436507ce132ea3a85979826668b7df25fff4c0d5b",
+      "identical": false,
+      "max_abs": 19233,
+      "mean_abs": 982.3326846944444,
+      "psnr_db": 32.61765947384953,
+      "pct_over_threshold": 92.4622875,
+      "de00_mean": 2.176285662201649,
+      "de00_p99": 13.009411139074063,
+      "de00_max": 23.81436493615511,
+      "violations": [
+        "max_abs 19233 > 0",
+        "mean_abs 982.333 > 0",
+        "PSNR 32.6 < 1000",
+        "pct>thr 92.4623% > 0%",
+        "dE00 mean 2.1763 > 0",
+        "dE00 p99 13.009 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "canon-r6m2-24mp-raw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "276b8384396370486bf86d44155a9b2dbef933efba126e1845b500d0fe0cc058",
+      "test_pixel_sha256": "f56aee91d2893a98b6ce1c492eb59bbdc99503392ac12bed85f672ee228fea0e",
+      "identical": false,
+      "max_abs": 7346,
+      "mean_abs": 107.8393205,
+      "psnr_db": 51.15316451575444,
+      "pct_over_threshold": 11.767545833333333,
+      "de00_mean": 0.04390830805802945,
+      "de00_p99": 0.25553363741229673,
+      "de00_max": 5.137532478238451,
+      "violations": [
+        "max_abs 7346 > 0",
+        "mean_abs 107.839 > 0",
+        "PSNR 51.2 < 1000",
+        "pct>thr 11.7675% > 0%",
+        "dE00 mean 0.0439 > 0",
+        "dE00 p99 0.256 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "fuji-xh2-40mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5152,
+        7728
+      ],
+      "test_size": [
+        5152,
+        7728
+      ],
+      "ref_pixel_sha256": "9a43420c7056080fbee3abf637a95c17434ac2798daf823a590cc8ff5b975708",
+      "test_pixel_sha256": "76c087f99a2497945f04fa6cf3e8089bc398e3c8830dfef395432dc961239713",
+      "identical": false,
+      "max_abs": 6219,
+      "mean_abs": 59.609319886291786,
+      "psnr_db": 56.71165863503292,
+      "pct_over_threshold": 3.788670182156038,
+      "de00_mean": 0.018685406790471145,
+      "de00_p99": 0.11038121186967122,
+      "de00_max": 0.9659869462421261,
+      "violations": [
+        "max_abs 6219 > 0",
+        "mean_abs 59.609 > 0",
+        "PSNR 56.7 < 1000",
+        "pct>thr 3.7887% > 0%",
+        "dE00 mean 0.0187 > 0",
+        "dE00 p99 0.110 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "fuji-xt4-26mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6240,
+        4160
+      ],
+      "test_size": [
+        6240,
+        4160
+      ],
+      "ref_pixel_sha256": "aa7a5cc30b99573a445506ad8bdbabfccbf343e2fc113d333e9954a68e3331e9",
+      "test_pixel_sha256": "1a54bb910865783a4ac217121bab2cf82590949a9fe4020fd675ea81792ab276",
+      "identical": false,
+      "max_abs": 5120,
+      "mean_abs": 84.52729052381245,
+      "psnr_db": 53.25719851571269,
+      "pct_over_threshold": 7.066013313609467,
+      "de00_mean": 0.028282590777035065,
+      "de00_p99": 0.1537446855053717,
+      "de00_max": 1.944595612899272,
+      "violations": [
+        "max_abs 5120 > 0",
+        "mean_abs 84.527 > 0",
+        "PSNR 53.3 < 1000",
+        "pct>thr 7.0660% > 0%",
+        "dE00 mean 0.0283 > 0",
+        "dE00 p99 0.154 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "google-pixel7pro-dng",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        3866,
+        2908
+      ],
+      "test_size": [
+        3866,
+        2908
+      ],
+      "ref_pixel_sha256": "37299b90268dc249ed0074ebb23b752abf548e74e3a25cdc4adf935c690ccc7d",
+      "test_pixel_sha256": "a4fcd6b1ad7a212818630468ad877c917192a4d63299fdb31aac8f39a4d03d0d",
+      "identical": false,
+      "max_abs": 6291,
+      "mean_abs": 78.08715084040719,
+      "psnr_db": 55.31820391526284,
+      "pct_over_threshold": 4.326915208309169,
+      "de00_mean": 0.039311290336889064,
+      "de00_p99": 0.17451079153774074,
+      "de00_max": 3.5270625829176683,
+      "violations": [
+        "max_abs 6291 > 0",
+        "mean_abs 78.087 > 0",
+        "PSNR 55.3 < 1000",
+        "pct>thr 4.3269% > 0%",
+        "dE00 mean 0.0393 > 0",
+        "dE00 p99 0.175 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "nikon-zf-24mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6048,
+        4032
+      ],
+      "test_size": [
+        6048,
+        4032
+      ],
+      "ref_pixel_sha256": "871022d6009e5f6e75b655046b7f599c61b9b0c81b7ebb25e1e62928820c6bec",
+      "test_pixel_sha256": "f9f600ad522afd71af55e8286a98aba643234acffeb39770432def0b8e567afe",
+      "identical": false,
+      "max_abs": 6675,
+      "mean_abs": 86.44447361474168,
+      "psnr_db": 53.093079840812514,
+      "pct_over_threshold": 8.794262303686907,
+      "de00_mean": 0.039715616225156083,
+      "de00_p99": 0.20234031531826363,
+      "de00_max": 4.648477134387599,
+      "violations": [
+        "max_abs 6675 > 0",
+        "mean_abs 86.444 > 0",
+        "PSNR 53.1 < 1000",
+        "pct>thr 8.7943% > 0%",
+        "dE00 mean 0.0397 > 0",
+        "dE00 p99 0.202 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "nikon-zfc-21mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5568,
+        3712
+      ],
+      "test_size": [
+        5568,
+        3712
+      ],
+      "ref_pixel_sha256": "b19bf5c034dd5e2039095ffbf888fa37fbcf4165d7a9fd5ab7e52da9cb29e923",
+      "test_pixel_sha256": "fce297d298169737f08911352ed148f5407226135142bb90fb3ee8eeab5252c3",
+      "identical": false,
+      "max_abs": 10615,
+      "mean_abs": 88.67505881115095,
+      "psnr_db": 53.66695662886107,
+      "pct_over_threshold": 7.979885831599287,
+      "de00_mean": 0.033742341692089596,
+      "de00_p99": 0.17053506205428023,
+      "de00_max": 4.230815314207077,
+      "violations": [
+        "max_abs 10615 > 0",
+        "mean_abs 88.675 > 0",
+        "PSNR 53.7 < 1000",
+        "pct>thr 7.9799% > 0%",
+        "dE00 mean 0.0337 > 0",
+        "dE00 p99 0.171 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "om-om1-20mp",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5184,
+        3888
+      ],
+      "test_size": [
+        5184,
+        3888
+      ],
+      "ref_pixel_sha256": "3cbf8af1d057c1153bf0e3f7a4c974f195104c26100af4645c3dc0288c6c0cea",
+      "test_pixel_sha256": "df5e2ceeaf5621411971bc82a9c1175c80800bf3eaef4af2aec864eb7ef0515a",
+      "identical": false,
+      "max_abs": 7107,
+      "mean_abs": 115.12383194201003,
+      "psnr_db": 51.18598339809373,
+      "pct_over_threshold": 14.148551414926587,
+      "de00_mean": 0.06453485285685104,
+      "de00_p99": 0.29249501330281474,
+      "de00_max": 2.953490561779572,
+      "violations": [
+        "max_abs 7107 > 0",
+        "mean_abs 115.124 > 0",
+        "PSNR 51.2 < 1000",
+        "pct>thr 14.1486% > 0%",
+        "dE00 mean 0.0645 > 0",
+        "dE00 p99 0.292 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "panasonic-s5m2-24mp",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "ff2358afdf8f9740309deabe9b21a4b9d6867cc954972b09c4dbbaa419e73883",
+      "test_pixel_sha256": "962914e80f75270145f37662998e44f984c01989aa8c24889c2b297addc2398b",
+      "identical": false,
+      "max_abs": 9501,
+      "mean_abs": 132.10898356944443,
+      "psnr_db": 49.071054161791416,
+      "pct_over_threshold": 19.587979166666667,
+      "de00_mean": 0.07390094662240988,
+      "de00_p99": 0.40040807824589625,
+      "de00_max": 4.626146014437825,
+      "violations": [
+        "max_abs 9501 > 0",
+        "mean_abs 132.109 > 0",
+        "PSNR 49.1 < 1000",
+        "pct>thr 19.5880% > 0%",
+        "dE00 mean 0.0739 > 0",
+        "dE00 p99 0.400 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "ricoh-griiix-24mp-dng",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "f1fa43aa6e1910dd76a1df46953e21446c22228b8a375bdd5f46c0d14f527870",
+      "test_pixel_sha256": "18ca2508baf4670b512dea21fd9331277a6d2d8621d0bf4e23a27cd898f80f64",
+      "identical": false,
+      "max_abs": 13980,
+      "mean_abs": 80.11886034722222,
+      "psnr_db": 54.195766161403505,
+      "pct_over_threshold": 6.1995708333333335,
+      "de00_mean": 0.03147271473712951,
+      "de00_p99": 0.1995296025832658,
+      "de00_max": 4.898756360327682,
+      "violations": [
+        "max_abs 13980 > 0",
+        "mean_abs 80.119 > 0",
+        "PSNR 54.2 < 1000",
+        "pct>thr 6.1996% > 0%",
+        "dE00 mean 0.0315 > 0",
+        "dE00 p99 0.200 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7c2-15mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4608,
+        3072
+      ],
+      "test_size": [
+        4608,
+        3072
+      ],
+      "ref_pixel_sha256": "4c3c11d21a35d38411cb40468d26601a40a63f381e7e9b6c8f34fa76916462d2",
+      "test_pixel_sha256": "7a5519c5d6b32ff8fe03f1fe0c6b9429ab2124626634100569e2a63b0a73e771",
+      "identical": false,
+      "max_abs": 6772,
+      "mean_abs": 109.48419008137267,
+      "psnr_db": 51.33971162428423,
+      "pct_over_threshold": 13.659265306260851,
+      "de00_mean": 0.050684805832626044,
+      "de00_p99": 0.23029640528801235,
+      "de00_max": 1.6527346947232973,
+      "violations": [
+        "max_abs 6772 > 0",
+        "mean_abs 109.484 > 0",
+        "PSNR 51.3 < 1000",
+        "pct>thr 13.6593% > 0%",
+        "dE00 mean 0.0507 > 0",
+        "dE00 p99 0.230 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7c2-15mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4608,
+        3072
+      ],
+      "test_size": [
+        4608,
+        3072
+      ],
+      "ref_pixel_sha256": "00acc96c863f9db075bd33b0037803487e3307f5462ccb26b7ff12c5cc79dbcf",
+      "test_pixel_sha256": "85868b805ebedfbcc5637753fc68e2f9295d8bc996bb13be857f36a34ad63524",
+      "identical": false,
+      "max_abs": 4925,
+      "mean_abs": 102.9136979844835,
+      "psnr_db": 52.04176097678611,
+      "pct_over_threshold": 11.335302282262731,
+      "de00_mean": 0.04824620001454055,
+      "de00_p99": 0.21441653924296566,
+      "de00_max": 1.2954866104864138,
+      "violations": [
+        "max_abs 4925 > 0",
+        "mean_abs 102.914 > 0",
+        "PSNR 52.0 < 1000",
+        "pct>thr 11.3353% > 0%",
+        "dE00 mean 0.0482 > 0",
+        "dE00 p99 0.214 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7c2-33mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "cd078f5a3f753031261549703b4f6946e0986a610232243caf20df41966e765f",
+      "test_pixel_sha256": "42439e4cf138d9a30ad5b658df727eb6b7cf24ade50185947de92d5f55926f2f",
+      "identical": false,
+      "max_abs": 5904,
+      "mean_abs": 92.86991129104246,
+      "psnr_db": 52.68490545015759,
+      "pct_over_threshold": 10.495041503448114,
+      "de00_mean": 0.03846164885613462,
+      "de00_p99": 0.16734162501163757,
+      "de00_max": 0.8788329893276808,
+      "violations": [
+        "max_abs 5904 > 0",
+        "mean_abs 92.870 > 0",
+        "PSNR 52.7 < 1000",
+        "pct>thr 10.4950% > 0%",
+        "dE00 mean 0.0385 > 0",
+        "dE00 p99 0.167 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7c2-33mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "f396b73522487dd44692b5ea7ffddf74b195f1e268da6bf4e6acf5c44bd22dc5",
+      "test_pixel_sha256": "ca8053df7f9c4a6692e0066e8edcb3f2a34c30acd502c48af60baa5431589ed1",
+      "identical": false,
+      "max_abs": 6838,
+      "mean_abs": 96.67252419894224,
+      "psnr_db": 52.33284019607319,
+      "pct_over_threshold": 11.183460951671671,
+      "de00_mean": 0.04032921514178958,
+      "de00_p99": 0.18041315592911436,
+      "de00_max": 1.5121669059127256,
+      "violations": [
+        "max_abs 6838 > 0",
+        "mean_abs 96.673 > 0",
+        "PSNR 52.3 < 1000",
+        "pct>thr 11.1835% > 0%",
+        "dE00 mean 0.0403 > 0",
+        "dE00 p99 0.180 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7c2-37mp-4x3",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "0ac05141b7194437e044fbf3b7efb91e75b12c42b19f31c7b871f58d2fe90140",
+      "test_pixel_sha256": "55195e8fe73e8eb91fed2e93c7e75e5b206abafe8acbb3f728717c79c20d39b6",
+      "identical": false,
+      "max_abs": 5872,
+      "mean_abs": 89.27375162852044,
+      "psnr_db": 53.11368908412887,
+      "pct_over_threshold": 9.507499012869832,
+      "de00_mean": 0.03650406383341821,
+      "de00_p99": 0.15476601766001205,
+      "de00_max": 1.539845625315545,
+      "violations": [
+        "max_abs 5872 > 0",
+        "mean_abs 89.274 > 0",
+        "PSNR 53.1 < 1000",
+        "pct>thr 9.5075% > 0%",
+        "dE00 mean 0.0365 > 0",
+        "dE00 p99 0.155 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7cr-18mp-lossless-s",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4752,
+        3168
+      ],
+      "test_size": [
+        4752,
+        3168
+      ],
+      "ref_pixel_sha256": "f54670ace9ef43223bda81b5f5811487fad9119243c45a231b784710f98e22f8",
+      "test_pixel_sha256": "0937768beb011f05b223cf89b33d453519bb39ea1be9ce0fa2cdd3bfcb7bfd80",
+      "identical": false,
+      "max_abs": 7144,
+      "mean_abs": 138.8848613670728,
+      "psnr_db": 48.66078299582676,
+      "pct_over_threshold": 17.675651719212325,
+      "de00_mean": 0.05862828177236117,
+      "de00_p99": 0.2811939731132689,
+      "de00_max": 4.527187987851778,
+      "violations": [
+        "max_abs 7144 > 0",
+        "mean_abs 138.885 > 0",
+        "PSNR 48.7 < 1000",
+        "pct>thr 17.6757% > 0%",
+        "dE00 mean 0.0586 > 0",
+        "dE00 p99 0.281 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7cr-26mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6240,
+        4160
+      ],
+      "test_size": [
+        6240,
+        4160
+      ],
+      "ref_pixel_sha256": "8d8ee034343d46576a580d6fc21535363af6c97e7502f6dac057f6ba32e0a2a2",
+      "test_pixel_sha256": "d79269fcec1ed31bcd3c4ecc9419a65e6997fe20cf861307de11252463adc733",
+      "identical": false,
+      "max_abs": 6547,
+      "mean_abs": 138.89659086589825,
+      "psnr_db": 49.621100986503365,
+      "pct_over_threshold": 17.665618836291912,
+      "de00_mean": 0.0486369406272378,
+      "de00_p99": 0.21091670455899247,
+      "de00_max": 3.228260767153474,
+      "violations": [
+        "max_abs 6547 > 0",
+        "mean_abs 138.897 > 0",
+        "PSNR 49.6 < 1000",
+        "pct>thr 17.6656% > 0%",
+        "dE00 mean 0.0486 > 0",
+        "dE00 p99 0.211 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7cr-61mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        9504,
+        6336
+      ],
+      "test_size": [
+        9504,
+        6336
+      ],
+      "ref_pixel_sha256": "2ecb54f307d398a8f71d30b0bdf98ad7ac9182277745b22f43713919cbf75c19",
+      "test_pixel_sha256": "fa780c6c2877db0e1d2acd18c98b52d95d6ca33ee83d808110d21c7fde5df3ff",
+      "identical": false,
+      "max_abs": 15960,
+      "mean_abs": 117.43240930165679,
+      "psnr_db": 50.448052901630895,
+      "pct_over_threshold": 13.385278168362921,
+      "de00_mean": 0.04412018841966741,
+      "de00_p99": 0.22765996257098187,
+      "de00_max": 4.5084924097019154,
+      "violations": [
+        "max_abs 15960 > 0",
+        "mean_abs 117.432 > 0",
+        "PSNR 50.4 < 1000",
+        "pct>thr 13.3853% > 0%",
+        "dE00 mean 0.0441 > 0",
+        "dE00 p99 0.228 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-agx-lut-effects",
+      "id": "sony-a7cr-65mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        9504,
+        6336
+      ],
+      "test_size": [
+        9504,
+        6336
+      ],
+      "ref_pixel_sha256": "65a135685840b56ca9350a05e7daaed750f38a931d82ea764239606fda61b320",
+      "test_pixel_sha256": "47955c5408abe27b2a7834e9d5bd64f40defbb3fe8a569624a3c53a558394493",
+      "identical": false,
+      "max_abs": 9073,
+      "mean_abs": 115.95967041212135,
+      "psnr_db": 50.56985393257858,
+      "pct_over_threshold": 13.146172637570997,
+      "de00_mean": 0.043539404254322324,
+      "de00_p99": 0.2236204290373814,
+      "de00_max": 4.639994237937456,
+      "violations": [
+        "max_abs 9073 > 0",
+        "mean_abs 115.960 > 0",
+        "PSNR 50.6 < 1000",
+        "pct>thr 13.1462% > 0%",
+        "dE00 mean 0.0435 > 0",
+        "dE00 p99 0.224 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "apple-iphone12pro-proraw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        3024,
+        4032
+      ],
+      "test_size": [
+        3024,
+        4032
+      ],
+      "ref_pixel_sha256": "09ac074c19cdd7010b4191bb237fe42c798bd3db6d2f6ce97197cf9249bd44c5",
+      "test_pixel_sha256": "b977b248f87bf189604ebd0a9eeda512a073a40c28fc24d499b137decc99e5e9",
+      "identical": false,
+      "max_abs": 35690,
+      "mean_abs": 565.1701005328185,
+      "psnr_db": 35.612983523320956,
+      "pct_over_threshold": 66.15296871063241,
+      "de00_mean": 0.6121439557908509,
+      "de00_p99": 3.196978456991392,
+      "de00_max": 11.121945328752837,
+      "violations": [
+        "max_abs 35690 > 0",
+        "mean_abs 565.170 > 0",
+        "PSNR 35.6 < 1000",
+        "pct>thr 66.1530% > 0%",
+        "dE00 mean 0.6121 > 0",
+        "dE00 p99 3.197 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "canon-r50-24mp-craw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "113db093ea169c3098e0fcfc5eb7bd789f47aab3ce5ea654a2a89576b30b9998",
+      "test_pixel_sha256": "86f45686e7ec3eb907405a8c535d6e5c19f595b392c188a5de731fa2537d184b",
+      "identical": false,
+      "max_abs": 43385,
+      "mean_abs": 3569.215599152778,
+      "psnr_db": 22.750359740167685,
+      "pct_over_threshold": 99.83571666666667,
+      "de00_mean": 4.346537302730851,
+      "de00_p99": 15.448386103447778,
+      "de00_max": 27.6490284801036,
+      "violations": [
+        "max_abs 43385 > 0",
+        "mean_abs 3569.216 > 0",
+        "PSNR 22.8 < 1000",
+        "pct>thr 99.8357% > 0%",
+        "dE00 mean 4.3465 > 0",
+        "dE00 p99 15.448 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "canon-r6m2-24mp-raw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "a0582c03497eee21562c2535cfbaac22c8e03bba57f4feb70059796e2ea1ef55",
+      "test_pixel_sha256": "17d8b263f50306a092a957d917d4de9f05c18c977c3369255f899d873f69d8a0",
+      "identical": false,
+      "max_abs": 33043,
+      "mean_abs": 1032.0080959583333,
+      "psnr_db": 30.492293074143006,
+      "pct_over_threshold": 67.66155,
+      "de00_mean": 0.8415147366763512,
+      "de00_p99": 4.265098624958031,
+      "de00_max": 13.80288313580818,
+      "violations": [
+        "max_abs 33043 > 0",
+        "mean_abs 1032.008 > 0",
+        "PSNR 30.5 < 1000",
+        "pct>thr 67.6616% > 0%",
+        "dE00 mean 0.8415 > 0",
+        "dE00 p99 4.265 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "fuji-xh2-40mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5152,
+        7728
+      ],
+      "test_size": [
+        5152,
+        7728
+      ],
+      "ref_pixel_sha256": "485e7f00f3f7f11a96bd22e9de0a55bffb9d58361673fda7030061cc8d94de86",
+      "test_pixel_sha256": "6dbca842019ea426ce6804aa00f4f62ae16ba059c63c90bacca27e71b8474f1a",
+      "identical": false,
+      "max_abs": 23564,
+      "mean_abs": 418.95644251369816,
+      "psnr_db": 38.877955736890954,
+      "pct_over_threshold": 65.86276420421666,
+      "de00_mean": 0.8541460924700814,
+      "de00_p99": 5.417025502370338,
+      "de00_max": 18.183587032755245,
+      "violations": [
+        "max_abs 23564 > 0",
+        "mean_abs 418.956 > 0",
+        "PSNR 38.9 < 1000",
+        "pct>thr 65.8628% > 0%",
+        "dE00 mean 0.8541 > 0",
+        "dE00 p99 5.417 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "fuji-xt4-26mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6240,
+        4160
+      ],
+      "test_size": [
+        6240,
+        4160
+      ],
+      "ref_pixel_sha256": "a6e3510d9bdc192037f2e091fe86e3e7b7208401568334655a0e92ef2490f2e3",
+      "test_pixel_sha256": "dc0fa1579f1a9ca30f95ed11faf9d6754a5d473064f64c819a831f57da827470",
+      "identical": false,
+      "max_abs": 35015,
+      "mean_abs": 602.7547794805022,
+      "psnr_db": 34.11986232724037,
+      "pct_over_threshold": 68.54839281311637,
+      "de00_mean": 0.6362274340768845,
+      "de00_p99": 3.682349312592645,
+      "de00_max": 14.797171977327332,
+      "violations": [
+        "max_abs 35015 > 0",
+        "mean_abs 602.755 > 0",
+        "PSNR 34.1 < 1000",
+        "pct>thr 68.5484% > 0%",
+        "dE00 mean 0.6362 > 0",
+        "dE00 p99 3.682 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "google-pixel7pro-dng",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        3866,
+        2908
+      ],
+      "test_size": [
+        3866,
+        2908
+      ],
+      "ref_pixel_sha256": "f0bd5751615b08f7efb3ad7d94c6dbef3dae817e22c7810dc59ddde431e2c759",
+      "test_pixel_sha256": "365ddfb10692937755e8249fbbff04c79ab4ba586b71d6b0892d3782389a04e3",
+      "identical": false,
+      "max_abs": 19602,
+      "mean_abs": 357.24294730889665,
+      "psnr_db": 40.21518242240682,
+      "pct_over_threshold": 51.52718369362645,
+      "de00_mean": 0.2998160310986084,
+      "de00_p99": 1.7519754371967406,
+      "de00_max": 12.30155412323338,
+      "violations": [
+        "max_abs 19602 > 0",
+        "mean_abs 357.243 > 0",
+        "PSNR 40.2 < 1000",
+        "pct>thr 51.5272% > 0%",
+        "dE00 mean 0.2998 > 0",
+        "dE00 p99 1.752 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "nikon-zf-24mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6048,
+        4032
+      ],
+      "test_size": [
+        6048,
+        4032
+      ],
+      "ref_pixel_sha256": "3cdb6e493214fb1a1aa3643b899cc357d526191533af37e960128bf676fc387d",
+      "test_pixel_sha256": "52a504fdd3134fb7c2afb79af0c3a07a1fbf6e57e82e84f72bb11103461893dc",
+      "identical": false,
+      "max_abs": 33697,
+      "mean_abs": 686.6469952379422,
+      "psnr_db": 33.70569946002898,
+      "pct_over_threshold": 60.08104148295121,
+      "de00_mean": 0.8780623944528849,
+      "de00_p99": 4.7591066086808365,
+      "de00_max": 15.852920126985712,
+      "violations": [
+        "max_abs 33697 > 0",
+        "mean_abs 686.647 > 0",
+        "PSNR 33.7 < 1000",
+        "pct>thr 60.0810% > 0%",
+        "dE00 mean 0.8781 > 0",
+        "dE00 p99 4.759 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "nikon-zfc-21mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5568,
+        3712
+      ],
+      "test_size": [
+        5568,
+        3712
+      ],
+      "ref_pixel_sha256": "74387ae9dadc1156739c5578fc37f053e88ea5c7a6bbdd5f14cf77c25ff15c81",
+      "test_pixel_sha256": "71740936151af24b6d2ada2734d830caa90bd86a63f5ea8f7deca3ddc3f564c2",
+      "identical": false,
+      "max_abs": 33060,
+      "mean_abs": 471.748093242043,
+      "psnr_db": 37.56826574238795,
+      "pct_over_threshold": 64.03694409866726,
+      "de00_mean": 0.649054140408938,
+      "de00_p99": 4.446053603043752,
+      "de00_max": 22.611455602191356,
+      "violations": [
+        "max_abs 33060 > 0",
+        "mean_abs 471.748 > 0",
+        "PSNR 37.6 < 1000",
+        "pct>thr 64.0369% > 0%",
+        "dE00 mean 0.6491 > 0",
+        "dE00 p99 4.446 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "om-om1-20mp",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5184,
+        3888
+      ],
+      "test_size": [
+        5184,
+        3888
+      ],
+      "ref_pixel_sha256": "081ad2552696332e8b47f40143662877e5e25e38c7fdb0232bb9fee02caeda47",
+      "test_pixel_sha256": "7b101264433d72a646df9ff6abbe30fff3f6ae4bc6f3daba9f598353a6c91cc2",
+      "identical": false,
+      "max_abs": 38641,
+      "mean_abs": 963.6356311502153,
+      "psnr_db": 31.668712442914206,
+      "pct_over_threshold": 85.87125966093838,
+      "de00_mean": 0.9673241077866157,
+      "de00_p99": 3.5881935075627536,
+      "de00_max": 11.485414719421385,
+      "violations": [
+        "max_abs 38641 > 0",
+        "mean_abs 963.636 > 0",
+        "PSNR 31.7 < 1000",
+        "pct>thr 85.8713% > 0%",
+        "dE00 mean 0.9673 > 0",
+        "dE00 p99 3.588 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "panasonic-s5m2-24mp",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "f1b2b9e41d865bb92afff782262f37f1daf7443dcd0b226d1fcd4d8cce2582a7",
+      "test_pixel_sha256": "2f96dc9c2bb4c9a578b9d3b695f0173143e237d1252f780e895426f2aac2fa29",
+      "identical": false,
+      "max_abs": 42012,
+      "mean_abs": 888.1087727083333,
+      "psnr_db": 31.979812092871498,
+      "pct_over_threshold": 83.99231666666667,
+      "de00_mean": 1.0906123489943396,
+      "de00_p99": 4.775894739850331,
+      "de00_max": 17.589873578487715,
+      "violations": [
+        "max_abs 42012 > 0",
+        "mean_abs 888.109 > 0",
+        "PSNR 32.0 < 1000",
+        "pct>thr 83.9923% > 0%",
+        "dE00 mean 1.0906 > 0",
+        "dE00 p99 4.776 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "ricoh-griiix-24mp-dng",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "392a9eacf3f58ed855a18da2f9797418157dbf52c8373dd0f5557120e84d4309",
+      "test_pixel_sha256": "ac401ff48944d456ab658b13f5dd8475944f02a41151594562ac604dade25507",
+      "identical": false,
+      "max_abs": 38291,
+      "mean_abs": 620.6621541944445,
+      "psnr_db": 34.26534874080325,
+      "pct_over_threshold": 59.58136666666667,
+      "de00_mean": 0.572760372883156,
+      "de00_p99": 4.073917409922631,
+      "de00_max": 26.305500888950622,
+      "violations": [
+        "max_abs 38291 > 0",
+        "mean_abs 620.662 > 0",
+        "PSNR 34.3 < 1000",
+        "pct>thr 59.5814% > 0%",
+        "dE00 mean 0.5728 > 0",
+        "dE00 p99 4.074 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7c2-15mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4608,
+        3072
+      ],
+      "test_size": [
+        4608,
+        3072
+      ],
+      "ref_pixel_sha256": "e07b77567683cb265232a94ee88c41070110251ea7d39b9788f8d742b30d17c6",
+      "test_pixel_sha256": "d5e72982294ca82421e57ad36d38da873a75a27b67a65f6ec3cc40dde573305c",
+      "identical": false,
+      "max_abs": 45386,
+      "mean_abs": 1063.1347229098096,
+      "psnr_db": 29.923245095251787,
+      "pct_over_threshold": 68.6089762934932,
+      "de00_mean": 0.8499843796580085,
+      "de00_p99": 4.243693219011549,
+      "de00_max": 12.048111227361774,
+      "violations": [
+        "max_abs 45386 > 0",
+        "mean_abs 1063.135 > 0",
+        "PSNR 29.9 < 1000",
+        "pct>thr 68.6090% > 0%",
+        "dE00 mean 0.8500 > 0",
+        "dE00 p99 4.244 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7c2-15mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4608,
+        3072
+      ],
+      "test_size": [
+        4608,
+        3072
+      ],
+      "ref_pixel_sha256": "51042e2ad0908541e9a1e66edbfb9ac3b434253c054531ff757f9999595453ac",
+      "test_pixel_sha256": "d77f46b700b2004f1f6cf2bc97f4b7e82671041eff7c19d8ce1278e1fadf510f",
+      "identical": false,
+      "max_abs": 34410,
+      "mean_abs": 1015.7977700645541,
+      "psnr_db": 30.883210605978707,
+      "pct_over_threshold": 72.34504840992115,
+      "de00_mean": 0.8040392258361911,
+      "de00_p99": 3.808052033572897,
+      "de00_max": 12.421874989214787,
+      "violations": [
+        "max_abs 34410 > 0",
+        "mean_abs 1015.798 > 0",
+        "PSNR 30.9 < 1000",
+        "pct>thr 72.3450% > 0%",
+        "dE00 mean 0.8040 > 0",
+        "dE00 p99 3.808 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7c2-33mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "6bac8afe8e77eed2c5817e057de0228a2fd477df8a06315ade433b4481de8643",
+      "test_pixel_sha256": "475cb17797544344c3f41513a92fc15352a50e0feebea8e7ad2937cf718e7bf9",
+      "identical": false,
+      "max_abs": 37527,
+      "mean_abs": 871.6572272547943,
+      "psnr_db": 31.17156166819307,
+      "pct_over_threshold": 61.50512428066554,
+      "de00_mean": 0.8372207692510599,
+      "de00_p99": 4.335041961175716,
+      "de00_max": 17.694524155275403,
+      "violations": [
+        "max_abs 37527 > 0",
+        "mean_abs 871.657 > 0",
+        "PSNR 31.2 < 1000",
+        "pct>thr 61.5051% > 0%",
+        "dE00 mean 0.8372 > 0",
+        "dE00 p99 4.335 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7c2-33mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "348aedd23bdfffeebee17be5125765a8dcd73ef94197e439196179830bb281c7",
+      "test_pixel_sha256": "62bc789ec2b2d6179c192fdd1c46a142ae087e199c348005e2b8e64367e50c99",
+      "identical": false,
+      "max_abs": 35521,
+      "mean_abs": 901.7757647489627,
+      "psnr_db": 31.096288207243326,
+      "pct_over_threshold": 64.01130789371834,
+      "de00_mean": 0.8646120622977013,
+      "de00_p99": 4.436892556630624,
+      "de00_max": 17.977876774380203,
+      "violations": [
+        "max_abs 35521 > 0",
+        "mean_abs 901.776 > 0",
+        "PSNR 31.1 < 1000",
+        "pct>thr 64.0113% > 0%",
+        "dE00 mean 0.8646 > 0",
+        "dE00 p99 4.437 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7c2-37mp-4x3",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "5ff9c7ac198d1f6dfc21e7274334dd72e673b013d0ffb27744cdea0d70f2213b",
+      "test_pixel_sha256": "4c34bc5fc5b6807524f164656d0835c768d5e004ab7703e47189b6a11ab40b1b",
+      "identical": false,
+      "max_abs": 38271,
+      "mean_abs": 853.1793799889982,
+      "psnr_db": 31.490540518945778,
+      "pct_over_threshold": 62.81046343318008,
+      "de00_mean": 0.8463048627127547,
+      "de00_p99": 4.364146555773044,
+      "de00_max": 19.56373538647112,
+      "violations": [
+        "max_abs 38271 > 0",
+        "mean_abs 853.179 > 0",
+        "PSNR 31.5 < 1000",
+        "pct>thr 62.8105% > 0%",
+        "dE00 mean 0.8463 > 0",
+        "dE00 p99 4.364 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7cr-18mp-lossless-s",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4752,
+        3168
+      ],
+      "test_size": [
+        4752,
+        3168
+      ],
+      "ref_pixel_sha256": "10ec0887ac7dd082605cf77c90076016a5bc478234f1a432b69118b825827078",
+      "test_pixel_sha256": "3616c997ffd98df8a40e958213f4cc4a5eef96d98542bc58c55471a5371e1bcf",
+      "identical": false,
+      "max_abs": 41057,
+      "mean_abs": 1561.313589121433,
+      "psnr_db": 27.032570095110053,
+      "pct_over_threshold": 66.18774152509948,
+      "de00_mean": 1.396006925713758,
+      "de00_p99": 6.277701135990338,
+      "de00_max": 19.675171490558558,
+      "violations": [
+        "max_abs 41057 > 0",
+        "mean_abs 1561.314 > 0",
+        "PSNR 27.0 < 1000",
+        "pct>thr 66.1877% > 0%",
+        "dE00 mean 1.3960 > 0",
+        "dE00 p99 6.278 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7cr-26mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6240,
+        4160
+      ],
+      "test_size": [
+        6240,
+        4160
+      ],
+      "ref_pixel_sha256": "f7ae711e221ddef12bf80779a9864684ee89c5710f84b73babc76d16c5d24979",
+      "test_pixel_sha256": "c2177669f94f6f47032b100513de0289cfa66200c2be5a8f742047767bdd7b34",
+      "identical": false,
+      "max_abs": 34788,
+      "mean_abs": 1305.71794266981,
+      "psnr_db": 29.187114912449353,
+      "pct_over_threshold": 75.46352625739645,
+      "de00_mean": 1.075688868155081,
+      "de00_p99": 4.230028892860395,
+      "de00_max": 13.719216233995898,
+      "violations": [
+        "max_abs 34788 > 0",
+        "mean_abs 1305.718 > 0",
+        "PSNR 29.2 < 1000",
+        "pct>thr 75.4635% > 0%",
+        "dE00 mean 1.0757 > 0",
+        "dE00 p99 4.230 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7cr-61mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        9504,
+        6336
+      ],
+      "test_size": [
+        9504,
+        6336
+      ],
+      "ref_pixel_sha256": "662927e2c573cbe81d816ba50d9c0abc8a5bffed4c763ba18a125d3ebcb948ec",
+      "test_pixel_sha256": "96538c8ffb80624df8c08df83d3d43ba0b34264e1f5576635df36e92a4d576fe",
+      "identical": false,
+      "max_abs": 38204,
+      "mean_abs": 1017.683343428985,
+      "psnr_db": 30.58581460078564,
+      "pct_over_threshold": 67.1247008170935,
+      "de00_mean": 1.1364226234655737,
+      "de00_p99": 5.3055670641883905,
+      "de00_max": 20.666698778935057,
+      "violations": [
+        "max_abs 38204 > 0",
+        "mean_abs 1017.683 > 0",
+        "PSNR 30.6 < 1000",
+        "pct>thr 67.1247% > 0%",
+        "dE00 mean 1.1364 > 0",
+        "dE00 p99 5.306 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "busy-tone-color-detail",
+      "id": "sony-a7cr-65mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        9504,
+        6336
+      ],
+      "test_size": [
+        9504,
+        6336
+      ],
+      "ref_pixel_sha256": "4b90f7451364be0beb848ac4067f360ff220f2e1a5a22470d8d63f240c18e246",
+      "test_pixel_sha256": "948cb226f730670791b5dea71b533a4893096f3cceb08cd2902b5b78897fae89",
+      "identical": false,
+      "max_abs": 37215,
+      "mean_abs": 1010.5857870837567,
+      "psnr_db": 30.647025128903564,
+      "pct_over_threshold": 67.07873233332909,
+      "de00_mean": 1.126446345149924,
+      "de00_p99": 5.295991979408414,
+      "de00_max": 25.061936182290644,
+      "violations": [
+        "max_abs 37215 > 0",
+        "mean_abs 1010.586 > 0",
+        "PSNR 30.6 < 1000",
+        "pct>thr 67.0787% > 0%",
+        "dE00 mean 1.1264 > 0",
+        "dE00 p99 5.296 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "apple-iphone12pro-proraw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        3024,
+        4032
+      ],
+      "test_size": [
+        3024,
+        4032
+      ],
+      "ref_pixel_sha256": "db424237523da03eeabe2015715c6f383dbd8ef24dba959761f5078488812d27",
+      "test_pixel_sha256": "f1f94fb821f312e5a1a73197ce7ceea0b42a84c8a447d8bb0795052831de03c2",
+      "identical": false,
+      "max_abs": 38,
+      "mean_abs": 0.0012484176412334482,
+      "psnr_db": 113.66926239936815,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 7.529146536130185e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.012910580253927818,
+      "violations": [
+        "max_abs 38 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 113.7 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "canon-r50-24mp-craw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "513f83baa9dca93b715a82d391bf89b491f983ccd0bf53e2c5ba72864fd4b603",
+      "test_pixel_sha256": "8ba4a2de682d2aabed42f55c1dfd182a3e1a96ecbdb68138ee303bbb0d5f0066",
+      "identical": false,
+      "max_abs": 32202,
+      "mean_abs": 927.9389046805555,
+      "psnr_db": 31.356065846276135,
+      "pct_over_threshold": 67.70810416666667,
+      "de00_mean": 2.4482096176696033,
+      "de00_p99": 15.67935689001453,
+      "de00_max": 27.356246938829116,
+      "violations": [
+        "max_abs 32202 > 0",
+        "mean_abs 927.939 > 0",
+        "PSNR 31.4 < 1000",
+        "pct>thr 67.7081% > 0%",
+        "dE00 mean 2.4482 > 0",
+        "dE00 p99 15.679 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "canon-r6m2-24mp-raw",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "065e3128bcb7696f709340b2f21d87aa5e2e8383a6467cbc3c3ffe9be2630b94",
+      "test_pixel_sha256": "30246a1e2bb76c60d74c581d1f47b8fabb77edf1abeeeaf033e2f397e2f12b77",
+      "identical": false,
+      "max_abs": 127,
+      "mean_abs": 0.0018141805555555556,
+      "psnr_db": 113.0893838861928,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 1.2964170565815357e-05,
+      "de00_p99": 0.00032819279047142393,
+      "de00_max": 0.01946202472202769,
+      "violations": [
+        "max_abs 127 > 0",
+        "mean_abs 0.002 > 0",
+        "PSNR 113.1 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "fuji-xh2-40mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5152,
+        7728
+      ],
+      "test_size": [
+        5152,
+        7728
+      ],
+      "ref_pixel_sha256": "cd2985b7609a93206644da6ea791ecbb1aa256f3a44481998a4bc4a8cf5d83fd",
+      "test_pixel_sha256": "286675448d01659d24aa5e7f8d61d033d9218a4a4393103812168313382bab02",
+      "identical": false,
+      "max_abs": 36,
+      "mean_abs": 0.0010483074373416664,
+      "psnr_db": 115.39860265561816,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 5.545924751784761e-06,
+      "de00_p99": 0.00013920297966604073,
+      "de00_max": 0.003951311582047653,
+      "violations": [
+        "max_abs 36 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 115.4 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "fuji-xt4-26mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6240,
+        4160
+      ],
+      "test_size": [
+        6240,
+        4160
+      ],
+      "ref_pixel_sha256": "a0c582ed87276317cd1f5994fc5859d36b3c3ad6800e78add0a3e4261e69c122",
+      "test_pixel_sha256": "821da3fae5e43ae013abbb62102d6d575983519dbaf2ba6d01914202cfed0e35",
+      "identical": false,
+      "max_abs": 43,
+      "mean_abs": 0.0009473105687047994,
+      "psnr_db": 116.42671312395336,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 5.133408784665105e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.004029818611789827,
+      "violations": [
+        "max_abs 43 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 116.4 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "google-pixel7pro-dng",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        3866,
+        2908
+      ],
+      "test_size": [
+        3866,
+        2908
+      ],
+      "ref_pixel_sha256": "f0b53f08b03c6296aed569cf2866c183f2152ba300d54217b262b4c20c84a964",
+      "test_pixel_sha256": "c8d105aaca0d18066749ee5a13d2d1a3a7642bbb20acc543fc7c900030b82499",
+      "identical": false,
+      "max_abs": 37,
+      "mean_abs": 0.0014405082885561307,
+      "psnr_db": 113.10417561692131,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 8.369425823837267e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.007969475186649,
+      "violations": [
+        "max_abs 37 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 113.1 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "nikon-zf-24mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6048,
+        4032
+      ],
+      "test_size": [
+        6048,
+        4032
+      ],
+      "ref_pixel_sha256": "b517aa99f2fab3f8110a91e4aae090bc604a9b297775b311ccdc2198624e4ad0",
+      "test_pixel_sha256": "e76dd98d03437ba635328ec516997d0c94a355fd7d293f9920c112e843babafd",
+      "identical": false,
+      "max_abs": 35,
+      "mean_abs": 0.0015415695599227345,
+      "psnr_db": 114.12741862794087,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 8.790053964354018e-06,
+      "de00_p99": 0.00013545655843298537,
+      "de00_max": 0.007994364114443141,
+      "violations": [
+        "max_abs 35 > 0",
+        "mean_abs 0.002 > 0",
+        "PSNR 114.1 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "nikon-zfc-21mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5568,
+        3712
+      ],
+      "test_size": [
+        5568,
+        3712
+      ],
+      "ref_pixel_sha256": "f5aabdc15219bab7993ca405b9abd84006072f6688b53eb3fd8223578c8315e1",
+      "test_pixel_sha256": "9bf6c7284ffe1281b1a0329231383d1acaa830b6879b5a5a57cb18fc396e49c3",
+      "identical": false,
+      "max_abs": 35,
+      "mean_abs": 0.0014152350459109525,
+      "psnr_db": 113.94469452775922,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 7.858762301671219e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.006713167645028904,
+      "violations": [
+        "max_abs 35 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 113.9 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "om-om1-20mp",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        5184,
+        3888
+      ],
+      "test_size": [
+        5184,
+        3888
+      ],
+      "ref_pixel_sha256": "eaa6ca6ed58b0cdc2c99a5a3ee935da1d9a50b19091c76f9c6885bd62394c83a",
+      "test_pixel_sha256": "d0e530880b3da3c5ec99d968b837c3c6a0e20de5ac000198e62ba0f9f2bfda55",
+      "identical": false,
+      "max_abs": 40,
+      "mean_abs": 0.0023789002301055056,
+      "psnr_db": 111.27009212896502,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 1.5380192096225742e-05,
+      "de00_p99": 0.0005365190222670344,
+      "de00_max": 0.009305737380827083,
+      "violations": [
+        "max_abs 40 > 0",
+        "mean_abs 0.002 > 0",
+        "PSNR 111.3 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.001 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "panasonic-s5m2-24mp",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "64fe5e7d75bfa0181363b8fb7502572c0d68343e535fba5d6d489f9dbfa676dd",
+      "test_pixel_sha256": "2fe5f3fc62f137af9b59c2a2af95ad63112ee4d2827360543ff26030f5bb67ef",
+      "identical": false,
+      "max_abs": 172,
+      "mean_abs": 0.0037744444444444444,
+      "psnr_db": 107.37265826994962,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 1.432057467535252e-05,
+      "de00_p99": 0.000494085528541516,
+      "de00_max": 0.05366303995914055,
+      "violations": [
+        "max_abs 172 > 0",
+        "mean_abs 0.004 > 0",
+        "PSNR 107.4 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "ricoh-griiix-24mp-dng",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6000,
+        4000
+      ],
+      "test_size": [
+        6000,
+        4000
+      ],
+      "ref_pixel_sha256": "da19a735f99b9506e13475d1b1dfe808f80275128c8114a0cf518a3882990178",
+      "test_pixel_sha256": "766a30c20c73800cc6b8418c34b341fde72ea566830838d6ff21e70730eb70d6",
+      "identical": false,
+      "max_abs": 42,
+      "mean_abs": 0.0015119166666666666,
+      "psnr_db": 113.32782444220857,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 9.753549297969023e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.007711722215367184,
+      "violations": [
+        "max_abs 42 > 0",
+        "mean_abs 0.002 > 0",
+        "PSNR 113.3 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7c2-15mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4608,
+        3072
+      ],
+      "test_size": [
+        4608,
+        3072
+      ],
+      "ref_pixel_sha256": "bf1173c6dde754a1656538de5eafef7e273a2a1e87f12ce5c91390cb8151516e",
+      "test_pixel_sha256": "f83afad4d4089649f9b0339939e7aa8c4e113881eb418457a22209fcbc563c71",
+      "identical": false,
+      "max_abs": 78,
+      "mean_abs": 0.002417481975790895,
+      "psnr_db": 111.2624894725394,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 8.600596672946517e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.009698287460930542,
+      "violations": [
+        "max_abs 78 > 0",
+        "mean_abs 0.002 > 0",
+        "PSNR 111.3 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7c2-15mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4608,
+        3072
+      ],
+      "test_size": [
+        4608,
+        3072
+      ],
+      "ref_pixel_sha256": "e94dd2466e24d353d0ef31dc5f9fd62954e5140ea578bbec33173c525d016f17",
+      "test_pixel_sha256": "380b7da9592e4ae9005470df1ef4afb8f91e9fc46286dd59ed4af64962081c26",
+      "identical": false,
+      "max_abs": 44,
+      "mean_abs": 0.0020692848864896796,
+      "psnr_db": 112.3552813896435,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 9.42240038282904e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.00802827171397983,
+      "violations": [
+        "max_abs 44 > 0",
+        "mean_abs 0.002 > 0",
+        "PSNR 112.4 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7c2-33mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "8cf125f9e2ca16fe16e852553c89337cb36842b37437b899488c7eb0fd4aa006",
+      "test_pixel_sha256": "cf279226b2af3e11bb15469134662cd0ef47af4a24e3e755b29dd64881186bc3",
+      "identical": false,
+      "max_abs": 51,
+      "mean_abs": 0.0014245685133493881,
+      "psnr_db": 114.25351216739804,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 6.373011585011918e-06,
+      "de00_p99": 0.00017900672161917468,
+      "de00_max": 0.005644218857309943,
+      "violations": [
+        "max_abs 51 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 114.3 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7c2-33mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "fa04cf322875c8c6f793aa46f855a883f97066e23653a307566e5464022c5937",
+      "test_pixel_sha256": "3869ebec3b74884c08e9618da71d0d481ead5c77ecc4559d04d009913e5e5866",
+      "identical": false,
+      "max_abs": 56,
+      "mean_abs": 0.0016576477013875858,
+      "psnr_db": 113.48239755243141,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 7.3215271104782284e-06,
+      "de00_p99": 0.00023768909582224849,
+      "de00_max": 0.005050503595888119,
+      "violations": [
+        "max_abs 56 > 0",
+        "mean_abs 0.002 > 0",
+        "PSNR 113.5 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7c2-37mp-4x3",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        7008,
+        4672
+      ],
+      "test_size": [
+        7008,
+        4672
+      ],
+      "ref_pixel_sha256": "72ff213a50777adf2f1804be3486762b28941de1561c2e43c7bc5a671bb5cf15",
+      "test_pixel_sha256": "b3c02032a0668d61b9f994ac599a93510d1391904e640e6193fbcbe9576a3edf",
+      "identical": false,
+      "max_abs": 41,
+      "mean_abs": 0.0014486053772857113,
+      "psnr_db": 114.27166240192028,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 6.588112482658626e-06,
+      "de00_p99": 0.0002051745792226454,
+      "de00_max": 0.008050522037345268,
+      "violations": [
+        "max_abs 41 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 114.3 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7cr-18mp-lossless-s",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        4752,
+        3168
+      ],
+      "test_size": [
+        4752,
+        3168
+      ],
+      "ref_pixel_sha256": "186cbaf458d53fd7c876391a57255a5f23564ab610f8869c1a5630826d6a3652",
+      "test_pixel_sha256": "eb1950bfb18f86cadf0921e3b34fae2aa5814062fd3127d0afab0e0d87363390",
+      "identical": false,
+      "max_abs": 34,
+      "mean_abs": 0.000945641176070469,
+      "psnr_db": 116.61974713931743,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 7.074306701199695e-06,
+      "de00_p99": 0.0,
+      "de00_max": 0.009353061804881416,
+      "violations": [
+        "max_abs 34 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 116.6 < 1000",
+        "dE00 mean 0.0000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7cr-26mp-uncompressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        6240,
+        4160
+      ],
+      "test_size": [
+        6240,
+        4160
+      ],
+      "ref_pixel_sha256": "4b36a0d9c9e5b6be8cc5e98d1d2108b11ff2dec35eaa37630a777d807ed9ebd5",
+      "test_pixel_sha256": "6d083cddf566c509825a763ca6bf325028a8ebfdd7711b7352796c68d368f71e",
+      "identical": false,
+      "max_abs": 36,
+      "mean_abs": 0.0012156501684746877,
+      "psnr_db": 116.10575891476128,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 9.812527235930045e-06,
+      "de00_p99": 0.0003762259395415829,
+      "de00_max": 0.006742611801184802,
+      "violations": [
+        "max_abs 36 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 116.1 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7cr-61mp-compressed",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        9504,
+        6336
+      ],
+      "test_size": [
+        9504,
+        6336
+      ],
+      "ref_pixel_sha256": "9ed31d1e966a8ef31402a9e102195f711c43c6a9f8c002e849201bff6356ab1f",
+      "test_pixel_sha256": "ed857cca41689117860802ca1d1027a88c648ac21e5974075b198dc6bed0e532",
+      "identical": false,
+      "max_abs": 36,
+      "mean_abs": 0.001067001560214944,
+      "psnr_db": 116.35917153803467,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 8.386643866619535e-06,
+      "de00_p99": 0.00030215222086048694,
+      "de00_max": 0.002866674099497584,
+      "violations": [
+        "max_abs 36 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 116.4 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    },
+    {
+      "set": "neutral",
+      "id": "sony-a7cr-65mp-lossless",
+      "ref_icc": "sRGB",
+      "test_icc": "sRGB",
+      "ref_size": [
+        9504,
+        6336
+      ],
+      "test_size": [
+        9504,
+        6336
+      ],
+      "ref_pixel_sha256": "0d3618bfbdfcaef0088d55c8c2a8eb6f77d6ca973d7afeca809612de4c411106",
+      "test_pixel_sha256": "c6a3df96663b53c270b08a778ee891b2ea5634357dbc8817b21b72df6f2bc6f7",
+      "identical": false,
+      "max_abs": 36,
+      "mean_abs": 0.0010657671428794114,
+      "psnr_db": 116.34292384679334,
+      "pct_over_threshold": 0.0,
+      "de00_mean": 8.364066687709657e-06,
+      "de00_p99": 0.00030450943517507366,
+      "de00_max": 0.0033876784268504555,
+      "violations": [
+        "max_abs 36 > 0",
+        "mean_abs 0.001 > 0",
+        "PSNR 116.3 < 1000",
+        "dE00 mean 0.0000 > 0",
+        "dE00 p99 0.000 > 0"
+      ],
+      "pass": false
+    }
+  ]
+}
