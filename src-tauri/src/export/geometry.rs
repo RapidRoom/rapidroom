@@ -631,6 +631,7 @@ mod tests {
             on_conflict: None,
             export_original: None,
             output_sharpening: None,
+            print_profile: None,
         }
     }
 

@@ -38,6 +38,7 @@ pub(crate) fn process_preview_job(
     compute_waveform: bool,
     active_waveform_channel: Option<&str>,
     influence: Option<Influence>,
+    soft_proof: Option<&crate::rapidroom::print_proof::PrintProfileOptions>,
     scope_mask: Option<&str>,
     source: Option<&PreviewSelection>,
     target: PreviewTarget,
@@ -75,7 +76,11 @@ pub(crate) fn process_preview_job(
     let settings = load_settings(app_handle.clone()).unwrap_or_default();
     drop(settings_span);
     let is_raw = loaded_image.is_raw;
-    let use_wgpu_renderer = settings.wgpu_renderer_enabled();
+    // The proof is a CPU transform of an sRGB frame, so it takes the readback path.
+    let use_wgpu_renderer = settings.wgpu_renderer_enabled() && soft_proof.is_none();
+    if soft_proof.is_some() {
+        adjustments_json["showClipping"] = serde_json::Value::Bool(false);
+    }
     let render = if use_wgpu_renderer {
         display::refresh_displays(app_handle, &context, &settings);
         let (output_space, headroom) = display::frame_output(&context);
@@ -104,8 +109,10 @@ pub(crate) fn process_preview_job(
         render,
     };
     // The affected-areas view is not the photo. The viewer window keeps the last real frame.
-    let mirrors_editor =
-        target == PreviewTarget::Editor && layer == DisplayLayer::Edited && influence.is_none();
+    let mirrors_editor = target == PreviewTarget::Editor
+        && layer == DisplayLayer::Edited
+        && influence.is_none()
+        && soft_proof.is_none();
     if mirrors_editor {
         crate::platform::viewer_window::record_editor_source(
             app_handle,
@@ -380,6 +387,8 @@ pub(crate) fn process_preview_job(
             return Ok(b"WGPU_RENDER".to_vec());
         }
 
+        let final_processed_image =
+            crate::rapidroom::print_proof::soft_proof_image(final_processed_image, soft_proof)?;
         let final_processed_image = Arc::new(final_processed_image);
         let final_rgba_image = match &*final_processed_image {
             DynamicImage::ImageRgba8(img) => img,
@@ -549,6 +558,7 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             job.compute_waveform,
             job.active_waveform_channel.as_deref(),
             job.influence,
+            job.soft_proof.as_ref(),
             job.scope_mask.as_deref(),
             Some(&job.source),
             PreviewTarget::Editor,
@@ -565,7 +575,11 @@ fn run_editor_job(app_handle: &tauri::AppHandle, job: PreviewJob) {
             {
                 state.image_preloader.frame_rendered(&path);
             }
-            if job.layer == DisplayLayer::Edited && !job.is_interactive && job.influence.is_none() {
+            if job.layer == DisplayLayer::Edited
+                && !job.is_interactive
+                && job.influence.is_none()
+                && job.soft_proof.is_none()
+            {
                 crate::platform::viewer_window::schedule_viewer_render(app_handle);
             }
         }
@@ -593,6 +607,7 @@ fn run_viewer_job(app_handle: &tauri::AppHandle) {
             None,
             false,
             false,
+            None,
             None,
             None,
             None,

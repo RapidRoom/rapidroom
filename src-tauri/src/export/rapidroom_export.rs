@@ -437,6 +437,7 @@ pub(crate) fn headless_export_settings(
         }
         None => (
             ExportSettings {
+                print_profile: None,
                 instagram: None,
                 dpi: None,
                 jpeg_quality: 90,
@@ -497,6 +498,7 @@ pub(crate) fn headless_export_settings(
     if let Some(sharpening) = session.sharpening {
         settings.output_sharpening = sharpening;
     }
+    settings.print_profile = session.print_profile.clone();
 
     let format = session
         .format

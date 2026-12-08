@@ -1,3 +1,4 @@
+import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
 import type { Progress } from './library';
 
 export enum FileFormats {
@@ -137,6 +138,7 @@ export enum ConflictAction {
 }
 
 export interface ExportSettings {
+  printProfile?: PrintProfileOptions | null;
   instagram?: { ratio: InstagramRatio; framesByPath: Record<string, InstagramFrame> } | null;
   filenameTemplate: string | null;
   jpegQuality: number;
