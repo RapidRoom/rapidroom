@@ -19,6 +19,8 @@ import { libraryName } from '../../store/videoIntegration';
 import { useDraggable } from '@dnd-kit/core';
 import { useCtrlClickMenuGuard } from '../../hooks/useCtrlClickMenuGuard';
 import { useGroupingMode } from '../../utils/groupingMode';
+import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
+import ClassicFilmstripFrame from '../rapidroom/classic/ClassicFilmstripFrame';
 
 const HORIZONTAL_PADDING = 4;
 const ITEM_GAP = 8;
@@ -53,7 +55,9 @@ const FilmstripThumbnail = memo(
     thumbnailAspectRatio,
     itemHeight: _itemHeight,
     setRatio,
+    index,
   }: {
+    index: number;
     imageFile: ImageFile;
     rating: number;
     isActive: boolean;
@@ -65,6 +69,7 @@ const FilmstripThumbnail = memo(
     setRatio: (path: string, ratio: number) => void;
   }) => {
     const { t } = useTranslation();
+    const classic = useClassicVariant() !== null;
     const thumbData = useProcessStore((s) => s.thumbnails[imageFile.path]);
     const ctrlClickMenuGuard = useCtrlClickMenuGuard((e) => onImageSelect?.(imageFile.path, e));
     const isAiPending = useProcessStore((s) => !!s.aiPendingPaths[imageFile.path]);
@@ -190,6 +195,7 @@ const FilmstripThumbnail = memo(
         {...attributes}
         className={clsx(
           'h-full w-full rounded-md overflow-hidden cursor-pointer shrink-0 group relative transition-all duration-150 bg-surface',
+          classic && 'classic-cell',
           ringClass,
           isDragging && 'opacity-50 ring-2 ring-accent z-50',
         )}
@@ -204,7 +210,9 @@ const FilmstripThumbnail = memo(
           zIndex: isDragging ? 50 : isActive ? 2 : isSelected ? 1 : 'auto',
         }}
         data-tooltip={truncatedTitle}
+        {...(classic && { 'data-classic-state': isActive || isSelected ? 'selected' : 'idle' })}
       >
+        {classic && <span className="classic-cell-index">{index + 1}</span>}
         {layers.length > 0 ? (
           <div
             className={clsx(
@@ -226,7 +234,10 @@ const FilmstripThumbnail = memo(
                 {thumbnailAspectRatio === ThumbnailAspectRatio.Contain && (
                   <img
                     alt=""
-                    className="absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-50"
+                    className={clsx(
+                      'absolute inset-0 w-full h-full object-cover blur-md scale-110 opacity-50',
+                      classic && 'classic-cell-backdrop',
+                    )}
                     src={layer.url}
                   />
                 )}
@@ -392,6 +403,7 @@ const FilmstripCell = ({
           thumbnailAspectRatio={thumbnailAspectRatio}
           itemHeight={itemHeight}
           setRatio={setRatio}
+          index={columnIndex}
         />
       </div>
     </div>
@@ -734,6 +746,7 @@ export default function Filmstrip({
   selectedImage,
   thumbnailAspectRatio,
 }: FilmStripProps) {
+  const classic = useClassicVariant() !== null;
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ height: 0, width: 0 });
 
@@ -749,7 +762,7 @@ export default function Filmstrip({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [classic]);
 
   const filmstripActivePath = useFilmstripActivePath(selectedImage?.path, imageList);
 
@@ -792,9 +805,20 @@ export default function Filmstrip({
     }
   };
 
-  return (
+  const strip = (
     <div ref={containerRef} className="h-full w-full" onClick={onClearSelection} onContextMenu={handleContextMenu}>
       {size.height > 0 && size.width > 0 && <FilmstripList height={size.height} width={size.width} data={listData} />}
     </div>
+  );
+  return classic ? (
+    <ClassicFilmstripFrame
+      imageList={imageList}
+      multiSelectedPaths={multiSelectedPaths}
+      selectedPath={selectedImage?.path}
+    >
+      {strip}
+    </ClassicFilmstripFrame>
+  ) : (
+    strip
   );
 }

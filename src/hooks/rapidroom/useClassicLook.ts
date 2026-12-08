@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { classicVariantOf, type ClassicVariant } from '../../utils/rapidroom/classicPreset';
-import { classicCssVariables } from '../../utils/rapidroom/classicTokens';
+import { classicCssVariables, classicPaletteVariables } from '../../utils/rapidroom/classicTokens';
 
 /** The active Classic variant, or null under the default look. */
 export function useClassicVariant(): ClassicVariant | null {
@@ -16,12 +16,18 @@ export function useApplyClassicLook(): void {
   useEffect(() => {
     if (!variant) return;
     const root = document.documentElement;
+    const { body } = document;
     const variables = classicCssVariables(variant);
+    // The colour theme writes its variables on <html>; the Classic palette sits on <body>, below
+    // them, so the theme cannot overwrite it and Classic does not depend on the colour theme.
+    const palette = classicPaletteVariables(variant);
     root.setAttribute(ATTRIBUTE, variant);
     Object.entries(variables).forEach(([key, value]) => root.style.setProperty(key, value));
+    Object.entries(palette).forEach(([key, value]) => body.style.setProperty(key, value));
     return () => {
       root.removeAttribute(ATTRIBUTE);
       Object.keys(variables).forEach((key) => root.style.removeProperty(key));
+      Object.keys(palette).forEach((key) => body.style.removeProperty(key));
     };
   }, [variant]);
 }

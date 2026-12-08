@@ -1019,7 +1019,9 @@
     "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
     "quickDevelop": "Quick Develop",
     "selectPhoto": "Select a photo to use Quick Develop.",
-    "snapshotsHistory": "Snapshots / History"
+    "snapshotsHistory": "Snapshots / History",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}"
   },
   "ui": {
     "waveform": {
