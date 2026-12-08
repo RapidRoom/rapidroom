@@ -115,6 +115,7 @@ pub struct ExportSettings {
     #[serde(default)]
     pub preserve_timestamps: bool,
     pub strip_gps: bool,
+    // Preserve the behavior of previously serialized export settings.
     #[serde(default)]
     pub strip_private_metadata: bool,
     pub filename_template: Option<String>,

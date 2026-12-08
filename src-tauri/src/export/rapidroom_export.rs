@@ -451,7 +451,7 @@ pub(crate) fn headless_export_settings(
                 keep_metadata: false,
                 preserve_timestamps: true,
                 strip_gps: false,
-                strip_private_metadata: false,
+                strip_private_metadata: true,
                 filename_template: None,
                 watermark: None,
                 export_masks: false,

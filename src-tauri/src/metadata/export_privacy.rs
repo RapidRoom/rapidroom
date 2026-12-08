@@ -66,6 +66,7 @@ pub fn is_private_exif_tag(tag: u16) -> bool {
         tag,
         TAG_TIFF_XML_PACKET
             | 0x927C // MakerNote (vendor blob: internal serials, owner data, shutter count)
+            | 0x9C9D // XPAuthor (Windows Author)
             | 0xA420 // ImageUniqueID (per-image/body tracking ID)
             | 0xA430 // CameraOwnerName (little_exif: OwnerName)
             | 0xA431 // BodySerialNumber (little_exif: SerialNumber)
@@ -114,6 +115,7 @@ mod tests {
 <?xpacket end="w"?>"#;
 
     const PRIVATE_TAGS_COPIED_WHEN_OFF: &[u16] = &[
+        0x9C9D, // XPAuthor
         0xA420, // ImageUniqueID
         0xA430, // CameraOwnerName
         0xA431, // BodySerialNumber
@@ -221,6 +223,15 @@ mod tests {
         meta.set_tag(ExifTag::UnknownSTRING(
             "ORIGINAL.ARW".into(),
             0xC68B,
+            ExifTagGroup::GENERIC,
+        ));
+
+        meta.set_tag(ExifTag::UnknownINT8U(
+            "Windows Author\0"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect(),
+            0x9C9D,
             ExifTagGroup::GENERIC,
         ));
 
@@ -519,21 +530,30 @@ mod tests {
             .into_iter()
             .chain(builtin_export_recipes())
         {
-            assert_eq!(preset.strip_private_metadata, Some(false));
+            assert_eq!(preset.strip_private_metadata, Some(true));
             assert!(
-                !preset_to_export_settings(&preset)
+                preset_to_export_settings(&preset)
                     .unwrap()
                     .strip_private_metadata
             );
         }
 
-        let mut preset = default_export_presets().remove(0);
-        preset.strip_private_metadata = Some(true);
+        let preset = default_export_presets().remove(0);
         let saved = serde_json::to_vec(&preset).unwrap();
         let restored: ExportPreset = serde_json::from_slice(&saved).unwrap();
         assert_eq!(restored.strip_private_metadata, Some(true));
         assert!(
             preset_to_export_settings(&restored)
+                .unwrap()
+                .strip_private_metadata
+        );
+
+        let mut off = restored.clone();
+        off.strip_private_metadata = Some(false);
+        let restored_off: ExportPreset =
+            serde_json::from_value(serde_json::to_value(off).unwrap()).unwrap();
+        assert!(
+            !preset_to_export_settings(&restored_off)
                 .unwrap()
                 .strip_private_metadata
         );
