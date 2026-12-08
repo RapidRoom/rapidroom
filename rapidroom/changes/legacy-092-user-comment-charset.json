@@ -3,7 +3,7 @@
   "landed": "2026-10-02",
   "source": "rapidroom",
   "upstream_issues": ["CyberTimon/RapidRAW#1161"],
-  "upstream_prs": [],
+  "upstream_prs": ["CyberTimon/RapidRAW#2349"],
   "rendering_change": false,
   "id": "user-comment-charset",
   "title": "EXIF UserComment is written with its character-code header, so other apps read the whole comment",

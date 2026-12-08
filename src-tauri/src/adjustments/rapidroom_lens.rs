@@ -95,7 +95,7 @@ fn is_camera_recipe(adjustments: &Value) -> bool {
 }
 
 /// Select the production-validated component from the physical source.
-pub(crate) fn distortion_for_source(path: &str, adjustments: &Value) -> Option<[i16; SONY_KNOTS]> {
+pub(crate) fn distortion_for_source(path: &str, adjustments: &Value) -> Option<SonyTable> {
     if !is_camera_recipe(adjustments) {
         return None;
     }
@@ -117,20 +117,56 @@ pub(crate) fn distortion_for_source(path: &str, adjustments: &Value) -> Option<[
 pub(crate) fn validated_distortion(
     source: &Path,
     exif: &HashMap<String, String>,
-) -> Option<[i16; SONY_KNOTS]> {
+) -> Option<SonyTable> {
     source_data(source, exif)?.distortion
+}
+
+/// One radial table. Sony writes its knot count first: 16 for full-frame
+/// readouts, fewer (11 on APS-C crops) when only the inner knots apply.
+/// Samples past `knots` are zero and never read.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SonyTable {
+    pub samples: [i16; SONY_KNOTS],
+    pub knots: u8,
+}
+
+impl SonyTable {
+    pub fn new(samples: [i16; SONY_KNOTS]) -> Self {
+        Self {
+            samples,
+            knots: SONY_KNOTS as u8,
+        }
+    }
+
+    fn from_knots(values: &[i16]) -> Option<Self> {
+        let knots = values.len();
+        let mut samples = [0; SONY_KNOTS];
+        samples.get_mut(..knots)?.copy_from_slice(values);
+        (knots >= 2).then_some(Self {
+            samples,
+            knots: knots as u8,
+        })
+    }
+
+    fn span(self) -> f64 {
+        f64::from(self.knots) - 1.0
+    }
+
+    fn interpolate(self, radius: f64) -> (f64, f64) {
+        interpolate_with(radius, self.span(), |i| f64::from(self.samples[i]))
+    }
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct SonyDistortion {
-    samples: [i16; SONY_KNOTS],
+    table: SonyTable,
     amount: f64,
 }
 
 impl SonyDistortion {
-    pub(crate) fn new(samples: [i16; SONY_KNOTS], amount: f32) -> Self {
+    pub(crate) fn new(table: SonyTable, amount: f32) -> Self {
         Self {
-            samples,
+            table,
             amount: f64::from(amount),
         }
     }
@@ -138,13 +174,17 @@ impl SonyDistortion {
     pub(crate) fn gpu_knots(self) -> [[f32; 4]; 4] {
         std::array::from_fn(|row| {
             std::array::from_fn(|column| {
-                (f64::from(self.samples[row * 4 + column]) * self.amount / 16384.0) as f32
+                (f64::from(self.table.samples[row * 4 + column]) * self.amount / 16384.0) as f32
             })
         })
     }
 
+    pub(crate) fn gpu_span(self) -> f32 {
+        self.table.span() as f32
+    }
+
     fn factor(self, radius: f64) -> f64 {
-        1.0 + self.amount * interpolate(&self.samples, radius).0 / 16384.0
+        1.0 + self.amount * self.table.interpolate(radius).0 / 16384.0
     }
 
     pub(crate) fn radial_factor(self, radius: f64, crop: f64, manual: f64) -> f64 {
@@ -172,11 +212,11 @@ impl SonyDistortion {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct SonyCameraData {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub distortion: Option<[i16; SONY_KNOTS]>,
+    pub distortion: Option<SonyTable>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub vignetting: Option<[i16; SONY_KNOTS]>,
+    pub vignetting: Option<SonyTable>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tca: Option<[[i16; SONY_KNOTS]; 2]>,
+    pub tca: Option<[SonyTable; 2]>,
 }
 
 impl SonyCameraData {
@@ -190,7 +230,9 @@ impl SonyCameraData {
         {
             return None;
         }
-        let table = |key: &str, count: usize| -> Option<Vec<i16>> {
+        // The first value counts the knots in use (times two for CA's red
+        // and blue halves); the rest of the fixed-size payload is ignored.
+        let table = |key: &str, count: usize| -> Option<Vec<SonyTable>> {
             let values: Vec<i16> = exif
                 .get(key)?
                 .split_whitespace()
@@ -198,20 +240,22 @@ impl SonyCameraData {
                 .map(str::parse)
                 .collect::<Result<_, _>>()
                 .ok()?;
-            (values.len() == count * SONY_KNOTS + 1 && values[0] == (count * SONY_KNOTS) as i16)
-                .then(|| values[1..].to_vec())
+            let used = usize::try_from(*values.first()?).ok()?;
+            if values.len() != count * SONY_KNOTS + 1 || used % count != 0 || used < 2 * count {
+                return None;
+            }
+            values
+                .get(1..=used)?
+                .chunks(used / count)
+                .map(SonyTable::from_knots)
+                .collect()
         };
         let data = Self {
             distortion: table("SonyDistortionCorrParams", 1)
-                .and_then(|v| v.try_into().ok())
+                .map(|v| v[0])
                 .filter(valid_distortion),
-            vignetting: table("SonyVignettingCorrParams", 1).and_then(|v| v.try_into().ok()),
-            tca: table("SonyChromaticAberrationCorrParams", 2).map(|v| {
-                [
-                    v[..SONY_KNOTS].try_into().expect("validated table length"),
-                    v[SONY_KNOTS..].try_into().expect("validated table length"),
-                ]
-            }),
+            vignetting: table("SonyVignettingCorrParams", 1).map(|v| v[0]),
+            tca: table("SonyChromaticAberrationCorrParams", 2).map(|v| [v[0], v[1]]),
         };
         (data.distortion.is_some() || data.vignetting.is_some() || data.tca.is_some())
             .then_some(data)
@@ -219,8 +263,8 @@ impl SonyCameraData {
 
     /// Distorted/source radius factor and derivative of the source radius.
     /// Input radius is normalized to the half diagonal of the active image.
-    pub fn distortion_factor_and_slope(samples: &[i16; SONY_KNOTS], radius: f64) -> (f64, f64) {
-        let (value, derivative) = interpolate(samples, radius);
+    pub fn distortion_factor_and_slope(table: &SonyTable, radius: f64) -> (f64, f64) {
+        let (value, derivative) = table.interpolate(radius);
         let factor = 1.0 + value / 16384.0;
         (factor, factor + radius * derivative / 16384.0)
     }
@@ -228,54 +272,47 @@ impl SonyCameraData {
     /// darktable's metadata-v1 attenuation, before geometric resampling.
     /// It is divided out of the linear source pixels. Shipping this component
     /// additionally requires independent same-shot validation.
-    pub fn vignette_attenuation(samples: &[i16; SONY_KNOTS], radius: f64, amount: f64) -> f64 {
+    pub fn vignette_attenuation(table: &SonyTable, radius: f64, amount: f64) -> f64 {
         // Interpolate the decoded attenuation samples, not their encoded EVs.
-        interpolate_with(radius, |i| {
-            2.0_f64.powf(1.0 - 2.0_f64.powf(amount * f64::from(samples[i]) / 8192.0))
+        interpolate_with(radius, table.span(), |i| {
+            2.0_f64.powf(1.0 - 2.0_f64.powf(amount * f64::from(table.samples[i]) / 8192.0))
         })
         .0
     }
 }
 
-fn valid_distortion(samples: &[i16; SONY_KNOTS]) -> bool {
+fn valid_distortion(table: &SonyTable) -> bool {
     // A correction must remain a positive, invertible radial map. Each
     // piecewise-linear segment's derivative is linear, so check both ends.
+    let samples = &table.samples[..usize::from(table.knots)];
+    let span = table.span();
     samples.iter().all(|v| 1.0 + f64::from(*v) / 16384.0 > 0.0)
-        && (0..SONY_KNOTS - 1).all(|i| {
-            let derivative = (f64::from(samples[i + 1]) - f64::from(samples[i]))
-                * (SONY_KNOTS - 1) as f64
-                / 16384.0;
+        && samples.windows(2).enumerate().all(|(i, pair)| {
+            let derivative = (f64::from(pair[1]) - f64::from(pair[0])) * span / 16384.0;
             [i, i + 1].into_iter().all(|j| {
-                1.0 + f64::from(samples[j]) / 16384.0
-                    + (j as f64 + 0.5) / (SONY_KNOTS - 1) as f64 * derivative
-                    > 0.0
+                1.0 + f64::from(samples[j]) / 16384.0 + (j as f64 + 0.5) / span * derivative > 0.0
             })
         })
 }
 
-fn interpolate(samples: &[i16; SONY_KNOTS], radius: f64) -> (f64, f64) {
-    interpolate_with(radius, |i| f64::from(samples[i]))
-}
-
-fn interpolate_with(radius: f64, sample: impl Fn(usize) -> f64) -> (f64, f64) {
-    let position = radius * (SONY_KNOTS - 1) as f64 - 0.5;
+/// darktable md_v1: knot `i` sits at radius `(i + 0.5) / span`, where
+/// `span` is the knot count minus one.
+fn interpolate_with(radius: f64, span: f64, sample: impl Fn(usize) -> f64) -> (f64, f64) {
+    let position = radius * span - 0.5;
     if position <= 0.0 {
         return (sample(0), 0.0);
     }
-    if position >= (SONY_KNOTS - 1) as f64 {
-        return (sample(SONY_KNOTS - 1), 0.0);
+    if position >= span {
+        return (sample(span as usize), 0.0);
     }
     let left = position.floor() as usize;
     let low = sample(left);
     let delta = sample(left + 1) - low;
-    (
-        low + (position - left as f64) * delta,
-        delta * (SONY_KNOTS - 1) as f64,
-    )
+    (low + (position - left as f64) * delta, delta * span)
 }
 
 pub(crate) fn interpolate_camera_pixel(
-    raw: &[f32],
+    texels: &impl crate::render::geometry::Texels,
     width: usize,
     height: usize,
     x: f32,
@@ -294,10 +331,10 @@ pub(crate) fn interpolate_camera_pixel(
     let fx = x - x0 as f32;
     let fy = y - y0 as f32;
     for (channel, value) in pixel.iter_mut().enumerate().take(3) {
-        let top = raw[(y0 * width + x0) * 3 + channel] * (1.0 - fx)
-            + raw[(y0 * width + x1) * 3 + channel] * fx;
-        let bottom = raw[(y1 * width + x0) * 3 + channel] * (1.0 - fx)
-            + raw[(y1 * width + x1) * 3 + channel] * fx;
+        let top =
+            texels.channel(x0, y0, channel) * (1.0 - fx) + texels.channel(x1, y0, channel) * fx;
+        let bottom =
+            texels.channel(x0, y1, channel) * (1.0 - fx) + texels.channel(x1, y1, channel) * fx;
         *value = top * (1.0 - fy) + bottom * fy;
     }
 }
@@ -367,6 +404,10 @@ mod tests {
     use serde_json::json;
 
     fn raw(table: [i16; SONY_KNOTS]) -> Vec<u8> {
+        raw_with_knots(16, table)
+    }
+
+    fn raw_with_knots(knots: i16, table: [i16; SONY_KNOTS]) -> Vec<u8> {
         let mut bytes = b"II\x2a\0\x08\0\0\0".to_vec();
         bytes.extend(2_u16.to_le_bytes());
         bytes.extend(0x7037_u16.to_le_bytes());
@@ -378,7 +419,7 @@ mod tests {
         bytes.extend(33_u32.to_le_bytes());
         bytes.extend(72_u32.to_le_bytes());
         bytes.extend(0_u32.to_le_bytes());
-        bytes.extend(16_i16.to_le_bytes());
+        bytes.extend(knots.to_le_bytes());
         for value in table {
             bytes.extend(value.to_le_bytes());
         }
@@ -527,6 +568,80 @@ mod tests {
                     .is_none()
             );
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// ILCE-7CM2 + FE 24-70mm F4 ZA OSS at 24 mm, as exiftool prints the ARW
+    /// SubIFD tags: full-frame (33 MP) and APS-C crop (15 MP) readouts.
+    fn a7c2_tables(crop: bool) -> SonyCameraData {
+        let [distortion, vignetting, ca] = if crop {
+            [
+                "11 9 0 -25 -57 -106 -164 -234 -313 -401 -491 -584 -672 -758 -834 -900 -947",
+                "11 0 64 160 320 544 864 1248 1696 2208 2752 3424 0 0 0 0 0",
+                "22 1280 1152 1152 1152 1024 1152 1152 1152 1280 1280 1408 0 0 0 0 -128 -128 -128 \
+                 -128 -128 -128 -256 0 0 0 0 0 0 0 0 0 0",
+            ]
+        } else {
+            [
+                "16 9 0 -25 -57 -106 -164 -234 -313 -401 -491 -584 -672 -758 -834 -902 -947",
+                "16 0 64 160 320 544 864 1248 1696 2208 2784 3424 4096 4992 6208 7904 9568",
+                "32 1280 1280 1152 1152 1152 1152 1152 1152 1280 1280 1408 1408 1536 1536 1536 \
+                 1792 128 0 0 0 -128 -128 -128 -128 -128 -128 -256 -256 -384 -512 -640 -768",
+            ]
+        };
+        SonyCameraData::from_exif(
+            Path::new("source.ARW"),
+            &HashMap::from([
+                ("Make".into(), "SONY".into()),
+                ("SonyDistortionCorrParams".into(), distortion.into()),
+                ("SonyVignettingCorrParams".into(), vignetting.into()),
+                ("SonyChromaticAberrationCorrParams".into(), ca.into()),
+            ]),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn aps_c_crop_tables_use_their_knot_count_and_match_the_full_frame_lens_table() {
+        let crop = a7c2_tables(true);
+        let full = a7c2_tables(false);
+        let distortion = crop.distortion.unwrap();
+        assert_eq!(distortion.knots, 11);
+        assert_eq!(distortion.samples[11..], [0; 5]);
+        assert_eq!(crop.vignetting.unwrap().knots, 11);
+        let [red, blue] = crop.tca.unwrap();
+        assert_eq!(red.samples[10], 1408);
+        assert_eq!(
+            blue.samples[..11],
+            [0, 0, 0, 0, -128, -128, -128, -128, -128, -128, -256]
+        );
+        assert_eq!(full.distortion.unwrap().knots, 16);
+        // The crop's half diagonal is the full frame's divided by 1.5, so the
+        // crop's ten knot spacings cover the full frame's first fifteen.
+        for i in 0..=200 {
+            let radius = f64::from(i) / 200.0;
+            let (crop_factor, _) = SonyCameraData::distortion_factor_and_slope(&distortion, radius);
+            let (full_factor, _) = SonyCameraData::distortion_factor_and_slope(
+                &full.distortion.unwrap(),
+                radius / 1.5,
+            );
+            assert!((crop_factor - full_factor).abs() < 1e-12, "radius {radius}");
+        }
+    }
+
+    #[test]
+    fn aps_c_crop_distortion_reaches_the_renderer_with_its_knot_count() {
+        let samples = [
+            9, 0, -25, -57, -106, -164, -234, -313, -401, -491, -584, -672, -758, -834, -900, -947,
+        ];
+        let (dir, path) = sony_fixture(samples);
+        std::fs::write(&path, raw_with_knots(11, samples)).unwrap();
+        let geometry = get_geometry_params_from_json(&path, &camera_auto());
+        let mut expected = [0; SONY_KNOTS];
+        expected[..11].copy_from_slice(&samples[..11]);
+        assert_eq!(geometry.sony_distortion, Some(expected));
+        assert_eq!(geometry.sony_knots, 11);
+        assert!(!is_geometry_identity(&geometry));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

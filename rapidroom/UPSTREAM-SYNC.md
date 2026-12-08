@@ -54,6 +54,16 @@ Take `src/i18n/locales/<lang>.json` from the upstream merge parent byte-for-byte
 
 New RapidRoom strings, branding changes and completed plural forms belong only in the overlay. The blocking "Check translation catalogs" step of the Vitest job in `frontend-test.yml` runs `npm run i18n:check` and `src/i18n/check-duplicate-keys.mjs` on every PR, including sync PRs. If a git merge keeps both copies of a block in an overlay, the second command fails with `file:line key`; delete one copy. A repeated key in upstream's own catalogs is only a warning, so leave those files as upstream has them. `npm run i18n:extract` reads the complete merged catalogs in temporary files and writes only differences back to the overlay. After a sync, run `npm run i18n:check`, `npm run i18n:runtime-check`, and the locale-loading Vitest; if upstream adds or changes a key, retain any intentional RapidRoom override. The migration receipt and reproducible checker are in `rapidroom/validation/420-locale-overlay-migration.json` and `rapidroom/validation/check-locale-overlay.mjs`.
 
+## Forked upstream components
+
+Some upstream components have a RapidRoom copy that the app uses instead. The upstream file is then kept byte-identical to upstream and is no longer compiled or run, so nothing fails when upstream changes it. Each sync must carry those changes over by hand:
+
+| Upstream file (kept as upstream, unused) | RapidRoom copy the app runs | Since |
+| --- | --- | --- |
+| `src/components/panel/right/PresetsPanel.tsx` | the RapidRoom presets panel under `src/components/**/rapidroom/` (#826) | 2026-12-07 |
+
+In every sync, run `git log --oneline <previous upstream base>..<new upstream base> -- <upstream file>` for each row. For each commit listed, port the change to the RapidRoom copy, or say in the sync PR why it doesn't apply. List the commits and what was done in the sync PR body.
+
 ## Remaining base race
 
 Main deliberately keeps the [non-strict status policy](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) to avoid forcing all parallel PRs to refresh and repeat long CI after every merge. GitHub binds the merge to the expected head, while our last base read and the merge are separate requests. A seconds-wide base race remains; the post-merge first-parent check detects it and escalates to human review plus full hosted checks on main. The workflow does not silently claim that combination was verified, roll it back, or re-bless a reference.

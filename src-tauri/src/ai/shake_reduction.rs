@@ -13,7 +13,7 @@ use tauri::Manager;
 
 pub const SHARPEN_RADIUS: f32 = 1.0;
 
-const MODEL_TAG: &str = "fftformer-v4";
+const MODEL_TAG: &str = "fftformer-v5";
 const GAMMA: f32 = 2.2;
 const COLOUR_RADIUS: usize = 2;
 const CONTRAST_RADIUS: usize = 8;
@@ -141,7 +141,7 @@ fn exposure_gain(image: &Rgb32FImage) -> f32 {
     (WHITE / white.max(f32::EPSILON)).clamp(MIN_GAIN, MAX_GAIN)
 }
 
-fn halve(image: &Rgb32FImage) -> Rgb32FImage {
+pub(crate) fn halve(image: &Rgb32FImage) -> Rgb32FImage {
     let (w, h) = (image.width() as usize, image.height() as usize);
     let (half_w, half_h) = (w.div_ceil(2), h.div_ceil(2));
     let src = image.as_raw();
@@ -293,6 +293,7 @@ fn run_shake_reduction(
         .map_err(|e| e.to_string())?;
     let half = (half_w as usize, half_h as usize);
     restore_colour(encoded.as_raw(), &mut steadied, half.0, half.1);
+    crate::ai::denoise::restore_low_frequencies(&mut steadied, &encoded);
     keep_contrast(encoded.as_raw(), &mut steadied, half.0, half.1);
     drop(encoded);
 

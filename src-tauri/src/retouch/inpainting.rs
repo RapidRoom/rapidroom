@@ -179,7 +179,7 @@ fn raw_patch_mask(
         1.0,
         (0.0, 0.0),
         MaskContent {
-            image: warped_image.as_deref(),
+            image: warped_image.as_ref(),
             ..Default::default()
         },
     )
@@ -499,7 +499,7 @@ pub async fn invoke_generative_replace_with_mask_def(
         1.0,
         (0.0, 0.0),
         MaskContent {
-            image: warped_image.as_deref(),
+            image: warped_image.as_ref(),
             ..Default::default()
         },
     )

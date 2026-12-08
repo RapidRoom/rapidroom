@@ -41,7 +41,7 @@ import AdjustmentSliderResetProvider from './components/adjustments/AdjustmentSl
 import LookSliderKeyframes from './components/video/inspector/LookSliderKeyframes';
 import MasksPanel from './components/panel/right/MasksPanel';
 import AIPanel from './components/panel/right/AIPanel';
-import PresetsPanel from './components/panel/right/PresetsPanel';
+import PresetsPanel from './components/rapidroom/presets/PresetsPanel';
 import TetheringPanel from './components/panel/right/TetheringPanel';
 import ProjectPanel from './components/video/ProjectPanel';
 import InspectorPanel from './components/video/inspector/InspectorPanel';
@@ -130,6 +130,7 @@ import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
 import { useFocusScoreEvents } from './hooks/useFocusScores';
+import { isClassicPreset } from './utils/rapidroom/classicPreset';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -925,7 +926,7 @@ function App() {
               isInstantTransition={isInstantTransition}
             />
           );
-          return appSettings?.workspacePreset === 'lightroom' && activeView === 'editor' ? (
+          return isClassicPreset(appSettings?.workspacePreset) && activeView === 'editor' ? (
             <LightroomSidebar
               onNavigateToCommunity={() => setUI({ activeView: 'community' })}
               onZoom={handleZoomChange}
@@ -951,7 +952,7 @@ function App() {
             />
           );
         case Panel.Adjustments:
-          return appSettings?.workspacePreset === 'lightroom' && activeView === 'library' ? (
+          return isClassicPreset(appSettings?.workspacePreset) && activeView === 'library' ? (
             <LightroomLibrarySidebar />
           ) : (
             <LookPanelFrame>
@@ -1263,7 +1264,7 @@ function App() {
             {appSettings?.decorations || (!isWindowFullScreen && <TitleBar />)}
           </div>
         )}
-        {appSettings?.workspacePreset === 'lightroom' &&
+        {isClassicPreset(appSettings?.workspacePreset) &&
           (activeView === 'library' || activeView === 'editor') &&
           !isFullScreen && (
             <nav

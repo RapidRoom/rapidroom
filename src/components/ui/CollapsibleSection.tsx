@@ -5,6 +5,7 @@ import Text from './Text';
 import VisibilityToggle, { HIDDEN_CONTENT_CLASS } from './VisibilityToggle';
 import { TextVariants, TextWeights } from '../../types/typography';
 import { useCollapsibleHeight } from '../../hooks/useCollapsibleHeight';
+import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 
 interface CollapsibleSectionProps {
   actions?: ReactNode;
@@ -31,6 +32,7 @@ export default function CollapsibleSection({
   onToggleVisibility = () => {},
   title,
 }: CollapsibleSectionProps) {
+  const classic = useClassicVariant() !== null;
   const { contentRef, wrapperRef } = useCollapsibleHeight(isOpen);
   const [isHovering, setIsHovering] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -53,11 +55,17 @@ export default function CollapsibleSection({
   };
 
   return (
-    <div className="bg-surface rounded-lg overflow-hidden shrink-0" onContextMenu={onContextMenu}>
+    <div
+      className={
+        classic ? 'classic-section overflow-hidden shrink-0' : 'bg-surface rounded-lg overflow-hidden shrink-0'
+      }
+      onContextMenu={onContextMenu}
+    >
       <div
         className={clsx(
           'w-full flex items-center justify-between text-left hover:bg-card-active transition-colors duration-200',
           compact ? 'px-3 py-2' : 'px-4 pt-3 pb-2.5',
+          classic && 'classic-section-header',
         )}
         role={compact ? 'button' : undefined}
         tabIndex={compact ? 0 : undefined}
@@ -76,8 +84,12 @@ export default function CollapsibleSection({
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <Text variant={TextVariants.title} weight={TextWeights.normal} className="truncate -m-5 p-5">
+        <div className={clsx('flex items-center gap-2 min-w-0', classic && 'flex-1 flex-row-reverse justify-between')}>
+          <Text
+            variant={TextVariants.title}
+            weight={TextWeights.normal}
+            className={clsx('truncate -m-5 p-5', classic && 'classic-section-title')}
+          >
             {title}
           </Text>
           {canToggleVisibility && (
@@ -100,15 +112,22 @@ export default function CollapsibleSection({
             {actions}
           </div>
         )}
-        <ChevronDown
-          className={clsx('shrink-0 text-accent transition-transform duration-300', { 'rotate-180': isOpen })}
-          size={20}
-        />
+        {classic ? (
+          <span aria-hidden="true" className="classic-section-triangle shrink-0">
+            {isOpen ? '▾' : '◂'}
+          </span>
+        ) : (
+          <ChevronDown
+            className={clsx('shrink-0 text-accent transition-transform duration-300', { 'rotate-180': isOpen })}
+            size={20}
+          />
+        )}
       </div>
       <div ref={wrapperRef} className="overflow-hidden transition-all duration-300 ease-in-out">
         <div
           className={clsx(
-            'px-4 pt-0.5 pb-4 transition-opacity duration-300',
+            classic ? 'classic-section-body' : 'px-4 pt-0.5 pb-4',
+            'transition-opacity duration-300',
             !isContentVisible && HIDDEN_CONTENT_CLASS,
           )}
           ref={contentRef}

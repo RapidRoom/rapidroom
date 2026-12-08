@@ -21,6 +21,8 @@ import { ClippingPreviewTarget, clippingAttributes } from '../../utils/rapidroom
 import { detentHaptic } from '../../utils/haptics';
 import { useSliderResetResolver } from '../../context/SliderResetContext';
 import { useLiveValues, useSliderKeyframe } from '../../context/SliderKeyframeContext';
+import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
+import { classicSpacedSign } from '../../utils/rapidroom/classicTokens';
 
 export type SliderChangeEvent =
   | React.ChangeEvent<HTMLInputElement>
@@ -144,7 +146,8 @@ const Slider = ({
   const { t } = useTranslation();
   const contextDensity = useContext(SliderDensityContext);
   const labelId = useId();
-  const isCompact = (densityProp ?? contextDensity) === 'compact';
+  const classic = useClassicVariant() !== null;
+  const isCompact = classic || (densityProp ?? contextDensity) === 'compact';
   const [displayValue, setDisplayValue] = useState<number>(storedValue);
   const [isDragging, setIsDragging] = useState(false);
   const animationFrameRef = useRef<number | undefined>(undefined);
@@ -783,7 +786,7 @@ const Slider = ({
         aria-hidden={isLabelHovered && isStringLabel}
         className={`col-start-1 row-start-1 text-sm font-medium text-text-secondary select-none ${
           isCompact ? 'truncate ' : ''
-        }transition-opacity duration-200 ease-in-out ${isLabelHovered && isStringLabel ? 'opacity-0' : 'opacity-100'}`}
+        }${classic ? 'classic-slider-label ' : ''}transition-opacity duration-200 ease-in-out ${isLabelHovered && isStringLabel ? 'opacity-0' : 'opacity-100'}`}
       >
         {label}
       </span>
@@ -792,7 +795,7 @@ const Slider = ({
           aria-hidden={!isLabelHovered}
           className={`col-start-1 row-start-1 text-sm font-medium text-text-primary select-none ${
             isCompact ? 'truncate ' : ''
-          }transition-opacity duration-200 ease-in-out pointer-events-none ${
+          }${classic ? 'classic-slider-label ' : ''}transition-opacity duration-200 ease-in-out pointer-events-none ${
             isLabelHovered ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -827,13 +830,13 @@ const Slider = ({
   ) : (
     <span
       className={`text-sm text-text-primary w-full text-right select-none ${isCompact ? 'tabular-nums ' : ''}${
-        disabled ? '' : 'cursor-text'
-      }`}
+        classic ? 'classic-slider-value ' : ''
+      }${disabled ? '' : 'cursor-text'}`}
       onClick={disabled ? undefined : handleValueClick}
       onDoubleClick={disabled ? undefined : handleReset}
       data-tooltip={disabled ? undefined : t('ui.slider.clickToEdit')}
     >
-      {valueText(numericValue)}
+      {classic ? classicSpacedSign(valueText(numericValue), min < 0) : valueText(numericValue)}
       {suffix && <span className="text-[10px] align-top inline-block mt-0.5 ml-0.5">{suffix}</span>}
     </span>
   );
@@ -842,11 +845,16 @@ const Slider = ({
     <>
       <div
         className={`absolute top-1/2 left-0 w-full h-1.5 -translate-y-1/2 rounded-full pointer-events-none ${
-          trackClassName || 'bg-card-active'
+          classic ? `classic-slider-track ${trackClassName ?? ''}` : trackClassName || 'bg-card-active'
         }`}
       />
+      {classic && min < 0 && max > 0 && (
+        <div className="classic-slider-tick" style={{ left: `${originPercentage}%` }} />
+      )}
       <div
-        className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full pointer-events-none bg-accent/25"
+        className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full pointer-events-none bg-accent/25${
+          classic ? ' classic-slider-fill' : ''
+        }`}
         style={{
           left: `${Math.min(fillPercentage, originPercentage)}%`,
           width: `${Math.abs(fillPercentage - originPercentage)}%`,
@@ -869,8 +877,8 @@ const Slider = ({
         className={`absolute top-1/2 left-0 w-full ${
           isCompact ? 'h-6' : 'h-7'
         } -translate-y-1/2 appearance-none bg-transparent cursor-pointer m-0 p-0 slider-input z-10 ${
-          isDragging ? 'slider-thumb-active' : ''
-        } ${disabled ? 'cursor-not-allowed' : ''}`}
+          classic ? 'classic-slider-input ' : ''
+        }${isDragging ? 'slider-thumb-active' : ''} ${disabled ? 'cursor-not-allowed' : ''}`}
         style={{ margin: 0, touchAction: isDragging ? 'none' : 'pan-y' }}
         max={String(maxPosition)}
         min={String(minPosition)}
@@ -896,7 +904,9 @@ const Slider = ({
     // when the panel is narrow, and a truncated label shows in full on hover.
     return (
       <div
-        className={`mb-1 group flex items-center gap-2 min-w-0 ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+        className={`mb-1 group flex items-center gap-2 min-w-0 ${classic ? 'classic-slider-row ' : ''}${
+          disabled ? 'opacity-50 cursor-not-allowed' : ''
+        }`}
         ref={containerRef}
         data-speed-edit-id={speedEditId}
         {...influenceAttributes(disabled ? null : influence)}

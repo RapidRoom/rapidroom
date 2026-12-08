@@ -245,8 +245,20 @@ pub fn read_raw_metadata(file_bytes: &[u8]) -> Option<RawMetadata> {
 }
 
 pub(crate) fn read_raw_metadata_in<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<RawMetadata> {
-    crate::decode::raw_processing::read_from_prefix(file_bytes, |bytes, _| {
-        raw_metadata_from_source(&rawler::rawsource::RawSource::new_from_slice(bytes))
+    crate::decode::raw_processing::read_from_prefix(file_bytes, |bytes, whole_file| {
+        let raw_source = rawler::rawsource::RawSource::new_from_slice(bytes);
+        let decoder = rawler::get_decoder(&raw_source).ok()?;
+        let mut metadata = decoder
+            .raw_metadata(&raw_source, &Default::default())
+            .ok()?;
+        if metadata.lens.is_none() && metadata.exif.lens_model.is_none() {
+            match rw2_panasonic_lens_type(decoder.as_ref(), &raw_source) {
+                Some(lens) => metadata.exif.lens_model = lens,
+                None if !whole_file => return None,
+                None => {}
+            }
+        }
+        Some(metadata)
     })
 }
 
@@ -254,9 +266,67 @@ pub fn read_raw_metadata_from_path(path_str: &str) -> Option<RawMetadata> {
     read_raw_metadata_in(&RawFile::open_or_read(Path::new(path_str)).ok()?)
 }
 
-fn raw_metadata_from_source(raw_source: &rawler::rawsource::RawSource) -> Option<RawMetadata> {
-    let decoder = rawler::get_decoder(raw_source).ok()?;
-    decoder.raw_metadata(raw_source, &Default::default()).ok()
+fn panasonic_lens_type(exif: &Exif) -> Option<String> {
+    let field = exif.get_field(exif::Tag::MakerNote, In::PRIMARY)?;
+    let Value::Undefined(note, _) = &field.value else {
+        return None;
+    };
+    let little_endian = exif.little_endian();
+    let read_u16 = |b: &[u8]| {
+        let b = [b[0], b[1]];
+        if little_endian {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        }
+    };
+    let read_u32 = |b: &[u8]| {
+        let b = [b[0], b[1], b[2], b[3]];
+        if little_endian {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        }
+    };
+
+    let ifd = note.strip_prefix(b"Panasonic\0\0\0")?;
+    let count = read_u16(ifd.get(..2)?) as usize;
+    let entry = (0..count)
+        .filter_map(|i| ifd.get(2 + i * 12..14 + i * 12))
+        .find(|entry| read_u16(&entry[..2]) == 0x0051 && read_u16(&entry[2..4]) == 2)?;
+    let len = read_u32(&entry[4..8]) as usize;
+    let value = if len <= 4 {
+        entry.get(8..8 + len)?
+    } else {
+        let start = read_u32(&entry[8..12]) as usize;
+        exif.buf().get(start..start.checked_add(len)?)?
+    };
+    let value = value.split(|&byte| byte == 0).next()?;
+    let lens = String::from_utf8_lossy(value).trim().replace("/F", "mm F");
+    (!lens.is_empty()).then_some(lens)
+}
+
+/// Older Panasonic bodies name the lens only in the MakerNote of their embedded JPEG.
+/// `None` when that JPEG is not in `raw_source`, for example past the end of a prefix.
+fn rw2_panasonic_lens_type(
+    decoder: &dyn rawler::decoders::Decoder,
+    raw_source: &rawler::rawsource::RawSource,
+) -> Option<Option<String>> {
+    if decoder.format_hint() != rawler::decoders::FormatHint::RW2 {
+        return Some(None);
+    }
+    let root = decoder
+        .ifd(
+            raw_source,
+            &Default::default(),
+            rawler::decoders::WellKnownIFD::Root,
+        )
+        .ok()??;
+    let jpeg = root.entries.get(&0x002e)?.value.get_data().ok()?;
+    let exif = exif::Reader::new()
+        .read_from_container(&mut Cursor::new(jpeg))
+        .ok()?;
+    Some(panasonic_lens_type(&exif))
 }
 
 /// Map an XMP `xmp:Rating` textual value onto a star rating.
@@ -1190,6 +1260,10 @@ pub fn read_exif_for_query(
     {
         return Some(exif);
     }
+    read_source_exif_for_query(source_path)
+}
+
+pub(crate) fn read_source_exif_for_query(source_path: &Path) -> Option<HashMap<String, String>> {
     let path = source_path.to_string_lossy();
     let exif = read_exif_data_in(&path, &RawFile::open_or_read(source_path).ok()?);
     (!exif.is_empty()).then_some(exif)
@@ -1522,6 +1596,11 @@ pub(crate) fn read_exif_data_in<B: RawBytes + ?Sized>(
                 _ => field.display_value().with_unit(&exif).to_string(),
             };
             exif_data.insert(field.tag.to_string(), truncate_large_exif(&raw_val));
+        }
+        if !exif_data.contains_key("LensModel")
+            && let Some(lens) = panasonic_lens_type(&exif)
+        {
+            exif_data.insert("LensModel".to_string(), lens);
         }
     }
     complete(exif_data)
@@ -2538,6 +2617,84 @@ mod readonly_query_tests {
             "Physical primary"
         );
         assert_eq!(snapshot(&paths), before);
+    }
+}
+
+#[cfg(test)]
+mod panasonic_lens_type_tests {
+    use super::*;
+
+    /// A TIFF with an EXIF IFD whose Panasonic MakerNote holds LensType (0x0051) out of line,
+    /// padded with NULs and junk the way the G3's embedded JPEG stores it (CyberTimon/RapidRAW#2340).
+    fn tiff_with_lens_type(little_endian: bool, lens_type: &[u8]) -> Vec<u8> {
+        let u16b = |v: u16| {
+            if little_endian {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let u32b = |v: u32| {
+            if little_endian {
+                v.to_le_bytes()
+            } else {
+                v.to_be_bytes()
+            }
+        };
+        let entry = |tag: u16, kind: u16, count: u32, value: u32| {
+            [&u16b(tag)[..], &u16b(kind), &u32b(count), &u32b(value)].concat()
+        };
+        let mut note = b"Panasonic\0\0\0".to_vec();
+        note.extend(u16b(1));
+        let note_offset = 8 + 18 + 18;
+        let lens_offset = note_offset + note.len() as u32 + 12 + 4;
+        note.extend(entry(0x0051, 2, lens_type.len() as u32, lens_offset));
+        note.extend(u32b(0));
+
+        let mut tiff = if little_endian {
+            b"II*\0".to_vec()
+        } else {
+            b"MM\0*".to_vec()
+        };
+        tiff.extend(u32b(8));
+        tiff.extend(u16b(1));
+        tiff.extend(entry(0x8769, 4, 1, 8 + 18));
+        tiff.extend(u32b(0));
+        tiff.extend(u16b(1));
+        tiff.extend(entry(0x927c, 7, note.len() as u32, note_offset));
+        tiff.extend(u32b(0));
+        assert_eq!(tiff.len() as u32, note_offset);
+        tiff.extend(note);
+        assert_eq!(tiff.len() as u32, lens_offset);
+        tiff.extend(lens_type);
+        tiff
+    }
+
+    #[test]
+    fn panasonic_lens_type_is_read_like_exiftool_in_both_byte_orders() {
+        for little_endian in [true, false] {
+            let tiff = tiff_with_lens_type(little_endian, b"LUMIX G 25/F1.7\0\0 \0\0\0\0\0");
+            let exif = exif::Reader::new().read_raw(tiff).unwrap();
+            assert_eq!(
+                panasonic_lens_type(&exif).as_deref(),
+                Some("LUMIX G 25mm F1.7")
+            );
+        }
+        let zoom = tiff_with_lens_type(true, b"LUMIX G VARIO 14-42/F3.5-5.6 II\0");
+        let exif = exif::Reader::new().read_raw(zoom).unwrap();
+        assert_eq!(
+            panasonic_lens_type(&exif).as_deref(),
+            Some("LUMIX G VARIO 14-42mm F3.5-5.6 II")
+        );
+    }
+
+    #[test]
+    fn other_maker_notes_are_ignored() {
+        let mut tiff = tiff_with_lens_type(true, b"LUMIX G 25/F1.7\0");
+        let note = tiff.windows(9).position(|w| w == b"Panasonic").unwrap();
+        tiff[note..note + 9].copy_from_slice(b"Olympus\0\0");
+        let exif = exif::Reader::new().read_raw(tiff).unwrap();
+        assert_eq!(panasonic_lens_type(&exif), None);
     }
 }
 

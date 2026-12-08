@@ -1261,6 +1261,7 @@ impl GpuProcessor {
                 needs: input.needs,
                 width: input.width,
                 height: input.height,
+                scale: input.scale,
                 transform_key: input.transform_key,
                 source_identity: input.source_identity,
                 noise_key: input.noise_key,
@@ -1338,6 +1339,7 @@ impl GpuProcessor {
                     enc,
                     &input.texture_view,
                     size,
+                    input.scale,
                     input.is_raw == 1,
                     mask_view,
                     &profile,
@@ -1357,6 +1359,7 @@ impl GpuProcessor {
             needs: input.needs,
             width: input.width,
             height: input.height,
+            scale: input.scale,
             transform_key: input.transform_key,
             source_identity: input.source_identity,
             noise_key: input.noise_key,
@@ -1419,6 +1422,7 @@ impl GpuProcessor {
             needs: input.needs,
             width: input.width,
             height: input.height,
+            scale: input.scale,
             transform_key: input.transform_key,
             source_identity: input.source_identity,
             noise_key: input.noise_key,
@@ -2314,16 +2318,18 @@ mod tests {
         };
         let input = crate::render::gpu::compute::upload_image(&context, &image);
         let adjustments = serde_json::Value::Null;
-        let render = |table| {
+        let geometry = |table, sony_knots| crate::render::geometry::GeometryParams {
+            sony_distortion: Some(table),
+            sony_knots,
+            ..Default::default()
+        };
+        let render_knots = |table, knots| {
             let source = RenderSource::new(
                 &image,
                 0,
                 &adjustments,
                 SourceTransform {
-                    warp: Some(crate::render::geometry::GeometryParams {
-                        sony_distortion: Some(table),
-                        ..Default::default()
-                    }),
+                    warp: Some(geometry(table, knots)),
                     ..Default::default()
                 },
             );
@@ -2342,6 +2348,7 @@ mod tests {
             )
             .unwrap()
         };
+        let render = |table| render_knots(table, 16);
 
         let varied = render(std::array::from_fn(|i| i as i16 * 128));
         let offset = ((6 * size.0 + 12) * 8) as usize;
@@ -2353,6 +2360,20 @@ mod tests {
             assert_eq!(
                 render([sample; 16]),
                 bytemuck::cast_slice::<_, u8>(&original)
+            );
+        }
+
+        let crop: [i16; 16] = std::array::from_fn(|i| if i < 11 { i as i16 * 192 } else { 0 });
+        let gpu = render_knots(crop, 11);
+        let cpu =
+            crate::render::geometry::warp_image_geometry(&image, geometry(crop, 11)).to_rgb32f();
+        for (x, y) in [(12, 6), (15, 11), (2, 9)] {
+            let offset = ((y * size.0 + x) * 8) as usize;
+            let red = f16::from_le_bytes(gpu[offset..offset + 2].try_into().unwrap()).to_f32();
+            let expected = cpu.get_pixel(x, y)[0];
+            assert!(
+                (red - expected).abs() <= 0.0005,
+                "({x},{y}) {red} vs {expected}"
             );
         }
     }

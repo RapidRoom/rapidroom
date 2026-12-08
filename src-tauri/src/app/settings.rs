@@ -160,6 +160,8 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "contrast",
         "curves",
         "pointCurves",
+        "nestedLookCurves",
+        "importedLightroomCurves",
         "parametricCurve",
         "curveMode",
         "highlights",
@@ -462,7 +464,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dont_enlarge: true,
             keep_metadata: true,
             strip_gps: false,
-            strip_private_metadata: Some(false),
+            strip_private_metadata: Some(true),
             filename_template: "{original_filename}".to_string(),
             enable_watermark: false,
             watermark_path: None,
@@ -515,7 +517,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dont_enlarge: true,
             keep_metadata: false,
             strip_gps: true,
-            strip_private_metadata: Some(false),
+            strip_private_metadata: Some(true),
             filename_template: "{original_filename}_web".to_string(),
             enable_watermark: false,
             watermark_path: None,
@@ -742,6 +744,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub font_family: Option<String>,
     pub decorations: Option<bool>,
+    #[serde(default)]
+    pub window_controls: Option<String>,
     #[serde(alias = "comfyuiAddress")]
     pub ai_connector_address: Option<String>,
     pub last_folder_state: Option<LastFolderState>,
@@ -886,6 +890,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub auto_advance_on_rate: Option<bool>,
     pub hide_collapsed_panels: Option<bool>,
+    #[serde(default)]
+    pub check_for_updates: Option<bool>,
     #[serde(default)]
     pub folder_icons: Option<HashMap<String, String>>,
     #[serde(default)]
@@ -1050,6 +1056,7 @@ impl Default for AppSettings {
             theme: Some("dark".to_string()),
             font_family: None,
             decorations: Some(false),
+            window_controls: Some("auto".into()),
             ai_connector_address: None,
             last_folder_state: None,
             ui_visibility: None,
@@ -1141,6 +1148,7 @@ impl Default for AppSettings {
             enable_tool_focus_mode: Some(false),
             auto_advance_on_rate: Some(false),
             hide_collapsed_panels: Some(false),
+            check_for_updates: Some(true),
             folder_icons: Some(HashMap::new()),
             folder_capture_time_shift_minutes: Some(HashMap::new()),
             raw_preprocessing_color_nr: Some(0.5),

@@ -29,7 +29,7 @@ fn instagram_recipe(
         dont_enlarge: false,
         keep_metadata: true,
         strip_gps: true,
-        strip_private_metadata: Some(false),
+        strip_private_metadata: Some(true),
         filename_template: format!("{{original_filename}}_{suffix}"),
         enable_watermark: false,
         watermark_path: None,
@@ -332,6 +332,7 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         return Err("DPI must be between 1 and 65535".to_string());
     }
     Ok(ExportSettings {
+        print_profile: None,
         instagram: preset.instagram_ratio.map(|ratio| {
             crate::export::export_framing::InstagramExport {
                 ratio,

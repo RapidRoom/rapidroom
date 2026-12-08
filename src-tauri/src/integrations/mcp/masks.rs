@@ -811,10 +811,12 @@ mod tests {
         let mut bytes = std::io::Cursor::new(Vec::new());
         png.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
         let bitmap = base64::engine::general_purpose::STANDARD.encode(bytes.into_inner());
-        let warped = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
-            64,
-            64,
-            image::Rgb([128, 128, 128]),
+        let warped = crate::masks::source::MaskSource::full(std::sync::Arc::new(
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                64,
+                64,
+                image::Rgb([128, 128, 128]),
+            )),
         ));
         for kind in TYPES {
             let rules = parameters_schema(kind);

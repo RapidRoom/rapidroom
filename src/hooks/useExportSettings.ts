@@ -6,6 +6,7 @@ import {
   DEFAULT_EXPORT_DPI,
   DEFAULT_FILENAME_TEMPLATE,
   DEFAULT_HDR_HEADROOM,
+  DEFAULT_STRIP_PRIVATE_METADATA,
   ExportColorSpace,
   ExportPreset,
   InstagramRatio,
@@ -77,7 +78,7 @@ export function useExportSettings(settings?: AppSettings | null) {
   const [keepMetadata, setKeepMetadata] = useState(true);
   const [preserveTimestamps, setPreserveTimestamps] = useState(false);
   const [stripGps, setStripGps] = useState(true);
-  const [stripPrivateMetadata, setStripPrivateMetadata] = useState(false);
+  const [stripPrivateMetadata, setStripPrivateMetadata] = useState(DEFAULT_STRIP_PRIVATE_METADATA);
   const [exportMasks, setExportMasks] = useState(false);
   const [exportOriginal, setExportOriginal] = useState(false);
   const [originalCrop, setOriginalCrop] = useState(true);
@@ -120,6 +121,7 @@ export function useExportSettings(settings?: AppSettings | null) {
     setKeepMetadata(preset.keepMetadata);
     setPreserveTimestamps(preset.preserveTimestamps ?? false);
     setStripGps(preset.stripGps);
+    // Older saved presets and __last_used__ settings used the off default.
     setStripPrivateMetadata(preset.stripPrivateMetadata ?? false);
     setExportMasks(preset.exportMasks ?? false);
     setExportOriginal(preset.exportOriginal ?? false);

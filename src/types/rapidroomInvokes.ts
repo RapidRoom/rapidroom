@@ -1,5 +1,6 @@
 export enum RapidRoomInvokes {
   ClearImmichExports = 'clear_immich_exports',
+  ValidatePrintProfile = 'validate_print_profile',
   FindDuplicateFiles = 'find_duplicate_files',
   BatchDenoiseImages = 'batch_denoise_images',
   CancelDenoise = 'cancel_denoise',
@@ -12,6 +13,7 @@ export enum RapidRoomInvokes {
   GetLastRename = 'get_last_rename',
   GetAlbumsSnapshot = 'get_albums_snapshot',
   GetExportRecipes = 'get_export_recipes',
+  CheckExportGpuLimit = 'check_export_gpu_limit',
   ImportXmpAdjustmentsForImage = 'import_xmp_adjustments_for_image',
   ImportMatchingXmpSidecarsInFolder = 'import_matching_xmp_sidecars_in_folder',
   ReadCompareAdjustments = 'read_compare_adjustments',
