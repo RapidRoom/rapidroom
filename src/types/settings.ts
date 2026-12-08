@@ -101,7 +101,8 @@ export interface DevelopDefaultsSettings {
 }
 
 export interface AppSettings {
-  workspacePreset?: 'rapidroom' | 'lightroom';
+  // `lightroom` is the id saved before the Classic rename; read it through normalizeWorkspacePreset.
+  workspacePreset?: 'rapidroom' | 'classic' | 'classic-dark' | 'lightroom';
   rapidroomWorkspaceBackup?: WorkspaceState;
   lightroomKeymap?: boolean;
   terminalSettings?: TerminalSettings;
