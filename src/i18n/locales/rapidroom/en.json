@@ -328,6 +328,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
