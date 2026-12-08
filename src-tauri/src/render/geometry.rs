@@ -599,25 +599,40 @@ impl WarpModel {
 
     /// Keep a Sony table plus negative manual distortion monotonic over the
     /// frame. The lens model crops with `half_diagonal / radial_peak`. The
-    /// Sony crop sits inside the radial factor, so each pass measures the
-    /// combined curve again and raises the crop until the corner is inside
-    /// the peak.
+    /// Sony crop sits inside the radial factor, where that ratio overshoots
+    /// on steep tables, so search for the smallest crop that keeps the
+    /// corner inside the peak with the same margin.
     fn limit_sony_fold(&mut self, half_diagonal: f64) {
-        const PASSES: usize = 8;
         const MARGIN: f64 = 1.002;
-        const MAX_CROP: f64 = 32.0;
-        for _ in 0..PASSES {
-            self.radial_peak = self.compute_radial_peak(half_diagonal);
-            if self.k_distortion >= -1e-5 || self.radial_peak >= half_diagonal {
-                return;
-            }
-            let raised =
-                f64::from(self.auto_crop_scale) * (half_diagonal / self.radial_peak) * MARGIN;
-            if !raised.is_finite() || raised <= f64::from(self.auto_crop_scale) {
-                return;
-            }
-            self.auto_crop_scale = raised.min(MAX_CROP) as f32;
+        const MAX_CROP: f32 = 32.0;
+        const STEPS: usize = 32;
+        self.radial_peak = self.compute_radial_peak(half_diagonal);
+        if self.k_distortion >= -1e-5 || self.radial_peak >= half_diagonal {
+            return;
         }
+        let target = half_diagonal * MARGIN;
+        let fits = |model: &mut Self, crop: f32| {
+            model.auto_crop_scale = crop;
+            model.compute_radial_peak(half_diagonal) >= target
+        };
+        let mut low = self.auto_crop_scale;
+        let mut high = low;
+        while high < MAX_CROP && !fits(self, high) {
+            low = high;
+            high = (high * 2.0).min(MAX_CROP);
+        }
+        for _ in 0..STEPS {
+            let mid = 0.5 * (low + high);
+            if mid <= low || mid >= high {
+                break;
+            }
+            if fits(self, mid) {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        self.auto_crop_scale = high;
         self.radial_peak = self.compute_radial_peak(half_diagonal);
     }
 

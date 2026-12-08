@@ -805,5 +805,22 @@ mod tests {
             );
             previous = radius;
         }
+        // The crop is the smallest that avoids the fold: 1 % less folds again.
+        let mut tighter = crate::render::geometry::WarpModel::new(&params, 6000, 4000);
+        tighter.auto_crop_scale /= 1.01;
+        let mut previous = 0.0;
+        let folds = (1..=400).any(|step| {
+            let t = f64::from(step) / 400.0;
+            let (sx, sy) = tighter.source_point(cx * (1.0 - t), cy * (1.0 - t));
+            let radius = (sx - cx).hypot(sy - cy);
+            let folded = radius <= previous;
+            previous = radius;
+            folded
+        });
+        assert!(
+            folds,
+            "crop {} is larger than the fold needs",
+            model.auto_crop_scale
+        );
     }
 }
