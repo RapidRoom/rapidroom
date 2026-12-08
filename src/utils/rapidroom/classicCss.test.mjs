@@ -56,7 +56,7 @@ describe('rapidroom-classic.css', () => {
       'classic-mask-add',
       'classic-mask-children',
       'classic-mask-thumb',
-      'classic-tool-tile',
+      'classic-mask-tool-tile',
       'classic-menu',
       'classic-menu-item',
       'classic-switch-track',
@@ -79,6 +79,14 @@ describe('rapidroom-classic.css', () => {
     expect(selected.body).toContain('background-color: var(--classic-selection)');
     expect(selected.body).toContain('color: var(--classic-selection-text)');
     expect(selected.body).toContain('--color-text-primary: var(--classic-selection-text)');
+  });
+
+  it('keeps menu shortcut badges on the same contrast pair as the hovered item', () => {
+    const shortcut = rules.find(({ selectors }) =>
+      selectors.includes('html[data-classic] .classic-menu-item:not(:disabled):hover kbd'),
+    );
+    expect(shortcut?.body).toContain('color: inherit');
+    expect(shortcut?.body).toContain('background-color: inherit');
   });
 
   it('draws the add, subtract and intersect tiles in white, black and the selection grey', () => {

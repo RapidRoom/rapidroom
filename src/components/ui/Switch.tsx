@@ -49,6 +49,7 @@ const Switch = ({
   const wrapperClassName = clsx(
     'flex items-center justify-between',
     disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+    classic && disabled && 'classic-switch-disabled',
     className,
   );
 

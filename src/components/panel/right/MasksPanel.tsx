@@ -1372,6 +1372,7 @@ export default function MasksPanel() {
 
             {activeDragItem.type === 'Creation' && (
               <ToolTileOverlay
+                className={classicMask(classic, 'tool-tile')}
                 icon={ALL_MASK_TYPES.find((m) => m.type === activeDragItem.maskType)?.icon || Circle}
                 label={activeDragItem.maskType ? formatMaskTypeName(activeDragItem.maskType) : 'Mask'}
               />
@@ -1385,6 +1386,7 @@ export default function MasksPanel() {
 
 function DraggableGridItem({ maskType, onClick, onRightClick, activeMaskContainerId }: DraggableGridItemProps) {
   const { t } = useTranslation();
+  const classic = useClassicMasks();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `create-${maskType.type}`,
     data: { type: 'Creation', maskType: maskType.type },
@@ -1399,6 +1401,7 @@ function DraggableGridItem({ maskType, onClick, onRightClick, activeMaskContaine
 
   return (
     <ToolTile
+      className={classicMask(classic, 'tool-tile')}
       ref={setNodeRef}
       {...listeners}
       {...attributes}
@@ -1594,6 +1597,7 @@ function ContainerRow({
              ${isSelected ? 'bg-surface' : 'hover:bg-card-active'}
              ${borderClass}`,
           classicMask(classic, 'row'),
+          classicMask(classic && !container.visible, 'hidden'),
         )}
         data-classic-state={classicMaskState(classic, isSelected)}
         onClick={(e) => {
@@ -1885,10 +1889,11 @@ function SubMaskRow({
             ${isActive ? 'bg-surface' : 'hover:bg-card-active'}
             ${isOver && !isDraggingContainer ? 'border-t-2 border-accent' : ''}
             ${isDragging ? 'opacity-40 z-50' : ''}
-            ${parentVisible === false ? 'opacity-50' : ''}
+            ${!classic && parentVisible === false ? 'opacity-50' : ''}
             ${isDraggingContainer ? 'opacity-30 pointer-events-none' : ''}
             transition-opacity duration-300`,
         classicMask(classic, 'row'),
+        classicMask(classic && (parentVisible === false || !subMask.visible), 'hidden'),
       )}
       data-classic-state={classicMaskState(classic, isActive)}
       onClick={(e) => {

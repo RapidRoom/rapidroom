@@ -3,17 +3,23 @@ import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import Text from './Text';
 import { TextColors, TextVariants } from '../../types/typography';
-import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 
-type ToolTileProps = Omit<ComponentProps<typeof motion.div>, 'className' | 'children'> & {
+type ToolTileProps = Omit<ComponentProps<typeof motion.div>, 'children'> & {
   icon: ElementType;
   label: string;
   disabled?: boolean;
   dragging?: boolean;
 };
 
-export function ToolTileOverlay({ icon: Icon, label }: { icon: ElementType; label: string }) {
-  const classic = useClassicVariant() !== null;
+export function ToolTileOverlay({
+  icon: Icon,
+  label,
+  className,
+}: {
+  icon: ElementType;
+  label: string;
+  className?: string;
+}) {
   return (
     <Text
       as="div"
@@ -21,7 +27,7 @@ export function ToolTileOverlay({ icon: Icon, label }: { icon: ElementType; labe
       color={TextColors.primary}
       className={clsx(
         'bg-surface rounded-lg gap-2 p-2 flex flex-col items-center justify-center aspect-square w-20 shadow-xl opacity-90',
-        classic && 'classic-tool-tile',
+        className,
       )}
     >
       <Icon size={24} />
@@ -30,8 +36,14 @@ export function ToolTileOverlay({ icon: Icon, label }: { icon: ElementType; labe
   );
 }
 
-export default function ToolTile({ icon: Icon, label, disabled = false, dragging = false, ...props }: ToolTileProps) {
-  const classic = useClassicVariant() !== null;
+export default function ToolTile({
+  icon: Icon,
+  label,
+  disabled = false,
+  dragging = false,
+  className,
+  ...props
+}: ToolTileProps) {
   return (
     <motion.div
       {...props}
@@ -39,7 +51,7 @@ export default function ToolTile({ icon: Icon, label, disabled = false, dragging
         'bg-surface text-text-primary rounded-lg p-2 flex flex-col items-center justify-center gap-2 aspect-square transition-colors',
         disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-card-active active:bg-accent/20',
         dragging && 'opacity-50',
-        classic && 'classic-tool-tile',
+        className,
       )}
       whileTap={{ scale: 0.98 }}
       transition={{ type: 'spring', stiffness: 400, damping: 17 }}

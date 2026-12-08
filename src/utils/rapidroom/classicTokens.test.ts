@@ -50,7 +50,7 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
     ['mask row icon', t.textSubhead, t.sectionBody],
     ['hovered mask row name', t.controlText, t.control],
     ['hovered mask row button', t.textActive, t.control],
-    ['selected mask row name', t.selectionText, t.selection],
+    ['selected mask row name and cutout icon', t.selectionText, t.selection],
     ['selected mask row button, pointed at', t.chrome, t.selection],
     ['rename field text', t.textLabel, t.canvas],
     ['add-subtract tile, add (icon on white)', t.chrome, t.textActive],
@@ -65,7 +65,10 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
     ['menu item, pointed at', t.selectionText, t.selection],
     // Tailwind red-400, the colour of a destructive menu item (not a Classic token).
     ['destructive menu item', '#ff6467', t.panel],
-    ['switch label', t.textLabel, t.sectionBody],
+    ['destructive menu item, pointed at', '#ff6467', t.canvas],
+    ['switch label on panel', t.textSubhead, t.panel],
+    ['switch label on section', t.textSubhead, t.sectionBody],
+    ['switch label on canvas', t.textSubhead, t.canvas],
   ])('keeps %s text at AA (4.5:1 or more)', (_name, foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });

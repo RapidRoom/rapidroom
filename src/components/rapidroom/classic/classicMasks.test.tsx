@@ -172,11 +172,38 @@ describe.each(['classic', 'classic-dark'] as const)('Masks panel: %s', (preset) 
     expect(container.querySelectorAll('.classic-mask-children').length).toBe(1);
   });
 
+  it('marks a hidden component and all components of a hidden mask', async () => {
+    seedMasks();
+    await mount(preset, createElement(MasksPanel));
+    const [mask, component] = rows();
+    await act(async () =>
+      component.querySelector<HTMLButtonElement>('[data-tooltip="editor.masks.actions.hideComponent"]')!.click(),
+    );
+    expect(rows().filter((row) => row.classList.contains('classic-mask-hidden'))).toEqual([component]);
+    await act(async () =>
+      mask.querySelector<HTMLButtonElement>('[data-tooltip="editor.masks.actions.hideMask"]')!.click(),
+    );
+    expect(rows().filter((row) => row.classList.contains('classic-mask-hidden'))).toEqual(rows());
+    expect(rows().some((row) => row.classList.contains('opacity-50'))).toBe(false);
+  });
+
   it('styles the tool tiles of the empty state', async () => {
     seedMasks();
     useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, masks: [] } });
-    await mount(preset, createElement(MasksPanel));
-    expect(container.querySelectorAll('.classic-tool-tile').length).toBeGreaterThan(6);
+    await mount(
+      preset,
+      createElement(
+        'div',
+        null,
+        createElement(MasksPanel),
+        createElement(ToolTile, { icon: Circle, label: 'Unrelated tool' }),
+      ),
+    );
+    expect(container.querySelectorAll('.classic-mask-tool-tile').length).toBeGreaterThan(6);
+    const unrelatedTool = Array.from(container.querySelectorAll('span')).find(
+      (label) => label.textContent === 'Unrelated tool',
+    );
+    expect(unrelatedTool?.parentElement?.classList.contains('classic-mask-tool-tile')).toBe(false);
   });
 
   it('styles switches, and carries the on/off state for the CSS', async () => {

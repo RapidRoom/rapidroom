@@ -6,7 +6,7 @@ import { SubMaskMode } from '../../../types/masks';
  * `undefined` under the default look, so `clsx()` adds nothing and the default markup is
  * unchanged. The rules behind the classes live in src/rapidroom-classic.css.
  */
-export type ClassicMaskPart = 'heading' | 'row' | 'name' | 'add' | 'children' | 'thumb' | 'list';
+export type ClassicMaskPart = 'heading' | 'row' | 'name' | 'add' | 'children' | 'thumb' | 'hidden' | 'tool-tile';
 
 export function useClassicMasks(): boolean {
   return useClassicVariant() !== null;
