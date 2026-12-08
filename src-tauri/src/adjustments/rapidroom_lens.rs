@@ -275,7 +275,7 @@ fn interpolate_with(radius: f64, sample: impl Fn(usize) -> f64) -> (f64, f64) {
 }
 
 pub(crate) fn interpolate_camera_pixel(
-    raw: &[f32],
+    texels: &impl crate::render::geometry::Texels,
     width: usize,
     height: usize,
     x: f32,
@@ -294,10 +294,10 @@ pub(crate) fn interpolate_camera_pixel(
     let fx = x - x0 as f32;
     let fy = y - y0 as f32;
     for (channel, value) in pixel.iter_mut().enumerate().take(3) {
-        let top = raw[(y0 * width + x0) * 3 + channel] * (1.0 - fx)
-            + raw[(y0 * width + x1) * 3 + channel] * fx;
-        let bottom = raw[(y1 * width + x0) * 3 + channel] * (1.0 - fx)
-            + raw[(y1 * width + x1) * 3 + channel] * fx;
+        let top =
+            texels.channel(x0, y0, channel) * (1.0 - fx) + texels.channel(x1, y0, channel) * fx;
+        let bottom =
+            texels.channel(x0, y1, channel) * (1.0 - fx) + texels.channel(x1, y1, channel) * fx;
         *value = top * (1.0 - fy) + bottom * fy;
     }
 }

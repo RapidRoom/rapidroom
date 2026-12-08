@@ -1,0 +1,13 @@
+{
+  "id": "print-icc-export-soft-proof-phase1",
+  "title": "Add opt-in ICC export conversion and a printer-profile soft proof",
+  "category": "feature",
+  "landed": "2026-12-01",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation, re-ported from #337; MIT LittleCMS and lcms2)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Both options start off, and exports without a chosen profile are unchanged. Export: convert the final rendered pixels from the export colour space to a chosen local RGB ICC profile for JPEG, PNG or TIFF and embed that profile, also with metadata off; the selection lasts for the Export panel session and choosing a recipe clears it. Headless: --icc-profile, --icc-intent, --no-icc-bpc. Linux editor soft proof through an RGB or CMYK printer/paper profile as view-only state, never saved to sidecars, Undo or exports. Relative or perceptual intent with optional black point compensation. Not included: paper-white or gamut overlays, monitor profiles, CMYK export, any print-quality guarantee."
+}

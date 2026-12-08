@@ -1526,6 +1526,17 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
+                      <SettingItem
+                        inline
+                        label={t('settings.general.checkForUpdates')}
+                        description={t('settings.general.checkForUpdatesDesc')}
+                      >
+                        <Switch
+                          checked={appSettings?.checkForUpdates ?? true}
+                          id="check-for-updates-toggle"
+                          onChange={(checked) => onSettingsChange({ ...appSettings, checkForUpdates: checked })}
+                        />
+                      </SettingItem>
                       <McpControlSettings />
 
                       <SettingItem label={t('settings.general.font')} description={t('settings.general.fontDesc')}>
@@ -1552,6 +1563,29 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
+                      {osPlatform === 'linux' && (
+                        <SettingItem
+                          label={t('windowControls.preference')}
+                          description={t('windowControls.preferenceDescription')}
+                        >
+                          <div data-window-controls-setting>
+                            <Dropdown
+                              value={appSettings?.windowControls ?? 'auto'}
+                              triggerClassName="bg-bg-primary"
+                              options={[
+                                { value: 'auto', label: t('windowControls.auto') },
+                                { value: 'always', label: t('windowControls.always') },
+                                { value: 'hide', label: t('windowControls.hide') },
+                              ]}
+                              onChange={(value: unknown) => {
+                                if (value === 'auto' || value === 'always' || value === 'hide') {
+                                  onSettingsChange({ ...appSettings, windowControls: value });
+                                }
+                              }}
+                            />
+                          </div>
+                        </SettingItem>
+                      )}
                       {osPlatform === 'linux' && (
                         <SettingItem
                           inline

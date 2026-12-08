@@ -147,8 +147,7 @@ fn process_image_for_export_pipeline(
                     roi: None,
                     hsl_probe: false,
                     motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                        path,
-                        js_adjustments,
+                        &source,
                         (img_w, img_h),
                         crop_offset,
                         base_image.width().max(base_image.height()) as f32 * fit_scale,
@@ -328,6 +327,7 @@ pub(crate) async fn export_images_impl(
     app_handle: tauri::AppHandle,
     completion_tx: Option<tokio::sync::oneshot::Sender<Result<usize, Vec<String>>>>,
 ) -> Result<(), String> {
+    crate::rapidroom::print_proof::validate_export(&export_settings, &output_format)?;
     rapidroom_export::ensure_export_destination_writable(
         &paths,
         &output_folder_or_file,

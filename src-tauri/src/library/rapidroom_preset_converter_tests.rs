@@ -4,9 +4,9 @@ use serde_json::json;
 #[test]
 fn crs_audit_legacy_root_properties_stay_scoped_and_yield_to_rdf() {
     let fragment = r#"<root xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" a:Exposure2012="1">
-          <a:Contrast2012>12</a:Contrast2012>
-          <a:Look><root a:Shadows2012="85" a:CameraModelRestriction="Nested"/></a:Look>
-        </root>"#;
+      <a:Contrast2012>12</a:Contrast2012>
+      <a:Look><root a:Shadows2012="85" a:CameraModelRestriction="Nested"/></a:Look>
+    </root>"#;
     let preset = convert_xmp_to_preset(fragment).unwrap();
     assert_eq!(preset.adjustments["exposure"], 1);
     assert_eq!(preset.adjustments["contrast"], 12);
@@ -14,10 +14,10 @@ fn crs_audit_legacy_root_properties_stay_scoped_and_yield_to_rdf() {
     assert!(preset.camera_model_restriction.is_none());
 
     let document = r#"<root xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/"
-          xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" a:Exposure2012="4">
-          <a:Contrast2012>99</a:Contrast2012>
-          <r:RDF><r:Description r:about="photo" a:Exposure2012="0.5"/></r:RDF>
-        </root>"#;
+      xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" a:Exposure2012="4">
+      <a:Contrast2012>99</a:Contrast2012>
+      <r:RDF><r:Description r:about="photo" a:Exposure2012="0.5"/></r:RDF>
+    </root>"#;
     let preset = convert_xmp_to_preset(document).unwrap();
     assert_eq!(preset.adjustments["exposure"], 0.5);
     assert!(preset.adjustments.get("contrast").is_none());
@@ -26,14 +26,14 @@ fn crs_audit_legacy_root_properties_stay_scoped_and_yield_to_rdf() {
 #[test]
 fn crs_audit_namespace_forms_and_subject_scope() {
     let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-            xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:crs="urn:foreign">
-            <r:Description r:about="photo" a:Exposure2012='+0.50' crs:Contrast2012="99">
-              <a:Look><r:Description a:Highlights2012="90"><a:Shadows2012>85</a:Shadows2012></r:Description></a:Look>
-              <a:Texture>12</a:Texture>
-            </r:Description>
-            <r:Description r:about="photo" a:Exposure2012="4"><a:Contrast2012>20</a:Contrast2012></r:Description>
-            <r:Description r:about="other" a:Blacks2012="75"/>
-        </r:RDF>"#;
+        xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:crs="urn:foreign">
+        <r:Description r:about="photo" a:Exposure2012='+0.50' crs:Contrast2012="99">
+          <a:Look><r:Description a:Highlights2012="90"><a:Shadows2012>85</a:Shadows2012></r:Description></a:Look>
+          <a:Texture>12</a:Texture>
+        </r:Description>
+        <r:Description r:about="photo" a:Exposure2012="4"><a:Contrast2012>20</a:Contrast2012></r:Description>
+        <r:Description r:about="other" a:Blacks2012="75"/>
+    </r:RDF>"#;
     let preset = convert_xmp_to_preset(xmp).unwrap();
     assert_eq!(preset.adjustments["exposure"], 0.5);
     assert_eq!(preset.adjustments["structure"], 12);
@@ -46,15 +46,15 @@ fn crs_audit_namespace_forms_and_subject_scope() {
 #[test]
 fn crs_audit_qualified_values_lists_and_default_language_name() {
     let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-            xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/">
-          <r:Description r:about="">
-            <a:Exposure2012 r:parseType="Resource"><r:value>+1.25</r:value></a:Exposure2012>
-            <a:Texture><r:Description><r:value>+15</r:value></r:Description></a:Texture>
-            <a:Name><r:Alt><r:li xml:lang="fr">Autre</r:li><r:li xml:lang="x-default">Warm &amp; &#x2600;</r:li></r:Alt></a:Name>
-            <a:ToneCurvePV2012><r:Bag><r:li>0, 0</r:li><r:li> 128 , 144 </r:li><r:li>255, 255</r:li></r:Bag></a:ToneCurvePV2012>
-            <a:Look><r:Description a:CameraProfile="Nested profile" a:CameraModelRestriction="Nested camera"/></a:Look>
-          </r:Description>
-        </r:RDF>"#;
+        xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/">
+      <r:Description r:about="">
+        <a:Exposure2012 r:parseType="Resource"><r:value>+1.25</r:value></a:Exposure2012>
+        <a:Texture><r:Description><r:value>+15</r:value></r:Description></a:Texture>
+        <a:Name><r:Alt><r:li xml:lang="fr">Autre</r:li><r:li xml:lang="x-default">Warm &amp; &#x2600;</r:li></r:Alt></a:Name>
+        <a:ToneCurvePV2012><r:Bag><r:li>0, 0</r:li><r:li> 128 , 144 </r:li><r:li>255, 255</r:li></r:Bag></a:ToneCurvePV2012>
+        <a:Look><r:Description a:CameraProfile="Nested profile" a:CameraModelRestriction="Nested camera"/></a:Look>
+      </r:Description>
+    </r:RDF>"#;
     let preset = convert_xmp_to_preset(xmp).unwrap();
     assert_eq!(preset.adjustments["exposure"], 1.25);
     assert_eq!(preset.adjustments["structure"], 15);
@@ -72,8 +72,8 @@ fn crs_audit_qualified_values_lists_and_default_language_name() {
 #[test]
 fn crs_audit_invalid_curve_is_not_partially_imported() {
     let xmp = r#"<rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/">
-            <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>broken</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
-        </rdf:Description>"#;
+        <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>broken</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+    </rdf:Description>"#;
     assert!(
         convert_xmp_to_preset(xmp)
             .unwrap()
@@ -115,15 +115,15 @@ fn crs_audit_refuses_doctype_and_preserves_foreign_writer_bytes() {
 #[test]
 fn crs_audit_look_parameters_keep_their_own_namespace_and_scope() {
     let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-          xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:crs="urn:foreign">
-          <r:Description r:about="photo" a:Exposure2012="0.5">
-            <crs:Look><r:Description crs:Amount="2"><crs:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 0</r:li></r:Seq></crs:ToneCurvePV2012></r:Description></crs:Look>
-            <a:Look><r:Description a:Amount="0.5"><a:Parameters><r:Description a:Exposure2012="4">
-              <a:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 128</r:li></r:Seq></a:ToneCurvePV2012>
-            </r:Description></a:Parameters></r:Description></a:Look>
-          </r:Description>
-          <r:Description r:about="other"><a:Look><r:Description><a:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 0</r:li></r:Seq></a:ToneCurvePV2012></r:Description></a:Look></r:Description>
-        </r:RDF>"#;
+      xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:crs="urn:foreign">
+      <r:Description r:about="photo" a:Exposure2012="0.5">
+        <crs:Look><r:Description crs:Amount="2"><crs:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 0</r:li></r:Seq></crs:ToneCurvePV2012></r:Description></crs:Look>
+        <a:Look><r:Description a:Amount="0.5"><a:Parameters><r:Description a:Exposure2012="4">
+          <a:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 128</r:li></r:Seq></a:ToneCurvePV2012>
+        </r:Description></a:Parameters></r:Description></a:Look>
+      </r:Description>
+      <r:Description r:about="other"><a:Look><r:Description><a:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 0</r:li></r:Seq></a:ToneCurvePV2012></r:Description></a:Look></r:Description>
+    </r:RDF>"#;
     let preset = convert_xmp_to_preset(xmp).unwrap();
     assert_eq!(preset.adjustments["exposure"], 0.5);
     assert_eq!(luma_at(&preset, 85), 64);
@@ -133,12 +133,12 @@ fn crs_audit_look_parameters_keep_their_own_namespace_and_scope() {
 #[test]
 fn crs_audit_legacy_root_look_curve_and_report_stay_scoped() {
     let look = r#"<a:Look><r:Description a:Amount="0.5"><a:Parameters><r:Description a:Exposure2012="4">
-          <a:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 128</r:li></r:Seq></a:ToneCurvePV2012>
-        </r:Description></a:Parameters></r:Description></a:Look>"#;
+      <a:ToneCurvePV2012><r:Seq><r:li>0, 0</r:li><r:li>255, 128</r:li></r:Seq></a:ToneCurvePV2012>
+    </r:Description></a:Parameters></r:Description></a:Look>"#;
     let root = format!(
         r#"<root xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/"
-              xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:f="urn:foreign"
-              a:Exposure2012="0.5">{look}<nested>{look}</nested>{foreign}</root>"#,
+          xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:f="urn:foreign"
+          a:Exposure2012="0.5">{look}<nested>{look}</nested>{foreign}</root>"#,
         foreign = look.replace("a:", "f:")
     );
     let preset = convert_xmp_to_preset(&root).unwrap();
@@ -168,8 +168,8 @@ fn crs_audit_legacy_root_look_curve_and_report_stay_scoped() {
 #[test]
 fn crs_audit_namespace_declarations_cannot_be_adjustment_attributes() {
     let xmp = r#"<rdf:Description xmlns:xmlns="http://ns.adobe.com/camera-raw-settings/1.0/"
-            xmlns:Exposure2012="4" xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/"
-            a:Contrast2012="10"/>"#;
+        xmlns:Exposure2012="4" xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/"
+        a:Contrast2012="10"/>"#;
     let preset = convert_xmp_to_preset(xmp).unwrap();
     assert!(preset.adjustments.get("exposure").is_none());
     assert_eq!(preset.adjustments["contrast"], 10);
@@ -188,10 +188,10 @@ fn crs_audit_unknown_namespace_never_matches_unqualified_fields() {
 #[test]
 fn photo_sidecar_defaults_are_source_aware_and_keep_explicit_values() {
     let raw = convert_xmp_sidecar_to_preset_for_image(
-            r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="11.0" crs:Contrast2012="0" />"#,
-            Path::new("photo.DNG"),
-        )
-        .unwrap();
+        r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="11.0" crs:Contrast2012="0" />"#,
+        Path::new("photo.DNG"),
+    )
+    .unwrap();
     assert_eq!(raw.adjustments["sharpness"], json!(40.0 / 150.0 * 100.0));
     assert_eq!(raw.adjustments["colorNoiseReduction"], json!(25.0));
     assert_eq!(raw.adjustments["grainSize"], json!(25.0));
@@ -210,34 +210,34 @@ fn photo_sidecar_defaults_are_source_aware_and_keep_explicit_values() {
     assert_eq!(rendered.adjustments["grainSize"], json!(25.0));
 
     let raw_zero = convert_xmp_sidecar_to_preset_for_image(
-            r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="15.4" crs:ColorNoiseReduction="0" />"#,
-            Path::new("photo.ARW"),
-        )
-        .unwrap();
+        r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="15.4" crs:ColorNoiseReduction="0" />"#,
+        Path::new("photo.ARW"),
+    )
+    .unwrap();
     assert_eq!(raw_zero.adjustments["colorNoiseReduction"], json!(0));
 
     let graded = convert_xmp_sidecar_to_preset_for_image(
-            r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="15.4" crs:ColorGradeMidtoneHue="180" />"#,
-            Path::new("photo.ARW"),
-        )
-        .unwrap();
+        r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="15.4" crs:ColorGradeMidtoneHue="180" />"#,
+        Path::new("photo.ARW"),
+    )
+    .unwrap();
     assert_eq!(graded.adjustments["colorGrading"]["blending"], json!(50.0));
 
     let explicit_zero = convert_xmp_sidecar_to_preset_for_image(
-            r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="15.4" crs:ColorGradeMidtoneHue="180" crs:ColorGradeBlending="0" />"#,
-            Path::new("photo.ARW"),
-        )
-        .unwrap();
+        r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="15.4" crs:ColorGradeMidtoneHue="180" crs:ColorGradeBlending="0" />"#,
+        Path::new("photo.ARW"),
+    )
+    .unwrap();
     assert_eq!(
         explicit_zero.adjustments["colorGrading"]["blending"],
         json!(0)
     );
 
     let curve_only = convert_xmp_sidecar_to_preset_for_image(
-            r#"<rdf:Description crs:ProcessVersion="15.4"><crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description>"#,
-            Path::new("photo.ARW"),
-        )
-        .unwrap();
+        r#"<rdf:Description crs:ProcessVersion="15.4"><crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description>"#,
+        Path::new("photo.ARW"),
+    )
+    .unwrap();
     assert_eq!(
         curve_only.adjustments["sharpness"],
         json!(40.0 / 150.0 * 100.0)
@@ -263,19 +263,19 @@ fn defaults_do_not_turn_sparse_presets_or_metadata_into_photo_edits() {
     assert!(explicitly_empty.adjustments.get("sharpness").is_none());
 
     let unknown_process = convert_xmp_sidecar_to_preset_for_image(
-            r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="99.0" crs:Contrast2012="0" />"#,
-            Path::new("photo.ARW"),
-        )
-        .unwrap();
+        r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="99.0" crs:Contrast2012="0" />"#,
+        Path::new("photo.ARW"),
+    )
+    .unwrap();
     assert_eq!(unknown_process.adjustments["contrast"], json!(0));
     assert!(unknown_process.adjustments.get("sharpness").is_none());
     assert!(
-            lightroom_settings_not_transferred(
-                r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="99.0" crs:Contrast2012="0" />"#,
-                &unknown_process,
-            )
-            .contains(&"unsupportedProcessVersion")
-        );
+        lightroom_settings_not_transferred(
+            r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="99.0" crs:Contrast2012="0" />"#,
+            &unknown_process,
+        )
+        .contains(&"unsupportedProcessVersion")
+    );
 
     let missing_process = convert_xmp_sidecar_to_preset_for_image(
         r#"<rdf:Description crs:HasSettings="True" crs:Contrast2012="0" />"#,
@@ -295,8 +295,8 @@ fn defaults_do_not_turn_sparse_presets_or_metadata_into_photo_edits() {
 #[test]
 fn crs_audit_preset_group_ignores_nested_profile_metadata() {
     let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/">
-          <r:Description a:Group="Photo &amp; presets"><a:Look><r:Description><a:Group>Nested profile</a:Group></r:Description></a:Look></r:Description>
-        </r:RDF>"#;
+      <r:Description a:Group="Photo &amp; presets"><a:Look><r:Description><a:Group>Nested profile</a:Group></r:Description></a:Look></r:Description>
+    </r:RDF>"#;
     assert_eq!(
         crate::library::preset_xmp::group_name(xmp).as_deref(),
         Some("Photo & presets")
@@ -310,9 +310,9 @@ fn crs_audit_preset_group_ignores_nested_profile_metadata() {
 #[test]
 fn already_applied_policy_uses_the_image_subject_namespace() {
     let xml = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:crs="urn:foreign">
-          <r:Description r:about="photo" a:Exposure2012="1.25" crs:AlreadyApplied="True">
-          <a:Look><r:Description a:AlreadyApplied="True"/></a:Look></r:Description>
-          <r:Description r:about="other" a:AlreadyApplied="True"/></r:RDF>"#;
+      <r:Description r:about="photo" a:Exposure2012="1.25" crs:AlreadyApplied="True">
+      <a:Look><r:Description a:AlreadyApplied="True"/></a:Look></r:Description>
+      <r:Description r:about="other" a:AlreadyApplied="True"/></r:RDF>"#;
     assert!(!adobe_camera_raw_already_applied(xml).unwrap());
     assert_eq!(
         convert_xmp_sidecar_to_preset_for_image(xml, Path::new("photo.DNG"))
@@ -340,9 +340,9 @@ fn already_applied_policy_uses_the_image_subject_namespace() {
 #[test]
 fn already_applied_photo_settings_are_skipped_but_presets_stay_reusable() {
     let xml = r#"<rdf:Description crs:AlreadyApplied="True" crs:Exposure2012="1.25"
-          crs:Contrast2012="20" crs:HasCrop="True" crs:CameraProfile="Adobe Color">
-          <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 220</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
-        </rdf:Description>"#;
+      crs:Contrast2012="20" crs:HasCrop="True" crs:CameraProfile="Adobe Color">
+      <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 220</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+    </rdf:Description>"#;
     for extension in ["NEF", "DNG", "jpg", "tiff"] {
         let path = format!("missing-photo.{extension}");
         let photo = convert_xmp_sidecar_to_preset_for_image(xml, Path::new(&path)).unwrap();
@@ -374,12 +374,12 @@ fn imported_crops_and_masks_follow_image_pixels_in_all_exif_orientations() {
     let mut image = RgbaImage::new(8, 4);
     image.put_pixel(1, 0, marker);
     let corrections = r#"<rdf:li crs:What="Correction" crs:CorrectionAmount="1"
-            crs:CorrectionActive="true" crs:LocalExposure2012="0.1">
-            <crs:CorrectionMasks><rdf:Seq><rdf:li crs:What="Mask/CircularGradient"
-            crs:MaskActive="true" crs:MaskBlendMode="0" crs:MaskInverted="false"
-            crs:MaskValue="1" crs:Left="0.125" crs:Right="0.25"
-            crs:Top="0" crs:Bottom="0.25" crs:Angle="0"
-            crs:Feather="0" crs:Flipped="true"/></rdf:Seq></crs:CorrectionMasks></rdf:li>"#;
+        crs:CorrectionActive="true" crs:LocalExposure2012="0.1">
+        <crs:CorrectionMasks><rdf:Seq><rdf:li crs:What="Mask/CircularGradient"
+        crs:MaskActive="true" crs:MaskBlendMode="0" crs:MaskInverted="false"
+        crs:MaskValue="1" crs:Left="0.125" crs:Right="0.25"
+        crs:Top="0" crs:Bottom="0.25" crs:Angle="0"
+        crs:Feather="0" crs:Flipped="true"/></rdf:Seq></crs:CorrectionMasks></rdf:li>"#;
 
     for orientation in 1..=8 {
         let oriented = apply_orientation(
@@ -393,8 +393,8 @@ fn imported_crops_and_masks_follow_image_pixels_in_all_exif_orientations() {
             .unwrap();
         let attributes = format!(
             r#"tiff:Orientation="{orientation}" crs:HasCrop="True"
-                crs:CropLeft="0.125" crs:CropRight="0.25"
-                crs:CropTop="0" crs:CropBottom="0.25""#
+            crs:CropLeft="0.125" crs:CropRight="0.25"
+            crs:CropTop="0" crs:CropBottom="0.25""#
         );
         let xmp = sidecar_with_corrections(&attributes, corrections)
             .replace(r#"tiff:ImageWidth="6000""#, r#"tiff:ImageWidth="8""#)
@@ -451,17 +451,17 @@ fn preserves_shadows_2012_value_one_to_one() {
 fn applies_calibrated_pv2012_policy_to_rendered_jpeg_sources() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="15.4"
-                crs:Exposure2012="+0.80"
-                crs:Contrast2012="-5"
-                crs:Highlights2012="-46"
-                crs:Shadows2012="+46"
-                crs:Whites2012="+12"
-                crs:Blacks2012="+1"
-                crs:Vibrance="+38"
-                crs:Saturation="+14"
-                crs:IncrementalTemperature="+7"
-                crs:IncrementalTint="+13" />"#,
+            crs:ProcessVersion="15.4"
+            crs:Exposure2012="+0.80"
+            crs:Contrast2012="-5"
+            crs:Highlights2012="-46"
+            crs:Shadows2012="+46"
+            crs:Whites2012="+12"
+            crs:Blacks2012="+1"
+            crs:Vibrance="+38"
+            crs:Saturation="+14"
+            crs:IncrementalTemperature="+7"
+            crs:IncrementalTint="+13" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -505,10 +505,10 @@ fn image_aware_sidecar_import_selects_rendered_jpeg_calibration() {
 fn applies_calibrated_blacks_tail_only_to_rendered_jpegs() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="15.4"
-                crs:Contrast2012="0"
-                crs:Shadows2012="-8"
-                crs:Blacks2012="-89" />"#,
+            crs:ProcessVersion="15.4"
+            crs:Contrast2012="0"
+            crs:Shadows2012="-8"
+            crs:Blacks2012="-89" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -529,9 +529,9 @@ fn applies_calibrated_blacks_tail_only_to_rendered_jpegs() {
 
     let raw = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Contrast2012="0"
-                crs:Shadows2012="-8"
-                crs:Blacks2012="-89" />"#,
+            crs:Contrast2012="0"
+            crs:Shadows2012="-8"
+            crs:Blacks2012="-89" />"#,
         XmpImageKind::Raw,
     )
     .unwrap();
@@ -563,10 +563,10 @@ fn applies_continuous_pv2012_blacks_clarity_contrast_interaction() {
 
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="6.7"
-                crs:Contrast2012="0"
-                crs:Blacks2012="-50"
-                crs:Clarity2012="11" />"#,
+            crs:ProcessVersion="6.7"
+            crs:Contrast2012="0"
+            crs:Blacks2012="-50"
+            crs:Clarity2012="11" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -574,10 +574,10 @@ fn applies_continuous_pv2012_blacks_clarity_contrast_interaction() {
 
     let raw = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="6.7"
-                crs:Contrast2012="0"
-                crs:Blacks2012="-50"
-                crs:Clarity2012="11" />"#,
+            crs:ProcessVersion="6.7"
+            crs:Contrast2012="0"
+            crs:Blacks2012="-50"
+            crs:Clarity2012="11" />"#,
         XmpImageKind::Raw,
     )
     .unwrap();
@@ -652,13 +652,13 @@ fn maps_rendered_jpeg_color_response_axes_and_interaction() {
 fn keeps_raw_pv2012_mapping_unchanged() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="+0.80"
-                crs:Highlights2012="-46"
-                crs:Blacks2012="+1"
-                crs:Vibrance="+38"
-                crs:Saturation="+14"
-                crs:IncrementalTemperature="+7"
-                crs:IncrementalTint="+13" />"#,
+            crs:Exposure2012="+0.80"
+            crs:Highlights2012="-46"
+            crs:Blacks2012="+1"
+            crs:Vibrance="+38"
+            crs:Saturation="+14"
+            crs:IncrementalTemperature="+7"
+            crs:IncrementalTint="+13" />"#,
         XmpImageKind::Raw,
     )
     .unwrap();
@@ -679,13 +679,13 @@ fn keeps_raw_pv2012_mapping_unchanged() {
 fn keeps_non_jpeg_rendered_pv2012_mapping_unchanged() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="+0.80"
-                crs:Highlights2012="-46"
-                crs:Blacks2012="+1"
-                crs:Vibrance="+38"
-                crs:Saturation="+14"
-                crs:IncrementalTemperature="+7"
-                crs:IncrementalTint="+13" />"#,
+            crs:Exposure2012="+0.80"
+            crs:Highlights2012="-46"
+            crs:Blacks2012="+1"
+            crs:Vibrance="+38"
+            crs:Saturation="+14"
+            crs:IncrementalTemperature="+7"
+            crs:IncrementalTint="+13" />"#,
         XmpImageKind::Rendered,
     )
     .unwrap();
@@ -705,22 +705,22 @@ fn keeps_non_jpeg_rendered_pv2012_mapping_unchanged() {
 fn imports_grayscale_mixer_and_applies_rendered_jpeg_policy() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ConvertToGrayscale="True"
-                crs:Saturation="25"
-                crs:Exposure2012="+0.80"
-                crs:Highlights2012="-46"
-                crs:Blacks2012="+1"
-                crs:HueAdjustmentRed="+40"
-                crs:SaturationAdjustmentRed="+20"
-                crs:LuminanceAdjustmentRed="+30"
-                crs:GrayMixerRed="-10"
-                crs:GrayMixerOrange="-19"
-                crs:GrayMixerYellow="-23"
-                crs:GrayMixerGreen="-27"
-                crs:GrayMixerAqua="-17"
-                crs:GrayMixerBlue="+12"
-                crs:GrayMixerPurple="+17"
-                crs:GrayMixerMagenta="+4" />"#,
+            crs:ConvertToGrayscale="True"
+            crs:Saturation="25"
+            crs:Exposure2012="+0.80"
+            crs:Highlights2012="-46"
+            crs:Blacks2012="+1"
+            crs:HueAdjustmentRed="+40"
+            crs:SaturationAdjustmentRed="+20"
+            crs:LuminanceAdjustmentRed="+30"
+            crs:GrayMixerRed="-10"
+            crs:GrayMixerOrange="-19"
+            crs:GrayMixerYellow="-23"
+            crs:GrayMixerGreen="-27"
+            crs:GrayMixerAqua="-17"
+            crs:GrayMixerBlue="+12"
+            crs:GrayMixerPurple="+17"
+            crs:GrayMixerMagenta="+4" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -771,14 +771,14 @@ fn numeric_true_grayscale_flag_enables_monochrome() {
 fn scales_hsl_hue_and_preserves_tone_curve_values() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description crs:HueAdjustmentRed="+40">
-              <crs:ToneCurvePV2012>
-                <rdf:Seq>
-                  <rdf:li>0, 0</rdf:li>
-                  <rdf:li>16, 32</rdf:li>
-                  <rdf:li>255, 255</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurvePV2012>
-            </rdf:Description>"#,
+          <crs:ToneCurvePV2012>
+            <rdf:Seq>
+              <rdf:li>0, 0</rdf:li>
+              <rdf:li>16, 32</rdf:li>
+              <rdf:li>255, 255</rdf:li>
+            </rdf:Seq>
+          </crs:ToneCurvePV2012>
+        </rdf:Description>"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -798,11 +798,11 @@ fn scales_hsl_hue_and_preserves_tone_curve_values() {
 fn converts_element_based_xmp_adjustments() {
     let preset = convert_xmp_to_preset(
         r#"
-            <rdf:Description>
-              <crs:Exposure2012>+0.50</crs:Exposure2012>
-              <crs:Contrast2012>25</crs:Contrast2012>
-            </rdf:Description>
-            "#,
+        <rdf:Description>
+          <crs:Exposure2012>+0.50</crs:Exposure2012>
+          <crs:Contrast2012>25</crs:Contrast2012>
+        </rdf:Description>
+        "#,
     )
     .unwrap();
 
@@ -814,25 +814,25 @@ fn converts_element_based_xmp_adjustments() {
 fn converts_legacy_process_adjustments_and_tone_curve() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="5.7"
-                crs:Exposure="0.00"
-                crs:HighlightRecovery="20"
-                crs:FillLight="0"
-                crs:Shadows="5"
-                crs:Brightness="+50"
-                crs:Contrast="+25"
-                crs:Clarity="0">
-              <crs:ToneCurve>
-                <rdf:Seq>
-                  <rdf:li>0, 0</rdf:li>
-                  <rdf:li>32, 16</rdf:li>
-                  <rdf:li>64, 50</rdf:li>
-                  <rdf:li>128, 128</rdf:li>
-                  <rdf:li>192, 202</rdf:li>
-                  <rdf:li>255, 255</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurve>
-            </rdf:Description>"#,
+            crs:ProcessVersion="5.7"
+            crs:Exposure="0.00"
+            crs:HighlightRecovery="20"
+            crs:FillLight="0"
+            crs:Shadows="5"
+            crs:Brightness="+50"
+            crs:Contrast="+25"
+            crs:Clarity="0">
+          <crs:ToneCurve>
+            <rdf:Seq>
+              <rdf:li>0, 0</rdf:li>
+              <rdf:li>32, 16</rdf:li>
+              <rdf:li>64, 50</rdf:li>
+              <rdf:li>128, 128</rdf:li>
+              <rdf:li>192, 202</rdf:li>
+              <rdf:li>255, 255</rdf:li>
+            </rdf:Seq>
+          </crs:ToneCurve>
+        </rdf:Description>"#,
     )
     .unwrap();
 
@@ -860,17 +860,17 @@ fn converts_legacy_process_adjustments_and_tone_curve() {
 fn scales_legacy_brightness_conservatively_for_rendered_jpegs() {
     let zero = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="5.7"
-                crs:Exposure="0.00"
-                crs:Brightness="0" />"#,
+            crs:ProcessVersion="5.7"
+            crs:Exposure="0.00"
+            crs:Brightness="0" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
     let raised = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="5.7"
-                crs:Exposure="+0.50"
-                crs:Brightness="+57" />"#,
+            crs:ProcessVersion="5.7"
+            crs:Exposure="+0.50"
+            crs:Brightness="+57" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -886,14 +886,14 @@ fn scales_legacy_brightness_conservatively_for_rendered_jpegs() {
 fn applies_calibrated_pv5_axes_and_color_interactions_to_rendered_jpegs() {
     let snow = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="5.0"
-                crs:Exposure="0"
-                crs:Brightness="0"
-                crs:Contrast="0"
-                crs:Shadows="0"
-                crs:Clarity="31"
-                crs:Saturation="2"
-                crs:Vibrance="33" />"#,
+            crs:ProcessVersion="5.0"
+            crs:Exposure="0"
+            crs:Brightness="0"
+            crs:Contrast="0"
+            crs:Shadows="0"
+            crs:Clarity="31"
+            crs:Saturation="2"
+            crs:Vibrance="33" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -907,14 +907,14 @@ fn applies_calibrated_pv5_axes_and_color_interactions_to_rendered_jpegs() {
 
     let positive_tone = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:ProcessVersion="5.7"
-                crs:Exposure="+0.50"
-                crs:Brightness="+57"
-                crs:Contrast="+68"
-                crs:Shadows="2"
-                crs:Clarity="+52"
-                crs:Saturation="+18"
-                crs:Vibrance="0" />"#,
+            crs:ProcessVersion="5.7"
+            crs:Exposure="+0.50"
+            crs:Brightness="+57"
+            crs:Contrast="+68"
+            crs:Shadows="2"
+            crs:Clarity="+52"
+            crs:Saturation="+18"
+            crs:Vibrance="0" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -934,14 +934,14 @@ fn applies_calibrated_pv5_axes_and_color_interactions_to_rendered_jpegs() {
 #[test]
 fn limits_calibrated_pv5_policy_to_pv5_rendered_jpegs() {
     let xmp = r#"<rdf:Description
-            crs:ProcessVersion="5.7"
-            crs:Exposure="+0.50"
-            crs:Brightness="0"
-            crs:Contrast="0"
-            crs:Shadows="0"
-            crs:Clarity="31"
-            crs:Saturation="2"
-            crs:Vibrance="33" />"#;
+        crs:ProcessVersion="5.7"
+        crs:Exposure="+0.50"
+        crs:Brightness="0"
+        crs:Contrast="0"
+        crs:Shadows="0"
+        crs:Clarity="31"
+        crs:Saturation="2"
+        crs:Vibrance="33" />"#;
     let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
     assert_eq!(raw.adjustments["exposure"], json!(0.4));
     assert_eq!(raw.adjustments["brightness"], json!(-5.0));
@@ -970,7 +970,7 @@ fn limits_calibrated_pv5_policy_to_pv5_rendered_jpegs() {
 #[test]
 fn scales_only_negative_dehaze_for_raw_sidecars() {
     let xmp = r#"<rdf:Description
-            crs:Dehaze="-40" crs:Clarity2012="-20" crs:Texture="-20" />"#;
+        crs:Dehaze="-40" crs:Clarity2012="-20" crs:Texture="-20" />"#;
     let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
     assert_eq!(raw.adjustments["dehaze"], json!(-10.0));
     assert_eq!(raw.adjustments["clarity"], json!(-20));
@@ -1004,21 +1004,21 @@ fn scales_negative_dehaze_through_raw_sidecar_entry_point() {
 fn prefers_pv2012_values_and_curves_over_legacy_fallbacks() {
     let preset = convert_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="+0.50"
-                crs:Exposure="+2.00">
-              <crs:ToneCurvePV2012>
-                <rdf:Seq>
-                  <rdf:li>0, 0</rdf:li>
-                  <rdf:li>255, 255</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurvePV2012>
-              <crs:ToneCurve>
-                <rdf:Seq>
-                  <rdf:li>0, 10</rdf:li>
-                  <rdf:li>255, 245</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurve>
-            </rdf:Description>"#,
+            crs:Exposure2012="+0.50"
+            crs:Exposure="+2.00">
+          <crs:ToneCurvePV2012>
+            <rdf:Seq>
+              <rdf:li>0, 0</rdf:li>
+              <rdf:li>255, 255</rdf:li>
+            </rdf:Seq>
+          </crs:ToneCurvePV2012>
+          <crs:ToneCurve>
+            <rdf:Seq>
+              <rdf:li>0, 10</rdf:li>
+              <rdf:li>255, 245</rdf:li>
+            </rdf:Seq>
+          </crs:ToneCurve>
+        </rdf:Description>"#,
     )
     .unwrap();
 
@@ -1033,10 +1033,10 @@ fn prefers_pv2012_values_and_curves_over_legacy_fallbacks() {
 fn ignores_adjustment_attributes_in_nested_lightroom_look() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description crs:Exposure2012="+0.50" crs:ProcessVersion="11.0">
-              <crs:Look>
-                <rdf:Description crs:Exposure2012="+2.00" crs:ProcessVersion="15.4" />
-              </crs:Look>
-            </rdf:Description>"#,
+          <crs:Look>
+            <rdf:Description crs:Exposure2012="+2.00" crs:ProcessVersion="15.4" />
+          </crs:Look>
+        </rdf:Description>"#,
     )
     .unwrap();
 
@@ -1047,16 +1047,16 @@ fn ignores_adjustment_attributes_in_nested_lightroom_look() {
 fn converts_sidecar_crop_to_rapidraw_pixels() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description
-                tiff:ImageWidth="6000"
-                tiff:ImageLength="4000"
-                tiff:Orientation="1"
-                crs:CropTop="0.078"
-                crs:CropLeft="0"
-                crs:CropBottom="0.922"
-                crs:CropRight="1"
-                crs:CropAngle="0"
-                crs:HasCrop="True"
-                crs:AlreadyApplied="False" />"#,
+            tiff:ImageWidth="6000"
+            tiff:ImageLength="4000"
+            tiff:Orientation="1"
+            crs:CropTop="0.078"
+            crs:CropLeft="0"
+            crs:CropBottom="0.922"
+            crs:CropRight="1"
+            crs:CropAngle="0"
+            crs:HasCrop="True"
+            crs:AlreadyApplied="False" />"#,
     )
     .unwrap();
 
@@ -1071,13 +1071,13 @@ fn converts_sidecar_crop_to_rapidraw_pixels() {
 fn converts_crop_with_image_dimension_fallback() {
     let preset = convert_xmp_to_preset_with_crop(
         r#"<rdf:Description
-                crs:CropTop="0.078"
-                crs:CropLeft="0"
-                crs:CropBottom="0.922"
-                crs:CropRight="1"
-                crs:CropAngle="0"
-                crs:HasCrop="True"
-                crs:AlreadyApplied="False" />"#,
+            crs:CropTop="0.078"
+            crs:CropLeft="0"
+            crs:CropBottom="0.922"
+            crs:CropRight="1"
+            crs:CropAngle="0"
+            crs:HasCrop="True"
+            crs:AlreadyApplied="False" />"#,
         true,
         None,
         Some(XmpImageKind::Raw),
@@ -1098,14 +1098,14 @@ fn converts_crop_with_image_dimension_fallback() {
 fn transforms_sidecar_crop_for_exif_orientation() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description
-                tiff:ImageWidth="6000"
-                tiff:ImageLength="4000"
-                tiff:Orientation="8"
-                crs:CropTop="0.078"
-                crs:CropLeft="0"
-                crs:CropBottom="0.922"
-                crs:CropRight="1"
-                crs:HasCrop="True" />"#,
+            tiff:ImageWidth="6000"
+            tiff:ImageLength="4000"
+            tiff:Orientation="8"
+            crs:CropTop="0.078"
+            crs:CropLeft="0"
+            crs:CropBottom="0.922"
+            crs:CropRight="1"
+            crs:HasCrop="True" />"#,
     )
     .unwrap();
 
@@ -1119,15 +1119,15 @@ fn transforms_sidecar_crop_for_exif_orientation() {
 fn imports_element_based_crop_and_rotation() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description>
-                <tiff:ImageWidth>6000</tiff:ImageWidth>
-                <tiff:ImageLength>4000</tiff:ImageLength>
-                <crs:CropTop>0.1</crs:CropTop>
-                <crs:CropLeft>0.2</crs:CropLeft>
-                <crs:CropBottom>0.9</crs:CropBottom>
-                <crs:CropRight>0.8</crs:CropRight>
-                <crs:CropAngle>2.05755</crs:CropAngle>
-                <crs:HasCrop>True</crs:HasCrop>
-            </rdf:Description>"#,
+            <tiff:ImageWidth>6000</tiff:ImageWidth>
+            <tiff:ImageLength>4000</tiff:ImageLength>
+            <crs:CropTop>0.1</crs:CropTop>
+            <crs:CropLeft>0.2</crs:CropLeft>
+            <crs:CropBottom>0.9</crs:CropBottom>
+            <crs:CropRight>0.8</crs:CropRight>
+            <crs:CropAngle>2.05755</crs:CropAngle>
+            <crs:HasCrop>True</crs:HasCrop>
+        </rdf:Description>"#,
     )
     .unwrap();
 
@@ -1142,16 +1142,16 @@ fn imports_element_based_crop_and_rotation() {
 fn converts_rotated_lightroom_crop_to_post_rotation_coordinates() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description
-                tiff:ImageWidth="6000"
-                tiff:ImageLength="4000"
-                tiff:Orientation="1"
-                crs:CropTop="0.020203"
-                crs:CropLeft="0.028736"
-                crs:CropBottom="0.916557"
-                crs:CropRight="0.971264"
-                crs:CropAngle="3.01"
-                crs:HasCrop="True"
-                crs:AlreadyApplied="False" />"#,
+            tiff:ImageWidth="6000"
+            tiff:ImageLength="4000"
+            tiff:Orientation="1"
+            crs:CropTop="0.020203"
+            crs:CropLeft="0.028736"
+            crs:CropBottom="0.916557"
+            crs:CropRight="0.971264"
+            crs:CropAngle="3.01"
+            crs:HasCrop="True"
+            crs:AlreadyApplied="False" />"#,
     )
     .unwrap();
 
@@ -1167,11 +1167,11 @@ fn converts_rotated_lightroom_crop_to_post_rotation_coordinates() {
 fn imports_issue_185_orientation_8_opposing_corners() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description
-                tiff:ImageWidth="6000" tiff:ImageLength="4000"
-                tiff:Orientation="8" crs:CropAngle="3"
-                crs:CropLeft="0.1" crs:CropTop="0.2"
-                crs:CropRight="0.9" crs:CropBottom="0.8"
-                crs:HasCrop="True" crs:AlreadyApplied="False" />"#,
+            tiff:ImageWidth="6000" tiff:ImageLength="4000"
+            tiff:Orientation="8" crs:CropAngle="3"
+            crs:CropLeft="0.1" crs:CropTop="0.2"
+            crs:CropRight="0.9" crs:CropBottom="0.8"
+            crs:HasCrop="True" crs:AlreadyApplied="False" />"#,
     )
     .unwrap();
     assert_eq!(
@@ -1230,17 +1230,17 @@ fn preserves_rotated_crop_corner_pairing_for_all_exif_orientations() {
             let orientation = index + 1;
             let xmp = format!(
                 r#"<rdf:Description
-                    tiff:ImageWidth="6000" tiff:ImageLength="4000"
-                    tiff:Orientation="{orientation}" crs:CropAngle="{angle}"
-                    crs:CropLeft="0.125" crs:CropTop="0.1875"
-                    crs:CropRight="0.8125" crs:CropBottom="0.875"
-                    crs:HasCrop="True" crs:AlreadyApplied="False" />"#
+                tiff:ImageWidth="6000" tiff:ImageLength="4000"
+                tiff:Orientation="{orientation}" crs:CropAngle="{angle}"
+                crs:CropLeft="0.125" crs:CropTop="0.1875"
+                crs:CropRight="0.8125" crs:CropBottom="0.875"
+                crs:HasCrop="True" crs:AlreadyApplied="False" />"#
             );
             let preset = convert_xmp_sidecar_to_preset(&xmp).unwrap();
             assert_eq!(
                 preset.adjustments["crop"],
                 json!({"x": x as f64, "y": y as f64,
-                           "width": width as f64, "height": height as f64}),
+                       "width": width as f64, "height": height as f64}),
                 "orientation={orientation}, angle={angle}"
             );
             assert_eq!(
@@ -1268,11 +1268,11 @@ fn clamps_rotated_crops_to_the_oriented_image() {
         for angle in [-15, 15] {
             let xmp = format!(
                 r#"<rdf:Description
-                    tiff:ImageWidth="6000" tiff:ImageLength="4000"
-                    tiff:Orientation="{orientation}" crs:CropAngle="{angle}"
-                    crs:CropLeft="0" crs:CropTop="0"
-                    crs:CropRight="1" crs:CropBottom="1"
-                    crs:HasCrop="True" />"#
+                tiff:ImageWidth="6000" tiff:ImageLength="4000"
+                tiff:Orientation="{orientation}" crs:CropAngle="{angle}"
+                crs:CropLeft="0" crs:CropTop="0"
+                crs:CropRight="1" crs:CropBottom="1"
+                crs:HasCrop="True" />"#
             );
             let preset = convert_xmp_sidecar_to_preset(&xmp).unwrap();
             let crop = &preset.adjustments["crop"];
@@ -1295,13 +1295,13 @@ fn clamps_rotated_crops_to_the_oriented_image() {
 fn keeps_crop_out_of_reusable_xmp_presets() {
     let preset = convert_xmp_to_preset(
         r#"<rdf:Description
-                tiff:ImageWidth="6000"
-                tiff:ImageLength="4000"
-                crs:CropTop="0.1"
-                crs:CropLeft="0.2"
-                crs:CropBottom="0.9"
-                crs:CropRight="0.8"
-                crs:HasCrop="True" />"#,
+            tiff:ImageWidth="6000"
+            tiff:ImageLength="4000"
+            crs:CropTop="0.1"
+            crs:CropLeft="0.2"
+            crs:CropBottom="0.9"
+            crs:CropRight="0.8"
+            crs:HasCrop="True" />"#,
     )
     .unwrap();
 
@@ -1312,11 +1312,11 @@ fn keeps_crop_out_of_reusable_xmp_presets() {
 #[test]
 fn converts_custom_white_balance_relative_to_raw_as_shot_values() {
     let xmp = r#"<rdf:Description
-                crs:WhiteBalance="Custom"
-                crs:Temperature="5068"
-                crs:AsShotTemperature="4440"
-                crs:Tint="-11"
-                crs:AsShotTint="-5" />"#;
+            crs:WhiteBalance="Custom"
+            crs:Temperature="5068"
+            crs:AsShotTemperature="4440"
+            crs:Tint="-11"
+            crs:AsShotTint="-5" />"#;
     let preset = convert_xmp_sidecar_to_preset(xmp).unwrap();
 
     assert!((preset.adjustments["temperature"].as_f64().unwrap() - 18.6).abs() < 0.1);
@@ -1327,9 +1327,9 @@ fn converts_custom_white_balance_relative_to_raw_as_shot_values() {
 #[test]
 fn resets_sidecar_as_shot_white_balance_and_keeps_presets_unchanged() {
     let xmp = r#"<rdf:Description
-                crs:WhiteBalance="As Shot"
-                crs:Temperature="6800"
-                crs:Tint="+38" />"#;
+            crs:WhiteBalance="As Shot"
+            crs:Temperature="6800"
+            crs:Tint="+38" />"#;
     let sidecar = convert_xmp_sidecar_to_preset(xmp).unwrap();
 
     assert_eq!(sidecar.adjustments["temperature"], json!(0.0));
@@ -1356,9 +1356,9 @@ fn omits_and_reports_custom_temperature_without_tint() {
 fn imports_absolute_sidecar_white_balance_without_as_shot_baseline() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description
-                crs:WhiteBalance="Custom"
-                crs:Temperature="6190"
-                crs:Tint="+12" />"#,
+            crs:WhiteBalance="Custom"
+            crs:Temperature="6190"
+            crs:Tint="+12" />"#,
     )
     .unwrap();
 
@@ -1400,7 +1400,7 @@ fn clamps_absolute_sidecar_white_balance_to_renderer_limits() {
     ] {
         let xmp = format!(
             r#"<rdf:Description crs:WhiteBalance="Custom"
-                    crs:Temperature="{temperature}" crs:Tint="{tint}" />"#
+                crs:Temperature="{temperature}" crs:Tint="{tint}" />"#
         );
         let preset = convert_xmp_sidecar_to_preset(&xmp).unwrap();
         assert_eq!(
@@ -1414,7 +1414,7 @@ fn clamps_absolute_sidecar_white_balance_to_renderer_limits() {
 #[test]
 fn rejects_nonfinite_absolute_white_balance_and_reports_it() {
     let xmp = r#"<rdf:Description crs:WhiteBalance="Custom"
-            crs:Temperature="NaN" crs:Tint="12" />"#;
+        crs:Temperature="NaN" crs:Tint="12" />"#;
     let preset = convert_xmp_sidecar_to_preset(xmp).unwrap();
     assert!(preset.adjustments.get("whiteBalance").is_none());
     assert!(not_transferred(xmp).contains(&"whiteBalance"));
@@ -1425,13 +1425,13 @@ fn clears_absolute_target_and_reports_partial_relative_white_balance() {
     for (xmp, temperature_imported, tint_imported) in [
         (
             r#"<rdf:Description crs:WhiteBalance="Custom" crs:Temperature="5068"
-                    crs:AsShotTemperature="4440" crs:Tint="-11" />"#,
+                crs:AsShotTemperature="4440" crs:Tint="-11" />"#,
             true,
             false,
         ),
         (
             r#"<rdf:Description crs:WhiteBalance="Custom" crs:Temperature="5068"
-                    crs:Tint="-11" crs:AsShotTint="-5" />"#,
+                crs:Tint="-11" crs:AsShotTint="-5" />"#,
             false,
             true,
         ),
@@ -1451,12 +1451,12 @@ fn clears_absolute_target_and_reports_partial_relative_white_balance() {
 fn omits_camera_raw_white_balance_for_rendered_jpeg_sources() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:WhiteBalance="Custom"
-                crs:Temperature="5068"
-                crs:AsShotTemperature="4440"
-                crs:Tint="-11"
-                crs:AsShotTint="-5"
-                crs:Exposure2012="+0.25" />"#,
+            crs:WhiteBalance="Custom"
+            crs:Temperature="5068"
+            crs:AsShotTemperature="4440"
+            crs:Tint="-11"
+            crs:AsShotTint="-5"
+            crs:Exposure2012="+0.25" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1473,9 +1473,9 @@ fn omits_camera_raw_white_balance_for_rendered_jpeg_sources() {
 fn ignores_negative_incremental_temperature_and_incremental_tint() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="0"
-                crs:IncrementalTemperature="-9"
-                crs:IncrementalTint="-15" />"#,
+            crs:Exposure2012="0"
+            crs:IncrementalTemperature="-9"
+            crs:IncrementalTint="-15" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1488,9 +1488,9 @@ fn ignores_negative_incremental_temperature_and_incremental_tint() {
 fn maps_positive_incremental_tint_without_mapping_negative_temperature() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="0"
-                crs:IncrementalTemperature="-3"
-                crs:IncrementalTint="+17" />"#,
+            crs:Exposure2012="0"
+            crs:IncrementalTemperature="-3"
+            crs:IncrementalTint="+17" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1503,9 +1503,9 @@ fn maps_positive_incremental_tint_without_mapping_negative_temperature() {
 fn maps_modest_positive_temperature_only_edits_with_the_holdout_scale() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="0"
-                crs:IncrementalTemperature="+11"
-                crs:IncrementalTint="0" />"#,
+            crs:Exposure2012="0"
+            crs:IncrementalTemperature="+11"
+            crs:IncrementalTint="0" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1518,11 +1518,11 @@ fn maps_modest_positive_temperature_only_edits_with_the_holdout_scale() {
 fn adds_tint_assist_to_low_vibrance_temperature_only_edits() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="0"
-                crs:Saturation="0"
-                crs:Vibrance="+15"
-                crs:IncrementalTemperature="+11"
-                crs:IncrementalTint="0" />"#,
+            crs:Exposure2012="0"
+            crs:Saturation="0"
+            crs:Vibrance="+15"
+            crs:IncrementalTemperature="+11"
+            crs:IncrementalTint="0" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1535,11 +1535,11 @@ fn adds_tint_assist_to_low_vibrance_temperature_only_edits() {
 fn omits_temperature_only_tint_assist_at_mid_vibrance() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="0"
-                crs:Saturation="0"
-                crs:Vibrance="+18"
-                crs:IncrementalTemperature="+10"
-                crs:IncrementalTint="0" />"#,
+            crs:Exposure2012="0"
+            crs:Saturation="0"
+            crs:Vibrance="+18"
+            crs:IncrementalTemperature="+10"
+            crs:IncrementalTint="0" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1551,8 +1551,8 @@ fn omits_temperature_only_tint_assist_at_mid_vibrance() {
 fn tapers_large_positive_temperature_only_edits_to_identity() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="0"
-                crs:IncrementalTemperature="+21" />"#,
+            crs:Exposure2012="0"
+            crs:IncrementalTemperature="+21" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1564,9 +1564,9 @@ fn tapers_large_positive_temperature_only_edits_to_identity() {
 fn keeps_positive_temperature_half_scaled_when_incremental_tint_is_negative() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Exposure2012="0"
-                crs:IncrementalTemperature="+20"
-                crs:IncrementalTint="-39" />"#,
+            crs:Exposure2012="0"
+            crs:IncrementalTemperature="+20"
+            crs:IncrementalTint="-39" />"#,
         XmpImageKind::RenderedJpeg,
     )
     .unwrap();
@@ -1587,22 +1587,23 @@ fn detects_already_applied_camera_raw_metadata() {
     );
 }
 
-const ADOBE_COLOR_LOOK: &str = r#"<crs:Look>
-                <rdf:Description crs:Name="Adobe Color" crs:Amount="1">
-                  <crs:Parameters>
-                    <rdf:Description crs:ProcessVersion="11.0" crs:LookTable="0000">
-                      <crs:ToneCurvePV2012>
-                        <rdf:Seq>
-                          <rdf:li>0, 0</rdf:li>
-                          <rdf:li>64, 48</rdf:li>
-                          <rdf:li>192, 208</rdf:li>
-                          <rdf:li>255, 255</rdf:li>
-                        </rdf:Seq>
-                      </crs:ToneCurvePV2012>
-                    </rdf:Description>
-                  </crs:Parameters>
+/// Four-point synthetic look curve, not Adobe's Adobe Color profile curve.
+const SYNTHETIC_LOOK_CURVE: &str = r#"<crs:Look>
+            <rdf:Description crs:Name="synthetic look" crs:Amount="1">
+              <crs:Parameters>
+                <rdf:Description crs:ProcessVersion="11.0" crs:LookTable="0000">
+                  <crs:ToneCurvePV2012>
+                    <rdf:Seq>
+                      <rdf:li>0, 0</rdf:li>
+                      <rdf:li>64, 48</rdf:li>
+                      <rdf:li>192, 208</rdf:li>
+                      <rdf:li>255, 255</rdf:li>
+                    </rdf:Seq>
+                  </crs:ToneCurvePV2012>
                 </rdf:Description>
-              </crs:Look>"#;
+              </crs:Parameters>
+            </rdf:Description>
+          </crs:Look>"#;
 
 fn luma_at(preset: &Preset, x: u64) -> u64 {
     preset.adjustments["curves"]["luma"]
@@ -1629,27 +1630,66 @@ fn evaluates_curves_like_the_shader() {
 #[test]
 fn composes_nested_look_tone_curve_into_luma() {
     let look_only = convert_xmp_sidecar_to_preset(&format!(
-        r#"<rdf:Description crs:Exposure2012="0">{ADOBE_COLOR_LOOK}</rdf:Description>"#
+        r#"<rdf:Description crs:Exposure2012="0">{SYNTHETIC_LOOK_CURVE}</rdf:Description>"#
     ))
     .unwrap();
     let luma = look_only.adjustments["curves"]["luma"].as_array().unwrap();
+    assert_eq!(
+        look_only.adjustments["nestedLookCurves"][0]["amount"],
+        json!(1.0)
+    );
+    assert_eq!(
+        look_only.adjustments["nestedLookCurves"][0]["points"],
+        json!([
+            { "x": 0.0, "y": 0.0 },
+            { "x": 64.0, "y": 48.0 },
+            { "x": 192.0, "y": 208.0 },
+            { "x": 255.0, "y": 255.0 }
+        ])
+    );
     assert_eq!(luma.len(), MAX_RAPIDRAW_CURVE_POINTS);
     assert_eq!(luma_at(&look_only, 0), 0);
     assert_eq!(luma_at(&look_only, 255), 255);
     assert!(luma_at(&look_only, 51) < 51);
     assert!(luma_at(&look_only, 204) > 204);
 
+    let look_with_explicit_zero = convert_xmp_sidecar_to_preset(&format!(
+        r#"<rdf:Description crs:HasSettings="True" crs:ParametricShadows="0">
+          <crs:ToneCurvePV2012><rdf:Seq>
+            <rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li>
+          </rdf:Seq></crs:ToneCurvePV2012>
+          {SYNTHETIC_LOOK_CURVE}
+        </rdf:Description>"#
+    ))
+    .unwrap();
+    assert_eq!(
+        look_with_explicit_zero.adjustments["curveMode"],
+        json!("parametric")
+    );
+    assert_eq!(
+        look_with_explicit_zero.adjustments["nestedLookCurves"],
+        look_only.adjustments["nestedLookCurves"]
+    );
+    assert_eq!(
+        look_with_explicit_zero.adjustments["pointCurves"],
+        json!({ "luma": [{ "x": 0, "y": 0 }, { "x": 255, "y": 255 }] })
+    );
+    assert_eq!(
+        look_with_explicit_zero.adjustments["curves"]["luma"],
+        look_only.adjustments["curves"]["luma"]
+    );
+
     // The user's curve applies on top of the look: here it inverts it.
     let with_user_curve = convert_xmp_sidecar_to_preset(&format!(
         r#"<rdf:Description crs:Exposure2012="0">
-              <crs:ToneCurvePV2012>
-                <rdf:Seq>
-                  <rdf:li>0, 255</rdf:li>
-                  <rdf:li>255, 0</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurvePV2012>
-              {ADOBE_COLOR_LOOK}
-            </rdf:Description>"#
+          <crs:ToneCurvePV2012>
+            <rdf:Seq>
+              <rdf:li>0, 255</rdf:li>
+              <rdf:li>255, 0</rdf:li>
+            </rdf:Seq>
+          </crs:ToneCurvePV2012>
+          {SYNTHETIC_LOOK_CURVE}
+        </rdf:Description>"#
     ))
     .unwrap();
     for x in [0, 51, 102, 153, 204, 255] {
@@ -1665,15 +1705,15 @@ fn composes_nested_look_tone_curve_into_luma() {
 fn reads_outer_curve_even_when_the_look_comes_first() {
     let preset = convert_xmp_sidecar_to_preset(&format!(
         r#"<rdf:Description crs:Exposure2012="0">
-              {}
-              <crs:ToneCurvePV2012>
-                <rdf:Seq>
-                  <rdf:li>0, 0</rdf:li>
-                  <rdf:li>255, 255</rdf:li>
-                </rdf:Seq>
-              </crs:ToneCurvePV2012>
-            </rdf:Description>"#,
-        ADOBE_COLOR_LOOK.replace("crs:Amount=\"1\"", "crs:Amount=\"0\"")
+          {}
+          <crs:ToneCurvePV2012>
+            <rdf:Seq>
+              <rdf:li>0, 0</rdf:li>
+              <rdf:li>255, 255</rdf:li>
+            </rdf:Seq>
+          </crs:ToneCurvePV2012>
+        </rdf:Description>"#,
+        SYNTHETIC_LOOK_CURVE.replace("crs:Amount=\"1\"", "crs:Amount=\"0\"")
     ))
     .unwrap();
 
@@ -1686,12 +1726,12 @@ fn reads_outer_curve_even_when_the_look_comes_first() {
 #[test]
 fn scales_nested_look_curve_by_its_amount() {
     let full = convert_xmp_sidecar_to_preset(&format!(
-        r#"<rdf:Description crs:Exposure2012="0">{ADOBE_COLOR_LOOK}</rdf:Description>"#
+        r#"<rdf:Description crs:Exposure2012="0">{SYNTHETIC_LOOK_CURVE}</rdf:Description>"#
     ))
     .unwrap();
     let half = convert_xmp_sidecar_to_preset(&format!(
         r#"<rdf:Description crs:Exposure2012="0">{}</rdf:Description>"#,
-        ADOBE_COLOR_LOOK.replace("crs:Amount=\"1\"", "crs:Amount=\"0.5\"")
+        SYNTHETIC_LOOK_CURVE.replace("crs:Amount=\"1\"", "crs:Amount=\"0.5\"")
     ))
     .unwrap();
 
@@ -1711,19 +1751,19 @@ fn not_transferred(xmp: &str) -> Vec<&'static str> {
 #[test]
 fn broad_import_categories_respect_namespace_subject_and_blank_values() {
     let xmp = r#"<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-            xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:crs="urn:foreign">
-          <r:Description r:about="photo" a:WhiteBalance=" ">
-            <crs:PointColors><r:Seq><r:li>foreign</r:li></r:Seq></crs:PointColors>
-            <a:Look><r:Description a:Amount="0"><a:PointColors><r:Seq><r:li>nested</r:li></r:Seq></a:PointColors>
-              <a:PaintBasedCorrections><r:Seq><r:li>nested</r:li></r:Seq></a:PaintBasedCorrections></r:Description></a:Look>
-          </r:Description><r:Description r:about="other"><a:PointColors><r:Seq><r:li>other</r:li></r:Seq></a:PointColors></r:Description>
-        </r:RDF>"#;
+        xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:crs="urn:foreign">
+      <r:Description r:about="photo" a:WhiteBalance=" ">
+        <crs:PointColors><r:Seq><r:li>foreign</r:li></r:Seq></crs:PointColors>
+        <a:Look><r:Description a:Amount="0"><a:PointColors><r:Seq><r:li>nested</r:li></r:Seq></a:PointColors>
+          <a:PaintBasedCorrections><r:Seq><r:li>nested</r:li></r:Seq></a:PaintBasedCorrections></r:Description></a:Look>
+      </r:Description><r:Description r:about="other"><a:PointColors><r:Seq><r:li>other</r:li></r:Seq></a:PointColors></r:Description>
+    </r:RDF>"#;
     assert!(not_transferred(xmp).is_empty());
     let aliased = r#"<root xmlns:a="http://ns.adobe.com/camera-raw-settings/1.0/"
-          xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-          <a:PointColors><r:Seq><r:li>unsupported</r:li></r:Seq></a:PointColors>
-          <a:PaintBasedCorrections><r:Seq><r:li>unsupported</r:li></r:Seq></a:PaintBasedCorrections>
-        </root>"#;
+      xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+      <a:PointColors><r:Seq><r:li>unsupported</r:li></r:Seq></a:PointColors>
+      <a:PaintBasedCorrections><r:Seq><r:li>unsupported</r:li></r:Seq></a:PaintBasedCorrections>
+    </root>"#;
     assert_eq!(not_transferred(aliased), vec!["masks", "pointColor"]);
 }
 
@@ -1731,24 +1771,24 @@ fn broad_import_categories_respect_namespace_subject_and_blank_values() {
 fn reports_lightroom_settings_that_were_not_transferred() {
     let xmp = format!(
         r#"<rdf:Description
-                crs:WhiteBalance="Custom"
-                crs:Temperature="5600"
-                crs:Tint="+10"
-                crs:SharpenRadius="2.0"
-                crs:EnhanceDenoiseVersion="1"
-                crs:EnhanceDenoiseLumaAmount="50">
-              {ADOBE_COLOR_LOOK}
-              <crs:MaskGroupBasedCorrections>
-                <rdf:Seq>
-                  <rdf:li><rdf:Description crs:What="Correction" crs:LocalExposure2012="0.5" /></rdf:li>
-                </rdf:Seq>
-              </crs:MaskGroupBasedCorrections>
-              <crs:PointColors>
-                <rdf:Seq>
-                  <rdf:li>3.5, 0.6, 0.5, 0, 0, 0, 0</rdf:li>
-                </rdf:Seq>
-              </crs:PointColors>
-            </rdf:Description>"#
+            crs:WhiteBalance="Custom"
+            crs:Temperature="5600"
+            crs:Tint="+10"
+            crs:SharpenRadius="2.0"
+            crs:EnhanceDenoiseVersion="1"
+            crs:EnhanceDenoiseLumaAmount="50">
+          {SYNTHETIC_LOOK_CURVE}
+          <crs:MaskGroupBasedCorrections>
+            <rdf:Seq>
+              <rdf:li><rdf:Description crs:What="Correction" crs:LocalExposure2012="0.5" /></rdf:li>
+            </rdf:Seq>
+          </crs:MaskGroupBasedCorrections>
+          <crs:PointColors>
+            <rdf:Seq>
+              <rdf:li>3.5, 0.6, 0.5, 0, 0, 0, 0</rdf:li>
+            </rdf:Seq>
+          </crs:PointColors>
+        </rdf:Description>"#
     );
 
     assert_eq!(
@@ -1768,17 +1808,17 @@ fn reports_nothing_for_a_fully_transferred_sidecar() {
     for xmp in [
         r#"<rdf:Description crs:WhiteBalance="As Shot" crs:Exposure2012="+0.5" />"#,
         r#"<rdf:Description
-                crs:WhiteBalance="Custom"
-                crs:Temperature="5068"
-                crs:AsShotTemperature="4440" />"#,
+            crs:WhiteBalance="Custom"
+            crs:Temperature="5068"
+            crs:AsShotTemperature="4440" />"#,
         r#"<rdf:Description
-                crs:Exposure2012="+0.5"
-                crs:EnhanceDenoiseAlreadyApplied="True"
-                crs:EnhanceDenoiseLumaAmount="50">
-              <crs:MaskGroupBasedCorrections>
-                <rdf:Seq />
-              </crs:MaskGroupBasedCorrections>
-            </rdf:Description>"#,
+            crs:Exposure2012="+0.5"
+            crs:EnhanceDenoiseAlreadyApplied="True"
+            crs:EnhanceDenoiseLumaAmount="50">
+          <crs:MaskGroupBasedCorrections>
+            <rdf:Seq />
+          </crs:MaskGroupBasedCorrections>
+        </rdf:Description>"#,
         r#"<rdf:Description crs:PostCropVignetteStyle="0" />"#,
     ] {
         assert!(not_transferred(xmp).is_empty(), "{xmp}");
@@ -1788,12 +1828,12 @@ fn reports_nothing_for_a_fully_transferred_sidecar() {
 #[test]
 fn reports_legacy_local_corrections_as_masks() {
     let xmp = r#"<rdf:Description crs:Exposure2012="0">
-              <crs:GradientBasedCorrections>
-                <rdf:Seq>
-                  <rdf:li><rdf:Description crs:What="Correction" /></rdf:li>
-                </rdf:Seq>
-              </crs:GradientBasedCorrections>
-            </rdf:Description>"#;
+          <crs:GradientBasedCorrections>
+            <rdf:Seq>
+              <rdf:li><rdf:Description crs:What="Correction" /></rdf:li>
+            </rdf:Seq>
+          </crs:GradientBasedCorrections>
+        </rdf:Description>"#;
     assert_eq!(not_transferred(xmp), vec!["masks"]);
 }
 
@@ -1801,14 +1841,14 @@ fn reports_legacy_local_corrections_as_masks() {
 fn maps_sharpen_masking_and_drops_keys_nothing_reads() {
     let preset = convert_adobe_camera_raw_xmp_to_preset(
         r#"<rdf:Description
-                crs:Sharpness="40"
-                crs:SharpenRadius="+1.0"
-                crs:SharpenDetail="25"
-                crs:SharpenEdgeMasking="50"
-                crs:LuminanceSmoothing="10"
-                crs:ColorNoiseReduction="25"
-                crs:ColorNoiseReductionDetail="50"
-                crs:ColorNoiseReductionSmoothness="50" />"#,
+            crs:Sharpness="40"
+            crs:SharpenRadius="+1.0"
+            crs:SharpenDetail="25"
+            crs:SharpenEdgeMasking="50"
+            crs:LuminanceSmoothing="10"
+            crs:ColorNoiseReduction="25"
+            crs:ColorNoiseReductionDetail="50"
+            crs:ColorNoiseReductionSmoothness="50" />"#,
         XmpImageKind::Raw,
     )
     .unwrap();
@@ -1859,10 +1899,10 @@ fn scales_lightroom_ev_to_rapidraw_exposure_units_when_enabled() {
 fn enables_automatic_lens_correction_for_lightroom_lens_profile() {
     let preset = convert_xmp_sidecar_to_preset(
         r#"<rdf:Description
-                crs:LensProfileEnable="1"
-                crs:LensProfileDistortionScale="100"
-                crs:LensProfileVignettingScale="80"
-                crs:AutoLateralCA="0" />"#,
+            crs:LensProfileEnable="1"
+            crs:LensProfileDistortionScale="100"
+            crs:LensProfileVignettingScale="80"
+            crs:AutoLateralCA="0" />"#,
     )
     .unwrap();
 

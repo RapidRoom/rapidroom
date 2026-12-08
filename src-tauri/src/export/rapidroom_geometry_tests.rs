@@ -30,6 +30,7 @@ fn resize_only_settings(mode: ResizeMode, value: u32) -> ExportSettings {
         on_conflict: None,
         export_original: None,
         output_sharpening: None,
+        print_profile: None,
     }
 }
 

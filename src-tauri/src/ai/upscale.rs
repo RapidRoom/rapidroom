@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 pub const FACTOR: u32 = 2;
-const MODEL_TAG: &str = "upscale-v4";
+const MODEL_TAG: &str = "upscale-v5";
 pub(super) const GAMMA: f32 = 2.2;
 const DETAIL_GAIN: f32 = 1.5;
 const DETAIL_NOISE_FLOOR: f32 = 2.0;
@@ -102,7 +102,8 @@ fn upsample_add(dst: &mut [f32], src: &[f32], width: usize, height: usize) {
                 for c in 0..3 {
                     let near = 0.75 * r0[x0 * 3 + c] + 0.25 * r0[x1 * 3 + c];
                     let far = 0.75 * r1[x0 * 3 + c] + 0.25 * r1[x1 * 3 + c];
-                    row[ox * 3 + c] += 0.75 * near + 0.25 * far;
+                    let v = &mut row[ox * 3 + c];
+                    *v = (*v + 0.75 * near + 0.25 * far).max(0.0);
                 }
             }
         });
@@ -494,6 +495,7 @@ pub fn apply_ai_upscale<'a>(
     image: Cow<'a, DynamicImage>,
     path: &str,
     adjustments: &serde_json::Value,
+    steady: bool,
 ) -> Cow<'a, DynamicImage> {
     if !is_enabled(adjustments) {
         return image;
@@ -503,7 +505,6 @@ pub fn apply_ai_upscale<'a>(
         return image;
     }
     let source = source_string(path);
-    let steady = shake_reduction::is_enabled(adjustments);
     let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     let load = |input| {
         CACHE
@@ -576,13 +577,18 @@ fn run_upscaler(
     }
     output.par_iter_mut().for_each(|v| *v = v.powf(GAMMA));
 
-    add_highlight_excess(&mut output, &mut input);
+    restore_input_residual(&mut output, &mut input);
     Ok(output)
 }
 
-fn add_highlight_excess(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
-    // Inference is finished; the owned model input can hold the highlight excess.
-    input.par_iter_mut().for_each(|v| *v = (*v - 1.0).max(0.0));
+fn restore_input_residual(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
+    // Inference is finished; the owned model input can hold the residual.
+    let half = shake_reduction::halve(output);
+    input
+        .par_iter_mut()
+        .zip(half.as_raw().par_iter())
+        .for_each(|(s, &v)| *s -= v);
+    drop(half);
     upsample_add(
         output,
         input,

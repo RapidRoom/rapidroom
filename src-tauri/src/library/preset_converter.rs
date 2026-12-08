@@ -961,9 +961,9 @@ fn parse_tone_curve_points(items: &[String]) -> Option<Vec<Value>> {
     (!points.is_empty()).then_some(points)
 }
 
-const MAX_RAPIDRAW_CURVE_POINTS: usize = 16;
+pub(crate) const MAX_RAPIDRAW_CURVE_POINTS: usize = 16;
 
-fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
+pub(crate) fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
     points
         .iter()
         .filter_map(|point| Some((point["x"].as_f64()?, point["y"].as_f64()?)))
@@ -972,7 +972,7 @@ fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
 
 // Port of apply_curve in shader.wgsl (monotone cubic Hermite on 0-255), so a
 // composed curve matches what RapidRAW renders for the source curves.
-fn evaluate_rapidraw_curve(points: &[(f64, f64)], x: f64) -> f64 {
+pub(crate) fn evaluate_rapidraw_curve(points: &[(f64, f64)], x: f64) -> f64 {
     let count = points.len();
     if count < 2 {
         return x;
@@ -1046,10 +1046,12 @@ fn extract_nested_look_luma_curves(xmp_content: &str) -> Vec<(f64, Vec<(f64, f64
         .collect()
 }
 
-/// Lightroom applies the profile look before the user's tone curve. RapidRAW
-/// has one luma curve, so sample the composition at evenly spaced inputs.
-fn compose_luma_curve_with_looks(
+/// Lightroom applies the profile look, then the parametric curve, then the
+/// user's point curve. RapidRoom has one luma curve, so sample that composition
+/// at evenly spaced inputs. `parametric` is omitted for an identity region curve.
+pub(crate) fn compose_luma_curve_with_looks(
     looks: &[(f64, Vec<(f64, f64)>)],
+    parametric: Option<&[(f64, f64)]>,
     outer: Option<&[(f64, f64)]>,
 ) -> Vec<Value> {
     let step = 255.0 / (MAX_RAPIDRAW_CURVE_POINTS - 1) as f64;
@@ -1059,6 +1061,9 @@ fn compose_luma_curve_with_looks(
             let mut y = x;
             for (amount, points) in looks {
                 y += amount * (evaluate_rapidraw_curve(points, y) - y);
+            }
+            if let Some(parametric) = parametric {
+                y = evaluate_rapidraw_curve(parametric, y);
             }
             if let Some(outer) = outer {
                 y = evaluate_rapidraw_curve(outer, y);
@@ -1343,7 +1348,7 @@ fn scalar_attributes(
         .collect()
 }
 
-fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, String> {
+pub(crate) fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, String> {
     let properties =
         crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS)
             .map_err(|e| e.to_string())?;
@@ -1798,19 +1803,13 @@ fn convert_xmp_to_preset_with_crop(
         }
     }
     let look_curves = extract_nested_look_luma_curves(xmp_content);
-    if !look_curves.is_empty() {
-        let outer_luma = curves_map
-            .get("luma")
-            .and_then(Value::as_array)
-            .map(|points| curve_points_as_f64(points));
-        curves_map.insert(
-            "luma".to_string(),
-            Value::Array(compose_luma_curve_with_looks(
-                &look_curves,
-                outer_luma.as_deref(),
-            )),
-        );
-    }
+    crate::library::rapidroom_lightroom_curves::apply_imported_curves(
+        &mut adjustments,
+        &attrs,
+        &look_curves,
+        &mut curves_map,
+        include_crop_transform,
+    );
     if !curves_map.is_empty() {
         adjustments.insert("curves".to_string(), Value::Object(curves_map));
     }

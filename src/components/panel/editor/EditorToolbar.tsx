@@ -32,6 +32,7 @@ import { useDisplayStatus } from '../../../hooks/useDisplayStatus';
 import { useShortcut, useShortcuts } from '../../../hooks/useShortcuts';
 import { findGroupVariants, getVariantLabel } from '../../../utils/imageGrouping';
 import { captureMoment } from '../../../utils/exif';
+import SoftProofButton from '../../rapidroom/print/SoftProofButton';
 import { useGroupingMode } from '../../../utils/groupingMode';
 
 const COMPARE_MODES = [
@@ -614,6 +615,7 @@ const EditorToolbar = memo(
             />
           )}
           {isHdrAvailable && <HdrButton onKeyDown={handleButtonKeyDown} />}
+          <SoftProofButton onKeyDown={handleButtonKeyDown} />
           <button
             type="button"
             aria-label={t('export.instagram.guide')}

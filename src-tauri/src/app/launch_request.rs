@@ -41,6 +41,7 @@ pub struct HeadlessExportSession {
     pub sharpening: Option<Option<OutputSharpening>>,
     pub export_original: Option<OriginalExportOptions>,
     pub on_conflict: Option<ConflictAction>,
+    pub print_profile: Option<crate::rapidroom::print_proof::PrintProfileOptions>,
 }
 
 #[derive(Clone, Debug)]
@@ -149,6 +150,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
         let mut original_crop = true;
         let mut original_keep_exposure = false;
         let mut on_conflict = None;
+        let mut icc = crate::rapidroom::print_proof::CliProfile::default();
 
         if let Some(src) = iter.next()
             && !src.starts_with('-')
@@ -290,9 +292,17 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                         },
                     );
                 }
-                _ => {}
+                other => {
+                    if let Err(error) = icc.parse(other, &mut iter) {
+                        return LaunchRequest::InvalidHeadless(error);
+                    }
+                }
             }
         }
+        let print_profile = match icc.finish() {
+            Ok(profile) => profile,
+            Err(error) => return LaunchRequest::InvalidHeadless(error),
+        };
 
         return LaunchRequest::HeadlessExport(HeadlessExportSession {
             source,
@@ -312,6 +322,7 @@ pub fn parse_launch_args(args: &[String]) -> LaunchRequest {
                 keep_exposure: original_keep_exposure,
             }),
             on_conflict,
+            print_profile,
         });
     }
 

@@ -22,12 +22,12 @@ fn relight_caps_rendered_lights_in_visible_order() {
         "relightNormalMap": normal_map,
         "relightLights": lights,
     });
-    let capped = prepare(&adjustments, None, (3000, 2000)).unwrap();
+    let capped = prepare(&adjustments, None, (3000, 2000), None).unwrap();
     adjustments["relightLights"]
         .as_array_mut()
         .unwrap()
         .truncate(16);
-    let expected = prepare(&adjustments, None, (3000, 2000)).unwrap();
+    let expected = prepare(&adjustments, None, (3000, 2000), None).unwrap();
     assert_eq!(capped.lights.len(), 8);
     assert_eq!(capped.lights, expected.lights);
 }
