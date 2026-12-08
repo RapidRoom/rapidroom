@@ -277,8 +277,16 @@ html[data-classic] .classic-cell[data-classic-state='selected'] {
   outline-offset: -2px;
 }
 
-html[data-classic] .classic-cell .bg-surface {
+/* Only the photo well. The file-info plate is also bg-surface, and it has to stay opaque:
+   text-primary on the cell grey is about 2:1. */
+html[data-classic] .classic-cell-photo,
+html[data-classic] .classic-cell-photo .bg-surface {
   background-color: transparent;
+}
+
+/* Placeholder icons sit on the cell grey, so they use the cell text colour (AA on that grey). */
+html[data-classic] .classic-cell-photo .text-text-secondary {
+  color: var(--classic-cell-text);
 }
 
 html[data-classic] .classic-cell-backdrop {

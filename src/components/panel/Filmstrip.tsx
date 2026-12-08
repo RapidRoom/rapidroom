@@ -217,6 +217,7 @@ const FilmstripThumbnail = memo(
           <div
             className={clsx(
               'absolute inset-0 w-full h-full transition-opacity duration-200',
+              classic && 'classic-cell-photo',
               isRejected && 'opacity-40 group-hover:opacity-100',
             )}
           >
@@ -252,7 +253,12 @@ const FilmstripThumbnail = memo(
             ))}
           </div>
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-surface">
+          <div
+            className={clsx(
+              'w-full h-full flex items-center justify-center bg-surface',
+              classic && 'classic-cell-photo',
+            )}
+          >
             <ImageIcon size={24} className="text-text-secondary animate-pulse" />
           </div>
         )}

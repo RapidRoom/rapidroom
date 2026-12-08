@@ -228,6 +228,7 @@ const ThumbnailComponent = ({
       <div
         className={clsx(
           'relative w-full flex-1 min-h-0 z-0 bg-surface transition-opacity duration-200',
+          classicIndex !== undefined && 'classic-cell-photo',
           isRejected && !isForcedHover && 'opacity-40 group-hover:opacity-100',
         )}
       >

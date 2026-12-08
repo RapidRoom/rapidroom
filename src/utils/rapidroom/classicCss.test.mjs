@@ -47,4 +47,12 @@ describe('rapidroom-classic.css', () => {
     expect(image.body).toContain('object-fit: contain');
     expect(image.body).toMatch(/padding:\s*\d+px/);
   });
+
+  it('clears the photo-well background only, so the file-info plate stays opaque', () => {
+    const transparent = rules.filter(({ body }) => /background-color:\s*transparent/.test(body));
+    expect(transparent.length).toBeGreaterThan(0);
+    for (const { selectors } of transparent) {
+      for (const selector of selectors) expect(selector).toContain('.classic-cell-photo');
+    }
+  });
 });
