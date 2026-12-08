@@ -103,6 +103,7 @@ import { TEXT_COLOR_KEYS, TextColors, TextVariants, TextWeights } from '../../..
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
+import { classicMask, classicMaskMode, classicMaskState, useClassicMasks } from '../../rapidroom/classic/classicMasks';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
@@ -408,6 +409,7 @@ function MasksListRoot({ children, onClick }: { children: React.ReactNode; onCli
 
 export default function MasksPanel() {
   const { t } = useTranslation();
+  const classic = useClassicMasks();
   const { setAdjustments } = useEditorActions();
   const isAiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
   const {
@@ -1150,7 +1152,7 @@ export default function MasksPanel() {
                   >
                     {aiMaskTypes.length > 0 && (
                       <>
-                        <Text variant={TextVariants.heading} className="mb-2">
+                        <Text variant={TextVariants.heading} className={clsx('mb-2', classicMask(classic, 'heading'))}>
                           {t('editor.masks.aiTitle', 'AI Selections')}
                         </Text>
                         <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
@@ -1166,7 +1168,7 @@ export default function MasksPanel() {
                         </div>
                       </>
                     )}
-                    <Text variant={TextVariants.heading} className="mb-2">
+                    <Text variant={TextVariants.heading} className={clsx('mb-2', classicMask(classic, 'heading'))}>
                       {t('editor.masks.basicTitle', 'Basic Tools')}
                     </Text>
                     <div className="grid grid-cols-3 gap-2 mb-6" onClick={(e) => e.stopPropagation()}>
@@ -1180,7 +1182,7 @@ export default function MasksPanel() {
                         />
                       ))}
                     </div>
-                    <Text variant={TextVariants.heading} className="mb-2">
+                    <Text variant={TextVariants.heading} className={clsx('mb-2', classicMask(classic, 'heading'))}>
                       {t('editor.masks.rangeTitle', 'Ranges & Global')}
                     </Text>
                     <div className="grid grid-cols-3 gap-2" onClick={(e) => e.stopPropagation()}>
@@ -1197,7 +1199,7 @@ export default function MasksPanel() {
                   </motion.div>
                 ) : (
                   <MasksListRoot onClick={handleDeselect}>
-                    <Text variant={TextVariants.heading} className="mb-2">
+                    <Text variant={TextVariants.heading} className={clsx('mb-2', classicMask(classic, 'heading'))}>
                       {t('editor.masks.masksTitle')}
                     </Text>
 
@@ -1263,7 +1265,10 @@ export default function MasksPanel() {
                     <Text
                       as="div"
                       weight={TextWeights.medium}
-                      className="flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary"
+                      className={clsx(
+                        'flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary',
+                        classicMask(classic, 'add'),
+                      )}
                       onClick={(e) => handleAddMaskContextMenu(e, null)}
                     >
                       <div className="p-0.5">
@@ -1287,7 +1292,7 @@ export default function MasksPanel() {
                     transition={{ duration: 0.2, ease: 'easeOut' }}
                     className="grow shrink-0"
                   >
-                    <Text variant={TextVariants.heading} className="mb-2">
+                    <Text variant={TextVariants.heading} className={clsx('mb-2', classicMask(classic, 'heading'))}>
                       {t('editor.masks.maskAdjustmentsTitle')}
                     </Text>
                     <LookSliderKeyframes prefix={`masks.#${activeContainer?.id}.`}>
@@ -1451,6 +1456,7 @@ function ContainerRow({
   onAddComponent,
 }: ContainerRowProps) {
   const { t } = useTranslation();
+  const classic = useClassicMasks();
   const canCutout = useMaskCutout();
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id: container.id,
@@ -1583,9 +1589,13 @@ function ContainerRow({
       <div
         {...listeners}
         {...attributes}
-        className={`flex items-center gap-2 p-2 rounded-md transition-colors group
+        className={clsx(
+          `flex items-center gap-2 p-2 rounded-md transition-colors group
              ${isSelected ? 'bg-surface' : 'hover:bg-card-active'}
-             ${borderClass}`}
+             ${borderClass}`,
+          classicMask(classic, 'row'),
+        )}
+        data-classic-state={classicMaskState(classic, isSelected)}
         onClick={(e) => {
           e.stopPropagation();
           onSelect();
@@ -1621,7 +1631,11 @@ function ContainerRow({
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
-            <Text color={TextColors.primary} weight={TextWeights.medium} className="truncate select-none">
+            <Text
+              color={TextColors.primary}
+              weight={TextWeights.medium}
+              className={clsx('truncate select-none', classicMask(classic, 'name'))}
+            >
               {container.name}
             </Text>
           )}
@@ -1675,7 +1689,10 @@ function ContainerRow({
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden pl-2 border-l-[1.5px] border-border-color/50 ml-3.75"
+            className={clsx(
+              'overflow-hidden pl-2 border-l-[1.5px] border-border-color/50 ml-3.75',
+              classicMask(classic, 'children'),
+            )}
             layout
           >
             <AnimatePresence mode="popLayout" initial={false}>
@@ -1723,7 +1740,10 @@ function ContainerRow({
                   <Text
                     as="div"
                     weight={TextWeights.medium}
-                    className="flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary"
+                    className={clsx(
+                      'flex items-center gap-2 p-2 rounded-md transition-colors transition-opacity opacity-70 hover:opacity-100 hover:bg-card-active cursor-pointer hover:text-text-primary',
+                      classicMask(classic, 'add'),
+                    )}
                     onClick={(e) => {
                       e.stopPropagation();
                       onAddComponent(e);
@@ -1768,6 +1788,7 @@ function SubMaskRow({
   setIsMaskControlHovered,
 }: SubMaskRowProps) {
   const { t } = useTranslation();
+  const classic = useClassicMasks();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: subMask.id,
     data: { type: 'SubMask', item: subMask, parentId: containerId },
@@ -1859,13 +1880,17 @@ function SubMaskRow({
       {...listeners}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`flex items-center gap-2 p-2 rounded-md transition-colors group cursor-pointer
+      className={clsx(
+        `flex items-center gap-2 p-2 rounded-md transition-colors group cursor-pointer
             ${isActive ? 'bg-surface' : 'hover:bg-card-active'}
             ${isOver && !isDraggingContainer ? 'border-t-2 border-accent' : ''}
             ${isDragging ? 'opacity-40 z-50' : ''}
             ${parentVisible === false ? 'opacity-50' : ''}
             ${isDraggingContainer ? 'opacity-30 pointer-events-none' : ''}
-            transition-opacity duration-300`}
+            transition-opacity duration-300`,
+        classicMask(classic, 'row'),
+      )}
+      data-classic-state={classicMaskState(classic, isActive)}
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
@@ -1876,7 +1901,11 @@ function SubMaskRow({
         as="div"
         variant={TextVariants.small}
         weight={TextWeights.bold}
-        className="relative w-4 h-4 ml-1 shrink-0 flex items-center justify-center"
+        className={clsx(
+          'relative w-4 h-4 ml-1 shrink-0 flex items-center justify-center',
+          classicMask(classic, 'thumb'),
+        )}
+        data-classic-mode={classicMaskMode(classic, subMask.mode)}
       >
         <AnimatePresence mode="wait" initial={false}>
           {isAnalyzing ? (
@@ -1926,7 +1955,7 @@ function SubMaskRow({
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <Text color={TextColors.primary} className="flex-1 truncate select-none">
+        <Text color={TextColors.primary} className={clsx('flex-1 truncate select-none', classicMask(classic, 'name'))}>
           {getSubMaskName(subMask)}
         </Text>
       )}

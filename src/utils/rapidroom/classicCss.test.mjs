@@ -48,6 +48,50 @@ describe('rapidroom-classic.css', () => {
     expect(image.body).toMatch(/padding:\s*\d+px/);
   });
 
+  it('styles every class the Masks panel, tool tiles, switches and menus add under Classic', () => {
+    const wanted = [
+      'classic-mask-heading',
+      'classic-mask-row',
+      'classic-mask-name',
+      'classic-mask-add',
+      'classic-mask-children',
+      'classic-mask-thumb',
+      'classic-tool-tile',
+      'classic-menu',
+      'classic-menu-item',
+      'classic-switch-track',
+      'classic-switch-knob',
+      'classic-switch-label',
+    ];
+    const selectors = rules.flatMap(({ selectors }) => selectors);
+    for (const name of wanted) {
+      expect(
+        selectors.some((selector) => selector.includes(`.${name}`)),
+        name,
+      ).toBe(true);
+    }
+  });
+
+  it('marks the selected mask row with the selection grey and its text colour', () => {
+    const selected = rules.find(({ selectors }) =>
+      selectors.includes("html[data-classic] .classic-mask-row[data-classic-state='selected']"),
+    );
+    expect(selected.body).toContain('background-color: var(--classic-selection)');
+    expect(selected.body).toContain('color: var(--classic-selection-text)');
+    expect(selected.body).toContain('--color-text-primary: var(--classic-selection-text)');
+  });
+
+  it('draws the add, subtract and intersect tiles in white, black and the selection grey', () => {
+    const tile = (mode) =>
+      rules.find(({ selectors }) =>
+        selectors.includes(`html[data-classic] .classic-mask-thumb[data-classic-mode='${mode}']`),
+      );
+    expect(tile('subtractive').body).toContain('background-color: var(--classic-chrome)');
+    expect(tile('intersect').body).toContain('background-color: var(--classic-selection)');
+    const base = rules.find(({ selectors }) => selectors.includes('html[data-classic] .classic-mask-thumb'));
+    expect(base.body).toContain('background-color: var(--classic-text-active)');
+  });
+
   it('clears the photo-well background only, so the file-info plate stays opaque', () => {
     const transparent = rules.filter(({ body }) => /background-color:\s*transparent/.test(body));
     expect(transparent.length).toBeGreaterThan(0);
