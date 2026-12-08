@@ -590,7 +590,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     query,
     compatibleOnly,
     selectedImage,
-    modalsOpen: [configureModalState.isOpen, isCreateFromEditOpen, isAddFolderModalOpen, renameFolderState.isOpen],
+    modalsOpen: [configureModalState.isOpen || isCreateFromEditOpen, isAddFolderModalOpen, renameFolderState.isOpen],
   });
 
   useEffect(() => {

@@ -112,7 +112,7 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
           </select>
         </fieldset>
 
-        <SegmentedControl
+        <SegmentedControl<PresetFromEditOptions['presetType']>
           variant="embedded"
           value={presetType}
           disabled={saving}
