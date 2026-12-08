@@ -254,6 +254,7 @@ pub(crate) fn process_preview_job(
     let editor_render = EditorRender::prepare(
         &state,
         &loaded_image,
+        &processing_source,
         &adjustments_clone,
         (preview_width, preview_height),
         effective_scale,
