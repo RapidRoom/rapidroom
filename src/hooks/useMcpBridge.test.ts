@@ -116,7 +116,12 @@ describe('MCP editor bridge review', () => {
     await act(async () => {
       await vi.waitFor(() => expect(responses.at(-1)?.error).toBeNull());
     });
-    expect(responses.at(-1)?.response).toMatchObject({ folderId, editRevision: 'current', presetType: 'tool' });
+    expect(responses.at(-1)?.response).toMatchObject({
+      folderId,
+      editRevision: 'current',
+      presetType: 'tool',
+      groups: ['geometry'],
+    });
     expect(usePresetCatalog.getState().presets[0].folder?.children[0]).toMatchObject({
       adjustments: { crop },
       includeCropTransform: true,

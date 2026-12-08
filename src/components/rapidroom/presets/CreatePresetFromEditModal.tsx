@@ -36,6 +36,7 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
   const [draft, setDraft] = useState<Awaited<ReturnType<typeof preparePresetFromEdit>>>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useModalGate(true, () => {
     if (!saving) onClose();
   });
@@ -45,7 +46,10 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
     void preparePresetFromEdit().then(
       (prepared) => {
         if (!active) return;
-        setGroups(defaultPresetEditGroups(prepared.changes));
+        // After a failed save, keep the user's ticks that still apply to the fresh edit.
+        setGroups((previous) =>
+          attempt ? previous.filter((group) => prepared.changes.has(group)) : defaultPresetEditGroups(prepared.changes),
+        );
         setDraft(prepared);
       },
       () => {
@@ -55,7 +59,7 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -66,8 +70,11 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
       await savePresetFromEdit(draft, { name, folderId: folderId || null, presetType, groups });
       onClose();
     } catch {
+      // The draft may be stale (edit, photo or settings changed); prepare a fresh one so a retry can work.
       setError(true);
       setSaving(false);
+      setDraft(undefined);
+      setAttempt((value) => value + 1);
     }
   };
 

@@ -148,10 +148,11 @@ export async function saveMcpPresetFromEdit(path: string, options: McpPresetFrom
     folderId = match.id;
   }
 
+  const groups = (options.groups ?? defaultPresetEditGroups(draft.changes)).filter((group) => draft.changes.has(group));
   const preset = await savePresetFromEdit(draft, {
     name: options.name,
     presetType: options.presetType ?? 'style',
-    groups: options.groups ?? defaultPresetEditGroups(draft.changes),
+    groups,
     folderId,
   });
   return {
@@ -161,5 +162,6 @@ export async function saveMcpPresetFromEdit(path: string, options: McpPresetFrom
     name: preset.name,
     presetType: preset.presetType,
     folderId: options.folderId ?? null,
+    groups,
   };
 }
