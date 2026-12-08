@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CLASSIC_DARK_GREYS,
   CLASSIC_TOKENS,
+  CLASSIC_DARK_TEXT,
   classicCssVariables,
+  classicPaletteVariables,
   classicSpacedSign,
   classicTokens,
   type ClassicTokens,
@@ -31,8 +33,49 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
     ['button text', t.controlText, t.control],
     ['hovered button text', t.controlHoverText, t.controlHover],
     ['selected row text', t.selectionText, t.selection],
+    ['module tab', t.textLabel, t.chrome],
+    ['active module tab', t.textActive, t.chrome],
+    ['filmstrip info bar', t.textLabel, t.chrome],
+    ['histogram EXIF row', t.textSubhead, t.sectionBody],
+    ['cell index number', t.cellText, t.cell],
+    ['selected cell index number', t.selectionText, t.selection],
   ])('keeps %s text at AA (4.5:1 or more)', (_name, foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['clipping triangle', t.textTitle, t.scope],
+    ['clipping triangle switched on', t.textActive, t.scope],
+    ['selected cell outline', t.selectionText, t.selection],
+  ])('keeps the %s visible (3:1 or more)', (_name, foreground, background) => {
+    expect(contrast(foreground, background)).toBeGreaterThanOrEqual(3);
+  });
+
+  describe('palette pinned over the colour theme', () => {
+    const pinned = classicPaletteVariables(variant);
+    const colours = (names: string[]) => names.map((name) => [name, pinned[`--color-${name}`]] as const);
+    const surfaces = colours(['bg-primary', 'bg-secondary', 'surface', 'card-active', 'menu-hover']);
+
+    it('mirrors every --app-* variable as --color-*, which Tailwind reads', () => {
+      for (const [key, value] of Object.entries(pinned)) {
+        if (key.startsWith('--app-')) expect(pinned[key.replace('--app-', '--color-')]).toBe(value);
+      }
+      expect(Object.keys(pinned).length).toBeGreaterThan(0);
+    });
+
+    it.each(surfaces)('keeps text, accent text and hover text at AA on %s', (_name, background) => {
+      for (const text of ['text-primary', 'text-secondary', 'accent', 'hover-color']) {
+        expect(contrast(pinned[`--color-${text}`], background), text).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('keeps button text at AA on the accent fill', () => {
+      expect(contrast(pinned['--color-button-text'], pinned['--color-accent'])).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('does not depend on any colour theme: every value is a Classic grey', () => {
+      for (const value of Object.values(pinned)) expect(value).toMatch(/^#([0-9a-f]{2})\1\1$/);
+    });
   });
 
   it('keeps the slider handle visible against the body and its rim', () => {
@@ -72,7 +115,12 @@ describe('Classic dark', () => {
     }
   });
 
-  it('leaves every text colour as it is in Classic', () => {
+  it('changes one text colour, the cell index number, because dark cells need light text', () => {
+    expect(Object.keys(CLASSIC_DARK_TEXT)).toEqual(['cellText']);
+    expect(classicTokens('classic-dark').cellText).toBe(CLASSIC_TOKENS.textLabel);
+  });
+
+  it('leaves every other text colour as it is in Classic', () => {
     const dark = classicTokens('classic-dark');
     const shared = [
       'textLabel',
@@ -83,6 +131,7 @@ describe('Classic dark', () => {
       'controlHoverText',
       'selectionText',
       'sliderHandle',
+      'textActive',
     ] as const;
     for (const key of shared) {
       expect(dark[key]).toBe(CLASSIC_TOKENS[key]);

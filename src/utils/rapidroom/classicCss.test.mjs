@@ -25,10 +25,34 @@ describe('rapidroom-classic.css', () => {
   });
 
   it('sets slider text colours only inside a Classic section', () => {
-    const coloured = rules.filter(({ body }) => /\bcolor:\s*var\(--classic-text-(label|value)\)/.test(body));
+    const coloured = rules.filter(
+      ({ selectors, body }) =>
+        selectors.some((selector) => selector.includes('classic-slider')) &&
+        /\bcolor:\s*var\(--classic-text-(label|value)\)/.test(body),
+    );
     expect(coloured.length).toBe(2);
     for (const { selectors } of coloured) {
       for (const selector of selectors) expect(selector).toMatch(/\.classic-section /);
+    }
+  });
+
+  it('takes every colour from a --classic-* token, so the contrast tests cover it', () => {
+    for (const { body } of rules) {
+      expect(body).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i);
+    }
+  });
+
+  it('letterboxes cell thumbnails and keeps the index number out of the picture', () => {
+    const image = rules.find(({ selectors }) => selectors.includes('html[data-classic] .classic-cell img'));
+    expect(image.body).toContain('object-fit: contain');
+    expect(image.body).toMatch(/padding:\s*\d+px/);
+  });
+
+  it('clears the photo-well background only, so the file-info plate stays opaque', () => {
+    const transparent = rules.filter(({ body }) => /background-color:\s*transparent/.test(body));
+    expect(transparent.length).toBeGreaterThan(0);
+    for (const { selectors } of transparent) {
+      for (const selector of selectors) expect(selector).toContain('.classic-cell-photo');
     }
   });
 });
