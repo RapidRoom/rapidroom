@@ -932,7 +932,7 @@ pub(crate) fn lens_correction_info(path: String, selection: Value) -> Option<Len
     else {
         return info;
     };
-    let has_distortion = table.iter().any(|sample| *sample != 0);
+    let has_distortion = table.samples.iter().any(|sample| *sample != 0);
     if !has_distortion && info.is_none() {
         return None;
     }
