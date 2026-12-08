@@ -613,6 +613,8 @@
         { "x": 255, "y": 255 }
       ]
     },
+    "nestedLookCurves": { "defaultType": "array", "default": [] },
+    "importedLightroomCurves": { "defaultType": "boolean", "default": false },
     "parametricCurve": {
       "defaultType": "object",
       "default": {
@@ -3017,7 +3019,7 @@
     },
     {
       "source": "src/components/adjustments/Curves.tsx",
-      "line": 1096,
+      "line": 1116,
       "valueExpression": "activeParametricSettings.whiteLevel",
       "changeExpression": "(e) => updateParametricValue('whiteLevel', parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.curves.params.whiteLevel')",
@@ -3033,7 +3035,7 @@
     },
     {
       "source": "src/components/adjustments/Curves.tsx",
-      "line": 1110,
+      "line": 1130,
       "valueExpression": "activeParametricSettings.highlights",
       "changeExpression": "(e) => updateParametricValue('highlights', parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.curves.params.highlights')",
@@ -3049,7 +3051,7 @@
     },
     {
       "source": "src/components/adjustments/Curves.tsx",
-      "line": 1124,
+      "line": 1144,
       "valueExpression": "activeParametricSettings.lights",
       "changeExpression": "(e) => updateParametricValue('lights', parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.curves.params.lights')",
@@ -3065,7 +3067,7 @@
     },
     {
       "source": "src/components/adjustments/Curves.tsx",
-      "line": 1138,
+      "line": 1158,
       "valueExpression": "activeParametricSettings.darks",
       "changeExpression": "(e) => updateParametricValue('darks', parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.curves.params.darks')",
@@ -3081,7 +3083,7 @@
     },
     {
       "source": "src/components/adjustments/Curves.tsx",
-      "line": 1152,
+      "line": 1172,
       "valueExpression": "activeParametricSettings.shadows",
       "changeExpression": "(e) => updateParametricValue('shadows', parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.curves.params.shadows')",
@@ -3097,7 +3099,7 @@
     },
     {
       "source": "src/components/adjustments/Curves.tsx",
-      "line": 1166,
+      "line": 1186,
       "valueExpression": "activeParametricSettings.blackLevel",
       "changeExpression": "(e) => updateParametricValue('blackLevel', parseFloat(String(e.target.value)))",
       "labelExpression": "t('adjustments.curves.params.blackLevel')",

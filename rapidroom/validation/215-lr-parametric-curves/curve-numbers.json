@@ -1,0 +1,140 @@
+{
+  "case": "synthetic look curve (as in the unit test: 0,0 / 64,48 / 192,208 / 255,255) amount 1, ParametricShadows -50, ParametricHighlights 20, ParametricShadowSplit 20, point curve 0,0 / 128,144 / 255,255",
+  "law": "approximation; Adobe response parity is not claimed",
+  "before": "look then point (current main import)",
+  "after": "look then parametric then point (this port)",
+  "before_luma": [
+    {
+      "x": 0,
+      "y": 0
+    },
+    {
+      "x": 17,
+      "y": 14
+    },
+    {
+      "x": 34,
+      "y": 27
+    },
+    {
+      "x": 51,
+      "y": 42
+    },
+    {
+      "x": 68,
+      "y": 60
+    },
+    {
+      "x": 85,
+      "y": 82
+    },
+    {
+      "x": 102,
+      "y": 107
+    },
+    {
+      "x": 119,
+      "y": 131
+    },
+    {
+      "x": 136,
+      "y": 155
+    },
+    {
+      "x": 153,
+      "y": 176
+    },
+    {
+      "x": 170,
+      "y": 195
+    },
+    {
+      "x": 187,
+      "y": 211
+    },
+    {
+      "x": 204,
+      "y": 224
+    },
+    {
+      "x": 221,
+      "y": 235
+    },
+    {
+      "x": 238,
+      "y": 245
+    },
+    {
+      "x": 255,
+      "y": 255
+    }
+  ],
+  "after_luma": [
+    {
+      "x": 0,
+      "y": 0
+    },
+    {
+      "x": 17,
+      "y": 4
+    },
+    {
+      "x": 34,
+      "y": 10
+    },
+    {
+      "x": 51,
+      "y": 25
+    },
+    {
+      "x": 68,
+      "y": 48
+    },
+    {
+      "x": 85,
+      "y": 74
+    },
+    {
+      "x": 102,
+      "y": 102
+    },
+    {
+      "x": 119,
+      "y": 130
+    },
+    {
+      "x": 136,
+      "y": 156
+    },
+    {
+      "x": 153,
+      "y": 179
+    },
+    {
+      "x": 170,
+      "y": 199
+    },
+    {
+      "x": 187,
+      "y": 216
+    },
+    {
+      "x": 204,
+      "y": 231
+    },
+    {
+      "x": 221,
+      "y": 240
+    },
+    {
+      "x": 238,
+      "y": 247
+    },
+    {
+      "x": 255,
+      "y": 255
+    }
+  ],
+  "max_abs_delta": 17,
+  "identity_parametric_matches_look_only": true
+}
