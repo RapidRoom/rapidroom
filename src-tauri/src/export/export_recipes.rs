@@ -29,7 +29,7 @@ fn instagram_recipe(
         dont_enlarge: false,
         keep_metadata: true,
         strip_gps: true,
-        strip_private_metadata: Some(false),
+        strip_private_metadata: Some(true),
         filename_template: format!("{{original_filename}}_{suffix}"),
         enable_watermark: false,
         watermark_path: None,

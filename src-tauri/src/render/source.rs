@@ -54,6 +54,7 @@ pub(crate) struct TransformParams {
     flip: [u32; 2],
     grain: [u32; 4],
     sony_knots: [[f32; 4]; 4],
+    sony_span: [f32; 4],
 }
 
 impl TransformParams {
@@ -627,6 +628,12 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
             .sony_distortion
             .map(|sony| sony.gpu_knots())
             .unwrap_or_default(),
+        sony_span: [
+            model.sony_distortion.map_or(15.0, |sony| sony.gpu_span()),
+            0.0,
+            0.0,
+            0.0,
+        ],
         vignette_k: model.vignette_k.map(|k| k as f32),
         vignette_amount: model.vignette_amount as f32,
         tca_red: model.tca_red.map(|k| k as f32),

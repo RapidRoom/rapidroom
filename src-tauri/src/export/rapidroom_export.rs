@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use image::{DynamicImage, GenericImageView, ImageBuffer, Luma, imageops};
+use serde::Serialize;
 use serde_json::Value;
 #[cfg(feature = "mcp")]
 use tauri::Manager;
@@ -451,7 +452,7 @@ pub(crate) fn headless_export_settings(
                 keep_metadata: false,
                 preserve_timestamps: true,
                 strip_gps: false,
-                strip_private_metadata: false,
+                strip_private_metadata: true,
                 filename_template: None,
                 watermark: None,
                 export_masks: false,
@@ -512,10 +513,10 @@ pub(crate) fn headless_export_settings(
 pub(crate) async fn export_request_and_wait(
     request: ExportRequest,
     app_handle: tauri::AppHandle,
-) -> Result<(), String> {
+) -> Result<ExportRunResult, String> {
     let app_handle_for_state = app_handle.clone();
     let state = app_handle_for_state.state::<AppState>();
-    let skipped = super::export_images_and_wait(
+    let result = super::export_images_and_wait(
         request.paths,
         request.output_folder,
         false,
@@ -530,10 +531,295 @@ pub(crate) async fn export_request_and_wait(
         app_handle,
     )
     .await?;
-    if skipped > 0 {
-        log::info!("Export skipped {skipped} existing files");
+    if result.skipped > 0 {
+        log::info!("Export skipped {} existing files", result.skipped);
     }
-    Ok(())
+    Ok(result)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSizeClamp {
+    pub requested_width: u32,
+    pub requested_height: u32,
+    pub actual_width: u32,
+    pub actual_height: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportClampedItem {
+    pub path: String,
+    pub requested_width: u32,
+    pub requested_height: u32,
+    pub actual_width: u32,
+    pub actual_height: u32,
+    pub max_texture_dimension: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportClampPreflight {
+    pub max_texture_dimension: u32,
+    pub clamped: Vec<ExportClampedItem>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ExportRunResult {
+    pub skipped: usize,
+    pub clamped: Vec<ExportClampedItem>,
+}
+
+fn rendered_dimensions_for_base(
+    base_size: (u32, u32),
+    scale: f32,
+    adjustments: &Value,
+) -> (u32, u32) {
+    let mut frame = crate::render::source::Frame::from_adjustments(adjustments);
+    if adjustments["crop"]["unit"].as_str() == Some("%") {
+        let (width, height) = frame.oriented_size(base_size);
+        frame.crop = crate::render::geometry::crop_in_pixels(
+            &adjustments["crop"],
+            f64::from(width),
+            f64::from(height),
+        );
+    } else {
+        frame = frame.scale_crop(scale as f64);
+    }
+    frame.size(base_size)
+}
+
+fn resize_dictates_output(src_w: u32, src_h: u32, settings: &ExportSettings) -> bool {
+    if settings.instagram.is_some() {
+        return true;
+    }
+    let Some(resize_opts) = &settings.resize else {
+        return false;
+    };
+    if !resize_opts.dont_enlarge {
+        return true;
+    }
+    let pre = crate::export::geometry::pre_resize_canvas_size(src_w, src_h, settings);
+    match resize_opts.mode {
+        crate::export::settings::ResizeMode::LongEdge => {
+            pre.canvas_w.max(pre.canvas_h) > resize_opts.value
+        }
+        crate::export::settings::ResizeMode::ShortEdge => {
+            pre.canvas_w.min(pre.canvas_h) > resize_opts.value
+        }
+        crate::export::settings::ResizeMode::Width => pre.canvas_w > resize_opts.value,
+        crate::export::settings::ResizeMode::Height => pre.canvas_h > resize_opts.value,
+    }
+}
+
+pub(crate) fn compute_export_size_clamp_for_base(
+    base_size: (u32, u32),
+    base_scale: f32,
+    adjustments: &Value,
+    export_settings: &ExportSettings,
+    output_format: &str,
+    max_texture_dimension: u32,
+) -> Option<ExportSizeClamp> {
+    if output_format.eq_ignore_ascii_case("cube")
+        || export_settings.instagram.is_some()
+        || base_size.0 == 0
+        || base_size.1 == 0
+        || max_texture_dimension == 0
+    {
+        return None;
+    }
+
+    let fitted_base = crate::render::image_processing::fitted_size(
+        base_size,
+        (max_texture_dimension, max_texture_dimension),
+    )?;
+    let fit_scale = fitted_base.0 as f32 / base_size.0 as f32;
+
+    let unclamped_render = rendered_dimensions_for_base(base_size, base_scale, adjustments);
+    let clamped_render =
+        rendered_dimensions_for_base(fitted_base, fit_scale * base_scale, adjustments);
+
+    if resize_dictates_output(clamped_render.0, clamped_render.1, export_settings) {
+        return None;
+    }
+
+    let (requested_width, requested_height) = crate::export::geometry::compute_export_output_size(
+        unclamped_render.0,
+        unclamped_render.1,
+        export_settings,
+    );
+    let (actual_width, actual_height) = crate::export::geometry::compute_export_output_size(
+        clamped_render.0,
+        clamped_render.1,
+        export_settings,
+    );
+
+    (actual_width < requested_width || actual_height < requested_height).then_some(
+        ExportSizeClamp {
+            requested_width,
+            requested_height,
+            actual_width,
+            actual_height,
+        },
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn report_export_clamp(
+    path: &str,
+    base_size: (u32, u32),
+    base_scale: f32,
+    adjustments: &Value,
+    export_settings: &ExportSettings,
+    output_format: &str,
+    max_texture_dimension: u32,
+    actual: (u32, u32),
+) -> Option<ExportClampedItem> {
+    let clamp = compute_export_size_clamp_for_base(
+        base_size,
+        base_scale,
+        adjustments,
+        export_settings,
+        output_format,
+        max_texture_dimension,
+    )?;
+    log::warn!(
+        "Export for '{}' shrunk to GPU texture limit ({} px): requested {}x{}, actual {}x{}",
+        path,
+        max_texture_dimension,
+        clamp.requested_width,
+        clamp.requested_height,
+        actual.0,
+        actual.1,
+    );
+    Some(ExportClampedItem {
+        path: path.to_string(),
+        requested_width: clamp.requested_width,
+        requested_height: clamp.requested_height,
+        actual_width: actual.0,
+        actual_height: actual.1,
+        max_texture_dimension,
+    })
+}
+
+pub(crate) fn compute_export_size_clamp_for_source(
+    source_size: (u32, u32),
+    adjustments: &Value,
+    export_settings: &ExportSettings,
+    output_format: &str,
+    max_texture_dimension: u32,
+) -> Option<ExportSizeClamp> {
+    let upscale = crate::export::geometry::upscale_factor(adjustments);
+    let base_size = (
+        source_size.0.saturating_mul(upscale),
+        source_size.1.saturating_mul(upscale),
+    );
+    compute_export_size_clamp_for_base(
+        base_size,
+        upscale as f32,
+        adjustments,
+        export_settings,
+        output_format,
+        max_texture_dimension,
+    )
+}
+
+#[tauri::command]
+pub async fn check_export_gpu_limit(
+    paths: Vec<String>,
+    export_settings: ExportSettings,
+    output_format: String,
+    current_edit_path: Option<String>,
+    current_edit_adjustments: Option<Value>,
+    state: tauri::State<'_, AppState>,
+    app_handle: tauri::AppHandle,
+) -> Result<ExportClampPreflight, String> {
+    if paths.is_empty()
+        || output_format.eq_ignore_ascii_case("cube")
+        || export_settings.instagram.is_some()
+        || export_settings
+            .resize
+            .as_ref()
+            .is_some_and(|resize| !resize.dont_enlarge)
+    {
+        return Ok(ExportClampPreflight {
+            max_texture_dimension: 0,
+            clamped: Vec::new(),
+        });
+    }
+
+    let context = crate::render::gpu::context::get_or_init_gpu_context(&state, &app_handle)?;
+    let max_texture_dimension = context.limits.max_texture_dimension_2d;
+    let loaded_original = state
+        .original_image
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|loaded| {
+            (
+                parse_virtual_path(&loaded.path).0,
+                loaded.image.dimensions(),
+            )
+        });
+    let app_settings = load_settings(app_handle).unwrap_or_default();
+
+    let clamped = tokio::task::spawn_blocking(move || {
+        let mut clamped = Vec::new();
+        for image_path_str in paths {
+            let (source_path, sidecar_path) = parse_virtual_path(&image_path_str);
+            let is_current_edit = Some(&image_path_str) == current_edit_path.as_ref();
+            let source_size = loaded_original
+                .as_ref()
+                .filter(|(loaded_path, _)| *loaded_path == source_path)
+                .map(|(_, dims)| *dims)
+                .or_else(|| {
+                    crate::decode::image_loader::still_dimensions(&source_path, &app_settings)
+                });
+            let Some(source_size) = source_size else {
+                continue;
+            };
+
+            let adjustments = match (is_current_edit, current_edit_adjustments.as_ref()) {
+                (true, Some(adj)) => adj.clone(),
+                _ => {
+                    let sidecar = crate::metadata::sidecar::load_sidecar_with_camera_crop(
+                        &sidecar_path,
+                        &source_path,
+                    );
+                    crate::adjustments::develop_defaults::resolve(
+                        &sidecar.adjustments,
+                        &source_path,
+                    )
+                    .into_owned()
+                }
+            };
+
+            if let Some(clamp) = compute_export_size_clamp_for_source(
+                source_size,
+                &adjustments,
+                &export_settings,
+                &output_format,
+                max_texture_dimension,
+            ) {
+                clamped.push(ExportClampedItem {
+                    path: image_path_str,
+                    requested_width: clamp.requested_width,
+                    requested_height: clamp.requested_height,
+                    actual_width: clamp.actual_width,
+                    actual_height: clamp.actual_height,
+                    max_texture_dimension,
+                });
+            }
+        }
+        clamped
+    })
+    .await
+    .map_err(|e| format!("Failed to check export GPU size limit: {e}"))?;
+
+    Ok(ExportClampPreflight {
+        max_texture_dimension,
+        clamped,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -863,6 +1149,236 @@ mod export_collision_tests {
         assert_eq!(
             reserve_export_path(output, "photo", "jpeg", true, &[], &mut used),
             dir.path().join("photo_1.jpeg")
+        );
+    }
+}
+
+#[cfg(test)]
+mod export_gpu_limit_tests {
+    use super::*;
+    use crate::export::export_framing::{InstagramExport, InstagramRatio};
+    use crate::export::settings::{ResizeMode, ResizeOptions};
+    use serde_json::json;
+    use std::collections::HashMap;
+
+    fn default_export_settings() -> ExportSettings {
+        serde_json::from_value(json!({
+            "jpegQuality": 90,
+            "resize": null,
+            "keepMetadata": true,
+            "stripGps": false,
+            "filenameTemplate": null,
+            "watermark": null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn panorama_exceeding_gpu_limit_reports_requested_and_clamped_sizes() {
+        let settings = default_export_settings();
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({}),
+                &settings,
+                "tiff",
+                16_384,
+            ),
+            Some(ExportSizeClamp {
+                requested_width: 24_000,
+                requested_height: 8_000,
+                actual_width: 16_384,
+                actual_height: 5_461,
+            })
+        );
+    }
+
+    #[test]
+    fn exact_gpu_limit_boundary_does_not_clamp_and_one_pixel_over_does() {
+        let settings = default_export_settings();
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (16_384, 9_216),
+                &json!({}),
+                &settings,
+                "tiff",
+                16_384,
+            ),
+            None
+        );
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (16_385, 10_000),
+                &json!({}),
+                &settings,
+                "tiff",
+                16_384,
+            ),
+            Some(ExportSizeClamp {
+                requested_width: 16_385,
+                requested_height: 10_000,
+                actual_width: 16_384,
+                actual_height: 9_999,
+            })
+        );
+    }
+
+    #[test]
+    fn uses_device_limit_rather_than_hardcoded_16384() {
+        let settings = default_export_settings();
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (10_000, 4_000),
+                &json!({}),
+                &settings,
+                "jpeg",
+                8_192,
+            ),
+            Some(ExportSizeClamp {
+                requested_width: 10_000,
+                requested_height: 4_000,
+                actual_width: 8_192,
+                actual_height: 3_277,
+            })
+        );
+    }
+
+    #[test]
+    fn resize_below_limit_does_not_warn_while_dont_enlarge_above_limit_does() {
+        let mut down_settings = default_export_settings();
+        down_settings.resize = Some(ResizeOptions {
+            mode: ResizeMode::LongEdge,
+            value: 4_000,
+            dont_enlarge: true,
+        });
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({}),
+                &down_settings,
+                "jpeg",
+                16_384,
+            ),
+            None
+        );
+
+        let mut large_dont_enlarge = default_export_settings();
+        large_dont_enlarge.resize = Some(ResizeOptions {
+            mode: ResizeMode::LongEdge,
+            value: 20_000,
+            dont_enlarge: true,
+        });
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({}),
+                &large_dont_enlarge,
+                "jpeg",
+                16_384,
+            ),
+            Some(ExportSizeClamp {
+                requested_width: 20_000,
+                requested_height: 6_667,
+                actual_width: 16_384,
+                actual_height: 5_461,
+            })
+        );
+
+        let mut large_allow_enlarge = large_dont_enlarge;
+        large_allow_enlarge.resize.as_mut().unwrap().dont_enlarge = false;
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({}),
+                &large_allow_enlarge,
+                "jpeg",
+                16_384,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn respects_orientation_crop_and_ai_upscale() {
+        let settings = default_export_settings();
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({ "orientationSteps": 1 }),
+                &settings,
+                "tiff",
+                16_384,
+            ),
+            Some(ExportSizeClamp {
+                requested_width: 8_000,
+                requested_height: 24_000,
+                actual_width: 5_461,
+                actual_height: 16_384,
+            })
+        );
+
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({
+                    "crop": { "unit": "%", "x": 0.0, "y": 0.0, "width": 50.0, "height": 100.0 }
+                }),
+                &settings,
+                "tiff",
+                16_384,
+            ),
+            Some(ExportSizeClamp {
+                requested_width: 12_000,
+                requested_height: 8_000,
+                actual_width: 8_192,
+                actual_height: 5_461,
+            })
+        );
+
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (9_504, 6_336),
+                &json!({ "aiUpscaleEnabled": true }),
+                &settings,
+                "tiff",
+                16_384,
+            ),
+            Some(ExportSizeClamp {
+                requested_width: 19_008,
+                requested_height: 12_672,
+                actual_width: 16_384,
+                actual_height: 10_923,
+            })
+        );
+    }
+
+    #[test]
+    fn cube_lut_and_instagram_exports_never_clamp() {
+        let mut settings = default_export_settings();
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({}),
+                &settings,
+                "cube",
+                16_384,
+            ),
+            None
+        );
+
+        settings.instagram = Some(InstagramExport {
+            ratio: InstagramRatio::Portrait,
+            frames_by_path: HashMap::new(),
+        });
+        assert_eq!(
+            compute_export_size_clamp_for_source(
+                (24_000, 8_000),
+                &json!({}),
+                &settings,
+                "jpeg",
+                16_384,
+            ),
+            None
         );
     }
 }
