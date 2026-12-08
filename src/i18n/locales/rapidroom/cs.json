@@ -45,7 +45,8 @@
       "defringePurpleAmount": "Purple amount",
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."

@@ -126,18 +126,25 @@ fn cam_channel(p: vec2<f32>, c: u32) -> f32 {
     return top * (1.0 - w.y) + bot * w.y;
 }
 
+fn ca_scale(k: vec4<f32>, r: f32) -> f32 {
+    if (k.w > 0.0) {
+        let limited = min(r, k.w);
+        let r2 = limited * limited;
+        return 1.0 + k.x + r2 * (k.y + r2 * k.z);
+    }
+    return k.x + r * (k.y + r * k.z);
+}
+
 // Lateral CA (#672): red and blue sampled at radially scaled points, before
 // highlight rebuild and colour noise reduction see them.
 fn aligned(x: i32, y: i32, green: f32) -> vec3<f32> {
     let c = vec2<f32>(F.dims.xy) * 0.5;
     let d = vec2<f32>(f32(x), f32(y)) - c;
     let r = length(d) / length(c);
-    let kr = F.ca[0].xyz;
-    let kb = F.ca[1].xyz;
     return vec3<f32>(
-        cam_channel(c + d * (kr.x + r * (kr.y + r * kr.z)), 0u),
+        cam_channel(c + d * ca_scale(F.ca[0], r), 0u),
         green,
-        cam_channel(c + d * (kb.x + r * (kb.y + r * kb.z)), 2u),
+        cam_channel(c + d * ca_scale(F.ca[1], r), 2u),
     );
 }
 

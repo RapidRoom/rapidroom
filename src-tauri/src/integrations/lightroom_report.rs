@@ -179,7 +179,7 @@ fn target(field: &str) -> Option<String> {
                 "/crop"
             }
             "LensProfileEnable" => "/lensCorrectionMode",
-            "AutoLateralCA" => "/lensTcaEnabled",
+            "AutoLateralCA" => "/autoLateralCa",
             "LensProfileDistortionScale" => "/lensDistortionAmount",
             "LensProfileVignettingScale" => "/lensVignetteAmount",
             "SplitToningShadowHue" => "/colorGrading/shadows/hue",
@@ -274,7 +274,7 @@ fn classify(
                 "whiteBalanceBaseline"
             } else if pointer == "/crop" {
                 "cropUnavailable"
-            } else if field.starts_with("LensProfile") || field == "AutoLateralCA" {
+            } else if field.starts_with("LensProfile") {
                 "lensUnavailable"
             } else {
                 "notConverted"
@@ -291,9 +291,11 @@ fn classify(
         (Outcome::Approximated, "monochrome")
     } else if field.starts_with("ToneCurve") {
         (Outcome::Approximated, "curveInterpolation")
+    } else if field == "AutoLateralCA" {
+        (Outcome::Approximated, "autoCa")
     } else if field.starts_with("Parametric") {
         (Outcome::Approximated, "parametricCurve")
-    } else if field.starts_with("LensProfile") || field == "AutoLateralCA" {
+    } else if field.starts_with("LensProfile") {
         (Outcome::Approximated, "lensfun")
     } else if field.starts_with("Defringe") {
         (Outcome::Approximated, "defringeFit")
@@ -470,6 +472,9 @@ pub fn reason_text(reason: &str) -> &'static str {
         "curveInterpolation" => "Curve points are transferred; engine interpolation differs",
         "lensfun" => {
             "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available"
+        }
+        "autoCa" => {
+            "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA"
         }
         "defringeFit" => {
             "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced"
