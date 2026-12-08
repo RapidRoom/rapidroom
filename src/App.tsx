@@ -41,7 +41,7 @@ import AdjustmentSliderResetProvider from './components/adjustments/AdjustmentSl
 import LookSliderKeyframes from './components/video/inspector/LookSliderKeyframes';
 import MasksPanel from './components/panel/right/MasksPanel';
 import AIPanel from './components/panel/right/AIPanel';
-import PresetsPanel from './components/panel/right/PresetsPanel';
+import PresetsPanel from './components/rapidroom/presets/PresetsPanel';
 import TetheringPanel from './components/panel/right/TetheringPanel';
 import ProjectPanel from './components/video/ProjectPanel';
 import InspectorPanel from './components/video/inspector/InspectorPanel';

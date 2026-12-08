@@ -10,7 +10,7 @@ import { useUIStore } from '../store/useUIStore';
 import { Panel } from '../types/ui';
 import { Theme, type AppSettings } from '../types/settings';
 import { KEYBIND_DEFINITIONS, getDefaultCombo } from '../utils/keyboardUtils';
-import { RapidRoomPresetFilters } from '../components/panel/right/RapidRoomPresetParts';
+import { RapidRoomPresetFilters } from '../components/rapidroom/presets/RapidRoomPresetParts';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
