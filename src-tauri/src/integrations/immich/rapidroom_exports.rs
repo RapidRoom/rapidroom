@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -69,12 +69,12 @@ fn single_name(name: &str) -> bool {
 }
 
 fn load(cache_dir: &Path) -> io::Result<Vec<Kept>> {
-    let text = match fs::read_to_string(cache_dir.join(RECORD)) {
-        Ok(text) => text,
+    let bytes = match fs::read(cache_dir.join(RECORD)) {
+        Ok(bytes) => bytes,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    let record: Record = serde_json::from_str(&text).unwrap_or_else(|e| {
+    let record: Record = serde_json::from_slice(&bytes).unwrap_or_else(|e| {
         // Starting over only forgets exports; it never removes anything.
         log::warn!("Ignoring the unreadable Immich export record: {e}");
         Record::default()
@@ -95,9 +95,10 @@ fn save(cache_dir: &Path, exports: Vec<Kept>) -> io::Result<()> {
         };
     }
     let text = serde_json::to_string(&Record { exports }).map_err(io::Error::other)?;
-    let temporary = cache_dir.join(format!("{RECORD}.tmp"));
-    fs::write(&temporary, text)?;
-    fs::rename(&temporary, &path)
+    let mut temporary = tempfile::NamedTempFile::new_in(cache_dir)?;
+    temporary.write_all(text.as_bytes())?;
+    temporary.persist(path).map_err(|e| e.error)?;
+    Ok(())
 }
 
 fn seconds(time: SystemTime) -> u64 {
@@ -167,7 +168,7 @@ fn sweep(
 ) -> Sweep {
     let mut result = Sweep::default();
     let _guard = lock();
-    let exports = match load(cache_dir) {
+    let mut exports = match load(cache_dir) {
         Ok(exports) => exports,
         Err(e) => {
             result
@@ -207,15 +208,13 @@ fn sweep(
         }
     };
 
-    let mut batches: Vec<&str> = exports.iter().map(|kept| kept.batch.as_str()).collect();
-    batches.sort_unstable();
-    batches.dedup();
+    exports.sort_unstable_by(|a, b| a.batch.cmp(&b.batch));
     let mut retained = Vec::new();
-    for batch in batches {
-        let entries = exports.iter().filter(|kept| kept.batch == batch);
+    for entries in exports.chunk_by(|a, b| a.batch == b.batch) {
+        let batch = &entries[0].batch;
         let batch_path = root_path.join(batch);
         if running(&batch_path) {
-            retained.extend(entries.cloned());
+            retained.extend_from_slice(entries);
             continue;
         }
         let folder = match root.child(OsStr::new(batch)) {
@@ -232,7 +231,7 @@ fn sweep(
                 result
                     .errors
                     .push(format!("Could not open {}: {e}", batch_path.display()));
-                retained.extend(entries.cloned());
+                retained.extend_from_slice(entries);
                 continue;
             }
         };
@@ -285,7 +284,9 @@ fn sweep(
                         e.kind(),
                         io::ErrorKind::NotFound | io::ErrorKind::DirectoryNotEmpty
                     ) => {}
-                Err(e) => log::warn!("Could not remove {}: {e}", batch_path.display()),
+                Err(e) => result
+                    .errors
+                    .push(format!("Could not remove {}: {e}", batch_path.display())),
             }
         }
     }
@@ -783,12 +784,25 @@ mod tests {
         clear_in(cache.path(), &not_running).unwrap();
         prune_in(cache.path(), SystemTime::now(), &not_running);
         assert!(path.exists());
+        fs::write(cache.path().join(RECORD), b"not UTF-8: \xff").unwrap();
+        clear_in(cache.path(), &not_running).unwrap();
+        assert!(path.exists());
         // The next kept export starts a new record.
         let next = kept(cache.path(), "next", "two.jpg", 10, Duration::ZERO);
         assert_eq!(size(cache.path()), 10);
         clear_in(cache.path(), &not_running).unwrap();
         assert!(!next.exists());
         assert!(path.exists());
+    }
+
+    #[test]
+    fn publishing_a_record_leaves_a_preexisting_temporary_path_untouched() {
+        let cache = tempfile::tempdir().unwrap();
+        let previous_temporary = cache.path().join(format!("{RECORD}.tmp"));
+        fs::write(&previous_temporary, b"do not overwrite").unwrap();
+        kept(cache.path(), "batch", "one.jpg", 10, DAY);
+        assert_eq!(fs::read(previous_temporary).unwrap(), b"do not overwrite");
+        assert_eq!(size(cache.path()), 10);
     }
 
     #[test]
