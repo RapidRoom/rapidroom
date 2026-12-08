@@ -103,7 +103,7 @@ npm run tauri build
 
 For the full feature tour, tethering, the CLI and system requirements, see the [RapidRAW README](../README.md).
 
-Keeping your photos on a NAS? Read [editing from two computers](../rapidroom/docs/SHARED-LIBRARY.md).
+Keeping your photos on a NAS? Read [how to share a photo folder](../rapidroom/docs/SHARED-LIBRARY.md).
 
 ## Get involved
 

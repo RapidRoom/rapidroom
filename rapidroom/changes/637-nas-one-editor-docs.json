@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "New rapidroom/docs/SHARED-LIBRARY.md: with a library on a shared NAS, edit a folder from one computer at a time. Keywords, ratings and colour labels already sync through the sidecars; edits made at the same time on two computers are not merged and the last save wins."
+  "notes": "New rapidroom/docs/SHARED-LIBRARY.md: with a library on a shared NAS, edit a folder from one computer at a time. Photo sidecars carry saved edits and metadata. A later save from a second computer can overwrite earlier adjustments."
 }

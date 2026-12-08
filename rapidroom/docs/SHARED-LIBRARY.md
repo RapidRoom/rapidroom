@@ -1,16 +1,16 @@
 # A library on a shared drive or NAS
 
-You can keep your photos on a NAS or other shared drive and open them from more
-than one computer. Edit a given folder from **one computer at a time**.
+You can open photos on a NAS or other shared drive from more than one computer.
+Edit a given folder from **one computer at a time**.
 
-Each photo's edits live in its `.rrdata` sidecar, next to the photo. Keywords,
-ratings and colour labels also go to the photo's `.xmp` sidecar, so they already
-travel between computers (and to other programs) through the sidecars.
+RapidRoom saves each photo's edits, rating, colour label and keywords in a
+`.rrdata` sidecar next to the photo. With XMP sync enabled, RapidRoom also
+writes ratings, colour labels and keywords to existing `.xmp` sidecars.
+Turn on **Create Missing XMP Files** to write new XMP sidecars. Albums are
+stored in each computer's app data.
 
-Edits are not merged. If two computers change the same photo's edits at the same
-time, nothing combines them: the last save wins, and the other computer's
-changes to that photo are lost. Close the folder, or quit RapidRoom, on one
-computer before you start editing it on the other.
-
-The optional **Take the Latest Change** setting only helps with rating, colour
-label and keywords. It never merges edits.
+If two computers edit the same photo, the later save can overwrite the earlier
+adjustments. Leave the folder or quit RapidRoom on the first computer, then
+open or reopen the folder on the second to load the saved edits. The optional
+**Take the Latest Change** setting resolves conflicts between RapidRoom and
+XMP for ratings, colour labels and keywords. It leaves editing adjustments alone.
