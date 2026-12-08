@@ -281,6 +281,10 @@ The AlreadyApplied photo-versus-preset policy and metadata-only pending-draft/hi
   (MIT), adapted by Yojen with Codex/kano. The complete notice remains in
   `src-tauri/resources/licenses/autoshade-mask-semantics.txt`.
 
+### Print colour management
+
+Print phase 1 (ICC export conversion and the soft proof) uses [lcms2 6.3.0](https://crates.io/crates/lcms2), the Rust wrapper by Kornel Lesiński, with [LittleCMS](https://www.littlecms.com/) 2.20 by Marti Maria Saguer, built statically from the copy vendored in lcms2-sys 4.2.0. Both are MIT licensed; the notices ship as [lcms2-MIT](rapidroom/LICENSES/lcms2-6.3.0-MIT.txt) and [LittleCMS-MIT](rapidroom/LICENSES/LittleCMS-2.20-MIT.txt). The library licence implies no printer or paper calibration data.
+
 ### Sigma 20–200 mm Sony E measured profile
 
 Distortion and vignetting data by [mpasson](https://github.com/mpasson/RapidRAW/commit/e8811879180122e571ad229a59997aed648dca11), measured/fitted from 207 Sony ILCE-7CM2 ARWs and distributed under [CC-BY-SA 3.0](rapidroom/LICENSES/sigma-20-200-CC-BY-SA-3.0.txt). RapidRoom's adaptation leaves polynomial TCA out of the active database and labels it “TCA not included”; enabling it requires separate lens validation even though the evaluator supports that format. The [unchanged licensed source](rapidroom/lens-profiles/sigma-20-200/source/local-sigma-20-200.README.md) is retained. Original native-wrapper/tests/database digests were not imported. Integration and synthetic verification use Codex; real-lens file validation remains pending.

@@ -266,6 +266,7 @@ pub async fn run_headless_bench(
             None,
             None,
             None,
+            None,
             crate::app::state::PreviewTarget::Editor,
         )
     };

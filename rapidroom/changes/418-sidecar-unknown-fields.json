@@ -6,7 +6,7 @@
   "authors": ["yojen7"],
   "source": "rapidroom (original implementation)",
   "upstream_issues": [],
-  "upstream_prs": [],
+  "upstream_prs": ["CyberTimon/RapidRAW#2362"],
   "rendering_change": false,
   "notes": "Typed metadata retains unknown top-level JSON keys. The atomic writer checks current sidecar parseability even before any session read, preserving unreadable bytes across restarts; blank and legacy readable sidecars remain writable."
 }

@@ -49,6 +49,7 @@ impl ExportRecords {
         export_xmp: &ExportXmp,
     ) -> String {
         let settings = ExportSettings {
+            print_profile: None,
             on_conflict: None,
             ..export_settings.clone()
         };

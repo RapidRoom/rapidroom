@@ -195,6 +195,13 @@ fn target(field: &str) -> Option<String> {
             "ColorGradeGlobalHue" => "/colorGrading/global/hue",
             "ColorGradeGlobalSat" => "/colorGrading/global/saturation",
             "ColorGradeGlobalLum" => "/colorGrading/global/luminance",
+            "ParametricShadows" => "/parametricCurve/luma/shadows",
+            "ParametricDarks" => "/parametricCurve/luma/darks",
+            "ParametricLights" => "/parametricCurve/luma/lights",
+            "ParametricHighlights" => "/parametricCurve/luma/highlights",
+            "ParametricShadowSplit" => "/parametricCurve/luma/split1",
+            "ParametricMidtoneSplit" => "/parametricCurve/luma/split2",
+            "ParametricHighlightSplit" => "/parametricCurve/luma/split3",
             "ToneCurve" | "ToneCurvePV2012" => "/curves/luma",
             "ToneCurveRed" | "ToneCurvePV2012Red" => "/curves/red",
             "ToneCurveGreen" | "ToneCurvePV2012Green" => "/curves/green",
@@ -286,6 +293,8 @@ fn classify(
         (Outcome::Approximated, "curveInterpolation")
     } else if field == "AutoLateralCA" {
         (Outcome::Approximated, "autoCa")
+    } else if field.starts_with("Parametric") {
+        (Outcome::Approximated, "parametricCurve")
     } else if field.starts_with("LensProfile") {
         (Outcome::Approximated, "lensfun")
     } else if field.starts_with("Defringe") {
@@ -434,7 +443,9 @@ pub fn reason_text(reason: &str) -> &'static str {
         "manualLens" => "Manual Adobe lens corrections are not imported",
         "vignetteCompanion" => "Lightroom vignette style/highlights has no matching operator",
         "retouch" => "Lightroom retouch/spot removal is not imported",
-        "parametricCurve" => "Lightroom parametric curves are not imported",
+        "parametricCurve" => {
+            "Imported as an approximation baked before the point curve; Adobe response parity is not claimed"
+        }
         "cameraProfile" => "Adobe camera profiles are not available in the engine",
         "aiEnhancement" => {
             "AI enhancement is not recreated; enhanced pixels may already contain it"
@@ -460,7 +471,7 @@ pub fn reason_text(reason: &str) -> &'static str {
         }
         "curveInterpolation" => "Curve points are transferred; engine interpolation differs",
         "lensfun" => {
-            "Lensfun substitutes for the Adobe lens profile when a matching lens is available"
+            "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available"
         }
         "autoCa" => {
             "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA"
@@ -505,13 +516,31 @@ mod tests {
             ("PostCropVignetteHighlightContrast", "vignetteCompanion"),
             ("RetouchInfo", "retouch"),
             ("CameraProfile", "cameraProfile"),
-            ("ParametricShadows", "parametricCurve"),
         ];
         for (field, reason) in fields {
             let r = report(&format!("crs:{field}=\"0\""));
             assert_eq!(r.ignored, 1, "{field}");
             assert_eq!(r.settings[0].field, field);
             assert_eq!(r.settings[0].reason, reason);
+        }
+    }
+
+    #[test]
+    fn imported_parametric_regions_are_reported_as_an_approximation() {
+        for fields in [
+            r#"crs:ParametricShadows="0""#,
+            r#"crs:ParametricShadows="-50" crs:ParametricShadowSplit="20""#,
+        ] {
+            let r = report(fields);
+            assert!(
+                r.settings.iter().any(|setting| {
+                    setting.field == "ParametricShadows"
+                        && setting.outcome == Outcome::Approximated
+                        && setting.reason == "parametricCurve"
+                }),
+                "{fields:?} {r:?}"
+            );
+            assert_eq!(r.ignored, 0, "{fields}");
         }
     }
     #[test]

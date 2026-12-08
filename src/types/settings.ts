@@ -116,6 +116,7 @@ export interface AppSettings {
   aiGpuAcceleration?: boolean;
   aiProvider?: string;
   decorations?: boolean;
+  windowControls?: 'auto' | 'always' | 'hide';
   editorPreviewResolution?: number;
   smallThumbnailResolution?: number;
   mediumThumbnailResolution?: number;
@@ -202,6 +203,7 @@ export interface AppSettings {
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;
   hideCollapsedPanels?: boolean;
+  checkForUpdates?: boolean;
   openTreeSections?: string[];
   folderIcons?: Record<string, string>;
   folderCaptureTimeShiftMinutes?: Record<string, number>;

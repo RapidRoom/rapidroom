@@ -452,6 +452,7 @@ pub fn run() {
             }
 
             let window = window_builder.build().expect("Failed to build window");
+            platform::window_controls::install(&window);
 
             #[cfg(not(target_os = "android"))]
             app::settings::apply_saved_ui_scale(&window, &settings);
@@ -656,6 +657,8 @@ pub fn run() {
             image_load_epoch: AtomicUsize::new(0),
             full_warped_cache: Mutex::new(None),
             full_warped_build_lock: Mutex::new(()),
+            lazy_mask_source_cache: Mutex::new(None),
+            lazy_mask_source_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
             base_cache: Mutex::new(None),
             base_build_lock: Mutex::new(()),
@@ -686,6 +689,7 @@ pub fn run() {
             render::commands::subscribe_analytics,
             render::commands::generate_preview_for_path,
             library::presets::generate_preset_preview,
+            render::commands::warp_grid,
             render::commands::generate_uncropped_preview,
             app::logging::get_log_file_path,
             app::logging::frontend_log,
@@ -768,6 +772,7 @@ pub fn run() {
             library::sidecars::apply_auto_straighten_to_paths,
             masks::generation::generate_mask_overlay,
             masks::anchor::reanchor_sub_masks,
+            masks::anchor::reanchor_relight_lights,
             masks::generation::sample_mask_reference,
             library::listing::update_exif_fields,
             library::listing::get_supported_file_types,
@@ -819,6 +824,7 @@ pub fn run() {
             library::sidecars::set_flag_for_paths,
             library::file_ops::import_files,
             library::sidecars::create_virtual_copy,
+            platform::window_controls::get_window_control_state,
             library::albums::get_albums,
             library::albums::save_albums,
             library::albums::add_to_album,

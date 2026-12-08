@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 pub const FACTOR: u32 = 2;
-const MODEL_TAG: &str = "upscale-v4";
+const MODEL_TAG: &str = "upscale-v5";
 pub(super) const GAMMA: f32 = 2.2;
 const DETAIL_GAIN: f32 = 1.5;
 const DETAIL_NOISE_FLOOR: f32 = 2.0;
@@ -102,7 +102,8 @@ fn upsample_add(dst: &mut [f32], src: &[f32], width: usize, height: usize) {
                 for c in 0..3 {
                     let near = 0.75 * r0[x0 * 3 + c] + 0.25 * r0[x1 * 3 + c];
                     let far = 0.75 * r1[x0 * 3 + c] + 0.25 * r1[x1 * 3 + c];
-                    row[ox * 3 + c] += 0.75 * near + 0.25 * far;
+                    let v = &mut row[ox * 3 + c];
+                    *v = (*v + 0.75 * near + 0.25 * far).max(0.0);
                 }
             }
         });
@@ -494,6 +495,7 @@ pub fn apply_ai_upscale<'a>(
     image: Cow<'a, DynamicImage>,
     path: &str,
     adjustments: &serde_json::Value,
+    steady: bool,
 ) -> Cow<'a, DynamicImage> {
     if !is_enabled(adjustments) {
         return image;
@@ -503,7 +505,6 @@ pub fn apply_ai_upscale<'a>(
         return image;
     }
     let source = source_string(path);
-    let steady = shake_reduction::is_enabled(adjustments);
     let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     let load = |input| {
         CACHE
@@ -576,13 +577,18 @@ fn run_upscaler(
     }
     output.par_iter_mut().for_each(|v| *v = v.powf(GAMMA));
 
-    add_highlight_excess(&mut output, &mut input);
+    restore_input_residual(&mut output, &mut input);
     Ok(output)
 }
 
-fn add_highlight_excess(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
-    // Inference is finished; the owned model input can hold the highlight excess.
-    input.par_iter_mut().for_each(|v| *v = (*v - 1.0).max(0.0));
+fn restore_input_residual(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
+    // Inference is finished; the owned model input can hold the residual.
+    let half = shake_reduction::halve(output);
+    input
+        .par_iter_mut()
+        .zip(half.as_raw().par_iter())
+        .for_each(|(s, &v)| *s -= v);
+    drop(half);
     upsample_add(
         output,
         input,
@@ -726,17 +732,23 @@ mod tests {
     use image::Rgb;
 
     #[test]
-    fn upscale_reused_input_restores_the_same_highlight_excess_bits() {
+    fn upscale_reused_input_restores_the_same_residual_bits() {
         for (width, height) in [(1, 1), (9, 7)] {
             let mut input = Rgb32FImage::from_fn(width, height, |x, y| {
                 Rgb([x as f32 * 0.5 - 0.25, y as f32 * 0.33 + 1.0, 0.75])
             });
-            let mut output =
-                Rgb32FImage::from_pixel(width * FACTOR, height * FACTOR, Rgb([0.375; 3]));
+            let mut output = Rgb32FImage::from_fn(width * FACTOR, height * FACTOR, |x, y| {
+                Rgb([0.375 + x as f32 * 0.01, 0.5 - y as f32 * 0.02, 0.125])
+            });
             let mut expected = output.clone();
-            let excess: Vec<_> = input.iter().map(|&v| (v - 1.0).max(0.0)).collect();
-            upsample_add(&mut expected, &excess, width as usize, height as usize);
-            add_highlight_excess(&mut output, &mut input);
+            // Upstream 53c62783d's allocation pattern.
+            let mut residual = shake_reduction::halve(&expected);
+            residual
+                .par_iter_mut()
+                .zip(input.as_raw().par_iter())
+                .for_each(|(v, &s)| *v = s - *v);
+            upsample_add(&mut expected, &residual, width as usize, height as usize);
+            restore_input_residual(&mut output, &mut input);
             for (actual, expected) in output.iter().zip(expected.iter()) {
                 assert_eq!(actual.to_bits(), expected.to_bits());
             }

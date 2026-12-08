@@ -909,10 +909,7 @@ pub fn clear_source_caches(state: &AppState) {
     for target in PreviewTarget::ALL {
         clear_preview_slot(state, target);
     }
-    *state
-        .full_warped_cache
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+    clear_mask_sources(state);
     clear_preview_stage_caches(state);
     state
         .mask_cache
@@ -924,6 +921,17 @@ pub fn clear_source_caches(state: &AppState) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
+}
+
+fn clear_mask_sources(state: &AppState) {
+    *state
+        .full_warped_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
+    *state
+        .lazy_mask_source_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 pub fn clear_preview_slot(state: &AppState, target: PreviewTarget) {
@@ -945,9 +953,7 @@ pub fn clear_image_caches(state: tauri::State<AppState>) {
     for target in PreviewTarget::ALL {
         clear_preview_slot(&state, target);
     }
-    if let Ok(mut warped_cache) = state.full_warped_cache.lock() {
-        *warped_cache = None;
-    }
+    clear_mask_sources(&state);
     clear_preview_stage_caches(&state);
 }
 

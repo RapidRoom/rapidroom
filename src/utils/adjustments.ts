@@ -211,6 +211,7 @@ export interface RelightLight {
   temperature: number;
   tint: number;
   color: string;
+  anchor?: Record<string, unknown>;
 }
 
 export const createRelightLight = (x: number, y: number): RelightLight => ({
@@ -372,6 +373,9 @@ export interface Adjustments {
   contrast: number;
   curves: Curves;
   pointCurves?: Curves;
+  nestedLookCurves?: NestedLookCurve[];
+  /** Set by Lightroom import. Native parametric edits leave this false and do not stack `pointCurves`. */
+  importedLightroomCurves?: boolean;
   parametricCurve?: ParametricCurve;
   curveMode?: 'point' | 'parametric';
   crop: Crop | null;
@@ -551,6 +555,11 @@ export interface Curves {
   green: Array<Coord>;
   luma: Array<Coord>;
   red: Array<Coord>;
+}
+
+export interface NestedLookCurve {
+  amount: number;
+  points: Coord[];
 }
 
 export function buildParametricCurvePoints(settings: ParametricCurveSettings): Array<Coord> {
@@ -981,9 +990,14 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
         pointColor: normalizePointColors(containerAdjustments.pointColor),
         hsl: normalizeHsl(containerAdjustments.hsl, INITIAL_MASK_ADJUSTMENTS.hsl),
         curves: containerAdjustments.curves ? deepCloneCurves(containerAdjustments.curves) : getDefaultCurves(),
-        pointCurves: containerAdjustments.pointCurves
-          ? deepCloneCurves(containerAdjustments.pointCurves)
-          : getDefaultCurves(),
+        pointCurves:
+          containerAdjustments.curveMode === 'parametric'
+            ? containerAdjustments.pointCurves
+              ? deepCloneCurves(containerAdjustments.pointCurves)
+              : getDefaultCurves()
+            : containerAdjustments.curves
+              ? deepCloneCurves(containerAdjustments.curves)
+              : getDefaultCurves(),
         parametricCurve: containerAdjustments.parametricCurve
           ? deepCloneParametric(containerAdjustments.parametricCurve)
           : getDefaultParametricCurve(),
@@ -1092,7 +1106,21 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     monochromeMix: { ...INITIAL_ADJUSTMENTS.monochromeMix, ...(loadedAdjustments.monochromeMix || {}) },
     monochromeToning: { ...INITIAL_ADJUSTMENTS.monochromeToning, ...(loadedAdjustments.monochromeToning || {}) },
     curves: loadedAdjustments.curves ? deepCloneCurves(loadedAdjustments.curves) : getDefaultCurves(),
-    pointCurves: loadedAdjustments.pointCurves ? deepCloneCurves(loadedAdjustments.pointCurves) : getDefaultCurves(),
+    pointCurves:
+      loadedAdjustments.curveMode !== 'parametric' && !loadedAdjustments.nestedLookCurves?.length
+        ? loadedAdjustments.curves
+          ? deepCloneCurves(loadedAdjustments.curves)
+          : getDefaultCurves()
+        : loadedAdjustments.pointCurves
+          ? deepCloneCurves(loadedAdjustments.pointCurves)
+          : getDefaultCurves(),
+    nestedLookCurves: Array.isArray(loadedAdjustments.nestedLookCurves)
+      ? loadedAdjustments.nestedLookCurves.map((look) => ({
+          amount: look.amount,
+          points: look.points.map((point) => ({ ...point })),
+        }))
+      : [],
+    importedLightroomCurves: loadedAdjustments.importedLightroomCurves === true,
     parametricCurve: loadedAdjustments.parametricCurve
       ? deepCloneParametric(loadedAdjustments.parametricCurve)
       : getDefaultParametricCurve(),
@@ -1113,7 +1141,14 @@ export const MONOCHROME_ADJUSTMENT_KEYS = [
   'monochromeToning',
 ] as const;
 
-export const CURVE_ADJUSTMENT_KEYS = ['curves', 'pointCurves', 'parametricCurve', 'curveMode'];
+export const CURVE_ADJUSTMENT_KEYS = [
+  'curves',
+  'pointCurves',
+  'parametricCurve',
+  'curveMode',
+  'nestedLookCurves',
+  'importedLightroomCurves',
+];
 
 export interface AdjustmentGroup {
   label: ParseKeys;
@@ -1139,7 +1174,7 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
     },
     {
       label: 'modals.copyPaste.groups.curves',
-      keys: ['curves', 'pointCurves', 'parametricCurve', 'curveMode'],
+      keys: CURVE_ADJUSTMENT_KEYS,
     },
   ],
   color: [
@@ -1426,7 +1461,7 @@ export const pastePatch = (
           mode !== PasteMode.Merge || JSON.stringify(value) !== JSON.stringify(base[key as keyof Adjustments]),
       ),
   ) as Partial<Adjustments>;
-  // The curves are one setting spread over four keys: keep them in step so the panel shows the curve that renders.
+  // The curves are one setting spread over multiple keys: keep them in step so the panel shows the curve that renders.
   if (CURVE_ADJUSTMENT_KEYS.some((key) => hasKey(patch, key))) {
     for (const key of CURVE_ADJUSTMENT_KEYS) {
       if (includedAdjustments.includes(key) && hasKey(copied, key)) {
@@ -1450,7 +1485,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     'cameraExposureCompensation',
     'toneMapper',
   ],
-  curves: ['curves', 'pointCurves', 'parametricCurve', 'curveMode'],
+  curves: CURVE_ADJUSTMENT_KEYS,
   color: [
     ColorAdjustment.Saturation,
     ColorAdjustment.Temperature,
