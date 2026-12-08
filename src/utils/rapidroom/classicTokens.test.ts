@@ -43,6 +43,43 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Masks (part 3). Text pairs are AA; icons and the switch knob only need 3:1.
+  it.each([
+    ['mask list heading', t.textTitle, t.panel],
+    ['mask row name', t.textLabel, t.sectionBody],
+    ['mask row icon', t.textSubhead, t.sectionBody],
+    ['hovered mask row name', t.controlText, t.control],
+    ['hovered mask row button', t.textActive, t.control],
+    ['selected mask row name and cutout icon', t.selectionText, t.selection],
+    ['selected mask row button, pointed at', t.chrome, t.selection],
+    ['rename field text', t.textLabel, t.canvas],
+    ['add-subtract tile, add (icon on white)', t.chrome, t.textActive],
+    ['add-subtract tile, subtract (icon on black)', t.textActive, t.chrome],
+    ['add-subtract tile, intersect (icon on grey)', t.selectionText, t.selection],
+    ['Add new mask button', t.controlText, t.control],
+    ['Add new mask button, pointed at', t.controlHoverText, t.controlHover],
+    ['mask tool tile label', t.controlText, t.control],
+    ['mask tool tile label, pointed at', t.controlHoverText, t.controlHover],
+    ['menu item', t.textLabel, t.panel],
+    ['disabled menu item', t.textSubhead, t.panel],
+    ['menu item, pointed at', t.selectionText, t.selection],
+    // Tailwind red-400, the colour of a destructive menu item (not a Classic token).
+    ['destructive menu item', '#ff6467', t.panel],
+    ['destructive menu item, pointed at', '#ff6467', t.canvas],
+    ['switch label on panel', t.textSubhead, t.panel],
+    ['switch label on section', t.textSubhead, t.sectionBody],
+    ['switch label on canvas', t.textSubhead, t.canvas],
+  ])('keeps %s text at AA (4.5:1 or more)', (_name, foreground, background) => {
+    expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['switch knob, off, on its track', t.textSubhead, t.control],
+    ['switch knob, on, on its track', t.selectionText, t.selection],
+  ])('keeps the %s visible (3:1 or more)', (_name, foreground, background) => {
+    expect(contrast(foreground, background)).toBeGreaterThanOrEqual(3);
+  });
+
   it.each([
     ['clipping triangle', t.textTitle, t.scope],
     ['clipping triangle switched on', t.textActive, t.scope],
