@@ -32,12 +32,19 @@ pub fn clear_exports(cache_dir: &Path) -> Result<(), String> {
 }
 
 /// Removes kept exports older than 30 days, and the batch folders left empty.
-pub fn prune_old_exports(cache_dir: &Path) {
-    prune_in(
-        &exports_dir(cache_dir),
-        SystemTime::now(),
-        &super::uploads::export_running,
-    );
+pub(super) fn prune_on_start(app_handle: &AppHandle) {
+    match app_handle.path().app_cache_dir() {
+        Ok(cache_dir) => {
+            tauri::async_runtime::spawn_blocking(move || {
+                prune_in(
+                    &exports_dir(&cache_dir),
+                    SystemTime::now(),
+                    &super::uploads::export_running,
+                );
+            });
+        }
+        Err(e) => log::warn!("Could not locate the Immich exports cache: {e}"),
+    }
 }
 
 fn clear_in(root: &Path, running: &dyn Fn(&Path) -> bool) -> Result<(), String> {

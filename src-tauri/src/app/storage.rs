@@ -238,10 +238,7 @@ pub fn evict_oldest(dir: &Path, extension: &str, limit: u64, keep: impl Fn(&Path
 pub fn initialize_caches(cache_dir: PathBuf) {
     VIDEO_CACHE.initialize(crate::video::proxy::cache_root_in(&cache_dir));
     THUMBNAIL_CACHE.initialize(cache_dir.join("thumbnails"));
-    std::thread::spawn(move || {
-        crate::integrations::immich::prune_old_exports(&cache_dir);
-        prune_search_index_stores(&cache_dir);
-    });
+    std::thread::spawn(move || prune_search_index_stores(&cache_dir));
 }
 
 pub fn reset_thumbnail_estimate() {
