@@ -750,4 +750,60 @@ mod tests {
         let corrected = crate::render::geometry::warp_image_geometry(&image, params).to_rgb32f();
         assert!((corrected.get_pixel(0, 0)[0] - 1.0 / 3.0).abs() < 1e-6);
     }
+
+    /// The A7C II table plus manual Distortion −30 must stay monotonic out to
+    /// the corner. On main the combined curve peaks inside the frame and folds.
+    #[test]
+    fn sony_table_plus_negative_manual_distortion_stays_monotonic() {
+        let table = a7c2_tables(false).distortion.unwrap();
+        let params = crate::render::geometry::GeometryParams {
+            distortion: -30.0,
+            sony_distortion: Some(table.samples),
+            sony_knots: table.knots,
+            ..Default::default()
+        };
+        let model = crate::render::geometry::WarpModel::new(&params, 6000, 4000);
+        assert!(model.sony_distortion.is_some());
+        let unfixed = model.sony_distortion.unwrap().auto_crop(
+            f64::from(model.cx),
+            f64::from(model.cy),
+            -30.0 / 100.0 * 2.5,
+        ) as f32;
+        assert!(
+            model.auto_crop_scale > unfixed,
+            "fold-back crop {} did not rise above the unfixed {}",
+            model.auto_crop_scale,
+            unfixed
+        );
+        // Distortion 0, −5 and +20 stay on the old crop, so those renders match main.
+        for slider in [0.0_f32, -5.0, 20.0] {
+            let ordinary = crate::render::geometry::GeometryParams {
+                distortion: slider,
+                ..params.clone()
+            };
+            let ordinary = crate::render::geometry::WarpModel::new(&ordinary, 6000, 4000);
+            let k = f64::from(slider) / 100.0 * 2.5;
+            let expected = ordinary.sony_distortion.unwrap().auto_crop(
+                f64::from(ordinary.cx),
+                f64::from(ordinary.cy),
+                k,
+            ) as f32;
+            assert_eq!(
+                ordinary.auto_crop_scale, expected,
+                "distortion {slider} changed the crop"
+            );
+        }
+        let (cx, cy) = (f64::from(model.cx), f64::from(model.cy));
+        let mut previous = 0.0;
+        for step in 1..=400 {
+            let t = f64::from(step) / 400.0;
+            let (sx, sy) = model.source_point(cx * (1.0 - t), cy * (1.0 - t));
+            let radius = (sx - cx).hypot(sy - cy);
+            assert!(
+                radius > previous,
+                "combined curve folded at {t} of the diagonal: {radius} <= {previous}"
+            );
+            previous = radius;
+        }
+    }
 }

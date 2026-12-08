@@ -587,7 +587,7 @@ impl WarpModel {
             Some(sony) => {
                 model.auto_crop_scale =
                     sony.auto_crop(f64::from(cx), f64::from(cy), model.k_distortion) as f32;
-                model.radial_peak = model.compute_radial_peak(half_diagonal);
+                model.limit_sony_fold(half_diagonal);
             }
             None => {
                 model.radial_peak = model.compute_radial_peak(half_diagonal);
@@ -595,6 +595,30 @@ impl WarpModel {
             }
         }
         model
+    }
+
+    /// Keep a Sony table plus negative manual distortion monotonic over the
+    /// frame. The lens model crops with `half_diagonal / radial_peak`. The
+    /// Sony crop sits inside the radial factor, so each pass measures the
+    /// combined curve again and raises the crop until the corner is inside
+    /// the peak.
+    fn limit_sony_fold(&mut self, half_diagonal: f64) {
+        const PASSES: usize = 8;
+        const MARGIN: f64 = 1.002;
+        const MAX_CROP: f64 = 32.0;
+        for _ in 0..PASSES {
+            self.radial_peak = self.compute_radial_peak(half_diagonal);
+            if self.k_distortion >= -1e-5 || self.radial_peak >= half_diagonal {
+                return;
+            }
+            let raised =
+                f64::from(self.auto_crop_scale) * (half_diagonal / self.radial_peak) * MARGIN;
+            if !raised.is_finite() || raised <= f64::from(self.auto_crop_scale) {
+                return;
+            }
+            self.auto_crop_scale = raised.min(MAX_CROP) as f32;
+        }
+        self.radial_peak = self.compute_radial_peak(half_diagonal);
     }
 
     fn mapped_radius(&self, radius: f64) -> f64 {
