@@ -829,7 +829,7 @@
         "searchIndexMessage": "Очистить поисковый индекс?\n\nИндекс каждой папки будет заново создан в фоновом режиме при следующем её открытии.",
         "confirmCacheTitle": "Подтверждение удаления кеша",
         "confirmClearCache": "Очистить кеш",
-        "immichExportsMessage": "Очистить сохранённые экспортированные файлы для Immich?\n\nЭто экспортированные фотографии, которые не удалось загрузить. После очистки восстановить их будет нельзя."
+        "immichExportsMessage": "Очистить сохранённые экспортированные файлы для Immich?\n\nЭто экспортированные файлы, которые не удалось загрузить. После очистки восстановить их будет нельзя."
       },
       "resetLayoutButton": "Сбросить макет",
       "statuses": {
@@ -852,7 +852,7 @@
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
         "immichExports": "Экспорт для Immich",
-        "immichExportsDesc": "Экспортированные файлы, которые не удалось загрузить в Immich; они сохраняются, чтобы их можно было восстановить. Удаляются через 30 дней."
+        "immichExportsDesc": "Экспортированные файлы, которые не удалось загрузить в Immich; они сохраняются, чтобы их можно было восстановить. При запуске RapidRoom удаляет те, что хранятся дольше 30 дней."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

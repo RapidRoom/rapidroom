@@ -773,7 +773,7 @@
         "searchIndexMessage": "Opravdu chcete vymazat vyhledávací index?\n\nIndex každé složky se při dalším otevření znovu vytvoří na pozadí.",
         "confirmCacheTitle": "Potvrďte smazání mezipaměti",
         "confirmClearCache": "Vymazat mezipaměť",
-        "immichExportsMessage": "Opravdu chcete vymazat ponechané exporty pro Immich?\n\nJde o exportované fotografie, které se nepodařilo nahrát. Poté už je nepůjde obnovit."
+        "immichExportsMessage": "Opravdu chcete vymazat ponechané exporty pro Immich?\n\nJde o exporty, které se nepodařilo nahrát. Poté už je nepůjde obnovit."
       },
       "resetLayoutButton": "Obnovit rozložení",
       "statuses": {
@@ -796,7 +796,7 @@
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
         "immichExports": "Exporty pro Immich",
-        "immichExportsDesc": "Exporty, které se nepodařilo nahrát do Immichu, ponechané pro případ obnovy. Po 30 dnech se odstraní."
+        "immichExportsDesc": "Exporty, které se nepodařilo nahrát do Immichu, ponechané pro případ obnovy. Při spuštění RapidRoom odstraní ty, které jsou ponechané déle než 30 dní."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

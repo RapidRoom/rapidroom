@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "When an Immich upload fails, the exported files stay in the app cache (immich-exports) so they can be recovered. Settings > Data > Storage now has an Immich exports row with their size and a Clear button, and kept exports older than 30 days are deleted at startup. A batch that is still uploading is never touched."
+  "notes": "When an Immich upload fails, the exported file stays in the app cache (immich-exports) so it can be recovered, and RapidRoom now records it with its file identity and the time it was kept. Settings > Data > Storage has an Immich exports row with the size of the recorded exports and a Clear button, and at startup RapidRoom removes those kept more than 30 days ago. Only recorded files that are unchanged are removed, never through a linked folder; a batch that is still uploading and files from before this change are left alone."
 }

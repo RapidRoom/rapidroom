@@ -790,7 +790,7 @@
         "searchIndexMessage": "确定要清除搜索索引吗？\n\n下次打开每个文件夹时，其索引将在后台重建。",
         "confirmCacheTitle": "确认删除缓存",
         "confirmClearCache": "清除缓存",
-        "immichExportsMessage": "确定要清除保留的 Immich 导出文件吗?\n\n这些是未能上传的已导出照片,清除后无法恢复。"
+        "immichExportsMessage": "确定要清除保留的 Immich 导出文件吗?\n\n这些是未能上传的导出文件,清除后无法恢复。"
       },
       "resetLayoutButton": "重置布局",
       "statuses": {
@@ -813,7 +813,7 @@
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
         "immichExports": "Immich 导出文件",
-        "immichExportsDesc": "未能上传到 Immich 的导出文件,保留下来以便恢复。30 天后自动删除。"
+        "immichExportsDesc": "未能上传到 Immich 的导出文件,保留下来以便恢复。RapidRoom 启动时会删除保留超过 30 天的文件。"
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

@@ -785,7 +785,7 @@
         "searchIndexMessage": "Weet je zeker dat je de zoekindex wilt wissen?\n\nDe index van elke map wordt de volgende keer dat je die opent op de achtergrond opnieuw opgebouwd.",
         "confirmCacheTitle": "Cacheverwijdering bevestigen",
         "confirmClearCache": "Cache wissen",
-        "immichExportsMessage": "Weet je zeker dat je de bewaarde Immich-exports wilt wissen?\n\nDit zijn geëxporteerde foto's die niet konden worden geüpload. Ze kunnen daarna niet meer worden hersteld."
+        "immichExportsMessage": "Weet je zeker dat je de bewaarde Immich-exports wilt wissen?\n\nDit zijn exports die niet konden worden geüpload. Ze kunnen daarna niet meer worden hersteld."
       },
       "resetLayoutButton": "Indeling herstellen",
       "statuses": {
@@ -808,7 +808,7 @@
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
         "immichExports": "Immich-exports",
-        "immichExportsDesc": "Exports die niet naar Immich konden worden geüpload en bewaard blijven zodat je ze kunt terughalen. Na 30 dagen verwijderd."
+        "immichExportsDesc": "Exports die niet naar Immich konden worden geüpload en bewaard blijven zodat je ze kunt terughalen. Bij het starten verwijdert RapidRoom de exports die langer dan 30 dagen bewaard zijn."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

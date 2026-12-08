@@ -125,7 +125,8 @@ pub fn on_exported(
     let Some(target) = export_target(output_path) else {
         return Ok(());
     };
-    let session = session(app_handle)?;
+    let session = session(app_handle)
+        .inspect_err(|_| super::rapidroom_exports::keep(app_handle, output_path))?;
 
     let (source, _) = crate::library::sidecars::parse_virtual_path(source_path);
     let file_name = file_name_of(output_path);
@@ -138,6 +139,7 @@ pub fn on_exported(
     ));
     announce(app_handle, &file_name, result.is_ok());
     complete_export(output_path, result)
+        .inspect_err(|_| super::rapidroom_exports::keep(app_handle, output_path))
 }
 
 fn complete_export(output_path: &Path, result: Result<(), String>) -> Result<(), String> {
@@ -259,6 +261,8 @@ impl VideoUpload {
             tauri::async_runtime::block_on(self.upload(app_handle, output, cancel, progress));
         if result.is_ok() {
             let _ = std::fs::remove_file(output);
+        } else {
+            super::rapidroom_exports::keep(app_handle, output);
         }
         announce(app_handle, &file_name_of(output), result.is_ok());
         result

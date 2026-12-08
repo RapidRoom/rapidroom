@@ -732,7 +732,7 @@
     "data": {
       "modals": {
         "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття.",
-        "immichExportsMessage": "Очистити збережені експорти для Immich?\n\nЦе експортовані фотографії, які не вдалося завантажити. Після очищення їх не можна буде відновити."
+        "immichExportsMessage": "Очистити збережені експорти для Immich?\n\nЦе експортовані файли, які не вдалося завантажити. Після очищення їх не можна буде відновити."
       },
       "storage": {
         "searchIndex": "Пошуковий індекс",
@@ -744,7 +744,7 @@
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
         "immichExports": "Експорти для Immich",
-        "immichExportsDesc": "Експортовані файли, які не вдалося завантажити в Immich; вони зберігаються, щоб їх можна було відновити. Видаляються через 30 днів."
+        "immichExportsDesc": "Експортовані файли, які не вдалося завантажити в Immich; вони зберігаються, щоб їх можна було відновити. Під час запуску RapidRoom видаляє ті, що зберігаються понад 30 днів."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

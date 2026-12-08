@@ -813,7 +813,7 @@
         "searchIndexMessage": "Tem certeza de que deseja limpar o índice de pesquisa?\n\nO índice de cada pasta será reconstruído em segundo plano na próxima vez que você abri-la.",
         "confirmCacheTitle": "Confirmar Exclusão de Cache",
         "confirmClearCache": "Limpar Cache",
-        "immichExportsMessage": "Tem certeza de que quer limpar as exportações do Immich mantidas?\n\nSão fotos exportadas que não puderam ser enviadas. Depois não será possível recuperá-las."
+        "immichExportsMessage": "Tem certeza de que quer limpar as exportações do Immich mantidas?\n\nSão exportações que não puderam ser enviadas. Depois não será possível recuperá-las."
       },
       "resetLayoutButton": "Redefinir layout",
       "statuses": {
@@ -836,7 +836,7 @@
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
         "immichExports": "Exportações do Immich",
-        "immichExportsDesc": "Exportações que não puderam ser enviadas ao Immich, mantidas para que você possa recuperá-las. Removidas após 30 dias."
+        "immichExportsDesc": "Exportações que não puderam ser enviadas ao Immich, mantidas para que você possa recuperá-las. Ao iniciar, o RapidRoom remove as mantidas há mais de 30 dias."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
