@@ -1,0 +1,21 @@
+{
+  "id": "panasonic-lens-type",
+  "title": "Older Lumix lenses are found by auto lens correction and kept in exports",
+  "category": "fix",
+  "landed": "2026-12-01",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [
+    "CyberTimon/RapidRAW#2340",
+    "CyberTimon/RapidRAW#2158"
+  ],
+  "upstream_prs": [
+    "CyberTimon/RapidRAW#2351"
+  ],
+  "rendering_change": true,
+  "highlight": "Older Lumix bodies (G3, GX7, GM1) now get automatic lens correction.",
+  "notes": "Bodies that write no EXIF LensModel name the lens only in the Panasonic MakerNote LensType (0x0051), which for RW2 lives in the embedded JPEG. That name is now read when EXIF has none, normalised like exiftool (LUMIX G 25/F1.7 becomes LUMIX G 25mm F1.7), so Auto lens correction resolves a Lensfun profile and exports carry the lens model. Lens detection re-reads the file once per session when the EXIF stored in a sidecar or the EXIF cache has no lens model, so photos seen before this change are found too. Rendering change: affected RW2 and camera JPEG files in Auto lens mode (fresh, Reset, or saved in Auto) now get that profile's distortion, TCA and vignetting correction; edits with a manually chosen lens are unchanged. A lensless RW2 metadata read continues past the first 256 KB prefix to reach the embedded JPEG; other formats read as before. Same change as upstream CyberTimon/RapidRAW#2351."
+}

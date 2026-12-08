@@ -1,0 +1,14 @@
+{
+  "id": "classic-look-part-1",
+  "title": "Classic and Classic dark look: flat sliders, section bands and buttons",
+  "category": "feature",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude; design from PR #489, values sampled from the maintainer's screenshots)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Part 1 of 3. Settings › General › Workspace preset now offers RapidRoom, Classic and Classic dark. Classic is one preset: the existing Classic panel layout plus a flat grey look, and its keymap stays a separate switch (now labelled Classic shortcuts). Classic dark is the same design with darker greys. This part restyles sliders (right-aligned labels, thin inset track, pointed handle with its tip up, spaced signs), collapsible sections (full-width band, right-aligned title, inset body) and buttons (flat grey). Every text colour is at least 4.5:1 against its background in both variants. The `lightroom` preset id saved by earlier builds is read as Classic, and no user-facing name says Lightroom any more. The default look is unchanged. Histogram, module bar, filmstrip and masks follow in parts 2 and 3. No rendering change."
+}

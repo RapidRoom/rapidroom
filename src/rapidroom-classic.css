@@ -1,0 +1,313 @@
+/*
+ * The Classic look. Every rule is scoped to html[data-classic], which is set only
+ * while a Classic preset is selected, so the default look is untouched. The
+ * --classic-* values come from src/utils/rapidroom/classicTokens.ts.
+ */
+
+/* Sliders: one row, thin inset track, no fill, pointed handle with its tip up. */
+html[data-classic] .classic-slider-row {
+  margin-bottom: 0;
+  min-height: var(--classic-slider-row);
+}
+
+html[data-classic] .classic-slider-label {
+  font-size: var(--classic-font-label);
+  line-height: 1.2;
+  font-weight: 400;
+  text-align: right;
+}
+
+html[data-classic] .classic-slider-value {
+  font-size: var(--classic-font-label);
+  line-height: 1.2;
+  font-weight: 400;
+}
+
+html[data-classic] .classic-slider-track {
+  height: 3px;
+  border-radius: 0;
+  background-color: var(--classic-slider-track);
+  border-top: 1px solid var(--classic-slider-track-edge);
+}
+
+html[data-classic] .classic-slider-fill {
+  display: none;
+}
+
+html[data-classic] .classic-slider-tick {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  background-color: var(--classic-slider-track-edge);
+  pointer-events: none;
+}
+
+html[data-classic] .classic-slider-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 15px;
+  border: 0;
+  border-radius: 0;
+  background: var(--classic-slider-handle-image) center / 100% 100% no-repeat;
+}
+
+html[data-classic] .classic-slider-input::-moz-range-thumb {
+  width: 11px;
+  height: 15px;
+  border: 0;
+  border-radius: 0;
+  background: var(--classic-slider-handle-image) center / 100% 100% no-repeat;
+}
+
+/* Sections: a full-width band, the title and disclosure triangle at the right, an inset body. */
+html[data-classic] .classic-section {
+  background-color: var(--classic-panel);
+  border-radius: var(--classic-radius-section);
+  /* The band and body are Classic greys under every colour theme, so the theme's text
+     colours inside them take the Classic greys too (AA against the body). */
+  --color-text-primary: var(--classic-text-label);
+  --color-text-secondary: var(--classic-text-subhead);
+}
+
+/* Slider text takes the Classic greys only on a Classic surface; elsewhere it keeps
+   the colour theme's text colours, which are AA against that theme's panels. */
+html[data-classic] .classic-section .classic-slider-label {
+  color: var(--classic-text-label);
+}
+
+html[data-classic] .classic-section .classic-slider-value {
+  color: var(--classic-text-value);
+}
+
+html[data-classic] .classic-section-header {
+  min-height: var(--classic-section-header);
+  padding: 0 8px;
+  border-radius: var(--classic-radius-section);
+}
+
+html[data-classic] .classic-section-header:hover {
+  background-color: var(--classic-panel);
+}
+
+html[data-classic] .classic-section-title {
+  font-size: var(--classic-font-title);
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: right;
+  color: var(--classic-text-title);
+}
+
+html[data-classic] .classic-section-triangle {
+  width: 14px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--classic-text-title);
+}
+
+html[data-classic] .classic-section-body {
+  margin: 0 4px 4px;
+  padding: 6px 8px;
+  background-color: var(--classic-section-body);
+  border: 1px solid var(--classic-section-edge);
+  border-radius: var(--classic-radius-section);
+}
+
+/* Buttons: flat grey rectangles with a darker 1px edge. */
+html[data-classic] .classic-button {
+  padding: 3px 12px;
+  font-size: var(--classic-font-label);
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--classic-control-text);
+  background-color: var(--classic-control);
+  border: 1px solid var(--classic-control-border);
+  border-radius: var(--classic-radius-control);
+  box-shadow: none;
+}
+
+/* Icon buttons that set their own size and p-0 keep it. */
+html[data-classic] .classic-button.classic-button-icon {
+  padding: 0;
+}
+
+html[data-classic] .classic-button:not(:disabled):hover {
+  color: var(--classic-control-hover-text);
+  background-color: var(--classic-control-hover);
+}
+
+html[data-classic] .classic-slider-row > .relative {
+  height: var(--classic-slider-row);
+}
+
+/* Module bar: text tabs on black, thin rules between them, the active module in white. */
+html[data-classic] .classic-module-bar {
+  padding: 0 16px;
+  background-color: var(--classic-chrome);
+  border-bottom: 1px solid var(--classic-section-edge);
+}
+
+html[data-classic] .classic-module-tab {
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--classic-text-label);
+}
+
+html[data-classic] .classic-module-tab + .classic-module-tab {
+  border-left: 1px solid var(--classic-control-border);
+}
+
+html[data-classic] .classic-module-tab:not(:disabled):hover,
+html[data-classic] .classic-module-tab[aria-current='page'] {
+  color: var(--classic-text-active);
+}
+
+/* Histogram: the scope on its own grey with square corners, clipping triangles in its top corners. */
+html[data-classic] .classic-scope {
+  background-color: var(--classic-scope);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-classic] .classic-histogram-plot {
+  position: relative;
+}
+
+html[data-classic] .classic-clip-triangle {
+  position: absolute;
+  top: 0;
+  z-index: 30;
+  width: 14px;
+  height: 14px;
+  padding: 2px;
+  line-height: 0;
+  color: var(--classic-text-title);
+}
+
+html[data-classic] .classic-clip-triangle-left {
+  left: 0;
+}
+
+html[data-classic] .classic-clip-triangle-right {
+  right: 0;
+}
+
+html[data-classic] .classic-clip-triangle[aria-pressed='true'],
+html[data-classic] .classic-clip-triangle:hover {
+  color: var(--classic-text-active);
+}
+
+html[data-classic] .classic-exif-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  padding-top: 4px;
+  font-size: var(--classic-font-label);
+  line-height: 1.2;
+  color: var(--classic-text-subhead);
+}
+
+html[data-classic] .classic-exif-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Filmstrip: a black strip with an info bar above it. */
+html[data-classic] .classic-filmstrip-dock {
+  background-color: var(--classic-chrome);
+  border-radius: 0;
+}
+
+html[data-classic] .classic-filmstrip {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: var(--classic-chrome);
+}
+
+html[data-classic] .classic-filmstrip-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 6px;
+  font-size: var(--classic-font-label);
+  line-height: 1;
+  color: var(--classic-text-label);
+  background-color: var(--classic-chrome);
+  border-bottom: 1px solid var(--classic-section-edge);
+}
+
+html[data-classic] .classic-filmstrip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-classic] .classic-filmstrip-strip {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* Grid and filmstrip cells: grey cells with a large index number, thumbnails letterboxed. */
+html[data-classic] .classic-grid {
+  background-color: var(--classic-grid);
+}
+
+html[data-classic] .classic-cell {
+  background-color: var(--classic-cell);
+  border-radius: 0;
+  color: var(--classic-cell-text);
+}
+
+/* A selected cell is lighter, and its dark outline marks it where the lighter grey alone is subtle. */
+html[data-classic] .classic-cell[data-classic-state='selected'] {
+  background-color: var(--classic-selection);
+  color: var(--classic-selection-text);
+  outline: 2px solid var(--classic-selection-text);
+  outline-offset: -2px;
+}
+
+/* Only the photo well. The file-info plate is also bg-surface, and it has to stay opaque:
+   text-primary on the cell grey is about 2:1. */
+html[data-classic] .classic-cell-photo,
+html[data-classic] .classic-cell-photo .bg-surface {
+  background-color: transparent;
+}
+
+/* Placeholder icons sit on the cell grey, so they use the cell text colour (AA on that grey). */
+html[data-classic] .classic-cell-photo .text-text-secondary {
+  color: var(--classic-cell-text);
+}
+
+html[data-classic] .classic-cell-backdrop {
+  display: none;
+}
+
+/* The number sits in a strip of plain cell grey above the photo, so it never lies on the picture. */
+html[data-classic] .classic-cell-index {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  z-index: 5;
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1;
+  color: inherit;
+  pointer-events: none;
+}
+
+html[data-classic] .classic-cell img {
+  box-sizing: border-box;
+  padding: 20px 4px 4px;
+  object-fit: contain;
+}

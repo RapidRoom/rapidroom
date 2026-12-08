@@ -72,6 +72,11 @@ pub struct GeometryParams {
     pub lens_tca_auto: Option<crate::adjustments::auto_ca::AutoCa>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sony_distortion: Option<[i16; crate::adjustments::rapidroom_lens::SONY_KNOTS]>,
+    #[serde(
+        default = "full_sony_knots",
+        skip_serializing_if = "is_full_sony_knots"
+    )]
+    pub(crate) sony_knots: u8,
     /// Red/blue alignment the raw develop already applied (#672). The warp's
     /// TCA is the requested one less this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,6 +107,7 @@ impl Default for GeometryParams {
             lens: None,
             lens_tca_auto: None,
             sony_distortion: None,
+            sony_knots: full_sony_knots(),
             decoded_lateral_ca: None,
             guided_lines: Vec::new(),
             guided_perspective_enabled: false,
@@ -109,14 +115,26 @@ impl Default for GeometryParams {
     }
 }
 
+fn full_sony_knots() -> u8 {
+    crate::adjustments::rapidroom_lens::SONY_KNOTS as u8
+}
+
+fn is_full_sony_knots(knots: &u8) -> bool {
+    *knots == full_sony_knots()
+}
+
 impl GeometryParams {
     fn sony_distortion(&self) -> Option<crate::adjustments::rapidroom_lens::SonyDistortion> {
         self.sony_distortion
             .filter(|samples| samples.iter().any(|sample| *sample != 0))
             .filter(|_| self.lens_distortion_enabled && self.lens_distortion_amount != 0.0)
+            .filter(|_| (2..=full_sony_knots()).contains(&self.sony_knots))
             .map(|samples| {
                 crate::adjustments::rapidroom_lens::SonyDistortion::new(
-                    samples,
+                    crate::adjustments::rapidroom_lens::SonyTable {
+                        samples,
+                        knots: self.sony_knots,
+                    },
                     self.lens_distortion_amount,
                 )
             })
@@ -198,12 +216,11 @@ pub fn get_geometry_params_from_json(
 ) -> GeometryParams {
     use crate::adjustments::{auto_ca, rapidroom_lateral_ca};
     let requested = rapidroom_lateral_ca::for_recipe(path, adjustments);
+    let sony = crate::adjustments::rapidroom_lens::distortion_for_source(path, adjustments);
     let mut params = GeometryParams {
         lens: lens_profile(path, adjustments),
-        sony_distortion: crate::adjustments::rapidroom_lens::distortion_for_source(
-            path,
-            adjustments,
-        ),
+        sony_distortion: sony.map(|table| table.samples),
+        sony_knots: sony.map_or_else(full_sony_knots, |table| table.knots),
         decoded_lateral_ca: rapidroom_lateral_ca::applied(path, requested),
         ..user_geometry_params(adjustments)
     };
@@ -267,6 +284,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         lens: None,
         lens_tca_auto: None,
         sony_distortion: None,
+        sony_knots: full_sony_knots(),
         decoded_lateral_ca: None,
         guided_lines,
         guided_perspective_enabled,
@@ -627,7 +645,7 @@ impl WarpModel {
             Some(sony) => {
                 model.auto_crop_scale =
                     sony.auto_crop(f64::from(cx), f64::from(cy), model.k_distortion) as f32;
-                model.radial_peak = model.compute_radial_peak(half_diagonal);
+                model.limit_sony_fold(half_diagonal);
             }
             None => {
                 model.radial_peak = model.compute_radial_peak(half_diagonal);
@@ -635,6 +653,45 @@ impl WarpModel {
             }
         }
         model
+    }
+
+    /// Keep a Sony table plus negative manual distortion monotonic over the
+    /// frame. The lens model crops with `half_diagonal / radial_peak`. The
+    /// Sony crop sits inside the radial factor, where that ratio overshoots
+    /// on steep tables, so search for the smallest crop that keeps the
+    /// corner inside the peak with the same margin.
+    fn limit_sony_fold(&mut self, half_diagonal: f64) {
+        const MARGIN: f64 = 1.002;
+        const MAX_CROP: f32 = 32.0;
+        const STEPS: usize = 32;
+        self.radial_peak = self.compute_radial_peak(half_diagonal);
+        if self.k_distortion >= -1e-5 || self.radial_peak >= half_diagonal {
+            return;
+        }
+        let target = half_diagonal * MARGIN;
+        let fits = |model: &mut Self, crop: f32| {
+            model.auto_crop_scale = crop;
+            model.compute_radial_peak(half_diagonal) >= target
+        };
+        let mut low = self.auto_crop_scale;
+        let mut high = low;
+        while high < MAX_CROP && !fits(self, high) {
+            low = high;
+            high = (high * 2.0).min(MAX_CROP);
+        }
+        for _ in 0..STEPS {
+            let mid = 0.5 * (low + high);
+            if mid <= low || mid >= high {
+                break;
+            }
+            if fits(self, mid) {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        self.auto_crop_scale = high;
+        self.radial_peak = self.compute_radial_peak(half_diagonal);
     }
 
     fn mapped_radius(&self, radius: f64) -> f64 {

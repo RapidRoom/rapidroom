@@ -330,6 +330,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
@@ -352,7 +361,7 @@
     },
     "metadata": {
       "removePrivateMetadata": "Remove private metadata",
-      "removePrivateMetadataTooltip": "Removes camera and lens serial numbers, owner name, unique image ID, MakerNote, and copied source XMP. Keeps artist, copyright, and RapidRoom ratings and keywords."
+      "removePrivateMetadataTooltip": "Removes camera and lens serial numbers, owner name, Windows Author, unique image ID, MakerNote, and copied source XMP and Photoshop metadata. Keeps Artist, Copyright, and RapidRoom ratings and keywords."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -822,9 +831,11 @@
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
-      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymap": "Classic shortcuts",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout and gives sliders, sections and buttons a flat grey look. Classic dark is the same with darker greys. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetClassic": "Classic",
+      "workspacePresetClassicDark": "Classic dark",
       "xmpNaming": "XMP File Names",
       "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
@@ -1019,7 +1030,9 @@
     "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
     "quickDevelop": "Quick Develop",
     "selectPhoto": "Select a photo to use Quick Develop.",
-    "snapshotsHistory": "Snapshots / History"
+    "snapshotsHistory": "Snapshots / History",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}"
   },
   "ui": {
     "waveform": {

@@ -45,7 +45,7 @@ fn export_settings_schema() -> Value {
             "keepMetadata": { "type": "boolean", "default": true },
             "preserveTimestamps": { "type": "boolean", "default": false },
             "stripGps": { "type": "boolean", "default": true, "description": "Remove GPS metadata when keepMetadata is true." },
-            "stripPrivateMetadata": { "type": "boolean", "default": false, "description": "Remove camera/lens serial numbers, owner name, unique image ID, MakerNote, and copied source XMP when keepMetadata is true." },
+            "stripPrivateMetadata": { "type": "boolean", "default": true, "description": "Remove camera/lens serial numbers, owner name, Windows Author (XPAuthor), unique image ID, MakerNote, and copied source XMP and Photoshop metadata when keepMetadata is true. Keeps Artist and Copyright." },
             "filenameTemplate": {
                 "type": ["string", "null"],
                 "default": "{original_filename}_edited",
@@ -988,7 +988,7 @@ async fn export_images(app_handle: &AppHandle, arguments: &Value) -> Result<Valu
     let destination_type = export_settings.destination_type.clone();
     let subfolder = export_settings.subfolder.clone();
 
-    crate::export::export_request_and_wait(
+    let result = crate::export::export_request_and_wait(
         ExportRequest {
             paths: paths.clone(),
             output_folder: output_directory.clone(),
@@ -1009,6 +1009,7 @@ async fn export_images(app_handle: &AppHandle, arguments: &Value) -> Result<Valu
         "subfolder": subfolder,
         "outputFormat": output_format,
         "exportedCount": image_paths.len(),
+        "clampedExports": result.clamped,
         "activeImagePath": edit_path,
         "historyIndex":history_index,"historyRevision":history.as_ref().map(|snapshot| &snapshot["historyRevision"]),
     }))
@@ -1054,7 +1055,7 @@ fn parse_export_settings(value: Option<&Value>) -> Result<ExportSettings, String
     let keep_metadata = optional_bool(object, "keepMetadata", true)?;
     let preserve_timestamps = optional_bool(object, "preserveTimestamps", false)?;
     let strip_gps = optional_bool(object, "stripGps", true)?;
-    let strip_private_metadata = optional_bool(object, "stripPrivateMetadata", false)?;
+    let strip_private_metadata = optional_bool(object, "stripPrivateMetadata", true)?;
     let filename_template = match object.get("filenameTemplate") {
         None | Some(Value::Null) => Some("{original_filename}_edited".to_string()),
         Some(value) => Some(
@@ -1148,7 +1149,7 @@ fn default_export_settings() -> ExportSettings {
         keep_metadata: true,
         preserve_timestamps: false,
         strip_gps: true,
-        strip_private_metadata: false,
+        strip_private_metadata: true,
         filename_template: Some("{original_filename}_edited".to_string()),
         watermark: None,
         export_masks: false,
@@ -1767,13 +1768,14 @@ mod tests {
         assert!(settings.resize.is_some());
         assert!(settings.preserve_folders);
         assert_eq!(settings.tiff_bit_depth, TiffBitDepth::Sixteen);
-        assert!(!settings.strip_private_metadata);
+        assert!(settings.strip_private_metadata);
+        assert!(parse_export_settings(None).unwrap().strip_private_metadata);
 
-        let private_stripped = parse_export_settings(Some(&json!({
-            "stripPrivateMetadata": true
+        let keep_private = parse_export_settings(Some(&json!({
+            "stripPrivateMetadata": false
         })))
         .expect("valid stripPrivateMetadata export settings");
-        assert!(private_stripped.strip_private_metadata);
+        assert!(!keep_private.strip_private_metadata);
 
         let original_folder = parse_export_settings(Some(&json!({
             "tiffBitDepth": 8,

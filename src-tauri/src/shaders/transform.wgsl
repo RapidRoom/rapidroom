@@ -24,6 +24,7 @@ struct Params {
     flip: vec2<u32>,
     grain: vec4<u32>,
     sony_knots: array<vec4<f32>, 4>,
+    sony_span: vec4<f32>,
     tca_auto_red: vec4<f32>,
     tca_auto_blue: vec4<f32>,
 }
@@ -98,10 +99,11 @@ fn sony_knot(index: u32) -> f32 {
 }
 
 fn sony_factor(radius: f32) -> f32 {
-    let position = clamp(radius * 15.0 - 0.5, 0.0, 15.0);
+    let span = params.sony_span.x;
+    let position = clamp(radius * span - 0.5, 0.0, span);
     let left = u32(position);
     let low = sony_knot(left);
-    let high = sony_knot(min(left + 1u, 15u));
+    let high = sony_knot(min(left + 1u, u32(span)));
     return 1.0 + (low + (position - f32(left)) * (high - low));
 }
 

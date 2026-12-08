@@ -68,6 +68,7 @@ import {
 import ImmichExportOptions, { useImmichExportAvailable, useImmichExportChoice } from '../../immich/ImmichExportOptions';
 import { prepareImmichExport } from '../../../utils/immichApi';
 import { formatBytes } from '../../../utils/formatBytes';
+import { confirmExportGpuLimit } from '../../../utils/rapidroom/exportGpuLimit';
 import { watermarkExportSettings } from '../../../utils/watermark';
 
 interface ExportPanelProps {
@@ -130,7 +131,7 @@ export default function ExportPanel({
   isVisible = true,
   onClose,
 }: ExportPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const resizeModeOptions = useMemo(
     () => [
@@ -612,6 +613,19 @@ export default function ExportPanel({
 
     try {
       const selectedFormat: FileFormat = FILE_FORMATS.find((format) => format.id === fileFormat) ?? FILE_FORMATS[0];
+
+      if (
+        !(await confirmExportGpuLimit({
+          paths: pathsToExport,
+          exportSettings,
+          outputFormat: selectedFormat.extensions[0],
+          currentEditPath: clickedEdit.path,
+          currentEditAdjustments: clickedEdit.adjustments,
+          t,
+          locale: i18n?.language,
+        }))
+      )
+        return;
 
       let outputFolderOrFile = '';
       const isOriginalFolder = !rapidRoom.isInstagramFolder && destination === 'originalFolder';

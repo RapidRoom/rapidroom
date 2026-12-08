@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useEditorStore } from '../../store/useEditorStore';
 import { useProcessStore } from '../../store/useProcessStore';
 import HistoryPanel from '../rapidroom/history/HistoryPanel';
-import PresetsPanel from './right/PresetsPanel';
+import PresetsPanel from '../rapidroom/presets/PresetsPanel';
 
 interface Props {
   children: ReactNode;
