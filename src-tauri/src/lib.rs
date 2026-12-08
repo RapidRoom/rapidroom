@@ -452,6 +452,7 @@ pub fn run() {
             }
 
             let window = window_builder.build().expect("Failed to build window");
+            platform::window_controls::install(&window);
 
             #[cfg(not(target_os = "android"))]
             app::settings::apply_saved_ui_scale(&window, &settings);
@@ -823,6 +824,7 @@ pub fn run() {
             library::sidecars::set_flag_for_paths,
             library::file_ops::import_files,
             library::sidecars::create_virtual_copy,
+            platform::window_controls::get_window_control_state,
             library::albums::get_albums,
             library::albums::save_albums,
             library::albums::add_to_album,
