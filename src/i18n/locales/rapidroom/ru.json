@@ -597,6 +597,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Проверка настроек фотографии по умолчанию…",
+      "noChanges": "Текущая обработка совпадает с настройками фотографии по умолчанию.",
+      "noFolder": "Без папки",
+      "saveFailed": "Не удалось сохранить этот пресет."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

@@ -586,6 +586,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Vérification des réglages par défaut de la photo…",
+      "noChanges": "Cette retouche correspond aux réglages par défaut de la photo.",
+      "noFolder": "Sans dossier",
+      "saveFailed": "Impossible d’enregistrer ce préréglage."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

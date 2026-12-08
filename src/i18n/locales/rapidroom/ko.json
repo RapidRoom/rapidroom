@@ -570,6 +570,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "사진의 기본 설정을 확인하는 중…",
+      "noChanges": "현재 편집 내용이 사진의 기본 설정과 같습니다.",
+      "noFolder": "폴더 없음",
+      "saveFailed": "이 프리셋을 저장하지 못했습니다."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

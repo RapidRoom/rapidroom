@@ -570,6 +570,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "正在检查照片的默认设置…",
+      "noChanges": "当前编辑与照片的默认设置一致。",
+      "noFolder": "无文件夹",
+      "saveFailed": "无法保存此预设。"
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

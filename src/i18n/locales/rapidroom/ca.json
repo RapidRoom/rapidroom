@@ -586,6 +586,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "S’estan comprovant els ajustos per defecte de la foto…",
+      "noChanges": "Aquesta edició coincideix amb els ajustos per defecte de la foto.",
+      "noFolder": "Sense carpeta",
+      "saveFailed": "No s’ha pogut desar aquest ajust predefinit."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

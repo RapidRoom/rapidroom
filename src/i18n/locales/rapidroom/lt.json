@@ -457,8 +457,15 @@
     }
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Tikrinami numatytieji nuotraukos nustatymai…",
+      "noChanges": "Šis redagavimas atitinka numatytuosius nuotraukos nustatymus.",
+      "noFolder": "Be aplanko",
+      "saveFailed": "Nepavyko išsaugoti šio šablono."
+    },
     "copyPaste": {
       "groups": {
+        "tone": "Tonas",
         "defringe": "Defringe"
       }
     },

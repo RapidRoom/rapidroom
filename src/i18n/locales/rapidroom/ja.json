@@ -570,6 +570,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "写真の初期設定を確認しています…",
+      "noChanges": "現在の編集内容は写真の初期設定と同じです。",
+      "noFolder": "フォルダーなし",
+      "saveFailed": "このプリセットを保存できませんでした。"
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

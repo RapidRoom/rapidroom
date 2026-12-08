@@ -586,6 +586,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Comprobando los ajustes predeterminados de la foto…",
+      "noChanges": "Esta edición coincide con los ajustes predeterminados de la foto.",
+      "noFolder": "Sin carpeta",
+      "saveFailed": "No se pudo guardar este ajuste preestablecido."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

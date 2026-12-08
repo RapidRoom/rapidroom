@@ -541,6 +541,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Kontrolují se výchozí nastavení fotografie…",
+      "noChanges": "Tato úprava odpovídá výchozímu nastavení fotografie.",
+      "noFolder": "Bez složky",
+      "saveFailed": "Tuto předvolbu se nepodařilo uložit."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",
