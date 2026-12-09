@@ -815,7 +815,8 @@
       "modals": {
         "searchIndexMessage": "검색 색인을 지우시겠습니까?\n\n각 폴더의 색인은 다음에 폴더를 열 때 백그라운드에서 다시 작성됩니다.",
         "confirmCacheTitle": "캐시 삭제 확인",
-        "confirmClearCache": "캐시 지우기"
+        "confirmClearCache": "캐시 지우기",
+        "immichExportsMessage": "보관된 Immich 내보내기를 지우시겠습니까?\n\n업로드하지 못한 내보내기입니다. 지우면 복구할 수 없습니다."
       },
       "resetLayoutButton": "레이아웃 초기화",
       "statuses": {
@@ -836,7 +837,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich 내보내기",
+        "immichExportsDesc": "Immich에 업로드하지 못한 내보내기로, 복구할 수 있도록 보관됩니다. RapidRoom을 시작할 때 보관한 지 30일이 지난 항목을 삭제합니다."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

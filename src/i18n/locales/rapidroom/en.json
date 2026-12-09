@@ -785,7 +785,8 @@
       "modals": {
         "searchIndexMessage": "Are you sure you want to clear the search index?\n\nEach folder's index will be rebuilt in the background the next time you open it.",
         "confirmCacheTitle": "Confirm Cache Deletion",
-        "confirmClearCache": "Clear Cache"
+        "confirmClearCache": "Clear Cache",
+        "immichExportsMessage": "Are you sure you want to clear the kept Immich exports?\n\nThese are exports that could not be uploaded. They cannot be recovered afterwards."
       },
       "resetLayoutButton": "Reset Layout",
       "statuses": {
@@ -806,7 +807,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich exports",
+        "immichExportsDesc": "Exports that could not be uploaded to Immich, kept so you can recover them. When RapidRoom starts, it removes those kept more than 30 days ago."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

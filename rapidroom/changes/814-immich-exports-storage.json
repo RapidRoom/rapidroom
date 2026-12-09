@@ -1,0 +1,14 @@
+{
+  "id": "814-immich-exports-storage",
+  "title": "Show and clear kept Immich exports in Storage, and remove them after 30 days",
+  "category": "feature",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (with Claude Code)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "When an Immich upload fails, the exported file stays in the app cache (immich-exports) so it can be recovered, and RapidRoom now records it with its file identity and the time it was kept. Settings > Data > Storage has an Immich exports row with the size of the recorded exports and a Clear button, and at startup RapidRoom removes those kept more than 30 days ago. Only recorded files that are unchanged are removed, never through a linked folder; a batch that is still uploading and files from before this change are left alone."
+}

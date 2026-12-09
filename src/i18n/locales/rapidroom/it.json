@@ -838,7 +838,8 @@
       "modals": {
         "searchIndexMessage": "Vuoi cancellare l'indice di ricerca?\n\nL'indice di ogni cartella verrà ricostruito in background alla successiva apertura.",
         "confirmCacheTitle": "Conferma Eliminazione Cache",
-        "confirmClearCache": "Cancella Cache"
+        "confirmClearCache": "Cancella Cache",
+        "immichExportsMessage": "Vuoi davvero cancellare le esportazioni Immich conservate?\n\nSono esportazioni che non è stato possibile caricare. Dopo non potranno più essere recuperate."
       },
       "resetLayoutButton": "Ripristina layout",
       "statuses": {
@@ -859,7 +860,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Esportazioni Immich",
+        "immichExportsDesc": "Esportazioni che non è stato possibile caricare su Immich, conservate per poterle recuperare. All'avvio, RapidRoom rimuove quelle conservate da più di 30 giorni."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

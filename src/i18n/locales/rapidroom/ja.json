@@ -815,7 +815,8 @@
       "modals": {
         "searchIndexMessage": "検索インデックスを削除しますか？\n\n各フォルダーのインデックスは、次に開いたときにバックグラウンドで再構築されます。",
         "confirmCacheTitle": "キャッシュ削除の確認",
-        "confirmClearCache": "キャッシュを削除"
+        "confirmClearCache": "キャッシュを削除",
+        "immichExportsMessage": "保管されている Immich エクスポートを消去しますか?\n\nアップロードできなかったエクスポートです。消去すると復元できません。"
       },
       "resetLayoutButton": "レイアウトをリセット",
       "statuses": {
@@ -836,7 +837,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich エクスポート",
+        "immichExportsDesc": "Immich にアップロードできなかったエクスポートです。復元できるように保管されます。RapidRoom の起動時に、保管から 30 日を過ぎたものが削除されます。"
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
