@@ -867,7 +867,7 @@
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "lightroomKeymap": "Classic shortcuts",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. Colours and section shapes follow the Dark theme: one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. It uses the Dark theme's colours and section shapes whatever colour theme is selected, with one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
       "workspacePresetClassic": "Classic",
       "xmpNaming": "XMP File Names",
       "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
