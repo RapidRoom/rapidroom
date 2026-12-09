@@ -229,8 +229,9 @@ html[data-classic] .classic-filmstrip-dock {
   box-shadow: var(--classic-shadow);
 }
 
-/* Library and side-panel shells. They already carry rounded-lg (15px). */
-html[data-classic] .bg-bg-secondary.rounded-lg {
+/* Library and side-panel shells. They already carry rounded-lg (15px). Floating panels that carry
+   their own shadow (the command palette, the external-edit bar) keep it. */
+html[data-classic] .bg-bg-secondary.rounded-lg:not(.shadow-2xl):not(.shadow-lg) {
   box-shadow: var(--classic-shadow);
   border: 1px solid var(--classic-shell-border, var(--classic-section-edge));
 }
@@ -280,7 +281,7 @@ html[data-classic] .classic-cell {
   color: var(--classic-cell-text);
 }
 
-/* A selected cell is lighter, and its dark outline marks it where the lighter grey alone is subtle. */
+/* A selected cell is lighter, and its light outline marks it where the lighter grey alone is subtle. */
 html[data-classic] .classic-cell[data-classic-state='selected'] {
   background-color: var(--classic-selection);
   color: var(--classic-selection-text);

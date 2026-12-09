@@ -89,7 +89,9 @@ describe('rapidroom-classic.css', () => {
   it('draws one card per section and a shadow on the shells', () => {
     const section = rules.find(({ selectors }) => selectors.includes('html[data-classic] .classic-section'));
     const body = rules.find(({ selectors }) => selectors.includes('html[data-classic] .classic-section-body'));
-    const shell = rules.find(({ selectors }) => selectors.includes('html[data-classic] .bg-bg-secondary.rounded-lg'));
+    const shell = rules.find(({ selectors }) =>
+      selectors.includes('html[data-classic] .bg-bg-secondary.rounded-lg:not(.shadow-2xl):not(.shadow-lg)'),
+    );
     expect(section.body).toContain('box-shadow: var(--classic-shadow)');
     expect(section.body).toContain('background-color: var(--classic-section-body)');
     expect(body.body).toContain('background-color: transparent');
