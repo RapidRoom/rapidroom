@@ -259,7 +259,7 @@ Opening a file must not insert the key. That is the same discipline as `normaliz
 
 `default_adjustments()` writes `toneSliderVersion: 1` for a new raw. With all four sliders at 0 the two laws match, so a fresh default that never moves a slider is still the same picture as today, plus whatever camera baseline the table contributes once calibration has landed. Old recipes that already set a slider and have no key stay on law 0 even after `default_adjustments` starts writing the key for new files.
 
-**Lightroom imports.** Raw and develop XMP keep the current one-to-one copy of `Highlights2012`, `Shadows2012`, `Whites2012`, and `Blacks2012` (`BASIC_MAPPINGS` in `preset_converter.rs`) and write `toneSliderVersion: 1`. The numbers are already in Lightroom's ±100. The old idea of scaling those numbers on import was a compensation for the weak law. Version 1 removes the need for it.
+**Lightroom imports.** Raw and develop XMP keep the current one-to-one copy of `Highlights2012`, `Shadows2012`, `Whites2012`, and `Blacks2012` (`BASIC_MAPPINGS` in `rapidroom_preset_converter.rs`) and write `toneSliderVersion: 1`. The numbers are already in Lightroom's ±100. The old idea of scaling those numbers on import was a compensation for the weak law. Version 1 removes the need for it.
 
 The rendered-JPEG PV2012 path is a different mapping. It sends exposure through brightness, scales Highlights by a fitted slope near 0.47, and splits Blacks into Blacks, Shadows, and Contrast. Those coefficients were fit to today's law. This note leaves that path on version 0: it does not write `toneSliderVersion`. Refitting it onto version 1 is a separate calibration. Doing both at once would apply the old affine and the new law together.
 
