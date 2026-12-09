@@ -113,14 +113,16 @@ describe('default look', () => {
 
 describe.each([
   ['classic', 'classic'],
-  ['classic-dark', 'classic-dark'],
+  ['classic-dark', 'classic'],
   ['lightroom', 'classic'],
 ] as const)('%s preset', (preset, variant) => {
   it('turns on the Classic look and tokens', () => {
     mount(preset);
     const root = document.documentElement;
     expect(root.getAttribute('data-classic')).toBe(variant);
-    expect(root.style.getPropertyValue('--classic-section-body')).toBe(variant === 'classic' ? '#474747' : '#303030');
+    expect(root.style.getPropertyValue('--classic-section-body')).toBe('#1c1c1c');
+    expect(root.style.getPropertyValue('--classic-radius-section')).toBe('15px');
+    expect(root.style.getPropertyValue('--classic-shadow')).toBe('0 1px 2px 0 rgb(0 0 0 / 0.05)');
     expect(container.querySelector('input[type="range"]')!.className).toContain('classic-slider-input');
     expect(container.querySelector('.classic-section-header')).not.toBeNull();
     expect(container.querySelector('.classic-section-triangle')!.textContent).toBe('▾');
