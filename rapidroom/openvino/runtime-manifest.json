@@ -81,6 +81,24 @@
       "rpath": ["$ORIGIN"]
     },
     {
+      "file": "libopenvino_intel_gpu_plugin.so",
+      "bytes": 18158505,
+      "sha256": "5575d03f4a168b257461b83089bc2d0ae7a41ebc1b5ab6b591d26f09c4a3635e",
+      "needed": [
+        "libopenvino.so.2541",
+        "libOpenCL.so.1",
+        "libpthread.so.0",
+        "libtbb.so.12",
+        "libdl.so.2",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "rpath": ["$ORIGIN"]
+    },
+    {
       "file": "libopenvino_onnx_frontend.so.2541",
       "bytes": 7006249,
       "sha256": "f426710881d8c1a01d5ed6d7eaa076d923b19983d3ab3a18bb19d25dba7d8923",
@@ -126,7 +144,7 @@
     "libtbb.so": "libtbb.so.12",
     "libtbbmalloc.so.2": "libtbbmalloc.so"
   },
-  "bytes_unique": 133101397,
+  "bytes_unique": 151259902,
   "openvino_source_commit": "82bbf0292c5bd490bc25a383e63d6461d3ee05c5",
   "notices": [
     {

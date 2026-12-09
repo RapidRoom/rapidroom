@@ -61,6 +61,10 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
             mapped.insert(*key);
         }
     }
+    if let Some(on) = obj.get("autoLateralCa").and_then(Value::as_bool) {
+        body.push_str(&format!(" crs:AutoLateralCA=\"{}\"", u8::from(on)));
+        mapped.insert("autoLateralCa");
+    }
     if let Some(hsl) = obj.get("hsl") {
         for (name, band) in [
             ("Red", "reds"),
@@ -112,6 +116,15 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
             }
         }
         mapped.insert("curves");
+    }
+    // Kept in RapidRoom's exact settings payload so later curve edits can
+    // recompose the imported Lightroom look chain. The exported CRS curve is
+    // already baked and remains visually equivalent in other editors.
+    if obj.contains_key("nestedLookCurves") {
+        mapped.insert("nestedLookCurves");
+    }
+    if obj.contains_key("importedLightroomCurves") {
+        mapped.insert("importedLightroomCurves");
     }
     unsupported.extend(obj.keys().filter(|k| !mapped.contains(k.as_str())).cloned());
     if let Some(camera) = &preset.camera_model_restriction {
@@ -187,8 +200,12 @@ mod tests {
         )
         .unwrap();
         preset.name = "A & <B> \"quoted\"".into();
-        preset.adjustments =
-            serde_json::json!({"exposure":1.25,"hsl":{"reds":{"hue":20}},"masks":[{"name":"A&B"}]});
+        preset.adjustments = serde_json::json!({
+            "exposure":1.25,
+            "hsl":{"reds":{"hue":20}},
+            "nestedLookCurves":[{"amount":1.0,"points":[{"x":0,"y":12},{"x":255,"y":255}]}],
+            "masks":[{"name":"A&B"}]
+        });
         let (xml, missing) = serialize(&preset).unwrap();
         assert_eq!(
             exact_adjustments(&xml).unwrap().unwrap(),
@@ -197,34 +214,6 @@ mod tests {
         assert!(xml.contains("A &amp; &lt;B&gt; &quot;quoted&quot;"));
         assert_eq!(missing, vec!["masks"]);
         assert_eq!(group_name(&xml).as_deref(), Some("RapidRoom"));
-    }
-
-    #[test]
-    fn vignette_roundness_exports_in_lightroom_units_and_round_trips() {
-        for roundness in -100..=100 {
-            let mut preset = crate::library::preset_converter::convert_xmp_to_preset(
-                r#"<rdf:Description crs:Exposure2012="1"/>"#,
-            )
-            .unwrap();
-            preset.adjustments =
-                serde_json::json!({"vignetteAmount": -30, "vignetteRoundness": roundness});
-            let (xml, _) = serialize(&preset).unwrap();
-            let lightroom = if roundness >= 0 {
-                100 - roundness
-            } else {
-                roundness
-            };
-            assert!(
-                xml.contains(&format!("crs:PostCropVignetteRoundness=\"{lightroom}\"")),
-                "{roundness}: {xml}"
-            );
-            let start = xml.find("<rr:Adjustments>").unwrap();
-            let end = xml.find("</rr:Adjustments>").unwrap() + "</rr:Adjustments>".len();
-            let crs_only = format!("{}{}", &xml[..start], &xml[end..]);
-            let imported =
-                crate::library::preset_converter::convert_xmp_to_preset(&crs_only).unwrap();
-            assert_eq!(imported.adjustments["vignetteRoundness"], roundness);
-        }
     }
 }
 

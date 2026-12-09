@@ -2,7 +2,8 @@ use image::GrayImage;
 use wgpu::util::DeviceExt;
 
 use crate::masks::generation::{
-    MaskDefinition, SubMaskMode, generate_mask_bitmap, generate_sub_mask_bitmap,
+    MaskContent, MaskDefinition, MaskSpace, SubMask, SubMaskMode, generate_mask_bitmap,
+    generate_sub_mask_bitmap,
 };
 use crate::masks::morphology::{feather_sigma, gaussian_kernel, grow_radius};
 use crate::masks::parametric::{RangeMask, RangeReference, range_mask};
@@ -58,13 +59,6 @@ struct Cutout {
     output: wgpu::TextureView,
 }
 
-#[derive(Clone, Copy)]
-pub struct MaskSpace {
-    pub size: (u32, u32),
-    pub scale: f32,
-    pub crop_offset: (f32, f32),
-}
-
 pub struct RangeMasks {
     size: (u32, u32),
     containers: Vec<Container>,
@@ -84,6 +78,23 @@ fn blend_mode(mode: SubMaskMode) -> f32 {
         SubMaskMode::Subtractive => 1.0,
         SubMaskMode::Intersect => 2.0,
     }
+}
+
+/// Blend parameters of one component. The first component of the definition is the base of
+/// the mask and always adds, as on stills (see `generate_mask_bitmap`), so a leading Subtract
+/// or Intersect does not fold from an empty matte into nothing.
+fn blend_params(position: usize, sub_mask: &SubMask) -> [f32; 4] {
+    let mode = if position == 0 {
+        SubMaskMode::Additive
+    } else {
+        sub_mask.mode
+    };
+    [
+        sub_mask.invert as u32 as f32,
+        opacity(sub_mask.opacity),
+        blend_mode(mode),
+        0.0,
+    ]
 }
 
 impl Range {
@@ -198,6 +209,7 @@ impl Container {
         layer: u32,
         definition: &MaskDefinition,
         space: MaskSpace,
+        content: MaskContent,
         statics: &mut Vec<GrayImage>,
     ) -> Option<Self> {
         let ranges: Vec<Option<RangeMask>> = definition
@@ -216,8 +228,9 @@ impl Container {
         let steps = definition
             .sub_masks
             .iter()
+            .enumerate()
             .zip(ranges)
-            .filter_map(|(sub_mask, range)| {
+            .filter_map(|((position, sub_mask), range)| {
                 let source = match range {
                     Some(range) => Source::Range(Range::new(context, range, space)),
                     None => {
@@ -227,19 +240,14 @@ impl Container {
                             space.size.1,
                             space.scale,
                             space.crop_offset,
-                            None,
+                            content,
                         )?);
                         Source::Static(statics.len() as u32 - 1)
                     }
                 };
                 Some(Step {
                     source,
-                    blend: [
-                        sub_mask.invert as u32 as f32,
-                        opacity(sub_mask.opacity),
-                        blend_mode(sub_mask.mode),
-                        0.0,
-                    ],
+                    blend: blend_params(position, sub_mask),
                 })
             })
             .collect();
@@ -300,6 +308,7 @@ pub fn generate(
     context: &GpuContext,
     definitions: &[MaskDefinition],
     space: MaskSpace,
+    content: MaskContent,
 ) -> (Vec<Option<GrayImage>>, Option<RangeMasks>) {
     let MaskSpace {
         size,
@@ -319,7 +328,15 @@ pub fn generate(
             layer += 1;
             let planned = (layer <= MAX_MASKS as u32)
                 .then(|| {
-                    Container::plan(context, index, layer - 1, definition, space, &mut statics)
+                    Container::plan(
+                        context,
+                        index,
+                        layer - 1,
+                        definition,
+                        space,
+                        content,
+                        &mut statics,
+                    )
                 })
                 .flatten();
             match planned {
@@ -327,7 +344,9 @@ pub fn generate(
                     containers.push(container);
                     Some(GrayImage::new(size.0, size.1))
                 }
-                None => generate_mask_bitmap(definition, size.0, size.1, scale, crop_offset, None),
+                None => {
+                    generate_mask_bitmap(definition, size.0, size.1, scale, crop_offset, content)
+                }
             }
         })
         .collect();
@@ -516,3 +535,7 @@ impl RangeMasks {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_range_masks_tests.rs"]
+mod tests;

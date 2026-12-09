@@ -82,7 +82,11 @@ pub fn geometry_signature(source: &str, adjustments: &Value) -> String {
                 object.insert("lens".into(), Value::Null);
             }
         }
-        object.retain(|key, _| !key.starts_with("lens_vignette_") && !key.starts_with("lens_tca_"));
+        object.retain(|key, _| {
+            !key.starts_with("lens_vignette_")
+                && !key.starts_with("lens_tca_")
+                && key != "decoded_lateral_ca"
+        });
         if object
             .get("guided_perspective_enabled")
             .and_then(Value::as_bool)

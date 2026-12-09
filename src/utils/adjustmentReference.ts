@@ -16,6 +16,7 @@ import { Mask, SubMaskMode } from '../types/masks';
 import type { Curves, ParametricCurve } from './adjustments';
 import type { ImageDimensions } from '../hooks/useImageRenderSize';
 import { RELATIVE_RANGE } from './whiteBalance';
+import { RAW_WHITE_BALANCE_PRESETS } from './rapidroom/whiteBalancePresets';
 import { MAX_FINE_ROTATION } from './cropUtils';
 
 interface MaskPanelConfig {
@@ -303,6 +304,18 @@ const table = (rows: Row[]): string[] => [
   ),
 ];
 
+const whiteBalancePresetReference = (): string[] => [
+  '',
+  'The raw-photo GUI presets write the following absolute `whiteBalance` values and set both relative offsets to zero. As Shot instead writes `whiteBalance: null` and zero offsets. Non-raw photos expose only As Shot and Custom, and Auto is currently unavailable.',
+  '',
+  '| GUI preset | `whiteBalance.temperature` | `whiteBalance.tint` |',
+  '| --- | ---: | ---: |',
+  ...Object.entries(RAW_WHITE_BALANCE_PRESETS).map(
+    ([id, values]) => `| ${id[0].toUpperCase()}${id.slice(1)} | ${values.temperature} | ${values.tint} |`,
+  ),
+  '',
+];
+
 const maskSection = (maskConfig: Record<string, MaskPanelConfig>): string[] => {
   const lines = [
     '## Masks',
@@ -370,6 +383,7 @@ export const buildAdjustmentReference = (inputs: {
     '- **Slider range** is what the editor slider shows. The MCP server validates against its own schema (`tools/list`), which is sometimes wider; stay inside the slider range so the user can see and adjust your value. Blank means there is no slider for it.',
     `- \`<band>\` is one of ${HSL_BANDS.map((b) => `\`${b}\``).join(', ')}. \`<channel>\` is one of ${CURVE_CHANNELS.map((c) => `\`${c}\``).join(', ')}. \`<primary>\` is one of ${CALIBRATION_PRIMARIES.map((p) => `\`${p}\``).join(', ')} (for example \`colorCalibration.redHue\`).`,
     '- `relightLights.<light>` describes one item in the `relightLights` array; its defaults apply to a newly placed light, while the array itself defaults to empty. Preserve other lights when replacing the array.',
+    '- **Relight and Fog need a generated map.** `generate_relight_normal_map` and `generate_fog_depth_map` run the same local models as the editor and store the map for the open photo, as one undoable step. Call the tool first, then set `relightLights` or the fog controls; the effect does nothing without its map. They reuse the photo’s existing map, accept `enable: true` to switch the effect on in the same step, and return a small preview. First use may download the same verified weights as the GUI; no cloud inference. Never write `relightNormalMap` or `fogDepthMap` yourself: a map is only valid for the photo it was made for.',
     '- **Masks: yes** means a mask container has the key too, under `masks[i].adjustments`.',
     '- `update_adjustments` merges nested objects, so `{"hsl": {"blues": {"saturation": -20}}}` changes one value.',
     '',
@@ -384,7 +398,13 @@ export const buildAdjustmentReference = (inputs: {
         seen.add(key);
         return byKey.get(key) ?? [];
       });
-      lines.push(`### ${lookup(inputs.enMessages, group.label)}`, '', ...table(groupRows), '');
+      lines.push(
+        `### ${lookup(inputs.enMessages, group.label)}`,
+        '',
+        ...table(groupRows),
+        ...(group.keys.includes('whiteBalance') ? whiteBalancePresetReference() : []),
+        '',
+      );
     }
   }
   const rest = [...byKey.keys()].filter((key) => !seen.has(key));

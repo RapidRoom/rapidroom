@@ -5,7 +5,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { homeDir } from '@tauri-apps/api/path';
 import { toast } from 'react-toastify';
 import i18n from 'i18next';
-import { findAlbum, useLibraryStore } from '../store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from '../store/useLibraryStore';
 import { canvasToolState, useEditorStore } from '../store/useEditorStore';
 import { useUIStore } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
@@ -13,6 +13,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { confirmProjectLeave, enterLibrary, routeLibraryOpen } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
+import { Panel } from '../types/ui';
 import { ImageFile, type FolderNode } from '../types/library';
 import { SelectedImage, HistogramData, WaveformData } from '../types/editor';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
@@ -22,13 +23,21 @@ import { sameAdjustmentValue } from '../utils/editHistory';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { decodeImage } from '../utils/decodeImage';
 import { hasDeferredCacheHistoryMismatch, loadSavedHistory } from '../utils/savedHistory';
-import { debouncedSetHistory, flushEditorDraft, markEditorDraftLoaded } from './useEditorActions';
+import {
+  debouncedSetHistory,
+  flushEditorDraft,
+  markEditorDraftLoaded,
+  waitForPendingEditorSaves,
+} from './useEditorActions';
+import { waitForPhotoWrites } from '../utils/photoWriteQueue';
 import { notifyEmbeddedPreview } from './useImageLoader';
 import { clearLibrarySelection, clearOpenEditorImage } from './useLibraryActions';
-import { computeSortedLibrary } from './useSortedLibrary';
+import { computeCurrentSortedLibrary } from './useSortedLibrary';
 import type { ImageDimensions } from './useImageRenderSize';
 import { getImmichAlbumImages, isImmichAlbumId } from '../utils/immichApi';
 import { mergeExifChunkIntoLibrary, useRapidRoomNavigation } from './useRapidRoomNavigation';
+import { applySmartAlbumRules, parseSmartAlbumRules } from '../utils/smartAlbums';
+import { isClassicPreset } from '../utils/rapidroom/classicPreset';
 
 interface CachedEditorState {
   adjustments: Adjustments;
@@ -95,7 +104,7 @@ const loadExifForImages = async (
   canCommit = () => useLibraryStore.getState().currentFolderPath === expectedFolderPath,
   readOnly = false,
 ) => {
-  const exifSortKeys = ['date_taken', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
+  const exifSortKeys = ['date_taken', 'folder_date', 'iso', 'shutter_speed', 'aperture', 'focal_length'];
   const isExifSortActive = exifSortKeys.includes(sortKey);
   const generation = ++exifLoadGeneration;
   const isCurrent = () => generation === exifLoadGeneration && canCommit();
@@ -185,6 +194,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       ...rapidRoomHomeState,
       currentFolderPath: null,
       activeAlbumId: null,
+      smartAlbumError: null,
       imageList: [],
       imageRatings: {},
       folderTrees: [],
@@ -208,7 +218,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
     const { setLibrary } = useLibraryStore.getState();
     const { setUI } = useUIStore.getState();
 
-    if (!projectPath && selectedImage?.path && cachedEditStateRef.current) {
+    if (!useEditorStore.getState().softProof && !projectPath && selectedImage?.path && cachedEditStateRef.current) {
       globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
     }
     if (transformWrapperRef.current) {
@@ -225,10 +235,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
     const lastActivePath = projectPath ?? selectedImage?.path ?? null;
     const isStillVisible =
-      lastActivePath !== null &&
-      computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState()).some(
-        (img) => img.path === lastActivePath,
-      );
+      lastActivePath !== null && computeCurrentSortedLibrary().some((img) => img.path === lastActivePath);
 
     if (isStillVisible) {
       setLibrary({ libraryActivePath: lastActivePath });
@@ -236,6 +243,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       clearLibrarySelection();
     }
     setUI({ activeView: 'library', slideDirection: 1 });
+    if (isClassicPreset(useSettingsStore.getState().appSettings?.workspacePreset)) {
+      useUIStore.getState().setPanel(Panel.Adjustments);
+    }
   }, [refs]);
 
   const handleBackToLibrary = useCallback(() => {
@@ -255,6 +265,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
 
       if (openInEditor) {
         setUI({ activeView: 'editor' });
+        if (isClassicPreset(useSettingsStore.getState().appSettings?.workspacePreset)) {
+          useUIStore.getState().setPanel(Panel.Adjustments);
+        }
       }
 
       const generation = rapidRoom.beginImageSelection(path);
@@ -264,7 +277,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       flushEditorDraft();
       debouncedSetHistory.flush();
 
-      if (selectedImage?.path && cachedEditStateRef.current) {
+      if (!useEditorStore.getState().softProof && selectedImage?.path && cachedEditStateRef.current) {
         globalImageCache.set(selectedImage.path, cachedEditStateRef.current);
       }
 
@@ -347,8 +360,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           originalSize: cached.originalSize,
           histogram: cached.histogram,
           waveform: cached.waveform,
-          finalPreviewUrl: cached.finalPreviewUrl,
-          uncroppedAdjustedPreviewUrl: cached.uncroppedPreviewUrl,
+          finalPreviewUrl: useEditorStore.getState().softProof ? null : cached.finalPreviewUrl,
+          uncroppedAdjustedPreviewUrl: useEditorStore.getState().softProof ? null : cached.uncroppedPreviewUrl,
         });
 
         let cacheUnverified = true;
@@ -388,13 +401,19 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
             currentResRef.current = 0;
           });
 
-        invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path })
+        void waitForPendingEditorSaves()
+          .then(() => waitForPhotoWrites())
+          .then(() => (isCurrentSelection() ? invoke<LoadedImageMetadata>(Invokes.LoadMetadata, { path }) : undefined))
           .then((metadata) => {
-            if (!isCurrentSelection()) return;
+            if (!metadata || !isCurrentSelection()) return;
             const freshAdjustments = adjustmentsFromMetadata(metadata.adjustments);
             const cacheMatchesDisk = sameAdjustmentValue(cached.adjustments, freshAdjustments);
             cacheUnverified = !cacheMatchesDisk;
-            if (!useEditorStore.getState().isSliderDragging && !cacheMatchesDisk) {
+            if (
+              !useEditorStore.getState().isSliderDragging &&
+              useEditorStore.getState().adjustments === cached.adjustments &&
+              !cacheMatchesDisk
+            ) {
               markEditorDraftLoaded(path, freshAdjustments);
               setEditor({ adjustments: freshAdjustments });
               resetHistory(freshAdjustments, path);
@@ -478,7 +497,8 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       skipHistory = false,
     ) => {
       if (!preserveEditor && !(await confirmProjectLeave())) return;
-      rapidRoom.invalidateLibraryAndExternal();
+      const libraryGeneration = rapidRoom.invalidateLibraryAndExternal();
+      const isCurrentRequest = () => rapidRoom.isCurrentLibraryContext(libraryGeneration);
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
       const { pinnedFolders } = appSettings || { pinnedFolders: [] };
       const { setLibrary, sortCriteria } = useLibraryStore.getState();
@@ -496,12 +516,23 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       if (!preserveEditor) {
         await invoke('cancel_thumbnail_generation');
         clearThumbnailQueue();
-        setLibrary({ isViewLoading: true, activeAlbumId: null, libraryScrollTop: 0 });
+        setLibrary({
+          isViewLoading: true,
+          activeAlbumId: null,
+          smartAlbumError: null,
+          smartAlbumGrouping: null,
+          libraryScrollTop: 0,
+        });
         setProcess({ thumbnails: {}, mediumThumbnails: {} });
         globalImageCache.clear();
         setUI({ activeView: 'library' });
       } else {
-        setLibrary({ isViewLoading: true, activeAlbumId: null });
+        setLibrary({
+          isViewLoading: true,
+          activeAlbumId: null,
+          smartAlbumError: null,
+          smartAlbumGrouping: null,
+        });
       }
 
       try {
@@ -560,7 +591,7 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           files = preloadedImages;
         } else {
           files = await invoke(command, { path });
-          if (useLibraryStore.getState().currentFolderPath !== path) return;
+          if (!isCurrentRequest() || useLibraryStore.getState().currentFolderPath !== path) return;
         }
 
         const initialRatings: Record<string, number> = {};
@@ -571,18 +602,19 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
         });
         setLibrary({ imageRatings: initialRatings });
 
-        await loadExifForImages(files, path, sortCriteria.key, setLibrary);
+        await loadExifForImages(files, path, sortCriteria.key, setLibrary, isCurrentRequest);
 
-        if (!preserveEditor && rapidRoom.mayIndexFolder()) {
+        if (!preserveEditor && isCurrentRequest() && rapidRoom.mayIndexFolder()) {
           invoke(Invokes.StartBackgroundIndexing, { folderPath: path }).catch((err) => {
             console.error('Failed to start background indexing:', err);
           });
         }
       } catch (err) {
+        if (!isCurrentRequest()) return;
         console.error('Failed to load folder contents:', err);
         toast.error('Failed to load images from the selected folder.');
       } finally {
-        if (useLibraryStore.getState().currentFolderPath === path) {
+        if (isCurrentRequest() && useLibraryStore.getState().currentFolderPath === path) {
           useLibraryStore.getState().setLibrary({ isViewLoading: false });
         }
       }
@@ -599,11 +631,15 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       skipHistory = false,
       readOnly = false,
       expectedCardRoot?: string | null,
+      preserveSmartAlbumRules = false,
     ) => {
       if (!preserveEditor && !(await confirmProjectLeave())) return;
       rapidRoom.invalidateLibraryAndExternal();
-      const { setLibrary, sortCriteria } = useLibraryStore.getState();
+      const { setLibrary, albumTree } = useLibraryStore.getState();
       const { setUI } = useUIStore.getState();
+      const album = findAlbumItem(albumTree, albumId);
+      const isSmartAlbum = album?.type === 'smart';
+      const smartRules = isSmartAlbum ? parseSmartAlbumRules(album.rules) : null;
 
       if (!skipHistory) {
         useLibraryStore.getState().pushNavHistory({ type: 'album', path: albumId, albumName, images: imagePaths });
@@ -621,19 +657,32 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       const albumFolderPath = `Album: ${albumName}`;
       const isCurrentAlbum = () => rapidRoom.isCurrentAlbumContext(albumFolderPath, albumId, expectedCardRoot);
 
+      if (smartRules && !preserveSmartAlbumRules) applySmartAlbumRules(smartRules);
       setLibrary({
         isViewLoading: true,
         currentFolderPath: albumFolderPath,
         activeAlbumId: albumId,
+        smartAlbumError: null,
+        ...(isSmartAlbum ? { imageList: [], imageRatings: {}, exifByPath: {} } : { smartAlbumGrouping: null }),
       });
 
+      if (isSmartAlbum && !smartRules) {
+        setLibrary({ isViewLoading: false, smartAlbumError: 'unsupportedVersion', smartAlbumGrouping: null });
+        return false;
+      }
+
       try {
-        const files: ImageFile[] = isImmichAlbumId(albumId)
-          ? await getImmichAlbumImages(albumId)
-          : await invoke(Invokes.GetAlbumImages, { paths: imagePaths, readOnly });
+        const files: ImageFile[] = smartRules
+          ? await invoke(Invokes.ListSmartAlbumImages, {
+              path: smartRules.scope.path,
+              recursive: smartRules.scope.recursive !== false,
+            })
+          : isImmichAlbumId(albumId)
+            ? await getImmichAlbumImages(albumId)
+            : await invoke(Invokes.GetAlbumImages, { paths: imagePaths, readOnly });
         if (!isCurrentAlbum()) return true;
 
-        if (imagePaths.length > 0 && files.length === 0) {
+        if (!smartRules && imagePaths.length > 0 && files.length === 0) {
           toast.warning(i18n.t('contextMenus.toasts.albumFilesUnreachable'));
         }
 
@@ -647,11 +696,18 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           ...(preserveEditor ? {} : { multiSelectedPaths: [], libraryActivePath: null }),
         });
 
-        await loadExifForImages(files, albumFolderPath, sortCriteria.key, setLibrary, isCurrentAlbum, readOnly);
+        const sortKey = useLibraryStore.getState().sortCriteria.key;
+        await loadExifForImages(files, albumFolderPath, sortKey, setLibrary, isCurrentAlbum, readOnly);
         return true;
       } catch (err) {
         console.error('Failed to load album images:', err);
-        toast.error(`Failed to load album: ${err}`);
+        if (smartRules) {
+          if (isCurrentAlbum()) {
+            setLibrary({ imageList: [], imageRatings: {}, exifByPath: {}, smartAlbumError: 'folderUnavailable' });
+          }
+        } else {
+          toast.error(`Failed to load album: ${err}`);
+        }
         return false;
       } finally {
         if (isCurrentAlbum()) {
@@ -682,8 +738,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
       if (target.type === 'folder') {
         handleSelectSubfolder(target.path, false, undefined, true, false, true);
       } else {
-        const album = findAlbum(albumTree, target.path);
-        handleSelectAlbum(target.path, album?.name ?? target.albumName!, album?.images ?? target.images!, false, true);
+        const album = findAlbumItem(albumTree, target.path);
+        const images = album?.type === 'album' ? album.images : (target.images ?? []);
+        handleSelectAlbum(target.path, album?.name ?? target.albumName!, images, false, true);
       }
     },
     [handleSelectSubfolder, handleSelectAlbum],
@@ -810,9 +867,9 @@ export function useAppNavigation({ clearThumbnailQueue, refs }: AppNavigationPro
           try {
             const albumTree = await loadAlbumTree();
 
-            const album = findAlbum(albumTree, activeAlbumId);
+            const album = findAlbumItem(albumTree, activeAlbumId);
             if (album) {
-              await handleSelectAlbum(album.id, album.name, album.images);
+              await handleSelectAlbum(album.id, album.name, album.type === 'album' ? album.images : []);
             } else if (
               !isImmichAlbumId(activeAlbumId) ||
               !(await handleSelectAlbum(activeAlbumId, pathToSelect.slice('Album: '.length), []))

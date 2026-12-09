@@ -163,7 +163,9 @@ fn decode_mask(data_url: &str) -> Option<GrayImage> {
     )
 }
 
-fn sequence_id(request: &SequenceRequest) -> String {
+fn sequence_id(request: &SequenceRequest) -> Result<String, String> {
+    let source = parse_virtual_path(&request.path).0;
+    let fingerprint = proxy::fingerprint(&source)?;
     let mut hasher = DefaultHasher::new();
     let mut parameters = request.parameters.clone();
     if let Some(object) = parameters.as_object_mut() {
@@ -171,7 +173,7 @@ fn sequence_id(request: &SequenceRequest) -> String {
         object.remove("sequence");
     }
     (
-        &request.path,
+        fingerprint,
         &request.kind,
         parameters.to_string(),
         request.reference.to_bits(),
@@ -181,7 +183,7 @@ fn sequence_id(request: &SequenceRequest) -> String {
         .times
         .iter()
         .for_each(|time| time.to_bits().hash(&mut hasher));
-    format!("{:016x}", hasher.finish())
+    Ok(format!("{:016x}", hasher.finish()))
 }
 
 fn mask_for(
@@ -212,18 +214,17 @@ fn mask_for(
     }
 }
 
-struct MaskFrames<'a> {
-    state: &'a AppState,
-    models: &'a AiModels,
-    model: AiMaskModel,
-    path: &'a str,
+struct MaskFrames<'a, F> {
+    mask_fn: F,
+    sequence_id: &'a str,
     subjects: Option<(&'a [f64], Vec<[f64; 4]>)>,
     previous: Option<GrayImage>,
     pending: Vec<(f64, GrayImage)>,
     writer: SequenceWriter,
+    failed_keys: usize,
 }
 
-impl MaskFrames<'_> {
+impl<F> MaskFrames<'_, F> {
     fn flush(&mut self) -> Result<(), String> {
         let encoded: Vec<Result<Vec<u8>, String>> = self
             .pending
@@ -235,22 +236,37 @@ impl MaskFrames<'_> {
         }
         Ok(())
     }
+
+    fn finish(mut self) -> Result<(), String> {
+        if self.failed_keys > 0 {
+            let noun = if self.failed_keys == 1 {
+                "frame"
+            } else {
+                "frames"
+            };
+            return Err(format!(
+                "{} {} could not be analysed",
+                self.failed_keys, noun
+            ));
+        }
+        self.flush()?;
+        self.writer.finish()
+    }
 }
 
-impl Analyzer for MaskFrames<'_> {
+impl<F> Analyzer for MaskFrames<'_, F>
+where
+    F: FnMut(&str, &DynamicImage, Option<[f64; 4]>) -> Result<Value, String>,
+{
     fn key(&mut self, image: &DynamicImage, time: f64) -> Result<Map, String> {
-        let key = format!("{}#video-mask-{:.4}", self.path, time);
+        let key = format!("video-mask-{}-{:016x}", self.sequence_id, time.to_bits());
         let subject = self
             .subjects
             .as_ref()
             .and_then(|(times, boxes)| ai_frames::nearest(times, time).map(|index| boxes[index]));
         let size = (image.width(), image.height());
         let empty = || GrayImage::new(size.0, size.1);
-        let mask = match or_empty_mask(
-            mask_for(self.state, self.models, self.model, &key, image, subject),
-            IDENTITY,
-            None,
-        ) {
+        let mask = match or_empty_mask((self.mask_fn)(&key, image, subject), IDENTITY, None) {
             Ok((result, _)) => result["maskDataBase64"]
                 .as_str()
                 .and_then(decode_mask)
@@ -258,6 +274,7 @@ impl Analyzer for MaskFrames<'_> {
                 .unwrap_or_else(empty),
             Err(error) => {
                 log::warn!("AI mask key frame at {:.3}s failed: {}", time, error);
+                self.failed_keys += 1;
                 self.previous
                     .clone()
                     .filter(|mask| mask.dimensions() == size)
@@ -295,7 +312,7 @@ fn compute(
     request: &SequenceRequest,
     progress: &dyn Fn(f32),
 ) -> Result<String, String> {
-    let id = sequence_id(request);
+    let id = sequence_id(request)?;
     if load(app, &id).is_some() {
         return Ok(id);
     }
@@ -323,14 +340,15 @@ fn compute(
     let context = crate::render::gpu::context::shared_gpu_context()?;
     let state = app.state::<AppState>();
     let mut analyzer = MaskFrames {
-        state: &state,
-        models,
-        model,
-        path: &request.path,
+        mask_fn: |key: &str, image: &DynamicImage, subject: Option<[f64; 4]>| {
+            mask_for(&state, models, model, key, image, subject)
+        },
+        sequence_id: &id,
         subjects,
         previous: None,
         pending: Vec::new(),
         writer: SequenceWriter::create(&target)?,
+        failed_keys: 0,
     };
     ai_frames::analyze(
         &Run {
@@ -349,11 +367,10 @@ fn compute(
         },
         &mut analyzer,
     )?;
-    analyzer.flush()?;
     if tracking::cancelled() {
         return Err(ai_frames::CANCELLED.to_string());
     }
-    analyzer.writer.finish()?;
+    analyzer.finish()?;
     Ok(id)
 }
 
@@ -398,3 +415,7 @@ pub async fn video_ai_mask_sequence(
     })
     .await?
 }
+
+#[cfg(test)]
+#[path = "rapidroom_ai_masks_tests.rs"]
+mod tests;

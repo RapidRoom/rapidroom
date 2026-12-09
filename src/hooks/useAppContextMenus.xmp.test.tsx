@@ -382,4 +382,22 @@ describe('public XMP import state and history', () => {
     vi.advanceTimersByTime(600);
     expect(invoke.mock.calls.map(([name]) => name)).toEqual([Invokes.ImportMatchingXmpSidecarsInFolder]);
   });
+
+  it('keeps canvas reset undoable instead of replacing History', async () => {
+    mockCommand('get_default_raw_lens_adjustments', () => ({}));
+    mockCommand('save_applied_preset', () => undefined);
+    const actions = menus();
+    actions.handleEditorContextMenu(event);
+    const options = mocks.menu.mock.calls.at(-1)![2] as Option[];
+    const reset = options.find((option) => option.label === 'contextMenus.editor.resetAdjustments')!;
+    const confirm = reset.submenu!.find(
+      (option) =>
+        option.label === 'contextMenus.editor.confirmReset' || option.label === 'contextMenus.editor.resetToDefaults',
+    )!;
+    await confirm.onClick!();
+
+    expect(useEditorStore.getState().history).toEqual([INITIAL_ADJUSTMENTS, draft, INITIAL_ADJUSTMENTS]);
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().adjustments).toBe(draft);
+  });
 });

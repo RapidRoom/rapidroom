@@ -1,0 +1,12 @@
+{
+  "id": "ai-mask-bitmap-cache",
+  "title": "Reuse decoded AI mask bitmaps when changing mask controls",
+  "category": "performance",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Preview renders reuse bounded, content-keyed mask bitmaps and avoid serializing the full image payload into the render cache key."
+}

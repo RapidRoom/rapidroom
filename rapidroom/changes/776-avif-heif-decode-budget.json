@@ -1,0 +1,13 @@
+{
+  "id": "avif-heif-decode-budget",
+  "title": "Reject implausible AVIF and HEIF dimensions before decoding",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Applies the still-image pixel budget to AVIF and HEIF container headers before full decode."
+}

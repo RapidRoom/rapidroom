@@ -28,18 +28,21 @@ pub(crate) fn persist_enabled(app: &AppHandle, enabled: bool) -> Result<(), Stri
 #[tauri::command]
 pub fn mcp_control_status(app_handle: AppHandle) -> Value {
     #[cfg(feature = "mcp")]
-    let port = *app_handle
-        .state::<crate::app::state::AppState>()
-        .mcp
-        .port
-        .lock()
-        .unwrap();
+    {
+        let state = app_handle.state::<crate::app::state::AppState>();
+        let mirror = state.mcp.mirror.lock().unwrap();
+        control_status(&mirror)
+    }
     #[cfg(not(feature = "mcp"))]
-    let port = {
+    {
         let _ = app_handle;
-        0_u16
-    };
-    json!({"available":cfg!(feature="mcp"),"enabled":port!=0,"port":port})
+        json!({"available":false,"enabled":false,"port":0,"generation":0})
+    }
+}
+
+#[cfg(feature = "mcp")]
+pub(crate) fn control_status(mirror: &crate::app::state::McpMirror) -> Value {
+    json!({"available":true,"enabled":mirror.port!=0,"port":mirror.port,"generation":mirror.generation})
 }
 
 #[tauri::command]

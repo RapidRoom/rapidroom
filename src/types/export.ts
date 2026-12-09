@@ -1,3 +1,4 @@
+import type { PrintProfileOptions } from '../utils/rapidroom/printProfile';
 import type { Progress } from './library';
 
 export enum FileFormats {
@@ -55,7 +56,7 @@ export const hasPaddedSequence = (template: string): boolean => PADDED_SEQUENCE.
 export const DEFAULT_FILENAME_TEMPLATE = '{original_filename}_edited';
 
 export const isUniqueFilenameTemplate = (template: string): boolean =>
-  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || hasPaddedSequence(template);
+  UNIQUE_FILENAME_VARIABLES.some((variable) => template.includes(variable)) || PADDED_SEQUENCE.test(template);
 
 export type TiffBitDepth = 8 | 16;
 
@@ -116,6 +117,7 @@ export const COLOR_SPACE_FILE_FORMATS: Array<string> = [
 export const HDR_FILE_FORMATS: Array<string> = [FileFormats.Jpeg, FileFormats.Jxl];
 export const DEFAULT_HDR_HEADROOM = 2;
 
+export const DEFAULT_STRIP_PRIVATE_METADATA = true;
 export const DEFAULT_EXPORT_DPI = 96;
 export const MAX_EXPORT_DPI = 65535;
 
@@ -137,6 +139,7 @@ export enum ConflictAction {
 }
 
 export interface ExportSettings {
+  printProfile?: PrintProfileOptions | null;
   instagram?: { ratio: InstagramRatio; framesByPath: Record<string, InstagramFrame> } | null;
   filenameTemplate: string | null;
   jpegQuality: number;
@@ -163,6 +166,7 @@ export interface ExportSettings {
     color: string;
   } | null;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   watermark: WatermarkSettings | null;
   exportMasks?: boolean;
   exportOriginal?: {
@@ -280,6 +284,7 @@ export interface ExportPreset {
   keepMetadata: boolean;
   preserveTimestamps: boolean;
   stripGps: boolean;
+  stripPrivateMetadata?: boolean;
   exportMasks?: boolean;
   exportOriginal?: boolean;
   originalCrop?: boolean;

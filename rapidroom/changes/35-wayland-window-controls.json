@@ -1,0 +1,13 @@
+{
+  "id": "wayland-window-controls",
+  "title": "Follow compositor window state and offer Linux titlebar control overrides",
+  "category": "platform",
+  "landed": "2026-10-12",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Codex)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "GTK window-state events drive the maximize/restore icon. Auto hides Minimize only on positively detected native Hyprland; Maximize remains available for resizable windows. Settings Auto/Always show/Hide overrides affect app titlebar controls and retain Close."
+}

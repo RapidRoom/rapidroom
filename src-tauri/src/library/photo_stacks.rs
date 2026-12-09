@@ -130,8 +130,24 @@ fn persist_with(
 }
 
 pub(crate) fn expanded(paths: &[String]) -> Result<Vec<PathBuf>, String> {
-    let selected: Vec<PathBuf> = paths.iter().map(|p| source(p)).collect::<Result<_, _>>()?;
-    let mut all = selected.clone();
+    expand(paths, true)
+}
+
+/// Stack structure edits stay strict. Only metadata commands pass unsupported
+/// paths through untouched and ignore unreadable neighbour sidecars.
+fn expand(paths: &[String], strict: bool) -> Result<Vec<PathBuf>, String> {
+    let mut all = Vec::with_capacity(paths.len());
+    let mut selected = Vec::new();
+    for path in paths {
+        match source(path) {
+            Ok(source) => {
+                all.push(source.clone());
+                selected.push(source);
+            }
+            Err(error) if strict => return Err(error),
+            Err(_) => all.push(PathBuf::from(path)),
+        }
+    }
     let mut ids: HashMap<PathBuf, HashSet<String>> = HashMap::new();
     for path in &selected {
         let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
@@ -149,7 +165,12 @@ pub(crate) fn expanded(paths: &[String]) -> Result<Vec<PathBuf>, String> {
                 continue;
             }
             let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-            if let Some(stack) = metadata(&sidecar)?.stack
+            let neighbour = if strict {
+                metadata(&sidecar)?.stack
+            } else {
+                metadata(&sidecar).ok().and_then(|meta| meta.stack)
+            };
+            if let Some(stack) = neighbour
                 && stack_ids.contains(&stack.id)
             {
                 members.push((stack.position, source(&path.to_string_lossy())?));
@@ -166,7 +187,7 @@ pub(crate) fn expanded(paths: &[String]) -> Result<Vec<PathBuf>, String> {
 pub(crate) fn metadata_paths(paths: &[String]) -> Result<Vec<String>, String> {
     let (virtual_paths, physical): (Vec<_>, Vec<_>) =
         paths.iter().cloned().partition(|p| p.contains("?vc="));
-    let mut targets: Vec<String> = expanded(&physical)?
+    let mut targets: Vec<String> = expand(&physical, false)?
         .iter()
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
@@ -416,21 +437,30 @@ pub async fn preview_photo_stacks(
         let mut bias = HashMap::new();
         let mut seen = HashSet::new();
         for path in paths {
-            let path = source(&path)?;
-            if !seen.insert(std::fs::canonicalize(&path).map_err(|e| e.to_string())?) {
+            let path = match source(&path) {
+                Ok(path) => path,
+                Err(_) => continue,
+            };
+            let Ok(identity) = std::fs::canonicalize(&path) else {
+                continue;
+            };
+            if !seen.insert(identity) {
                 continue;
             }
             let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
-            let meta = metadata(&sidecar)?;
+            // Apply refuses a batch holding an unreadable sidecar, so such a photo is not offered.
+            let Ok(meta) = metadata(&sidecar) else {
+                continue;
+            };
             if meta.stack.is_some() {
                 continue;
             }
             let exif = meta.exif.unwrap_or_else(|| {
-                crate::library::file_ops::read_file_mapped(&path)
-                    .map(|bytes| {
-                        crate::metadata::exif_processing::read_exif_data_from_bytes(
+                crate::decode::rapidroom_image_loader::RawFile::open(&path)
+                    .map(|file| {
+                        crate::metadata::exif_processing::read_exif_data_in(
                             &path.to_string_lossy(),
-                            &bytes,
+                            &file,
                         )
                     })
                     .unwrap_or_default()
@@ -601,6 +631,148 @@ mod tests {
         assert!(time_groups(bracket, 0.9).unwrap().is_empty());
         assert_eq!(d("1/2"), chrono::Duration::milliseconds(500));
         assert_eq!(d("1/0"), chrono::Duration::zero());
+    }
+
+    #[test]
+    fn metadata_expansion_keeps_videos_and_ignores_unreadable_neighbours() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.jpg");
+        let second = dir.path().join("second.jpg");
+        let broken = dir.path().join("broken.jpg");
+        let video = dir.path().join("clip.mp4");
+        for path in [&first, &second, &broken, &video] {
+            std::fs::write(path, b"fixture").unwrap();
+        }
+        for (path, position) in [(&first, 0), (&second, 1)] {
+            let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+            std::fs::write(
+                sidecar,
+                serde_json::to_vec(&serde_json::json!({
+                    "stack": {"id": "stack-1", "position": position}
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        let (_, broken_sidecar) = parse_virtual_path(&broken.to_string_lossy());
+        std::fs::write(broken_sidecar, b"{ broken").unwrap();
+
+        let mut paths = metadata_paths(&[
+            first.to_string_lossy().into_owned(),
+            video.to_string_lossy().into_owned(),
+        ])
+        .unwrap();
+        paths.sort();
+        let mut expected = vec![
+            std::fs::canonicalize(first)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            std::fs::canonicalize(second)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            video.to_string_lossy().into_owned(),
+        ];
+        expected.sort();
+        assert_eq!(paths, expected);
+    }
+
+    #[test]
+    fn preview_skips_videos_video_projects_and_missing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.jpg");
+        let second = dir.path().join("second.jpg");
+        let video = dir.path().join("clip.mp4");
+        let project = dir.path().join("project.rrproj");
+        let missing = dir.path().join("missing.jpg");
+        for path in [&first, &second, &video, &project] {
+            std::fs::write(path, b"fixture").unwrap();
+        }
+        for (path, date) in [
+            (&first, "2026:10:12 12:00:00"),
+            (&second, "2026:10:12 12:00:01"),
+        ] {
+            let (_, sidecar) = parse_virtual_path(&path.to_string_lossy());
+            std::fs::write(
+                sidecar,
+                serde_json::to_vec(&serde_json::json!({
+                    "exif": {"DateTimeOriginal": date, "ExposureTime": "1/100"}
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        let paths = [first.clone(), video, project, missing, second.clone()]
+            .map(|path| path.to_string_lossy().into_owned())
+            .into();
+        let groups = tauri::async_runtime::block_on(preview_photo_stacks(paths, 1.0)).unwrap();
+        assert_eq!(
+            groups,
+            vec![vec![
+                first.to_string_lossy().into_owned(),
+                second.to_string_lossy().into_owned(),
+            ]]
+        );
+    }
+
+    fn jpeg_taken_at(date: &str) -> Vec<u8> {
+        let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+        // IFD0: one entry, a pointer to the Exif IFD at offset 26.
+        tiff.extend([1, 0, 0x69, 0x87, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0]);
+        // Exif IFD: DateTimeOriginal, 20 ASCII bytes at offset 44.
+        tiff.extend([1, 0, 0x03, 0x90, 2, 0, 20, 0, 0, 0, 44, 0, 0, 0, 0, 0, 0, 0]);
+        tiff.extend(date.as_bytes());
+        tiff.push(0);
+        let mut app1 = b"Exif\0\0".to_vec();
+        app1.extend(tiff);
+        let length = (app1.len() as u16 + 2).to_be_bytes();
+        let fixture = include_bytes!("../../tests/fixtures/jpeg-metadata/progressive.jpg");
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1, length[0], length[1]];
+        jpeg.extend(app1);
+        jpeg.extend(&fixture[2..]);
+        jpeg
+    }
+
+    #[test]
+    fn preview_skips_corrupt_sidecars_and_apply_stays_strict() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.jpg");
+        let second = dir.path().join("second.jpg");
+        let broken = dir.path().join("broken.jpg");
+        for (path, date) in [
+            (&first, "2026:10:12 12:00:00"),
+            (&broken, "2026:10:12 12:00:00"),
+            (&second, "2026:10:12 12:00:01"),
+        ] {
+            std::fs::write(path, jpeg_taken_at(date)).unwrap();
+        }
+        let (_, broken_sidecar) = parse_virtual_path(&broken.to_string_lossy());
+        std::fs::write(broken_sidecar, b"{ broken").unwrap();
+
+        let name = |path: &Path| path.to_string_lossy().into_owned();
+        let paths = [&first, &broken, &second].map(|path| name(path)).into();
+        let groups = tauri::async_runtime::block_on(preview_photo_stacks(paths, 1.0)).unwrap();
+        assert_eq!(groups, vec![vec![name(&first), name(&second)]]);
+        // Every group the preview offers can be applied.
+        assert_eq!(apply_photo_stacks_on_disk(groups).unwrap().len(), 2);
+        let refused = apply_photo_stacks_on_disk(vec![vec![name(&broken), name(&first)]]);
+        assert!(refused.unwrap_err().contains("Cannot read sidecar"));
+    }
+
+    #[test]
+    fn stack_edits_still_reject_videos() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("a.jpg");
+        let video = dir.path().join("clip.mp4");
+        std::fs::write(&photo, b"fixture").unwrap();
+        std::fs::write(&video, b"fixture").unwrap();
+        let paths = vec![
+            photo.to_string_lossy().into_owned(),
+            video.to_string_lossy().into_owned(),
+        ];
+        assert!(edit_photo_stack_on_disk(paths, StackAction::Stack).is_err());
+        assert!(!dir.path().join("clip.mp4.rrdata").exists());
     }
 
     #[test]

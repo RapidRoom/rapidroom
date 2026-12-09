@@ -6,9 +6,8 @@ import { Invokes } from '../types/invokes';
 import { ImageFlag } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
-import { useSettingsStore } from '../store/useSettingsStore';
 import { useUIStore } from '../store/useUIStore';
-import { computeSortedLibrary } from '../hooks/useSortedLibrary';
+import { computeCurrentSortedLibrary } from '../hooks/useSortedLibrary';
 import { afterPendingLibraryMetadataWrites, enqueueLibraryMetadataWrite } from './libraryMetadataWrites';
 
 interface MetadataSnapshot {
@@ -157,7 +156,7 @@ export function showFilterExitUndo(activePath: string, count: number, snapshot: 
             current !== active
           )
             return;
-          const visible = computeSortedLibrary(useLibraryStore.getState(), useSettingsStore.getState());
+          const visible = computeCurrentSortedLibrary();
           const paths = new Set(visible.map((image) => image.path));
           if (!paths.has(activePath)) return;
           useLibraryStore.getState().setLibrary({

@@ -367,21 +367,11 @@ fn describe(path: String) -> RecentProject {
 }
 
 fn sanitized_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let trimmed = cleaned.trim_matches(|c: char| c.is_whitespace() || c == '.');
-    if trimmed.is_empty() {
+    let name = crate::library::file_naming::portable_stem(name, '_');
+    if name.is_empty() {
         "Untitled".to_string()
     } else {
-        trimmed.to_string()
+        name
     }
 }
 
@@ -389,9 +379,16 @@ fn sanitized_name(name: &str) -> String {
 pub fn video_save_project(
     path: String,
     revision: u64,
+    existing_only: Option<bool>,
     app_handle: AppHandle,
     video: State<'_, VideoState>,
 ) -> Result<(), String> {
+    // An autosave for an already-moved session must never recreate the source.
+    if existing_only.unwrap_or(false)
+        && !Path::new(&path).try_exists().map_err(|e| e.to_string())?
+    {
+        return Err(format!("Project file no longer exists: {path}"));
+    }
     let revision = video.revisions.get(revision)?;
     crate::video::proxy::pin_project(
         &app_handle,
@@ -584,30 +581,5 @@ pub async fn video_rename_project(
 }
 
 #[cfg(test)]
-mod card_mode_tests {
-    use super::rename_project_file;
-    use crate::decode::formats::VIDEO_PROJECT_EXTENSION;
-    use crate::library::file_ops::CARD_READ_ONLY_ERROR;
-    use crate::library::file_ops::card_mode_test_support::{CardMode, folders, snapshot};
-
-    #[test]
-    fn renaming_project_refuses_card_paths_and_allows_library_paths() {
-        let f = folders();
-        let card_proj = f.dcim.join(format!("reel.{VIDEO_PROJECT_EXTENSION}"));
-        std::fs::write(&card_proj, "{}").unwrap();
-        let lib_proj = f.library.join(format!("reel.{VIDEO_PROJECT_EXTENSION}"));
-        std::fs::write(&lib_proj, "{}").unwrap();
-        let _mode = CardMode::on(&f.card);
-        let before = snapshot(&f.card);
-
-        assert_eq!(
-            rename_project_file(&card_proj, "renamed").unwrap_err(),
-            CARD_READ_ONLY_ERROR
-        );
-        assert_eq!(snapshot(&f.card), before);
-
-        let renamed = rename_project_file(&lib_proj, "renamed").unwrap();
-        assert!(!lib_proj.exists());
-        assert!(renamed.exists());
-    }
-}
+#[path = "rapidroom_project_files_card_mode_tests.rs"]
+mod card_mode_tests;

@@ -280,6 +280,52 @@ describe('Denoise dialog cancellation', () => {
   });
 });
 
+describe('Okeinla download consent', () => {
+  async function chooseOkeinla() {
+    await click(container.querySelector('button[aria-haspopup="listbox"]')!);
+    const option = [...document.querySelectorAll('[role="option"]')].find(
+      (el) => el.textContent === 'modals.denoise.presetOkeinla',
+    )!;
+    await click(option);
+  }
+
+  it('downloads nothing until the person ticks the consent box', async () => {
+    mockCommand(Invokes.ApplyDenoising, () => {});
+    mockCommand(Invokes.OkeinlaModelInstalled, () => false);
+    await mount();
+    await chooseOkeinla();
+    expect(container.textContent).toContain('modals.denoise.okeinlaConsent');
+    expect(button('btnStart').disabled).toBe(true);
+    await click(button('btnStart'));
+    expect(calls(Invokes.ApplyDenoising)).toEqual([]);
+    await click(container.querySelector('input[type="checkbox"]')!);
+    expect(button('btnStart').disabled).toBe(false);
+    await click(button('btnStart'));
+    expect(calls(Invokes.ApplyDenoising)).toEqual([
+      {
+        jobId: 1,
+        path: '/photos/a.raw',
+        intensity: 1,
+        method: 'okeinla',
+        sharpen: true,
+        allowModelDownload: true,
+      },
+    ]);
+  });
+
+  it('runs an installed model without asking or allowing a download', async () => {
+    mockCommand(Invokes.ApplyDenoising, () => {});
+    mockCommand(Invokes.OkeinlaModelInstalled, () => true);
+    await mount();
+    await chooseOkeinla();
+    expect(container.textContent).not.toContain('modals.denoise.okeinlaConsent');
+    await click(button('btnStart'));
+    expect(calls(Invokes.ApplyDenoising)).toEqual([
+      { jobId: 1, path: '/photos/a.raw', intensity: 1, method: 'okeinla', sharpen: true },
+    ]);
+  });
+});
+
 describe('AI raw denoise presets', () => {
   it('defaults to Best with separate sharpening and hides BM3D until More methods', async () => {
     await mount();

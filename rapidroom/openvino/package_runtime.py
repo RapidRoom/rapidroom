@@ -21,6 +21,15 @@ RUNTIME = Path('usr/lib/RapidRoom/resources/openvino-cpu/runtime')
 SUFFIX = {'deb': '*.deb', 'rpm': '*.rpm', 'appimage': '*.AppImage'}
 # LICENSE is the plain AGPL v3 text; nothing in the project grants "or later".
 RPM_LICENSE = 'AGPL-3.0-only'
+# The Intel GPU plugin links libOpenCL.so.1 and needs Intel's compute runtime behind it. Both are
+# optional: without them the plugin does not load and the AI models run on the CPU, so a CPU-only
+# machine must still install. The ICD loader is small and vendor-neutral, so it is Recommended.
+# Intel's runtime (hundreds of MB with its compiler) is Suggested only; people with an Intel GPU
+# install it for GPU AI. AppImages cannot declare dependencies.
+WEAK_DEPENDENCIES = {
+    'deb': {'Recommends': ['ocl-icd-libopencl1'], 'Suggests': ['intel-opencl-icd']},
+    'rpm': {'Recommends': ['libOpenCL.so.1()(64bit)'], 'Suggests': ['intel-opencl']},
+}
 
 
 def manifest(root):
@@ -133,13 +142,31 @@ def rebuild_appimage(package, contents, output):
     output.chmod(package.stat().st_mode & 0o777)
 
 
+def add_deb_weak_dependencies(control):
+    """Merge WEAK_DEPENDENCIES['deb'] into a control file's Recommends/Suggests fields."""
+    for field, wanted in WEAK_DEPENDENCIES['deb'].items():
+        match = re.search(r'^' + field + r':[ \t]*(.*)$', control, flags=re.M)
+        if match:
+            current = [item.strip() for item in match.group(1).split(',') if item.strip()]
+            merged = current + [item for item in wanted if item not in current]
+            control = control[:match.start()] + field + ': ' + ', '.join(merged) + control[match.end():]
+        else:
+            line = field + ': ' + ', '.join(wanted) + '\n'
+            description = re.search(r'^Description:', control, flags=re.M)
+            if description:
+                control = control[:description.start()] + line + control[description.start():]
+            else:
+                control = control.rstrip('\n') + '\n' + line
+    return control
+
+
 def rebuild_deb(contents, output):
     control = contents / 'DEBIAN/control'
     size = subprocess.check_output(['du', '-sk', '--exclude=DEBIAN', str(contents)], text=True).split()[0]
     text, count = re.subn(r'^Installed-Size:.*$', 'Installed-Size: ' + size, control.read_text(), flags=re.M)
     if count != 1:
         raise ValueError('Expected one Debian Installed-Size field')
-    control.write_text(text)
+    control.write_text(add_deb_weak_dependencies(text))
     # Keep Debian's package-integrity inventory in sync with the restored files.
     rows = []
     for path in sorted(contents.rglob('*')):
@@ -187,6 +214,7 @@ debuginfo, no build-id links: the restored native bytes must survive as-is.
             raise ValueError('Packaged path missing from restored tree: ' + name)
         lines.append(('%dir ' if path.is_dir() and not path.is_symlink() else '') + quoted(name))
     recommends = [r for r in rpm_query(package, '[%{RECOMMENDNAME}\n]').split('\n') if r]
+    recommends += [r for r in WEAK_DEPENDENCIES['rpm']['Recommends'] if r not in recommends]
     top = output.parent / 'rpmbuild'
     spec = top / 'rapidroom.spec'
     spec.parent.mkdir(parents=True)
@@ -204,6 +232,7 @@ debuginfo, no build-id links: the restored native bytes must survive as-is.
         'Name: ' + meta['NAME'], 'Version: ' + meta['VERSION'], 'Release: ' + meta['RELEASE'],
         'Summary: ' + summary, 'License: ' + RPM_LICENSE, 'URL: ' + url,
         *['Recommends: ' + r for r in recommends],
+        *['Suggests: ' + r for r in WEAK_DEPENDENCIES['rpm']['Suggests']],
         '', '%description', meta['DESCRIPTION'].replace('%', '%%'),
         '', '%install', 'cp -a "%{rr_tree}/." "%{buildroot}/"',
         '', '%files', '%defattr(-,root,root,-)', *lines, '']))
@@ -214,6 +243,26 @@ debuginfo, no build-id links: the restored native bytes must survive as-is.
     if len(built) != 1:
         raise ValueError('Expected exactly one rebuilt RPM')
     os.replace(built[0], output)
+
+
+def check_weak_dependencies(package, kind):
+    """The finished package must carry the optional GPU dependencies, and none of them as hard ones."""
+    if kind == 'deb':
+        fields = {field: subprocess.check_output(['dpkg-deb', '--field', str(package), field], text=True)
+                  for field in ('Depends', 'Recommends', 'Suggests')}
+        hard = fields['Depends']
+    elif kind == 'rpm':
+        fields = {'Recommends': rpm_query(package, '[%{RECOMMENDNAME}\n]'),
+                  'Suggests': rpm_query(package, '[%{SUGGESTNAME}\n]')}
+        hard = rpm_query(package, '[%{REQUIRENAME}\n]')
+    else:
+        return
+    for field, wanted in WEAK_DEPENDENCIES[kind].items():
+        for name in wanted:
+            if name not in fields[field]:
+                raise ValueError(kind + ' package is missing ' + field + ': ' + name)
+            if name in hard:
+                raise ValueError(kind + ' package requires ' + name + ' instead of listing it as optional')
 
 
 def finalize(root, target, kinds):
@@ -237,4 +286,5 @@ def finalize(root, target, kinds):
             check = folder / 'check'
             check.mkdir()
             verify_tree(root, extract(output, kind, check))
+            check_weak_dependencies(output, kind)
             os.replace(output, package)

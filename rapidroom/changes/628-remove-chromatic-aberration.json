@@ -1,0 +1,14 @@
+{
+  "id": "lightroom-remove-chromatic-aberration",
+  "title": "Remove Chromatic Aberration: lateral CA measured from the photo, with Lightroom's AutoLateralCA mapped",
+  "category": "feature",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom with Claude; estimator adapted from pch/rawmakase@82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4 (MIT)",
+  "commits": ["https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "New 'Remove Chromatic Aberration' switch (autoLateralCa, off by default) in the Chromatic Aberration section. Strong radial edges are used to fit red and blue alignment at sub-pixel accuracy. RAWs are measured before highlight reconstruction and colour noise reduction; a reliable fit replaces the profile's lateral CA during raw develop, even with lens TCA disabled. An inconclusive fit keeps the existing lens setting. Distortion and vignetting still follow the lens profile. A full-size measurement is reused across recipes of the same source. The crs:AutoLateralCA setting is preserved on Lightroom recipe and preset import and on XMP export."
+}
