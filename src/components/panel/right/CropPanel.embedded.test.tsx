@@ -47,14 +47,56 @@ it('mounting and changing embedded Lens/Transform panels preserves an existing r
   root = createRoot(node);
   await act(async () => root!.render(<CropPanel section="lens" />));
   expect(node.textContent).toContain('modals.lensCorrection.title');
-  expect(node.textContent).not.toContain('editor.crop.aspectRatioHeading');
-  expect(node.textContent).not.toContain('modals.transform.geometry');
+  expect(concealed(node, 'header')).toBe(true);
+  expect(concealed(node, 'transform')).toBe(true);
+  expect(concealed(node, 'lens')).toBe(false);
   expect(useEditorStore.getState().adjustments).toBe(adjustments);
   await act(async () => root!.render(<CropPanel section="transform" />));
   expect(node.textContent).toContain('modals.transform.title');
-  expect(node.textContent).not.toContain('modals.lensCorrection.title');
+  expect(concealed(node, 'lens')).toBe(true);
+  expect(concealed(node, 'transform')).toBe(false);
   expect(useEditorStore.getState().adjustments).toBe(adjustments);
   expect(useEditorStore.getState().history).toBe(history);
+});
+
+function parts(root: ParentNode, part: string) {
+  return [...root.querySelectorAll<HTMLElement>(`[data-crop-section="${part}"]`)];
+}
+
+function concealed(root: ParentNode, part: string) {
+  const nodes = parts(root, part);
+  expect(nodes.length).toBeGreaterThan(0);
+  return nodes.every((el) => el.hidden && el.hasAttribute('inert'));
+}
+
+it('keeps inactive crop sections mounted but not focusable, and shows them when the section matches', async () => {
+  invoke.mockImplementation(async (command) => (command === 'load_settings' ? {} : []));
+  useEditorStore.setState({
+    selectedImage: { path: '/test.raw', width: 4608, height: 3072, isReady: true, exif: {} } as SelectedImage,
+  });
+  node = document.createElement('div');
+  document.body.append(node);
+  root = createRoot(node);
+  await act(async () => root!.render(<CropPanel section="lens" />));
+  const hiddenButton = node.querySelector<HTMLButtonElement>('button[data-crop-section="header"]');
+  expect(hiddenButton).toBeTruthy();
+  // jsdom's focus() ignores the HTML hidden and inert rules. Browsers use this
+  // ancestor state to drop the control from tab order and the accessibility tree.
+  expect(hiddenButton!.closest('[hidden], [inert]')).not.toBeNull();
+  const lensButton = [...node.querySelectorAll<HTMLButtonElement>('[data-crop-section="lens"] button')].find(
+    (button) => button.closest('[hidden], [inert]') === null,
+  );
+  expect(lensButton).toBeTruthy();
+  lensButton!.focus();
+  expect(document.activeElement).toBe(lensButton);
+  await act(async () => root!.render(<CropPanel section="all" />));
+  for (const part of ['header', 'transform', 'lens']) {
+    for (const el of parts(node, part)) expect(el.hidden).toBe(false);
+  }
+  const shown = node.querySelector<HTMLButtonElement>('button[data-crop-section="header"]');
+  expect(shown).toBeTruthy();
+  shown!.focus();
+  expect(document.activeElement).toBe(shown);
 });
 
 it('reviewer: embedded Lens and Transform do not duplicate crop-only keyboard handlers', async () => {

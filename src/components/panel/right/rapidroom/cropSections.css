@@ -1,0 +1,9 @@
+/* Lightroom workspace shows Transform or Lens alone. The other regions stay
+   mounted and are concealed here, instead of unmounting them behind a
+   conditional that re-indents the upstream JSX. */
+[data-crop-mode='transform'] [data-crop-section='header'],
+[data-crop-mode='lens'] [data-crop-section='header'],
+[data-crop-mode='transform'] [data-crop-section='lens'],
+[data-crop-mode='lens'] [data-crop-section='transform'] {
+  display: none;
+}

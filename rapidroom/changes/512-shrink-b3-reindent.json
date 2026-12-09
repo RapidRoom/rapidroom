@@ -1,0 +1,14 @@
+{
+  "id": "shrink-b3-reindent",
+  "title": "Restore upstream formatting in shared Crop and app-shell files",
+  "category": "ci",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (fork shrink, part of #512)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Crop panel sections that the Lightroom workspace is not showing stay mounted and are concealed with hidden and inert, instead of a conditional that re-indented the upstream JSX. The editor and library error boundaries stay inside the same column div, mounted from the RapidRoom app hook, so that JSX keeps upstream's indentation. No rendered-output change. Other shared frontend files were left as they are: restoring their whitespace failed prettier."
+}
