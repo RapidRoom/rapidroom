@@ -1,5 +1,5 @@
 use super::*;
-use image::{Rgb, RgbImage};
+use image::{Luma, Rgb, RgbImage};
 
 const SIZE: u32 = 128;
 const EDGE_X: u32 = 68;

@@ -3,7 +3,7 @@
 //! Saved foreground masks are stored bitmaps and never pass through here.
 
 use image::imageops::{self, FilterType};
-use image::{DynamicImage, GrayImage, Luma};
+use image::{DynamicImage, GrayImage};
 
 use crate::ai::guided_filter::fast_color_guided_filter;
 
