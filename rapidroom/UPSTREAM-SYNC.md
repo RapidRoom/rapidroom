@@ -68,6 +68,12 @@ Some RapidRoom functions in `rapidroom_*.rs` siblings started as copies of an up
 | --- | --- | --- |
 | `extract_metadata` in `src-tauri/src/metadata/exif_processing.rs` | `extract_metadata_in` in `metadata/rapidroom_exif_processing.rs` | 2026-12-08 (#838) |
 | `convert_xmp_to_preset` and `BASIC_MAPPINGS` in `src-tauri/src/library/preset_converter.rs` | `convert_xmp_to_preset_with_crop` and `BASIC_MAPPINGS` in `library/rapidroom_preset_converter.rs` | 2026-12-08 (#838) |
+| `develop_raw_image` in `src-tauri/src/decode/raw_processing.rs` | `develop_raw` in `decode/rapidroom_raw_processing.rs` | 2026-12-08 (#512) |
+| `write_unique_output` in `src-tauri/src/library/file_ops.rs` | `persist_unique_output` in `library/rapidroom_file_ops.rs` | 2026-12-08 (#512) |
+| `sync_album_path_changes` in `src-tauri/src/library/albums.rs` | `apply_path_changes_to_tree` in `library/rapidroom_albums.rs` | 2026-12-08 (#512) |
+| `clear_all_sidecars` in `src-tauri/src/library/sidecars.rs` | `clear_all_sidecars_blocking` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `extract_tile_mirror` in `src-tauri/src/ai/tiling.rs` | `extract_upscale_tile` and `extract_tile_reflect` in `ai/rapidroom_tiling.rs` | 2026-12-08 (#512) |
+| `decode_s16` in `src-tauri/src/video/audio.rs` | `open_s16` in `video/rapidroom_audio.rs` | 2026-12-08 (#512) |
 
 In every sync, run `git log --oneline <previous upstream base>..<new upstream base> -- <upstream file>` for each row. For each commit listed, port the change to the RapidRoom copy, or say in the sync PR why it doesn't apply. List the commits and what was done in the sync PR body.
 
