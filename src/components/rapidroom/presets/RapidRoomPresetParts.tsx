@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
+import { PresetListFolderContents } from './PresetListKeyboard';
 import { Clock, Folder as FolderIcon, FolderOpen, X } from 'lucide-react';
 import Slider from '../../ui/Slider';
 import Text from '../../ui/Text';
@@ -82,8 +83,9 @@ export function RapidRoomRecentPresetsFolder({
     <div className="rounded-lg transition-colors" data-virtual-folder={RECENT_PRESETS_FOLDER_ID}>
       <button
         type="button"
+        data-preset-list-row
         aria-expanded={isExpanded}
-        className="flex items-center gap-2 p-2 rounded-lg bg-surface cursor-pointer w-full text-left"
+        className="flex items-center gap-2 p-2 rounded-lg bg-surface cursor-pointer w-full text-left focus-visible:outline-2 focus-visible:outline-primary"
         onClick={() => setIsExpanded((expanded) => !expanded)}
       >
         <Clock className={`m-1 shrink-0 ${isExpanded ? 'text-primary' : 'text-text-secondary'}`} size={18} />
@@ -96,14 +98,9 @@ export function RapidRoomRecentPresetsFolder({
       </button>
       <AnimatePresence>
         {isExpanded && (
-          <motion.div
-            animate={{ height: 'auto', opacity: 1 }}
-            className="ml-4 pl-2 border-l-[1.5px] border-border-color/50 space-y-1 overflow-hidden pt-1"
-            exit={{ height: 0, opacity: 0 }}
-            initial={{ height: 0, opacity: 0 }}
-          >
+          <PresetListFolderContents>
             {presets.map((preset) => renderPreset(preset, `${RECENT_PRESETS_FOLDER_ID}:${preset.id}`))}
-          </motion.div>
+          </PresetListFolderContents>
         )}
       </AnimatePresence>
     </div>

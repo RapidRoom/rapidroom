@@ -582,6 +582,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Cắt, biến đổi và hiệu chỉnh ống kính",
       "loading": "Đang kiểm tra thiết lập mặc định của ảnh…",
       "noChanges": "Bản chỉnh sửa này khớp với thiết lập mặc định của ảnh.",
       "noFolder": "Không có thư mục",
@@ -912,6 +913,15 @@
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "apply_favorite_preset_1": "Áp dụng thiết lập yêu thích 1",
+        "apply_favorite_preset_2": "Áp dụng thiết lập yêu thích 2",
+        "apply_favorite_preset_3": "Áp dụng thiết lập yêu thích 3",
+        "apply_favorite_preset_4": "Áp dụng thiết lập yêu thích 4",
+        "apply_favorite_preset_5": "Áp dụng thiết lập yêu thích 5",
+        "apply_favorite_preset_6": "Áp dụng thiết lập yêu thích 6",
+        "apply_favorite_preset_7": "Áp dụng thiết lập yêu thích 7",
+        "apply_favorite_preset_8": "Áp dụng thiết lập yêu thích 8",
+        "apply_favorite_preset_9": "Áp dụng thiết lập yêu thích 9",
         "focus_preset_search": "Đưa con trỏ vào ô tìm preset",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

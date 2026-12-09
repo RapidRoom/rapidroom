@@ -55,7 +55,7 @@ it('opens from the panel with changed groups ticked and saves a sparse Style in 
       [...dialog.querySelectorAll('label')].find((item) => item.textContent === label)!.querySelector('input')!;
     expect(checkbox('modals.copyPaste.groups.tone').checked).toBe(true);
     expect(checkbox('editor.adjustments.sections.color').checked).toBe(false);
-    for (const label of ['modals.copyPaste.groups.masks', 'editor.presets.supports.cropTransform']) {
+    for (const label of ['modals.copyPaste.groups.masks', 'modals.createPresetFromEdit.geometry']) {
       expect(checkbox(label).checked).toBe(false);
       expect(checkbox(label).disabled).toBe(false);
     }

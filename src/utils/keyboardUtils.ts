@@ -1,4 +1,5 @@
 import type { ParseKeys } from 'i18next';
+import { favoritePresetKeybinds } from './rapidroom/presetShortcuts';
 
 export type KeybindContext = 'photo' | 'video' | 'media';
 
@@ -53,6 +54,7 @@ const videoKeybind = (
 });
 
 export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
+  ...favoritePresetKeybinds,
   {
     action: 'toggle_before_after',
     description: 'settings.keybinds.actions.toggle_before_after',

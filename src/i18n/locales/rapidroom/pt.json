@@ -600,6 +600,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Recorte, transformação e correção da lente",
       "loading": "A verificar as definições predefinidas da foto…",
       "noChanges": "Esta edição corresponde às definições predefinidas da foto.",
       "noFolder": "Sem pasta",
@@ -909,6 +910,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marcar como Escolhida",
         "flag_reject": "Marcar como Rejeitada",
+        "apply_favorite_preset_1": "Aplicar a predefinição favorita 1",
+        "apply_favorite_preset_2": "Aplicar a predefinição favorita 2",
+        "apply_favorite_preset_3": "Aplicar a predefinição favorita 3",
+        "apply_favorite_preset_4": "Aplicar a predefinição favorita 4",
+        "apply_favorite_preset_5": "Aplicar a predefinição favorita 5",
+        "apply_favorite_preset_6": "Aplicar a predefinição favorita 6",
+        "apply_favorite_preset_7": "Aplicar a predefinição favorita 7",
+        "apply_favorite_preset_8": "Aplicar a predefinição favorita 8",
+        "apply_favorite_preset_9": "Aplicar a predefinição favorita 9",
         "focus_preset_search": "Focar a pesquisa de predefinições",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

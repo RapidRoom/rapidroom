@@ -584,6 +584,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "자르기, 변형 및 렌즈 보정",
       "loading": "사진의 기본 설정을 확인하는 중…",
       "noChanges": "현재 편집 내용이 사진의 기본 설정과 같습니다.",
       "noFolder": "폴더 없음",
@@ -886,6 +887,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "선택 플래그 지정",
         "flag_reject": "거부 플래그 지정",
+        "apply_favorite_preset_1": "즐겨찾기 프리셋 1 적용",
+        "apply_favorite_preset_2": "즐겨찾기 프리셋 2 적용",
+        "apply_favorite_preset_3": "즐겨찾기 프리셋 3 적용",
+        "apply_favorite_preset_4": "즐겨찾기 프리셋 4 적용",
+        "apply_favorite_preset_5": "즐겨찾기 프리셋 5 적용",
+        "apply_favorite_preset_6": "즐겨찾기 프리셋 6 적용",
+        "apply_favorite_preset_7": "즐겨찾기 프리셋 7 적용",
+        "apply_favorite_preset_8": "즐겨찾기 프리셋 8 적용",
+        "apply_favorite_preset_9": "즐겨찾기 프리셋 9 적용",
         "focus_preset_search": "프리셋 검색에 포커스",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

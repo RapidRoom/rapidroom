@@ -1,0 +1,233 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { debouncedSetHistory } from '../../../hooks/useEditorActions';
+import { useKeyboardShortcuts } from '../../../hooks/useKeyboardShortcuts';
+import { useEditorStore } from '../../../store/useEditorStore';
+import { usePresetCatalog } from '../../../store/usePresetCatalog';
+import { useSettingsStore } from '../../../store/useSettingsStore';
+import { useUIStore } from '../../../store/useUIStore';
+import { invoke, mockCommand } from '../../../test/tauriMock';
+import type { SelectedImage } from '../../../types/editor';
+import { Invokes } from '../../../types/invokes';
+import { Theme, type AppSettings } from '../../../types/settings';
+import { Panel } from '../../../types/ui';
+import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
+import { isAppActionAvailable } from '../../../utils/appActions';
+import { PRESET_HOVER_INTENT_DELAY_MS } from '../../../utils/presetHoverPreview';
+import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
+import PresetsPanel from './PresetsPanel';
+
+vi.mock('../../../context/ContextMenuContext', () => ({ useContextMenu: () => ({ showContextMenu: vi.fn() }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn(), open: vi.fn() }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const callbacks = {
+  sortedImageList: [],
+  handleBackToLibrary: vi.fn(),
+  handleDeleteSelected: vi.fn(),
+  handleDeleteRejected: vi.fn(),
+  handleGoHome: vi.fn(),
+  handleImageSelect: vi.fn(),
+  handlePasteFiles: vi.fn(),
+  handleZoomChange: vi.fn(),
+};
+
+const warm = { id: 'warm', name: 'Warm', adjustments: { contrast: 15 }, favorite: true, presetType: 'tool' } as const;
+const cool = { id: 'cool', name: 'Cool', adjustments: { contrast: -15 }, favorite: true, presetType: 'tool' } as const;
+const restricted = { ...warm, id: 'sony', name: 'Sony', cameraModelRestriction: 'Sony' };
+const catalog = [
+  { preset: warm },
+  { preset: restricted },
+  { folder: { id: 'looks', name: 'Looks', children: [cool] } },
+];
+
+function Harness({ showPanel }: { showPanel: boolean }) {
+  useKeyboardShortcuts(callbacks);
+  return showPanel && <PresetsPanel onNavigateToCommunity={() => {}} />;
+}
+
+let container: HTMLDivElement;
+let root: Root;
+const previousEditor = useEditorStore.getState();
+const previousCatalog = usePresetCatalog.getState();
+const previousSettings = useSettingsStore.getState();
+const previousUI = useUIStore.getState();
+const image: SelectedImage = {
+  path: '/preset-keyboard.jpg',
+  isReady: true,
+  isRaw: false,
+  exif: {},
+  width: 1200,
+  height: 800,
+  thumbnailUrl: '',
+};
+
+beforeEach(() => {
+  useEditorStore.setState({ ...previousEditor, selectedImage: image });
+  useEditorStore.getState().resetHistory({ ...INITIAL_ADJUSTMENTS });
+  usePresetCatalog.setState({ presets: catalog, loaded: true, loadError: null, isLoading: false });
+  useSettingsStore.setState({
+    ...previousSettings,
+    osPlatform: 'linux',
+    appSettings: { lastRootPath: null, theme: Theme.Dark } as AppSettings,
+  });
+  useUIStore.setState({ ...previousUI, activeView: 'editor', presetCreationRequested: false });
+  mockCommand('save_presets', () => undefined);
+  mockCommand('load_presets', () => catalog);
+  mockCommand('load_applied_preset', () => null);
+  mockCommand('save_applied_preset', () => undefined);
+  mockCommand(Invokes.GetDefaultAdjustments, () => ({
+    adjustments: INITIAL_ADJUSTMENTS,
+    camera: null,
+    source: 'factory',
+  }));
+  container = document.body.appendChild(document.createElement('div'));
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  debouncedSetHistory.cancel();
+  useEditorStore.setState(previousEditor, true);
+  usePresetCatalog.setState(previousCatalog, true);
+  useSettingsStore.setState(previousSettings, true);
+  useUIStore.setState(previousUI, true);
+  useRecentPresetsStore.getState().clearRecentPresets();
+});
+
+async function press(target: EventTarget, code: string, options: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent('keydown', { key: code, code, bubbles: true, cancelable: true, ...options });
+  await act(async () => target.dispatchEvent(event));
+  return event;
+}
+
+function row(name: string) {
+  return [...container.querySelectorAll<HTMLElement>('[data-preset-list-row]')].find((node) =>
+    node.textContent?.startsWith(name),
+  )!;
+}
+
+it('walks visible rows, skips unavailable presets, previews, and applies once on Enter', async () => {
+  await act(async () => root.render(<Harness showPanel />));
+  const favorites = row('editor.presets.favorites');
+  const warmRow = row('Warm');
+  const coolRow = row('Cool');
+  const historyLength = useEditorStore.getState().history.length;
+  await act(async () => favorites.focus());
+
+  await press(favorites, 'ArrowDown');
+  expect(document.activeElement).toBe(warmRow);
+  await press(warmRow, 'ArrowDown');
+  expect(document.activeElement).toBe(coolRow);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, PRESET_HOVER_INTENT_DELAY_MS + 20)));
+  expect(useEditorStore.getState().previewOverride?.contrast).toBe(-15);
+  expect(useEditorStore.getState().adjustments.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
+  expect(useEditorStore.getState().history).toHaveLength(historyLength);
+
+  await press(coolRow, 'ArrowUp');
+  expect(document.activeElement).toBe(warmRow);
+  await press(warmRow, 'Enter');
+  await press(warmRow, 'Enter', { repeat: true });
+  expect(useEditorStore.getState().adjustments.contrast).toBe(15);
+  expect(useEditorStore.getState().previewOverride).toBeNull();
+  expect(useEditorStore.getState().history).toHaveLength(historyLength + 1);
+  expect(useRecentPresetsStore.getState().recentPresetIds).toEqual(['warm']);
+});
+
+it('can open folders from the list and skips their children when closed', async () => {
+  await act(async () => root.render(<Harness showPanel />));
+  const folder = row('Looks');
+  await act(async () => folder.focus());
+  await press(folder, 'ArrowDown');
+  expect(document.activeElement?.textContent).toBe('Warm');
+  await press(document.activeElement!, 'ArrowUp');
+  expect(document.activeElement).toBe(folder);
+  await press(folder, 'Enter');
+  expect(folder.getAttribute('aria-expanded')).toBe('true');
+  await press(folder, 'ArrowDown');
+  const folderPreset = document.activeElement!;
+  expect(folderPreset.textContent).toBe('Cool');
+  await press(folderPreset, 'ArrowUp');
+  await press(folder, 'Enter');
+  await press(folder, 'ArrowDown');
+  expect(document.activeElement?.textContent).toBe('Warm');
+});
+
+it('applies the catalog Favorite in its numbered slot with the panel closed and preserves missing slots', async () => {
+  usePresetCatalog.setState({ presets: [], loaded: false, isLoading: true });
+  await act(async () => root.render(<Harness showPanel={false} />));
+  expect(isAppActionAvailable('apply_favorite_preset_1')).toBe(true);
+  expect(isAppActionAvailable('apply_favorite_preset_2')).toBe(false);
+  expect(isAppActionAvailable('apply_favorite_preset_3')).toBe(true);
+  expect(isAppActionAvailable('apply_favorite_preset_9')).toBe(false);
+
+  await press(window, 'Digit2', { key: '2', altKey: true });
+  expect(useRecentPresetsStore.getState().recentPresetIds).toEqual([]);
+  const applied = await press(window, 'Digit3', { key: '3', altKey: true });
+  expect(applied.defaultPrevented).toBe(true);
+  expect(useEditorStore.getState().adjustments.contrast).toBe(-15);
+  expect(useRecentPresetsStore.getState().recentPresetIds).toEqual(['cool']);
+});
+
+it('leaves typing and cursor movement alone in the preset search and other text fields', async () => {
+  await act(async () => root.render(<Harness showPanel />));
+  for (const input of [
+    container.querySelector<HTMLInputElement>('input[aria-label="editor.presets.search"]')!,
+    container.appendChild(document.createElement('textarea')),
+  ]) {
+    await act(async () => input.focus());
+    for (const code of ['ArrowDown', 'Enter', 'Digit1']) {
+      const event = await press(input, code, code === 'Digit1' ? { key: '1', altKey: true } : {});
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(input);
+    }
+  }
+  expect(useEditorStore.getState().adjustments.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
+  expect(useEditorStore.getState().previewOverride).toBeNull();
+  expect(useRecentPresetsStore.getState().recentPresetIds).toEqual([]);
+});
+
+it.each(['button', 'shortcut'])('saves and exports the same sparse Style from the XMP %s', async (entry) => {
+  vi.mocked(saveDialog).mockResolvedValue('/exported-look.xmp');
+  mockCommand('export_lightroom_preset', () => []);
+  useEditorStore.setState({
+    adjustments: {
+      ...INITIAL_ADJUSTMENTS,
+      contrast: 31,
+      crop: { x: 10, y: 10, width: 50, height: 50, unit: '%' },
+    },
+  });
+  await act(async () => root.render(<Harness showPanel />));
+  if (entry === 'shortcut') {
+    await press(window, 'KeyP', { key: 'p', ctrlKey: true, altKey: true });
+    expect(useUIStore.getState().activePanels.leftTop).toBe(Panel.Presets);
+  } else {
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-tooltip="editor.presets.newXmp"]')!.click(),
+    );
+  }
+  const form = container.querySelector<HTMLFormElement>('[role="dialog"] form')!;
+  expect(form.querySelector('h2')?.textContent).toBe('editor.presets.newXmp');
+  const name = form.querySelector<HTMLInputElement>('input[aria-label]')!;
+  expect(name.maxLength).toBe(128);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Exported look');
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+
+  const saved = usePresetCatalog.getState().presets.at(-1)?.preset;
+  expect(saved).toMatchObject({
+    name: 'Exported look',
+    presetType: 'style',
+    adjustments: { contrast: 31 },
+    includeCropTransform: false,
+  });
+  expect(saved?.adjustments).toEqual({ contrast: 31 });
+  expect(invoke).toHaveBeenCalledWith('export_lightroom_preset', { preset: saved, filePath: '/exported-look.xmp' });
+});

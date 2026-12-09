@@ -30,6 +30,8 @@ import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack } from '../utils/photoStacks';
 import { useLibraryActions } from './useLibraryActions';
+import { favoritePresetShortcutActions, useFavoritePresetCatalog } from './rapidroom/useFavoritePresetShortcuts';
+import { isFavoritePresetAction } from '../utils/rapidroom/presetShortcuts';
 import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
 import { registerAppActions, executeAppAction } from '../utils/appActions';
 import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, stepZoomOut } from '../utils/zoom';
@@ -131,6 +133,8 @@ export const useKeyboardShortcuts = ({
     if (media) media.setFlag(flag);
     else handleSetFlag(flag);
   };
+
+  useFavoritePresetCatalog();
 
   const sortedListRef = useRef(sortedImageList);
   useEffect(() => {
@@ -273,6 +277,7 @@ export const useKeyboardShortcuts = ({
     };
 
     const actions: Record<string, ShortcutAction> = {
+      ...favoritePresetShortcutActions(setAdjustments),
       point_color_picker: {
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&
@@ -1352,7 +1357,10 @@ export const useKeyboardShortcuts = ({
       }
 
       if (action) {
-        if (event.repeat && (action === 'toggle_fullscreen' || action === 'toggle_window_fullscreen')) {
+        if (
+          event.repeat &&
+          (action === 'toggle_fullscreen' || action === 'toggle_window_fullscreen' || isFavoritePresetAction(action))
+        ) {
           event.preventDefault();
           return;
         }

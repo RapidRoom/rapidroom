@@ -600,6 +600,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Ritaglio, trasformazione e correzione obiettivo",
       "loading": "Verifica delle impostazioni predefinite della foto…",
       "noChanges": "Questa modifica corrisponde alle impostazioni predefinite della foto.",
       "noFolder": "Nessuna cartella",
@@ -909,6 +910,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Contrassegna come Scelta",
         "flag_reject": "Contrassegna come Rifiutata",
+        "apply_favorite_preset_1": "Applica il predefinito preferito 1",
+        "apply_favorite_preset_2": "Applica il predefinito preferito 2",
+        "apply_favorite_preset_3": "Applica il predefinito preferito 3",
+        "apply_favorite_preset_4": "Applica il predefinito preferito 4",
+        "apply_favorite_preset_5": "Applica il predefinito preferito 5",
+        "apply_favorite_preset_6": "Applica il predefinito preferito 6",
+        "apply_favorite_preset_7": "Applica il predefinito preferito 7",
+        "apply_favorite_preset_8": "Applica il predefinito preferito 8",
+        "apply_favorite_preset_9": "Applica il predefinito preferito 9",
         "focus_preset_search": "Attiva la ricerca dei predefiniti",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

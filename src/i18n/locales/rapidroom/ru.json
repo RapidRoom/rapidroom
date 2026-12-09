@@ -611,6 +611,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Кадрирование, трансформация и коррекция объектива",
       "loading": "Проверка настроек фотографии по умолчанию…",
       "noChanges": "Текущая обработка совпадает с настройками фотографии по умолчанию.",
       "noFolder": "Без папки",
@@ -925,6 +926,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Отметить как «выбрано»",
         "flag_reject": "Отметить как «отклонено»",
+        "apply_favorite_preset_1": "Применить избранный пресет 1",
+        "apply_favorite_preset_2": "Применить избранный пресет 2",
+        "apply_favorite_preset_3": "Применить избранный пресет 3",
+        "apply_favorite_preset_4": "Применить избранный пресет 4",
+        "apply_favorite_preset_5": "Применить избранный пресет 5",
+        "apply_favorite_preset_6": "Применить избранный пресет 6",
+        "apply_favorite_preset_7": "Применить избранный пресет 7",
+        "apply_favorite_preset_8": "Применить избранный пресет 8",
+        "apply_favorite_preset_9": "Применить избранный пресет 9",
         "focus_preset_search": "Перейти к поиску пресетов",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

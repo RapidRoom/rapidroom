@@ -554,6 +554,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Ořez, transformace a korekce objektivu",
       "loading": "Kontrolují se výchozí nastavení fotografie…",
       "noChanges": "Tato úprava odpovídá výchozímu nastavení fotografie.",
       "noFolder": "Bez složky",
@@ -863,6 +864,15 @@
     },
     "keybinds": {
       "actions": {
+        "apply_favorite_preset_1": "Použít oblíbenou předvolbu 1",
+        "apply_favorite_preset_2": "Použít oblíbenou předvolbu 2",
+        "apply_favorite_preset_3": "Použít oblíbenou předvolbu 3",
+        "apply_favorite_preset_4": "Použít oblíbenou předvolbu 4",
+        "apply_favorite_preset_5": "Použít oblíbenou předvolbu 5",
+        "apply_favorite_preset_6": "Použít oblíbenou předvolbu 6",
+        "apply_favorite_preset_7": "Použít oblíbenou předvolbu 7",
+        "apply_favorite_preset_8": "Použít oblíbenou předvolbu 8",
+        "apply_favorite_preset_9": "Použít oblíbenou předvolbu 9",
         "focus_preset_search": "Přejít do hledání předvoleb",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

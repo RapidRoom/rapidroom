@@ -470,6 +470,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Кадрування, трансформація та корекція об’єктива",
       "loading": "Перевірка типових налаштувань фото…",
       "noChanges": "Поточні зміни збігаються з типовими налаштуваннями фото.",
       "noFolder": "Без папки",
@@ -771,6 +772,15 @@
     },
     "keybinds": {
       "actions": {
+        "apply_favorite_preset_1": "Застосувати улюблений пресет 1",
+        "apply_favorite_preset_2": "Застосувати улюблений пресет 2",
+        "apply_favorite_preset_3": "Застосувати улюблений пресет 3",
+        "apply_favorite_preset_4": "Застосувати улюблений пресет 4",
+        "apply_favorite_preset_5": "Застосувати улюблений пресет 5",
+        "apply_favorite_preset_6": "Застосувати улюблений пресет 6",
+        "apply_favorite_preset_7": "Застосувати улюблений пресет 7",
+        "apply_favorite_preset_8": "Застосувати улюблений пресет 8",
+        "apply_favorite_preset_9": "Застосувати улюблений пресет 9",
         "focus_preset_search": "Перейти до пошуку пресетів",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

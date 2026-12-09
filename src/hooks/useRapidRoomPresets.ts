@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { toast } from 'react-toastify';
@@ -6,8 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../store/useUIStore';
 import type { Preset, SelectedImage } from '../types/editor';
 import type { Adjustments } from '../utils/adjustments';
-import { commitPresetApplication, prepareStyleRemoval } from '../utils/presetApplication';
-import { createDelayedHoverPreview, registerHoverPreviewClearer } from '../utils/presetHoverPreview';
+import { commitPresetApplication, preparePresetApplication, prepareStyleRemoval } from '../utils/presetApplication';
+import {
+  clearPresetHoverPreview,
+  createDelayedHoverPreview,
+  registerHoverPreviewClearer,
+} from '../utils/presetHoverPreview';
 import { resolveRecentPresets, useRecentPresetsStore } from '../utils/rapidroom/recentPresets';
 import { debouncedSetHistory, type useHoverPreview } from './useEditorActions';
 import type { UserPreset } from './usePresets';
@@ -78,6 +82,20 @@ export const rapidRoomPresetRowState =
       (id === activePresetId ? presetIntensity : id === appliedPreset?.id ? appliedPreset.amount : 100),
   });
 
+export function applyRapidRoomPhotoPreset(preset: Preset, setAdjustments: SetAdjustments): boolean {
+  clearPresetHoverPreview();
+  debouncedSetHistory.flush();
+  try {
+    const plan = preparePresetApplication(preset, 100);
+    commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label));
+    debouncedSetHistory.flush();
+    return true;
+  } catch (error) {
+    toast.info(String(error instanceof Error ? error.message : error));
+    return false;
+  }
+}
+
 export function removeRapidRoomStyle(id: string, hoverPreview: HoverPreview, setAdjustments: SetAdjustments) {
   hoverPreview.show(null);
   debouncedSetHistory.flush();
@@ -138,18 +156,11 @@ interface PresetXmpInputs {
   hoverPreview: HoverPreview;
   activeView: string;
   isImageReady: boolean | undefined;
-  exportNewXmp: RefObject<boolean>;
   openNewPreset: () => void;
 }
 
 // Lightroom XMP export of a preset, and "new preset" requests from elsewhere that save straight to XMP.
-export function useRapidRoomPresetXmp({
-  hoverPreview,
-  activeView,
-  isImageReady,
-  exportNewXmp,
-  openNewPreset,
-}: PresetXmpInputs) {
+export function useRapidRoomPresetXmp({ hoverPreview, activeView, isImageReady, openNewPreset }: PresetXmpInputs) {
   const { t } = useTranslation();
 
   const handleExportXmp = async (preset: Preset) => {
@@ -171,7 +182,6 @@ export function useRapidRoomPresetXmp({
   useEffect(() => {
     if (!presetCreationRequested || activeView !== 'editor' || !isImageReady) return;
     hoverPreview.show(null);
-    exportNewXmp.current = true;
     openNewPreset();
     useUIStore.getState().setUI({ presetCreationRequested: false });
   }, [presetCreationRequested, activeView, isImageReady]);

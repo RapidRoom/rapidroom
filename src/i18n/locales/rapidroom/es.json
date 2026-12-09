@@ -600,6 +600,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Recorte, transformación y corrección de lente",
       "loading": "Comprobando los ajustes predeterminados de la foto…",
       "noChanges": "Esta edición coincide con los ajustes predeterminados de la foto.",
       "noFolder": "Sin carpeta",
@@ -909,6 +910,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marcar como elegida",
         "flag_reject": "Marcar como rechazada",
+        "apply_favorite_preset_1": "Aplicar el ajuste favorito 1",
+        "apply_favorite_preset_2": "Aplicar el ajuste favorito 2",
+        "apply_favorite_preset_3": "Aplicar el ajuste favorito 3",
+        "apply_favorite_preset_4": "Aplicar el ajuste favorito 4",
+        "apply_favorite_preset_5": "Aplicar el ajuste favorito 5",
+        "apply_favorite_preset_6": "Aplicar el ajuste favorito 6",
+        "apply_favorite_preset_7": "Aplicar el ajuste favorito 7",
+        "apply_favorite_preset_8": "Aplicar el ajuste favorito 8",
+        "apply_favorite_preset_9": "Aplicar el ajuste favorito 9",
         "focus_preset_search": "Enfocar búsqueda de ajustes preestablecidos",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
