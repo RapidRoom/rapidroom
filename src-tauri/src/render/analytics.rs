@@ -1,5 +1,19 @@
 use crate::render::color_space::{OutputColorSpace, srgb_encode};
+use image::GrayImage;
 use rayon::prelude::*;
+
+/// Scopes weighed by a mask: each pixel counts by its mask value (0-255) instead of once.
+/// Adapted from Greycard's note 189, "The scopes weighed by a mask"
+/// (from jessolmstead/greycard@01621b2525158c01f7532fd1616eff55aee6cd41, GPL-3.0-or-later).
+pub type ScopeWeights = std::sync::Arc<GrayImage>;
+
+/// The weights for `frame`, or `None` when there are none or they are not the frame's size.
+fn weights_for<'a>(
+    frame: &AnalyticsFrame,
+    weights: Option<&'a GrayImage>,
+) -> Option<&'a GrayImage> {
+    weights.filter(|w| w.dimensions() == (frame.width, frame.height))
+}
 
 pub struct HistogramData {
     red: Vec<f32>,
@@ -66,33 +80,52 @@ impl AnalyticsFrame {
     }
 }
 
-pub fn calculate_histogram(frame: &AnalyticsFrame) -> Result<HistogramData, String> {
+pub fn calculate_histogram(
+    frame: &AnalyticsFrame,
+    weights: Option<&GrayImage>,
+) -> Result<HistogramData, String> {
+    let weights = weights_for(frame, weights);
     let width = frame.width as usize;
+    // Saturating: a weighted bin can pass `u32` only on a preview over ~33 MP with one flat
+    // masked colour, and the top bins are clipped to the 99th percentile when drawn anyway.
     let empty = || [[0u32; 256]; 4];
+    let bins = |px: &[u8; 4]| {
+        let [r, g, b] = [px[0], px[1], px[2]].map(usize::from);
+        [r, g, b, ((r * 218 + g * 732 + b * 74) >> 10).min(255)]
+    };
 
     let counts = (0..frame.height as usize)
         .into_par_iter()
         .with_min_len(16)
         .fold(empty, |mut acc, y| {
             let first = (y * width) & 1;
-            for px in frame.row(y).iter().skip(first).step_by(2) {
-                let r = px[0] as usize;
-                let g = px[1] as usize;
-                let b = px[2] as usize;
-
-                acc[0][r] += 1;
-                acc[1][g] += 1;
-                acc[2][b] += 1;
-
-                let luma = (r * 218 + g * 732 + b * 74) >> 10;
-                acc[3][luma.min(255)] += 1;
+            match weights {
+                None => {
+                    for px in frame.row(y).iter().skip(first).step_by(2) {
+                        for (channel, bin) in acc.iter_mut().zip(bins(px)) {
+                            channel[bin] += 1;
+                        }
+                    }
+                }
+                Some(weights) => {
+                    let mask = &weights.as_raw()[y * width..(y + 1) * width];
+                    let row = frame.row(y);
+                    for x in (first..width).step_by(2) {
+                        let weight = mask[x] as u32;
+                        if weight != 0 {
+                            for (channel, bin) in acc.iter_mut().zip(bins(&row[x])) {
+                                channel[bin] = channel[bin].saturating_add(weight);
+                            }
+                        }
+                    }
+                }
             }
             acc
         })
         .reduce(empty, |mut a, b| {
             for (a_channel, b_channel) in a.iter_mut().zip(b.iter()) {
                 for (a_bin, b_bin) in a_channel.iter_mut().zip(b_channel.iter()) {
-                    *a_bin += b_bin;
+                    *a_bin = a_bin.saturating_add(*b_bin);
                 }
             }
             a
@@ -287,16 +320,42 @@ impl WaveformBins {
             (&mut self.vector, &other.vector),
         ] {
             for (a_bin, b_bin) in a.iter_mut().zip(b.iter()) {
-                *a_bin += b_bin;
+                *a_bin = a_bin.saturating_add(*b_bin);
             }
         }
         self
     }
+
+    /// Brings weighted bins back to the frame's pixel mass: a bin of `n` weight steps becomes
+    /// `n * pixels / weight_sum`, rounded. A selection then draws as bright as the whole frame,
+    /// a mask of 255 everywhere gives exactly the unweighted bins, and an empty mask gives none.
+    /// Faint feather pixels round to nothing rather than lighting a cell (Greycard note 189).
+    fn normalize(&mut self, pixels: u64, weight_sum: u64) {
+        for plane in [
+            &mut self.red,
+            &mut self.green,
+            &mut self.blue,
+            &mut self.luma,
+            &mut self.parade,
+            &mut self.vector,
+        ] {
+            for bin in plane.iter_mut() {
+                *bin = (*bin as u64 * pixels + weight_sum / 2)
+                    .checked_div(weight_sum)
+                    .map_or(0, |v| v.min(u32::MAX as u64) as u32);
+            }
+        }
+    }
 }
+
+/// Rows per weighted band, so a band's bins stay within `u32` even if every pixel lands
+/// in one bin at full weight.
+const WEIGHTED_BAND_MAX_PIXELS: usize = u32::MAX as usize / 255;
 
 pub fn calculate_waveform(
     frame: &AnalyticsFrame,
     active_channel: Option<&str>,
+    weights: Option<&GrayImage>,
 ) -> Result<WaveformData, String> {
     const W: usize = WAVEFORM_W;
     const H: usize = WAVEFORM_H;
@@ -305,6 +364,7 @@ pub fn calculate_waveform(
     if orig_w == 0 || orig_h == 0 {
         return Err("Image has zero dimensions.".to_string());
     }
+    let weights = weights_for(frame, weights);
 
     let do_rgb = active_channel.is_none() || active_channel == Some("rgb");
     let do_luma =
@@ -330,21 +390,26 @@ pub fn calculate_waveform(
     }
 
     let peak = frame.peak;
-    let process_pixel =
-        |bins: &mut WaveformBins, r: u8, g: u8, b: u8, out_x: usize, orig_x: usize| {
+    // A macro rather than a closure: the closure is not inlined once it has two call sites,
+    // which made the unweighted waveform about a fifth slower.
+    macro_rules! process_pixel {
+        ($bins:expr, $px:expr, $out_x:expr, $orig_x:expr, $w:expr) => {{
+            let bins: &mut WaveformBins = $bins;
+            let [r, g, b, _] = *$px;
+            let (out_x, orig_x, w): (usize, usize, u32) = ($out_x, $orig_x, $w);
             if do_rgb {
-                bins.red[(255 - r as usize) * W + out_x] += 1;
-                bins.green[(255 - g as usize) * W + out_x] += 1;
-                bins.blue[(255 - b as usize) * W + out_x] += 1;
+                bins.red[(255 - r as usize) * W + out_x] += w;
+                bins.green[(255 - g as usize) * W + out_x] += w;
+                bins.blue[(255 - b as usize) * W + out_x] += w;
             }
             if do_luma {
                 let l = ((r as u32 * 218 + g as u32 * 732 + b as u32 * 74) >> 10).min(255) as usize;
-                bins.luma[(255 - l) * W + out_x] += 1;
+                bins.luma[(255 - l) * W + out_x] += w;
             }
             if do_parade {
-                bins.parade[(255 - r as usize) * W + x_buckets_parade_r[orig_x]] += 1;
-                bins.parade[(255 - g as usize) * W + x_buckets_parade_g[orig_x]] += 1;
-                bins.parade[(255 - b as usize) * W + x_buckets_parade_b[orig_x]] += 1;
+                bins.parade[(255 - r as usize) * W + x_buckets_parade_r[orig_x]] += w;
+                bins.parade[(255 - g as usize) * W + x_buckets_parade_g[orig_x]] += w;
+                bins.parade[(255 - b as usize) * W + x_buckets_parade_b[orig_x]] += w;
             }
             if do_vectorscope {
                 let [r_f, g_f, b_f] = [r, g, b].map(|c| (c as f32 * peak).min(255.0));
@@ -361,28 +426,59 @@ pub fn calculate_waveform(
 
                 let vx = (cb + 128.0).clamp(0.0, 255.0) as usize;
                 let vy = (128.0 - cr).clamp(0.0, 255.0) as usize;
-                bins.vector[vy * W + vx] += 1;
+                bins.vector[vy * W + vx] += w;
             }
-        };
+        }};
+    }
 
     let height = orig_h as usize;
+    let width = orig_w as usize;
+    let min_bands = if weights.is_some() {
+        (width * height).div_ceil(WEIGHTED_BAND_MAX_PIXELS)
+    } else {
+        1
+    };
     let bands = rayon::current_num_threads()
         .clamp(1, WAVEFORM_MAX_BANDS)
+        .max(min_bands)
         .min(height);
     let rows_per_band = height.div_ceil(bands);
-    let bins = (0..bands)
+    let (bins, weight_sum) = (0..bands)
         .into_par_iter()
         .map(|band| {
             let mut bins = WaveformBins::new(do_rgb, do_luma, do_parade, do_vectorscope);
+            let mut weight_sum = 0u64;
             for y in band * rows_per_band..((band + 1) * rows_per_band).min(height) {
-                for (x, px) in frame.row(y).iter().enumerate() {
-                    process_pixel(&mut bins, px[0], px[1], px[2], x_buckets[x], x);
+                match weights {
+                    None => {
+                        for (x, px) in frame.row(y).iter().enumerate() {
+                            process_pixel!(&mut bins, px, x_buckets[x], x, 1);
+                        }
+                    }
+                    Some(weights) => {
+                        let mask = &weights.as_raw()[y * width..(y + 1) * width];
+                        for (x, (px, &weight)) in frame.row(y).iter().zip(mask).enumerate() {
+                            if weight != 0 {
+                                weight_sum += weight as u64;
+                                process_pixel!(&mut bins, px, x_buckets[x], x, weight as u32);
+                            }
+                        }
+                    }
                 }
             }
-            bins
+            (bins, weight_sum)
         })
-        .reduce_with(WaveformBins::merge)
-        .unwrap_or_else(|| WaveformBins::new(do_rgb, do_luma, do_parade, do_vectorscope));
+        .reduce_with(|(a, a_sum), (b, b_sum)| (a.merge(b), a_sum + b_sum))
+        .unwrap_or_else(|| {
+            (
+                WaveformBins::new(do_rgb, do_luma, do_parade, do_vectorscope),
+                0,
+            )
+        });
+    let mut bins = bins;
+    if weights.is_some() {
+        bins.normalize((width * height) as u64, weight_sum);
+    }
     let WaveformBins {
         red: red_bins,
         green: green_bins,
@@ -525,3 +621,7 @@ pub fn calculate_waveform(
         height: H as u32,
     })
 }
+
+#[cfg(test)]
+#[path = "rapidroom_analytics_tests.rs"]
+mod tests;

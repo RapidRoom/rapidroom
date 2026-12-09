@@ -145,7 +145,11 @@ impl WhiteBalance {
 
     pub fn shifted(self, relative_temperature: f64, relative_tint: f64) -> Self {
         if relative_temperature == 0.0 && relative_tint == 0.0 {
-            return self;
+            return if self.temperature > 0.0 && self.temperature.is_finite() {
+                self
+            } else {
+                self.clamped()
+            };
         }
         let mired = 1.0e6 / self.temperature - relative_temperature * MIRED_PER_RELATIVE_UNIT;
         Self {
@@ -281,3 +285,7 @@ pub fn pick_white_balance(sample: [f64; 3], current: WhiteBalance) -> Option<Whi
     let illuminant_xyz = BRADFORD.inverse() * (current.lms() * sample_lms / white_lms);
     WhiteBalance::from_xyz(illuminant_xyz).map(WhiteBalance::clamped)
 }
+
+#[cfg(test)]
+#[path = "rapidroom_white_balance_tests.rs"]
+mod tests;

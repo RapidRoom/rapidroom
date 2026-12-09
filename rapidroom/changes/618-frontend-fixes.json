@@ -1,0 +1,13 @@
+{
+  "id": "618-frontend-fixes",
+  "title": "Pasting a curve keeps all four curve settings together, dragging a preset shows it again, and LUT/Reset actions stay on the photo they were started on",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (code review 2026-12)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": false,
+  "notes": "Fixes low-severity items of the 2026-12 code review: a Merge paste of a video look could leave curves out of step with curveMode/parametricCurve; the preset drag overlay and hover guard had lost their active item; LUT select and the panel Reset actions wrote to whichever photo was open when their await returned. No render change."
+}

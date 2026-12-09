@@ -1,4 +1,10 @@
-import type { Adjustments } from './adjustments';
+import {
+  buildParametricCurvePoints,
+  type Adjustments,
+  type Curves,
+  type NestedLookCurve,
+  type ParametricCurve,
+} from './adjustments';
 import type { Preset } from '../types/editor';
 import schema from '../../rapidroom/adjustment-schema.json';
 import { normalizeLensPolicyVersion } from './lensPolicyVersion';
@@ -59,6 +65,57 @@ export const presetCurveY = (points: Point[], x: number): number => {
   }
   return points[points.length - 1].y;
 };
+
+const DEFAULT_POINT_CURVE: Point[] = [
+  { x: 0, y: 0 },
+  { x: 255, y: 255 },
+];
+
+const isIdentityPointCurve = (points: Point[]): boolean =>
+  points.length >= 2 && points.every((point) => point.x === point.y);
+
+const isIdentityParametric = (settings: ParametricCurve[keyof ParametricCurve]): boolean =>
+  settings.shadows === 0 &&
+  settings.darks === 0 &&
+  settings.lights === 0 &&
+  settings.highlights === 0 &&
+  settings.blackLevel === 0 &&
+  settings.whiteLevel === 0;
+
+/** Bake Lightroom's look → parametric → point order.
+ * `imported` is the import marker. Native edits do not stack a stored point
+ * curve, and a parametric curve with no look and an identity point curve is
+ * returned as its own control points, not a 16-point resample. */
+export function composeParametricCurves(
+  parametric: ParametricCurve,
+  pointCurves: Curves,
+  nestedLookCurves: NestedLookCurve[] = [],
+  imported = false,
+): Curves {
+  const channels = ['luma', 'red', 'green', 'blue'] as const;
+  return Object.fromEntries(
+    channels.map((channel) => {
+      const settings = parametric[channel];
+      const points = pointCurves[channel] ?? DEFAULT_POINT_CURVE;
+      const looks = imported && channel === 'luma' ? nestedLookCurves : [];
+      const parametricPoints = buildParametricCurvePoints(settings);
+      if (isIdentityParametric(settings) && looks.length === 0) return [channel, points];
+      if (looks.length === 0 && (!imported || isIdentityPointCurve(points))) return [channel, parametricPoints];
+
+      const combined = Array.from({ length: 16 }, (_, index) => {
+        const x = Math.round((index * 255) / 15);
+        let input = x;
+        for (const look of looks) {
+          const amount = Math.max(0, look.amount);
+          input += amount * (presetCurveY(look.points, input) - input);
+        }
+        const y = presetCurveY(points, presetCurveY(parametricPoints, input));
+        return { x, y: Math.round(y) };
+      });
+      return [channel, combined];
+    }),
+  ) as Curves;
+}
 
 // A neutral wheel's hue is invisible: preserve the coloured wheel while its
 // saturation fades. Two coloured wheels travel along the shortest hue arc.
@@ -126,11 +183,28 @@ export function mixAdjustments(
     }
     return target;
   };
-  const mixed = blend(preset, before, '') as Partial<Adjustments>;
-  if (preset.exposure !== undefined && preset.cameraExposureCompensation === undefined) {
-    mixed.cameraExposureCompensation = false;
+  const imported = preset.importedLightroomCurves ?? before.importedLightroomCurves;
+  const hasRetainedLook = imported && (before.nestedLookCurves?.length ?? 0) > 0;
+  const pointSource =
+    before.curveMode === 'parametric' || hasRetainedLook ? (before.pointCurves ?? before.curves) : before.curves;
+  const baseline = imported ? { ...before, pointCurves: pointSource } : before;
+  const result = blend(preset, baseline, '') as Partial<Adjustments>;
+  if (imported && preset.curveMode === 'parametric' && preset.parametricCurve && result.parametricCurve) {
+    const pointCurves = preset.pointCurves ? (result.pointCurves ?? pointSource) : pointSource;
+    result.pointCurves = pointCurves;
+    result.curveMode = 'parametric';
+    result.importedLightroomCurves = true;
+    result.curves = composeParametricCurves(
+      result.parametricCurve,
+      pointCurves as Curves,
+      result.nestedLookCurves ?? before.nestedLookCurves,
+      true,
+    );
   }
-  return normalizeLensPolicyVersion(mixed, preset, before, fraction * 100);
+  if (preset.exposure !== undefined && preset.cameraExposureCompensation === undefined) {
+    result.cameraExposureCompensation = false;
+  }
+  return normalizeLensPolicyVersion(result, preset, before, fraction * 100);
 }
 
 // Style masks are additions to the existing edit. Templates use unit image

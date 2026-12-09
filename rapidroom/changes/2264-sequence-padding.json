@@ -7,7 +7,7 @@
   "source": "yojen7/RapidRAW feat/sequence-padding",
   "commits": ["https://github.com/yojen7/RapidRAW/commit/8a46d8f5a1d8cb6c10db8ab2dbb144e5fa805159"],
   "upstream_issues": ["CyberTimon/RapidRAW#2264"],
-  "upstream_prs": [],
+  "upstream_prs": ["CyberTimon/RapidRAW#2361"],
   "rendering_change": false,
-  "notes": "{sequence:N} pads the sequence to at least N digits (N is one or two digits) in export, import, batch rename and video export names. It counts as a unique token, and {sequence:4} is listed with the other variables."
+  "notes": "{sequence:N} pads the sequence to at least N digits (N is one or two digits) in export, import, batch rename and video export names. It counts as a unique token, and {sequence:4} is listed with the other variables. Merged upstream as CyberTimon/RapidRAW#2361; RapidRoom keeps the token in its own naming engine (file_naming.rs), which replaces upstream's template function, and takes upstream's export and video-export code."
 }

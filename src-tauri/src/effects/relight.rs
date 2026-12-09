@@ -9,6 +9,9 @@ use crate::render::adjustment_utils::is_effect_enabled;
 use crate::render::color_space::{luminance, srgb_to_working};
 use crate::render::gpu::compute::{Bind, ComputeEncoder, Grid, Group, MapKey, Out, Slot, Tex};
 
+// Keep in sync with MAX_RELIGHT_LIGHTS in src/utils/adjustments.ts.
+const MAX_RELIGHT_LIGHTS: usize = 8;
+
 const EPS: f32 = 2.0e-3;
 const POINT: f32 = 0.0;
 const SPOT: f32 = 1.0;
@@ -104,6 +107,7 @@ pub fn prepare(
     adjustments: &serde_json::Value,
     geometry: Option<&GeometryParams>,
     (w, h): (u32, u32),
+    follow: Option<&crate::retouch::live::LiveRetouch>,
 ) -> Option<Relight> {
     if !is_effect_enabled(adjustments, "relight", "relightEnabled") {
         return None;
@@ -123,6 +127,7 @@ pub fn prepare(
         .map(|arr| {
             arr.iter()
                 .filter(|l| l["visible"].as_bool().unwrap_or(true))
+                .take(MAX_RELIGHT_LIGHTS)
                 .map(|l| parse_light(l, aspect))
                 .collect()
         })
@@ -132,6 +137,11 @@ pub fn prepare(
     }
 
     let normal_map = crate::effects::maps::resolve_rgba_map(normal_b64, adjustments, geometry)?;
+    let (normal_map, map_key) = crate::effects::maps::followed_rgba_map(
+        normal_map,
+        crate::effects::maps::effect_map_key(normal_b64, adjustments),
+        follow,
+    );
     if normal_map.width() < 2 || normal_map.height() < 2 {
         return None;
     }
@@ -142,7 +152,7 @@ pub fn prepare(
     Some(Relight {
         lights,
         normal_map,
-        map_key: crate::effects::maps::effect_map_key(normal_b64, adjustments),
+        map_key,
         ambient_gain: (ambient / 50.0).exp2(),
         softness: percent("relightSoftness", 25.0),
         shine: percent("relightShine", 0.0),
@@ -325,3 +335,7 @@ pub fn encode(enc: &mut ComputeEncoder, job: &Relight, src: &Slot, dst: &Slot) {
         },
     );
 }
+
+#[cfg(test)]
+#[path = "rapidroom_relight_tests.rs"]
+mod tests;

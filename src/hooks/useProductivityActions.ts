@@ -147,7 +147,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   }, [refreshImageList, updateMerge]);
 
   const handleApplyDenoise = useCallback(
-    async (intensity: number, method: DenoiseMethod, sharpen = true) => {
+    async (intensity: number, method: DenoiseMethod, sharpen = true, allowModelDownload = false) => {
       const { denoiseModalState, denoiseRun } = useUIStore.getState();
       if (!denoiseModalState.isOpen || denoiseModalState.isProcessing || denoiseModalState.targetPaths.length === 0)
         return;
@@ -178,6 +178,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
           method: method,
           sharpen,
           exposurePolicies,
+          ...(allowModelDownload ? { allowModelDownload } : {}),
         });
       } catch (err) {
         if (isCurrentDenoiseRun(run))
@@ -190,7 +191,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   );
 
   const handleBatchDenoise = useCallback(
-    async (intensity: number, method: DenoiseMethod, paths: string[], sharpen = true) => {
+    async (intensity: number, method: DenoiseMethod, paths: string[], sharpen = true, allowModelDownload = false) => {
       const { denoiseModalState, denoiseRun } = useUIStore.getState();
       if (!denoiseModalState.isOpen || denoiseModalState.isProcessing || paths.length === 0) return [];
       discardDenoiseJob(denoiseModalState.jobId);
@@ -210,6 +211,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
           method,
           sharpen,
           exposurePolicies,
+          ...(allowModelDownload ? { allowModelDownload } : {}),
         });
         await refreshImageList();
         return savedPaths;

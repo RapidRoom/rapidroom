@@ -1,14 +1,14 @@
 use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::{AppState, PendingMetadata};
 use crate::decode::formats::{is_supported_media_file, is_video_file, is_video_project_file};
+use crate::decode::rapidroom_image_loader::RawFile;
 use crate::library::file_ops::{
-    ensure_card_writable_for_paths, is_cloud_placeholder, read_file_mapped,
-    write_file_atomic_unmerged,
+    ensure_card_writable_for_paths, is_cloud_placeholder, write_file_atomic_unmerged,
 };
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
 use crate::metadata::sidecar::{
-    ImageFlag, ImageMetadata, is_image_edited, lock_sidecar, metadata_bytes_preserving_owned,
-    update_sidecar_file,
+    ImageFlag, ImageMetadata, is_image_edited, is_lock_file_name, lock_sidecar,
+    metadata_bytes_preserving_owned, remove_stale_lock_files, update_sidecar_file,
 };
 use crate::metadata::xmp::{resolve_xmp_path, sync_metadata_from_xmp};
 use crate::render::options::resolve_tonemapper_override;
@@ -22,6 +22,11 @@ use std::{fs, thread};
 use sysinfo::Disks;
 use tauri::{AppHandle, Emitter, Manager};
 use walkdir::WalkDir;
+#[path = "rapidroom_listing.rs"]
+mod rapidroom_listing;
+pub(crate) use rapidroom_listing::exif_for_path;
+use rapidroom_listing::*;
+pub use rapidroom_listing::{list_images_in_dir_blocking, list_images_recursive_blocking};
 
 pub(crate) struct ImageFileMetadata {
     pub(crate) is_edited: bool,
@@ -62,16 +67,18 @@ pub(crate) fn resolve_image_metadata(
         ImageMetadata::default()
     };
     if enable_xmp_sync {
-        if !read_only && let Ok(_guard) = lock_sidecar(sidecar_path) {
+        // Almost every photo has nothing new to import. Those never take the sidecar lock, so a
+        // listing creates no lock files. Card mode (and an unwritable directory) still reads XMP.
+        if sync_metadata_from_xmp(image_path, sidecar_path, &mut metadata)
+            && !read_only
+            && let Ok(_guard) = lock_sidecar(sidecar_path)
+        {
             metadata = crate::metadata::sidecar::load_sidecar_unlocked(sidecar_path);
             if sync_metadata_from_xmp(image_path, sidecar_path, &mut metadata)
                 && let Ok(bytes) = metadata_bytes_preserving_owned(sidecar_path, &metadata)
             {
                 let _ = write_file_atomic_unmerged(sidecar_path, &bytes);
             }
-        } else {
-            // Card mode (and an unwritable directory) can still read XMP.
-            sync_metadata_from_xmp(image_path, sidecar_path, &mut metadata);
         }
     }
 
@@ -336,40 +343,7 @@ pub async fn read_exif_for_paths(
     tauri::async_runtime::spawn_blocking(move || {
         let read_only = read_only.unwrap_or(false);
         let process_path = |virtual_path: &String| {
-            let (source_path, _) = parse_virtual_path(virtual_path);
-            let source_path_str = source_path.to_string_lossy().to_string();
-            let read = |bytes: &[u8]| {
-                if read_only {
-                    crate::metadata::sidecar::read_exif_data_read_only(&source_path_str, bytes)
-                } else {
-                    crate::metadata::sidecar::read_exif_data(&source_path_str, bytes)
-                }
-            };
-
-            let sidecar_exif = if read_only {
-                crate::metadata::exif_processing::read_rrexif_sidecar_read_only(&source_path)
-            } else {
-                crate::metadata::exif_processing::read_rrexif_sidecar(&source_path)
-            };
-            let map = if let Some(sidecar_exif) = sidecar_exif {
-                sidecar_exif
-            } else if is_cloud_placeholder(&source_path) {
-                HashMap::new()
-            } else if is_video_file(&source_path_str) {
-                read(&[])
-            } else if let Ok(mmap) = read_file_mapped(&source_path) {
-                read(&mmap)
-            } else if let Ok(bytes) = fs::read(&source_path) {
-                read(&bytes)
-            } else {
-                HashMap::new()
-            };
-
-            if map.is_empty() {
-                None
-            } else {
-                Some((virtual_path.clone(), map))
-            }
+            exif_for_path(virtual_path, read_only).map(|map| (virtual_path.clone(), map))
         };
 
         let exif_data: HashMap<String, HashMap<String, String>> = if is_hdd {
@@ -404,10 +378,8 @@ pub async fn update_exif_fields(
                     crate::metadata::exif_processing::read_rrexif_sidecar(original_path)
                 {
                     existing
-                } else if let Ok(mmap) = read_file_mapped(original_path) {
-                    crate::metadata::exif_processing::read_exif_data_from_bytes(path, &mmap)
-                } else if let Ok(bytes) = fs::read(original_path) {
-                    crate::metadata::exif_processing::read_exif_data_from_bytes(path, &bytes)
+                } else if let Ok(file) = RawFile::open_or_read(original_path) {
+                    crate::metadata::exif_processing::read_exif_data_in(path, &file)
                 } else {
                     HashMap::new()
                 }
@@ -584,38 +556,6 @@ pub fn build_image_file(
     }
 }
 
-struct ListingRow {
-    virtual_path: String,
-    sidecar_path: PathBuf,
-    sidecar_exists: bool,
-}
-
-/// Rows shown for one source photo: the physical original always comes first,
-/// then each virtual copy that has a sidecar. A copy sidecar never hides the
-/// original, for example after importing only a Lightroom virtual copy of an
-/// unedited photo.
-fn listing_rows(
-    image_path: &Path,
-    file_name: &str,
-    sidecars: Option<Vec<Option<String>>>,
-) -> Vec<ListingRow> {
-    let sidecars = sidecars.unwrap_or_default();
-    let path_str = image_path.to_string_lossy().into_owned();
-    let primary_sidecar_exists = sidecars.iter().any(Option::is_none);
-
-    let mut rows = vec![ListingRow {
-        virtual_path: path_str.clone(),
-        sidecar_path: image_path.with_file_name(format!("{file_name}.rrdata")),
-        sidecar_exists: primary_sidecar_exists,
-    }];
-    rows.extend(sidecars.into_iter().flatten().map(|id| ListingRow {
-        virtual_path: format!("{path_str}?vc={id}"),
-        sidecar_path: image_path.with_file_name(format!("{file_name}.{id}.rrdata")),
-        sidecar_exists: true,
-    }));
-    rows
-}
-
 fn collect_image_files<E: Send>(
     entries: Vec<E>,
     describe: impl Fn(E) -> ListedImage + Sync + Send,
@@ -673,84 +613,6 @@ pub async fn list_images_in_dir(
         .map_err(|e| format!("Task failed: {}", e))?
 }
 
-type SidecarIndex = HashMap<PathBuf, Vec<Option<String>>>;
-
-fn scan_dir(
-    path: &str,
-    videos_supported: &impl Fn() -> bool,
-) -> std::io::Result<(Vec<(fs::DirEntry, String)>, SidecarIndex)> {
-    let mut images = Vec::new();
-    let mut sidecars_by_path = SidecarIndex::new();
-
-    for entry in fs::read_dir(path)?.filter_map(Result::ok) {
-        let file_name = entry
-            .file_name()
-            .into_string()
-            .unwrap_or_else(|os| os.to_string_lossy().into_owned());
-
-        if let Some((source_filename, copy_id)) = parse_sidecar_name(&file_name) {
-            sidecars_by_path
-                .entry(entry.path().with_file_name(source_filename))
-                .or_default()
-                .push(copy_id.map(str::to_string));
-        } else if is_supported_media_file(&file_name, videos_supported) {
-            images.push((entry, file_name));
-        }
-    }
-    Ok((images, sidecars_by_path))
-}
-
-fn scan_recursive(
-    path: &str,
-    videos_supported: &impl Fn() -> bool,
-) -> (Vec<walkdir::DirEntry>, SidecarIndex) {
-    let mut images = Vec::new();
-    let mut sidecars_by_path = SidecarIndex::new();
-
-    for entry in WalkDir::new(path).into_iter().filter_map(Result::ok) {
-        let file_type = entry.file_type();
-        if !(file_type.is_file() || (file_type.is_symlink() && entry.path().is_file())) {
-            continue;
-        }
-
-        let file_name = entry.file_name().to_string_lossy();
-        if let Some((source_filename, copy_id)) = parse_sidecar_name(&file_name) {
-            sidecars_by_path
-                .entry(entry.path().with_file_name(source_filename))
-                .or_default()
-                .push(copy_id.map(str::to_string));
-        } else if is_supported_media_file(file_name.as_ref(), videos_supported) {
-            images.push(entry);
-        }
-    }
-    (images, sidecars_by_path)
-}
-
-pub fn list_images_in_dir_blocking(
-    path: String,
-    app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
-
-    let (images, sidecars_by_path) =
-        scan_dir(&path, &|| *videos_supported).map_err(|e| e.to_string())?;
-
-    Ok(collect_image_files(
-        images,
-        |(entry, file_name)| {
-            let path = entry.path();
-            ListedImage {
-                modified: modified_secs(entry.metadata(), &path),
-                path,
-                file_name,
-            }
-        },
-        sidecars_by_path,
-        &app_handle,
-    ))
-}
-
 #[tauri::command]
 pub async fn list_images_recursive(
     path: String,
@@ -759,27 +621,6 @@ pub async fn list_images_recursive(
     tauri::async_runtime::spawn_blocking(move || list_images_recursive_blocking(path, app_handle))
         .await
         .map_err(|e| format!("Task failed: {}", e))?
-}
-
-pub fn list_images_recursive_blocking(
-    path: String,
-    app_handle: AppHandle,
-) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
-
-    let (images, sidecars_by_path) = scan_recursive(&path, &|| *videos_supported);
-
-    Ok(collect_image_files(
-        images,
-        |entry| ListedImage {
-            modified: modified_secs(entry.metadata().map_err(std::io::Error::from), entry.path()),
-            file_name: entry.file_name().to_string_lossy().into_owned(),
-            path: entry.into_path(),
-        },
-        sidecars_by_path,
-        &app_handle,
-    ))
 }
 
 #[tauri::command]
@@ -804,213 +645,13 @@ pub fn get_supported_file_types() -> Result<serde_json::Value, String> {
 }
 
 #[cfg(test)]
-mod embedded_rating_tests {
-    use super::resolve_image_metadata;
-    use crate::app::settings::AppSettings;
-    use crate::library::sidecars::store_user_rating;
-    use crate::metadata::exif_processing::rating_samples::{sony_arw, xmp_packet};
-    use std::fs;
-    use std::path::PathBuf;
-
-    struct Shot {
-        _dir: tempfile::TempDir,
-        raw: PathBuf,
-        sidecar: PathBuf,
-        xmp: PathBuf,
-    }
-
-    fn camera_rated(stars: &str) -> Shot {
-        let dir = tempfile::tempdir().unwrap();
-        let raw = dir.path().join("DSC00001.ARW");
-        fs::write(&raw, sony_arw(true, Some(stars), None)).unwrap();
-        Shot {
-            sidecar: dir.path().join("DSC00001.ARW.rrdata"),
-            xmp: dir.path().join("DSC00001.xmp"),
-            raw,
-            _dir: dir,
-        }
-    }
-
-    fn shown_rating(shot: &Shot, xmp_sync: bool) -> u8 {
-        resolve_image_metadata(
-            &shot.raw,
-            &shot.sidecar,
-            true,
-            xmp_sync,
-            &AppSettings::default(),
-            false,
-        )
-        .rating
-    }
-
-    #[test]
-    fn embedded_rating_without_sidecar() {
-        let shot = camera_rated("4");
-        assert_eq!(shown_rating(&shot, false), 4);
-        assert_eq!(shown_rating(&shot, true), 4);
-        assert!(
-            !shot.sidecar.exists(),
-            "reading a camera rating must not create a sidecar"
-        );
-    }
-
-    #[test]
-    fn sidecar_rating_overrides_embedded() {
-        let shot = camera_rated("4");
-        fs::write(
-            &shot.sidecar,
-            r#"{"version":1,"rating":2,"adjustments":{}}"#,
-        )
-        .unwrap();
-        assert_eq!(shown_rating(&shot, false), 2);
-
-        let shot = camera_rated("4");
-        fs::write(&shot.xmp, xmp_packet("5")).unwrap();
-        assert_eq!(shown_rating(&shot, true), 5);
-        // Folder metadata reads must not turn a fresh photo into a saved
-        // manual recipe before the editor/default policy sees it.
-        assert!(
-            crate::metadata::sidecar::load_sidecar(&shot.sidecar)
-                .adjustments
-                .is_null()
-        );
-
-        let shot = camera_rated("4");
-        store_user_rating(&shot.sidecar, 1);
-        fs::write(&shot.xmp, xmp_packet("5")).unwrap();
-        assert_eq!(shown_rating(&shot, true), 1);
-    }
-
-    #[test]
-    fn skeleton_xmp_sidecar_does_not_hide_embedded_rating() {
-        let shot = camera_rated("4");
-        fs::write(&shot.xmp, xmp_packet("0")).unwrap();
-        assert_eq!(shown_rating(&shot, true), 4);
-    }
-
-    #[test]
-    fn user_cleared_rating_stays_cleared() {
-        let shot = camera_rated("4");
-        assert_eq!(shown_rating(&shot, false), 4);
-        store_user_rating(&shot.sidecar, 0);
-        assert_eq!(shown_rating(&shot, false), 0);
-
-        fs::write(&shot.xmp, xmp_packet("5")).unwrap();
-        assert_eq!(shown_rating(&shot, true), 0);
-
-        // Other sidecar writes (edits, tags) keep the flag.
-        let mut metadata = crate::metadata::sidecar::load_sidecar(&shot.sidecar);
-        metadata.tags = Some(vec!["portrait".into()]);
-        fs::write(&shot.sidecar, serde_json::to_string(&metadata).unwrap()).unwrap();
-        assert_eq!(shown_rating(&shot, true), 0);
-    }
-
-    #[test]
-    fn unflagged_zero_rating_falls_back_to_embedded() {
-        // Sidecars written by edits (or before this flag existed) say nothing about the rating.
-        let shot = camera_rated("3");
-        fs::write(
-            &shot.sidecar,
-            r#"{"version":1,"rating":0,"adjustments":{"exposure":0.5}}"#,
-        )
-        .unwrap();
-        assert_eq!(shown_rating(&shot, false), 3);
-        assert!(
-            !fs::read_to_string(&shot.sidecar)
-                .unwrap()
-                .contains("rating_is_explicit")
-        );
-    }
-
-    #[test]
-    fn malformed_files_show_no_rating() {
-        let shot = camera_rated("4");
-        fs::write(&shot.raw, b"II*\0\xff\xff\xff\xff garbage").unwrap();
-        assert_eq!(shown_rating(&shot, true), 0);
-
-        fs::write(&shot.sidecar, "{ not json").unwrap();
-        fs::write(&shot.xmp, "<xmp:Rating>banana</xmp:Rating>").unwrap();
-        assert_eq!(shown_rating(&shot, true), 0);
-
-        fs::remove_file(&shot.raw).unwrap();
-        assert_eq!(shown_rating(&shot, false), 0);
-    }
-}
+#[path = "rapidroom_listing_embedded_rating_tests.rs"]
+mod embedded_rating_tests;
 
 #[cfg(test)]
-mod virtual_copy_listing_tests {
-    use super::{listing_rows, scan_dir, scan_recursive};
-    use std::fs;
-    use std::path::Path;
+#[path = "rapidroom_listing_virtual_copy_listing_tests.rs"]
+mod virtual_copy_listing_tests;
 
-    const UUID: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
-
-    /// (virtual path relative to `root`, sidecar exists) per listed row, through
-    /// both folder-listing entry points.
-    fn listed(root: &Path) -> [Vec<(String, bool)>; 2] {
-        let rel = |path: String| path.replace(&format!("{}/", root.display()), "");
-        let no_video = || false;
-        let root_str = root.to_string_lossy();
-
-        let (images, mut sidecars) = scan_dir(&root_str, &no_video).unwrap();
-        let mut flat = Vec::new();
-        for (entry, name) in images {
-            let rows = sidecars.remove(&entry.path());
-            flat.extend(listing_rows(&entry.path(), &name, rows));
-        }
-
-        let (images, mut sidecars) = scan_recursive(&root_str, &no_video);
-        let mut recursive = Vec::new();
-        for entry in images {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let rows = sidecars.remove(entry.path());
-            recursive.extend(listing_rows(entry.path(), &name, rows));
-        }
-
-        [flat, recursive].map(|rows| {
-            let mut rows: Vec<_> = rows
-                .into_iter()
-                .map(|row| (rel(row.virtual_path), row.sidecar_exists))
-                .collect();
-            rows.sort();
-            rows
-        })
-    }
-
-    #[test]
-    fn imported_lightroom_copy_does_not_hide_the_original() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("a.ARW"), "raw").unwrap();
-        fs::write(dir.path().join(format!("a.ARW.{UUID}.rrdata")), "{}").unwrap();
-
-        for rows in listed(dir.path()) {
-            assert_eq!(
-                rows,
-                vec![
-                    ("a.ARW".to_string(), false),
-                    (format!("a.ARW?vc={UUID}"), true)
-                ]
-            );
-        }
-    }
-
-    #[test]
-    fn copy_beside_an_edited_original_lists_each_row_once() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("a.ARW"), "raw").unwrap();
-        fs::write(dir.path().join("a.ARW.rrdata"), "{}").unwrap();
-        fs::write(dir.path().join(format!("a.ARW.{UUID}.rrdata")), "{}").unwrap();
-        fs::write(dir.path().join("a.ARW.abc123.rrdata"), "{}").unwrap();
-
-        for rows in listed(dir.path()) {
-            assert_eq!(
-                rows,
-                vec![
-                    ("a.ARW".to_string(), true),
-                    (format!("a.ARW?vc={UUID}"), true),
-                    ("a.ARW?vc=abc123".to_string(), true),
-                ]
-            );
-        }
-    }
-}
+#[cfg(test)]
+#[path = "rapidroom_listing_no_lock_files_tests.rs"]
+mod no_lock_files_tests;

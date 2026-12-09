@@ -1,0 +1,14 @@
+{
+  "id": "sort-folder-and-date",
+  "title": "New sort option \"Folder & Date Taken\" for recursive and multi-folder views",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "idea from RapidReady (on370, MIT); implemented in RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Sort by folder, then by capture time inside each folder, in recursive views.",
+  "notes": "Folders compare level by level with numbers read as numbers, a folder's own photos come before its sub-folders, and descending reverses the whole order. Capture time uses the same rule as Date Taken. In a single folder it gives the same order as Date Taken."
+}

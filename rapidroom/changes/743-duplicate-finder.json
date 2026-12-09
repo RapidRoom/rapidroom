@@ -1,0 +1,14 @@
+{
+  "id": "duplicate-finder-keep-rules",
+  "title": "Find duplicate files and mark the extra copies as rejected",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (idea and keep rules from Lap by julyx10, GPL-3.0-or-later; original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Find Duplicates lists byte-identical copies, picks one to keep by your rules and marks the rest as rejected; it never deletes anything.",
+  "notes": "Right-click the grid (Find Duplicates in View) or a selection (Productivity > Find Duplicates). Files are compared by size, then the first 64 KiB, then the whole file, read one at a time so network folders are not flooded; a file with a unique size is never opened. Keep rules: a copy with edits, a rating, a pick, a label or tags always wins; then preferred folders, format, file date and shortest path in the order you set; a tie goes to the first path. The dialog shows each group with a keeper you can change and the space the extras take. Mark extras as rejected only sets the Rejected flag; remove the files later with Delete Rejected Images."
+}

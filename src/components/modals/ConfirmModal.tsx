@@ -11,6 +11,7 @@ interface ConfirmModalProps {
   cancelText?: string;
   confirmText?: string;
   confirmVariant?: string;
+  defaultToSecondary?: boolean;
   isOpen: boolean;
   message?: string;
   messageClassName?: string;
@@ -25,6 +26,7 @@ export default function ConfirmModal({
   cancelText,
   confirmText,
   confirmVariant = 'primary',
+  defaultToSecondary = false,
   isOpen,
   message,
   messageClassName,
@@ -73,13 +75,23 @@ export default function ConfirmModal({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'Enter') {
+        // Enter on a focused Cancel or secondary button must press that button, not the confirm one.
+        if (
+          (e.target as HTMLElement).closest('button') &&
+          !(e.target as HTMLElement).closest('[data-default-action]')
+        ) {
+          e.stopPropagation();
+          e.nativeEvent.stopImmediatePropagation();
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         e.nativeEvent.stopImmediatePropagation();
-        handleConfirm();
+        if (defaultToSecondary && secondaryText) handleSecondary();
+        else handleConfirm();
       }
     },
-    [handleConfirm],
+    [handleConfirm, handleSecondary, defaultToSecondary, secondaryText],
   );
 
   if (!isMounted) {
@@ -118,6 +130,8 @@ export default function ConfirmModal({
               className="mr-auto bg-bg-primary shadow-transparent hover:bg-bg-primary text-white shadow-none focus:outline-hidden focus:ring-0"
               onClick={handleSecondary}
               variant="ghost"
+              autoFocus={defaultToSecondary}
+              data-default-action={defaultToSecondary ? '' : undefined}
             >
               {secondaryText}
             </Button>
@@ -130,7 +144,12 @@ export default function ConfirmModal({
           >
             {resolvedCancelText}
           </Button>
-          <Button onClick={handleConfirm} variant={confirmVariant} autoFocus={true}>
+          <Button
+            onClick={handleConfirm}
+            variant={confirmVariant}
+            autoFocus={!defaultToSecondary}
+            data-default-action={defaultToSecondary ? undefined : ''}
+          >
             {resolvedConfirmText}
           </Button>
         </div>

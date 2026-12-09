@@ -1,3 +1,4 @@
+import type { KeepRuleSettings } from '../utils/duplicateKeepRules';
 import type { CopyPasteSettings } from '../utils/adjustments';
 import type { WhiteBalanceMode } from '../utils/whiteBalance';
 import type { ExportPreset } from './export';
@@ -36,6 +37,7 @@ export enum ThumbnailAspectRatio {
 }
 
 export interface WorkspaceState {
+  bottomPanelHeight?: number;
   leftPanelWidth: number;
   rightPanelWidth: number;
   leftTopHeight: number;
@@ -99,17 +101,23 @@ export interface DevelopDefaultsSettings {
 }
 
 export interface AppSettings {
+  // `lightroom` is the id saved before the Classic rename; read it through normalizeWorkspacePreset.
+  workspacePreset?: 'rapidroom' | 'classic' | 'classic-dark' | 'lightroom';
+  rapidroomWorkspaceBackup?: WorkspaceState;
+  lightroomKeymap?: boolean;
   terminalSettings?: TerminalSettings;
   mcpEnabled?: boolean;
   aiCacheLimitGb?: number;
   aiMapsCacheLimitGb?: number;
   aiUpscaleCacheLimitGb?: number;
+  aiShakeReductionCacheLimitGb?: number;
   thumbnailCacheLimitGb?: number;
   videoCacheLimitGb?: number;
   aiConnectorAddress?: string;
   aiGpuAcceleration?: boolean;
   aiProvider?: string;
   decorations?: boolean;
+  windowControls?: 'auto' | 'always' | 'hide';
   editorPreviewResolution?: number;
   smallThumbnailResolution?: number;
   mediumThumbnailResolution?: number;
@@ -160,6 +168,8 @@ export interface AppSettings {
   captureSharpening?: number;
   enableXmpSync?: boolean;
   createXmpIfMissing?: boolean;
+  xmpNaming?: 'adobe' | 'darktable';
+  xmpNewestWins?: boolean;
   writeJpegMetadata?: boolean;
   isWaveformVisible?: boolean;
   waveformHeight?: number;
@@ -194,6 +204,7 @@ export interface AppSettings {
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;
   hideCollapsedPanels?: boolean;
+  checkForUpdates?: boolean;
   openTreeSections?: string[];
   folderIcons?: Record<string, string>;
   folderCaptureTimeShiftMinutes?: Record<string, number>;
@@ -218,6 +229,7 @@ export interface AppSettings {
   videoExportPresets?: Array<CustomVideoExportPreset>;
   videoMediaPool?: Partial<MediaPoolView>;
   immich?: ImmichSettings;
+  duplicateKeepRules?: KeepRuleSettings;
 }
 
 export interface TerminalTab {

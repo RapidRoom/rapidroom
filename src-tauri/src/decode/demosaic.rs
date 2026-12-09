@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use image::Rgb32FImage;
@@ -17,6 +17,8 @@ use crate::decode::gpu_fallback::{Load, on_gpu, scoped};
 use crate::render::gpu::context::DecodeGpu;
 
 mod cpu;
+#[cfg(test)]
+mod tile_budget_tests;
 
 const SHADER: &str = include_str!("../shaders/demosaic.wgsl");
 const WORKGROUP: u32 = 8;
@@ -26,6 +28,11 @@ const RAW_ROW_SLACK: usize = 8;
 const BLUR_FLOOR: f32 = 1000.0 / 65535.0;
 const BLUR_CLIP: f32 = 0.98;
 const BLUR_LONE_RATIO: f32 = 4.0;
+const PEDESTAL_SIGMAS: f32 = 6.0;
+const MIN_SHADOW_SAMPLES: u64 = 4096;
+const NOISE_BINS: usize = 4096;
+const NOISE_RANGE: f32 = 0.05;
+const HALF_NORMAL_MEDIAN: f32 = 0.6745;
 
 const BAYER_STAGES: &[&str] = &[
     "unpack",
@@ -41,6 +48,17 @@ const BAYER_STAGES: &[&str] = &[
     "rb_residual",
     "rb_smooth",
 ];
+const RUN: u32 = 4;
+const PAIR: u32 = 2;
+
+fn span(stage: &str) -> (u32, u32) {
+    match stage {
+        "rb_coef" => (1, PAIR),
+        "rb_tentative" | "rb_out" => (1, RUN),
+        _ => (1, 1),
+    }
+}
+
 const MARKESTEIJN_STAGES: &[&str] = &[
     "unpack",
     "xt_minmax",
@@ -125,6 +143,7 @@ pub struct Mosaic<'a> {
     black: [f32; 4],
     scale: f32,
     wb: [f32; 3],
+    noise: f32,
 }
 
 #[repr(C)]
@@ -137,6 +156,7 @@ struct Params {
     pattern: [i32; 4],
     black: [f32; 4],
     wb: [f32; 4],
+    lift: [f32; 4],
     colors: [[u32; 4]; 9],
     hex: [[i32; 4]; 36],
 }
@@ -346,7 +366,7 @@ impl<'a> Mosaic<'a> {
         let black = black_levels(raw_image)?;
         let white = white_level(raw_image);
 
-        Some(Self {
+        let mut mosaic = Self {
             data: &raw_image.data,
             stride: raw_image.width,
             domain,
@@ -357,7 +377,67 @@ impl<'a> Mosaic<'a> {
             black,
             scale: 1.0 / (white - black[0]).max(1.0),
             wb,
-        })
+            noise: 0.0,
+        };
+        mosaic.noise = mosaic.read_noise();
+        Some(mosaic)
+    }
+
+    fn read_noise(&self) -> f32 {
+        let Rect { p, d } = self.domain;
+        let unit = NOISE_BINS as f32 / NOISE_RANGE;
+        let hist = (p.y..p.y + d.h)
+            .into_par_iter()
+            .filter(|y| y & 2 == 0)
+            .fold(
+                || vec![0u64; NOISE_BINS],
+                |mut hist, y| {
+                    let line = y * self.stride;
+                    let black = &self.black[(y & 1) * 2..(y & 1) * 2 + 2];
+                    for x in p.x..p.x + d.w {
+                        let below = (black[x & 1] - self.sample(line + x)) * self.scale;
+                        if below > 0.0 {
+                            hist[((below * unit) as usize).min(NOISE_BINS - 1)] += 1;
+                        }
+                    }
+                    hist
+                },
+            )
+            .reduce(
+                || vec![0u64; NOISE_BINS],
+                |mut a, b| {
+                    a.iter_mut().zip(b).for_each(|(a, b)| *a += b);
+                    a
+                },
+            );
+        let total: u64 = hist.iter().sum();
+        if total < MIN_SHADOW_SAMPLES {
+            return 0.0;
+        }
+        let mut seen = 0;
+        let median = hist
+            .iter()
+            .position(|&n| {
+                seen += n;
+                2 * seen >= total
+            })
+            .unwrap_or(0);
+        (median as f32 + 0.5) / unit / HALF_NORMAL_MEDIAN
+    }
+
+    pub fn floor(&self) -> [f32; 3] {
+        let [r, g, b, _] = self.lift();
+        [r, g, b]
+    }
+
+    fn lift(&self) -> [f32; 4] {
+        let pedestal = PEDESTAL_SIGMAS * self.noise;
+        [
+            pedestal * self.wb[0],
+            pedestal * self.wb[1],
+            pedestal * self.wb[2],
+            pedestal,
+        ]
     }
 
     #[inline]
@@ -476,7 +556,7 @@ impl<'a> Mosaic<'a> {
                         let lut = &gain[y % 6];
                         for x in left..left + size {
                             let (c, black, mul) = lut[x % 6];
-                            sum[c] += (self.sample(line + x) - black).max(0.0) * mul;
+                            sum[c] += (self.sample(line + x) - black) * mul;
                         }
                     }
                     *px = std::array::from_fn(|c| sum[c] * norm[c]);
@@ -498,7 +578,7 @@ impl<'a> Mosaic<'a> {
         };
         let gpu = on_gpu(load, |context| {
             with_kernels(&context.device, |kernels| {
-                self.run(kernels, context, crop, finish)
+                self.run(kernels, context, crop, finish, TILE_BUDGET)
             })
         });
         let (processor, image) = match gpu {
@@ -555,6 +635,7 @@ impl<'a> Mosaic<'a> {
             ],
             black: self.black,
             wb: [self.wb[0], self.wb[1], self.wb[2], self.scale],
+            lift: self.lift(),
             colors,
             hex,
         }
@@ -566,6 +647,7 @@ impl<'a> Mosaic<'a> {
         context: &DecodeGpu,
         crop: Rect,
         finish: &Finish,
+        budget: u64,
     ) -> Result<Rgb32FImage> {
         let device = &*context.device;
         let queue = &*context.queue;
@@ -580,7 +662,7 @@ impl<'a> Mosaic<'a> {
         let texel = pattern.texel_bytes();
         let largest = texel.iter().copied().max().unwrap_or(4);
         let total: u64 = texel.iter().sum();
-        let texels = (binding_limit / largest).min(TILE_BUDGET / total);
+        let texels = (binding_limit / largest).min(budget / total);
         let side = ((texels as f64).sqrt() as u32).min(MAX_TILE) / WORKGROUP * WORKGROUP;
 
         let (crop_w, crop_h) = (crop.d.w as u32, crop.d.h as u32);
@@ -624,6 +706,7 @@ impl<'a> Mosaic<'a> {
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         );
         let mut uploaded = 0;
+        let mut last = None;
 
         let base = self.params();
         for y0 in (0..crop_h).step_by(inner_h as usize) {
@@ -697,27 +780,39 @@ impl<'a> Mosaic<'a> {
                 let mut pass = encoder.begin_compute_pass(&Default::default());
                 pass.set_bind_group(0, &bind_group, &[]);
                 for stage in pattern.stages() {
+                    let (sx, sy) = span(stage);
                     pass.set_pipeline(&kernels.pipelines[stage]);
                     pass.dispatch_workgroups(
-                        tile[0].div_ceil(WORKGROUP),
-                        tile[1].div_ceil(WORKGROUP),
+                        tile[0].div_ceil(WORKGROUP * sx),
+                        tile[1].div_ceil(WORKGROUP * sy),
                         1,
                     );
                 }
+                let (sx, sy) = span(pattern.output());
                 pass.set_pipeline(&kernels.pipelines[pattern.output()]);
-                pass.dispatch_workgroups(cols.div_ceil(WORKGROUP), rows.div_ceil(WORKGROUP), 1);
+                pass.dispatch_workgroups(
+                    cols.div_ceil(WORKGROUP * sx),
+                    rows.div_ceil(WORKGROUP * sy),
+                    1,
+                );
                 drop(pass);
                 x0 += cols;
             }
-            queue.submit(Some(encoder.finish()));
+            last = Some(queue.submit(Some(encoder.finish())));
         }
-        drop(scratch);
+        drop((scratch, raw));
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index: last,
+                timeout: Some(Duration::from_secs(60)),
+            })
+            .map_err(|e| anyhow!("Demosaic poll failed: {}", e))?;
         let encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("Develop Encoder"),
         });
         let developed =
             crate::decode::develop::finish(context, encoder, &cam, crop_w, crop_h, finish);
-        release((cam, raw));
+        release(cam);
         developed
     }
 }

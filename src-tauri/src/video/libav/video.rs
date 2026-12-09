@@ -233,10 +233,12 @@ pub struct VideoPipe {
 
 unsafe impl Send for VideoPipe {}
 
-fn shared_device(libav: &Libav, device_type: AVHWDeviceType) -> Option<*mut AVBufferRef> {
+/// A new reference to the cached device, taken under the lock so that an eviction on
+/// another thread cannot free it first.
+fn shared_device(libav: &Libav, device_type: AVHWDeviceType) -> Option<BufferRef> {
     let mut devices = DEVICES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, device)) = devices.iter().find(|(kind, _)| *kind == device_type) {
-        return Some(device.0);
+        return device.share(libav);
     }
     let mut device = ptr::null_mut();
     let created = unsafe {
@@ -247,11 +249,13 @@ fn shared_device(libav: &Libav, device_type: AVHWDeviceType) -> Option<*mut AVBu
     if created < 0 {
         return None;
     }
-    devices.push((device_type, BufferRef(device)));
-    Some(device)
+    let device = BufferRef(device);
+    let shared = device.share(libav);
+    devices.push((device_type, device));
+    shared
 }
 
-pub(super) fn named_device(libav: &Libav, name: &str) -> Option<*mut AVBufferRef> {
+pub(super) fn named_device(libav: &Libav, name: &str) -> Option<BufferRef> {
     let name = cstring(name).ok()?;
     let device_type = unsafe { libav.util.av_hwdevice_find_type_by_name(name.as_ptr()) };
     if device_type == AV_HWDEVICE_TYPE_NONE {
@@ -273,6 +277,13 @@ pub fn warm_hardware() {
     {
         HARDWARE.iter().copied().any(create);
     }
+}
+
+fn evict_device_type(device_type: AVHWDeviceType) {
+    DEVICES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(kind, _)| *kind != device_type);
 }
 
 fn evict_device(decoder: &Codec) {
@@ -359,7 +370,7 @@ fn attach_hardware(
     codec: *const AVCodec,
     decoder: *mut AVCodecContext,
     order: &[&str],
-) -> bool {
+) -> Option<AVHWDeviceType> {
     for name in order {
         let device_type = device_type(libav, name);
         if !supports_device(libav, codec, device_type) {
@@ -367,13 +378,13 @@ fn attach_hardware(
         }
         if let Some(device) = shared_device(libav, device_type) {
             unsafe {
-                (*decoder).hw_device_ctx = libav.util.av_buffer_ref(device);
+                (*decoder).hw_device_ctx = device.into_raw();
                 (*decoder).extra_hw_frames = EXTRA_HARDWARE_FRAMES;
             }
-            return true;
+            return Some(device_type);
         }
     }
-    false
+    None
 }
 
 #[derive(Clone, Copy)]
@@ -409,18 +420,24 @@ fn open_decoder(
             (*decoder.0).skip_frame = AVDISCARD_NONKEY;
         }
     }
+    let mut attached = None;
     if hardware {
         let mut order = HARDWARE.to_vec();
         if options.scales_on_device {
             order.sort_by_key(|name| scaler_rank(name));
         }
-        if attach_hardware(libav, codec, decoder.0, &order) {
+        attached = attach_hardware(libav, codec, decoder.0, &order);
+        if attached.is_some() {
             unsafe { (*decoder.0).thread_count = HARDWARE_THREADS };
         }
     }
     let opened = unsafe { libav.codec.avcodec_open2(decoder.0, codec, ptr::null_mut()) };
     if opened < 0 {
-        evict_device(&decoder);
+        // A failed open has already released the decoder's device reference and cleared
+        // the field, so evict by the type that was attached, not by the decoder.
+        if let Some(device_type) = attached {
+            evict_device_type(device_type);
+        }
     }
     libav.check(opened, "Could not open the video decoder")?;
     Ok(decoder)
@@ -1306,3 +1323,7 @@ impl VideoPipe {
         Ok((width as u32, height as u32))
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_video_device_tests.rs"]
+mod device_tests;

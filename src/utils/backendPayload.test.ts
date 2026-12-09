@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { INITIAL_ADJUSTMENTS, type Adjustments } from './adjustments';
+import { forgetSentPatches, prepareAdjustmentsPayload } from './backendPayload';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  forgetSentPatches();
+});
+
+describe('render payload bitmap handling', () => {
+  it('sends each bitmap once without cloning or mutating the source bitmaps', () => {
+    const bitmap = 'large-bitmap-payload';
+    const patchBitmap = 'large-patch-bitmap';
+    const adjustments = {
+      ...INITIAL_ADJUSTMENTS,
+      masks: [
+        {
+          id: 'container',
+          subMasks: [{ id: 'mask', parameters: { mask_data_base64: bitmap, points: [{ x: 1 }] } }],
+        },
+      ],
+      aiPatches: [
+        {
+          id: 'patch',
+          patchData: patchBitmap,
+          isLoading: false,
+          subMasks: [{ id: 'patch-mask', parameters: { maskDataBase64: bitmap } }],
+        },
+      ],
+    } as unknown as Adjustments;
+    const clone = vi.spyOn(globalThis, 'structuredClone');
+
+    const first = prepareAdjustmentsPayload(adjustments);
+    expect(first.payload.masks[0].subMasks[0].parameters.mask_data_base64).toBe(bitmap);
+    expect(first.payload.aiPatches[0].patchData).toBe(patchBitmap);
+    expect(first.payload.aiPatches[0].subMasks[0].parameters.maskDataBase64).toBe(bitmap);
+    first.markSent();
+
+    const second = prepareAdjustmentsPayload(adjustments);
+    expect(second.payload.masks[0].subMasks[0].parameters.mask_data_base64).toBeNull();
+    expect(second.payload.aiPatches[0].patchData).toBeNull();
+    expect(second.payload.aiPatches[0].subMasks[0].parameters.maskDataBase64).toBeNull();
+    expect(adjustments.masks?.[0].subMasks?.[0].parameters.mask_data_base64).toBe(bitmap);
+    expect(adjustments.aiPatches?.[0].patchData).toBe(patchBitmap);
+    expect(
+      clone.mock.calls.some(
+        ([value]) => JSON.stringify(value).includes(bitmap) || JSON.stringify(value).includes(patchBitmap),
+      ),
+    ).toBe(false);
+  });
+});

@@ -14,6 +14,7 @@ import {
   getDefaultCurves,
   areSectionPropsEqual,
 } from '../../utils/adjustments';
+import { composeParametricCurves } from '../../utils/presetAmount';
 import { Theme } from '../../types/settings';
 import { OPTION_SEPARATOR } from '../../types/ui';
 import type { HistogramData } from '../../types/editor';
@@ -62,6 +63,48 @@ interface CurveGraphProps {
 const DEFAULT_POINT_CURVES = getDefaultCurves();
 
 const buildParametricPoints = buildParametricCurvePoints;
+
+const getEditablePointCurves = (adjustments: Adjustments) =>
+  adjustments.curveMode !== 'parametric' && !adjustments.nestedLookCurves?.length
+    ? adjustments.curves
+    : (adjustments.pointCurves ?? adjustments.curves);
+
+const updatePointCurve = (prev: Adjustments, channel: string, points: Coord[]): Adjustments => {
+  if (!prev.importedLightroomCurves) {
+    return { ...prev, curves: { ...prev.curves, [channel]: points } };
+  }
+  const pointCurves = { ...getEditablePointCurves(prev), [channel]: points };
+  return {
+    ...prev,
+    pointCurves,
+    curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, prev.nestedLookCurves, true),
+  };
+};
+
+const applyParametricEdit = (
+  prev: Adjustments,
+  parametricCurve: NonNullable<Adjustments['parametricCurve']>,
+  channel: string | null,
+  channelSettings: ParametricCurveSettings | null,
+): Adjustments => {
+  if (prev.importedLightroomCurves) {
+    const pointCurves = getEditablePointCurves(prev);
+    return {
+      ...prev,
+      parametricCurve,
+      pointCurves,
+      curves: composeParametricCurves(parametricCurve, pointCurves, prev.nestedLookCurves, true),
+    };
+  }
+  if (channel && channelSettings) {
+    return {
+      ...prev,
+      parametricCurve,
+      curves: { ...prev.curves, [channel]: buildParametricPoints(channelSettings) },
+    };
+  }
+  return { ...prev, parametricCurve, curves: buildParametricCurves(parametricCurve) };
+};
 
 function getCurvePath(points: Array<Coord>) {
   if (points.length < 2) return '';
@@ -300,6 +343,7 @@ function convertParametricToPoints(settings: ParametricCurveSettings): Array<Coo
 
 const POINT_HIT_RADIUS_PX = 12;
 const MIN_POINT_GAP_X = 1;
+const MAX_CURVE_POINTS = 16;
 
 function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, onDragStateChange }: CurveGraphProps) {
   const { t } = useTranslation();
@@ -351,20 +395,31 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
     setAdjustments((prev: Adjustments) => {
       if (newMode === 'parametric') {
         const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
+        if (prev.importedLightroomCurves) {
+          const pointCurves = getEditablePointCurves(prev);
+          return {
+            ...prev,
+            curveMode: 'parametric',
+            pointCurves,
+            curves: composeParametricCurves(pC, pointCurves, prev.nestedLookCurves, true),
+          };
+        }
         return {
           ...prev,
           curveMode: 'parametric',
           pointCurves: prev.curves,
           curves: buildParametricCurves(pC),
         };
-      } else {
-        const restoredPointCurves = prev.pointCurves || DEFAULT_POINT_CURVES;
+      }
+      const restoredPointCurves = prev.pointCurves || DEFAULT_POINT_CURVES;
+      if (prev.importedLightroomCurves) {
         return {
           ...prev,
           curveMode: 'point',
-          curves: restoredPointCurves,
+          curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, restoredPointCurves, prev.nestedLookCurves, true),
         };
       }
+      return { ...prev, curveMode: 'point', curves: restoredPointCurves };
     });
   };
 
@@ -372,19 +427,8 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
     setAdjustments((prev: Adjustments) => {
       const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
       const updatedSettings = { ...pC[activeChannel], [key]: value };
-      const newPoints = buildParametricPoints(updatedSettings);
-
-      return {
-        ...prev,
-        parametricCurve: {
-          ...pC,
-          [activeChannel]: updatedSettings,
-        },
-        curves: {
-          ...prev.curves,
-          [activeChannel]: newPoints,
-        },
-      };
+      const parametricCurve = { ...pC, [activeChannel]: updatedSettings };
+      return applyParametricEdit(prev, parametricCurve, activeChannel, updatedSettings);
     });
   };
 
@@ -457,7 +501,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
 
       if (!isParametricMode && draggingIndexRef.current !== null) {
         const index = draggingIndexRef.current;
-        const currentPoints = localPointsRef.current || adjustments?.curves?.[activeChannelRef.current];
+        const currentPoints = localPointsRef.current || getEditablePointCurves(adjustments)[activeChannelRef.current];
         if (!currentPoints) return;
 
         const svg = svgRef.current;
@@ -493,10 +537,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
         localPointsRef.current = newPoints;
         setLocalPoints(newPoints);
 
-        setAdjustments((prev: Adjustments) => ({
-          ...prev,
-          curves: { ...prev.curves, [activeChannelRef.current]: newPoints },
-        }));
+        setAdjustments((prev: Adjustments) => updatePointCurve(prev, activeChannelRef.current, newPoints));
 
         if (e.cancelable) e.preventDefault();
       }
@@ -550,10 +591,11 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
   );
 
   const inactiveChannels = Object.keys(channelConfig).filter((channel) => channel !== activeChannel);
+  const pointCurveSource = getEditablePointCurves(adjustments);
 
   const activePoints: Array<Coord> = isParametricMode
     ? buildParametricPoints(activeParametricSettings)
-    : (localPoints ?? adjustments?.curves?.[activeChannel]);
+    : (localPoints ?? pointCurveSource?.[activeChannel]);
 
   const { color, data: histogramData } = channelConfig[activeChannel];
   const histogramPath = useMemo(() => getHistogramPath(histogramData ?? []), [histogramData]);
@@ -586,10 +628,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
       const newPoints = activePoints.filter((_, i) => i !== index);
       setLocalPoints(newPoints);
       localPointsRef.current = newPoints;
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        curves: { ...prev.curves, [activeChannel]: newPoints },
-      }));
+      setAdjustments((prev: Adjustments) => updatePointCurve(prev, activeChannel, newPoints));
     }
   };
 
@@ -621,6 +660,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
     const x = Math.max(0, Math.min(255, ((clientX - rect.left) / rect.width) * 255));
     const y = Math.max(0, Math.min(255, 255 - ((clientY - rect.top) / rect.height) * 255));
 
+    if (activePoints.length >= MAX_CURVE_POINTS) return;
     if (activePoints.some((p: Coord) => Math.abs(p.x - x) < MIN_POINT_GAP_X)) return;
 
     onDragStateChange?.(true);
@@ -634,10 +674,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
 
     setLocalPoints(newPoints);
     localPointsRef.current = newPoints;
-    setAdjustments((prev: Adjustments) => ({
-      ...prev,
-      curves: { ...prev.curves, [activeChannel]: newPoints },
-    }));
+    setAdjustments((prev: Adjustments) => updatePointCurve(prev, activeChannel, newPoints));
     setDraggingPointIndex(newPointIndex);
     draggingIndexRef.current = newPointIndex;
   };
@@ -647,11 +684,8 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
       const defaultSettings = { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS };
       setAdjustments((prev: Adjustments) => {
         const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
-        return {
-          ...prev,
-          parametricCurve: { ...pC, [activeChannel]: defaultSettings },
-          curves: { ...prev.curves, [activeChannel]: buildParametricPoints(defaultSettings) },
-        };
+        const parametricCurve = { ...pC, [activeChannel]: defaultSettings };
+        return applyParametricEdit(prev, parametricCurve, activeChannel, defaultSettings);
       });
     } else {
       const defaultPoints = [
@@ -659,10 +693,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
         { x: 255, y: 255 },
       ];
       setLocalPoints(defaultPoints);
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        curves: { ...prev.curves, [activeChannel]: defaultPoints },
-      }));
+      setAdjustments((prev: Adjustments) => updatePointCurve(prev, activeChannel, defaultPoints));
     }
   };
 
@@ -682,25 +713,19 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
         if (!clipboard) return;
         setAdjustments((prev: Adjustments) => {
           const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
-          return {
-            ...prev,
-            parametricCurve: { ...pC, [activeChannel]: { ...clipboard } },
-            curves: { ...prev.curves, [activeChannel]: buildParametricPoints(clipboard) },
-          };
+          const parametricCurve = { ...pC, [activeChannel]: { ...clipboard } };
+          return applyParametricEdit(prev, parametricCurve, activeChannel, clipboard);
         });
       };
 
       const handleResetParametric = () => {
         setAdjustments((prev: Adjustments) => {
           const pC = prev.parametricCurve || DEFAULT_PARAMETRIC_CURVE;
-          return {
-            ...prev,
-            parametricCurve: { ...pC, [activeChannel]: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS } },
-            curves: {
-              ...prev.curves,
-              [activeChannel]: buildParametricPoints(DEFAULT_PARAMETRIC_CURVE_SETTINGS),
-            },
+          const parametricCurve = {
+            ...pC,
+            [activeChannel]: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
           };
+          return applyParametricEdit(prev, parametricCurve, activeChannel, DEFAULT_PARAMETRIC_CURVE_SETTINGS);
         });
       };
 
@@ -708,21 +733,13 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
         setLocalParametricSettings(null);
         localParametricSettingsRef.current = null;
         setAdjustments((prev: Adjustments) => {
-          return {
-            ...prev,
-            parametricCurve: {
-              luma: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
-              red: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
-              green: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
-              blue: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
-            },
-            curves: {
-              luma: buildParametricPoints(DEFAULT_PARAMETRIC_CURVE_SETTINGS),
-              red: buildParametricPoints(DEFAULT_PARAMETRIC_CURVE_SETTINGS),
-              green: buildParametricPoints(DEFAULT_PARAMETRIC_CURVE_SETTINGS),
-              blue: buildParametricPoints(DEFAULT_PARAMETRIC_CURVE_SETTINGS),
-            },
+          const parametricCurve = {
+            luma: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
+            red: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
+            green: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
+            blue: { ...DEFAULT_PARAMETRIC_CURVE_SETTINGS },
           };
+          return applyParametricEdit(prev, parametricCurve, null, null);
         });
       };
 
@@ -771,7 +788,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
       const newPoints = curveClipboard.map((p) => ({ ...p }));
       setLocalPoints(newPoints);
       localPointsRef.current = newPoints;
-      setAdjustments((prev: Adjustments) => ({ ...prev, curves: { ...prev.curves, [activeChannel]: newPoints } }));
+      setAdjustments((prev: Adjustments) => updatePointCurve(prev, activeChannel, newPoints));
     };
 
     const handlePasteFromParametric = () => {
@@ -779,7 +796,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
       const newPoints = convertParametricToPoints(parametricClipboard);
       setLocalPoints(newPoints);
       localPointsRef.current = newPoints;
-      setAdjustments((prev: Adjustments) => ({ ...prev, curves: { ...prev.curves, [activeChannel]: newPoints } }));
+      setAdjustments((prev: Adjustments) => updatePointCurve(prev, activeChannel, newPoints));
     };
 
     const handleReset = () => {
@@ -789,7 +806,7 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
       ];
       setLocalPoints(defaultPoints);
       localPointsRef.current = defaultPoints;
-      setAdjustments((prev: Adjustments) => ({ ...prev, curves: { ...prev.curves, [activeChannel]: defaultPoints } }));
+      setAdjustments((prev: Adjustments) => updatePointCurve(prev, activeChannel, defaultPoints));
     };
 
     const handleResetAllPoint = () => {
@@ -799,18 +816,23 @@ function CurveGraph({ adjustments, setAdjustments, histogram, isForMask, theme, 
       ];
       setLocalPoints(defaultPoints);
       localPointsRef.current = defaultPoints;
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        curves: {
+      setAdjustments((prev: Adjustments) => {
+        const pointCurves = {
           [ActiveChannel.Luma]: [...defaultPoints],
           [ActiveChannel.Red]: [...defaultPoints],
           [ActiveChannel.Green]: [...defaultPoints],
           [ActiveChannel.Blue]: [...defaultPoints],
-        },
-      }));
+        };
+        if (!prev.importedLightroomCurves) return { ...prev, curves: pointCurves };
+        return {
+          ...prev,
+          pointCurves,
+          curves: composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, prev.nestedLookCurves, true),
+        };
+      });
     };
 
-    const areOtherPointCurvesDirty = inactiveChannels.some((channel) => !isDefaultCurve(adjustments.curves?.[channel]));
+    const areOtherPointCurvesDirty = inactiveChannels.some((channel) => !isDefaultCurve(pointCurveSource?.[channel]));
 
     const options = [
       {
