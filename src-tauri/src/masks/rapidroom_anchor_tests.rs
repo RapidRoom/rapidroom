@@ -65,13 +65,13 @@ fn polygon_masks_follow_orientation_flip_and_straighten_like_pen_masks() {
         assert_eq!(sub_masks[0]["parameters"]["anchor"], snapshot(&geometry));
     }
 
-    // A quarter turn clockwise of a 200 x 100 photo sends (x, y) to (100 - y, x).
+    // A quarter turn clockwise of a 200 x 100 photo sends the pixel (x, y) to (99 - y, x).
     let mut turned = json!({ "orientationSteps": 1 });
     turned["masks"] = json!([{ "subMasks": [mask("polygon", &polygon_points)] }]);
     resolve_anchors(&mut turned, None, "photo.ARW", (200, 100));
     let moved = &turned["masks"][0]["subMasks"][0]["parameters"]["points"];
     for (index, (x, y)) in corners.iter().enumerate() {
-        assert!((moved[index]["x"].as_f64().unwrap() - (100.0 - y)).abs() < 1e-9);
+        assert!((moved[index]["x"].as_f64().unwrap() - (99.0 - y)).abs() < 1e-9);
         assert!((moved[index]["y"].as_f64().unwrap() - x).abs() < 1e-9);
     }
 }
