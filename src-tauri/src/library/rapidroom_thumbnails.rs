@@ -861,3 +861,85 @@ mod rename_cache_tests {
         assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
     }
 }
+
+// Items moved out of the upstream file (shrink B2b, #512).
+use crate::app::state::ThumbnailSource;
+use std::sync::Arc;
+
+/// Settings that change a thumbnail's size or the decode it comes from. Only values that differ from the
+/// defaults are named, so the key (and every thumbnail already cached) stays as it is until one is changed.
+pub(super) fn thumbnail_setting_overrides(settings: &AppSettings) -> String {
+    static DEFAULTS: std::sync::LazyLock<AppSettings> =
+        std::sync::LazyLock::new(AppSettings::default);
+    let defaults = &*DEFAULTS;
+    let mut overrides = String::new();
+    macro_rules! differs {
+        ($field:ident) => {
+            // A setting that was never written (`None`) behaves as the default, so it must not change the key.
+            if settings.$field.or(defaults.$field) != defaults.$field {
+                overrides.push_str(&format!("{}:{:?};", stringify!($field), settings.$field));
+            }
+        };
+    }
+    differs!(small_thumbnail_resolution);
+    differs!(medium_thumbnail_resolution);
+    differs!(raw_highlight_compression);
+    differs!(raw_preprocessing_color_nr);
+    differs!(capture_sharpening);
+    differs!(apply_preprocessing_to_non_raws);
+    differs!(use_apple_raw9);
+    differs!(remove_hot_pixels);
+    overrides
+}
+/// Keeps `base` for the next thumbnail of the same photo, within the entry and byte bounds. An entry that
+/// is larger than the byte bound on its own is not kept (the caller still holds its own `Arc`).
+pub(super) fn remember_thumbnail_source(
+    cache: &mut std::collections::HashMap<String, Arc<ThumbnailSource>>,
+    path: &str,
+    base: &Arc<ThumbnailSource>,
+    max_entries: usize,
+    max_bytes: usize,
+) {
+    cache.remove(path);
+    let bytes = |entry: &ThumbnailSource| entry.image.as_bytes().len();
+    if bytes(base) > max_bytes {
+        return;
+    }
+    let mut total: usize = cache.values().map(|entry| bytes(entry)).sum();
+    while !cache.is_empty() && (cache.len() >= max_entries || total + bytes(base) > max_bytes) {
+        let key = cache.keys().next().cloned().unwrap();
+        total -= cache.remove(&key).map_or(0, |entry| bytes(&entry));
+    }
+    cache.insert(path.to_string(), Arc::clone(base));
+}
+/// Run one file's thumbnail work so that a panic in it (a decoder or an allocation failing on a hostile file)
+/// fails only that file. Without this the worker thread ends, the path stays in `processing_now` and the pool
+/// is one worker short for the rest of the session.
+pub(super) fn run_isolated<T>(path: &str, work: impl FnOnce() -> T) -> Option<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+        Ok(value) => Some(value),
+        Err(_) => {
+            log::error!("Thumbnail generation panicked for '{path}'; skipping this file");
+            None
+        }
+    }
+}
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum ThumbnailVerdict {
+    Emit,
+    Requeue,
+}
+/// A worker's result is only current if the sidecar and source still hash the way they did when the work
+/// began. If an edit landed meanwhile the newer render may already be on screen, so the old one is dropped
+/// and the photo goes round again (once: a second stale result is kept rather than looping).
+pub(super) fn thumbnail_result_verdict(
+    hash_before: Option<&str>,
+    hash_after: Option<&str>,
+    already_retried: bool,
+) -> ThumbnailVerdict {
+    if already_retried || hash_before == hash_after {
+        ThumbnailVerdict::Emit
+    } else {
+        ThumbnailVerdict::Requeue
+    }
+}
