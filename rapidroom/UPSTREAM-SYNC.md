@@ -62,6 +62,13 @@ Some upstream components have a RapidRoom copy that the app uses instead. The up
 | --- | --- | --- |
 | `src/components/panel/right/PresetsPanel.tsx` | the RapidRoom presets panel under `src/components/**/rapidroom/` (#826) | 2026-12-07 |
 
+Some RapidRoom functions in `rapidroom_*.rs` siblings started as copies of an upstream function whose body upstream may still change. The upstream file keeps a thin wrapper that calls the RapidRoom version. When a sync touches the upstream function, port the change into the RapidRoom copy:
+
+| Upstream item | RapidRoom copy | Since |
+| --- | --- | --- |
+| `extract_metadata` in `src-tauri/src/metadata/exif_processing.rs` | `extract_metadata_in` in `metadata/rapidroom_exif_processing.rs` | 2026-12-08 (#838) |
+| `convert_xmp_to_preset` and `BASIC_MAPPINGS` in `src-tauri/src/library/preset_converter.rs` | `convert_xmp_to_preset_with_crop` and `BASIC_MAPPINGS` in `library/rapidroom_preset_converter.rs` | 2026-12-08 (#838) |
+
 In every sync, run `git log --oneline <previous upstream base>..<new upstream base> -- <upstream file>` for each row. For each commit listed, port the change to the RapidRoom copy, or say in the sync PR why it doesn't apply. List the commits and what was done in the sync PR body.
 
 ## Remaining base race

@@ -10,5 +10,5 @@
   "upstream_prs": [],
   "rendering_change": false,
   "rapidroom_only": true,
-  "notes": "Moves wholly new RapidRoom functions, types and constants out of preset_converter.rs, xmp.rs, exif_processing.rs, exif_cache.rs and export_metadata.rs into sibling rapidroom_*.rs modules. Upstream items stay, including ones RapidRoom has edited. Call sites and the test list are unchanged. No behaviour change."
+  "notes": "Moves RapidRoom's own functions, types and constants (some started as copies of upstream functions; UPSTREAM-SYNC.md lists those) out of preset_converter.rs, xmp.rs, exif_processing.rs, exif_cache.rs and export_metadata.rs into sibling rapidroom_*.rs modules. Upstream items stay, including ones RapidRoom has edited. Call sites and the test list are unchanged. No behaviour change."
 }
