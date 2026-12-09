@@ -89,7 +89,13 @@ async function undo(edits: StyleEdit[]) {
       },
     );
     if (loading) result.failed.push({ path: loading, error: OPENING_ERROR });
-    toast(i18n.t('batchStyles.restored', { photos: result.succeeded.length, failed: result.failed.length }));
+    const message = [
+      i18n.t('batchStyles.restored', { count: result.succeeded.length }),
+      result.failed.length > 0 && i18n.t('batchStyles.failed', { count: result.failed.length }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    toast(message);
     reportFailures(result.failed);
   } catch (error) {
     toast.error(String(error));
@@ -125,10 +131,10 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
       result.failed.push({ path: loading, error: OPENING_ERROR });
     const { succeeded, failed, skipped, canceled, edits } = result;
     if (canceled && !succeeded.length && !failed.length && !skipped) return;
-    const summary = i18n.t('batchStyles.applied', { photos: succeeded.length, failed: failed.length });
     const message = [
-      summary,
-      skipped > 0 && i18n.t('batchStyles.skipped', { photos: skipped }),
+      i18n.t('batchStyles.applied', { count: succeeded.length }),
+      failed.length > 0 && i18n.t('batchStyles.failed', { count: failed.length }),
+      skipped > 0 && i18n.t('batchStyles.skipped', { count: skipped }),
       canceled && i18n.t('batchStyles.canceled'),
     ]
       .filter(Boolean)
@@ -223,8 +229,8 @@ export default function BatchStyleDialog() {
         {t('batchStyles.apply')}
       </h2>
       {dialog.kind === 'pick' && <StylePicker paths={dialog.paths} presets={dialog.presets} />}
-      {dialog.kind === 'large' && <p>{t('batchStyles.large', { photos: dialog.count })}</p>}
-      {dialog.kind === 'full' && <p>{t('batchStyles.full', { photos: dialog.count })}</p>}
+      {dialog.kind === 'large' && <p>{t('batchStyles.large', { count: dialog.count })}</p>}
+      {dialog.kind === 'full' && <p>{t('batchStyles.full', { count: dialog.count })}</p>}
       {dialog.kind === 'progress' && (
         <div role="status">
           <span>

@@ -163,8 +163,12 @@ export async function applyStyleToSelection(
       targets.slice(i, i + CHUNK_SIZE).map(async (path) => {
         try {
           const photo = await readPhoto(path, preset);
-          if ((photo.before.stack?.entries.length ?? 0) >= STYLE_STACK_LIMIT) full++;
-          else photos.push({ path, photo });
+          const entries = photo.before.stack?.entries ?? [];
+          if (entries.length >= STYLE_STACK_LIMIT && !entries.some((entry) => entry.presetId === preset.id)) {
+            full++;
+          } else {
+            photos.push({ path, photo });
+          }
         } catch (error) {
           result.failed.push({ path, error: String(error) });
         }

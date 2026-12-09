@@ -52,14 +52,19 @@ const writes = vi.fn();
 let root: Root;
 let host: HTMLDivElement;
 
-function fullPhoto() {
-  const stack = ['one', 'two', 'three'].reduce<NonNullable<AppliedPreset['stack']> | null>(
-    (prior, id) =>
-      changeStyleStack(prior, prior?.result ?? controls(), { preset: { ...warm, id }, amount: 100 }, dimensions),
+function fullPhoto(path = fullPath, firstStyle = 'one', firstAmount = 100) {
+  const stack = [firstStyle, 'two', 'three'].reduce<NonNullable<AppliedPreset['stack']> | null>(
+    (prior, id, index) =>
+      changeStyleStack(
+        prior,
+        prior?.result ?? controls(),
+        { preset: { ...warm, id }, amount: index === 0 ? firstAmount : 100 },
+        dimensions,
+      ),
     null,
   )!;
   const appliedPreset = { id: 'three', name: 'Three', amount: 100, adjustmentsHash: 'unused-for-stack', stack };
-  disk.set(fullPath, JSON.stringify({ adjustments: stack.result, appliedPreset }));
+  disk.set(path, JSON.stringify({ adjustments: stack.result, appliedPreset }));
 }
 
 const button = (label: string) =>
@@ -143,11 +148,31 @@ afterEach(async () => {
 it('prompts with the full-stack count and writes nothing on Cancel', async () => {
   fullPhoto();
   const operation = start([a, fullPath]);
-  await until(() => expect(document.querySelector('dialog')?.textContent).toContain('1 photos already have 3 Styles'));
+  await until(() => expect(document.querySelector('dialog')?.textContent).toContain('1 photo already has 3 Styles'));
   expect(writes).not.toHaveBeenCalled();
   await click('Cancel');
   await operation;
   expect(writes).not.toHaveBeenCalled();
+});
+
+it('resets the chosen Style to 100 on a three-Style photo and only asks to skip a fourth Style', async () => {
+  fullPhoto(a, warm.id, 40);
+  fullPhoto();
+  const unchanged = disk.get(fullPath);
+
+  const operation = start([a, fullPath]);
+  await until(() => expect(document.querySelector('dialog')?.textContent).toContain('1 photo already has 3 Styles'));
+  expect(writes).not.toHaveBeenCalled();
+  await click('Skip those');
+  await act(async () => operation);
+
+  const applied = JSON.parse(disk.get(a)!) as Saved;
+  expect(applied.appliedPreset?.stack?.entries.map(({ presetId, amount }) => [presetId, amount])).toEqual([
+    [warm.id, 100],
+    ['two', 100],
+    ['three', 100],
+  ]);
+  expect(disk.get(fullPath)).toBe(unchanged);
 });
 
 it('applies to each remaining baseline like Develop, reports partial failure and restores every success from one Undo', async () => {
@@ -188,7 +213,7 @@ it('applies to each remaining baseline like Develop, reports partial failure and
   expect(toast.error).toHaveBeenCalledWith('failed.jpg: read-only');
   expect(host.textContent).toContain('1 skipped (3 Styles)');
   await click('Undo');
-  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 2 photos · 0 failed'));
+  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 2 photos'));
   expect(disk).toEqual(originals);
 });
 
@@ -211,7 +236,7 @@ it('allows cancellation during an in-flight chunk and starts no later writes', a
   expect(writes).toHaveBeenCalledTimes(1);
   const notice = toast.mock.calls[0][0] as (props: { closeToast(): void }) => ReactNode;
   await act(async () => root.render(notice({ closeToast: vi.fn() })));
-  expect(host.textContent).toContain('Style applied to 8 photos · 0 failed · Canceled');
+  expect(host.textContent).toContain('Style applied to 8 photos · Canceled');
 });
 
 it('asks above 200 photos before reading or writing the selection', async () => {
@@ -265,7 +290,7 @@ it('Undo keeps a photo edited after the batch and names it', async () => {
     ),
   );
   await click('Undo');
-  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 1 photos · 1 failed'));
+  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 1 photo · 1 failed'));
   expect(toast.error).toHaveBeenLastCalledWith('b.jpg: changed');
   expect(disk.get(b)).toBe(edited);
   expect(disk.get(a)).toBe('{"adjustments":null,"appliedPreset":null}');
