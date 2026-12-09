@@ -1,6 +1,5 @@
 import {
   type ChangeEvent,
-  type HTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
   useCallback,
@@ -58,7 +57,7 @@ const formatRatioLabel = (width: number, height: number): string => {
   return `${Number((width / height).toFixed(2))}:1`;
 };
 
-interface AspectRatioPickerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'onChange' | 'value'> {
+interface AspectRatioPickerProps {
   title: string;
   titleVariant?: VariantConfig;
   value: number | null;
@@ -82,7 +81,6 @@ export default function AspectRatioPicker({
   onCard = false,
   actions,
   onChange,
-  ...rest
 }: AspectRatioPickerProps) {
   const tones = onCard ? CARD_TONES : PANEL_TONES;
   const { t } = useTranslation();
@@ -336,7 +334,7 @@ export default function AspectRatioPicker({
       : t('editor.crop.tooltips.switchToPortrait');
 
   return (
-    <div {...rest} className="space-y-4">
+    <div className="space-y-4">
       <Text variant={titleVariant} className="mb-2 flex items-center justify-between">
         {title}
         <div className="flex items-center gap-2">

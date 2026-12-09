@@ -522,82 +522,85 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
       <div className="grow overflow-y-auto p-3 space-y-6 custom-scrollbar">
         {selectedImage ? (
           <>
-            <AspectRatioPicker
-              {...cropSectionProps(section, 'header')}
-              key={resetCount}
-              title={t('editor.crop.aspectRatioHeading')}
-              value={adjustments.aspectRatio}
-              original={originalDimensions}
-              allowFree
-              allowOriginalOrientationSwitch
-              resetKey={selectedImage.path}
-              onChange={applyAspectRatio}
-              actions={
-                <button
-                  className="p-1.5 rounded-md hover:bg-surface transition-colors"
-                  onClick={handleOverlayCycle}
-                  data-tooltip={getOverlayTooltip()}
-                >
-                  <Grid3x3 size={16} />
-                </button>
-              }
-            />
+            {section === 'all' && (
+              <AspectRatioPicker
+                key={resetCount}
+                title={t('editor.crop.aspectRatioHeading')}
+                value={adjustments.aspectRatio}
+                original={originalDimensions}
+                allowFree
+                allowOriginalOrientationSwitch
+                resetKey={selectedImage.path}
+                onChange={applyAspectRatio}
+                actions={
+                  <button
+                    className="p-1.5 rounded-md hover:bg-surface transition-colors"
+                    onClick={handleOverlayCycle}
+                    data-tooltip={getOverlayTooltip()}
+                  >
+                    <Grid3x3 size={16} />
+                  </button>
+                }
+              />
+            )}
 
             <div className="space-y-4" {...cropSectionProps(section, 'header')}>
               <Text variant={TextVariants.heading} className="mb-2">
                 {t('editor.crop.rotationHeading')}
               </Text>
               <div className="bg-surface px-4 pt-3 pb-4 rounded-lg">
-                <Slider
-                  data-adjustment-key="rotation"
-                  label={
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {
-                          setEditor((state) => ({
-                            isStraightenActive: !state.isStraightenActive,
-                          }));
-                        }}
-                        className={clsx(
-                          'p-1.5 rounded-md transition-colors',
-                          isStraightenActive
-                            ? 'bg-accent text-button-text'
-                            : 'text-text-secondary hover:bg-card-active hover:text-text-primary',
-                        )}
-                        data-tooltip={t('editor.crop.tooltips.straighten')}
-                        {...shortcut('toggle_crop')}
-                      >
-                        <Ruler size={14} />
-                      </button>
-                      <button
-                        onClick={handleAutoStraighten}
-                        className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary disabled:cursor-wait"
-                        data-tooltip={t('editor.crop.tooltips.autoStraighten')}
-                        {...shortcut('auto_straighten')}
-                        disabled={isAutoStraightening}
-                      >
-                        {isAutoStraightening ? <Loader size={14} className="animate-spin" /> : <ScanLine size={14} />}
-                      </button>
-                      <button
-                        className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary"
-                        onClick={resetFineRotation}
-                        data-tooltip={t('editor.crop.tooltips.resetFineRotation')}
-                        disabled={displayRotation === 0}
-                      >
-                        <RotateCcw size={14} />
-                      </button>
-                    </div>
-                  }
-                  min={-MAX_FINE_ROTATION}
-                  max={MAX_FINE_ROTATION}
-                  step={0.1}
-                  value={displayRotation}
-                  defaultValue={0}
-                  suffix="°"
-                  onChange={handleFineRotationChange}
-                  onDragStateChange={handleDragStateChange}
-                  speedEditId="rotation"
-                />
+                {section === 'all' && (
+                  <Slider
+                    data-adjustment-key="rotation"
+                    label={
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            setEditor((state) => ({
+                              isStraightenActive: !state.isStraightenActive,
+                            }));
+                          }}
+                          className={clsx(
+                            'p-1.5 rounded-md transition-colors',
+                            isStraightenActive
+                              ? 'bg-accent text-button-text'
+                              : 'text-text-secondary hover:bg-card-active hover:text-text-primary',
+                          )}
+                          data-tooltip={t('editor.crop.tooltips.straighten')}
+                          {...shortcut('toggle_crop')}
+                        >
+                          <Ruler size={14} />
+                        </button>
+                        <button
+                          onClick={handleAutoStraighten}
+                          className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary disabled:cursor-wait"
+                          data-tooltip={t('editor.crop.tooltips.autoStraighten')}
+                          {...shortcut('auto_straighten')}
+                          disabled={isAutoStraightening}
+                        >
+                          {isAutoStraightening ? <Loader size={14} className="animate-spin" /> : <ScanLine size={14} />}
+                        </button>
+                        <button
+                          className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary"
+                          onClick={resetFineRotation}
+                          data-tooltip={t('editor.crop.tooltips.resetFineRotation')}
+                          disabled={displayRotation === 0}
+                        >
+                          <RotateCcw size={14} />
+                        </button>
+                      </div>
+                    }
+                    min={-MAX_FINE_ROTATION}
+                    max={MAX_FINE_ROTATION}
+                    step={0.1}
+                    value={displayRotation}
+                    defaultValue={0}
+                    suffix="°"
+                    onChange={handleFineRotationChange}
+                    onDragStateChange={handleDragStateChange}
+                    speedEditId="rotation"
+                  />
+                )}
               </div>
             </div>
 
@@ -605,65 +608,69 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
               <Text variant={TextVariants.heading} className="mb-2">
                 {t('editor.crop.orientationHeading')}
               </Text>
-              <div className="grid grid-cols-2 gap-2">
-                <motion.div
-                  className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
-                  onClick={() => handleRotate(-90)}
-                  data-tooltip={t('editor.crop.tooltips.rotateLeft')}
-                  {...shortcut('rotate_left')}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                >
-                  <RotateCcw size={20} className="transition-none" />
-                  <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateLeft')}</span>
-                </motion.div>
-                <motion.div
-                  className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
-                  onClick={() => handleRotate(90)}
-                  data-tooltip={t('editor.crop.tooltips.rotateRight')}
-                  {...shortcut('rotate_right')}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                >
-                  <RotateCw size={20} className="transition-none" />
-                  <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateRight')}</span>
-                </motion.div>
-                <motion.div
-                  className={clsx(
-                    'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
-                    flipHorizontal
-                      ? 'bg-accent text-button-text'
-                      : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
-                  )}
-                  onClick={() =>
-                    setAdjustments((prev: Adjustments) => ({
-                      ...prev,
-                      flipHorizontal: !prev.flipHorizontal,
-                    }))
-                  }
-                  data-tooltip={t('editor.crop.tooltips.flipHoriz')}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                >
-                  <FlipHorizontal size={20} className="transition-none" />
-                  <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipHoriz')}</span>
-                </motion.div>
-                <motion.div
-                  className={clsx(
-                    'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
-                    flipVertical
-                      ? 'bg-accent text-button-text'
-                      : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
-                  )}
-                  onClick={() => setAdjustments((prev: Adjustments) => ({ ...prev, flipVertical: !prev.flipVertical }))}
-                  data-tooltip={t('editor.crop.tooltips.flipVert')}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                >
-                  <FlipVertical size={20} className="transition-none" />
-                  <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipVert')}</span>
-                </motion.div>
-              </div>
+              {section === 'all' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <motion.div
+                    className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
+                    onClick={() => handleRotate(-90)}
+                    data-tooltip={t('editor.crop.tooltips.rotateLeft')}
+                    {...shortcut('rotate_left')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <RotateCcw size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateLeft')}</span>
+                  </motion.div>
+                  <motion.div
+                    className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
+                    onClick={() => handleRotate(90)}
+                    data-tooltip={t('editor.crop.tooltips.rotateRight')}
+                    {...shortcut('rotate_right')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <RotateCw size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateRight')}</span>
+                  </motion.div>
+                  <motion.div
+                    className={clsx(
+                      'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
+                      flipHorizontal
+                        ? 'bg-accent text-button-text'
+                        : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
+                    )}
+                    onClick={() =>
+                      setAdjustments((prev: Adjustments) => ({
+                        ...prev,
+                        flipHorizontal: !prev.flipHorizontal,
+                      }))
+                    }
+                    data-tooltip={t('editor.crop.tooltips.flipHoriz')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <FlipHorizontal size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipHoriz')}</span>
+                  </motion.div>
+                  <motion.div
+                    className={clsx(
+                      'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
+                      flipVertical
+                        ? 'bg-accent text-button-text'
+                        : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
+                    )}
+                    onClick={() =>
+                      setAdjustments((prev: Adjustments) => ({ ...prev, flipVertical: !prev.flipVertical }))
+                    }
+                    data-tooltip={t('editor.crop.tooltips.flipVert')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <FlipVertical size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipVert')}</span>
+                  </motion.div>
+                </div>
+              )}
             </div>
 
             <div className="space-y-4" {...cropSectionProps(section, 'transform')}>
@@ -682,7 +689,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                   {isTransformExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </button>
 
-                <AnimatePresence initial={false}>
+                <AnimatePresence initial={false} key={section === 'lens' ? 'concealed' : 'visible'}>
                   {section !== 'lens' && isTransformExpanded && (
                     <motion.div
                       key="transform-accordion"
@@ -974,7 +981,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                   {isLensExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </button>
 
-                <AnimatePresence initial={false}>
+                <AnimatePresence initial={false} key={section === 'transform' ? 'concealed' : 'visible'}>
                   {section !== 'transform' && isLensExpanded && (
                     <motion.div
                       initial={{ height: 0, opacity: 0 }}
