@@ -469,8 +469,15 @@
     }
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Перевірка типових налаштувань фото…",
+      "noChanges": "Поточні зміни збігаються з типовими налаштуваннями фото.",
+      "noFolder": "Без папки",
+      "saveFailed": "Не вдалося зберегти цей пресет."
+    },
     "copyPaste": {
       "groups": {
+        "tone": "Тон",
         "defringe": "Defringe"
       }
     },
@@ -743,7 +750,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття."
+        "searchIndexMessage": "Очистити пошуковий індекс?\n\nІндекс кожної папки буде перебудовано у фоновому режимі під час наступного відкриття.",
+        "immichExportsMessage": "Очистити збережені експорти для Immich?\n\nЦе експортовані файли, які не вдалося завантажити. Після очищення їх не можна буде відновити."
       },
       "storage": {
         "searchIndex": "Пошуковий індекс",
@@ -753,7 +761,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Експорти для Immich",
+        "immichExportsDesc": "Експортовані файли, які не вдалося завантажити в Immich; вони зберігаються, щоб їх можна було відновити. Під час запуску RapidRoom видаляє ті, що зберігаються понад 30 днів."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -926,6 +936,32 @@
         "scopeWholeImage": "Скопи: усе зображення"
       }
     }
+  },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_few": "{{count}} files will be moved to the trash:",
+    "files_many": "{{count}} files will be moved to the trash:",
+    "files_one": "{{count}} file will be moved to the trash:",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_few": "Move {{count}} files to the trash",
+    "confirm_many": "Move {{count}} files to the trash",
+    "confirm_one": "Move {{count}} file to the trash",
+    "confirm_other": "Move {{count}} files to the trash"
   },
   "masks": {
     "types": {

@@ -467,8 +467,15 @@
     }
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Tikrinami numatytieji nuotraukos nustatymai…",
+      "noChanges": "Šis redagavimas atitinka numatytuosius nuotraukos nustatymus.",
+      "noFolder": "Be aplanko",
+      "saveFailed": "Nepavyko išsaugoti šio šablono."
+    },
     "copyPaste": {
       "groups": {
+        "tone": "Tonas",
         "defringe": "Defringe"
       }
     },
@@ -739,7 +746,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite."
+        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite.",
+        "immichExportsMessage": "Ar tikrai norite išvalyti išsaugotus Immich eksportus?\n\nTai eksportai, kurių nepavyko įkelti. Vėliau jų atkurti nebus galima."
       },
       "storage": {
         "searchIndex": "Paieškos indeksas",
@@ -749,7 +757,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich eksportai",
+        "immichExportsDesc": "Eksportai, kurių nepavyko įkelti į Immich; paliekami, kad galėtumėte juos atkurti. Paleidžiant RapidRoom pašalinami tie, kurie saugomi ilgiau nei 30 dienų."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -922,6 +932,32 @@
         "scopeWholeImage": "Skopai: visas vaizdas"
       }
     }
+  },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_few": "{{count}} files will be moved to the trash:",
+    "files_many": "{{count}} files will be moved to the trash:",
+    "files_one": "{{count}} file will be moved to the trash:",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_few": "Move {{count}} files to the trash",
+    "confirm_many": "Move {{count}} files to the trash",
+    "confirm_one": "Move {{count}} file to the trash",
+    "confirm_other": "Move {{count}} files to the trash"
   },
   "masks": {
     "types": {

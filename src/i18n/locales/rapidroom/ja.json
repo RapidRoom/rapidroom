@@ -583,6 +583,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "写真の初期設定を確認しています…",
+      "noChanges": "現在の編集内容は写真の初期設定と同じです。",
+      "noFolder": "フォルダーなし",
+      "saveFailed": "このプリセットを保存できませんでした。"
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",
@@ -809,7 +815,8 @@
       "modals": {
         "searchIndexMessage": "検索インデックスを削除しますか？\n\n各フォルダーのインデックスは、次に開いたときにバックグラウンドで再構築されます。",
         "confirmCacheTitle": "キャッシュ削除の確認",
-        "confirmClearCache": "キャッシュを削除"
+        "confirmClearCache": "キャッシュを削除",
+        "immichExportsMessage": "保管されている Immich エクスポートを消去しますか?\n\nアップロードできなかったエクスポートです。消去すると復元できません。"
       },
       "resetLayoutButton": "レイアウトをリセット",
       "statuses": {
@@ -830,7 +837,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich エクスポート",
+        "immichExportsDesc": "Immich にアップロードできなかったエクスポートです。復元できるように保管されます。RapidRoom の起動時に、保管から 30 日を過ぎたものが削除されます。"
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -989,6 +998,26 @@
         "scopeWholeImage": "スコープ：画像全体"
       }
     }
+  },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_other": "Move {{count}} files to the trash"
   },
   "masks": {
     "types": {

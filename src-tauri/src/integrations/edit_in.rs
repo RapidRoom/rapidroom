@@ -442,6 +442,13 @@ async fn run_edit_in(
                 .transpose()?,
             EditInMode::Rendered => wait_for_output(&app, &launch_target, &dir, &cancelled)?,
         };
+        if let Some(output) = &output {
+            crate::export::derivatives::record(
+                output,
+                &source_path,
+                crate::export::derivatives::DerivativeKind::EditIn,
+            );
+        }
         Ok(output.map(|p| p.to_string_lossy().to_string()))
     })
     .await

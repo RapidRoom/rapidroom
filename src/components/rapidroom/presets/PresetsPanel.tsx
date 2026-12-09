@@ -46,6 +46,7 @@ import {
   Camera as CameraIcon,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import CreatePresetFromEditModal from './CreatePresetFromEditModal';
 import ConfigurePresetModal from '../../modals/ConfigurePresetModal';
 import CreateFolderModal from '../../modals/CreateFolderModal';
 import RenameFolderModal from '../../modals/RenameFolderModal';
@@ -563,6 +564,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   } = usePresets(presetSource ?? adjustments);
   const { showContextMenu } = useContextMenu();
   const [configureModalState, setConfigureModalState] = useState<ModalState>({ isOpen: false, preset: null });
+  const [isCreateFromEditOpen, setIsCreateFromEditOpen] = useState(false);
   const [isAddFolderModalOpen, setIsAddFolderModalOpen] = useState(false);
   const [renameFolderState, setRenameFolderState] = useState<FolderState>({ isOpen: false, folder: null });
   const [expandedFolders, setExpandedFolders] = useState(new Set<string>([FAVORITES_FOLDER_ID]));
@@ -588,7 +590,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     query,
     compatibleOnly,
     selectedImage,
-    modalsOpen: [configureModalState.isOpen, isAddFolderModalOpen, renameFolderState.isOpen],
+    modalsOpen: [configureModalState.isOpen || isCreateFromEditOpen, isAddFolderModalOpen, renameFolderState.isOpen],
   });
 
   useEffect(() => {
@@ -1049,7 +1051,8 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       {
         icon: Plus,
         label: t('editor.presets.menu.newPreset'),
-        onClick: () => setConfigureModalState({ isOpen: true, preset: null }),
+        disabled: !selectedImage?.isReady || isLoading,
+        onClick: () => setIsCreateFromEditOpen(true),
       },
       {
         icon: FolderPlus,
@@ -1127,11 +1130,9 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
           />
           <button
             className="p-2 rounded-full hover:bg-surface transition-colors"
-            disabled={isLoading}
-            onClick={() => {
-              exportNewXmp.current = false;
-              setConfigureModalState({ isOpen: true, preset: null });
-            }}
+            disabled={!selectedImage?.isReady || isLoading}
+            onClick={() => setIsCreateFromEditOpen(true)}
+            aria-label={t('editor.presets.tooltips.saveNew')}
             data-tooltip={t('editor.presets.tooltips.saveNew')}
           >
             <Plus size={18} />
@@ -1294,6 +1295,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
           )}
         </RootDroppableArea>
 
+        {isCreateFromEditOpen && <CreatePresetFromEditModal onClose={() => setIsCreateFromEditOpen(false)} />}
         <ConfigurePresetModal
           isOpen={configureModalState.isOpen}
           initialPreset={configureModalState.preset}

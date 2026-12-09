@@ -89,6 +89,7 @@ macro_rules! commands {
             crate::export::export_framing::save_instagram_framing,
             crate::library::presets::export_lightroom_preset,
             crate::library::thumbnails::get_thumbnail_cache_usage,
+            crate::integrations::immich::rapidroom_exports::clear_immich_exports,
             crate::library::jpeg_culling::write_jpeg_metadata_for_paths,
             crate::library::jpeg_culling::undo_jpeg_metadata_write,
             crate::library::photo_stacks::edit_photo_stack,

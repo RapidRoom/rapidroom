@@ -9,6 +9,7 @@ fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFramin
         app_version: "test".into(),
         previous: HashMap::new(),
         updated: Mutex::default(),
+        written: Mutex::default(),
     };
     let settings: ExportSettings = serde_json::from_value(json!({
         "jpegQuality": 90,
