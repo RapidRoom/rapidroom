@@ -841,7 +841,8 @@
       "modals": {
         "searchIndexMessage": "Bạn có chắc muốn xóa chỉ mục tìm kiếm không?\n\nChỉ mục của từng thư mục sẽ được tạo lại ở chế độ nền vào lần mở tiếp theo.",
         "confirmCacheTitle": "Confirm Cache Deletion",
-        "confirmClearCache": "Clear Cache"
+        "confirmClearCache": "Clear Cache",
+        "immichExportsMessage": "Bạn có chắc muốn xóa các bản xuất Immich đã giữ lại không?\n\nĐây là các bản xuất không tải lên được. Sau đó sẽ không thể khôi phục."
       },
       "resetLayoutButton": "Reset Layout",
       "statuses": {
@@ -862,7 +863,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Bản xuất Immich",
+        "immichExportsDesc": "Các bản xuất không tải lên Immich được, được giữ lại để bạn khôi phục. Khi khởi động, RapidRoom xóa những bản đã giữ quá 30 ngày."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",

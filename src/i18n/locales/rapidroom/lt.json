@@ -747,7 +747,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite."
+        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite.",
+        "immichExportsMessage": "Ar tikrai norite išvalyti išsaugotus Immich eksportus?\n\nTai eksportai, kurių nepavyko įkelti. Vėliau jų atkurti nebus galima."
       },
       "storage": {
         "searchIndex": "Paieškos indeksas",
@@ -757,7 +758,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich eksportai",
+        "immichExportsDesc": "Eksportai, kurių nepavyko įkelti į Immich; paliekami, kad galėtumėte juos atkurti. Paleidžiant RapidRoom pašalinami tie, kurie saugomi ilgiau nei 30 dienų."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
