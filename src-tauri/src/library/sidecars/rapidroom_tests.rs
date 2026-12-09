@@ -199,13 +199,69 @@ mod xmp_and_compare_tests {
             })
         );
         assert_eq!(imported.metadata.rating, 4);
-        assert_eq!(imported.metadata.tags, Some(vec!["crop-test".to_string()]));
+        assert_eq!(
+            imported.metadata.tags,
+            Some(vec!["user:crop-test".to_string()])
+        );
         assert!(imported.sidecar_path.exists());
 
         let saved = crate::metadata::sidecar::load_sidecar(&imported.sidecar_path);
         assert_eq!(saved.adjustments, imported.metadata.adjustments);
 
         fs::remove_dir_all(test_directory).unwrap();
+    }
+
+    #[test]
+    fn explicit_import_keeps_the_existing_tag_in_an_unmarked_240_pair() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        let xmp = source.with_extension("xmp");
+        let sidecar = source.with_extension("jpg.rrdata");
+        let tags = vec!["user:beach".to_owned()];
+        let existing = crate::metadata::sidecar::ImageMetadata {
+            tags: Some(tags.clone()),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&existing).unwrap()).unwrap();
+        fs::write(
+            &xmp,
+            crate::metadata::xmp_dom::update(crate::metadata::xmp_dom::SKELETON, 0, None, &tags)
+                .unwrap(),
+        )
+        .unwrap();
+
+        let imported =
+            import_xmp_adjustments_to_sidecar(source.to_str().unwrap(), &xmp, None).unwrap();
+        assert_eq!(imported.metadata.tags, Some(tags.clone()));
+        crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &imported.metadata, false);
+        assert_eq!(
+            crate::metadata::xmp::extract_xmp_tags(&fs::read_to_string(xmp).unwrap()),
+            tags
+        );
+    }
+
+    #[test]
+    fn explicit_import_keeps_one_keyword_for_a_240_pair_in_a_lightroom_packet() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        let xmp = source.with_extension("xmp");
+        let sidecar = source.with_extension("jpg.rrdata");
+        let tags = vec!["user:beach".to_owned()];
+        let existing = crate::metadata::sidecar::ImageMetadata {
+            tags: Some(tags.clone()),
+            ..Default::default()
+        };
+        fs::write(&sidecar, serde_json::to_vec(&existing).unwrap()).unwrap();
+        fs::write(&xmp, crate::metadata::xmp_dom::ADOBE_USER_BEACH_PACKET).unwrap();
+
+        let imported =
+            import_xmp_adjustments_to_sidecar(source.to_str().unwrap(), &xmp, None).unwrap();
+        assert_eq!(imported.metadata.tags, Some(tags.clone()));
+        crate::metadata::xmp::sync_metadata_to_xmp(&source, &sidecar, &imported.metadata, false);
+        assert_eq!(
+            crate::metadata::xmp::extract_xmp_tags(&fs::read_to_string(xmp).unwrap()),
+            tags
+        );
     }
 
     #[test]
@@ -234,7 +290,7 @@ mod xmp_and_compare_tests {
         assert_eq!(imported.metadata.rating, 3);
         assert_eq!(
             imported.metadata.tags,
-            Some(vec!["portfolio".to_string(), "color:red".to_string()])
+            Some(vec!["user:portfolio".to_string(), "color:red".to_string()])
         );
         assert_eq!(imported.metadata.adjustments, Value::Null);
 
@@ -741,7 +797,7 @@ mod lightroom_xmp_import_tests {
                 .unwrap(),
             "Synthetic cached camera"
         );
-        assert_eq!(imported.metadata.adjustments["exposure"], 1.25);
+        assert_eq!(imported.metadata.adjustments["exposure"], 1.0);
         assert_eq!(
             crate::metadata::sidecar::load_sidecar(&imported.sidecar_path).exif,
             imported.metadata.exif
@@ -806,7 +862,7 @@ mod lightroom_xmp_import_tests {
         )
         .unwrap();
         let mut expected = pending;
-        expected["exposure"] = serde_json::json!(1.25);
+        expected["exposure"] = serde_json::json!(1.0);
         assert!(imported.adjustments_applied);
         assert!(!imported.unchanged);
         assert_eq!(imported.metadata.adjustments, expected);
@@ -921,7 +977,7 @@ mod lightroom_xmp_import_tests {
         let imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
 
         for (key, expected) in [
-            ("exposure", 0.65),
+            ("exposure", 0.52),
             ("contrast", 12.0),
             ("highlights", -48.0),
             ("shadows", 35.0),
@@ -968,7 +1024,7 @@ mod lightroom_xmp_import_tests {
             let imported = import_xmp_adjustments_to_sidecar(&path_str(&raw), &xmp, None).unwrap();
             assert_eq!(
                 adjustment(&imported.metadata, "exposure"),
-                exposure.parse::<f64>().unwrap()
+                exposure.parse::<f64>().unwrap() / 1.25
             );
             assert_eq!(
                 imported.metadata.adjustments["cameraExposureCompensation"],

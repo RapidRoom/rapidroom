@@ -213,12 +213,13 @@ pub fn terminal_agent_command(agent: Agent, app_handle: AppHandle) -> Result<Str
     #[cfg(all(feature = "mcp", target_os = "linux"))]
     {
         use tauri::Manager;
-        if *app_handle
+        if app_handle
             .state::<crate::app::state::AppState>()
             .mcp
-            .port
+            .mirror
             .lock()
             .unwrap()
+            .port
             != 0
         {
             let executable = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -324,6 +325,14 @@ pub fn launch_terminal_agent(
         dir,
         &app_handle.package_info().version.to_string(),
     )
+}
+
+/// The frontend calls this before it loads Cloud sign-in, which runs script from a remote host
+/// inside this webview. It closes every shell and refuses new ones until RapidRoom restarts.
+/// There is no unlock command, so script that loads afterwards cannot undo it.
+#[tauri::command]
+pub fn lock_terminal_for_cloud_session(app_handle: AppHandle) {
+    crate::rapidroom::plugins::lock_terminal_sessions(&app_handle);
 }
 
 #[tauri::command]

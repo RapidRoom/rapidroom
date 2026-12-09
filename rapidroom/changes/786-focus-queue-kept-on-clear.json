@@ -1,0 +1,14 @@
+{
+  "id": "786-focus-queue-kept-on-clear",
+  "title": "Keep pending focus scores when the search index is cleared",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Follow-up to #786: clearing the search index also emptied the focus-score queue, and the library does not ask again until the folder or sort changes, so a sharpness sort could stay half scored. The queue is kept; caches and files are still deleted."
+}

@@ -53,6 +53,7 @@ pub struct DevelopPhotoPreview {
     pub found: bool,
     pub existing_sidecar: bool,
     pub existing_edits: bool,
+    pub existing_rating: bool,
     pub rating: Option<u8>,
     pub adjustments: Value,
     pub sources: BTreeMap<String, DevelopValueSource>,
@@ -631,6 +632,7 @@ fn prepare(path: &Path, mappings: &HashMap<String, String>) -> Result<PreparedIm
                         .adjustments
                         .as_object()
                         .is_some_and(|map| !map.is_empty()),
+                existing_rating: existing && (metadata.rating > 0 || metadata.rating_is_explicit),
                 rating: row.rating,
                 adjustments,
                 sources,
@@ -776,12 +778,12 @@ fn apply_import_with(
             continue;
         }
         let mut changed = false;
-        if !photo.preview.existing_sidecar || replace_edits {
+        if !photo.preview.existing_edits || replace_edits {
             photo.document["adjustments"] = photo.preview.adjustments;
             changed = true;
         }
         if import_ratings
-            && (!photo.preview.existing_sidecar || replace_ratings)
+            && (!photo.preview.existing_rating || replace_ratings)
             && let Some(rating) = photo.preview.rating
         {
             photo.document["rating"] = json!(rating);
@@ -980,7 +982,7 @@ mod tests {
         let repeated = library.prepare();
         assert_eq!(repeated.fingerprint, preview.fingerprint);
         assert_eq!(repeated.photos[0].preview.adjustments, photo.adjustments);
-        assert_eq!(photo.adjustments["exposure"], 0.5);
+        assert_eq!(photo.adjustments["exposure"], 0.4);
         assert_eq!(photo.adjustments["masks"][0]["name"], "Catalog sky");
         assert_eq!(
             photo.adjustments["masks"][0]["subMasks"][0]["type"],
@@ -1017,7 +1019,7 @@ mod tests {
             .unwrap();
         let preview = library.prepare();
         let photo = &preview.photos[0].preview;
-        assert_eq!(photo.adjustments["exposure"], 0.5);
+        assert_eq!(photo.adjustments["exposure"], 0.4);
         assert!(photo.adjustments.get("masks").is_none());
         assert!(!photo.sources.contains_key("masks"));
         assert!(photo.unsupported.contains(&"orientationAndMasks".into()));
@@ -1035,7 +1037,7 @@ mod tests {
         assert_eq!(preview.photos.len(), 2);
         assert_eq!(
             preview.photos[0].preview.adjustments["exposure"],
-            json!(0.5)
+            json!(0.4)
         );
         assert!(
             preview.photos[0]
@@ -1049,7 +1051,7 @@ mod tests {
         assert_eq!(result.imported, 1);
         let (_, saved) = parse_virtual_path(&first.to_string_lossy());
         let metadata: ImageMetadata = serde_json::from_slice(&fs::read(saved).unwrap()).unwrap();
-        assert_eq!(metadata.adjustments["exposure"], json!(0.5));
+        assert_eq!(metadata.adjustments["exposure"], json!(0.4));
         assert_eq!(metadata.rating, 3);
         assert!(metadata.rating_is_explicit);
         assert!(!parse_virtual_path(&second.to_string_lossy()).1.exists());
@@ -1083,7 +1085,7 @@ mod tests {
             .apply(&preview.fingerprint, &[1], true, true, false)
             .unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
-        assert_eq!(saved["adjustments"]["exposure"], json!(0.5));
+        assert_eq!(saved["adjustments"]["exposure"], json!(0.4));
         assert_eq!(saved["rating"], json!(5));
         for key in ["tags", "flag", "flag_is_explicit", "futureMetadata"] {
             assert_eq!(saved[key], original[key]);
@@ -1094,7 +1096,44 @@ mod tests {
             .unwrap();
         let saved: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
         assert_eq!(saved["rating"], json!(3));
-        assert_eq!(saved["adjustments"]["exposure"], json!(0.5));
+        assert_eq!(saved["adjustments"]["exposure"], json!(0.4));
+    }
+
+    #[test]
+    fn metadata_only_sidecars_do_not_block_unrelated_lightroom_fields() {
+        let _mode = CardMode::off();
+        let library = Library::new();
+        let rating_only = library.photo(1, "rating-only", SETTINGS);
+        let edits_only = library.photo(2, "edits-only", SETTINGS);
+        let (_, rating_sidecar) = parse_virtual_path(&rating_only.to_string_lossy());
+        let (_, edits_sidecar) = parse_virtual_path(&edits_only.to_string_lossy());
+        fs::write(
+            &rating_sidecar,
+            serde_json::to_vec(&json!({"rating":5,"rating_is_explicit":true})).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            &edits_sidecar,
+            serde_json::to_vec(&json!({"adjustments":{"exposure":2}})).unwrap(),
+        )
+        .unwrap();
+
+        let preview = library.prepare();
+        assert!(!preview.photos[0].preview.existing_edits);
+        assert!(preview.photos[0].preview.existing_rating);
+        assert!(preview.photos[1].preview.existing_edits);
+        assert!(!preview.photos[1].preview.existing_rating);
+        let result = library
+            .apply(&preview.fingerprint, &[1, 2], false, true, false)
+            .unwrap();
+        assert_eq!(result.imported, 2);
+
+        let rating: Value = serde_json::from_slice(&fs::read(&rating_sidecar).unwrap()).unwrap();
+        assert_eq!(rating["adjustments"]["exposure"], json!(0.4));
+        assert_eq!(rating["rating"], json!(5));
+        let edits: Value = serde_json::from_slice(&fs::read(&edits_sidecar).unwrap()).unwrap();
+        assert_eq!(edits["adjustments"]["exposure"], json!(2));
+        assert_eq!(edits["rating"], json!(3));
     }
 
     #[test]
@@ -1251,7 +1290,7 @@ mod tests {
         let preview = library.prepare();
         assert_eq!(
             preview.photos[0].preview.adjustments["exposure"],
-            json!(0.5)
+            json!(0.4)
         );
         assert!(preview.photos[1].preview.error.is_some());
         assert!(

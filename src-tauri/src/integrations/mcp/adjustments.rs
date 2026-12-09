@@ -280,6 +280,30 @@ pub(super) fn adjustments_schema() -> Value {
             "chromaticAberrationBlueYellow",
             "Blue/yellow chromatic aberration.",
         ),
+        (
+            "defringePurpleAmount",
+            "Defringe amount for purple fringes; 0 is off.",
+        ),
+        (
+            "defringePurpleHueLo",
+            "Low end of the purple defringe hue range.",
+        ),
+        (
+            "defringePurpleHueHi",
+            "High end of the purple defringe hue range.",
+        ),
+        (
+            "defringeGreenAmount",
+            "Defringe amount for green fringes; 0 is off.",
+        ),
+        (
+            "defringeGreenHueLo",
+            "Low end of the green defringe hue range.",
+        ),
+        (
+            "defringeGreenHueHi",
+            "High end of the green defringe hue range.",
+        ),
         ("vignetteAmount", "Vignette amount."),
         ("vignetteRoundness", "Vignette roundness."),
         ("lensDistortionAmount", "Lens distortion correction."),
@@ -373,6 +397,14 @@ pub(super) fn adjustments_schema() -> Value {
         curves_schema("Saved point-curve channels restored when curveMode is point."),
     );
     properties.insert("parametricCurve".to_string(), parametric_curve_schema());
+    properties.insert("nestedLookCurves".to_string(), nested_look_curves_schema());
+    properties.insert(
+        "importedLightroomCurves".to_string(),
+        json!({
+            "type": "boolean",
+            "description": "Import marker. True only for a Lightroom curve import. Native parametric edits leave this false."
+        }),
+    );
     for key in ["vignetteCenterX", "vignetteCenterY", "centréX", "centréY"] {
         properties.insert(
             key.to_string(),
@@ -384,6 +416,7 @@ pub(super) fn adjustments_schema() -> Value {
         );
     }
     properties.insert("hsl".to_string(), hsl_schema());
+    properties.insert("pointColor".to_string(), point_color_schema());
     properties.insert("colorGrading".to_string(), color_grading_schema());
     properties.insert("colorCalibration".to_string(), color_calibration_schema());
     properties.insert("whiteBalance".to_string(), json!({
@@ -461,6 +494,7 @@ pub(super) fn adjustments_schema() -> Value {
         "baselineExposure",
         "cameraExposureCompensation",
         "aiDenoiseEnabled",
+        "autoLateralCa",
         "negativeConversionEnabled",
         "lensBlurEnabled",
         "lensDistortionEnabled",
@@ -623,6 +657,35 @@ fn curves_schema(description: &str) -> Value {
     strict_object_schema(description, properties)
 }
 
+fn nested_look_curves_schema() -> Value {
+    json!({
+        "type": "array",
+        "description": "Imported Lightroom profile-look tone curves composed before parametric and point curves.",
+        "readOnly": true,
+        "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["amount", "points"],
+            "properties": {
+                "amount": ranged_number_schema(0.0, 2.0, "Look curve blend amount."),
+                "points": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["x", "y"],
+                        "properties": {
+                            "x": ranged_number_schema(0.0, 255.0, "Input coordinate."),
+                            "y": ranged_number_schema(0.0, 255.0, "Output coordinate."),
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
 fn parametric_curve_schema() -> Value {
     let mut settings = Map::new();
     for (key, minimum, maximum, description) in [
@@ -677,6 +740,103 @@ fn hue_sat_lum_schema(
         ranged_number_schema(-100.0, 100.0, "Luminance."),
     );
     strict_object_schema(description, properties)
+}
+
+const POINT_COLOR_FIELDS: [(&str, f64, f64); 7] = [
+    ("hueShift", -100.0, 100.0),
+    ("saturationShift", -100.0, 100.0),
+    ("luminanceShift", -100.0, 100.0),
+    ("hueRange", 0.1, 180.0),
+    ("chromaRange", 0.001, 0.5),
+    ("lightnessRange", 0.001, 1.0),
+    ("smoothness", 10.0, 100.0),
+];
+
+fn point_color_schema() -> Value {
+    let mut fields = Map::new();
+    fields.insert("id".into(), json!({"type":"string","minLength":1}));
+    fields.insert(
+        "color".into(),
+        json!({"type":"object","additionalProperties":false,
+        "required":["lightness","chroma","hue"], "properties":{
+            "lightness":{"type":"number","minimum":0,"maximum":4},
+            "chroma":{"type":"number","minimum":0,"maximum":2},
+            "hue":{"type":"number","minimum":0,"maximum":360}}}),
+    );
+    fields.insert(
+        "picked".into(),
+        json!({"type":"object","additionalProperties":false,
+        "required":["x","y"],"properties":{"x":{"type":"number","minimum":0,"maximum":1},
+        "y":{"type":"number","minimum":0,"maximum":1}}}),
+    );
+    for (key, minimum, maximum) in POINT_COLOR_FIELDS {
+        fields.insert(
+            key.into(),
+            ranged_number_schema(minimum, maximum, "Point Color setting."),
+        );
+    }
+    json!({"type":"array","maxItems":8,"description":"Up to eight OKLCh color swatches. Replace this array to edit/remove swatches. Shifts are range-bounded to keep colors ordered; zero shifts render unchanged.",
+        "items":{"type":"object","required":["id","color"],"additionalProperties":false,"properties":fields}})
+}
+
+fn validate_point_color(value: &Value) -> Result<(), String> {
+    let points = value.as_array().ok_or("pointColor must be an array")?;
+    if points.len() > 8 {
+        return Err("pointColor supports at most eight swatches".into());
+    }
+    let mut ids = std::collections::HashSet::new();
+    let mut allowed = vec!["id", "color", "picked"];
+    allowed.extend(POINT_COLOR_FIELDS.iter().map(|(key, _, _)| *key));
+    for (index, point) in points.iter().enumerate() {
+        let path = format!("pointColor.{index}");
+        let fields = validate_nested_object(point, &path)?;
+        validate_nested_keys(fields, &path, &allowed)?;
+        let id = fields
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or("Point Color id is required")?;
+        if !ids.insert(id) {
+            return Err("Point Color ids must be unique".into());
+        }
+        let color = fields.get("color").ok_or("Point Color color is required")?;
+        let color = validate_nested_object(color, &format!("{path}.color"))?;
+        validate_nested_keys(
+            color,
+            &format!("{path}.color"),
+            &["lightness", "chroma", "hue"],
+        )?;
+        for (key, maximum) in [("lightness", 4.0), ("chroma", 2.0), ("hue", 360.0)] {
+            validate_number(
+                color
+                    .get(key)
+                    .ok_or("Point Color color channel is required")?,
+                &format!("{path}.color.{key}"),
+                0.0,
+                maximum,
+            )?;
+        }
+        for (key, minimum, maximum) in POINT_COLOR_FIELDS {
+            if let Some(value) = fields.get(key) {
+                validate_number(value, &format!("{path}.{key}"), minimum, maximum)?;
+            }
+        }
+        if let Some(picked) = fields.get("picked") {
+            let picked = validate_nested_object(picked, &format!("{path}.picked"))?;
+            validate_nested_keys(picked, &format!("{path}.picked"), &["x", "y"])?;
+            for key in ["x", "y"] {
+                validate_number(
+                    picked
+                        .get(key)
+                        .ok_or("Point Color picked coordinate is required")?,
+                    &format!("{path}.picked.{key}"),
+                    0.0,
+                    1.0,
+                )?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn hsl_schema() -> Value {
@@ -758,6 +918,8 @@ fn adjustment_keys() -> Vec<String> {
                 "aiDenoiseAmount",
                 "aiDenoiseDetail",
                 "aiPatches",
+                "nestedLookCurves",
+                "importedLightroomCurves",
                 "sectionVisibility",
                 "activeTools",
                 "showClipping",
@@ -819,7 +981,16 @@ pub(super) fn validate_adjustments(adjustments: &Value) -> Result<(), String> {
             match key.as_str() {
                 "curves" | "pointCurves" => validate_curves(value, key)?,
                 "parametricCurve" => validate_parametric_curve(value)?,
+                "nestedLookCurves" => validate_nested_look_curves(value)?,
+                "importedLightroomCurves" => {
+                    if !value.is_boolean() {
+                        return Err(
+                            "adjustment importedLightroomCurves must be a boolean".to_string()
+                        );
+                    }
+                }
                 "hsl" => validate_hsl(value)?,
+                "pointColor" => validate_point_color(value)?,
                 "colorGrading" => validate_color_grading(value)?,
                 "colorCalibration" => validate_color_calibration(value)?,
                 "guidedPerspective" => validate_guided_perspective(value)?,
@@ -1131,6 +1302,52 @@ fn validate_curves(value: &Value, key: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_nested_look_curves(value: &Value) -> Result<(), String> {
+    let looks = value
+        .as_array()
+        .ok_or_else(|| "adjustment nestedLookCurves must be an array".to_string())?;
+    for (index, look) in looks.iter().enumerate() {
+        let key = format!("nestedLookCurves[{index}]");
+        let look = validate_nested_object(look, &key)?;
+        validate_nested_keys(look, &key, &["amount", "points"])?;
+        let amount = look
+            .get("amount")
+            .ok_or_else(|| format!("adjustment {key}.amount is required"))?;
+        validate_number(amount, &format!("{key}.amount"), 0.0, 2.0)?;
+        let points = look
+            .get("points")
+            .ok_or_else(|| format!("adjustment {key}.points is required"))?;
+        let points = points
+            .as_array()
+            .ok_or_else(|| format!("adjustment {key}.points must be an array"))?;
+        if points.len() < 2 {
+            return Err(format!(
+                "adjustment {key}.points must contain at least two points"
+            ));
+        }
+        let mut previous_x = -1.0;
+        for (point_index, point) in points.iter().enumerate() {
+            let point_key = format!("{key}.points[{point_index}]");
+            let point = validate_nested_object(point, &point_key)?;
+            validate_nested_keys(point, &point_key, &["x", "y"])?;
+            let x = point
+                .get("x")
+                .ok_or_else(|| format!("adjustment {point_key}.x is required"))?;
+            let y = point
+                .get("y")
+                .ok_or_else(|| format!("adjustment {point_key}.y is required"))?;
+            validate_number(x, &format!("{point_key}.x"), 0.0, 255.0)?;
+            validate_number(y, &format!("{point_key}.y"), 0.0, 255.0)?;
+            let x = x.as_f64().unwrap_or_default();
+            if x < previous_x {
+                return Err(format!("adjustment {key}.points must be ordered by x"));
+            }
+            previous_x = x;
+        }
+    }
+    Ok(())
+}
+
 fn validate_parametric_curve(value: &Value) -> Result<(), String> {
     let object = validate_nested_object(value, "parametricCurve")?;
     let channels = ["luma", "red", "green", "blue"];
@@ -1296,6 +1513,11 @@ fn numeric_adjustment_range(key: &str) -> Option<(f64, f64)> {
         | "transformAspect"
         | "transformXOffset"
         | "transformYOffset" => Some((-100.0, 100.0)),
+        "defringePurpleAmount" | "defringeGreenAmount" => Some((0.0, 20.0)),
+        "defringePurpleHueLo"
+        | "defringePurpleHueHi"
+        | "defringeGreenHueLo"
+        | "defringeGreenHueHi" => Some((0.0, 100.0)),
         "hue" | "transformRotate" | "rotation" => Some((-180.0, 180.0)),
         "sharpnessThreshold" => Some((0.0, 80.0)),
         "lumaNoiseReduction"
@@ -1355,6 +1577,35 @@ pub(super) fn merge_adjustments(current: Value, changes: Value) -> Result<Value,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn point_color_schema_and_validation_agree_on_bounds() {
+        let valid = json!({"pointColor":[{"id":"skin","color":{"lightness":0.7,"chroma":0.1,"hue":30},"hueShift":20,"smoothness":50}]});
+        assert!(validate_adjustments(&valid).is_ok());
+        let masked = json!({"masks":[{"id":"mask","subMasks":[],"adjustments":valid.clone()}]});
+        assert!(validate_adjustments(&masked).is_ok());
+        let mut invalid_masked = valid.clone();
+        invalid_masked["pointColor"][0]["hueShift"] = json!(101);
+        assert!(
+            validate_adjustments(
+                &json!({"masks":[{"id":"mask","subMasks":[],"adjustments":invalid_masked}]})
+            )
+            .is_err()
+        );
+        for invalid in [
+            json!({"pointColor":[{"id":"missing-color"}]}),
+            json!({"pointColor":[{"id":"skin","color":{"lightness":0.7,"chroma":0.1,"hue":30},"hueShift":101}]}),
+            json!({"pointColor":[{"id":"skin","color":{"lightness":0.7,"chroma":0.1,"hue":30},"smoothness":0}]}),
+            json!({"pointColor":vec![valid["pointColor"][0].clone();9]}),
+        ] {
+            assert!(validate_adjustments(&invalid).is_err(), "{invalid}");
+        }
+        assert_eq!(point_color_schema()["maxItems"], 8);
+        assert!(crate::app::settings::all_available_adjustments().contains("pointColor"));
+        assert!(crate::app::settings::default_included_adjustments().contains("pointColor"));
+        let (compact, _) = compact_schema();
+        assert_eq!(compact["properties"]["pointColor"]["maxItems"], 8);
+    }
 
     #[test]
     fn original_ratio_and_instagram_crop_survive_typed_updates() {
@@ -1704,6 +1955,7 @@ mod tests {
                 "toneMapper": "agx",
                 "exposure": 0.5,
                 "curves": { "red": [{ "x": 0, "y": 0 }, { "x": 255, "y": 255 }] },
+                "nestedLookCurves": [{ "amount": 1, "points": [{ "x": 0, "y": 12 }, { "x": 255, "y": 255 }] }],
                 "parametricCurve": { "luma": { "whiteLevel": -25, "split2": 50 } },
                 "colorGrading": { "shadows": { "hue": 220, "saturation": 35, "luminance": -10 } }
             }))

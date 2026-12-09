@@ -13,6 +13,7 @@ import {
 } from './appliedPreset';
 import { changeStyleStack, keepManualStyleEdits, type StyleStack } from './styleStack';
 import { sameAdjustmentValue } from './editHistory';
+import { recordRecentPreset } from './rapidroom/recentPresets';
 
 interface Application {
   path: string;
@@ -24,6 +25,7 @@ interface Application {
   stack?: StyleStack;
   label: string;
   stackChanged?: boolean;
+  isRemoval?: boolean;
 }
 
 export const usePresetApplication = create<{ application: Application | null }>(() => ({ application: null }));
@@ -92,6 +94,7 @@ function stylePlan(change: { preset: Preset; amount: number } | { remove: string
     stack: { ...stack, result },
     label,
     stackChanged: changed,
+    isRemoval: 'remove' in change,
   };
   return {
     application,
@@ -168,6 +171,7 @@ export function preparePresetApplication(preset: Preset, amount: number) {
 export function commitPresetApplication(
   plan: ReturnType<typeof preparePresetApplication>,
   apply: (next: Adjustments) => void,
+  options?: { recordRecent?: boolean },
 ): void {
   if (!plan.isCurrent())
     throw new Error('Active image or edit changed before preset application; read the current revision and retry');
@@ -182,6 +186,9 @@ export function commitPresetApplication(
   } catch (error) {
     usePresetApplication.setState({ application: null });
     throw error;
+  }
+  if (options?.recordRecent ?? !plan.application.isRemoval) {
+    recordRecentPreset(plan.application.preset.id);
   }
   const stack = styleSnapshot(plan.application.path, plan.application.result);
   if (stack) void rememberAppliedStyleStack(plan.application.path, stack, plan.application.result);

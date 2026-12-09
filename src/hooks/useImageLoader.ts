@@ -11,7 +11,7 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { Invokes } from '../types/invokes';
 import { type SelectedImage } from '../types/editor';
 import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
-import { markEditorDraftLoaded } from './useEditorActions';
+import { debouncedSave, markEditorDraftLoaded } from './useEditorActions';
 
 export function notifyEmbeddedPreview(loadImageResult: { is_embedded_preview?: boolean }) {
   if (loadImageResult?.is_embedded_preview) {
@@ -48,7 +48,9 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
   const setLibrary = useLibraryStore((s) => s.setLibrary);
   const appSettings = useSettingsStore((s) => s.appSettings);
 
-  const isWgpuActive = appSettings?.useWgpuRenderer !== false && selectedImage?.isReady && wgpuPhase === 'live';
+  const softProof = useEditorStore((s) => s.softProof);
+  const isWgpuActive =
+    !softProof && appSettings?.useWgpuRenderer !== false && selectedImage?.isReady && wgpuPhase === 'live';
 
   const selectedPath = selectedImage?.path;
   useEffect(() => {
@@ -76,7 +78,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           await clearSessionCaches().catch((e) => console.warn('Cache clear failed:', e));
 
           const metadata = await invoke<LoadedMetadata>(Invokes.LoadMetadata, { path: selectedImage.path });
-          if (!isEffectActive) return;
+          if (!isEffectActive) return null;
 
           const initialAdjusts = adjustmentsFromMetadata(metadata.adjustments);
 
@@ -84,12 +86,20 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
           setEditor({ adjustments: initialAdjusts });
           useEditorStore.getState().resetHistory(initialAdjusts, selectedImage.path);
           void loadSavedHistory(selectedImage.path);
+          return initialAdjusts;
         } catch (err) {
-          console.error('Failed to load metadata early:', err);
+          // Never mark the photo ready while `adjustments` still holds the previous photo's recipe.
+          if (isEffectActive) {
+            console.error('Failed to load metadata early:', err);
+            toast.error(`Failed to load image: ${err}`);
+            setEditor({ selectedImage: null });
+            setLibrary({ isViewLoading: false });
+          }
+          return null;
         }
       };
 
-      const loadFullImageData = async () => {
+      const loadFullImageData = async (loadedRecipe: Adjustments) => {
         try {
           const loadImageResult = await loadImage<LoadedImageData>(selectedImage.path);
           if (!isEffectActive) return;
@@ -115,6 +125,12 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
             }
             return state;
           });
+          // The ready transition takes the current recipe as the saved baseline, so save an edit
+          // made after the recipe loaded and before the decode finished.
+          const loaded = useEditorStore.getState();
+          if (loaded.selectedImage?.path === selectedImage.path && loaded.adjustments !== loadedRecipe) {
+            debouncedSave(selectedImage.path, loaded.adjustments);
+          }
           notifyEmbeddedPreview(loadImageResult);
         } catch (err) {
           if (isEffectActive) {
@@ -130,9 +146,9 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
       };
 
       const loadAll = async () => {
-        await loadMetadataEarly();
-        if (isEffectActive) {
-          await loadFullImageData();
+        const loadedRecipe = await loadMetadataEarly();
+        if (loadedRecipe && isEffectActive) {
+          await loadFullImageData(loadedRecipe);
         }
       };
 
@@ -145,7 +161,8 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
   }, [selectedImage?.path, selectedImage?.isReady, appSettings?.editorPreviewResolution, setEditor, setLibrary]);
 
   useEffect(() => {
-    if (selectedImage?.path && selectedImage.isReady && (finalPreviewUrl || isWgpuActive)) {
+    // A proof frame is not the photo, so it never enters the photo cache.
+    if (!softProof && selectedImage?.path && selectedImage.isReady && (finalPreviewUrl || isWgpuActive)) {
       cachedEditStateRef.current = {
         adjustments,
         histogram,
@@ -167,6 +184,7 @@ export function useImageLoader(cachedEditStateRef: React.RefObject<Record<string
     uncroppedAdjustedPreviewUrl,
     originalSize,
     isWgpuActive,
+    softProof,
     cachedEditStateRef,
   ]);
 }

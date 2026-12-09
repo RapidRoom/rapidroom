@@ -16,6 +16,9 @@ pub struct AvUtil {
     pub av_log_set_level: unsafe extern "C" fn(level: ::std::os::raw::c_int),
     pub av_buffer_ref: unsafe extern "C" fn(buf: *const AVBufferRef) -> *mut AVBufferRef,
     pub av_buffer_unref: unsafe extern "C" fn(buf: *mut *mut AVBufferRef),
+    pub av_buffer_alloc: unsafe extern "C" fn(size: usize) -> *mut AVBufferRef,
+    pub av_buffer_get_ref_count:
+        unsafe extern "C" fn(buf: *const AVBufferRef) -> ::std::os::raw::c_int,
     pub av_channel_layout_default:
         unsafe extern "C" fn(ch_layout: *mut AVChannelLayout, nb_channels: ::std::os::raw::c_int),
     pub av_channel_layout_uninit: unsafe extern "C" fn(channel_layout: *mut AVChannelLayout),
@@ -160,6 +163,10 @@ impl AvUtil {
         let av_log_set_level = __library.get(b"av_log_set_level\0").map(|sym| *sym)?;
         let av_buffer_ref = __library.get(b"av_buffer_ref\0").map(|sym| *sym)?;
         let av_buffer_unref = __library.get(b"av_buffer_unref\0").map(|sym| *sym)?;
+        let av_buffer_alloc = __library.get(b"av_buffer_alloc\0").map(|sym| *sym)?;
+        let av_buffer_get_ref_count = __library
+            .get(b"av_buffer_get_ref_count\0")
+            .map(|sym| *sym)?;
         let av_channel_layout_default = __library
             .get(b"av_channel_layout_default\0")
             .map(|sym| *sym)?;
@@ -238,6 +245,8 @@ impl AvUtil {
             av_log_set_level,
             av_buffer_ref,
             av_buffer_unref,
+            av_buffer_alloc,
+            av_buffer_get_ref_count,
             av_channel_layout_default,
             av_channel_layout_uninit,
             av_channel_layout_copy,
@@ -311,6 +320,12 @@ impl AvUtil {
     }
     pub unsafe fn av_buffer_unref(&self, buf: *mut *mut AVBufferRef) {
         (self.av_buffer_unref)(buf)
+    }
+    pub unsafe fn av_buffer_alloc(&self, size: usize) -> *mut AVBufferRef {
+        (self.av_buffer_alloc)(size)
+    }
+    pub unsafe fn av_buffer_get_ref_count(&self, buf: *const AVBufferRef) -> ::std::os::raw::c_int {
+        (self.av_buffer_get_ref_count)(buf)
     }
     pub unsafe fn av_channel_layout_default(
         &self,

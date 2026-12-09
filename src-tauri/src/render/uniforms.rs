@@ -159,6 +159,7 @@ pub struct GlobalAdjustments {
     pub color_calibration: ColorCalibrationSettings,
 
     pub hsl: [HslColor; 8],
+    pub point_color: [crate::render::point_color::GpuPointColor; 8],
     pub luma_curve: [Point; 16],
     pub red_curve: [Point; 16],
     pub green_curve: [Point; 16],
@@ -168,8 +169,8 @@ pub struct GlobalAdjustments {
     pub green_curve_count: u32,
     pub blue_curve_count: u32,
     pub pixelate: f32,
-    _pad_end2: f32,
-    _pad_end3: f32,
+    pub point_color_input: u32,
+    pub point_color_active: u32,
     _pad_end4: f32,
 
     pub glow_amount: f32,
@@ -181,6 +182,8 @@ pub struct GlobalAdjustments {
 
     pub monochrome: MonochromeSettings,
     pub frame_view: [[f32; 4]; 2],
+    /// Purple then green: amount 0-1 (Lightroom 0-20), hue range lo, hi (0-1 of Lightroom's 0-100).
+    pub defringe: [[f32; 4]; 2],
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
@@ -223,6 +226,7 @@ pub struct MaskAdjustments {
     _pad6: f32,
 
     pub hsl: [HslColor; 8],
+    pub point_color: [crate::render::point_color::GpuPointColor; 8],
     pub luma_curve: [Point; 16],
     pub red_curve: [Point; 16],
     pub green_curve: [Point; 16],
@@ -507,11 +511,14 @@ fn parse_monochrome_settings(
     }
 }
 
-fn convert_points_to_aligned(frontend_points: Vec<serde_json::Value>) -> [Point; 16] {
+fn convert_points_to_aligned(frontend_points: &[serde_json::Value]) -> ([Point; 16], u32) {
     let mut aligned_points = [Point::default(); 16];
-    for (i, point) in frontend_points.iter().enumerate().take(16) {
+    let count = frontend_points.len().min(aligned_points.len());
+    for (i, aligned_point) in aligned_points.iter_mut().take(count).enumerate() {
+        // Keep both endpoints and space the retained knots across the saved curve.
+        let point = &frontend_points[i * (frontend_points.len() - 1) / (count - 1).max(1)];
         if let (Some(x), Some(y)) = (point["x"].as_f64(), point["y"].as_f64()) {
-            aligned_points[i] = Point {
+            *aligned_point = Point {
                 x: x as f32,
                 y: y as f32,
                 _pad1: 0.0,
@@ -519,7 +526,7 @@ fn convert_points_to_aligned(frontend_points: Vec<serde_json::Value>) -> [Point;
             };
         }
     }
-    aligned_points
+    (aligned_points, count as u32)
 }
 
 fn mat3_to_gpu_mat3(m: Mat3) -> GpuMat3 {
@@ -564,46 +571,23 @@ fn get_global_adjustments_from_json(
     let default_curve = serde_json::json!([{"x": 0.0, "y": 0.0}, {"x": 255.0, "y": 255.0}]);
     let curves_obj = js_adjustments.get("curves").cloned().unwrap_or_default();
 
-    let luma_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj
-            .get("luma")
-            .unwrap_or(&default_curve)
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-    } else {
-        Vec::new()
+    let curve = |channel: &str| {
+        let points = if is_visible("curves") {
+            curves_obj
+                .get(channel)
+                .unwrap_or(&default_curve)
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+        } else {
+            &[]
+        };
+        convert_points_to_aligned(points)
     };
-    let red_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj
-            .get("red")
-            .unwrap_or(&default_curve)
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let green_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj
-            .get("green")
-            .unwrap_or(&default_curve)
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let blue_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj
-            .get("blue")
-            .unwrap_or(&default_curve)
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let (luma_curve, luma_curve_count) = curve("luma");
+    let (red_curve, red_curve_count) = curve("red");
+    let (green_curve, green_curve_count) = curve("green");
+    let (blue_curve, blue_curve_count) = curve("blue");
 
     let is_monochrome = js_adjustments["monochromeEnabled"]
         .as_bool()
@@ -841,17 +825,22 @@ fn get_global_adjustments_from_json(
         } else {
             [HslColor::default(); 8]
         },
-        luma_curve: convert_points_to_aligned(luma_points.clone()),
-        red_curve: convert_points_to_aligned(red_points.clone()),
-        green_curve: convert_points_to_aligned(green_points.clone()),
-        blue_curve: convert_points_to_aligned(blue_points.clone()),
-        luma_curve_count: luma_points.len() as u32,
-        red_curve_count: red_points.len() as u32,
-        green_curve_count: green_points.len() as u32,
-        blue_curve_count: blue_points.len() as u32,
+        point_color: if color_mixer_visible {
+            crate::render::point_color::parse(&js_adjustments["pointColor"])
+        } else {
+            [crate::render::point_color::GpuPointColor::default(); 8]
+        },
+        luma_curve,
+        red_curve,
+        green_curve,
+        blue_curve,
+        luma_curve_count,
+        red_curve_count,
+        green_curve_count,
+        blue_curve_count,
         pixelate: get_val("pixelate", "pixelateAmount", 1.0, None),
-        _pad_end2: 0.0,
-        _pad_end3: 0.0,
+        point_color_input: 0,
+        point_color_active: 0,
         _pad_end4: 0.0,
 
         glow_amount: get_val("creative", "glowAmount", SCALES.glow, None),
@@ -874,7 +863,17 @@ fn get_global_adjustments_from_json(
             MonochromeSettings::default()
         },
         frame_view: [[0.0; 4]; 2],
+        defringe: defringe_uniform(js_adjustments, is_monochrome),
     }
+}
+
+/// Lightroom's Defringe fields as the shader's two `[amount, hue lo, hue hi, 0]` rows.
+fn defringe_uniform(js_adjustments: &serde_json::Value, is_monochrome: bool) -> [[f32; 4]; 2] {
+    if is_monochrome || !is_tool_active(js_adjustments, "chromaticAberration") {
+        return [[0.0; 4]; 2];
+    }
+    crate::adjustments::defringe::fringes_from_json(js_adjustments)
+        .map(|fringe| [fringe.amount, fringe.range[0], fringe.range[1], 0.0])
 }
 
 fn get_mask_adjustments_from_json(
@@ -896,26 +895,21 @@ fn get_mask_adjustments_from_json(
     };
 
     let curves_obj = adj.get("curves").cloned().unwrap_or_default();
-    let luma_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj["luma"].as_array().cloned().unwrap_or_default()
-    } else {
-        Vec::new()
+    let curve = |channel: &str| {
+        let points = if is_visible("curves") {
+            curves_obj[channel]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+        } else {
+            &[]
+        };
+        convert_points_to_aligned(points)
     };
-    let red_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj["red"].as_array().cloned().unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let green_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj["green"].as_array().cloned().unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let blue_points: Vec<serde_json::Value> = if is_visible("curves") {
-        curves_obj["blue"].as_array().cloned().unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let (luma_curve, luma_curve_count) = curve("luma");
+    let (red_curve, red_curve_count) = curve("red");
+    let (green_curve, green_curve_count) = curve("green");
+    let (blue_curve, blue_curve_count) = curve("blue");
     let color_grading_visible = is_visible("colorGrading");
     let color_mixer_visible = is_visible("colorMixer");
 
@@ -1012,14 +1006,19 @@ fn get_mask_adjustments_from_json(
         } else {
             [HslColor::default(); 8]
         },
-        luma_curve: convert_points_to_aligned(luma_points.clone()),
-        red_curve: convert_points_to_aligned(red_points.clone()),
-        green_curve: convert_points_to_aligned(green_points.clone()),
-        blue_curve: convert_points_to_aligned(blue_points.clone()),
-        luma_curve_count: luma_points.len() as u32,
-        red_curve_count: red_points.len() as u32,
-        green_curve_count: green_points.len() as u32,
-        blue_curve_count: blue_points.len() as u32,
+        point_color: if color_mixer_visible {
+            crate::render::point_color::parse(&adj["pointColor"])
+        } else {
+            [crate::render::point_color::GpuPointColor::default(); 8]
+        },
+        luma_curve,
+        red_curve,
+        green_curve,
+        blue_curve,
+        luma_curve_count,
+        red_curve_count,
+        green_curve_count,
+        blue_curve_count,
         _pad_end4: 0.0,
         _pad_end5: 0.0,
         _pad_end6: 0.0,
@@ -1056,7 +1055,7 @@ pub fn get_all_adjustments_from_json(
     } else {
         as_shot.white_balance
     };
-    let global = get_global_adjustments_from_json(
+    let mut global = get_global_adjustments_from_json(
         js_adjustments,
         is_raw,
         white_balance::adaptation_log_gains(as_shot.white_balance, target_white_balance),
@@ -1080,6 +1079,17 @@ pub fn get_all_adjustments_from_json(
             get_mask_adjustments_from_json(&mask_def.adjustments, target_white_balance);
         mask_count += 1;
     }
+    global.point_color_active = u32::from(
+        global
+            .point_color
+            .iter()
+            .chain(
+                mask_adjustments
+                    .iter()
+                    .flat_map(|mask| mask.point_color.iter()),
+            )
+            .any(|point| point.shift[3] != 0.0),
+    );
 
     AllAdjustments {
         global,
@@ -1092,154 +1102,9 @@ pub fn get_all_adjustments_from_json(
 }
 
 #[cfg(test)]
-mod color_tool_visibility_tests {
-    use super::*;
-    use serde_json::json;
-
-    fn edited(visibility: Option<serde_json::Value>) -> serde_json::Value {
-        let mut adj = json!({
-            "saturation": 20,
-            "colorGrading": {
-                "shadows": { "hue": 200, "saturation": 40, "luminance": 0 },
-                "midtones": { "hue": 30, "saturation": 10, "luminance": 5 },
-                "highlights": { "hue": 60, "saturation": 25, "luminance": 0 },
-                "global": { "hue": 0, "saturation": 0, "luminance": 0 },
-                "blending": 70,
-                "balance": 15
-            },
-            "hsl": { "reds": { "hue": 10, "saturation": -20, "luminance": 5 } }
-        });
-        if let Some(v) = visibility {
-            adj["sectionVisibility"] = v;
-        }
-        adj
-    }
-
-    fn global(adj: &serde_json::Value) -> GlobalAdjustments {
-        get_global_adjustments_from_json(adj, true, [0.0; 3], 0.0, RenderOptions::default(), 1.0)
-    }
-
-    fn mask(adj: &serde_json::Value) -> MaskAdjustments {
-        get_mask_adjustments_from_json(adj, WhiteBalance::reference())
-    }
-
-    fn has_grade_tint(g: &ColorGradeSettings) -> bool {
-        g.tint_a != 0.0 || g.tint_b != 0.0
-    }
-
-    fn has_grading(a: &GlobalAdjustments) -> bool {
-        has_grade_tint(&a.color_grading_shadows) && a.color_grading_balance != 0.0
-    }
-
-    fn has_mixer(a: &GlobalAdjustments) -> bool {
-        a.hsl[0].hue != 0.0
-    }
-
-    #[test]
-    fn absent_tool_keys_render_like_all_visible() {
-        let all_on = global(&edited(Some(json!({
-            "basic": true, "curves": true, "color": true,
-            "colorGrading": true, "colorMixer": true, "details": true, "effects": true
-        }))));
-        for vis in [None, Some(json!({})), Some(json!({ "color": true }))] {
-            let a = global(&edited(vis));
-            assert_eq!(bytemuck::bytes_of(&a), bytemuck::bytes_of(&all_on));
-        }
-        assert!(has_grading(&all_on) && has_mixer(&all_on));
-    }
-
-    #[test]
-    fn tools_toggle_independently() {
-        let no_grading = global(&edited(Some(json!({ "colorGrading": false }))));
-        assert!(!has_grading(&no_grading) && has_mixer(&no_grading));
-        assert_eq!(no_grading.color_grading_blending, 0.5);
-
-        let no_mixer = global(&edited(Some(json!({ "colorMixer": false }))));
-        assert!(has_grading(&no_mixer) && !has_mixer(&no_mixer));
-        assert!(no_mixer.saturation != 0.0);
-    }
-
-    #[test]
-    fn color_panel_eye_bypasses_both_tools() {
-        let a = global(&edited(Some(json!({
-            "color": false, "colorGrading": true, "colorMixer": true
-        }))));
-        assert!(!has_grading(&a) && !has_mixer(&a));
-        assert_eq!(a.saturation, 0.0);
-    }
-
-    #[test]
-    fn mask_tools_follow_the_same_rules() {
-        let on = mask(&edited(None));
-        let explicit = mask(&edited(Some(json!({ "color": true }))));
-        assert_eq!(bytemuck::bytes_of(&on), bytemuck::bytes_of(&explicit));
-        assert!(has_grade_tint(&on.color_grading_shadows) && on.hsl[0].hue != 0.0);
-
-        let no_grading = mask(&edited(Some(json!({ "colorGrading": false }))));
-        assert!(!has_grade_tint(&no_grading.color_grading_shadows) && no_grading.hsl[0].hue != 0.0);
-
-        let no_mixer = mask(&edited(Some(json!({ "colorMixer": false }))));
-        assert!(has_grade_tint(&no_mixer.color_grading_shadows) && no_mixer.hsl[0].hue == 0.0);
-
-        let parent_off = mask(&edited(Some(json!({ "color": false }))));
-        assert!(!has_grade_tint(&parent_off.color_grading_shadows) && parent_off.hsl[0].hue == 0.0);
-    }
-}
+#[path = "rapidroom_uniforms_color_tool_visibility_tests.rs"]
+mod color_tool_visibility_tests;
 
 #[cfg(test)]
-mod movable_centre_tests {
-    use super::*;
-    use serde_json::json;
-
-    fn global(value: &serde_json::Value) -> GlobalAdjustments {
-        get_global_adjustments_from_json(value, true, [0.0; 3], 0.0, RenderOptions::default(), 1.0)
-    }
-
-    #[test]
-    fn omitted_legacy_centres_equal_explicit_midpoints() {
-        let old = global(&json!({"centré":40,"vignetteAmount":-50}));
-        let centered = global(
-            &json!({"centré":40,"vignetteAmount":-50,"centréX":0.5,"centréY":0.5,
-            "vignetteCenterX":0.5,"vignetteCenterY":0.5}),
-        );
-        assert_eq!(bytemuck::bytes_of(&old), bytemuck::bytes_of(&centered));
-        assert_eq!(
-            [
-                old.centre_x,
-                old.centre_y,
-                old.vignette_center_x,
-                old.vignette_center_y
-            ],
-            [0.5; 4]
-        );
-    }
-
-    #[test]
-    fn independent_centres_reach_the_renderer_and_respect_tool_visibility() {
-        let mut value = json!({"centré":40,"vignetteAmount":-50,"centréX":0.2,"centréY":0.3,
-            "vignetteCenterX":0.7,"vignetteCenterY":0.8});
-        let changed = global(&value);
-        assert_eq!(
-            [
-                changed.centre_x,
-                changed.centre_y,
-                changed.vignette_center_x,
-                changed.vignette_center_y
-            ],
-            [0.2, 0.3, 0.7, 0.8]
-        );
-        value["activeTools"] = json!({"presence":false,"vignette":false});
-        let hidden = global(&value);
-        assert_eq!(
-            [
-                hidden.centre_x,
-                hidden.centre_y,
-                hidden.vignette_center_x,
-                hidden.vignette_center_y
-            ],
-            [0.5; 4]
-        );
-        assert_eq!(hidden.centré, 0.0);
-        assert_eq!(hidden.vignette_amount, 0.0);
-    }
-}
+#[path = "rapidroom_uniforms_movable_centre_tests.rs"]
+mod movable_centre_tests;

@@ -1,0 +1,13 @@
+{
+  "id": "773-culling-retain-after-editor",
+  "title": "Keep the culling view's decode reuse after opening and closing the editor",
+  "category": "performance",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Opening the editor clears the backend's retained culling decode path and the culling view never sent it again, so the selected photo lost decode reuse until the selection changed. The view now re-sends the retained path when the editor closes. RapidRoom-only: upstream has no culling preview queue."
+}

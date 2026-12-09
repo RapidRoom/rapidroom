@@ -1,0 +1,12 @@
+{
+  "id": "review-687-low-backend",
+  "title": "A bad import date-folder format is refused instead of crashing or leaving the destination; a stored white balance of 0 K no longer renders garbage",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (code review 2026-12)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Import with a date folder format containing a stray % (for example YYYY%) now reports an error for that file instead of panicking, and a format that renders to .. or an absolute path is refused instead of writing outside the chosen destination. A sidecar whose white balance temperature is 0 (or negative) with no relative shift is clamped to the valid range instead of producing NaN gains; values already in range are untouched."
+}

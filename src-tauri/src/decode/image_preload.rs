@@ -331,7 +331,10 @@ impl ImagePreloader {
         keep: &[String],
         cancel: &Arc<AtomicUsize>,
     ) {
-        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let settings = crate::adjustments::rapidroom_lateral_ca::editor_settings(
+            &load_settings(app_handle.clone()).unwrap_or_default(),
+            path,
+        );
         let source_path = Path::new(path);
         let Some(fingerprint) = DecodeFingerprint::for_file(source_path, &settings) else {
             return;

@@ -1,0 +1,15 @@
+{
+  "id": "379-presets-recent-hover-shortcut",
+  "title": "Add Recently used presets folder, hover-intent preview delay, and preset search shortcut",
+  "category": "feature",
+  "landed": "2026-12-06",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Presets panel adds a Recently used folder (last 8 applied), a 150 ms hover-preview intent delay, and Ctrl+Shift+P to focus preset search",
+  "notes": "First slice of #379 (front-end only): tracks the last 8 distinct applied presets per machine in localStorage, delays hover preview start by 150 ms so sweeping across rows avoids redundant renders, and registers Ctrl+Shift+P (Cmd+Shift+P on macOS) to open the Presets panel and focus the search field."
+}

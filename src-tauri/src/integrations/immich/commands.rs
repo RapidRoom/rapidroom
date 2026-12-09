@@ -98,6 +98,11 @@ pub fn immich_prepare_export(
 }
 
 #[tauri::command]
+pub fn immich_finish_export(folder: String) {
+    super::uploads::finish_export(Path::new(&folder));
+}
+
+#[tauri::command]
 pub async fn immich_remove_from_album(
     album_id: String,
     paths: Vec<String>,

@@ -6,7 +6,10 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::app::settings::AppSettings;
+use crate::export::derivatives::DerivativeKind;
+use crate::export::export_framing::InstagramFraming;
 use crate::export::settings::{ExportSettings, WatermarkSource};
+use crate::metadata::export_metadata::ExportXmp;
 use crate::render::cache_utils::DecodeFingerprint;
 use crate::render::options::resolve_render_options;
 
@@ -17,6 +20,7 @@ pub struct ExportRecords {
     app_version: String,
     previous: HashMap<String, String>,
     updated: Mutex<HashMap<String, Option<String>>>,
+    written: Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 impl ExportRecords {
@@ -31,9 +35,11 @@ impl ExportRecords {
             file,
             app_version: app_handle.package_info().version.to_string(),
             updated: Mutex::default(),
+            written: Mutex::default(),
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn fingerprint(
         &self,
         source_path: &Path,
@@ -42,8 +48,11 @@ impl ExportRecords {
         export_settings: &ExportSettings,
         app_settings: &AppSettings,
         is_raw: bool,
+        framing: Option<&InstagramFraming>,
+        export_xmp: &ExportXmp,
     ) -> String {
         let settings = ExportSettings {
+            print_profile: None,
             on_conflict: None,
             ..export_settings.clone()
         };
@@ -63,6 +72,8 @@ impl ExportRecords {
             "format": output_format,
             "settings": settings,
             "watermark": watermark,
+            "framing": framing,
+            "xmp": export_settings.keep_metadata.then_some(export_xmp),
         });
         let mut hasher = blake3::Hasher::new();
         hash_canonical(&mut hasher, &context);
@@ -93,7 +104,22 @@ impl ExportRecords {
         }
     }
 
+    /// Remembers that `output_path` was written from `source_path`, for the delete choices.
+    pub fn record_output(&self, output_path: &Path, source_path: &Path) {
+        self.written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((output_path.to_path_buf(), source_path.to_path_buf()));
+    }
+
     pub fn save(&self) {
+        let written =
+            std::mem::take(&mut *self.written.lock().unwrap_or_else(PoisonError::into_inner));
+        let written: Vec<_> = written
+            .into_iter()
+            .map(|(output, source)| (output, source, DerivativeKind::Export))
+            .collect();
+        crate::export::derivatives::record_all(&written);
         let updated =
             std::mem::take(&mut *self.updated.lock().unwrap_or_else(PoisonError::into_inner));
         let Some(file) = self.file.as_deref().filter(|_| !updated.is_empty()) else {
@@ -181,3 +207,7 @@ fn file_stamp(path: &Path) -> Option<(u64, u128)> {
         .as_millis();
     Some((metadata.len(), modified))
 }
+
+#[cfg(test)]
+#[path = "rapidroom_records_tests.rs"]
+mod tests;
