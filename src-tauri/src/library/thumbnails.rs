@@ -908,29 +908,8 @@ fn thumbnail_result_verdict(
 }
 
 #[cfg(test)]
-mod verdict_tests {
-    use super::*;
-
-    #[test]
-    fn a_result_from_before_an_edit_is_dropped_once() {
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), Some("a"), false),
-            ThumbnailVerdict::Emit
-        );
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), Some("b"), false),
-            ThumbnailVerdict::Requeue
-        );
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), None, false),
-            ThumbnailVerdict::Requeue
-        );
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), Some("b"), true),
-            ThumbnailVerdict::Emit
-        );
-    }
-}
+#[path = "rapidroom_thumbnails_verdict_tests.rs"]
+mod verdict_tests;
 
 const MAX_QUEUED_THUMBNAILS: usize = 500;
 
@@ -1200,129 +1179,13 @@ pub(crate) fn regenerate_thumbnails(
 }
 
 #[cfg(test)]
-mod render_key_tests {
-    use super::*;
-
-    #[test]
-    fn size_and_pre_processing_settings_change_the_key_and_defaults_do_not() {
-        let defaults = AppSettings::default();
-        let key = |settings: &AppSettings| thumbnail_render_key(settings, true);
-        // The default key keeps its old shape, so existing thumbnails stay valid.
-        assert!(key(&defaults).ends_with(&format!("{:?}", defaults.always_decode_raw_thumbnails)));
-        assert_eq!(key(&defaults), key(&AppSettings::default()));
-        // A settings file written before these options existed holds `null` for them.
-        let unset = AppSettings {
-            small_thumbnail_resolution: None,
-            medium_thumbnail_resolution: None,
-            raw_highlight_compression: None,
-            raw_preprocessing_color_nr: None,
-            capture_sharpening: None,
-            apply_preprocessing_to_non_raws: None,
-            use_apple_raw9: None,
-            remove_hot_pixels: None,
-            ..AppSettings::default()
-        };
-        assert_eq!(key(&defaults), key(&unset));
-        let changes: [fn(&mut AppSettings); 8] = [
-            |s| s.medium_thumbnail_resolution = Some(1920),
-            |s| s.small_thumbnail_resolution = Some(320),
-            |s| s.raw_highlight_compression = Some(1.0),
-            |s| s.raw_preprocessing_color_nr = Some(0.9),
-            |s| s.capture_sharpening = Some(50.0),
-            |s| s.apply_preprocessing_to_non_raws = Some(true),
-            |s| s.use_apple_raw9 = Some(true),
-            |s| s.remove_hot_pixels = Some(false),
-        ];
-        let mut seen = vec![key(&defaults)];
-        for change in changes {
-            let mut settings = AppSettings::default();
-            change(&mut settings);
-            let changed = key(&settings);
-            assert!(!seen.contains(&changed), "{changed}");
-            seen.push(changed);
-        }
-    }
-
-    #[test]
-    fn cache_hash_of_one_file_differs_between_thumbnail_sizes() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("photo.png");
-        image::DynamicImage::new_rgb8(4, 4).save(&path).unwrap();
-        let path = path.to_string_lossy().to_string();
-        let larger = AppSettings {
-            medium_thumbnail_resolution: Some(1920),
-            ..AppSettings::default()
-        };
-        let a = compute_thumbnail_cache_hash(&path, b"{}", &AppSettings::default()).unwrap();
-        let b = compute_thumbnail_cache_hash(&path, b"{}", &larger).unwrap();
-        assert_ne!(a, b);
-    }
-}
+#[path = "rapidroom_thumbnails_render_key_tests.rs"]
+mod render_key_tests;
 
 #[cfg(test)]
-mod source_cache_tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    fn source(side: u32) -> Arc<ThumbnailSource> {
-        Arc::new(ThumbnailSource {
-            hash: 1,
-            image: Arc::new(DynamicImage::new_rgb8(side, side)),
-            original_dims: (side, side),
-            full_max_dim: side,
-            processing_dim: side,
-            raw_scale_factor: 1.0,
-        })
-    }
-
-    #[test]
-    fn an_entry_larger_than_the_byte_bound_is_not_kept() {
-        let mut cache = HashMap::new();
-        remember_thumbnail_source(&mut cache, "small", &source(4), 8, 1000);
-        // 20 x 20 x 3 bytes is above the bound on its own.
-        let big = source(20);
-        remember_thumbnail_source(&mut cache, "big", &big, 8, 1000);
-        assert!(!cache.contains_key("big"));
-        assert!(cache.len() <= 1);
-    }
-
-    #[test]
-    fn the_entry_bound_still_holds() {
-        let mut cache = HashMap::new();
-        for index in 0..9 {
-            remember_thumbnail_source(&mut cache, &format!("p{index}"), &source(2), 8, 1 << 20);
-        }
-        assert_eq!(cache.len(), 8);
-        assert!(cache.contains_key("p8"));
-    }
-}
+#[path = "rapidroom_thumbnails_source_cache_tests.rs"]
+mod source_cache_tests;
 
 #[cfg(test)]
-mod isolation_tests {
-    use super::run_isolated;
-
-    #[test]
-    fn a_panicking_file_fails_alone_and_the_next_one_runs() {
-        let first: Option<u32> = run_isolated("bad.jpg", || panic!("decoder blew up"));
-        assert_eq!(first, None);
-        assert_eq!(run_isolated("good.jpg", || 7), Some(7));
-    }
-
-    #[test]
-    fn a_worker_thread_survives_a_panicking_file() {
-        let worker = std::thread::spawn(|| {
-            let mut done = Vec::new();
-            for name in ["a.jpg", "bad.jpg", "b.jpg"] {
-                let result = run_isolated(name, || {
-                    if name == "bad.jpg" {
-                        panic!("allocation failed");
-                    }
-                    name.len()
-                });
-                done.push(result);
-            }
-            done
-        });
-        assert_eq!(worker.join().unwrap(), vec![Some(5), None, Some(5)]);
-    }
-}
+#[path = "rapidroom_thumbnails_isolation_tests.rs"]
+mod isolation_tests;
