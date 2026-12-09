@@ -1,0 +1,17 @@
+{
+  "id": "delete-choices",
+  "title": "Delete asks which files of a shot go: this file only, whole shot, RAW only or derivatives only",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "idea from RapidReady (on370, MIT); implemented in RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "highlight": "Delete a RAW+JPEG shot's RAW only, or only the exports and edited copies RapidRoom made from it.",
+  "notes": "Shown when the selection has a RAW+JPEG pair or recorded derivatives, outside local albums (there the dialog with Remove from album stays); otherwise the plain confirmation stays, and Immich photos always keep it. \"This file only\" is the default, Cancel has focus and Enter never confirms. The dialog lists every file that goes; the delete re-plans and refuses if the list changed. Everything goes to the trash, with the existing prompt before any permanent delete. Sidecars follow their owner (the raw owns IMG.xmp, the JPEG IMG.JPG.xmp). Decisions: \"Derivatives only\" means files RapidRoom recorded writing from the photo (exports, AI denoise, edit-in), never the camera JPEG of a pair; to drop camera JPEGs and keep the raws, select the JPEGs and use This file only. Exports made before this version are not found: the record (derivative_sources.json in the app data folder, with the output's size and time and the source's size) starts with this version, and files that only share the name are never included. A derivative that other recorded files came from (a denoised DNG) stays under Derivatives only; RAW only and Derivatives only never remove a shot's last camera file. Merges (HDR, panorama) are not recorded, since they have several sources."
+}

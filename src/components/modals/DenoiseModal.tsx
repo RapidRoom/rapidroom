@@ -12,15 +12,21 @@ import { invoke } from '@tauri-apps/api/core';
 import { Invokes } from '../../types/invokes';
 import { useSettingsStore } from '../../store/useSettingsStore';
 
-export type DenoiseMethod = 'tree_best' | 'tree_fast' | 'ai' | 'bm3d' | 'raw9';
+export type DenoiseMethod = 'tree_best' | 'tree_fast' | 'okeinla' | 'ai' | 'bm3d' | 'raw9';
 
 const defaultIntensityFor = (m: DenoiseMethod) => (m === 'bm3d' ? 15 : 50);
 
 interface DenoiseModalProps {
   isOpen: boolean;
   onClose(): void;
-  onDenoise(intensity: number, method: DenoiseMethod, sharpen?: boolean): void;
-  onBatchDenoise(intensity: number, method: DenoiseMethod, paths: string[], sharpen?: boolean): Promise<string[]>;
+  onDenoise(intensity: number, method: DenoiseMethod, sharpen?: boolean, allowModelDownload?: boolean): void;
+  onBatchDenoise(
+    intensity: number,
+    method: DenoiseMethod,
+    paths: string[],
+    sharpen?: boolean,
+    allowModelDownload?: boolean,
+  ): Promise<string[]>;
   onSave(): Promise<string>;
   onOpenFile(path: string): void;
   error: string | null;
@@ -372,6 +378,12 @@ export default function DenoiseModal({
   const [sharpen, setSharpen] = useState(true);
   const [moreMethods, setMoreMethods] = useState(false);
   const isTree = method === 'tree_best' || method === 'tree_fast';
+  // Okeinla writes a sensor DNG like Best/Fast, without Sharpen or strength.
+  const isSensor = isTree || method === 'okeinla';
+  // Okeinla's model is downloaded only after the person ticks the consent box.
+  const [okeinlaInstalled, setOkeinlaInstalled] = useState<boolean | null>(null);
+  const [okeinlaConsent, setOkeinlaConsent] = useState(false);
+  const needsConsent = method === 'okeinla' && okeinlaInstalled !== true;
   const [raw9Available, setRaw9Available] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedPath, setSavedPath] = useState<string | null>(null);
@@ -388,6 +400,7 @@ export default function DenoiseModal({
         ? [
             { label: t('modals.denoise.presetBest'), value: 'tree_best' as const, disabled: isAiFree },
             { label: t('modals.denoise.presetFast'), value: 'tree_fast' as const, disabled: isAiFree },
+            { label: t('modals.denoise.presetOkeinla'), value: 'okeinla' as const, disabled: isAiFree },
           ]
         : [{ label: t('modals.denoise.methodAi'), value: 'ai' as const, disabled: isAiFree }]),
       ...(moreMethods
@@ -429,12 +442,28 @@ export default function DenoiseModal({
   }, [isOpen, targetPathsKey]);
 
   useEffect(() => {
-    if ((method === 'raw9' && !raw9Available) || (isAiFree && (isTree || method === 'ai'))) {
+    if (!isOpen || method !== 'okeinla') return;
+    let cancelled = false;
+    setOkeinlaInstalled(null);
+    invoke<boolean>(Invokes.OkeinlaModelInstalled)
+      .then((installed) => {
+        if (!cancelled) setOkeinlaInstalled(installed);
+      })
+      .catch(() => {
+        if (!cancelled) setOkeinlaInstalled(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, method]);
+
+  useEffect(() => {
+    if ((method === 'raw9' && !raw9Available) || (isAiFree && (isSensor || method === 'ai'))) {
       const fallback: DenoiseMethod = isAiFree ? 'bm3d' : isRaw ? 'tree_best' : 'ai';
       setMethod(fallback);
       setIntensity(defaultIntensityFor(fallback));
     }
-  }, [method, raw9Available, isRaw, isAiFree, isTree]);
+  }, [method, raw9Available, isRaw, isAiFree, isSensor]);
 
   const currentStatusText =
     isBatch && batchProgress
@@ -449,6 +478,7 @@ export default function DenoiseModal({
       setMethod(initialMethod);
       setIntensity(defaultIntensityFor(initialMethod));
       setSharpen(true);
+      setOkeinlaConsent(false);
       setMoreMethods(isAiFree);
       setIsMounted(true);
       const timer = setTimeout(() => setShow(true), 10);
@@ -484,12 +514,13 @@ export default function DenoiseModal({
   };
 
   const handleRunDenoise = async () => {
-    if (isProcessing || isSaving) return;
+    if (isProcessing || isSaving || (needsConsent && !okeinlaConsent)) return;
     setSavedPath(null);
+    const allowDownload = method === 'okeinla' && okeinlaConsent;
     if (isBatch) {
       const currentRun = ++runId.current;
       try {
-        await onBatchDenoise(isTree ? 1 : intensity / 100, method, targetPaths, sharpen);
+        await onBatchDenoise(isSensor ? 1 : intensity / 100, method, targetPaths, sharpen, allowDownload);
         if (currentRun === runId.current) onClose();
       } catch (e) {
         console.error('Batch denoise failed:', e);
@@ -497,7 +528,7 @@ export default function DenoiseModal({
         if (currentRun === runId.current) setBatchProgress(null);
       }
     } else {
-      onDenoise(isTree ? 1 : intensity / 100, method, sharpen);
+      onDenoise(isSensor ? 1 : intensity / 100, method, sharpen, allowDownload);
     }
   };
 
@@ -599,7 +630,7 @@ export default function DenoiseModal({
 
               <Text
                 variant={TextVariants.small}
-                data-tooltip={t(isTree ? 'modals.denoise.rawSpeedTooltip' : 'modals.denoise.gpuWarningTooltip')}
+                data-tooltip={t(isSensor ? 'modals.denoise.rawSpeedTooltip' : 'modals.denoise.gpuWarningTooltip')}
                 className="mt-6 text-center max-w-xs opacity-60"
               >
                 {t('modals.denoise.speedNotice')}
@@ -666,7 +697,25 @@ export default function DenoiseModal({
               }}
             />
           </div>
-          {isTree ? (
+          {method === 'okeinla' ? (
+            <div className="flex-1 max-w-[320px] flex flex-col gap-2">
+              {needsConsent && (
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={disabled || okeinlaInstalled === null}
+                    checked={okeinlaConsent}
+                    onChange={(e) => setOkeinlaConsent(e.target.checked)}
+                    className="accent-accent mt-1"
+                  />
+                  <span className="text-sm">{t('modals.denoise.okeinlaConsent')}</span>
+                </label>
+              )}
+              <Text variant={TextVariants.body} className="text-xs text-text-secondary">
+                {t('modals.denoise.okeinlaHint')}
+              </Text>
+            </div>
+          ) : isTree ? (
             <div className="flex-1 max-w-[320px] flex flex-col gap-2">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -703,7 +752,7 @@ export default function DenoiseModal({
             className="text-sm text-text-secondary underline"
             onClick={() => {
               setMoreMethods(!moreMethods);
-              if (moreMethods && !isTree) {
+              if (moreMethods && !isSensor) {
                 setMethod(isRaw ? 'tree_best' : 'ai');
                 setIntensity(50);
               }
@@ -726,7 +775,7 @@ export default function DenoiseModal({
 
           <Button
             onClick={handleRunDenoise}
-            disabled={isProcessing || isSaving}
+            disabled={isProcessing || isSaving || (needsConsent && !okeinlaConsent)}
             variant={previewBase64 && !isBatch ? 'secondary' : 'primary'}
           >
             {isProcessing ? (

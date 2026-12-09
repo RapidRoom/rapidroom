@@ -1,3 +1,4 @@
+import AppErrorBoundary from '../ui/AppErrorBoundary';
 import { useLayoutEffect, useRef } from 'react';
 import { Star, Copy, ClipboardPaste, Check, Settings, Filter, Maximize2, PanelLeft, PanelRight } from 'lucide-react';
 import clsx from 'clsx';
@@ -6,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useTranslation } from 'react-i18next';
 
 import Filmstrip from './Filmstrip';
+import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 import ViewerZoom from './ViewerZoom';
 import Timeline from '../video/timeline/Timeline';
 import { useVideoKind } from '../../store/videoIntegration';
@@ -336,6 +338,7 @@ export default function BottomBar({
         ]
       : []),
   ];
+  const classic = useClassicVariant() !== null;
   const showFilmstripTab = layoutMode !== 'compact' && hasBottomFilmstrip;
   const numSelected = multiSelectedPaths.length;
   const total = totalImages ?? 0;
@@ -347,7 +350,7 @@ export default function BottomBar({
   const shouldAnimate = !isInstantTransition && (!isResizing || isCollapsed);
 
   return (
-    <div className="shrink-0 bg-bg-secondary rounded-lg flex flex-col">
+    <div className={`shrink-0 bg-bg-secondary rounded-lg flex flex-col${classic ? ' classic-filmstrip-dock' : ''}`}>
       {!isLibraryView && hasBottomFilmstrip && (
         <div
           className={clsx(
@@ -365,7 +368,9 @@ export default function BottomBar({
             style={{ height: `${currentHeight}px` }}
           >
             {hasVideoTimeline ? (
-              <Timeline />
+              <AppErrorBoundary scope="timeline">
+                <Timeline />
+              </AppErrorBoundary>
             ) : (
               <Filmstrip
                 imageList={imageList}

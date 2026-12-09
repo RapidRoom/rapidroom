@@ -78,7 +78,8 @@ export const parseTimecode = (text: string, fps: FrameRate): Ticks | null => {
   const parts = text.trim().split(/[:;.]/);
   if (parts.length > 4 || parts.some((part) => !/^\d+$/.test(part))) return null;
   const [frames = 0, seconds = 0, minutes = 0, hours = 0] = parts.map(Number).reverse();
-  return fromFrame(((hours * 60 + minutes) * 60 + seconds) * timecodeRate(fps) + frames, fps);
+  const ticks = fromFrame(((hours * 60 + minutes) * 60 + seconds) * timecodeRate(fps) + frames, fps);
+  return Number.isSafeInteger(ticks) ? ticks : null;
 };
 
 export const formatRulerTime = (ticks: Ticks, fps: FrameRate, withFrames: boolean) => {

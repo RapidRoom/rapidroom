@@ -1,0 +1,53 @@
+use super::*;
+
+#[test]
+fn edit_in_original_ignores_unrelated_existing_and_app_written_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("a.jpg");
+    let prior = dir.path().join("a-old.jpg");
+    fs::write(&source, b"original").unwrap();
+    fs::write(&prior, b"before").unwrap();
+    let before = snapshot_images(dir.path());
+
+    fs::write(&prior, b"changed size").unwrap();
+    fs::create_dir(dir.path().join("export")).unwrap();
+    fs::write(dir.path().join("export/b.jpg"), b"unrelated").unwrap();
+    fs::write(dir.path().join("apple.jpg"), b"unrelated prefix").unwrap();
+    let export = dir.path().join("a_export.tif");
+    fs::write(&export, b"app export").unwrap();
+    let app_outputs = HashSet::from([output_key(&export).unwrap()]);
+    let select = || {
+        original_output_candidate(
+            &source,
+            &before,
+            snapshot_images(dir.path()),
+            Some(&app_outputs),
+        )
+        .map(|candidate| candidate.map(|(path, _)| path))
+    };
+    assert_eq!(select(), Ok(None));
+
+    let candidate = dir.path().join("a.tif");
+    fs::write(&candidate, b"external edit").unwrap();
+    assert_eq!(select(), Ok(Some(candidate.clone())));
+    let nested = dir.path().join("export/a-edit.jpg");
+    fs::write(&nested, b"another external edit").unwrap();
+    assert_eq!(select(), Err(()));
+
+    let app = EditInApp {
+        name: "GIMP".into(),
+        path: String::new(),
+        args: String::new(),
+        mode: EditInMode::Original,
+    };
+    let sidecar = dir.path().join("a.jpg.rrdata");
+    let returned = finish_original(&app, &source, &sidecar, &nested).unwrap();
+    assert_eq!(returned, nested);
+    assert_eq!(fs::read(returned).unwrap(), b"another external edit");
+    let renamed = finish_original(&app, &source, &sidecar, &candidate).unwrap();
+    assert_eq!(renamed, dir.path().join("a_GIMP.tif"));
+    assert_eq!(fs::read(renamed).unwrap(), b"external edit");
+    assert!(!candidate.exists());
+    assert_eq!(fs::read(prior).unwrap(), b"changed size");
+    assert_eq!(fs::read(export).unwrap(), b"app export");
+}

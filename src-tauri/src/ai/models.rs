@@ -125,6 +125,20 @@ const UPSCALE_SHA256: &str = "9d3a51deab2518cde257048180070b078840f2aa32326b8bf0
 
 const UPSCALE_SPATIAL_DIMS: [&str; 2] = ["h", "w"];
 
+const SHAKE_REDUCTION_FP16_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw_fp16.onnx?download=true";
+
+const SHAKE_REDUCTION_FP16_FILENAME: &str = "fftformer_realblur_j_rapidraw_fp16.onnx";
+
+const SHAKE_REDUCTION_FP16_SHA256: &str =
+    "0455d6baeb838c57f11d69941bafb5cfe1279f9effa4187a744dbf0e71d19d15";
+
+const SHAKE_REDUCTION_FP32_URL: &str = "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/fftformer_realblur_j_rapidraw.onnx?download=true";
+
+const SHAKE_REDUCTION_FP32_FILENAME: &str = "fftformer_realblur_j_rapidraw.onnx";
+
+const SHAKE_REDUCTION_FP32_SHA256: &str =
+    "b005c2e595ffa4f59f4c99a2570a6d30dff5d236d57ab9a54022717d6196d5c6";
+
 const LAMA_URL: &str =
     "https://huggingface.co/CyberTimon/RapidRAW-Models/resolve/main/lama_fp16.onnx?download=true";
 
@@ -296,6 +310,20 @@ const UPSCALE_ASSET: ModelAsset = ModelAsset {
     name: "Super Resolution Model",
 };
 
+const SHAKE_REDUCTION_FP16_ASSET: ModelAsset = ModelAsset {
+    filename: SHAKE_REDUCTION_FP16_FILENAME,
+    url: std::borrow::Cow::Borrowed(SHAKE_REDUCTION_FP16_URL),
+    sha256: Some(SHAKE_REDUCTION_FP16_SHA256),
+    name: "Shake Reduction Model",
+};
+
+const SHAKE_REDUCTION_FP32_ASSET: ModelAsset = ModelAsset {
+    filename: SHAKE_REDUCTION_FP32_FILENAME,
+    url: std::borrow::Cow::Borrowed(SHAKE_REDUCTION_FP32_URL),
+    sha256: Some(SHAKE_REDUCTION_FP32_SHA256),
+    name: "Shake Reduction Model",
+};
+
 const LAMA_ASSET: ModelAsset = ModelAsset {
     filename: LAMA_FILENAME,
     url: std::borrow::Cow::Borrowed(LAMA_URL),
@@ -433,7 +461,7 @@ impl AiModels {
     }
 
     fn gpu_inference(&self) -> bool {
-        self.use_gpu && birefnet_gpu_allowed() && gpu_provider_available()
+        self.use_gpu && half_precision_gpu() && gpu_provider_available()
     }
 
     pub fn birefnet(&self) -> Result<SharedSession> {
@@ -442,7 +470,7 @@ impl AiModels {
         } else {
             BIREFNET_FP32_FILENAME
         };
-        self.session(&self.birefnet, filename, birefnet_gpu_allowed())
+        self.session(&self.birefnet, filename, half_precision_gpu())
     }
 
     pub fn esam3_image_encoder(&self) -> Result<SharedSession> {
@@ -574,7 +602,7 @@ static ENVIRONMENT: OnceCell<Environment> = OnceCell::new();
 
 fn environment() -> ort::Result<&'static Environment> {
     ENVIRONMENT.get_or_try_init(|| {
-        let environment = ort::init().with_name("AI").build()?;
+        let environment = ort::init().with_name("AI").with_telemetry(false).build()?;
         crate::register_exit_handler();
         Ok(environment)
     })
@@ -781,7 +809,7 @@ fn gpu_allowed_on_platform() -> bool {
     !cfg!(target_os = "macos")
 }
 
-fn birefnet_gpu_allowed() -> bool {
+fn half_precision_gpu() -> bool {
     gpu_allowed_on_platform() && !cfg!(target_os = "linux")
 }
 
@@ -901,6 +929,8 @@ pub fn reset_ai_sessions(ai_state_mutex: &Mutex<Option<AiState>>) {
     }
     PARKED_SESSIONS.lock().unwrap().clear();
     GPU_STATUS.store(GPU_IDLE, Ordering::Release);
+    crate::ai::device_fallback::OPENVINO_GPU.reset();
+    crate::ai::tree_denoise::clear_cpu_fallbacks();
 }
 
 pub struct ClipModels {
@@ -917,6 +947,56 @@ pub(crate) fn get_models_dir(app_handle: &tauri::AppHandle) -> Result<PathBuf> {
 }
 
 type Cancelled<'a> = &'a (dyn Fn() -> bool + Sync);
+
+const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Streams `url` into `tmp_path`. A connection that goes silent fails after `stall` instead of holding
+/// `ai_init_lock` (and every other AI call behind it) forever. The partial file is removed on any error.
+async fn fetch_to_file(
+    url: &str,
+    tmp_path: &Path,
+    stall: Duration,
+    cancelled: Cancelled<'_>,
+    report: impl Fn(u64, u64),
+) -> Result<u64> {
+    let written = async {
+        let client = reqwest::Client::builder()
+            .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+            .build()?;
+        let mut response = tokio::time::timeout(stall, client.get(url).send())
+            .await
+            .map_err(|_| anyhow::anyhow!("Download stalled: no response from the server"))??
+            .error_for_status()?;
+        let total = response.content_length().unwrap_or(0);
+        let mut file = fs::File::create(tmp_path)?;
+        let mut written = 0u64;
+        let mut last_progress = Instant::now();
+        while let Some(chunk) = tokio::time::timeout(stall, response.chunk())
+            .await
+            .map_err(|_| anyhow::anyhow!("Download stalled: no data received"))??
+        {
+            if cancelled() {
+                anyhow::bail!("Download cancelled");
+            }
+            file.write_all(&chunk)?;
+            written += chunk.len() as u64;
+            if total > 0 && last_progress.elapsed() >= Duration::from_millis(200) {
+                last_progress = Instant::now();
+                report(written, total);
+            }
+        }
+        if total > 0 {
+            report(written, total);
+        }
+        file.sync_all()?;
+        anyhow::Ok(written)
+    }
+    .await;
+    written.inspect_err(|_| {
+        let _ = fs::remove_file(tmp_path);
+    })
+}
 
 async fn download_model(
     app_handle: &tauri::AppHandle,
@@ -937,39 +1017,20 @@ async fn download_model(
         .ok_or_else(|| anyhow::anyhow!("Invalid downloaded asset path {}", dest.display()))?;
     let tmp_path = dest.with_file_name(format!(".{}.download", file_name));
 
-    let written = async {
-        let mut response = reqwest::get(asset.url.as_ref()).await?.error_for_status()?;
-        let total = response.content_length().unwrap_or(0);
-        let mut file = fs::File::create(&tmp_path)?;
-        let mut written = 0u64;
-        let mut last_progress = Instant::now();
-        let report = |current: u64| {
-            let _ = app_handle.emit(
-                "ai-model-download-progress",
-                serde_json::json!({ "name": asset.name, "current": current, "total": total }),
-            );
-        };
-        while let Some(chunk) = response.chunk().await? {
-            if cancelled() {
-                anyhow::bail!("Download cancelled");
-            }
-            file.write_all(&chunk)?;
-            written += chunk.len() as u64;
-            if total > 0 && last_progress.elapsed() >= Duration::from_millis(200) {
-                last_progress = Instant::now();
-                report(written);
-            }
-        }
-        if total > 0 {
-            report(written);
-        }
-        file.sync_all()?;
-        anyhow::Ok(written)
-    }
-    .await;
-    let written = written.inspect_err(|_| {
-        let _ = fs::remove_file(&tmp_path);
-    })?;
+    let report = |current: u64, total: u64| {
+        let _ = app_handle.emit(
+            "ai-model-download-progress",
+            serde_json::json!({ "name": asset.name, "current": current, "total": total }),
+        );
+    };
+    let written = fetch_to_file(
+        asset.url.as_ref(),
+        &tmp_path,
+        DOWNLOAD_STALL_TIMEOUT,
+        cancelled,
+        report,
+    )
+    .await?;
     if written == 0 {
         let _ = fs::remove_file(&tmp_path);
         return Err(anyhow::anyhow!(
@@ -1343,6 +1404,37 @@ pub async fn get_or_init_upscale_model(
     Ok(upscale_model)
 }
 
+/// True when the CLIP model and tokenizer are already on disk, so search can load them without
+/// downloading anything.
+pub(crate) fn clip_models_downloaded(app_handle: &tauri::AppHandle) -> bool {
+    get_models_dir(app_handle).is_ok_and(|dir| {
+        dir.join(CLIP_MODEL_FILENAME).is_file() && dir.join(CLIP_TOKENIZER_FILENAME).is_file()
+    })
+}
+
+pub async fn load_shake_reduction_model(
+    app_handle: &tauri::AppHandle,
+    ai_init_lock: &TokioMutex<()>,
+) -> Result<Session> {
+    let gpu = gpu_acceleration_enabled(app_handle) && gpu_provider_available();
+    let asset = if gpu && half_precision_gpu() {
+        &SHAKE_REDUCTION_FP16_ASSET
+    } else {
+        &SHAKE_REDUCTION_FP32_ASSET
+    };
+    let models_dir = get_models_dir(app_handle)?;
+    {
+        let _guard = ai_init_lock.lock().await;
+        download_and_verify_model(app_handle, &models_dir, asset).await?;
+    }
+    build_session(
+        &models_dir.join(asset.filename),
+        SessionKind::OneShot,
+        gpu,
+        None,
+    )
+}
+
 pub async fn get_or_init_clip_models(
     app_handle: &tauri::AppHandle,
     ai_state_mutex: &Mutex<Option<AiState>>,
@@ -1508,6 +1600,7 @@ pub struct AiState {
 
 impl AiState {
     pub fn release_sessions(&mut self) {
+        self.tree_models.clear();
         self.models = None;
         self.denoise_model = None;
         self.upscale_model = None;
@@ -1565,161 +1658,9 @@ fn denoise_crop_as_slice() -> ort::Result<Model> {
 }
 
 #[cfg(test)]
-mod runtime_compatibility_tests {
-    use super::*;
-    use crate::ai::denoising::DenoiseJob;
-    use crate::ai::lama::run_lama_inpainting;
-    use crate::ai::processing::{
-        generate_image_embeddings, run_depth_anything_model, run_sam_decoder,
-    };
-    use crate::ai::tiling::run_ai_denoise;
-    use image::{DynamicImage, GenericImageView, GrayImage, ImageBuffer, Luma, Rgb};
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-    use std::path::PathBuf;
+#[path = "rapidroom_models_runtime_compatibility_tests.rs"]
+mod runtime_compatibility_tests;
 
-    fn checksum(path: &std::path::Path) -> String {
-        let mut file = std::fs::File::open(path).unwrap();
-        let mut digest = Sha256::new();
-        let mut chunk = [0; 65536];
-        loop {
-            let count = file.read(&mut chunk).unwrap();
-            if count == 0 {
-                break;
-            }
-            digest.update(&chunk[..count]);
-        }
-        hex::encode(digest.finalize())
-    }
-
-    #[test]
-    #[ignore = "Local original-checkpoint AI feature compatibility; set RAPIDROOM_AI_COMPAT_MODELS/OUT and ORT_DYLIB_PATH, under flock"]
-    fn real_other_ai_features_on_selected_runtime() {
-        let root = PathBuf::from(std::env::var("RAPIDROOM_AI_COMPAT_MODELS").unwrap());
-        let out = PathBuf::from(std::env::var("RAPIDROOM_AI_COMPAT_OUT").unwrap());
-        std::fs::create_dir_all(&out).unwrap();
-        let session = |file: &str, hash: &str| {
-            let path = root.join(file);
-            assert_eq!(
-                checksum(&path),
-                hash,
-                "original checkpoint required: {file}"
-            );
-            Mutex::new(
-                session_builder()
-                    .unwrap()
-                    .with_intra_threads(4)
-                    .unwrap()
-                    .with_execution_providers([ort::ep::CPU::default().build().error_on_failure()])
-                    .unwrap()
-                    .commit_from_file(path)
-                    .unwrap(),
-            )
-        };
-        let image = DynamicImage::ImageRgb8(ImageBuffer::from_fn(320, 240, |x, y| {
-            let checker = if (x / 16 + y / 16) % 2 == 0 { 25 } else { 0 };
-            if (110..210).contains(&x) && (80..200).contains(&y) {
-                Rgb([190, 45 + checker, 40])
-            } else if y < 100 {
-                Rgb([60, 100, 160 + checker])
-            } else {
-                Rgb([60 + checker, 95 + checker, 50])
-            }
-        }));
-        image.save(out.join("input.png")).unwrap();
-        let mut rows = Vec::new();
-        {
-            let started = std::time::Instant::now();
-            let encoder = session(ENCODER_FILENAME, ENCODER_SHA256);
-            let embeddings = generate_image_embeddings(&image, &encoder).unwrap();
-            assert!(embeddings.embeddings.iter().all(|v| v.is_finite()));
-            drop(encoder);
-            let decoder = session(DECODER_FILENAME, DECODER_SHA256);
-            let mask = run_sam_decoder(
-                &decoder,
-                &embeddings,
-                (150., 120.),
-                (150., 120.),
-                Some(&image),
-            )
-            .unwrap();
-            assert_eq!(mask.dimensions(), image.dimensions());
-            mask.save(out.join("sam.png")).unwrap();
-            rows.push(serde_json::json!({"feature":"SAM encoder/point decoder","seconds":started.elapsed().as_secs_f64(),"shape":mask.dimensions()}));
-        }
-        // Upstream replaced the sky and U2NetP subject models with EfficientSAM3/BiRefNet.
-        {
-            let (name, file, hash, run) = (
-                "depth",
-                DEPTH_FILENAME,
-                DEPTH_SHA256,
-                run_depth_anything_model,
-            );
-            let started = std::time::Instant::now();
-            let model = session(file, hash);
-            let mask = run(&image, &model).unwrap();
-            // Depth returns its unpadded inference-size map; the command rescales it.
-            let expected = if name == "depth" {
-                (518, 389)
-            } else {
-                image.dimensions()
-            };
-            assert_eq!(mask.dimensions(), expected);
-            mask.save(out.join(format!("{name}.png"))).unwrap();
-            rows.push(serde_json::json!({"feature":name,"seconds":started.elapsed().as_secs_f64(),"shape":mask.dimensions()}));
-        }
-        {
-            let started = std::time::Instant::now();
-            let model = session(LAMA_FILENAME, LAMA_SHA256);
-            let mask = GrayImage::from_fn(320, 240, |x, y| {
-                Luma([if (140..170).contains(&x) && (110..140).contains(&y) {
-                    255
-                } else {
-                    0
-                }])
-            });
-            let (filled, x0, y0) = run_lama_inpainting(&image, &mask, &model).unwrap();
-            assert!(x0 + filled.width() <= image.width() && y0 + filled.height() <= image.height());
-            filled.save(out.join("remove.png")).unwrap();
-            rows.push(serde_json::json!({"feature":"LaMa remove","seconds":started.elapsed().as_secs_f64(),"shape":filled.dimensions()}));
-        }
-        {
-            let started = std::time::Instant::now();
-            let model = session(DENOISE_FILENAME, DENOISE_SHA256);
-            let result =
-                run_ai_denoise(&image.to_rgb32f(), 0.5, &model, &DenoiseJob::testing()).unwrap();
-            assert_eq!(result.dimensions(), image.dimensions());
-            assert!(result.to_rgb32f().as_raw().iter().all(|v| v.is_finite()));
-            result.to_rgb8().save(out.join("legacy-nind.png")).unwrap();
-            rows.push(serde_json::json!({"feature":"legacy NIND","seconds":started.elapsed().as_secs_f64(),"shape":result.dimensions()}));
-        }
-        {
-            let started = std::time::Instant::now();
-            let model = session(CLIP_MODEL_FILENAME, CLIP_MODEL_SHA256);
-            let tokenizer =
-                tokenizers::Tokenizer::from_file(root.join(CLIP_TOKENIZER_FILENAME)).unwrap();
-            let tags = crate::library::tagging::generate_tags_with_clip(
-                &image,
-                &model,
-                &tokenizer,
-                Some(vec![
-                    "a red object".into(),
-                    "a landscape".into(),
-                    "a cat".into(),
-                    "a building".into(),
-                ]),
-                3,
-            )
-            .unwrap();
-            assert!(!tags.is_empty());
-            rows.push(serde_json::json!({"feature":"CLIP tags","seconds":started.elapsed().as_secs_f64(),"tags":tags}));
-        }
-        let report = serde_json::json!({"runtime":ort::info(),"fixtures":"deterministic RGB only; no camera-quality claim","rows":rows});
-        std::fs::write(
-            out.join("features.json"),
-            serde_json::to_vec_pretty(&report).unwrap(),
-        )
-        .unwrap();
-        println!("{report}");
-    }
-}
+#[cfg(test)]
+#[path = "rapidroom_models_download_stall_tests.rs"]
+mod download_stall_tests;

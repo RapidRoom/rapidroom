@@ -3,6 +3,7 @@ import { RotateCcw, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
+import LightroomDevelopSections from './LightroomDevelopSections';
 import CollapsibleSection from '../../ui/CollapsibleSection';
 import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import ConnectedWaveform from '../editor/ConnectedWaveform';
@@ -29,12 +30,13 @@ import { TextVariants, TextColors, TextWeights } from '../../../types/typography
 import { useShallow } from 'zustand/react/shallow';
 import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { getOpenImageDefaults } from '../../../utils/developDefaults';
+import { captureOpenImage, getOpenImageDefaults } from '../../../utils/developDefaults';
 import { useUIStore } from '../../../store/useUIStore';
 import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
 import { useShortcut } from '../../../hooks/useShortcuts';
 import type { ParseKeys } from 'i18next';
+import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 
 type AdjustmentSectionName = 'basic' | 'curves' | 'color' | 'details' | 'effects';
 
@@ -49,6 +51,7 @@ function AdjustmentSectionContent(props: {
 }
 
 export default function Controls() {
+  const classic = useClassicVariant() !== null;
   const { t } = useTranslation();
   const analyticsShortcut = useShortcut('toggle_analytics');
   const { showContextMenu } = useContextMenu();
@@ -135,7 +138,9 @@ export default function Controls() {
   );
 
   const handleResetAdjustments = async () => {
+    const stillOpen = captureOpenImage();
     const defaults = await getOpenImageDefaults();
+    if (!stillOpen()) return;
     setAdjustments(
       (prev: Adjustments) => ({
         ...prev,
@@ -204,7 +209,9 @@ export default function Controls() {
     };
 
     const handleReset = async () => {
+      const stillOpen = captureOpenImage();
       const defaults = await getOpenImageDefaults();
+      if (!stillOpen()) return;
       const resetValues: Partial<Adjustments> = {};
       for (const key of sectionKeys) {
         resetValues[key] = defaults[key as keyof Adjustments];
@@ -291,39 +298,43 @@ export default function Controls() {
 
       <SliderDensityScope
         className="grow overflow-y-scroll p-3 flex flex-col gap-2"
-        density={getAdjustmentDensity(appSettings?.adjustmentDensity)}
+        density={classic ? 'compact' : getAdjustmentDensity(appSettings?.adjustmentDensity)}
       >
         {selectedImage ? (
-          visibleSections.map((sectionName) => {
-            const title = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
+          classic ? (
+            <LightroomDevelopSections />
+          ) : (
+            visibleSections.map((sectionName) => {
+              const title = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
 
-            return (
-              <div className="shrink-0 group" key={sectionName}>
-                <CollapsibleSection
-                  isContentVisible={isToolActive(activeTools, sectionName)}
-                  isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState]}
-                  onContextMenu={(e: React.MouseEvent) => handleSectionContextMenu(e, sectionName)}
-                  onToggle={() => handleToggleSection(sectionName)}
-                  onToggleVisibility={() => handleToggleVisibility(sectionName)}
-                  title={title}
-                >
-                  <AdjustmentSectionContent
-                    sectionName={sectionName}
-                    activeTools={activeTools}
-                    onToggleTool={handleToggleVisibility}
-                    setAdjustments={setAdjustments}
-                    theme={theme}
-                    handleLutSelect={handleLutSelect}
-                    appSettings={appSettings}
-                    asShotWhiteBalance={selectedImage.asShotWhiteBalance}
-                    isWbPickerActive={isWbPickerActive}
-                    toggleWbPicker={toggleWbPicker}
-                    onDragStateChange={onDragStateChange}
-                  />
-                </CollapsibleSection>
-              </div>
-            );
-          })
+              return (
+                <div className="shrink-0 group" key={sectionName}>
+                  <CollapsibleSection
+                    isContentVisible={isToolActive(activeTools, sectionName)}
+                    isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState] ?? false}
+                    onContextMenu={(e: React.MouseEvent) => handleSectionContextMenu(e, sectionName)}
+                    onToggle={() => handleToggleSection(sectionName)}
+                    onToggleVisibility={() => handleToggleVisibility(sectionName)}
+                    title={title}
+                  >
+                    <AdjustmentSectionContent
+                      sectionName={sectionName}
+                      activeTools={activeTools}
+                      onToggleTool={handleToggleVisibility}
+                      setAdjustments={setAdjustments}
+                      theme={theme}
+                      handleLutSelect={handleLutSelect}
+                      appSettings={appSettings}
+                      asShotWhiteBalance={selectedImage.asShotWhiteBalance}
+                      isWbPickerActive={isWbPickerActive}
+                      toggleWbPicker={toggleWbPicker}
+                      onDragStateChange={onDragStateChange}
+                    />
+                  </CollapsibleSection>
+                </div>
+              );
+            })
+          )
         ) : (
           <div className="flex items-center justify-center h-full">
             <Text

@@ -1,0 +1,12 @@
+{
+  "id": "xmp-keywords",
+  "title": "Round-trip user keywords in XMP sidecars and preserve them during AI tag cleanup",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "New AI tags stay in RapidRoom. Existing XMP keywords, including those written by older versions, are treated as user keywords. A keyword that older versions stored as user:<tag> in a Lightroom or other third-party XMP stays one keyword, and removing that tag also removes the user:<tag> subject instead of leaving it behind."
+}

@@ -3,8 +3,11 @@ import {
   INITIAL_ADJUSTMENTS,
   INITIAL_MASK_ADJUSTMENTS,
   INITIAL_MASK_CONTAINER,
+  COPYABLE_ADJUSTMENT_KEYS,
+  PasteMode,
   createEditorAdjustmentsSelector,
   normalizeLoadedAdjustments,
+  pastePatch,
   type Adjustments,
 } from './adjustments';
 
@@ -76,6 +79,58 @@ describe('stored partial adjustment defaults', () => {
     expect(result.masks[0].subMasks).toHaveLength(1);
     expect(result.masks[0].subMasks[0]).toMatchObject({ id: 'r', mode: 'intersect', parameters: { centerX: 20 } });
   });
+
+  it('uses curves as canonical for legacy point mode with a stale default pointCurves field', () => {
+    const edited = [
+      { x: 0, y: 8 },
+      { x: 128, y: 140 },
+      { x: 255, y: 255 },
+    ];
+    const result = normalize({
+      curveMode: 'point',
+      curves: { ...INITIAL_ADJUSTMENTS.curves, luma: edited },
+      pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
+    });
+    expect(result.pointCurves!.luma).toEqual(edited);
+  });
+
+  it('preserves raw pointCurves when a point-mode Look is retained', () => {
+    const look = [
+      { x: 0, y: 12 },
+      { x: 128, y: 165 },
+      { x: 255, y: 255 },
+    ];
+    const raw = INITIAL_ADJUSTMENTS.pointCurves;
+    const result = normalize({
+      curveMode: 'point',
+      curves: { ...raw, luma: look },
+      pointCurves: raw,
+      nestedLookCurves: [{ amount: 1, points: look }],
+    });
+    expect(result.pointCurves).toEqual(raw);
+    expect(result.curves.luma).toEqual(look);
+  });
+
+  it('uses mask curves as canonical for legacy point mode', () => {
+    const edited = [
+      { x: 0, y: 8 },
+      { x: 128, y: 140 },
+      { x: 255, y: 255 },
+    ];
+    const result = normalize({
+      masks: [
+        {
+          id: 'legacy',
+          adjustments: {
+            curveMode: 'point',
+            curves: { ...INITIAL_ADJUSTMENTS.curves, luma: edited },
+            pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
+          },
+        },
+      ],
+    });
+    expect(result.masks[0].adjustments.pointCurves!.luma).toEqual(edited);
+  });
 });
 
 describe('stored GUI drawing placeholders (issue359)', () => {
@@ -91,11 +146,16 @@ describe('stored GUI drawing placeholders (issue359)', () => {
       radiusY: original.radiusY,
       rotation: original.rotation,
       feather: original.feather,
+      // Upstream stamps the geometry a sub-mask was drawn for when an edit is loaded.
+      anchor: expect.any(Object),
     });
     // The fixture predates motion blur and pixelate; normalization fills those keys with their defaults.
     const isAddedEffect = ([key]: [string, unknown]) => key.startsWith('motionBlur') || key === 'pixelateAmount';
     const entries: Array<[string, unknown]> = Object.entries(result.adjustments);
-    expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual(fixture.mask.adjustments);
+    expect(Object.fromEntries(entries.filter((entry) => !isAddedEffect(entry)))).toEqual({
+      ...fixture.mask.adjustments,
+      pointColor: [],
+    });
     expect(Object.fromEntries(entries.filter(isAddedEffect))).toEqual({
       motionBlurAmount: 0,
       motionBlurAngle: 0,
@@ -144,5 +204,44 @@ describe('createEditorAdjustmentsSelector', () => {
     const afterRotation = select(withRotation);
     expect(afterRotation).not.toBe(afterOpacity);
     expect(afterRotation.rotation).toBe(4);
+  });
+});
+
+describe('pastePatch with curves', () => {
+  it('pastes the whole curve state together when only one differs from the defaults', () => {
+    const copied = {
+      ...INITIAL_ADJUSTMENTS,
+      curves: {
+        ...INITIAL_ADJUSTMENTS.curves,
+        luma: [
+          { x: 0, y: 0 },
+          { x: 128, y: 160 },
+          { x: 255, y: 255 },
+        ],
+      },
+    };
+    const patch = pastePatch(copied, INITIAL_ADJUSTMENTS, {
+      mode: PasteMode.Merge,
+      includedAdjustments: COPYABLE_ADJUSTMENT_KEYS,
+    });
+    expect(Object.keys(patch)).toEqual(
+      expect.arrayContaining([
+        'curves',
+        'pointCurves',
+        'parametricCurve',
+        'curveMode',
+        'nestedLookCurves',
+        'importedLightroomCurves',
+      ]),
+    );
+    expect(patch.curveMode).toBe(copied.curveMode);
+    expect(patch.importedLightroomCurves).toBe(false);
+    expect(patch.nestedLookCurves).toEqual([]);
+  });
+
+  it('leaves the curves alone when none of them changed', () => {
+    const patch = pastePatch(INITIAL_ADJUSTMENTS, INITIAL_ADJUSTMENTS);
+    expect(Object.keys(patch)).not.toContain('curves');
+    expect(Object.keys(patch)).not.toContain('curveMode');
   });
 });

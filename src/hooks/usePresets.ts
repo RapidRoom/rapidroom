@@ -16,6 +16,7 @@ import { captureAdjustments } from '../utils/adjustmentCapture';
 import { useEditorStore } from '../store/useEditorStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { toast } from 'react-toastify';
+import i18n from 'i18next';
 import { curvePresetOverwriteKeys, useRapidRoomCurvePresets } from './useRapidRoomCurvePresets';
 
 export enum PresetListType {
@@ -112,7 +113,10 @@ export function usePresets(currentAdjustments: Adjustments) {
   );
 
   useEffect(() => {
-    void loadPresetCatalog().catch((error) => console.error('Failed to load presets:', error));
+    void loadPresetCatalog().catch((error) => {
+      console.error('Failed to load presets:', error);
+      toast.error(i18n.t('settings.presetsLoadFailed', { error: String(error) }));
+    });
     return () => {
       captureRequest.current++;
     };

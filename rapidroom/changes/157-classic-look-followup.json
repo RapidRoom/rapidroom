@@ -1,0 +1,14 @@
+{
+  "id": "classic-look-followup",
+  "title": "Classic look: default Masks panel and colour theme in the video workspace",
+  "category": "fix",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation, following the maintainer's design decisions for #157)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Supersedes the Masks styling in part 3 and the video workspace palette in part 2. Masks uses the selected colour theme and default controls and menus under both Classic presets. The video workspace uses the selected colour theme and default controls, and switching back to photos restores the selected Classic variant. The photo canvas surround still follows the colour theme. Classic menus and switches elsewhere retain their readability fixes."
+}

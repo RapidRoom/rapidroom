@@ -1,0 +1,11 @@
+{
+  "id": "3dl-code-values",
+  "title": "Read 3DL LUT output codes and channel order correctly",
+  "category": "fix",
+  "landed": "2026-12-03",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true
+}

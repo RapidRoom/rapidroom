@@ -230,7 +230,7 @@ impl BoxFilter {
                         for (&w_x, chunk) in x_wts.iter().zip(src_slice.as_chunks::<C>().0) {
                             let w = w_x * w_y;
                             for (sum, &value) in sums.iter_mut().zip(chunk) {
-                                *sum += to_f32(value).max(0.0) * w;
+                                *sum += to_f32(value) * w;
                             }
                         }
                     }
@@ -251,25 +251,19 @@ fn rgb32f_mut(image: &mut DynamicImage) -> &mut Rgb32FImage {
     }
 }
 
-pub fn apply_cpu_default_raw_processing(image: &mut DynamicImage) {
-    let f32_image = rgb32f_mut(image);
-
+#[inline]
+pub fn default_raw_tone(value: f32) -> f32 {
     const GAMMA: f32 = 2.38;
     const INV_GAMMA: f32 = 1.0 / GAMMA;
     const CONTRAST: f32 = 1.28;
+    ((value.max(0.0).powf(INV_GAMMA) - 0.5) * CONTRAST + 0.5).clamp(0.0, 1.0)
+}
 
-    f32_image.par_chunks_mut(3).for_each(|pixel_chunk| {
-        let r_gamma = pixel_chunk[0].powf(INV_GAMMA);
-        let g_gamma = pixel_chunk[1].powf(INV_GAMMA);
-        let b_gamma = pixel_chunk[2].powf(INV_GAMMA);
-
-        let r_contrast = (r_gamma - 0.5) * CONTRAST + 0.5;
-        let g_contrast = (g_gamma - 0.5) * CONTRAST + 0.5;
-        let b_contrast = (b_gamma - 0.5) * CONTRAST + 0.5;
-
-        pixel_chunk[0] = r_contrast.clamp(0.0, 1.0);
-        pixel_chunk[1] = g_contrast.clamp(0.0, 1.0);
-        pixel_chunk[2] = b_contrast.clamp(0.0, 1.0);
+pub fn apply_cpu_default_raw_processing(image: &mut DynamicImage) {
+    rgb32f_mut(image).par_chunks_mut(3).for_each(|pixel_chunk| {
+        pixel_chunk
+            .iter_mut()
+            .for_each(|c| *c = default_raw_tone(*c));
     });
 }
 
@@ -318,14 +312,19 @@ pub fn apply_cpu_agx_tonemap(image: &mut DynamicImage) {
     });
 }
 
+#[inline]
+pub fn working_display_pixel_to_srgb8(output: &OutputTransform, pixel: [f32; 3]) -> [u8; 3] {
+    output
+        .apply_srgb_encoded(pixel)
+        .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
 pub fn working_display_to_srgb8(pixels: &[f32]) -> Vec<u8> {
     let output = OutputTransform::srgb(false);
     pixels
         .par_chunks_exact(3)
         .flat_map_iter(|pixel| {
-            output
-                .apply_srgb_encoded([pixel[0], pixel[1], pixel[2]])
-                .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+            working_display_pixel_to_srgb8(&output, [pixel[0], pixel[1], pixel[2]])
         })
         .collect()
 }
@@ -369,136 +368,13 @@ pub fn into_rgb32f_parallel(image: DynamicImage) -> image::Rgb32FImage {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::app::test_support::{assert_bits_eq, sample_values};
-    use image::{ImageBuffer, Luma, Rgb, Rgba};
-
-    const W: u32 = 41;
-    const H: u32 = 19;
-
-    fn rgba32f_image() -> DynamicImage {
-        let values = sample_values((W * H * 4) as usize);
-        DynamicImage::ImageRgba32F(ImageBuffer::from_raw(W, H, values).unwrap())
-    }
-
-    #[test]
-    fn to_rgb32f_parallel_matches_image_crate_for_rgba_f32() {
-        let image = rgba32f_image();
-        assert_bits_eq(
-            image.to_rgb32f().as_raw(),
-            into_rgb32f_parallel(image).as_raw(),
-        );
-    }
-
-    #[test]
-    fn to_rgb32f_parallel_matches_image_crate_for_other_formats() {
-        let images = [
-            DynamicImage::ImageRgb8(ImageBuffer::from_fn(W, H, |x, y| {
-                Rgb([(x * 7) as u8, (y * 11) as u8, (x + y) as u8])
-            })),
-            DynamicImage::ImageRgba16(ImageBuffer::from_fn(W, H, |x, y| {
-                Rgba([(x * 997) as u16, (y * 1553) as u16, 40000, (x * y) as u16])
-            })),
-            DynamicImage::ImageLuma8(ImageBuffer::from_fn(W, H, |x, y| Luma([(x ^ y) as u8]))),
-        ];
-        for image in images {
-            assert_bits_eq(
-                image.to_rgb32f().as_raw(),
-                into_rgb32f_parallel(image).as_raw(),
-            );
-        }
-    }
-}
+#[path = "rapidroom_image_processing_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "ca_shader_tests.rs"]
 mod ca_shader_tests;
 
 #[cfg(test)]
-mod downscale_tests {
-    use super::*;
-    use crate::render::geometry::apply_orientation;
-    use rawler::decoders::Orientation;
-
-    fn pseudo_random_bytes(len: usize, seed: u32) -> Vec<u8> {
-        let mut state = seed;
-        (0..len)
-            .map(|_| {
-                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                (state >> 24) as u8
-            })
-            .collect()
-    }
-
-    #[test]
-    fn u8_fast_path_matches_f32_conversion() {
-        for &(w, h, tw) in &[
-            (1013u32, 677u32, 480u32),
-            (640, 960, 320),
-            (300, 200, 299),
-            (4000, 3, 1280),
-        ] {
-            let rgb = image::RgbImage::from_raw(w, h, pseudo_random_bytes((w * h * 3) as usize, w))
-                .unwrap();
-            let rgba =
-                image::RgbaImage::from_raw(w, h, pseudo_random_bytes((w * h * 4) as usize, h))
-                    .unwrap();
-
-            for img in [DynamicImage::ImageRgb8(rgb), DynamicImage::ImageRgba8(rgba)] {
-                let fast = downscale_f32_image(&img, tw, tw);
-                let reference =
-                    downscale_f32_image(&DynamicImage::ImageRgb32F(img.to_rgb32f()), tw, tw);
-                let fast_bits: Vec<u32> = fast
-                    .as_rgb32f()
-                    .unwrap()
-                    .as_raw()
-                    .iter()
-                    .map(|v| v.to_bits())
-                    .collect();
-                let ref_bits: Vec<u32> = reference
-                    .as_rgb32f()
-                    .unwrap()
-                    .as_raw()
-                    .iter()
-                    .map(|v| v.to_bits())
-                    .collect();
-                assert_eq!(fast.dimensions(), reference.dimensions());
-                assert!(fast_bits == ref_bits, "mismatch for {}x{} -> {}", w, h, tw);
-            }
-        }
-    }
-
-    #[test]
-    fn rgb32f_orientation_matches_image_crate() {
-        let (w, h) = (37u32, 23u32);
-        let data: Vec<f32> = (0..w * h * 3).map(|i| i as f32 * 0.37).collect();
-        let img = DynamicImage::ImageRgb32F(Rgb32FImage::from_raw(w, h, data).unwrap());
-        for orientation in [
-            Orientation::HorizontalFlip,
-            Orientation::Rotate180,
-            Orientation::VerticalFlip,
-            Orientation::Transpose,
-            Orientation::Rotate90,
-            Orientation::Transverse,
-            Orientation::Rotate270,
-        ] {
-            let fast = apply_orientation(img.clone(), orientation);
-            let reference = match orientation {
-                Orientation::HorizontalFlip => img.fliph(),
-                Orientation::Rotate180 => img.rotate180(),
-                Orientation::VerticalFlip => img.flipv(),
-                Orientation::Transpose => img.rotate90().fliph(),
-                Orientation::Rotate90 => img.rotate90(),
-                Orientation::Transverse => img.rotate270().fliph(),
-                _ => img.rotate270(),
-            };
-            assert_eq!(fast.dimensions(), reference.dimensions());
-            assert!(
-                fast.as_rgb32f().unwrap().as_raw() == reference.as_rgb32f().unwrap().as_raw(),
-                "mismatch for {:?}",
-                orientation
-            );
-        }
-    }
-}
+#[path = "rapidroom_image_processing_downscale_tests.rs"]
+mod downscale_tests;

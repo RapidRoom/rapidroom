@@ -134,14 +134,8 @@ impl Session {
         self.ready.notify_all();
     }
 
-    fn close(&self) {
-        {
-            let mut output = self.output.lock().unwrap();
-            output.closed = true;
-            output.subscriber = None;
-            self.ready.notify_all();
-        }
-        #[cfg(target_os = "linux")]
+    #[cfg(target_os = "linux")]
+    fn signal_session(&self, signal: i32) {
         if let Some(session_id) = self.pid
             && let Ok(processes) = std::fs::read_dir("/proc")
         {
@@ -152,27 +146,59 @@ impl Session {
                     .and_then(|s| s.parse::<i32>().ok())
                     && unsafe { libc::getsid(pid) } == session_id as i32
                 {
-                    unsafe {
-                        libc::kill(pid, libc::SIGHUP);
-                        libc::kill(pid, libc::SIGKILL);
-                    }
+                    unsafe { libc::kill(pid, signal) };
                 }
             }
         }
-        #[cfg(target_os = "macos")]
+    }
+
+    #[cfg(target_os = "macos")]
+    fn signal_session(&self, signal: i32) {
         if let Some(pid) = self.pid {
             let foreground = self.master.lock().unwrap().process_group_leader();
             for group in [Some(pid as i32), foreground].into_iter().flatten() {
                 if unsafe { libc::getsid(group) } == pid as i32 {
-                    unsafe {
-                        libc::kill(-group, libc::SIGHUP);
-                        libc::kill(-group, libc::SIGKILL);
-                    }
+                    unsafe { libc::kill(-group, signal) };
                 }
             }
         }
+    }
+
+    fn close(&self) {
+        {
+            let mut output = self.output.lock().unwrap();
+            output.closed = true;
+            output.subscriber = None;
+            self.ready.notify_all();
+        }
+        #[cfg(unix)]
+        {
+            self.signal_session(libc::SIGHUP);
+            self.signal_session(libc::SIGCONT);
+        }
         #[cfg(windows)]
         let _ = self.killer.lock().unwrap().kill();
+    }
+
+    #[cfg(unix)]
+    fn kill_after_grace(&self, deadline: std::time::Instant) {
+        let now = std::time::Instant::now();
+        if deadline > now {
+            std::thread::sleep(deadline - now);
+        }
+        self.signal_session(libc::SIGKILL);
+    }
+
+    fn close_detached(self: &Arc<Self>) {
+        self.close();
+        #[cfg(unix)]
+        {
+            let session = self.clone();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            let _ = std::thread::Builder::new()
+                .name("terminal-close".into())
+                .spawn(move || session.kill_after_grace(deadline));
+        }
     }
 }
 
@@ -184,7 +210,11 @@ struct Registry {
     active: HashMap<String, Arc<Session>>,
     closed: HashSet<String>,
     shutdown: bool,
+    // One-way: set once a remote script may run in the webview (Cloud sign-in); no command clears it.
+    locked: bool,
 }
+
+const LOCKED: &str = "The terminal is unavailable while Cloud sign-in is active. Restart RapidRoom with Cloud AI off to use it.";
 
 impl Sessions {
     fn get(&self, id: &str) -> Result<Arc<Session>, String> {
@@ -207,6 +237,9 @@ impl Sessions {
     ) -> Result<String, String> {
         uuid::Uuid::parse_str(&id).map_err(|_| "Invalid terminal tab".to_string())?;
         let mut sessions = self.0.lock().unwrap();
+        if sessions.locked {
+            return Err(LOCKED.into());
+        }
         if sessions.shutdown || sessions.closed.contains(&id) {
             return Err("Terminal tab is closed".into());
         }
@@ -263,19 +296,50 @@ impl Sessions {
         Ok(id)
     }
 
+    pub fn is_locked(&self) -> bool {
+        self.0.lock().unwrap().locked
+    }
+
+    /// Closes every session and refuses new ones until the app restarts.
+    pub fn lock(&self) {
+        let sessions = {
+            let mut registry = self.0.lock().unwrap();
+            registry.locked = true;
+            std::mem::take(&mut registry.active)
+        };
+        for session in sessions.into_values() {
+            session.close_detached();
+        }
+    }
+
     pub fn close_all(&self) {
         let sessions = {
             let mut registry = self.0.lock().unwrap();
             registry.shutdown = true;
             std::mem::take(&mut registry.active)
         };
-        for session in sessions.into_values() {
+        let sessions: Vec<_> = sessions.into_values().collect();
+        for session in &sessions {
             session.close();
+        }
+        #[cfg(unix)]
+        {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            for session in &sessions {
+                session.kill_after_grace(deadline);
+            }
         }
     }
 }
 
 pub(crate) fn caller(window: &WebviewWindow) -> Result<(), String> {
+    if window
+        .app_handle()
+        .try_state::<Sessions>()
+        .is_some_and(|sessions| sessions.is_locked())
+    {
+        return Err(LOCKED.into());
+    }
     let url = window.url().map_err(|e| e.to_string())?;
     let production = url.port().is_none()
         && url.username().is_empty()
@@ -487,7 +551,7 @@ pub fn pty_close(
         registry.active.remove(&id)
     };
     if let Some(session) = session {
-        session.close();
+        session.close_detached();
     }
     Ok(())
 }
@@ -510,6 +574,37 @@ mod tests {
     }
 
     #[test]
+    fn locking_closes_every_shell_and_refuses_new_ones_for_good() {
+        let folder = tempfile::tempdir().unwrap();
+        let sessions = Sessions::default();
+        let open = |id: &str| {
+            let mut command = CommandBuilder::new("/bin/sh");
+            command.cwd(folder.path());
+            sessions.open(
+                id.to_string(),
+                command,
+                size(80, 24).unwrap(),
+                "attachment".into(),
+                channel(),
+            )
+        };
+        let first = uuid::Uuid::new_v4().to_string();
+        assert_eq!(open(&first).unwrap(), first);
+        let session = sessions.get(&first).unwrap();
+
+        assert!(!sessions.is_locked());
+        sessions.lock();
+
+        assert!(sessions.is_locked());
+        assert!(session.output.lock().unwrap().closed);
+        assert!(sessions.get(&first).is_err());
+        assert_eq!(open(&uuid::Uuid::new_v4().to_string()).unwrap_err(), LOCKED);
+        assert_eq!(open(&first).unwrap_err(), LOCKED);
+        sessions.lock();
+        assert!(sessions.is_locked());
+    }
+
+    #[test]
     fn real_pty_preserves_cwd_environment_resize_and_cleans_background_job() {
         let folder = tempfile::tempdir().unwrap();
         let sessions = Sessions::default();
@@ -518,7 +613,7 @@ mod tests {
         command.cwd(folder.path());
         command.env("RAPIDROOM_FOLDER", folder.path());
         command.arg("-c");
-        command.arg("printf 'FOLDER=%s\\n' \"$RAPIDROOM_FOLDER\"; pwd; stty size; sleep 120 & printf 'BACKGROUND=%s\\n' \"$!\"; read answer; stty size; wait");
+        command.arg("printf 'FOLDER=%s\\n' \"$RAPIDROOM_FOLDER\"; trap 'printf bye > \"$RAPIDROOM_FOLDER/bye\"; exit 0' HUP; pwd; stty size; sleep 120 & printf 'BACKGROUND=%s\\n' \"$!\"; read answer; stty size; wait");
         sessions
             .open(
                 id.clone(),
@@ -572,6 +667,10 @@ mod tests {
             .unwrap();
         wait_until(|| history().contains("40 120"));
         sessions.close_all();
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("bye")).unwrap(),
+            "bye"
+        );
         wait_until(|| {
             let stat = std::fs::read_to_string(format!("/proc/{background}/stat"));
             stat.is_err()

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
@@ -6,10 +7,11 @@ use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
 
-use crate::app::storage::mark_used;
+use crate::app::storage::{mark_used, record_video_cache_write};
 use crate::library::sidecars::parse_virtual_path;
 use crate::video::ffmpeg;
 use crate::video::libav::Command;
+use crate::video::libav::audio::AudioMix;
 use crate::video::model::{
     Animated, AudioItem, Ease, Equalizer, Item, Keyframe, MediaKind, Motion, MotionKind, Sound,
     TICKS_PER_SECOND, Track, VideoProject, seconds, ticks,
@@ -17,6 +19,10 @@ use crate::video::model::{
 use crate::video::proxy::{cache_file, fingerprint, write_cache_file};
 use crate::video::retime::{self, Schedule};
 use crate::video::{VideoState, blocking, hash_of, reverse, speech};
+#[path = "rapidroom_audio.rs"]
+mod rapidroom_audio;
+pub use rapidroom_audio::write_reversed_wav;
+use rapidroom_audio::*;
 
 pub const SAMPLE_RATE: u32 = 48000;
 pub const CHANNELS: usize = 2;
@@ -666,7 +672,8 @@ fn write_retimed(
     .iter()
     .flat_map(|value| ((value.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes())
     .collect();
-    write_cache_file(path, &wav(&bytes))
+    let wav = wav(&bytes).inspect_err(|e| log::warn!("{e}")).ok()?;
+    write_cache_file(path, &wav)
         .inspect_err(|e| log::warn!("Could not save the audio of a speed ramp: {}", e))
         .ok()
 }
@@ -985,40 +992,11 @@ fn decode_s16(
     channels: usize,
     span: Option<(f64, f64)>,
 ) -> Result<Vec<u8>, String> {
-    let (seek, trim) = span.map_or((0.0, String::new()), |(start, duration)| {
-        (
-            start,
-            format!(
-                "atrim=start={:.6}:duration={:.6},asetpts=PTS-STARTPTS,",
-                start, duration
-            ),
-        )
-    });
-    crate::video::libav::audio::AudioMix::open(
-        &[crate::video::libav::audio::AudioInput { path, seek }],
-        &format!(
-            "[in0]{}aresample={},aformat=sample_fmts=s16:channel_layouts={}[out]",
-            trim,
-            sample_rate,
-            if channels == 1 { "mono" } else { "stereo" }
-        ),
-        &[],
-        None,
-    )?
-    .read_all()
+    open_s16(path, sample_rate, channels, span)?.read_all()
 }
 
 pub fn decode_mono(path: &Path, sample_rate: u32) -> Result<Vec<f32>, String> {
     Ok(s16_to_f32(&decode_s16(path, sample_rate, 1, None)?).collect())
-}
-
-pub fn reversed_wav(path: &Path) -> Result<Vec<u8>, String> {
-    let mut samples = decode_s16(path, SAMPLE_RATE, CHANNELS, None)?;
-    samples
-        .as_chunks_mut::<{ CHANNELS * BYTES_PER_SAMPLE }>()
-        .0
-        .reverse();
-    Ok(wav(&samples))
 }
 
 pub fn s16_to_f32(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
@@ -1030,26 +1008,15 @@ pub fn s16_to_f32(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
 }
 
 fn silence(duration: f64) -> Vec<u8> {
-    vec![0; (duration * SAMPLE_RATE as f64).round() as usize * CHANNELS * BYTES_PER_SAMPLE]
+    vec![0; pcm_bytes(duration)]
 }
 
-fn wav(samples: &[u8]) -> Vec<u8> {
-    let rate = SAMPLE_RATE * (CHANNELS * BYTES_PER_SAMPLE) as u32;
-    let mut bytes = Vec::with_capacity(samples.len() + 44);
-    bytes.extend_from_slice(b"RIFF");
-    bytes.extend_from_slice(&(36 + samples.len() as u32).to_le_bytes());
-    bytes.extend_from_slice(b"WAVEfmt ");
-    bytes.extend_from_slice(&16u32.to_le_bytes());
-    bytes.extend_from_slice(&1u16.to_le_bytes());
-    bytes.extend_from_slice(&(CHANNELS as u16).to_le_bytes());
-    bytes.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
-    bytes.extend_from_slice(&rate.to_le_bytes());
-    bytes.extend_from_slice(&((CHANNELS * BYTES_PER_SAMPLE) as u16).to_le_bytes());
-    bytes.extend_from_slice(&((BYTES_PER_SAMPLE * 8) as u16).to_le_bytes());
-    bytes.extend_from_slice(b"data");
-    bytes.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+fn wav(samples: &[u8]) -> Result<Vec<u8>, String> {
+    let header = wav_header(samples.len())?;
+    let mut bytes = Vec::with_capacity(header.len() + samples.len());
+    bytes.extend_from_slice(&header);
     bytes.extend_from_slice(samples);
-    bytes
+    Ok(bytes)
 }
 
 fn nested_audio(project: &VideoProject, id: &str) -> Option<PathBuf> {
@@ -1074,17 +1041,8 @@ fn nested_audio(project: &VideoProject, id: &str) -> Option<PathBuf> {
         return None;
     }
     let duration = seconds(nested.end_ticks());
-    let samples = render_chunk(
-        &nested,
-        Window {
-            start: 0.0,
-            duration,
-        },
-    )
-    .inspect_err(|e| log::warn!("Could not mix a nested sequence: {}", e))
-    .ok()?;
-    write_cache_file(&path, &wav(&samples))
-        .inspect_err(|e| log::warn!("Could not save a nested sequence mix: {}", e))
+    write_wav_cache(&path, |out| write_nested_wav(&nested, duration, out))
+        .inspect_err(|e| log::warn!("Could not mix a nested sequence: {}", e))
         .ok()?;
     Some(path)
 }
@@ -1169,3 +1127,7 @@ pub async fn video_audio_chunk(
     })
     .await?
 }
+
+#[cfg(test)]
+#[path = "rapidroom_audio_streamed_audio_tests.rs"]
+mod streamed_audio_tests;

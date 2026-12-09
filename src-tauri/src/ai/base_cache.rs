@@ -4,7 +4,7 @@ use half::f16;
 use half::slice::HalfFloatSliceExt;
 use image::{DynamicImage, GenericImageView, Rgb32FImage};
 use rayon::prelude::*;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::future::Future;
 use std::io::{BufReader, BufWriter, Read, Write};
@@ -150,7 +150,8 @@ impl CachedBase {
 struct CacheState {
     dir: Option<PathBuf>,
     entries: Vec<Arc<CachedBase>>,
-    pending: HashSet<String>,
+    /// Keys being generated, with the source each is for.
+    pending: HashMap<String, String>,
     epoch: u64,
 }
 
@@ -231,6 +232,31 @@ pub fn base_fingerprints(base: &DynamicImage) -> [u64; 2] {
     })
 }
 
+enum Attempt {
+    Busy,
+    Cached,
+    Ran(Result<(), String>),
+}
+
+struct PendingGuard<'a> {
+    cache: &'a BaseCache,
+    key: String,
+}
+
+impl Drop for PendingGuard<'_> {
+    fn drop(&mut self) {
+        self.cache.state().pending.remove(&self.key);
+    }
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_string())
+}
+
 pub struct Job {
     pub key: String,
     pub source: String,
@@ -275,6 +301,15 @@ impl BaseCache {
         {
             std::thread::spawn(move || self.evict(&dir, None));
         }
+    }
+
+    fn claim(&self, key: &str, source: &str) -> bool {
+        let mut state = self.state();
+        if state.pending.contains_key(key) {
+            return false;
+        }
+        state.pending.insert(key.to_string(), source.to_string());
+        true
     }
 
     pub fn epoch(&self) -> u64 {
@@ -464,7 +499,12 @@ impl BaseCache {
     }
 
     pub fn is_pending(&self, key: &str) -> bool {
-        self.state().pending.contains(key)
+        self.state().pending.contains_key(key)
+    }
+
+    /// Whether any entry for `source` is being generated, whatever its key.
+    pub fn is_pending_source(&self, source: &str) -> bool {
+        self.state().pending.values().any(|s| s == source)
     }
 
     fn store(&self, job: Job, image: Rgb32FImage) {
@@ -537,9 +577,13 @@ impl BaseCache {
             + Send
             + 'static,
     {
-        if !self.state().pending.insert(job.key.clone()) {
+        if !self.claim(&job.key, &job.source) {
             return;
         }
+        let pending = PendingGuard {
+            cache: self,
+            key: job.key.clone(),
+        };
 
         let app_handle = app_handle.clone();
         let loaded_image = loaded_image.clone();
@@ -547,11 +591,10 @@ impl BaseCache {
         self.emit_progress(&app_handle, &path, 0.0);
 
         tauri::async_runtime::spawn(async move {
-            let key = job.key.clone();
             let result = self
                 .generate(&app_handle, loaded_image, job, refresh_thumbnail, load, run)
                 .await;
-            self.state().pending.remove(&key);
+            drop(pending);
             crate::ai::jobs::release_deferred(&path);
             if let Err(error) = &result {
                 log::error!("{} failed for {}: {}", self.label, path, error);
@@ -628,34 +671,90 @@ impl BaseCache {
         L: Future<Output = Result<S, String>>,
         R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
     {
-        let source = source_string(path);
-        if !self.state().pending.insert(key.clone()) {
-            return Ok(false);
+        let result = self.run_blocking(path, base, key, load, run, &|progress| {
+            self.emit_progress(app_handle, path, progress)
+        });
+        match result {
+            Attempt::Busy => Ok(false),
+            Attempt::Cached => Ok(true),
+            Attempt::Ran(result) => {
+                self.emit_result(app_handle, path, &result);
+                result.map(|()| true)
+            }
         }
+    }
+
+    /// `Busy` means another caller already holds the key. The key is released
+    /// on every exit, including a panic in `load`, `run` or `store`, which is
+    /// turned into an `Err`. Failures are not cached: the next call retries.
+    fn run_blocking<S, L, R>(
+        &self,
+        path: &str,
+        base: &DynamicImage,
+        key: String,
+        load: L,
+        run: R,
+        progress: &(dyn Fn(f32) + Sync),
+    ) -> Attempt
+    where
+        L: Future<Output = Result<S, String>>,
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
+    {
+        let source = source_string(path);
+        if !self.claim(&key, &source) {
+            return Attempt::Busy;
+        }
+        let _pending = PendingGuard {
+            cache: self,
+            key: key.clone(),
+        };
 
         let fingerprints = base_fingerprints(base);
         if self.is_ready(&key, &source, fingerprints) {
-            self.state().pending.remove(&key);
-            return Ok(true);
+            return Attempt::Cached;
         }
 
-        self.emit_progress(app_handle, path, 0.0);
+        progress(0.0);
         let job = Job {
-            key: key.clone(),
+            key,
             source,
             fingerprint: fingerprints[0],
         };
-        let result = tauri::async_runtime::block_on(load).and_then(|session| {
-            let image = run(session, base, &|progress| {
-                self.emit_progress(app_handle, path, progress)
-            })?;
-            self.store(job, image);
-            Ok(())
-        });
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            tauri::async_runtime::block_on(load).and_then(|session| {
+                let image = run(session, base, progress)?;
+                self.store(job, image);
+                Ok(())
+            })
+        }));
+        Attempt::Ran(result.unwrap_or_else(|payload| {
+            Err(format!(
+                "{} generation panicked: {}",
+                self.label,
+                panic_message(payload.as_ref())
+            ))
+        }))
+    }
 
-        self.state().pending.remove(&key);
-        self.emit_result(app_handle, path, &result);
-        result.map(|()| true)
+    /// Runs `generate_blocking`'s readiness check for `base` and stores `layer`
+    /// when the entry is missing or was made from another base. True if it ran.
+    #[cfg(test)]
+    pub(crate) fn regenerates(
+        &self,
+        path: &str,
+        base: &DynamicImage,
+        key: &str,
+        layer: Rgb32FImage,
+    ) -> bool {
+        let attempt = self.run_blocking(
+            path,
+            base,
+            key.to_string(),
+            async { Ok::<(), String>(()) },
+            |(), _, _| Ok(layer),
+            &|_| {},
+        );
+        matches!(attempt, Attempt::Ran(Ok(())))
     }
 
     fn files(&self) -> Vec<PathBuf> {
@@ -688,3 +787,7 @@ impl BaseCache {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_base_cache_pending_tests.rs"]
+mod pending_tests;

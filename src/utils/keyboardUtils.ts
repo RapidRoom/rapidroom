@@ -1,4 +1,5 @@
 import type { ParseKeys } from 'i18next';
+import { favoritePresetKeybinds } from './rapidroom/presetShortcuts';
 
 export type KeybindContext = 'photo' | 'video' | 'media';
 
@@ -53,6 +54,31 @@ const videoKeybind = (
 });
 
 export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
+  ...favoritePresetKeybinds,
+  {
+    action: 'toggle_before_after',
+    description: 'settings.keybinds.actions.toggle_before_after',
+    defaultCombo: [],
+    section: 'view',
+  },
+  {
+    action: 'open_library',
+    description: 'settings.keybinds.actions.open_library',
+    defaultCombo: [],
+    section: 'library',
+  },
+  {
+    action: 'open_develop',
+    description: 'settings.keybinds.actions.open_develop',
+    defaultCombo: [],
+    section: 'library',
+  },
+  {
+    action: 'toggle_clipping',
+    description: 'settings.keybinds.actions.toggle_clipping',
+    defaultCombo: [],
+    section: 'view',
+  },
   {
     action: 'toggle_denoise_mark',
     description: 'settings.keybinds.actions.toggle_denoise_mark',
@@ -115,6 +141,18 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'library',
   },
   {
+    action: 'preview_prev_folder',
+    description: 'settings.keybinds.actions.preview_prev_folder',
+    defaultCombo: ['PageUp'],
+    section: 'library',
+  },
+  {
+    action: 'preview_next_folder',
+    description: 'settings.keybinds.actions.preview_next_folder',
+    defaultCombo: ['PageDown'],
+    section: 'library',
+  },
+  {
     action: 'zoom_in_step',
     description: 'settings.keybinds.actions.zoom_in_step',
     defaultCombo: ['ArrowUp'],
@@ -164,6 +202,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'view',
   },
   {
+    action: 'toggle_window_fullscreen',
+    description: 'settings.keybinds.actions.toggle_window_fullscreen',
+    defaultCombo: ['F11'],
+    section: 'view',
+  },
+  {
     action: 'cycle_lights_out',
     description: 'settings.keybinds.actions.cycle_lights_out',
     defaultCombo: ['KeyL'],
@@ -185,6 +229,18 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     action: 'toggle_focus_peaking',
     description: 'settings.keybinds.actions.toggle_focus_peaking',
     defaultCombo: ['KeyZ'],
+    section: 'view',
+  },
+  {
+    action: 'toggle_af_points',
+    description: 'settings.keybinds.actions.toggle_af_points',
+    defaultCombo: ['KeyH'],
+    section: 'view',
+  },
+  {
+    action: 'cycle_variant',
+    description: 'settings.keybinds.actions.cycle_variant',
+    defaultCombo: ['KeyO'],
     section: 'view',
   },
   {
@@ -306,6 +362,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     action: 'toggle_presets',
     description: 'settings.keybinds.actions.toggle_presets',
     defaultCombo: ['shift', 'KeyP'],
+    section: 'panels',
+  },
+  {
+    action: 'focus_preset_search',
+    description: 'settings.keybinds.actions.focus_preset_search',
+    defaultCombo: ['ctrl', 'shift', 'KeyP'],
     section: 'panels',
   },
   {
@@ -556,8 +618,42 @@ const symMap: Record<string, string> = {
   PrintScreen: 'PrtSc',
 };
 
+// Optional Lightroom Classic defaults. They replace a definition's default only while the
+// setting is on; custom bindings still win because `comboMapFor` applies those last.
+const LIGHTROOM_COMBOS: Record<string, string[]> = {
+  toggle_before_after: ['KeyY'],
+  open_library: ['KeyG'],
+  open_develop: ['KeyD'],
+  open_image: ['KeyE'],
+  toggle_export: ['ctrl', 'shift', 'KeyE'],
+  toggle_adjustments: ['ctrl', 'shift', 'KeyD'],
+  toggle_masks: ['KeyK'],
+  toggle_ai: ['shift', 'KeyK'],
+  cycle_zoom: ['KeyZ'],
+  toggle_focus_peaking: ['shift', 'KeyZ'],
+  show_original: ['Backslash'],
+  toggle_clipping: ['KeyJ'],
+  toggle_reference_view: ['shift', 'KeyR'],
+  color_label_red: ['Digit6'],
+  color_label_yellow: ['Digit7'],
+  color_label_green: ['Digit8'],
+  color_label_blue: ['Digit9'],
+};
+
+let lightroomKeymapEnabled = false;
+
+/** Called by the settings store whenever `lightroomKeymap` changes. */
+export function setLightroomKeymapEnabled(enabled: boolean) {
+  lightroomKeymapEnabled = enabled;
+}
+
+export function lightroomDefaultCombo(def: KeybindDefinition, normal: string[], enabled: boolean): string[] {
+  return enabled && def.action in LIGHTROOM_COMBOS ? LIGHTROOM_COMBOS[def.action] : normal;
+}
+
 export function getDefaultCombo(def: KeybindDefinition, osPlatform?: string): string[] {
-  return (osPlatform === 'macos' && def.macDefaultCombo) || def.defaultCombo;
+  const normal = (osPlatform === 'macos' && def.macDefaultCombo) || def.defaultCombo;
+  return lightroomDefaultCombo(def, normal, lightroomKeymapEnabled);
 }
 
 export function getEffectiveCombo(
@@ -660,6 +756,11 @@ const modifierParts = (event: KeyboardEvent, isMacDelete: boolean) => {
 
 const keyCode = (event: KeyboardEvent, osPlatform: string | undefined, isMacDelete: boolean) => {
   const code = isMacDelete ? 'Delete' : event.code;
+  // Alt+1–9 are physical slots (favorite presets). Keep the digit when Alt is the only
+  // modifier, including AZERTY keys whose unshifted character is punctuation and Option
+  // characters on macOS. Ctrl/Cmd+digit still follows the typed punctuation, so Ctrl+Minus
+  // zoom matches the AZERTY minus key.
+  if (/^Digit[0-9]$/.test(code) && !event.ctrlKey && !event.metaKey) return code;
   const symbol = event.shiftKey ? (layoutKeys?.get(event.code) ?? event.key) : event.key;
   if (event.key && /^[a-zA-Z]$/.test(event.key)) return `Key${event.key.toUpperCase()}`;
   if (/^Numpad[0-9]$/.test(code)) return `Digit${code.slice(-1)}`;
@@ -679,8 +780,12 @@ const keyCode = (event: KeyboardEvent, osPlatform: string | undefined, isMacDele
 
 const plusCombo = (combo: string[]) => [...combo.slice(0, -1).filter((part) => part !== 'shift'), 'Equal'];
 
+export function isIgnoredKeyEvent(event: KeyboardEvent): boolean {
+  return event.isComposing || event.key === 'Dead' || event.key === 'Process';
+}
+
 export function comboCandidates(event: KeyboardEvent, osPlatform?: string): string[][] {
-  if (event.isComposing || event.key === 'Dead' || event.key === 'Process') return [];
+  if (isIgnoredKeyEvent(event)) return [];
   const isMacDelete = osPlatform === 'macos' && event.code === 'Backspace' && (event.ctrlKey || event.metaKey);
   const modifiers = modifierParts(event, isMacDelete);
   if (modifiers.length === 0 && /^Digit[0-9]$/.test(event.code)) return [[event.code]];
@@ -725,6 +830,22 @@ export function formatKeyCode(key: string, osPlatform: string): string {
   if (key === 'alt') return osPlatform === 'macos' ? '⌥' : 'Alt';
   if (key === 'Delete' && osPlatform === 'macos') return 'Delete / ⌘+⌫';
   return keyLabel(key) ?? symMap[key] ?? key;
+}
+
+export function formatPhysicalKeyCode(code: string, osPlatform: string): string {
+  const mapped = layoutKeys?.get(code);
+  if (mapped && /^[a-z]$/i.test(mapped)) {
+    return mapped.toUpperCase();
+  }
+  return formatKeyCode(code, osPlatform);
+}
+
+export function speedEditKeyCode(event: KeyboardEvent, osPlatform?: string): string {
+  if (keyboardLayout()) {
+    if (isIgnoredKeyEvent(event) || event.ctrlKey || event.metaKey) return '';
+    return event.code;
+  }
+  return normalizeCombo(event, osPlatform).at(-1) ?? '';
 }
 
 export function formatCombo(combo: string[], osPlatform: string): string {

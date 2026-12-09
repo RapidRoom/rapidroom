@@ -29,6 +29,7 @@ fn instagram_recipe(
         dont_enlarge: false,
         keep_metadata: true,
         strip_gps: true,
+        strip_private_metadata: Some(true),
         filename_template: format!("{{original_filename}}_{suffix}"),
         enable_watermark: false,
         watermark_path: None,
@@ -331,6 +332,7 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         return Err("DPI must be between 1 and 65535".to_string());
     }
     Ok(ExportSettings {
+        print_profile: None,
         instagram: preset.instagram_ratio.map(|ratio| {
             crate::export::export_framing::InstagramExport {
                 ratio,
@@ -353,6 +355,7 @@ pub fn preset_to_export_settings(preset: &ExportPreset) -> Result<ExportSettings
         keep_metadata: preset.keep_metadata,
         preserve_timestamps: preset.preserve_timestamps.unwrap_or(false),
         strip_gps: preset.strip_gps,
+        strip_private_metadata: preset.strip_private_metadata.unwrap_or(false),
         filename_template: Some(preset.filename_template.clone()),
         watermark,
         export_masks: preset.export_masks.unwrap_or(false),
@@ -401,6 +404,7 @@ mod tests {
     #[test]
     fn share_recipe_jpeg_round_trip_keeps_camera_lens_date_without_gps() {
         use crate::metadata::export_metadata::{ExportXmp, write_image_with_metadata};
+        use crate::metadata::export_privacy::ExportMetadataPrivacy;
         use little_exif::rational::uR64;
         use little_exif::{exif_tag::ExifTag, filetype::FileExtension, metadata::Metadata};
         use std::io::Cursor;
@@ -448,7 +452,7 @@ mod tests {
                 &mut output,
                 source.to_str().unwrap(),
                 "jpg",
-                settings.strip_gps,
+                ExportMetadataPrivacy::from_settings(&settings),
                 &xmp,
                 None,
                 settings.color_space_for("jpg")

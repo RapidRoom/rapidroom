@@ -23,6 +23,8 @@ export function captureAdjustments(
     }
   }
 
+  if (defaults) includeWhiteBalanceOffsets(source, patch, keys);
+
   // An intentional component/policy edit needs its interpretation, even when
   // its mode or numeric Exposure happens to equal the source photo's default.
   if (defaults && keys.includes('lensCorrectionMode')) {
@@ -44,4 +46,17 @@ export function captureAdjustments(
     }
   }
   return copyLensPolicyVersion(source, patch);
+}
+
+// The sliders are offsets from the absolute target. A patch that replaces
+// that target must also carry the selected offsets, including zeros.
+export function includeWhiteBalanceOffsets(
+  source: Partial<Adjustments>,
+  patch: Partial<Adjustments>,
+  keys: string[],
+): void {
+  if (!owns(patch, 'whiteBalance')) return;
+  for (const key of ['temperature', 'tint'] as const) {
+    if (keys.includes(key) && owns(source, key)) patch[key] = source[key];
+  }
 }

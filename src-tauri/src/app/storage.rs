@@ -10,8 +10,8 @@ use walkdir::WalkDir;
 
 use crate::app::settings::{
     AppSettings, default_ai_cache_limit_gb, default_ai_maps_cache_limit_gb,
-    default_ai_upscale_cache_limit_gb, default_thumbnail_cache_limit_gb,
-    default_video_cache_limit_gb,
+    default_ai_shake_reduction_cache_limit_gb, default_ai_upscale_cache_limit_gb,
+    default_thumbnail_cache_limit_gb, default_video_cache_limit_gb,
 };
 use crate::app::state::AppState;
 
@@ -137,6 +137,11 @@ pub fn apply_cache_limits(settings: &AppSettings) {
             .ai_upscale_cache_limit_gb
             .unwrap_or_else(default_ai_upscale_cache_limit_gb),
     );
+    crate::ai::shake_reduction::set_disk_cache_limit_gb(
+        settings
+            .ai_shake_reduction_cache_limit_gb
+            .unwrap_or_else(default_ai_shake_reduction_cache_limit_gb),
+    );
     crate::effects::maps::set_disk_cache_limit_gb(
         settings
             .ai_maps_cache_limit_gb
@@ -233,6 +238,7 @@ pub fn evict_oldest(dir: &Path, extension: &str, limit: u64, keep: impl Fn(&Path
 pub fn initialize_caches(cache_dir: PathBuf) {
     VIDEO_CACHE.initialize(crate::video::proxy::cache_root_in(&cache_dir));
     THUMBNAIL_CACHE.initialize(cache_dir.join("thumbnails"));
+    std::thread::spawn(move || prune_search_index_stores(&cache_dir));
 }
 
 pub fn reset_thumbnail_estimate() {
@@ -275,10 +281,13 @@ pub struct StorageUsage {
     thumbnails: u64,
     ai_denoise: u64,
     ai_upscale: u64,
+    ai_shake_reduction: u64,
     ai_maps: u64,
+    search_index: u64,
     metadata: u64,
     immich: u64,
     immich_projects: u64,
+    immich_exports: u64,
     models: u64,
     logs: u64,
     video_proxies: u64,
@@ -312,6 +321,85 @@ fn dir_size(path: &Path) -> u64 {
         .sum()
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn pruning_mounts() -> Option<Vec<crate::library::linux_mounts::MountEntry>> {
+    crate::library::linux_mounts::current_mounts()
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn pruning_mounts() -> Option<Vec<crate::library::linux_mounts::MountEntry>> {
+    None
+}
+
+fn mount_allows_pruning(
+    folder: &Path,
+    parent: &Path,
+    mounts: &[crate::library::linux_mounts::MountEntry],
+) -> bool {
+    use crate::library::linux_mounts::{find_mount_for, is_remote_mount_entry};
+
+    let Some(mount) = find_mount_for(mounts, parent) else {
+        return false;
+    };
+    if is_remote_mount_entry(mount) || mount.fs_type == "autofs" {
+        return false;
+    }
+
+    ["/mnt", "/media", "/run/media"].iter().all(|root| {
+        let root = Path::new(root);
+        !folder.starts_with(root) || mount.mount_point.starts_with(root)
+    })
+}
+
+fn prune_search_index_stores_with_mounts(
+    cache_dir: &Path,
+    mounts: Option<&[crate::library::linux_mounts::MountEntry]>,
+) {
+    use crate::library::tagging::embeddings;
+
+    let Some(mounts) = mounts else {
+        return;
+    };
+    for (path, _) in dir_files(&embeddings::stores_dir(cache_dir))
+        .filter(|(path, _)| path.extension().is_some_and(|ext| ext == "bin"))
+    {
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let Some(folder) = embeddings::stored_folder(&bytes) else {
+            continue;
+        };
+        if !folder.is_absolute() || path != embeddings::store_path(cache_dir, &folder) {
+            continue;
+        }
+        // `symlink_metadata`, not `try_exists`: a link to an unplugged drive is still there.
+        match folder.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => continue,
+        }
+        // An empty parent may be the mount point of a share that isn't mounted right now.
+        let Some(parent) = folder.parent().filter(|parent| {
+            fs::read_dir(parent).is_ok_and(|mut entries| entries.next().is_some())
+        }) else {
+            continue;
+        };
+        let Ok(parent) = parent.canonicalize() else {
+            continue;
+        };
+        if !mount_allows_pruning(&folder, &parent, mounts) {
+            continue;
+        }
+        if let Err(e) = fs::remove_file(&path) {
+            log::warn!("Could not prune search index store {}: {e}", path.display());
+        }
+    }
+}
+
+fn prune_search_index_stores(cache_dir: &Path) {
+    let mounts = pruning_mounts();
+    prune_search_index_stores_with_mounts(cache_dir, mounts.as_deref());
+}
+
 #[tauri::command]
 pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, String> {
     let dirs = storage_dirs(&app_handle)?;
@@ -327,10 +415,15 @@ pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, St
             thumbnails: dir_size(&dirs.cache.join("thumbnails")),
             ai_denoise: dir_size(&dirs.cache.join("ai_denoise")),
             ai_upscale: dir_size(&dirs.cache.join("ai_upscale")),
+            ai_shake_reduction: dir_size(&dirs.cache.join("ai_shake_reduction")),
             ai_maps: dir_size(&dirs.cache.join("ai_maps")),
+            search_index: dir_size(&crate::library::tagging::embeddings::stores_dir(
+                &dirs.cache,
+            )) + dir_size(&dirs.cache.join("focus-scores")),
             metadata: dir_size(&dirs.cache.join("exif")),
             immich: dir_size(&dirs.cache.join("immich")),
             immich_projects,
+            immich_exports: crate::integrations::immich::exports_size(&dirs.cache),
             models: dir_size(&dirs.data.join("models")),
             logs: dir_size(&dirs.logs),
             video_proxies,
@@ -340,6 +433,19 @@ pub async fn get_storage_usage(app_handle: AppHandle) -> Result<StorageUsage, St
         }
     })
     .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn clear_search_index(app_handle: AppHandle) -> Result<(), String> {
+    let cache_dir = storage_dirs(&app_handle)?.cache;
+    crate::library::tagging::search::SEARCH_INDEX.cancel();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::library::tagging::embeddings::clear(&cache_dir)?;
+        crate::library::focus_score::clear_disk_cache(&cache_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())
 }
 
@@ -380,3 +486,7 @@ pub async fn clear_ai_models(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "rapidroom_storage_search_index_pruning_tests.rs"]
+mod search_index_pruning_tests;

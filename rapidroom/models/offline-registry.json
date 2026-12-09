@@ -93,10 +93,18 @@
       "bytes": 9961220,
       "sha256": "4b714af59026352990f5cc1b84af5dc01cf4a66abd0b5f8d845b0c43d99511a7",
       "application_pin": true
+    },
+    {
+      "feature": "OKEINLA",
+      "file": "okeinla-1.1-model_bayer.onnx",
+      "bytes": 117179233,
+      "sha256": "7ea8dc9e562eb554e11ad808f551bdc8989258e222bb3846c23d21ce8acf9543",
+      "application_pin": true,
+      "optional": true
     }
   ],
   "provenance": {
-    "application_pins": ["src-tauri/src/ai_processing.rs", "src-tauri/src/tree_denoise.rs"],
+    "application_pins": ["src-tauri/src/ai_processing.rs", "src-tauri/src/tree_denoise.rs", "src-tauri/src/ai/okeinla_denoise.rs"],
     "tokenizer": "Observed SHA-256 of the compatible CLIP tokenizer used in the 2026-10-16 installed-app offline keyword rehearsal. The application currently checks only its existence."
   }
 }

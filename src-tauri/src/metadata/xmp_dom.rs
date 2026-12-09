@@ -6,7 +6,13 @@ const MAX_DEPTH: usize = 64;
 const MAX_NODES: usize = 200_000;
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const XMP: &str = "http://ns.adobe.com/xap/1.0/";
+const XMP_META: &str = "adobe:ns:meta/";
+const RAPIDROOM: &str = "https://rapidroom.org/ns/metadata/1.0/";
+const SUBJECT_ENCODING: &str = "SubjectEncoding";
+const LITERAL_SUBJECTS: &str = "literal-v1";
 const DC: &str = "http://purl.org/dc/elements/1.1/";
+const LIGHTROOM: &str = "http://ns.adobe.com/lightroom/1.0/";
+const DARKTABLE: &str = "http://darktable.sf.net/";
 pub(crate) const CRS: &str = "http://ns.adobe.com/camera-raw-settings/1.0/";
 
 #[derive(Debug)]
@@ -226,6 +232,8 @@ impl<'a> Document<'a> {
             XMP => "xmp",
             DC => "dc",
             CRS => "crs",
+            LIGHTROOM => "lr",
+            DARKTABLE => "darktable",
             _ => "",
         };
         actual == local
@@ -518,6 +526,42 @@ pub(crate) struct Metadata {
     pub rating: Option<i8>,
     pub label: Option<String>,
     pub tags: Vec<String>,
+    pub literal_subjects: bool,
+    pub toolkit: Option<String>,
+    /// `lr:hierarchicalSubject`, as Lightroom and darktable write it (`a|b|c`).
+    pub hierarchy: Vec<String>,
+    /// darktable wrote this packet (any `darktable:` property on the photo).
+    pub darktable: bool,
+    /// `darktable:colorlabels`: 0 red, 1 yellow, 2 green, 3 blue, 4 purple.
+    pub color_labels: Option<Vec<u8>>,
+}
+
+impl Document<'_> {
+    fn bag(&self, uri: &str, local: &str) -> Option<Vec<String>> {
+        let mut found = None;
+        for description in self.image_descriptions() {
+            for property in self.children(description, uri, local) {
+                for container in self.nodes[property].children.iter().copied() {
+                    let name = &self.nodes[container].name;
+                    if self.matches(container, name, RDF, "Bag")
+                        || self.matches(container, name, RDF, "Seq")
+                    {
+                        let items: &mut Vec<String> = found.get_or_insert_with(Vec::new);
+                        items.extend(
+                            self.children(container, RDF, "li")
+                                .filter_map(|li| self.text(li).map(|s| s.trim().to_string())),
+                        );
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    fn in_namespace(&self, index: usize, name: &str, uri: &str) -> bool {
+        name.split_once(':')
+            .is_some_and(|(prefix, _)| self.namespace(index, prefix) == Some(uri))
+    }
 }
 
 pub(crate) fn metadata(content: &str) -> Metadata {
@@ -536,22 +580,87 @@ pub(crate) fn metadata(content: &str) -> Metadata {
             }
         }
     }
+    let literal_subjects = doc.image_descriptions().any(|index| {
+        doc.nodes[index].attributes.iter().any(|attribute| {
+            doc.matches(index, &attribute.name, RAPIDROOM, SUBJECT_ENCODING)
+                && attribute.value == LITERAL_SUBJECTS
+        })
+    });
+    let toolkit = doc.nodes.iter().enumerate().find_map(|(index, node)| {
+        doc.matches(index, &node.name, XMP_META, "xmpmeta")
+            .then(|| {
+                node.attributes
+                    .iter()
+                    .find(|attribute| doc.matches(index, &attribute.name, XMP_META, "xmptk"))
+                    .map(|attribute| attribute.value.clone())
+            })
+            .flatten()
+    });
+    let darktable = doc.image_descriptions().any(|index| {
+        let node = &doc.nodes[index];
+        node.attributes
+            .iter()
+            .any(|a| !a.name.starts_with("xmlns") && doc.in_namespace(index, &a.name, DARKTABLE))
+            || node
+                .children
+                .iter()
+                .any(|&child| doc.in_namespace(child, &doc.nodes[child].name, DARKTABLE))
+    });
+    let color_labels = doc.bag(DARKTABLE, "colorlabels").map(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.parse::<u8>().ok())
+            .collect()
+    });
     Metadata {
         rating: doc.scalar("Rating").and_then(|s| s.trim().parse().ok()),
         label: doc.scalar("Label"),
         tags,
+        literal_subjects,
+        toolkit,
+        hierarchy: doc
+            .bag(LIGHTROOM, "hierarchicalSubject")
+            .unwrap_or_default(),
+        darktable,
+        color_labels,
     }
 }
 
 pub(crate) const SKELETON: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\"/></rdf:RDF></x:xmpmeta>";
 
+/// An XMP packet as Lightroom writes it (it carries `x:xmptk`), holding the
+/// single keyword `user:beach` that a 2.4.0 sync stored verbatim.
+#[cfg(test)]
+pub(crate) const ADOBE_USER_BEACH_PACKET: &str = r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="0">
+   <dc:subject>
+    <rdf:Bag>
+     <rdf:li>user:beach</rdf:li>
+    </rdf:Bag>
+   </dc:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>"#;
+
+#[cfg(test)]
 pub(crate) fn update(
     content: &str,
     rating: i16,
     label: Option<&str>,
     tags: &[String],
 ) -> Result<String, Error> {
-    update_values(content, Some(rating), label, Some(tags))
+    update_values(
+        content,
+        &Changes {
+            rating: Some(Some(rating)),
+            label: Some(label),
+            subjects: Some(tags),
+            ..Changes::default()
+        },
+    )
 }
 
 /// Merge rendered-image metadata by namespace, retaining unspecified source
@@ -561,6 +670,7 @@ pub(crate) fn update_export(
     rating: Option<i16>,
     label: Option<&str>,
     tags: &[String],
+    hierarchy: &[String],
 ) -> Result<String, Error> {
     let doc = Document::parse(content)?;
     let subjects: Vec<_> = doc.image_descriptions().collect();
@@ -611,11 +721,21 @@ pub(crate) fn update_export(
         clean.replace_range(range, "");
     }
     let old = metadata(&clean);
+    let mut merged_hierarchy = old.hierarchy.clone();
+    for path in hierarchy {
+        if !merged_hierarchy.contains(path) {
+            merged_hierarchy.push(path.clone());
+        }
+    }
     update_values(
         &clean,
-        rating.or(old.rating.map(i16::from)),
-        label.or(old.label.as_deref()),
-        Some(tags),
+        &Changes {
+            rating: Some(rating.or(old.rating.map(i16::from))),
+            label: Some(label.or(old.label.as_deref())),
+            subjects: Some(tags),
+            hierarchy: (!hierarchy.is_empty()).then_some(&merged_hierarchy),
+            ..Changes::default()
+        },
     )
 }
 
@@ -624,18 +744,43 @@ pub(crate) fn update_rating_label(
     rating: Option<i16>,
     label: Option<&str>,
 ) -> Result<String, Error> {
-    update_values(content, rating, label, None)
+    update_values(
+        content,
+        &Changes {
+            rating: Some(rating),
+            label: Some(label),
+            ..Changes::default()
+        },
+    )
 }
 
-fn update_values(
-    content: &str,
-    rating: Option<i16>,
-    label: Option<&str>,
-    tags: Option<&[String]>,
-) -> Result<String, Error> {
-    if label
+/// Replacements for one photo's packet. `None` leaves a property as it is;
+/// an empty list removes it.
+#[derive(Default)]
+pub(crate) struct Changes<'a> {
+    pub rating: Option<Option<i16>>,
+    pub label: Option<Option<&'a str>>,
+    pub subjects: Option<&'a [String]>,
+    pub hierarchy: Option<&'a [String]>,
+    pub color_labels: Option<&'a [u8]>,
+    pub mark_subjects: bool,
+}
+
+pub(crate) fn update_sidecar(content: &str, changes: &Changes) -> Result<String, Error> {
+    update_values(content, changes)
+}
+
+fn update_values(content: &str, c: &Changes) -> Result<String, Error> {
+    let lists = [c.subjects, c.hierarchy];
+    if c.label
+        .flatten()
         .into_iter()
-        .chain(tags.unwrap_or_default().iter().map(String::as_str))
+        .chain(
+            lists
+                .iter()
+                .flatten()
+                .flat_map(|list| list.iter().map(String::as_str)),
+        )
         .any(|s| s.chars().any(|c| !xml_char(c)))
     {
         return Err(malformed("metadata contains invalid XML characters"));
@@ -649,19 +794,34 @@ fn update_values(
     let (xmp, xmp_ns) = doc.prefix(index, "xmp", XMP);
     let (dc, dc_ns) = doc.prefix(index, "dc", DC);
     let (rdf, rdf_ns) = doc.prefix(index, "rdf", RDF);
+    let (lr, lr_ns) = doc.prefix(index, "lr", LIGHTROOM);
+    let (dt, dt_ns) = doc.prefix(index, "darktable", DARKTABLE);
+    let (rr, rr_ns) = doc.prefix(index, "rr", RAPIDROOM);
+    let removed_attributes = [
+        (XMP, "Rating", c.rating.is_some()),
+        (XMP, "Label", c.label.is_some()),
+        (RAPIDROOM, SUBJECT_ENCODING, c.mark_subjects),
+    ];
+    let removed_elements = [
+        (XMP, "Rating", c.rating.is_some()),
+        (XMP, "Label", c.label.is_some()),
+        (DC, "subject", c.subjects.is_some()),
+        (LIGHTROOM, "hierarchicalSubject", c.hierarchy.is_some()),
+        (DARKTABLE, "colorlabels", c.color_labels.is_some()),
+    ];
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
     for description in doc.image_descriptions() {
         for a in &doc.nodes[description].attributes {
             if a.name.contains(':')
-                && ["Rating", "Label"]
-                    .iter()
-                    .any(|local| doc.matches(description, &a.name, XMP, local))
+                && removed_attributes.iter().any(|&(uri, local, remove)| {
+                    remove && doc.matches(description, &a.name, uri, local)
+                })
             {
                 edits.push((a.range.clone(), String::new()));
             }
         }
-        for (uri, local) in [(XMP, "Rating"), (XMP, "Label"), (DC, "subject")] {
-            if uri == DC && tags.is_none() {
+        for &(uri, local, remove) in &removed_elements {
+            if !remove {
                 continue;
             }
             for i in doc.children(description, uri, local) {
@@ -670,23 +830,60 @@ fn update_values(
             }
         }
     }
-    let mut attributes = if rating.is_some() || label.is_some() {
-        xmp_ns
-    } else {
-        String::new()
+    let rating = c.rating.flatten();
+    let label = c.label.flatten();
+    let mut declared = Vec::new();
+    let mut declare = |ns: &str| {
+        if !ns.is_empty() && !declared.iter().any(|d: &String| d == ns) {
+            declared.push(ns.to_string());
+        }
     };
-    let mut subject = String::new();
-    if let Some(tags) = tags.filter(|tags| !tags.is_empty()) {
-        attributes.push_str(&dc_ns);
-        attributes.push_str(&rdf_ns);
-        subject.push_str(&format!("<{dc}:subject><{rdf}:Bag>"));
-        for tag in tags {
-            subject.push_str(&format!(
+    if rating.is_some() || label.is_some() {
+        declare(&xmp_ns);
+    }
+    let mut attributes = String::new();
+    if c.mark_subjects {
+        declare(&rr_ns);
+    }
+    if c.mark_subjects {
+        attributes.push_str(&format!(" {rr}:{SUBJECT_ENCODING}=\"{LITERAL_SUBJECTS}\""));
+    }
+    let mut children = String::new();
+    let mut list = |property: String, container: &str, items: &[String]| {
+        if items.is_empty() {
+            return false;
+        }
+        children.push_str(&format!("<{property}><{rdf}:{container}>"));
+        for item in items {
+            children.push_str(&format!(
                 "<{rdf}:li>{}</{rdf}:li>",
-                quick_xml::escape::escape(tag)
+                quick_xml::escape::escape(item)
             ));
         }
-        subject.push_str(&format!("</{rdf}:Bag></{dc}:subject>"));
+        children.push_str(&format!("</{rdf}:{container}></{property}>"));
+        true
+    };
+    let mut namespaces = Vec::new();
+    if let Some(tags) = c.subjects
+        && list(format!("{dc}:subject"), "Bag", tags)
+    {
+        namespaces.extend([dc_ns.clone(), rdf_ns.clone()]);
+    }
+    if let Some(paths) = c.hierarchy
+        && list(format!("{lr}:hierarchicalSubject"), "Bag", paths)
+    {
+        namespaces.extend([lr_ns.clone(), rdf_ns.clone()]);
+    }
+    let labels: Option<Vec<String>> = c
+        .color_labels
+        .map(|labels| labels.iter().map(u8::to_string).collect());
+    if let Some(labels) = &labels
+        && list(format!("{dt}:colorlabels"), "Seq", labels)
+    {
+        namespaces.extend([dt_ns.clone(), rdf_ns.clone()]);
+    }
+    for ns in &namespaces {
+        declare(ns);
     }
     if let Some(rating) = rating {
         attributes.push_str(&format!(" {xmp}:Rating=\"{rating}\""));
@@ -697,16 +894,17 @@ fn update_values(
             quick_xml::escape::escape(label)
         ));
     }
+    let attributes = declared.concat() + &attributes;
     let insert = n.start.end - if n.empty { 2 } else { 1 };
-    if n.empty && !subject.is_empty() {
+    if n.empty && !children.is_empty() {
         edits.push((
             insert..n.start.end,
-            format!("{attributes}>{subject}</{}>", n.name),
+            format!("{attributes}>{children}</{}>", n.name),
         ));
     } else {
         edits.push((insert..insert, attributes));
-        if !subject.is_empty() {
-            edits.push((n.end.start..n.end.start, subject));
+        if !children.is_empty() {
+            edits.push((n.end.start..n.end.start, children));
         }
     }
     edits.sort_by_key(|(r, _)| std::cmp::Reverse(r.start));

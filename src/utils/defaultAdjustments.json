@@ -8,6 +8,7 @@
   "aiUpscaleDetail": 30,
   "aiUpscaleEnabled": false,
   "aspectRatio": 0,
+  "autoLateralCa": false,
   "baselineExposure": true,
   "cameraExposureCompensation": true,
   "blacks": 0,
@@ -138,6 +139,8 @@
       }
     ]
   },
+  "nestedLookCurves": [],
+  "importedLightroomCurves": false,
   "parametricCurve": {
     "luma": {
       "darks": 0,
@@ -185,6 +188,12 @@
     }
   },
   "curveMode": "point",
+  "defringeGreenAmount": 0,
+  "defringeGreenHueHi": 60,
+  "defringeGreenHueLo": 40,
+  "defringePurpleAmount": 0,
+  "defringePurpleHueHi": 70,
+  "defringePurpleHueLo": 30,
   "dehaze": 0,
   "exposure": 0,
   "flipHorizontal": false,
@@ -328,9 +337,11 @@
   "negativeGreenWeight": 1,
   "negativeRedWeight": 1,
   "orientationSteps": 0,
+  "pointColor": [],
   "rotation": 0,
   "saturation": 0,
   "shadows": 0,
+  "shakeReductionEnabled": false,
   "sharpness": 0,
   "sharpnessThreshold": 15,
   "showClipping": false,

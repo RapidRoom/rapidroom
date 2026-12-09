@@ -49,6 +49,9 @@ fn calculate_resize_target(
     current_h: u32,
     resize_opts: &ResizeOptions,
 ) -> (u32, u32) {
+    if resize_opts.value == 0 {
+        return (1, 1);
+    }
     if resize_opts.dont_enlarge {
         let exceeds = match resize_opts.mode {
             ResizeMode::LongEdge => current_w.max(current_h) > resize_opts.value,
@@ -63,10 +66,10 @@ fn calculate_resize_target(
 
     let value = resize_opts.value;
     if resize_fixes_width(&resize_opts.mode, current_w, current_h) {
-        let h = (value as f32 * (current_h as f32 / current_w as f32)).round() as u32;
+        let h = ((value as f32 * (current_h as f32 / current_w as f32)).round() as u32).max(1);
         (value, h)
     } else {
-        let w = (value as f32 * (current_w as f32 / current_h as f32)).round() as u32;
+        let w = ((value as f32 * (current_w as f32 / current_h as f32)).round() as u32).max(1);
         (w, value)
     }
 }
@@ -204,15 +207,18 @@ fn calculate_border_thickness(
     Some((border_x, border_y))
 }
 
-fn compute_export_geometry(
+pub(crate) struct PreResizeCanvas {
+    pub(crate) canvas_w: u32,
+    pub(crate) canvas_h: u32,
+    border: Option<(u32, u32)>,
+    pad_target: Option<(u32, u32)>,
+}
+
+pub(crate) fn pre_resize_canvas_size(
     src_w: u32,
     src_h: u32,
     settings: &ExportSettings,
-) -> Option<ExportGeometry> {
-    if src_w == 0 || src_h == 0 {
-        return None;
-    }
-
+) -> PreResizeCanvas {
     let border = settings
         .border
         .as_ref()
@@ -224,13 +230,33 @@ fn compute_export_geometry(
         .pad
         .as_ref()
         .and_then(|pad| calculate_pad_target(bordered_w, bordered_h, pad));
+    let (canvas_w, canvas_h) = pad_target.unwrap_or((bordered_w, bordered_h));
+    PreResizeCanvas {
+        canvas_w,
+        canvas_h,
+        border,
+        pad_target,
+    }
+}
 
-    if border.is_none() && pad_target.is_none() {
+fn compute_export_geometry(
+    src_w: u32,
+    src_h: u32,
+    settings: &ExportSettings,
+) -> Option<ExportGeometry> {
+    if src_w == 0 || src_h == 0 {
         return None;
     }
 
-    let (canvas_w, canvas_h) = pad_target.unwrap_or((bordered_w, bordered_h));
-    let pad_ratio = pad_target
+    let pre = pre_resize_canvas_size(src_w, src_h, settings);
+    let (border_src_x, border_src_y) = pre.border.unwrap_or((0, 0));
+
+    if pre.border.is_none() && pre.pad_target.is_none() {
+        return None;
+    }
+
+    let pad_ratio = pre
+        .pad_target
         .and(settings.pad.as_ref())
         .map(|pad| pad.ratio_width as f64 / pad.ratio_height as f64);
 
@@ -239,8 +265,8 @@ fn compute_export_geometry(
         src_h,
         border_src_x,
         border_src_y,
-        canvas_w,
-        canvas_h,
+        pre.canvas_w,
+        pre.canvas_h,
         settings.resize.as_ref(),
         pad_ratio,
     ))
@@ -261,7 +287,9 @@ fn compute_fused_geometry(
     // The padded canvas only approximates the ratio in whole pixels; derive the
     // resized edge from the ratio itself so e.g. 4:5 at 1080 wide is always 1350.
     let (final_w, final_h) = match (pad_ratio, resize_opts) {
-        (Some(ratio), Some(opts)) if (final_w, final_h) != (canvas_w, canvas_h) => {
+        (Some(ratio), Some(opts))
+            if opts.value != 0 && (final_w, final_h) != (canvas_w, canvas_h) =>
+        {
             if resize_fixes_width(&opts.mode, canvas_w, canvas_h) {
                 (final_w, (final_w as f64 / ratio).round() as u32)
             } else {
@@ -515,7 +543,7 @@ fn apply_export_geometry(
             let (target_w, target_h) = resize_target(src_w, src_h, export_settings.resize.as_ref());
             if target_w != src_w || target_h != src_h {
                 image = resize_unclamped(image, |image| {
-                    image.resize(target_w, target_h, imageops::FilterType::Lanczos3)
+                    image.resize_exact(target_w, target_h, imageops::FilterType::Lanczos3)
                 });
             }
             if let Some(sharpening) = &export_settings.output_sharpening {
@@ -591,3 +619,7 @@ pub fn upscale_factor(adjustments: &Value) -> u32 {
         1
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_geometry_tests.rs"]
+mod tests;
