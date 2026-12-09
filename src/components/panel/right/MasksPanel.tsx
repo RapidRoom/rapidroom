@@ -92,6 +92,7 @@ import {
   setToolActive,
   toggleToolActive,
 } from '../../../utils/adjustments';
+import { DefaultLookContext } from '../../../hooks/rapidroom/useClassicLook';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, Panel, type Option } from '../../../types/ui';
 import type { AppSettings } from '../../../types/settings';
@@ -407,6 +408,14 @@ function MasksListRoot({ children, onClick }: { children: React.ReactNode; onCli
 }
 
 export default function MasksPanel() {
+  return (
+    <DefaultLookContext.Provider value={true}>
+      <MasksPanelContent />
+    </DefaultLookContext.Provider>
+  );
+}
+
+function MasksPanelContent() {
   const { t } = useTranslation();
   const { setAdjustments } = useEditorActions();
   const isAiFree = useSettingsStore((s) => s.appSettings?.aiProvider === 'ai-free');
@@ -1079,7 +1088,11 @@ export default function MasksPanel() {
       onDragEnd={handleDragEnd}
       collisionDetection={pointerWithin}
     >
-      <div className="flex flex-col h-full select-none overflow-hidden" onContextMenu={handlePanelContextMenu}>
+      <div
+        className="flex flex-col h-full select-none overflow-hidden"
+        data-theme-scope="panel"
+        onContextMenu={handlePanelContextMenu}
+      >
         <PanelHeader title={t('editor.masks.maskingTitle')}>
           <button
             className={clsx(
@@ -1336,7 +1349,7 @@ export default function MasksPanel() {
 
       <DragOverlay dropAnimation={{ duration: 150, easing: 'cubic-bezier(0.18, 0.67, 0.6, 1.22)' }}>
         {activeDragItem ? (
-          <div className="w-(--sidebar-width,280px) pointer-events-none">
+          <div className="w-(--sidebar-width,280px) pointer-events-none" data-theme-scope="">
             {activeDragItem.type === 'Container' && activeDragItem.item && (
               <Text
                 as="div"

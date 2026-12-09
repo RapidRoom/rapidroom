@@ -1,8 +1,10 @@
+pub(crate) mod clipping_preview;
 mod commands;
 pub(crate) mod focus_map;
 pub(crate) mod influence;
 pub(crate) mod launch;
 pub(crate) mod plugins;
+pub(crate) mod print_proof;
 pub(crate) mod runtime;
 pub(crate) mod thumbnail_cli;
 

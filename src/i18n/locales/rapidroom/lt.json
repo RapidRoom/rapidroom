@@ -1,4 +1,40 @@
 {
+  "batchStyles": {
+    "all": "Visi…",
+    "applied_few": "Stilius pritaikytas {{count}} nuotraukoms",
+    "applied_many": "Stilius pritaikytas · Nuotraukos: {{count}}",
+    "applied_one": "Stilius pritaikytas {{count}} nuotraukai",
+    "applied_other": "Stilius pritaikytas · Nuotraukos: {{count}}",
+    "apply": "Taikyti stilių",
+    "canceled": "Atšaukta",
+    "empty": "Stilių nerasta",
+    "failed_few": "{{count}} klaidos",
+    "failed_many": "{{count}} klaidų",
+    "failed_one": "{{count}} klaida",
+    "failed_other": "{{count}} klaidų",
+    "full_few": "{{count}} nuotraukoms jau pritaikyti 3 stiliai. Ar jas praleisti ir taikyti stilių likusioms?",
+    "full_many": "Nuotraukų, kurioms jau pritaikyti 3 stiliai: {{count}}. Praleisti jas ir taikyti stilių likusioms?",
+    "full_one": "{{count}} nuotraukai jau pritaikyti 3 stiliai. Ar ją praleisti ir taikyti stilių likusioms?",
+    "full_other": "Nuotraukų, kurioms jau pritaikyti 3 stiliai: {{count}}. Praleisti jas ir taikyti stilių likusioms?",
+    "history": "Stilius: {{name}}",
+    "large_few": "Taikyti šį stilių {{count}} nuotraukoms?",
+    "large_many": "Taikyti šį stilių pasirinktoms nuotraukoms ({{count}})?",
+    "large_one": "Taikyti šį stilių {{count}} nuotraukai?",
+    "large_other": "Taikyti šį stilių pasirinktoms nuotraukoms ({{count}})?",
+    "reading": "Tikrinamos nuotraukos ({{current}} iš {{total}})",
+    "restored_few": "Atkurtos {{count}} nuotraukos",
+    "restored_many": "Atkurta {{count}} nuotraukų",
+    "restored_one": "Atkurta {{count}} nuotrauka",
+    "restored_other": "Atkurta {{count}} nuotraukų",
+    "skip": "Praleisti šias nuotraukas",
+    "skipped_few": "Praleistos {{count}} nuotraukos (3 stiliai)",
+    "skipped_many": "Praleista {{count}} nuotraukų (3 stiliai)",
+    "skipped_one": "Praleista {{count}} nuotrauka (3 stiliai)",
+    "skipped_other": "Praleista {{count}} nuotraukų (3 stiliai)",
+    "undoHistory": "Atšaukti stiliaus taikymą atrinktoms nuotraukoms",
+    "undoing": "Atkuriamos nuotraukos ({{current}} iš {{total}})",
+    "writing": "Taikomas stilius ({{current}} iš {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
@@ -10,6 +46,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Baltos spalvos balansas: {{preset}}",
+        "asShot": "Kaip fotografuota",
+        "custom": "Pasirinktinis",
+        "daylight": "Dienos šviesa",
+        "cloudy": "Debesuota",
+        "shade": "Šešėlis",
+        "tungsten": "Kaitrinė lempa",
+        "fluorescent": "Liuminescencinė",
+        "flash": "Blykstė"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",
@@ -24,7 +74,15 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
@@ -178,6 +236,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -208,6 +267,7 @@
       "favorites": "Favorites",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Neseniai naudoti",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Add to favorites",
@@ -224,6 +284,7 @@
       "replace": "Choose another reference",
       "unavailable": "Reference image unavailable"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Reference View (Shift+R)"
@@ -242,6 +303,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
@@ -261,6 +331,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Pašalinti privačius metaduomenis",
+      "removePrivateMetadataTooltip": "Pašalina fotoaparato ir objektyvo serijos numerius, savininko vardą, unikalų vaizdo ID, MakerNote ir nukopijuotą šaltinio XMP. Išsaugo autorių, autorių teises bei RapidRoom įvertinimus ir raktažodžius."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -429,6 +503,19 @@
     }
   },
   "modals": {
+    "createPresetFromEdit": {
+      "geometry": "Apkarpymas, transformavimas ir objektyvo korekcija",
+      "loading": "Tikrinami numatytieji nuotraukos nustatymai…",
+      "noChanges": "Šis redagavimas atitinka numatytuosius nuotraukos nustatymus.",
+      "noFolder": "Be aplanko",
+      "saveFailed": "Nepavyko išsaugoti šio šablono."
+    },
+    "copyPaste": {
+      "groups": {
+        "tone": "Tonas",
+        "defringe": "Defringe"
+      }
+    },
     "denoise": {
       "batchProgressText": "Denoising {{current}} of {{total}}...",
       "btnBatchDenoise": "Batch Denoise & Save",
@@ -662,10 +749,12 @@
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
-      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymap": "Classic shortcuts",
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout and gives sliders, sections and buttons a flat grey look. Classic dark is the same with darker greys. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetClassic": "Classic",
+      "workspacePresetClassicDark": "Classic dark",
       "xmpNaming": "XMP File Names",
       "xmpNamingDesc": "How new XMP files are named. RapidRoom reads both names; if a photo has both, it uses the one changed last.",
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
@@ -694,7 +783,8 @@
     },
     "data": {
       "modals": {
-        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite."
+        "searchIndexMessage": "Ar tikrai norite išvalyti paieškos indeksą?\n\nKiekvieno aplanko indeksas bus iš naujo sukurtas fone, kai kitą kartą jį atidarysite.",
+        "immichExportsMessage": "Ar tikrai norite išvalyti išsaugotus Immich eksportus?\n\nTai eksportai, kurių nepavyko įkelti. Vėliau jų atkurti nebus galima."
       },
       "storage": {
         "searchIndex": "Paieškos indeksas",
@@ -704,7 +794,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich eksportai",
+        "immichExportsDesc": "Eksportai, kurių nepavyko įkelti į Immich; paliekami, kad galėtumėte juos atkurti. Paleidžiant RapidRoom pašalinami tie, kurie saugomi ilgiau nei 30 dienų."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -715,6 +807,16 @@
     },
     "keybinds": {
       "actions": {
+        "apply_favorite_preset_1": "Taikyti mėgstamą išankstinį nustatymą 1",
+        "apply_favorite_preset_2": "Taikyti mėgstamą išankstinį nustatymą 2",
+        "apply_favorite_preset_3": "Taikyti mėgstamą išankstinį nustatymą 3",
+        "apply_favorite_preset_4": "Taikyti mėgstamą išankstinį nustatymą 4",
+        "apply_favorite_preset_5": "Taikyti mėgstamą išankstinį nustatymą 5",
+        "apply_favorite_preset_6": "Taikyti mėgstamą išankstinį nustatymą 6",
+        "apply_favorite_preset_7": "Taikyti mėgstamą išankstinį nustatymą 7",
+        "apply_favorite_preset_8": "Taikyti mėgstamą išankstinį nustatymą 8",
+        "apply_favorite_preset_9": "Taikyti mėgstamą išankstinį nustatymą 9",
+        "focus_preset_search": "Aktyvuoti išankstinių nustatymų paiešką",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",
@@ -820,6 +922,13 @@
     "title": "History",
     "user": "User"
   },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
+  },
   "lightroomWorkspace": {
     "agxProfile": "RapidRoom AgX",
     "basic": "Basic",
@@ -838,6 +947,8 @@
     "develop": "Develop",
     "effects": "Effects",
     "extra": "Extra RapidRoom controls",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}",
     "fit": "Fit",
     "grading": "Color Grading",
     "healing": "Healing",
@@ -868,9 +979,50 @@
       }
     }
   },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_few": "{{count}} files will be moved to the trash:",
+    "files_many": "{{count}} files will be moved to the trash:",
+    "files_one": "{{count}} file will be moved to the trash:",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_few": "Move {{count}} files to the trash",
+    "confirm_many": "Move {{count}} files to the trash",
+    "confirm_one": "Move {{count}} file to the trash",
+    "confirm_other": "Move {{count}} files to the trash"
+  },
   "masks": {
     "types": {
       "polygon": "Daugiakampis"
     }
+  },
+  "printProof": {
+    "title": "Soft proof",
+    "enabled": "Preview printer/paper colours",
+    "exportEnabled": "Convert to chosen ICC profile",
+    "chooseProfile": "Choose a local ICC profile…",
+    "intent": "Rendering intent",
+    "relative": "Relative colorimetric",
+    "perceptual": "Perceptual",
+    "bpc": "Black point compensation",
+    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
+    "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
+    "exportTitle": "Output colour profile",
+    "profilePath": "ICC profile path",
+    "useProfile": "Use profile"
   }
 }

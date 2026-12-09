@@ -1,0 +1,14 @@
+{
+  "id": "shrink-b2b-library",
+  "title": "Keep RapidRoom library, render and decode code out of files shared with upstream",
+  "category": "ci",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (fork shrink, part of #512)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves RapidRoom's own functions, types and constants (some started as copies of upstream functions; UPSTREAM-SYNC.md lists those) out of render/commands.rs, tagging/mod.rs, albums.rs, listing.rs, raw_processing.rs, merge/mod.rs, file_ops.rs, sidecars.rs, thumbnails.rs, ai/tiling.rs and video/audio.rs into sibling rapidroom_*.rs modules. Upstream items stay, including ones RapidRoom has edited. Command wrappers whose names already exist in a sibling stay in the upstream file. Call sites and the test list are unchanged. No behaviour change."
+}

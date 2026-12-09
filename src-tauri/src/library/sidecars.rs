@@ -14,8 +14,8 @@ use crate::library::rapidroom_history::{Actor, append_history_locked, emit_warni
 use crate::library::tagging::COLOR_TAG_PREFIX;
 use crate::library::thumbnails::{
     add_to_thumbnail_queue, emit_thumbnail_cache_setup_error, emit_thumbnail_generated,
-    generate_single_thumbnail_and_cache, has_ai_patches, increment_thumbnail_progress,
-    resolve_thumbnail_cache_dir, stream_thumbnail_regeneration,
+    generate_single_thumbnail_and_cache, increment_thumbnail_progress, resolve_thumbnail_cache_dir,
+    stream_thumbnail_regeneration,
 };
 use crate::metadata::sidecar::{
     ImageFlag, ImageMetadata, apply_user_flag, apply_user_rating,
@@ -27,7 +27,6 @@ use crate::render::cache_utils::ThumbnailSourceFingerprint;
 use crate::render::gpu::context::get_or_init_gpu_context;
 use image::DynamicImage;
 use rayon::prelude::*;
-use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
@@ -95,238 +94,6 @@ pub async fn save_metadata_and_update_thumbnail(
     .map_err(|error| error.to_string())?
 }
 
-pub(crate) fn save_metadata_and_update_thumbnail_blocking(
-    path: String,
-    adjustments: Value,
-    history: Option<(Value, Value)>,
-    app_handle: AppHandle,
-) -> Result<(ImageMetadata, Option<String>), String> {
-    let state = app_handle.state::<AppState>();
-    let (source_path, sidecar_path) = parse_virtual_path(&path);
-    ensure_card_writable(&source_path)?;
-    let lens_db = crate::adjustments::lens_correction::database();
-    let source_id = crate::ai::jobs::source_id(&source_path);
-
-    let settings = load_settings(app_handle.clone()).unwrap_or_else(|_| AppSettings {
-        enable_xmp_sync: Some(false),
-        ..Default::default()
-    });
-    let exif = crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path).exif;
-    let mut had_ai_work = false;
-    let mut stripped_ai_results = false;
-    let update = |current: &mut ImageMetadata| {
-        if current.exif.is_none() {
-            current.exif = exif;
-        }
-        had_ai_work = crate::ai::jobs::needs_generation(&current.adjustments, &source_path);
-        let mut final_adjustments = adjustments;
-        let dropped = crate::video::ai_maps::drop_clip_maps(&mut final_adjustments, &source_path);
-        stripped_ai_results = source_id.as_ref().is_some_and(|source_id| {
-            crate::ai::jobs::reconcile_ai_results(
-                &mut final_adjustments,
-                &current.adjustments,
-                source_id,
-                true,
-            )
-        }) || (dropped
-            && crate::ai::jobs::has_ai_results(&final_adjustments));
-        resolve_lens_params_in_adjustments(
-            &mut final_adjustments,
-            &current.exif,
-            lens_db,
-            &source_path,
-        );
-        current.adjustments = final_adjustments;
-    };
-    let (metadata, history_warning) = save_develop_metadata_with_history(
-        &source_path,
-        &sidecar_path,
-        &settings,
-        history,
-        update,
-    )?;
-
-    if stripped_ai_results {
-        crate::ai::jobs::enqueue(&app_handle, std::slice::from_ref(&path), true);
-    } else if had_ai_work && !crate::ai::jobs::needs_generation(&metadata.adjustments, &source_path)
-    {
-        crate::ai::jobs::resolve(&app_handle, std::slice::from_ref(&path));
-    }
-
-    queue_import_thumbnail_refresh(path, app_handle.clone(), &state);
-    Ok((metadata, history_warning))
-}
-
-fn queue_import_thumbnail_refresh(
-    path: String,
-    app_handle: AppHandle,
-    state: &tauri::State<'_, AppState>,
-) {
-    let gpu_context = get_or_init_gpu_context(state, &app_handle).ok();
-    let app_handle_clone = app_handle.clone();
-    let path_clone = path.clone();
-
-    add_to_thumbnail_queue(state, 1, &app_handle);
-
-    thread::spawn(move || {
-        let state = app_handle_clone.state::<AppState>();
-        let settings = load_settings(app_handle_clone.clone()).unwrap_or_default();
-
-        let thumb_cache_dir = match resolve_thumbnail_cache_dir(&app_handle_clone) {
-            Ok(dir) => dir,
-            Err(e) => {
-                log::warn!(
-                    "Unable to initialize thumbnail cache directory for '{}': {}",
-                    path_clone,
-                    e
-                );
-                emit_thumbnail_cache_setup_error(&app_handle_clone, &path_clone, &e);
-                increment_thumbnail_progress(&state, &app_handle_clone);
-                return;
-            }
-        };
-
-        let result = generate_single_thumbnail_and_cache(
-            &path_clone,
-            &thumb_cache_dir,
-            gpu_context.as_ref(),
-            // Import can run while the editor still holds pixels from an earlier file.
-            None,
-            true,
-            &app_handle_clone,
-            &settings,
-        );
-
-        if let Some((small_path, medium_path, rating, is_edited)) = result {
-            emit_thumbnail_generated(
-                &app_handle_clone,
-                &path_clone,
-                &small_path,
-                &medium_path,
-                rating,
-                is_edited,
-            );
-        }
-
-        increment_thumbnail_progress(&state, &app_handle_clone);
-    });
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BatchSidecarFailure {
-    pub path: String,
-    pub error: String,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BatchSidecarResult {
-    pub succeeded: Vec<String>,
-    pub failed: Vec<BatchSidecarFailure>,
-}
-
-pub(crate) fn apply_adjustments_to_path(
-    path: &str,
-    adjustments: &Value,
-    regenerates_ai: bool,
-    settings: &AppSettings,
-    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
-) -> Result<(bool, Option<String>), String> {
-    let (source_path, sidecar_path) = parse_virtual_path(path);
-
-    let fallback_exif =
-        crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path).exif;
-    let source_id = regenerates_ai
-        .then(|| crate::ai::jobs::source_id(&source_path))
-        .flatten();
-
-    let before = std::cell::RefCell::new(Value::Null);
-    let mut needs_ai_work = false;
-    let (metadata, history_warning) = update_sidecar_file_with(
-        &sidecar_path,
-        |existing_metadata| {
-            if existing_metadata.exif.is_none() {
-                existing_metadata.exif = fallback_exif.clone();
-            }
-            apply_raw_defaults_and_resolve_auto_lens(
-                existing_metadata,
-                &source_path,
-                &sidecar_path,
-                settings,
-                lens_db,
-            );
-
-            let mut new_adjustments = existing_metadata.adjustments.clone();
-            if new_adjustments.is_null() {
-                new_adjustments = default_adjustments(&source_path);
-            }
-            let before_value = new_adjustments.clone();
-            *before.borrow_mut() = before_value.clone();
-
-            // AI results pasted from another photo are dropped and regenerated for this one
-            // by the AI job tracker (upstream).
-            let mut pasted = adjustments.clone();
-            crate::video::ai_maps::drop_clip_maps(&mut pasted, &source_path);
-            if let Some(source_id) = &source_id {
-                crate::ai::jobs::reconcile_ai_results(&mut pasted, &before_value, source_id, false);
-            }
-
-            if let (Some(new_map), Some(pasted_map)) =
-                (new_adjustments.as_object_mut(), pasted.as_object())
-            {
-                // A pasted lens is a new choice of lens, so its values are
-                // resolved afresh instead of keeping the old evaluation.
-                if (pasted_map.contains_key("lensMaker") || pasted_map.contains_key("lensModel"))
-                    && !pasted_map.contains_key("lensDistortionParams")
-                {
-                    new_map.remove("lensDistortionParams");
-                }
-                for (k, v) in pasted_map {
-                    new_map.insert(k.clone(), v.clone());
-                }
-            }
-
-            normalize_lens_policy_version(&before_value, adjustments, &mut new_adjustments, 100.0);
-            resolve_lens_params_in_adjustments(
-                &mut new_adjustments,
-                &existing_metadata.exif,
-                lens_db,
-                &source_path,
-            );
-
-            if let Some(source_id) = &source_id
-                && crate::ai::jobs::has_pending_jobs(&new_adjustments, path, source_id)
-            {
-                needs_ai_work = true;
-            }
-
-            existing_metadata.adjustments = new_adjustments;
-        },
-        |saved| {
-            append_history_locked(
-                &sidecar_path,
-                &before.borrow(),
-                &saved.adjustments,
-                "Paste / Sync (Library)",
-                Actor::User,
-            )
-            .err()
-        },
-    )?;
-
-    if settings.enable_xmp_sync.unwrap_or(false) {
-        sync_metadata_to_xmp(
-            &source_path,
-            &sidecar_path,
-            &metadata,
-            settings.create_xmp_if_missing.unwrap_or(false),
-        );
-    }
-
-    Ok((needs_ai_work, history_warning))
-}
-
 #[tauri::command]
 pub async fn apply_adjustments_to_paths(
     paths: Vec<String>,
@@ -387,66 +154,6 @@ pub async fn apply_adjustments_to_paths(
     })
     .await
     .map_err(|e| format!("Task failed: {}", e))
-}
-
-pub(crate) fn reset_adjustments_for_path(
-    path: &str,
-    to_neutral: bool,
-    settings: &AppSettings,
-    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
-) -> Result<Option<String>, String> {
-    let (source_path, sidecar_path) = parse_virtual_path(path);
-    let fallback_exif = (!to_neutral
-        && crate::decode::formats::is_raw_file(&source_path)
-        && settings.develop_defaults.auto_lens_correction)
-        .then(|| crate::metadata::exif_processing::read_exif_for_query(&sidecar_path, &source_path))
-        .flatten();
-
-    let before = std::cell::RefCell::new(Value::Null);
-    // Reset and Style (`appliedPreset`) removal happen in one locked sidecar transaction.
-    let (metadata, history_warning) = update_sidecar_file_clearing_applied_preset_with(
-        &sidecar_path,
-        |existing_metadata| {
-            *before.borrow_mut() = existing_metadata.adjustments.clone();
-            if to_neutral {
-                existing_metadata.adjustments =
-                    crate::render::adjustment_utils::neutral_adjustments();
-            } else {
-                if existing_metadata.exif.is_none() {
-                    existing_metadata.exif = fallback_exif.clone();
-                }
-                existing_metadata.adjustments = default_adjustments(&source_path);
-                apply_default_raw_lens_policy(
-                    existing_metadata,
-                    &source_path,
-                    &sidecar_path,
-                    settings,
-                    lens_db,
-                );
-            }
-        },
-        |saved| {
-            append_history_locked(
-                &sidecar_path,
-                &before.borrow(),
-                &saved.adjustments,
-                "Reset (Library)",
-                Actor::User,
-            )
-            .err()
-        },
-    )?;
-
-    if settings.enable_xmp_sync.unwrap_or(false) {
-        sync_metadata_to_xmp(
-            &source_path,
-            &sidecar_path,
-            &metadata,
-            settings.create_xmp_if_missing.unwrap_or(false),
-        );
-    }
-
-    Ok(history_warning)
 }
 
 #[tauri::command]
@@ -521,77 +228,6 @@ pub fn run_batch_workers<T: Send>(items: impl Iterator<Item = T> + Send, work: i
             });
         }
     });
-}
-
-pub(crate) fn apply_auto_lens_correction_to_path(
-    path: &str,
-    settings: &AppSettings,
-    lens_db: Option<&crate::adjustments::lens_correction::LensDatabase>,
-) -> Result<Option<String>, String> {
-    let (source_path, sidecar_path) = parse_virtual_path(path);
-    let fallback_exif =
-        crate::metadata::sidecar::load_sidecar_with_exif(&sidecar_path, &source_path).exif;
-
-    let before = std::cell::RefCell::new(Value::Null);
-    let (metadata, history_warning) = update_sidecar_file_with(
-        &sidecar_path,
-        |existing_metadata| {
-            if existing_metadata.exif.is_none() {
-                existing_metadata.exif = fallback_exif.clone();
-            }
-            if existing_metadata.adjustments.is_null() {
-                crate::decode::raw_processing::apply_camera_crop_default_from_path(
-                    &mut existing_metadata.adjustments,
-                    &source_path,
-                );
-            }
-            if existing_metadata.adjustments.is_null() {
-                existing_metadata.adjustments = default_adjustments(&source_path);
-            }
-            *before.borrow_mut() = existing_metadata.adjustments.clone();
-
-            if let Some(obj) = existing_metadata.adjustments.as_object_mut() {
-                for (key, value) in
-                    crate::adjustments::develop_defaults::auto_lens_correction_adjustments()
-                {
-                    obj.insert(key.to_string(), value);
-                }
-                obj.insert(
-                    "cameraLensCorrectionVersion".to_string(),
-                    serde_json::json!(1),
-                );
-                obj.remove("lensDistortionParams");
-            }
-
-            resolve_lens_params_in_adjustments(
-                &mut existing_metadata.adjustments,
-                &existing_metadata.exif,
-                lens_db,
-                &source_path,
-            );
-        },
-        |saved| {
-            append_history_locked(
-                &sidecar_path,
-                &before.borrow(),
-                &saved.adjustments,
-                "Auto lens correction (Library)",
-                Actor::User,
-            )
-            .err()
-        },
-    )?;
-
-    if settings.enable_xmp_sync.unwrap_or(false) {
-        sync_metadata_to_xmp(
-            &source_path,
-            &sidecar_path,
-            &metadata,
-            settings.create_xmp_if_missing.unwrap_or(false),
-        );
-    }
-
-    Ok(history_warning)
 }
 
 #[tauri::command]
@@ -730,10 +366,15 @@ async fn update_sidecars_from_images(
                             create_xmp_if_missing,
                         );
                     }
-                    // A fast analysis base cannot stand in for native repair coordinates,
-                    // which require a fresh full-resolution base for the thumbnail.
+                    // #672: this base has no lateral-CA alignment, so a recipe with TCA decodes its own.
                     Ok(fingerprint
-                        .filter(|_| !fast_decode || !has_ai_patches(&existing_metadata.adjustments))
+                        .filter(|_| {
+                            crate::adjustments::rapidroom_lateral_ca::for_recipe(
+                                path,
+                                &existing_metadata.adjustments,
+                            )
+                            .is_none()
+                        })
                         .map(|fingerprint| (image, fingerprint)))
                 })()
                 .map_err(|e| eprintln!("Failed to apply {} to {}: {}", operation, path, e))
@@ -1004,33 +645,6 @@ pub async fn clear_all_sidecars(root_path: String) -> Result<usize, String> {
         .map_err(|error| error.to_string())?
 }
 
-pub(crate) fn clear_all_sidecars_blocking(root_path: String) -> Result<usize, String> {
-    ensure_card_writable(Path::new(&root_path))?;
-    if !Path::new(&root_path).exists() {
-        return Err(format!("Root path does not exist: {}", root_path));
-    }
-
-    let mut deleted_count = 0;
-    let walker = WalkDir::new(root_path).into_iter();
-
-    for entry in walker.filter_map(|e| e.ok()) {
-        let path = entry.path();
-        if path.is_file()
-            && let Some(extension) = path.extension()
-            && (extension == "rrdata" || extension == "rrexif" || extension == "rrhistory")
-            && !is_card_read_only_path(path)
-        {
-            if fs::remove_file(path).is_ok() {
-                deleted_count += 1;
-            } else {
-                eprintln!("Failed to delete sidecar file: {:?}", path);
-            }
-        }
-    }
-
-    Ok(deleted_count)
-}
-
 #[tauri::command]
 pub async fn create_virtual_copy(
     source_virtual_path: String,
@@ -1048,55 +662,4 @@ pub async fn create_virtual_copy(
     })
     .await
     .map_err(|error| error.to_string())?
-}
-
-pub(crate) fn create_virtual_copy_on_disk(source_virtual_path: &str) -> Result<String, String> {
-    let (source_path, source_sidecar_path) = parse_virtual_path(source_virtual_path);
-    ensure_card_writable(&source_path)?;
-
-    let new_copy_id = crate::library::rapidroom_history::fresh_virtual_copy_id(&source_path);
-    let new_virtual_path = format!("{}?vc={}", source_path.to_string_lossy(), new_copy_id);
-    let (_, new_sidecar_path) = parse_virtual_path(&new_virtual_path);
-
-    let default_json =
-        serde_json::to_string_pretty(&ImageMetadata::default()).map_err(|e| e.to_string())?;
-
-    {
-        let _layout = crate::metadata::sidecar::SIDECAR_LAYOUT_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-
-        // A virtual copy takes one complete atomic snapshot and writes a new
-        // destination; it does not modify or need a write lock on the source.
-        let mut value = if source_sidecar_path.exists() {
-            let bytes = fs::read(&source_sidecar_path).map_err(|e| e.to_string())?;
-            serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?
-        } else {
-            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
-        };
-        value
-            .as_object_mut()
-            .ok_or("Virtual-copy sidecar must be an object")?
-            .remove("stack");
-        let json_string = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-        write_file_atomic(&new_sidecar_path, json_string.as_bytes()).map_err(|e| e.to_string())?;
-
-        // The library hides the original when only virtual copy sidecars exist.
-        let primary_sidecar_path = crate::metadata::sidecar::get_primary_sidecar_path(&source_path);
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&primary_sidecar_path)
-        {
-            Ok(mut file) => {
-                use std::io::Write;
-                file.write_all(default_json.as_bytes())
-                    .map_err(|e| e.to_string())?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e.to_string()),
-        }
-    }
-
-    Ok(new_virtual_path)
 }

@@ -1,0 +1,12 @@
+{
+  "id": "706-video-still-lateral-ca",
+  "title": "Fix lens color fringing on raw stills in videos and slideshows",
+  "category": "fix",
+  "landed": "2026-12-06",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Raw timeline stills with active lens TCA now align red and blue before raw color noise reduction, like the photo editor. Timelapse proxies continue to apply TCA after decoding."
+}

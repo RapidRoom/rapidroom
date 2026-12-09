@@ -1,0 +1,13 @@
+{
+  "id": "test-photos-fetch",
+  "title": "Download helper for RapidRoom's own CC0 test photos",
+  "category": "ci",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "rapidroom/regression/fetch-test-photos.sh downloads the 57 raws of RapidRoom/test-photos release v1 and checks each against SHA-256 hashes pinned in this repo. No regression case uses them yet."
+}

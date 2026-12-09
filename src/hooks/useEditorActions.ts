@@ -59,8 +59,8 @@ import { Invokes } from '../types/invokes';
 import { type Option, Panel } from '../types/ui';
 import { type SelectedImage } from '../types/editor';
 import { globalImageCache } from '../utils/ImageLRUCache';
-import { followGeometryChange } from '../utils/maskGeometry';
 import i18n from 'i18next';
+import { withAnchors } from '../utils/maskUtils';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import {
   photoEditorImage,
@@ -405,9 +405,8 @@ export function useEditorActions() {
       setEditor((state) => {
         if (isAwaitingRecipe(state)) return state;
         const prev = state.adjustments;
-        const changed = typeof value === 'function' ? value(prev) : { ...prev, ...value };
-        if (changed === prev) return state;
-        const newAdjustments = followGeometryChange(prev, changed, state.selectedImage);
+        const newAdjustments = withAnchors(typeof value === 'function' ? value(prev) : { ...prev, ...value });
+        if (newAdjustments === prev) return state;
         if (state.selectedImage) {
           bufferEditorDraftDuringImport(state.selectedImage.path, newAdjustments);
         }

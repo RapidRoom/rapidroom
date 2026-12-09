@@ -417,6 +417,9 @@ class Smoke:
             from lightroom import run_lightroom_checks
             run_lightroom_checks(self, wait_for, baseline)
         self.step("native preview", {"roi": self.roi, "capture": str(baseline.relative_to(self.case))})
+        if (self.case / "print-proof-test.json").exists():
+            from print_proof import run_proof_checks
+            run_proof_checks(self, wait_for, baseline)
         if (self.case / "zoom-test.json").exists():
             from zoom import run_zoom_checks
             run_zoom_checks(self, wait_for)
@@ -451,6 +454,23 @@ class Smoke:
         if (self.case / "xmp-photo-policy-test.json").exists():
             from xmp_photo_policy import run_photo_policy_checks
             run_photo_policy_checks(self, wait_for)
+        if (self.case / "lightroom-import-test.json").exists():
+            from lightroom_import import run_lightroom_import_checks
+            run_lightroom_import_checks(self, wait_for, baseline)
+            final = self.snapshot("final")
+            if final["errors"]:
+                raise RuntimeError("Frontend errors: " + str(final["errors"]))
+            request(self.url + "/window", method="DELETE")
+            app.wait(timeout=10)
+            if app.returncode != 0:
+                raise RuntimeError("App did not quit cleanly")
+            native_errors = [line for line in (self.case / "app.log").read_text().splitlines()
+                             if re.search(r"\[ERROR\]|CRITICAL|panicked at|Segmentation fault", line)]
+            if native_errors:
+                raise RuntimeError("Native errors: " + str(native_errors))
+            self.step("clean exit and no frontend/native errors", {"exit_code": app.returncode})
+            self.result["passed"] = True
+            return
         if (self.case / "untrusted-text-test.json").exists():
             from untrusted_text import run_untrusted_checks
             run_untrusted_checks(self.case, self, wait_for, baseline)
@@ -517,6 +537,9 @@ class Smoke:
         self.key("KeyE", "e")
         wait_for(lambda: self.execute("return [...document.querySelectorAll('button[aria-haspopup=listbox]')]"
                                       ".some(e=>e.innerText.trim()==='Custom folder');"), "Export panel")
+        if (self.case / "print-proof-test.json").exists():
+            from print_proof import prepare_export
+            prepare_export(self, wait_for)
         self.execute("""[...document.querySelectorAll('button[aria-haspopup=listbox]')]
           .find(e=>e.innerText.trim()==='Custom folder').click();return true;""")
         wait_for(lambda: self.execute("return !!document.querySelector('[role=listbox]');"), "destination choices")
@@ -536,6 +559,9 @@ class Smoke:
             image.load()
             if image.format != "JPEG" or image.size != (4608, 3072):
                 raise RuntimeError("Incorrect JPEG format or dimensions")
+        if (self.case / "print-proof-test.json").exists():
+            from print_proof import check_export
+            check_export(self, files[0])
         self.capture("export-done")
         self.step("GUI JPEG export", {"file": str(files[0].relative_to(self.case)), "sha256": sha(files[0])})
         if (self.case / "atomic-exports-test.json").exists():
@@ -628,7 +654,7 @@ def launch(args):
         raise RuntimeError("Fixture differs from the published CC0 corpus")
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    if args.mcp_clients and not args.crop_noop and not args.point_color_mcp and not args.mask_probe:
+    if args.mcp_clients and not args.crop_noop and not args.point_color_mcp and not args.mask_probe and not args.lightroom_import:
         # Resolve version-manager wrappers before isolating the app's XDG paths.
         for name in ("claude", "codex"):
             binary = shutil.which(name)
@@ -735,6 +761,13 @@ def launch(args):
         save(case / "mcp-history-test.json", {"issue": 115, "real_model_requests": True})
     if args.mcp_packaging:
         save(case / "mcp-packaging-test.json", {"issue": 135, "control_default": False})
+    if args.print_proof_profile:
+        (case / "profiles").mkdir()
+        proof = args.print_proof_profile.resolve()
+        output = args.print_export_profile.resolve()
+        shutil.copy2(proof, case / "profiles/proof.icc")
+        shutil.copy2(output, case / "profiles/output.icc")
+        save(case / "print-proof-test.json", {"issue": 122, "proof_sha256": sha(proof), "output_sha256": sha(output)})
     if args.style_stack:
         save(case / "style-stack-test.json", {"issue": 378, "io_mocked": False})
     if args.presets:
@@ -747,6 +780,8 @@ def launch(args):
         save(case / "lightroom-ai-masks-test.json", {"digest":data[20:36].hex().upper(),"real_model_requests":False})
     if args.xmp_photo_policy:
         save(case / "xmp-photo-policy-test.json", {"issue": 218, "real_model_requests": False})
+    if args.lightroom_import:
+        save(case / "lightroom-import-test.json", {"issues": [214, 215], "real_model_requests": False})
     if args.crs_interop:
         save(case / "crs-interop-test.json", {"issue": 161, "real_model_requests": False})
     if args.untrusted_text:
@@ -757,7 +792,7 @@ def launch(args):
         save(case / "mask-probe-test.json", {"issue": 629, "real_model_requests": bool(args.probe_photos),
              "photos": str(args.probe_photos.resolve()) if args.probe_photos else None})
     if args.mcp_clients:
-        if not args.crop_noop and not args.mask_probe and not args.mcp_compact_baseline and not args.point_color_mcp and not args.untrusted_text and not args.crs_interop and not args.lightroom_ai_masks and not args.xmp_photo_policy:
+        if not args.crop_noop and not args.mask_probe and not args.mcp_compact_baseline and not args.point_color_mcp and not args.untrusted_text and not args.crs_interop and not args.lightroom_ai_masks and not args.xmp_photo_policy and not args.lightroom_import:
             save(case / "mcp-clients-test.json", {"clients": ["claude", "codex"], "real_model_requests": True})
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
@@ -768,6 +803,11 @@ def launch(args):
          "lastRootPath": str(case / "input"), "language": "en", "useWgpuRenderer": False,
          "editorPreviewResolution": 1280, "decorations": False,
          "mcpEnabled": args.style_stack or (args.mcp_clients and not args.mcp_packaging)})
+    if args.lightroom_import:
+        settings_path = settings / "settings.json"
+        settings_data = json.loads(settings_path.read_text())
+        settings_data.update(enableXmpSync=False, createXmpIfMissing=False)
+        save(settings_path, settings_data)
     if args.mcp_packaging:
         initial = json.loads((settings / "settings.json").read_text())
         initial.pop("mcpEnabled")
@@ -894,6 +934,8 @@ def main():
     parser.add_argument("--compare-read-only", action="store_true", help="Check real Original/pinned comparison rendering never writes sidecars or legacy EXIF")
     parser.add_argument("--zoom", action="store_true", help="Check wheel stops, continuous pinch and common zoom ceiling")
     parser.add_argument("--viewport", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"), help="Zoom-test native viewport")
+    parser.add_argument("--print-proof-profile", type=Path, help="Local printer/paper ICC for proof on/off native checks")
+    parser.add_argument("--print-export-profile", type=Path, help="Local RGB ICC for native export conversion checks")
     parser.add_argument("--style-stack", action="store_true", help="Check ordered Style stack, manual edits, shared MCP, Undo and reload")
     parser.add_argument("--presets", action="store_true", help="Check grouped preset search, hover, Amount and creation")
     parser.add_argument("--saved-history", action="store_true", help="Check saved History, snapshots, branching, numeric labels and a WebView restart")
@@ -902,6 +944,7 @@ def main():
     parser.add_argument("--jpeg-metadata", action="store_true", help="Check opt-in JPEG culling writes and Undo with independent ExifTool/pixel checks")
     parser.add_argument("--lightroom-ai-masks", type=Path, help="Import an authored synthetic ACR fixture and verify named refusals without model requests")
     parser.add_argument("--xmp-photo-policy", action="store_true", help="Synthetic photo AlreadyApplied, pending draft/history and reusable preset checks")
+    parser.add_argument("--lightroom-import", action="store_true", help="Exercise public Lightroom photo import defaults, parametric curves, and GUI Undo")
     parser.add_argument("--crs-interop", action="store_true", help="Check public CRS import and XML safety without model requests")
     parser.add_argument("--mask-drop", action="store_true", help="Check mask creation drop insertion on a sub-mask row")
     parser.add_argument("--untrusted-text", action="store_true", help="Check hostile descriptive text against real authenticated MCP without model requests")
@@ -910,6 +953,8 @@ def main():
     parser.add_argument("--palette", action="store_true", help="Keyboard-only palette edits, aliases, preview/cancel and Undo")
     parser.add_argument("--inside", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if bool(args.print_proof_profile) != bool(args.print_export_profile):
+        parser.error("Both --print-proof-profile and --print-export-profile are required together")
     global WIDTH, HEIGHT
     if args.viewport:
         if not args.zoom or min(args.viewport) < 700:
@@ -920,7 +965,7 @@ def main():
         WIDTH, HEIGHT = 1800, 1048
     if args.point_color_mcp:
         args.point_color = args.mcp_clients = True
-    if args.mcp_skill or args.mcp_masks or args.mcp_history or args.mcp_measure or args.mcp_revisions or args.mcp_compact or args.mcp_compact_baseline or args.crop_noop or args.mask_probe or args.untrusted_text or args.crs_interop or args.lightroom_ai_masks or args.xmp_photo_policy:
+    if args.mcp_skill or args.mcp_masks or args.mcp_history or args.mcp_measure or args.mcp_revisions or args.mcp_compact or args.mcp_compact_baseline or args.crop_noop or args.mask_probe or args.untrusted_text or args.crs_interop or args.lightroom_ai_masks or args.xmp_photo_policy or args.lightroom_import:
         args.mcp_clients = True
     if args.mcp_skill and (not args.skill_source or not args.skill_source.is_dir()):
         parser.error("--mcp-skill requires --skill-source matching the pinned app commit")

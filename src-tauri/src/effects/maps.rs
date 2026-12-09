@@ -1,5 +1,6 @@
 use crate::render::cache_utils::GEOMETRY_KEYS;
 use crate::render::gpu::compute::MapKey;
+use crate::retouch::live::LiveRetouch;
 
 use crate::render::adjustment_utils::is_effect_enabled;
 use crate::render::geometry::{
@@ -23,8 +24,12 @@ const FRAME_MAP_PREFIX: &str = "rrframe:";
 const MAP_CACHE_CAPACITY: usize = 4;
 const FRAME_MAP_STREAMS: usize = 16;
 
-static LUMA_MAP_CACHE: Mutex<Vec<(u64, Arc<GrayImage>)>> = Mutex::new(Vec::new());
-static RGBA_MAP_CACHE: Mutex<Vec<(u64, Arc<RgbaImage>)>> = Mutex::new(Vec::new());
+type MapCache<T> = Mutex<Vec<(u64, Arc<T>)>>;
+
+static LUMA_MAP_CACHE: MapCache<GrayImage> = Mutex::new(Vec::new());
+static RGBA_MAP_CACHE: MapCache<RgbaImage> = Mutex::new(Vec::new());
+static FOLLOWED_LUMA_CACHE: MapCache<GrayImage> = Mutex::new(Vec::new());
+static FOLLOWED_RGBA_CACHE: MapCache<RgbaImage> = Mutex::new(Vec::new());
 static MAP_CACHE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static MAP_DISK_CACHE_LIMIT_BYTES: AtomicU64 = AtomicU64::new(u64::MAX);
 static FRAME_MAPS: Mutex<Vec<(String, Arc<DynamicImage>)>> = Mutex::new(Vec::new());
@@ -108,6 +113,13 @@ const NORMAL_MAP_USES: &[EffectMapUse] = &[EffectMapUse::global(
     "relightEnabled",
     "relightNormalMap",
 )];
+
+pub fn uses_maps(adjustments: &serde_json::Value) -> bool {
+    DEPTH_MAP_USES
+        .iter()
+        .chain(NORMAL_MAP_USES)
+        .any(|effect| effect.is_enabled(adjustments))
+}
 
 pub fn without_mapped_effects(adjustments: &mut serde_json::Value) {
     for effect in DEPTH_MAP_USES.iter().chain(NORMAL_MAP_USES) {
@@ -305,6 +317,50 @@ pub fn effect_map_key(data_url: &str, adjustments: &serde_json::Value) -> MapKey
     }
 }
 
+fn followed<P: image::Pixel<Subpixel = u8>>(
+    cache: &MapCache<image::ImageBuffer<P, Vec<u8>>>,
+    map: Arc<image::ImageBuffer<P, Vec<u8>>>,
+    key: MapKey,
+    follow: Option<&LiveRetouch>,
+) -> (Arc<image::ImageBuffer<P, Vec<u8>>>, MapKey) {
+    let Some(follow) = follow else {
+        return (map, key);
+    };
+    let mut hasher = DefaultHasher::new();
+    (key.version, follow.key()).hash(&mut hasher);
+    let version = hasher.finish();
+    let moved = MapKey {
+        slot: match key.slot == key.version {
+            true => version,
+            false => key.slot,
+        },
+        version,
+    };
+    let followed = cached_map(cache, moved, || {
+        let mut copy = (*map).clone();
+        let size = copy.dimensions();
+        follow.follow(&mut copy, P::CHANNEL_COUNT as usize, size);
+        Some(copy)
+    });
+    (followed.unwrap_or(map), moved)
+}
+
+pub fn followed_luma_map(
+    map: Arc<GrayImage>,
+    key: MapKey,
+    follow: Option<&LiveRetouch>,
+) -> (Arc<GrayImage>, MapKey) {
+    followed(&FOLLOWED_LUMA_CACHE, map, key, follow)
+}
+
+pub fn followed_rgba_map(
+    map: Arc<RgbaImage>,
+    key: MapKey,
+    follow: Option<&LiveRetouch>,
+) -> (Arc<RgbaImage>, MapKey) {
+    followed(&FOLLOWED_RGBA_CACHE, map, key, follow)
+}
+
 pub fn resolve_luma_map(
     data_url: &str,
     adjustments: &serde_json::Value,
@@ -415,9 +471,23 @@ pub fn build_depth_preview(
     let sampled = image.resize_exact(w * 2, h * 2, FilterType::Nearest);
     let converted =
         crate::masks::generation::build_converted_source_image(&sampled, is_raw, adjustments);
-    let color = warp_effect_map(&converted, geometry.as_ref())
+    let mut color = warp_effect_map(&converted, geometry.as_ref())
         .resize_exact(w, h, FilterType::Triangle)
         .into_rgb8();
+    let mut map = map;
+    if let Some(follow) = crate::retouch::live::following_image(
+        adjustments,
+        path,
+        image::GenericImageView::dimensions(image),
+        (w, h),
+    ) {
+        follow.follow(&mut color, 3, (w, h));
+        match &mut map {
+            DynamicImage::ImageRgba8(normals) => follow.follow(normals, 4, (w, h)),
+            DynamicImage::ImageLuma8(depth) => follow.follow(depth, 1, (w, h)),
+            _ => {}
+        }
+    }
 
     let pixels = (w * h) as usize;
     let mut out = Vec::with_capacity(12 + pixels * if with_normals { 8 } else { 4 });
@@ -447,6 +517,8 @@ fn effect_map_geometry(geometry: Option<&GeometryParams>) -> Option<GeometryPara
     let mut params = geometry?.clone();
     params.lens_vignette_enabled = false;
     params.lens_tca_enabled = false;
+    params.lens_tca_auto = None;
+    params.decoded_lateral_ca = None;
     (!is_geometry_identity(&params)).then_some(params)
 }
 
@@ -537,7 +609,7 @@ fn decode_data_url(data_url: &str) -> Option<DynamicImage> {
 }
 
 fn cached_map<T>(
-    cache: &Mutex<Vec<(u64, Arc<T>)>>,
+    cache: &MapCache<T>,
     map_key: MapKey,
     build: impl FnOnce() -> Option<T>,
 ) -> Option<Arc<T>> {
@@ -566,30 +638,5 @@ fn cached_map<T>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn map_references_cannot_leave_the_cache_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        let _cache = lock_cache_dir_for_test(dir.path().to_path_buf());
-        let outside = dir.path().join("secret.png");
-        RgbaImage::new(2, 2).save(&outside).unwrap();
-
-        for name in [
-            "../secret.png",
-            "a/b.png",
-            "/etc/passwd",
-            outside.to_str().unwrap(),
-            "..",
-            "",
-        ] {
-            assert!(map_file_path(name).is_none(), "{name:?} must be refused");
-            assert!(decode_data_url(&format!("{MAP_REFERENCE_PREFIX}{name}")).is_none());
-        }
-
-        let name = map_file_name(EffectMapKind::Depth, "abc");
-        let path = map_file_path(&name).unwrap();
-        assert_eq!(path.parent().unwrap(), dir.path().join("ai_maps"));
-    }
-}
+#[path = "rapidroom_maps_tests.rs"]
+mod tests;

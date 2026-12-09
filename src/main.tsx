@@ -15,6 +15,7 @@ import '@fontsource/poppins/700.css';
 import '@fontsource/poppins/700-italic.css';
 import { initDisplayScale } from './utils/displayScale';
 import './styles.css';
+import './rapidroom-classic.css';
 
 installFrontendLogBridge();
 initDisplayScale();

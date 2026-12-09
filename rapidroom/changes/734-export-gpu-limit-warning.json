@@ -1,0 +1,13 @@
+{
+  "id": "export-gpu-limit-warning",
+  "title": "Warn before an export is shrunk to the graphics card limit",
+  "category": "fix",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Codex)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Photos whose output would exceed the graphics card's texture limit are exported smaller than requested. The export panel now asks before starting (single and batch), the log records requested and actual sizes, and the CLI, MCP export_images result (optional clampedExports) and export-complete event report them. No pixels change."
+}

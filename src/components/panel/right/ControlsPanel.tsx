@@ -36,6 +36,7 @@ import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/use
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
 import { useShortcut } from '../../../hooks/useShortcuts';
 import type { ParseKeys } from 'i18next';
+import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 
 type AdjustmentSectionName = 'basic' | 'curves' | 'color' | 'details' | 'effects';
 
@@ -50,6 +51,7 @@ function AdjustmentSectionContent(props: {
 }
 
 export default function Controls() {
+  const classic = useClassicVariant() !== null;
   const { t } = useTranslation();
   const analyticsShortcut = useShortcut('toggle_analytics');
   const { showContextMenu } = useContextMenu();
@@ -296,14 +298,10 @@ export default function Controls() {
 
       <SliderDensityScope
         className="grow overflow-y-scroll p-3 flex flex-col gap-2"
-        density={
-          appSettings?.workspacePreset === 'lightroom'
-            ? 'compact'
-            : getAdjustmentDensity(appSettings?.adjustmentDensity)
-        }
+        density={classic ? 'compact' : getAdjustmentDensity(appSettings?.adjustmentDensity)}
       >
         {selectedImage ? (
-          appSettings?.workspacePreset === 'lightroom' ? (
+          classic ? (
             <LightroomDevelopSections />
           ) : (
             visibleSections.map((sectionName) => {
