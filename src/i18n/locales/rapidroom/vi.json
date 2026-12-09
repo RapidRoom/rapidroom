@@ -49,7 +49,8 @@
       "defringePurpleAmount": "Purple amount",
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     }
   },
   "captureTime": {
@@ -155,6 +156,7 @@
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
           "asShotReset": "Reset native white balance to the source's as-shot rendering",
+          "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
@@ -555,6 +557,8 @@
     "develop": "Develop",
     "effects": "Effects",
     "extra": "Extra RapidRoom controls",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}",
     "fit": "Fit",
     "grading": "Color Grading",
     "healing": "Healing",

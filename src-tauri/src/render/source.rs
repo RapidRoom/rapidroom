@@ -23,6 +23,7 @@ const WARP_VIGNETTE: u32 = 4;
 const WARP_DISTORTION: u32 = 8;
 const WARP_SONY: u32 = 16;
 const WARP_SONY_CLAMP: u32 = 32;
+const WARP_TCA_AUTO: u32 = 64;
 const IDENTITY_SAMPLES: usize = 4096;
 static NO_ADJUSTMENTS: Value = Value::Null;
 
@@ -55,6 +56,9 @@ pub(crate) struct TransformParams {
     grain: [u32; 4],
     sony_knots: [[f32; 4]; 4],
     sony_span: [f32; 4],
+    /// Remove Chromatic Aberration: red's and blue's `[k0, k1, k2, reach]`.
+    tca_auto_red: [f32; 4],
+    tca_auto_blue: [f32; 4],
 }
 
 impl TransformParams {
@@ -351,6 +355,7 @@ impl<'a> RenderSource<'a> {
     }
 
     pub fn edited(image: &'a DynamicImage, id: u64, path: &str, adjustments: &'a Value) -> Self {
+        crate::adjustments::auto_ca::prime_for_edit(path, image, adjustments);
         Self::edited_with(
             image,
             id,
@@ -366,6 +371,7 @@ impl<'a> RenderSource<'a> {
         path: &str,
         adjustments: &'a Value,
     ) -> Self {
+        crate::adjustments::auto_ca::prime_for_edit(path, image, adjustments);
         Self::edited_with(
             image,
             id,
@@ -606,6 +612,7 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
         (model.sony_distortion.is_some(), WARP_SONY),
         (model.sony_clamp_edges, WARP_SONY_CLAMP),
         (model.has_tca, WARP_TCA),
+        (model.tca_auto.is_some(), WARP_TCA_AUTO),
         (model.has_vignetting, WARP_VIGNETTE),
         (model.k_distortion.abs() > 1e-5, WARP_DISTORTION),
     ]
@@ -639,6 +646,12 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
         tca_red: model.tca_red.map(|k| k as f32),
         tca_scale: model.tca_scale as f32,
         tca_blue: model.tca_blue.map(|k| k as f32),
+        tca_auto_red: model
+            .tca_auto
+            .map_or([0.0; 4], |a| [a.red[0], a.red[1], a.red[2], a.reach]),
+        tca_auto_blue: model
+            .tca_auto
+            .map_or([0.0; 4], |a| [a.blue[0], a.blue[1], a.blue[2], a.reach]),
         vignette_scale: model.vignette_scale as f32,
         ..Default::default()
     };

@@ -67,6 +67,9 @@ pub struct GeometryParams {
     pub lens_vignette_enabled: bool,
     #[serde(default)]
     pub lens: Option<LensProfile>,
+    /// Remove Chromatic Aberration: the measurement replaces the lens data's lateral CA.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens_tca_auto: Option<crate::adjustments::auto_ca::AutoCa>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) sony_distortion: Option<[i16; crate::adjustments::rapidroom_lens::SONY_KNOTS]>,
     #[serde(
@@ -102,6 +105,7 @@ impl Default for GeometryParams {
             lens_tca_enabled: true,
             lens_vignette_enabled: true,
             lens: None,
+            lens_tca_auto: None,
             sony_distortion: None,
             sony_knots: full_sony_knots(),
             decoded_lateral_ca: None,
@@ -144,21 +148,31 @@ impl GeometryParams {
             .filter(|_| self.lens_distortion_enabled && self.lens_distortion_amount != 0.0)
     }
 
+    /// Lensfun's or the camera's lateral CA. Remove Chromatic Aberration replaces it, so
+    /// the two never correct the same aberration twice.
     fn lens_tca(&self) -> Option<&[f64; 6]> {
-        self.lens
-            .as_ref()
-            .and_then(|l| l.tca.as_ref())
-            .filter(|_| self.lens_tca_enabled && self.lens_tca_amount != 0.0)
+        self.lens.as_ref().and_then(|l| l.tca.as_ref()).filter(|_| {
+            self.lens_tca_enabled && self.lens_tca_amount != 0.0 && self.lens_tca_auto.is_none()
+        })
     }
 
     /// The warp's red/blue radial scales and their radius unit per half
     /// diagonal. Without a develop-time alignment this is the lens TCA as before.
     fn warp_tca(&self) -> Option<([f64; 3], [f64; 3], f64)> {
         let amount = self.lens_tca_amount as f64;
-        let Some(decoded) = self.decoded_lateral_ca else {
+        let decoded = self
+            .decoded_lateral_ca
+            .filter(|ca| ca.measurement.is_none());
+        let Some(decoded) = decoded else {
             let channel =
                 |v: f64, c: f64, b: f64| [1.0 + (v - 1.0) * amount, c * amount, b * amount];
             let scale = self.lens.as_ref().map_or(0.0, |l| l.distortion_scale);
+            if self.decoded_lateral_ca.is_some() {
+                return self.lens_tca().map(|t| {
+                    let wanted = LateralCa::from_lensfun(t, scale, amount);
+                    (wanted.red, wanted.blue, 1.0)
+                });
+            }
             return self
                 .lens_tca()
                 .map(|t| (channel(t[0], t[2], t[4]), channel(t[1], t[3], t[5]), scale));
@@ -169,6 +183,23 @@ impl GeometryParams {
         };
         let residual = wanted.after(&decoded);
         (!residual.is_identity()).then_some((residual.red, residual.blue, 1.0))
+    }
+
+    fn warp_auto_tca(&self) -> Option<crate::adjustments::auto_ca::AutoCa> {
+        use crate::adjustments::auto_ca::AutoCa;
+        let applied = self.decoded_lateral_ca.and_then(|ca| ca.measurement);
+        // A fit belongs to its source. If that source has already been decoded
+        // with Remove CA enabled, trust the fit carried by the actual pixels.
+        match (self.lens_tca_auto, applied) {
+            (Some(fit), None) => Some(fit),
+            (None, Some(fit)) => Some(AutoCa {
+                red: fit.red.map(|k| -k),
+                blue: fit.blue.map(|k| -k),
+                reach: fit.reach,
+            }),
+            _ => None,
+        }
+        .filter(|fit| fit.red != [0.0; 3] || fit.blue != [0.0; 3])
     }
 
     fn lens_vignetting(&self) -> Option<&[f64; 3]> {
@@ -183,14 +214,37 @@ pub fn get_geometry_params_from_json(
     path: &str,
     adjustments: &serde_json::Value,
 ) -> GeometryParams {
+    use crate::adjustments::{auto_ca, rapidroom_lateral_ca};
+    let requested = rapidroom_lateral_ca::for_recipe(path, adjustments);
     let sony = crate::adjustments::rapidroom_lens::distortion_for_source(path, adjustments);
-    GeometryParams {
+    let mut params = GeometryParams {
         lens: lens_profile(path, adjustments),
         sony_distortion: sony.map(|table| table.samples),
         sony_knots: sony.map_or_else(full_sony_knots, |table| table.knots),
-        decoded_lateral_ca: crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+        decoded_lateral_ca: rapidroom_lateral_ca::applied(path, requested),
         ..user_geometry_params(adjustments)
+    };
+    params.lens_tca_auto = requested.and_then(|ca| ca.measurement);
+    if auto_ca::enabled(adjustments) && !auto_ca::is_raw(path) {
+        params.lens_tca_auto =
+            auto_ca_to_apply(true, auto_ca::measured(path), params.lens_tca().is_some());
     }
+    params
+}
+
+/// Which measurement (if any) the lens warp applies. Remove Chromatic Aberration off:
+/// none, and any lens table's CA stays. On: the measurement replaces the table's CA,
+/// so a photo measured as clean drops a table's correction too, but with no table
+/// there is nothing to replace and no warp is added. A photo that could not be
+/// measured (`None`) keeps the table.
+fn auto_ca_to_apply(
+    enabled: bool,
+    measured: Option<crate::adjustments::auto_ca::AutoCa>,
+    has_lens_table: bool,
+) -> Option<crate::adjustments::auto_ca::AutoCa> {
+    measured
+        .filter(|_| enabled)
+        .filter(|fit| *fit != crate::adjustments::auto_ca::AutoCa::NONE || has_lens_table)
 }
 
 pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
@@ -228,6 +282,7 @@ pub fn user_geometry_params(adjustments: &serde_json::Value) -> GeometryParams {
         lens_vignette_enabled: adjustments["lensVignetteEnabled"].as_bool().unwrap_or(true),
 
         lens: None,
+        lens_tca_auto: None,
         sony_distortion: None,
         sony_knots: full_sony_knots(),
         decoded_lateral_ca: None,
@@ -531,6 +586,7 @@ pub struct WarpModel {
     pub tca_red: [f64; 3],
     pub tca_blue: [f64; 3],
     pub tca_scale: f64,
+    pub tca_auto: Option<crate::adjustments::auto_ca::AutoCa>,
     pub has_tca: bool,
     pub vignette_k: [f64; 3],
     pub vignette_scale: f64,
@@ -557,6 +613,7 @@ impl WarpModel {
         });
 
         let warp_tca = params.warp_tca();
+        let tca_auto = params.warp_auto_tca();
         let (tca_red, tca_blue, tca_unit) =
             warp_tca.unwrap_or(([1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0));
 
@@ -576,7 +633,8 @@ impl WarpModel {
             tca_red,
             tca_blue,
             tca_scale: tca_unit / half_diagonal,
-            has_tca: warp_tca.is_some(),
+            tca_auto,
+            has_tca: warp_tca.is_some() || tca_auto.is_some(),
             vignette_k: params.lens_vignetting().copied().unwrap_or_default(),
             vignette_scale: lens.map_or(0.0, |l| l.vignetting_scale) / half_diagonal,
             vignette_amount: params.lens_vignette_amount as f64,
@@ -587,7 +645,7 @@ impl WarpModel {
             Some(sony) => {
                 model.auto_crop_scale =
                     sony.auto_crop(f64::from(cx), f64::from(cy), model.k_distortion) as f32;
-                model.radial_peak = model.compute_radial_peak(half_diagonal);
+                model.limit_sony_fold(half_diagonal);
             }
             None => {
                 model.radial_peak = model.compute_radial_peak(half_diagonal);
@@ -595,6 +653,45 @@ impl WarpModel {
             }
         }
         model
+    }
+
+    /// Keep a Sony table plus negative manual distortion monotonic over the
+    /// frame. The lens model crops with `half_diagonal / radial_peak`. The
+    /// Sony crop sits inside the radial factor, where that ratio overshoots
+    /// on steep tables, so search for the smallest crop that keeps the
+    /// corner inside the peak with the same margin.
+    fn limit_sony_fold(&mut self, half_diagonal: f64) {
+        const MARGIN: f64 = 1.002;
+        const MAX_CROP: f32 = 32.0;
+        const STEPS: usize = 32;
+        self.radial_peak = self.compute_radial_peak(half_diagonal);
+        if self.k_distortion >= -1e-5 || self.radial_peak >= half_diagonal {
+            return;
+        }
+        let target = half_diagonal * MARGIN;
+        let fits = |model: &mut Self, crop: f32| {
+            model.auto_crop_scale = crop;
+            model.compute_radial_peak(half_diagonal) >= target
+        };
+        let mut low = self.auto_crop_scale;
+        let mut high = low;
+        while high < MAX_CROP && !fits(self, high) {
+            low = high;
+            high = (high * 2.0).min(MAX_CROP);
+        }
+        for _ in 0..STEPS {
+            let mid = 0.5 * (low + high);
+            if mid <= low || mid >= high {
+                break;
+            }
+            if fits(self, mid) {
+                high = mid;
+            } else {
+                low = mid;
+            }
+        }
+        self.auto_crop_scale = high;
+        self.radial_peak = self.compute_radial_peak(half_diagonal);
     }
 
     fn mapped_radius(&self, radius: f64) -> f64 {
@@ -762,7 +859,15 @@ impl WarpModel {
     fn tca_scales(&self, dx: f64, dy: f64) -> (f32, f32) {
         let r = dx.hypot(dy) * self.tca_scale;
         let scale = |[v, c, b]: [f64; 3]| (v + r * (c + r * b)) as f32;
-        (scale(self.tca_red), scale(self.tca_blue))
+        let (red, blue) = (scale(self.tca_red), scale(self.tca_blue));
+        if let Some(auto) = self.tca_auto {
+            let radius = (dx.hypot(dy) * self.max_radius_sq_inv.sqrt()) as f32;
+            return (
+                red + (auto.scale(0, radius) - 1.0),
+                blue + (auto.scale(1, radius) - 1.0),
+            );
+        }
+        (red, blue)
     }
 
     fn vignette_gain(&self, dx: f64, dy: f64) -> f32 {
@@ -1174,6 +1279,7 @@ pub fn is_geometry_identity(params: &GeometryParams) -> bool {
         && params.sony_distortion().is_none()
         && params.lens_distortion().is_none()
         && params.warp_tca().is_none()
+        && params.warp_auto_tca().is_none()
         && params.lens_vignetting().is_none()
 }
 
@@ -1204,3 +1310,7 @@ impl<'a> IntoCowImage<'a> for &'a std::sync::Arc<DynamicImage> {
         Cow::Borrowed(self.as_ref())
     }
 }
+
+#[cfg(test)]
+#[path = "rapidroom_geometry_tests.rs"]
+mod tests;

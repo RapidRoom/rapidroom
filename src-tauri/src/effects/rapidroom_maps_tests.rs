@@ -23,3 +23,20 @@ fn map_references_cannot_leave_the_cache_folder() {
     let path = map_file_path(&name).unwrap();
     assert_eq!(path.parent().unwrap(), dir.path().join("ai_maps"));
 }
+
+/// Maps are not colour images: Remove Chromatic Aberration must not shift
+/// their red and blue channels, with or without the develop-time alignment.
+#[test]
+fn effect_maps_ignore_remove_chromatic_aberration() {
+    use crate::adjustments::auto_ca::AutoCa;
+    let fit = AutoCa {
+        red: [0.0006, 0.0, 0.0],
+        blue: [-0.0004, 0.0, 0.0],
+        reach: 0.8,
+    };
+    let geometry = GeometryParams {
+        lens_tca_auto: Some(fit),
+        ..Default::default()
+    };
+    assert!(effect_map_geometry(Some(&geometry)).is_none());
+}

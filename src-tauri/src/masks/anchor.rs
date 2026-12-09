@@ -129,7 +129,8 @@ impl Geometry {
     fn new(snapshot: &Value, path: &str, dims: (u32, u32)) -> Self {
         let frame = Frame::from_adjustments(snapshot).to_working(dims);
         let mut params = get_geometry_params_from_json(path, snapshot);
-        // Masks carry spatial geometry only; never serialize decode-time lateral CA into sourceWarp.
+        // Masks carry spatial geometry only; never serialize lateral CA into sourceWarp.
+        params.lens_tca_auto = None;
         params.decoded_lateral_ca = None;
         let params = (!is_geometry_identity(&params)).then_some(params);
         Self {

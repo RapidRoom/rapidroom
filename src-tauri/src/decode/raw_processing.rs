@@ -1,3 +1,4 @@
+use crate::adjustments::auto_ca::AutoCa;
 use crate::adjustments::capture_sharpening::Capture;
 use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::decode::as_shot::AsShot;
@@ -10,7 +11,7 @@ use crate::render::geometry::{Crop, apply_orientation};
 use crate::render::image_processing::smoothstep;
 use anyhow::{Result, anyhow};
 use glam::Vec3;
-use image::{DynamicImage, ImageBuffer, Rgb};
+use image::{DynamicImage, ImageBuffer, Rgb, Rgb32FImage};
 use rawler::{
     decoders::{Decoder, Orientation, RawDecodeParams},
     dng::opcodes::OpcodeStage,
@@ -292,6 +293,23 @@ impl CameraToWorking {
     }
 }
 
+enum DevelopAlignment {
+    Apply(Option<LateralCa>),
+    Measure,
+}
+
+pub fn develop_for_ca(file_bytes: &[u8]) -> Result<Rgb32FImage> {
+    let (image, _) = develop_raw(
+        file_bytes,
+        false,
+        0.0,
+        true,
+        DevelopAlignment::Measure,
+        None,
+    )?;
+    Ok(image.into_rgb32f())
+}
+
 pub fn develop_raw_image(
     file_bytes: &[u8],
     fast_demosaic: bool,
@@ -299,6 +317,24 @@ pub fn develop_raw_image(
     denoise: f32,
     remove_hot_pixels: bool,
     lateral_ca: Option<LateralCa>,
+    cancel_token: Option<(Arc<AtomicUsize>, usize)>,
+) -> Result<(DynamicImage, Capture)> {
+    develop_raw(
+        file_bytes,
+        fast_demosaic,
+        denoise,
+        remove_hot_pixels,
+        DevelopAlignment::Apply(lateral_ca),
+        cancel_token,
+    )
+}
+
+fn develop_raw(
+    file_bytes: &[u8],
+    fast_demosaic: bool,
+    denoise: f32,
+    remove_hot_pixels: bool,
+    alignment: DevelopAlignment,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, Capture)> {
     let check_cancel = || -> Result<()> {
@@ -330,7 +366,17 @@ pub fn develop_raw_image(
         raw_image.crop_area = Some(default_area);
     }
 
-    let orientation = metadata_orientation(decoder.as_ref(), &source)?;
+    let (measure, lateral_ca) = match alignment {
+        DevelopAlignment::Apply(ca) => {
+            (false, ca.filter(|ca| ca.measurement != Some(AutoCa::NONE)))
+        }
+        DevelopAlignment::Measure => (true, None),
+    };
+    let orientation = if measure {
+        Orientation::Normal
+    } else {
+        metadata_orientation(decoder.as_ref(), &source)?
+    };
 
     raw_image.wb_coeffs = crate::decode::multi_exposure::neutralize_wb_if_multiexposure(
         raw_image.wb_coeffs,
@@ -348,10 +394,10 @@ pub fn develop_raw_image(
         (HIGHLIGHT_HEADROOM, denoise)
     };
     let finish = |camera: Option<Camera>, floor: [f32; 3]| Finish {
-        camera,
+        camera: if measure { None } else { camera },
         orientation,
         denoise,
-        floor,
+        floor: if measure { [0.0; 3] } else { floor },
         lateral_ca,
     };
 
@@ -434,6 +480,13 @@ pub fn develop_raw_image(
         return Ok((DynamicImage::ImageRgb32F(image), capture));
     }
 
+    if measure && channels < 3 {
+        return Err(anyhow!(
+            "No separate colour channels for lateral CA measurement"
+        ));
+    }
+    // This fallback feeds working RGB to develop. The measurement must see
+    // the same channels the alignment will sample.
     let data = match (channels, &camera_to_working) {
         (1, _) => map_crop(data, width, channels, crop, |p| {
             [p[0].clamp(0.0, clamp_limit); 3]

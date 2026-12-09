@@ -7,18 +7,14 @@
 //! wrong way. So when a photo's lens TCA is active, its raw decode aligns red
 //! and blue first, before highlight rebuild and colour noise reduction.
 //!
-//! The alignment depends only on the lens the TCA comes from and whether TCA
-//! is on ([`for_recipe`]), always at full strength. Decode callers carry it in
-//! `AppSettings::decode_lateral_ca` ([`settings_for`]), which also puts it in
+//! The alignment comes from the image when Remove Chromatic Aberration has a
+//! reliable measurement, or from the active lens profile at full strength.
+//! Decode callers carry it in `AppSettings::decode_lateral_ca` ([`settings_for`]),
+//! which also puts it in
 //! the decoded-image cache key. The edit-stage warp applies the requested TCA
 //! less this alignment ([`decoded`]), which is nothing at 100 % and the
-//! difference at another strength. Photos with TCA off, no lens correction or
-//! no profile decode exactly as before.
-//!
-//! Hook for image-measured CA: a measurement taken on the demosaiced frame
-//! before colour noise reduction can produce its own [`LateralCa`], pass it in
-//! `AppSettings::decode_lateral_ca` / `Finish::lateral_ca`, and have
-//! [`decoded`] return it; the warp then corrects relative to it.
+//! difference at another strength. A measured alignment has no edit-stage
+//! residual once it is in the decoded pixels.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -26,6 +22,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::adjustments::auto_ca::{self, AutoCa};
 use crate::app::settings::AppSettings;
 
 /// Per-channel radial scale `k0 + r (k1 + r k2)` for red and blue, where `r`
@@ -35,12 +32,14 @@ use crate::app::settings::AppSettings;
 pub struct LateralCa {
     pub red: [f64; 3],
     pub blue: [f64; 3],
+    pub measurement: Option<AutoCa>,
 }
 
 impl LateralCa {
     pub const IDENTITY: Self = Self {
         red: [1.0, 0.0, 0.0],
         blue: [1.0, 0.0, 0.0],
+        measurement: None,
     };
 
     /// Lensfun's `[vr, vb, cr, cb, br, bb]` at `amount`, with radii in units of
@@ -52,6 +51,7 @@ impl LateralCa {
         Self {
             red: channel(tca[0], tca[2], tca[4]),
             blue: channel(tca[1], tca[3], tca[5]),
+            measurement: None,
         }
     }
 
@@ -68,6 +68,7 @@ impl LateralCa {
         Self {
             red: less(self.red, applied.red),
             blue: less(self.blue, applied.blue),
+            measurement: None,
         }
     }
 
@@ -75,14 +76,39 @@ impl LateralCa {
         *self == Self::IDENTITY
     }
 
-    /// Layout of the develop shader's `ca` uniform: red then blue, `k0 k1 k2 0`.
+    fn from_measurement(measurement: AutoCa) -> Self {
+        Self {
+            measurement: Some(measurement),
+            ..Self::IDENTITY
+        }
+    }
+
+    /// A positive fourth coefficient selects the measured quartic and caps its radius.
+    /// Lens-table rows retain their quadratic and zero fourth coefficient.
     pub fn gpu(&self) -> [[f32; 4]; 2] {
+        if let Some(fit) = self.measurement {
+            let row = |[k0, k1, k2]: [f32; 3]| [k0, k1, k2, fit.reach];
+            return [row(fit.red), row(fit.blue)];
+        }
         let row = |[k0, k1, k2]: [f64; 3]| [k0 as f32, k1 as f32, k2 as f32, 0.0];
         [row(self.red), row(self.blue)]
     }
 
     /// Bit pattern for cache keys.
     pub fn key(&self) -> [u64; 6] {
+        if let Some(fit) = self.measurement {
+            // The tag is not a finite lens coefficient. Keep existing profile keys.
+            let pack =
+                |i: usize| u64::from(fit.red[i].to_bits()) << 32 | u64::from(fit.blue[i].to_bits());
+            return [
+                u64::MAX,
+                pack(0),
+                pack(1),
+                pack(2),
+                u64::from(fit.reach.to_bits()),
+                0,
+            ];
+        }
         let [r0, r1, r2] = self.red.map(f64::to_bits);
         let [b0, b1, b2] = self.blue.map(f64::to_bits);
         [r0, r1, r2, b0, b1, b2]
@@ -117,20 +143,37 @@ fn tca_active(adjustments: &Value) -> bool {
         && adjustments["lensTcaAmount"].as_f64().unwrap_or(100.0) != 0.0
 }
 
-/// The alignment a raw decode of `path` applies under `adjustments`: the TCA
-/// of the lens they select (automatic or manual), at full strength, when TCA
-/// is on. `None` for everything else, which then decodes as before.
+fn select_alignment(
+    measurement: Option<AutoCa>,
+    profile: impl FnOnce() -> Option<LateralCa>,
+) -> Option<LateralCa> {
+    measurement
+        .map(LateralCa::from_measurement)
+        .or_else(profile)
+}
+
+/// The alignment a raw decode of `path` applies under `adjustments`: a
+/// reliable image measurement, including a clean result, takes precedence over
+/// lens TCA. Otherwise an active lens profile supplies its full alignment.
 pub fn for_recipe(path: &str, adjustments: &Value) -> Option<LateralCa> {
-    if path.is_empty() || !tca_active(adjustments) {
+    if path.is_empty() || (!auto_ca::enabled(adjustments) && !tca_active(adjustments)) {
         return None;
     }
     let source = source_key(path);
     if !crate::decode::formats::is_raw_file(&source) {
         return None;
     }
-    let profile = crate::adjustments::lens_correction::lens_profile(path, adjustments)?;
-    let ca = LateralCa::from_lensfun(profile.tca.as_ref()?, profile.distortion_scale, 1.0);
-    (!ca.is_identity()).then_some(ca)
+    let measurement = auto_ca::enabled(adjustments)
+        .then(|| auto_ca::measure_raw(std::path::Path::new(&source)))
+        .flatten();
+    select_alignment(measurement, || {
+        if !tca_active(adjustments) {
+            return None;
+        }
+        let profile = crate::adjustments::lens_correction::lens_profile(path, adjustments)?;
+        let ca = LateralCa::from_lensfun(profile.tca.as_ref()?, profile.distortion_scale, 1.0);
+        (!ca.is_identity()).then_some(ca)
+    })
 }
 
 /// `settings` for decoding `path` under `adjustments`.
@@ -235,7 +278,7 @@ mod tests {
         let ring = RING * half_diagonal();
         let ca = LateralCa {
             red: [1.0 + SHIFT_PX / ring, 0.0, 0.0],
-            blue: LateralCa::IDENTITY.blue,
+            ..LateralCa::IDENTITY
         };
         let (cx, cy) = (W as f64 * 0.5, H as f64 * 0.5);
         let scene = |r: f64| {
@@ -388,6 +431,50 @@ mod tests {
             (off - SHIFT_PX).abs() < 0.5,
             "TCA off should show the lens's CA, got {off:+.3} px"
         );
+    }
+
+    #[test]
+    fn measured_alignment_replaces_the_table_before_colour_nr() {
+        let (frame, truth) = lens_frame();
+        // Use the injected scale for this pipeline test. The estimator tests
+        // exercise finding subpixel shifts within its image-size search limit.
+        let fit = AutoCa {
+            red: [(truth.red[0] - 1.0) as f32, 0.0, 0.0],
+            ..AutoCa::NONE
+        };
+        let wrong_table = LateralCa {
+            red: [1.0 - SHIFT_PX / (RING * half_diagonal()), 0.0, 0.0],
+            ..LateralCa::IDENTITY
+        };
+
+        for table in [None, Some(wrong_table)] {
+            let selected = select_alignment(Some(fit), || table).unwrap();
+            let mut params = lens_warp(Some(selected), &wrong_table);
+            params.lens_tca_enabled = table.is_some();
+            params.lens_tca_auto = Some(fit);
+            assert!(is_geometry_identity(&params));
+            assert_ne!(selected.key(), truth.key());
+            let shift = red_shift(&develop(&frame, Some(selected)).to_rgb32f());
+            assert!(
+                shift.abs() < 0.25,
+                "measured alignment leaves {shift:+.3} px"
+            );
+        }
+    }
+
+    #[test]
+    fn clean_fit_suppresses_the_profile_but_missing_fit_uses_it() {
+        let (_, table) = lens_frame();
+        let clean = select_alignment(Some(AutoCa::NONE), || Some(table)).unwrap();
+        assert_ne!(clean.key(), table.key());
+        assert!(is_geometry_identity(&GeometryParams {
+            lens_tca_auto: clean.measurement,
+            ..lens_warp(Some(clean), &table)
+        }));
+        let unknown = select_alignment(None, || Some(table));
+        assert_eq!(unknown, Some(table));
+        assert!(is_geometry_identity(&lens_warp(unknown, &table)));
+        assert_eq!(select_alignment(None, || None), None);
     }
 
     /// Photos whose TCA is not active decode, cache and warp exactly as before.

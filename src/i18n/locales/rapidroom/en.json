@@ -36,7 +36,8 @@
       "defringePurpleAmount": "Purple amount",
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
@@ -162,6 +163,7 @@
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
           "asShotReset": "Reset native white balance to the source's as-shot rendering",
+          "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
@@ -1028,7 +1030,9 @@
     "calibrationInfo": "RapidRoom primary-color calibration. Adobe DCP/profile matching is not verified.",
     "quickDevelop": "Quick Develop",
     "selectPhoto": "Select a photo to use Quick Develop.",
-    "snapshotsHistory": "Snapshots / History"
+    "snapshotsHistory": "Snapshots / History",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}"
   },
   "ui": {
     "waveform": {

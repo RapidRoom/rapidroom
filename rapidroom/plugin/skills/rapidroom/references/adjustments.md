@@ -195,10 +195,11 @@ The raw-photo GUI presets write the following absolute `whiteBalance` values and
 
 ### Chromatic Aberration
 
-| Key                             | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                            |
-| ------------------------------- | ------ | ------- | ------------ | ---- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `chromaticAberrationRedCyan`    | number | `0`     | -100 to 100  | 1    |       | Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies. |
-| `chromaticAberrationBlueYellow` | number | `0`     | -100 to 100  | 1    |       | Scales the blue channel against green by up to 1 %. Try both signs, as above.                                                    |
+| Key                             | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------- | ------- | ------- | ------------ | ---- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `autoLateralCa`                 | boolean | `false` |              |      |       | Remove Chromatic Aberration (Lightroom's `crs:AutoLateralCA`): measures red and blue against green in the photo itself and corrects the lateral CA through the lens warp, with no lens data. Replaces the lens profile's and camera's own lateral CA, so they never apply twice. Off by default; measured from the full-size photo. |
+| `chromaticAberrationRedCyan`    | number  | `0`     | -100 to 100  | 1    |       | Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies.                                                                                                                                                                                                    |
+| `chromaticAberrationBlueYellow` | number  | `0`     | -100 to 100  | 1    |       | Scales the blue channel against green by up to 1 %. Try both signs, as above.                                                                                                                                                                                                                                                       |
 
 ### Defringe
 

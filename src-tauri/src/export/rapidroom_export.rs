@@ -112,6 +112,7 @@ pub(crate) fn process_source_view(
             let mut repair_adjustments = js_adjustments.clone();
             repair_adjustments["lensVignetteEnabled"] = false.into();
             repair_adjustments["lensTcaEnabled"] = false.into();
+            repair_adjustments["autoLateralCa"] = false.into();
             crate::retouch::inpainting::retouched_base(
                 context,
                 base_image,
