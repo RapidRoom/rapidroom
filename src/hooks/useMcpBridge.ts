@@ -3,7 +3,14 @@ import { adoptVirtualCopy } from '../utils/adoptVirtualCopy';
 import { assessEdit } from '../utils/editAssessment';
 import { getReferenceLabel } from '../utils/referenceView';
 import { afterPendingLibraryMetadataWrites } from '../utils/libraryMetadataWrites';
-import { listMcpPresets, resolveMcpPreset, presetCatalogSelector, type PresetSelector } from '../utils/mcpPresets';
+import {
+  listMcpPresets,
+  resolveMcpPreset,
+  presetCatalogSelector,
+  saveMcpPresetFromEdit,
+  type McpPresetFromEditOptions,
+  type PresetSelector,
+} from '../utils/mcpPresets';
 import { usePresetCatalog } from '../store/usePresetCatalog';
 import {
   preparePresetApplication,
@@ -49,6 +56,7 @@ interface McpCommand {
     | 'open-reference-view'
     | 'request-delete-image'
     | 'list-presets'
+    | 'save-preset-from-edit'
     | 'apply-preset'
     | 'list-applied-styles'
     | 'remove-style'
@@ -67,7 +75,7 @@ interface McpCommand {
   adjustments?: Adjustments;
   baseAdjustments?: Adjustments;
   historyIndex?: number;
-  options?: PresetSelector;
+  options?: PresetSelector & Partial<McpPresetFromEditOptions>;
   imagePaths?: string[];
   changes?: Record<string, unknown>;
   referencePath?: string;
@@ -455,6 +463,18 @@ export function useMcpBridge(
         }
         if (command.kind === 'list-presets') {
           const response = await listMcpPresets(command.options ?? {});
+          await invoke('ui_response', { requestId: command.requestId, response, error: null });
+          return;
+        }
+        if (command.kind === 'save-preset-from-edit') {
+          assertCurrentDraft();
+          if (!command.options?.name || !command.options.expectedRevision)
+            throw new Error('Preset options are missing');
+          const response = await saveMcpPresetFromEdit(command.path, {
+            ...command.options,
+            name: command.options.name,
+            expectedRevision: command.options.expectedRevision,
+          });
           await invoke('ui_response', { requestId: command.requestId, response, error: null });
           return;
         }

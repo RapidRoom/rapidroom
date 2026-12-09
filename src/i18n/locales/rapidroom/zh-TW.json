@@ -583,6 +583,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "正在檢查照片的預設設定…",
+      "noChanges": "目前的編輯與照片的預設設定相同。",
+      "noFolder": "無資料夾",
+      "saveFailed": "無法儲存此預設。"
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

@@ -576,6 +576,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Standaardinstellingen van de foto controleren…",
+      "noChanges": "Deze bewerking komt overeen met de standaardinstellingen van de foto.",
+      "noFolder": "Geen map",
+      "saveFailed": "Deze voorinstelling kan niet worden opgeslagen."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

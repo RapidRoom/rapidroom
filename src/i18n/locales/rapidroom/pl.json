@@ -610,6 +610,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Sprawdzanie ustawień domyślnych zdjęcia…",
+      "noChanges": "Ta edycja odpowiada ustawieniom domyślnym zdjęcia.",
+      "noFolder": "Bez folderu",
+      "saveFailed": "Nie udało się zapisać tego presetu."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

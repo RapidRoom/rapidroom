@@ -590,6 +590,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Kontrollerar fotots standardinställningar…",
+      "noChanges": "Den här redigeringen matchar fotots standardinställningar.",
+      "noFolder": "Ingen mapp",
+      "saveFailed": "Det gick inte att spara den här förinställningen."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

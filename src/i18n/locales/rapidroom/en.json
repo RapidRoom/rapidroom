@@ -534,6 +534,12 @@
         "tone": "Tone"
       }
     },
+    "createPresetFromEdit": {
+      "loading": "Checking the photo’s defaults…",
+      "noChanges": "This edit matches the photo’s defaults.",
+      "noFolder": "No folder",
+      "saveFailed": "Could not save this preset."
+    },
     "denoise": {
       "batchProgressText": "Denoising {{current}} of {{total}}...",
       "btnBatchDenoise": "Batch Denoise & Save",

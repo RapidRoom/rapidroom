@@ -469,8 +469,15 @@
     }
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Перевірка типових налаштувань фото…",
+      "noChanges": "Поточні зміни збігаються з типовими налаштуваннями фото.",
+      "noFolder": "Без папки",
+      "saveFailed": "Не вдалося зберегти цей пресет."
+    },
     "copyPaste": {
       "groups": {
+        "tone": "Тон",
         "defringe": "Defringe"
       }
     },

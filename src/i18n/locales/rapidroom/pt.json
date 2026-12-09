@@ -599,6 +599,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "A verificar as definições predefinidas da foto…",
+      "noChanges": "Esta edição corresponde às definições predefinidas da foto.",
+      "noFolder": "Sem pasta",
+      "saveFailed": "Não foi possível guardar esta predefinição."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

@@ -581,6 +581,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Đang kiểm tra thiết lập mặc định của ảnh…",
+      "noChanges": "Bản chỉnh sửa này khớp với thiết lập mặc định của ảnh.",
+      "noFolder": "Không có thư mục",
+      "saveFailed": "Không thể lưu thiết lập sẵn này."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

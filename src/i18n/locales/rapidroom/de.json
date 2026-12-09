@@ -588,6 +588,12 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "loading": "Foto-Standardeinstellungen werden geprüft…",
+      "noChanges": "Diese Bearbeitung entspricht den Standardeinstellungen des Fotos.",
+      "noFolder": "Kein Ordner",
+      "saveFailed": "Diese Vorgabe konnte nicht gespeichert werden."
+    },
     "copyPaste": {
       "groups": {
         "defringe": "Defringe",

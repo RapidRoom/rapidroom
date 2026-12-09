@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emit, invoke, listen, listenerCount, mockCommand } from '../test/tauriMock';
 import { useEditorStore } from '../store/useEditorStore';
-import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
+import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
 import { composeParametricCurves } from '../utils/presetAmount';
 import { debouncedSetHistory } from './useEditorActions';
 import { useMcpBridge } from './useMcpBridge';
@@ -87,6 +87,50 @@ function renderChanges() {
 }
 
 describe('MCP editor bridge review', () => {
+  it('saves a changed geometry Tool in an empty catalog folder and refuses a stale draft', async () => {
+    const defaults = normalizeLoadedAdjustments(INITIAL_ADJUSTMENTS);
+    const crop = { x: 5, y: 10, width: 90, height: 80, unit: '%' as const };
+    const adjustments = { ...defaults, contrast: 16, crop };
+    useEditorStore.setState({ selectedImage: image, adjustments });
+    mockCommand('get_default_adjustments', () => ({ adjustments: defaults, camera: null, source: 'factory' }));
+    mockCommand('load_presets', () => [{ folder: { id: 'crops', name: 'Crops', children: [] } }]);
+    mockCommand('save_presets', () => undefined);
+    const [{ id: folderId }] = (await listMcpPresets({})).folders;
+    await mount();
+    const save = (baseAdjustments: Adjustments) =>
+      act(async () => {
+        await emit('mcp-command', {
+          requestId: 'save',
+          kind: 'save-preset-from-edit',
+          path,
+          baseAdjustments,
+          options: { name: 'Frame', expectedRevision: 'current', folderId, presetType: 'tool', groups: ['geometry'] },
+        });
+      });
+
+    await save(defaults);
+    expect(responses.at(-1)?.error).toMatch(/Active image or edit changed/);
+    expect(usePresetCatalog.getState().presets[0].folder?.children).toEqual([]);
+
+    await save(adjustments);
+    await act(async () => {
+      await vi.waitFor(() => expect(responses.at(-1)?.error).toBeNull());
+    });
+    expect(responses.at(-1)?.response).toMatchObject({
+      folderId,
+      editRevision: 'current',
+      presetType: 'tool',
+      groups: ['geometry'],
+    });
+    expect(usePresetCatalog.getState().presets[0].folder?.children[0]).toMatchObject({
+      adjustments: { crop },
+      includeCropTransform: true,
+      includeMasks: false,
+    });
+    expect(usePresetCatalog.getState().presets[0].folder?.children[0].adjustments).toEqual({ crop });
+    expect(useEditorStore.getState().adjustments).toBe(adjustments);
+  });
+
   it('preserves an imported nested-look curve during an unrelated MCP edit', async () => {
     const lookCurve = [
       { x: 0, y: 12 },
