@@ -43,26 +43,10 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
 
-  // Masks (part 3). Text pairs are AA; icons and the switch knob only need 3:1.
   it.each([
-    ['mask list heading', t.textTitle, t.panel],
-    ['mask row name', t.textLabel, t.sectionBody],
-    ['mask row icon', t.textSubhead, t.sectionBody],
-    ['hovered mask row name', t.controlText, t.control],
-    ['hovered mask row button', t.textActive, t.control],
-    ['selected mask row name and cutout icon', t.selectionText, t.selection],
-    ['selected mask row button, pointed at', t.chrome, t.selection],
-    ['rename field text', t.textLabel, t.canvas],
-    ['add-subtract tile, add (icon on white)', t.chrome, t.textActive],
-    ['add-subtract tile, subtract (icon on black)', t.textActive, t.chrome],
-    ['add-subtract tile, intersect (icon on grey)', t.selectionText, t.selection],
-    ['Add new mask button', t.controlText, t.control],
-    ['Add new mask button, pointed at', t.controlHoverText, t.controlHover],
-    ['mask tool tile label', t.controlText, t.control],
-    ['mask tool tile label, pointed at', t.controlHoverText, t.controlHover],
     ['menu item', t.textLabel, t.panel],
     ['disabled menu item', t.textSubhead, t.panel],
-    ['menu item, pointed at', t.selectionText, t.selection],
+    ['menu item and shortcut, pointed at', t.selectionText, t.selection],
     // Tailwind red-400, the colour of a destructive menu item (not a Classic token).
     ['destructive menu item', '#ff6467', t.panel],
     ['destructive menu item, pointed at', '#ff6467', t.canvas],

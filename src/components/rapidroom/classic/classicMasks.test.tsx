@@ -61,7 +61,7 @@ function seedMasks(selectedSub: string | null = 's2') {
       visible: true,
       subMasks: [
         subMask('s1', Mask.Linear, SubMaskMode.Additive),
-        subMask('s2', Mask.Radial, SubMaskMode.Subtractive),
+        { ...subMask('s2', Mask.Radial, SubMaskMode.Subtractive), name: 'Radial' },
         subMask('s3', Mask.Brush, SubMaskMode.Intersect),
       ],
       adjustments: INITIAL_MASK_ADJUSTMENTS,
@@ -135,75 +135,41 @@ describe('Masks panel: default look', () => {
 });
 
 describe.each(['classic', 'classic-dark'] as const)('Masks panel: %s', (preset) => {
-  const rows = () => [...container.querySelectorAll<HTMLElement>('.classic-mask-row')];
+  it('keeps the selected row and adjustment controls in the default look', async () => {
+    seedMasks();
+    await mount('rapidroom', createElement(MasksPanel));
+    const masks = () => container.querySelector('[data-theme-scope="panel"]')!;
+    const selectedRow = () => masks().querySelector('.group.bg-surface');
+    const slider = () => masks().querySelector('input[type="range"]');
+    const defaultRow = selectedRow()?.className;
+    const defaultSlider = slider()?.className;
+    expect(defaultRow).toBeTruthy();
+    expect(defaultSlider).toBeTruthy();
 
-  it('marks the selected component and no other row', async () => {
-    seedMasks('s2');
-    await mount(preset, createElement(MasksPanel));
-    expect(rows()).toHaveLength(4);
-    const selected = rows().filter((row) => row.dataset.classicState === 'selected');
-    expect(selected).toHaveLength(1);
-    expect(selected[0].querySelector<HTMLElement>('.classic-mask-thumb')?.dataset.classicMode).toBe('subtractive');
+    await act(async () => {
+      useSettingsStore.setState({
+        appSettings: { ...initialSettings.appSettings, workspacePreset: preset } as AppSettings,
+      });
+    });
+
+    expect(document.documentElement.getAttribute('data-classic')).toBe(preset);
+    expect(document.body.style.getPropertyValue('--color-bg-secondary')).not.toBe('');
+    expect(selectedRow()?.textContent).toContain('Radial');
+    expect(selectedRow()?.className).toBe(defaultRow);
+    expect(slider()?.className).toBe(defaultSlider);
+    expect(classicMarks(masks().innerHTML)).toEqual([]);
   });
 
-  it('marks the container row, not a component, when only the mask is selected', async () => {
-    seedMasks(null);
-    await mount(preset, createElement(MasksPanel));
-    const selected = rows().filter((row) => row.dataset.classicState === 'selected');
-    expect(selected).toHaveLength(1);
-    expect(selected[0].textContent).toContain('Mask 1');
-  });
-
-  it('draws add, subtract and intersect components as white, black and grey tiles', async () => {
+  it('uses the default theme for the shared menu opened from the panel', async () => {
     seedMasks();
     await mount(preset, createElement(MasksPanel));
-    const modes = [...container.querySelectorAll<HTMLElement>('.classic-mask-thumb')].map(
-      (tile) => tile.dataset.classicMode,
-    );
-    expect(modes).toEqual(['additive', 'subtractive', 'intersect']);
-  });
-
-  it('styles the headings, names, Add rows and the component list', async () => {
-    seedMasks();
-    await mount(preset, createElement(MasksPanel));
-    expect(container.querySelectorAll('.classic-mask-heading').length).toBeGreaterThanOrEqual(2);
-    expect(container.querySelectorAll('.classic-mask-name').length).toBe(4);
-    expect(container.querySelectorAll('.classic-mask-add').length).toBe(2);
-    expect(container.querySelectorAll('.classic-mask-children').length).toBe(1);
-  });
-
-  it('marks a hidden component and all components of a hidden mask', async () => {
-    seedMasks();
-    await mount(preset, createElement(MasksPanel));
-    const [mask, component] = rows();
-    await act(async () =>
-      component.querySelector<HTMLButtonElement>('[data-tooltip="editor.masks.actions.hideComponent"]')!.click(),
-    );
-    expect(rows().filter((row) => row.classList.contains('classic-mask-hidden'))).toEqual([component]);
-    await act(async () =>
-      mask.querySelector<HTMLButtonElement>('[data-tooltip="editor.masks.actions.hideMask"]')!.click(),
-    );
-    expect(rows().filter((row) => row.classList.contains('classic-mask-hidden'))).toEqual(rows());
-    expect(rows().some((row) => row.classList.contains('opacity-50'))).toBe(false);
-  });
-
-  it('styles the tool tiles of the empty state', async () => {
-    seedMasks();
-    useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, masks: [] } });
-    await mount(
-      preset,
-      createElement(
-        'div',
-        null,
-        createElement(MasksPanel),
-        createElement(ToolTile, { icon: Circle, label: 'Unrelated tool' }),
-      ),
-    );
-    expect(container.querySelectorAll('.classic-mask-tool-tile').length).toBeGreaterThan(6);
-    const unrelatedTool = Array.from(container.querySelectorAll('span')).find(
-      (label) => label.textContent === 'Unrelated tool',
-    );
-    expect(unrelatedTool?.parentElement?.classList.contains('classic-mask-tool-tile')).toBe(false);
+    const panel = container.querySelector('[data-theme-scope="panel"]')!;
+    await act(async () => panel.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    expect(menu.hasAttribute('data-theme-scope')).toBe(true);
+    expect(panel.contains(menu)).toBe(false);
+    expect(classicMarks(menu.outerHTML)).toEqual([]);
   });
 
   it('styles switches, and carries the on/off state for the CSS', async () => {
@@ -213,16 +179,17 @@ describe.each(['classic', 'classic-dark'] as const)('Masks panel: %s', (preset) 
         'div',
         null,
         createElement(Switch, { checked: true, onChange: vi.fn(), label: 'Invert' }),
-        createElement(Switch, { checked: false, onChange: vi.fn() }),
+        createElement(Switch, { checked: false, onChange: vi.fn(), disabled: true }),
       ),
     );
     const tracks = [...container.querySelectorAll<HTMLElement>('.classic-switch-track')];
     expect(tracks.map((track) => track.dataset.classicChecked)).toEqual(['true', 'false']);
     expect(container.querySelectorAll('.classic-switch-knob')).toHaveLength(2);
     expect(container.querySelectorAll('.classic-switch-label')).toHaveLength(1);
+    expect(container.querySelector('.classic-switch-disabled input:disabled')).not.toBeNull();
   });
 
-  it('gives the add-mask menu and its items the Classic look', async () => {
+  it('keeps shared context menus outside Masks in the Classic look', async () => {
     function OpenMenu() {
       const { showContextMenu } = useContextMenu();
       return createElement(

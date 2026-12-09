@@ -154,7 +154,7 @@ export function classicCssVariables(variant: ClassicVariant): Record<string, str
 
 /**
  * The colour theme's variables, pinned to Classic greys on <body> while Classic is on, so
- * the panels, canvas surround and every nested panel look the same under any colour theme.
+ * the Classic photo workspace panels look the same under any colour theme.
  * `--color-*` mirrors `--app-*` because Tailwind resolves it once at the root, so a body-level
  * `--app-*` alone would not reach the utilities. Text colours are the Classic label and
  * subhead greys; classicTokens.test.ts checks them against every pinned surface.

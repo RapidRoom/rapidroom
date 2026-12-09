@@ -312,155 +312,52 @@ html[data-classic] .classic-cell img {
   object-fit: contain;
 }
 
-/* Masks: headings, the mask list (grey bars with a lighter selected bar), black-and-white
-   component tiles, Add buttons and the tool tiles. */
-html[data-classic] .classic-mask-heading {
-  font-size: var(--classic-font-title);
-  font-weight: 400;
-  line-height: 1.2;
-  color: var(--classic-text-title);
+/* Capture the user’s theme above the Classic palette on body, then restore it inside Masks. */
+html[data-classic] {
+  --classic-theme-bg-primary: var(--app-bg-primary);
+  --classic-theme-bg-secondary: var(--app-bg-secondary);
+  --classic-theme-surface: var(--app-surface);
+  --classic-theme-card-active: var(--app-card-active);
+  --classic-theme-button-text: var(--app-button-text);
+  --classic-theme-text-primary: var(--app-text-primary);
+  --classic-theme-text-secondary: var(--app-text-secondary);
+  --classic-theme-accent: var(--app-accent);
+  --classic-theme-border-color: var(--app-border-color);
+  --classic-theme-hover-color: var(--app-hover-color);
+  --classic-theme-menu-hover: var(--app-menu-hover);
 }
 
-html[data-classic] .classic-mask-row {
-  gap: 6px;
-  min-height: 22px;
-  padding: 3px 6px;
-  border-radius: 0;
-  border-bottom: 1px solid var(--classic-section-edge);
-  background-color: var(--classic-section-body);
-  color: var(--classic-text-label);
-  /* The theme's text colours inside a row follow the row's own surface, so the icons, names
-     and the rename field keep AA on the idle, hovered and selected greys. */
-  --color-text-primary: var(--classic-text-label);
-  --color-text-secondary: var(--classic-text-subhead);
+html[data-classic] [data-theme-scope] {
+  --app-bg-primary: var(--classic-theme-bg-primary);
+  --color-bg-primary: var(--app-bg-primary);
+  --app-bg-secondary: var(--classic-theme-bg-secondary);
+  --color-bg-secondary: var(--app-bg-secondary);
+  --app-surface: var(--classic-theme-surface);
+  --color-surface: var(--app-surface);
+  --app-card-active: var(--classic-theme-card-active);
+  --color-card-active: var(--app-card-active);
+  --app-button-text: var(--classic-theme-button-text);
+  --color-button-text: var(--app-button-text);
+  --app-text-primary: var(--classic-theme-text-primary);
+  --color-text-primary: var(--app-text-primary);
+  --app-text-secondary: var(--classic-theme-text-secondary);
+  --color-text-secondary: var(--app-text-secondary);
+  --app-accent: var(--classic-theme-accent);
+  --color-accent: var(--app-accent);
+  --app-border-color: var(--classic-theme-border-color);
+  --color-border-color: var(--app-border-color);
+  --app-hover-color: var(--classic-theme-hover-color);
+  --color-hover-color: var(--app-hover-color);
+  --app-menu-hover: var(--classic-theme-menu-hover);
+  --color-menu-hover: var(--app-menu-hover);
+  color: var(--color-text-primary);
 }
 
-html[data-classic] .classic-mask-row:not([data-classic-state='selected']):hover {
-  background-color: var(--classic-control);
-  color: var(--classic-control-text);
-  --color-text-primary: var(--classic-control-text);
-  --color-text-secondary: var(--classic-control-text);
+html[data-classic] [data-theme-scope='panel'] {
+  background-color: var(--color-bg-secondary);
 }
 
-html[data-classic] .classic-mask-row:not([data-classic-state='selected']) button:hover {
-  color: var(--classic-text-active);
-}
-
-html[data-classic] .classic-mask-row[data-classic-state='selected'] {
-  background-color: var(--classic-selection);
-  color: var(--classic-selection-text);
-  --color-text-primary: var(--classic-selection-text);
-  --color-text-secondary: var(--classic-selection-text);
-  --color-accent: var(--classic-selection-text);
-}
-
-html[data-classic] .classic-mask-row[data-classic-state='selected'] button:hover {
-  color: var(--classic-chrome);
-}
-
-/* Keep the drop-target border visible on both the normal and selected row greys. */
-html[data-classic] .classic-mask-row.bg-card-active {
-  border-color: currentColor;
-}
-
-html[data-classic] .classic-mask-hidden .classic-mask-name {
-  font-style: italic;
-}
-
-html[data-classic] .classic-mask-name {
-  font-size: var(--classic-font-label);
-  font-weight: 400;
-  line-height: 1.3;
-}
-
-html[data-classic] .classic-mask-row input {
-  color: var(--classic-text-label);
-  background-color: var(--classic-canvas);
-  border-color: currentColor;
-  border-radius: 0;
-}
-
-html[data-classic] .classic-mask-children {
-  margin-left: 12px;
-  padding-left: 0;
-  border-left: 1px solid var(--classic-control-border);
-}
-
-/* A component's tile: white adds, black subtracts, grey intersects. The icon is the mask type. */
-html[data-classic] .classic-mask-thumb {
-  width: 20px;
-  height: 20px;
-  margin-left: 0;
-  border: 1px solid var(--classic-section-edge);
-  background-color: var(--classic-text-active);
-  color: var(--classic-chrome);
-  font-size: var(--classic-font-label);
-}
-
-html[data-classic] .classic-mask-thumb[data-classic-mode='subtractive'] {
-  background-color: var(--classic-chrome);
-  color: var(--classic-text-active);
-}
-
-html[data-classic] .classic-mask-thumb[data-classic-mode='intersect'] {
-  background-color: var(--classic-selection);
-  color: var(--classic-selection-text);
-}
-
-html[data-classic] .classic-mask-thumb .text-accent {
-  color: inherit;
-}
-
-/* Add new mask / Add new component: flat grey buttons, at full strength (the default look fades them). */
-html[data-classic] .classic-mask-add {
-  gap: 6px;
-  margin-top: 4px;
-  padding: 3px 12px;
-  font-size: var(--classic-font-label);
-  font-weight: 400;
-  line-height: 1.4;
-  color: var(--classic-control-text);
-  background-color: var(--classic-control);
-  border: 1px solid var(--classic-control-border);
-  border-radius: var(--classic-radius-control);
-  opacity: 1;
-}
-
-html[data-classic] .classic-mask-add:hover {
-  color: var(--classic-control-hover-text);
-  background-color: var(--classic-control-hover);
-  opacity: 1;
-}
-
-/* The mask tool tiles (and the tile that follows the pointer while dragging one). */
-html[data-classic] .classic-mask-tool-tile {
-  gap: 4px;
-  padding: 6px 4px;
-  border: 1px solid var(--classic-control-border);
-  border-radius: var(--classic-radius-control);
-  background-color: var(--classic-control);
-  color: var(--classic-control-text);
-  box-shadow: none;
-  --color-text-primary: var(--classic-control-text);
-}
-
-html[data-classic] .classic-mask-tool-tile:not(.cursor-not-allowed):hover {
-  background-color: var(--classic-control-hover);
-  color: var(--classic-control-hover-text);
-  --color-text-primary: var(--classic-control-hover-text);
-}
-
-html[data-classic] .classic-mask-tool-tile.opacity-90,
-html[data-classic] .classic-mask-tool-tile.cursor-not-allowed {
-  opacity: 1;
-}
-
-html[data-classic] .classic-mask-tool-tile.cursor-not-allowed {
-  border-style: dashed;
-  font-style: italic;
-}
-
-/* Menus (the add-mask menu is the shared context menu): a flat grey list, the pointed-at item in the selection grey. */
+/* Shared Classic menus: a flat grey list, the pointed-at item in the selection grey. */
 html[data-classic] .classic-menu {
   padding: 2px;
   background-color: var(--classic-panel);
