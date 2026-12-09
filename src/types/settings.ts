@@ -101,7 +101,8 @@ export interface DevelopDefaultsSettings {
 }
 
 export interface AppSettings {
-  // `lightroom` is the id saved before the Classic rename; read it through normalizeWorkspacePreset.
+  // `lightroom` (#197) and `classic-dark` (#820) are ids saved before they folded into Classic.
+  // Read them through normalizeWorkspacePreset.
   workspacePreset?: 'rapidroom' | 'classic' | 'classic-dark' | 'lightroom';
   rapidroomWorkspaceBackup?: WorkspaceState;
   lightroomKeymap?: boolean;
