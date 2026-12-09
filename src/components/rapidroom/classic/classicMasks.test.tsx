@@ -152,7 +152,7 @@ describe.each(['classic', 'classic-dark'] as const)('Masks panel: %s', (preset) 
       });
     });
 
-    expect(document.documentElement.getAttribute('data-classic')).toBe(preset);
+    expect(document.documentElement.getAttribute('data-classic')).toBe('classic');
     expect(document.body.style.getPropertyValue('--color-bg-secondary')).not.toBe('');
     expect(selectedRow()?.textContent).toContain('Radial');
     expect(selectedRow()?.className).toBe(defaultRow);

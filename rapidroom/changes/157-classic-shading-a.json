@@ -1,0 +1,14 @@
+{
+  "id": "classic-shading-a",
+  "title": "Classic look: Dark theme surfaces, one Classic preset",
+  "category": "feature",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation, option A of the Classic shading design for #157)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Classic keeps its slider rows, right-hand section titles, module bar and numbered grid and filmstrip. Colours, text colours and section shapes come from the Dark theme: one rounded card per section, 15px section corners, 8px control corners, and Dark's 1px border and shadow. Classic and Classic dark used the same colours, so the picker offers one preset named Classic. A saved classic-dark setting, and the lightroom id from the #197/#820 mapping, is read as Classic. The Masks panel stays on the default look and Classic stays off in the video workspace. Every text and surface pair is at least 4.5:1. The default look is unchanged. No rendering change."
+}
