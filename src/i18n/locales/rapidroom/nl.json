@@ -577,6 +577,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Uitsnijden, transformeren en lenscorrectie",
       "loading": "Standaardinstellingen van de foto controleren…",
       "noChanges": "Deze bewerking komt overeen met de standaardinstellingen van de foto.",
       "noFolder": "Geen map",
@@ -881,6 +882,15 @@
       "actions": {
         "cycle_lights_out": "Lights Out doorlopen",
         "cycle_lights_out_reverse": "Lights Out achteruit doorlopen",
+        "apply_favorite_preset_1": "Favoriete voorinstelling 1 toepassen",
+        "apply_favorite_preset_2": "Favoriete voorinstelling 2 toepassen",
+        "apply_favorite_preset_3": "Favoriete voorinstelling 3 toepassen",
+        "apply_favorite_preset_4": "Favoriete voorinstelling 4 toepassen",
+        "apply_favorite_preset_5": "Favoriete voorinstelling 5 toepassen",
+        "apply_favorite_preset_6": "Favoriete voorinstelling 6 toepassen",
+        "apply_favorite_preset_7": "Favoriete voorinstelling 7 toepassen",
+        "apply_favorite_preset_8": "Favoriete voorinstelling 8 toepassen",
+        "apply_favorite_preset_9": "Favoriete voorinstelling 9 toepassen",
         "focus_preset_search": "Zoekveld voor voorinstellingen activeren",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

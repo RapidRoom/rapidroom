@@ -611,6 +611,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Kadrowanie, przekształcanie i korekcja obiektywu",
       "loading": "Sprawdzanie ustawień domyślnych zdjęcia…",
       "noChanges": "Ta edycja odpowiada ustawieniom domyślnym zdjęcia.",
       "noFolder": "Bez folderu",
@@ -928,6 +929,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Oznacz jako wybrane",
         "flag_reject": "Oznacz jako odrzucone",
+        "apply_favorite_preset_1": "Zastosuj ulubione ustawienie 1",
+        "apply_favorite_preset_2": "Zastosuj ulubione ustawienie 2",
+        "apply_favorite_preset_3": "Zastosuj ulubione ustawienie 3",
+        "apply_favorite_preset_4": "Zastosuj ulubione ustawienie 4",
+        "apply_favorite_preset_5": "Zastosuj ulubione ustawienie 5",
+        "apply_favorite_preset_6": "Zastosuj ulubione ustawienie 6",
+        "apply_favorite_preset_7": "Zastosuj ulubione ustawienie 7",
+        "apply_favorite_preset_8": "Zastosuj ulubione ustawienie 8",
+        "apply_favorite_preset_9": "Zastosuj ulubione ustawienie 9",
         "focus_preset_search": "Przejdź do wyszukiwania presetów",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

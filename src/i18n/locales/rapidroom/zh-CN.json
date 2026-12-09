@@ -584,6 +584,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "裁剪、变换和镜头校正",
       "loading": "正在检查照片的默认设置…",
       "noChanges": "当前编辑与照片的默认设置一致。",
       "noFolder": "无文件夹",
@@ -889,6 +890,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "标记为留用",
         "flag_reject": "标记为拒绝",
+        "apply_favorite_preset_1": "应用收藏预设 1",
+        "apply_favorite_preset_2": "应用收藏预设 2",
+        "apply_favorite_preset_3": "应用收藏预设 3",
+        "apply_favorite_preset_4": "应用收藏预设 4",
+        "apply_favorite_preset_5": "应用收藏预设 5",
+        "apply_favorite_preset_6": "应用收藏预设 6",
+        "apply_favorite_preset_7": "应用收藏预设 7",
+        "apply_favorite_preset_8": "应用收藏预设 8",
+        "apply_favorite_preset_9": "应用收藏预设 9",
         "focus_preset_search": "聚焦预设搜索框",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

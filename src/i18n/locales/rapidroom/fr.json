@@ -600,6 +600,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Recadrage, transformation et correction de l’objectif",
       "loading": "Vérification des réglages par défaut de la photo…",
       "noChanges": "Cette retouche correspond aux réglages par défaut de la photo.",
       "noFolder": "Sans dossier",
@@ -912,6 +913,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marquer comme retenue",
         "flag_reject": "Marquer comme rejetée",
+        "apply_favorite_preset_1": "Appliquer le préréglage favori 1",
+        "apply_favorite_preset_2": "Appliquer le préréglage favori 2",
+        "apply_favorite_preset_3": "Appliquer le préréglage favori 3",
+        "apply_favorite_preset_4": "Appliquer le préréglage favori 4",
+        "apply_favorite_preset_5": "Appliquer le préréglage favori 5",
+        "apply_favorite_preset_6": "Appliquer le préréglage favori 6",
+        "apply_favorite_preset_7": "Appliquer le préréglage favori 7",
+        "apply_favorite_preset_8": "Appliquer le préréglage favori 8",
+        "apply_favorite_preset_9": "Appliquer le préréglage favori 9",
         "focus_preset_search": "Activer la recherche de paramètres prédéfinis",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

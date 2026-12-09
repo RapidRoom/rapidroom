@@ -11,6 +11,7 @@ import {
   type PresetEditGroup,
   type PresetFromEditOptions,
 } from '../../../utils/rapidroom/presetFromEdit';
+import type { Preset } from '../../../types/editor';
 import Button from '../../ui/Button';
 import SegmentedControl from '../../ui/SegmentedControl';
 
@@ -21,10 +22,16 @@ const labels = {
   detail: 'editor.adjustments.sections.details',
   effects: 'editor.adjustments.sections.effects',
   masks: 'modals.copyPaste.groups.masks',
-  geometry: 'editor.presets.supports.cropTransform',
+  geometry: 'modals.createPresetFromEdit.geometry',
 } as const;
 
-export default function CreatePresetFromEditModal({ onClose }: { onClose(): void }) {
+export default function CreatePresetFromEditModal({
+  onClose,
+  onExportXmp,
+}: {
+  onClose(): void;
+  onExportXmp?(preset: Preset): Promise<void>;
+}) {
   const { t } = useTranslation();
   const titleId = useId();
   const catalog = usePresetCatalog((state) => state.presets);
@@ -67,8 +74,9 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
     setSaving(true);
     setError(false);
     try {
-      await savePresetFromEdit(draft, { name, folderId: folderId || null, presetType, groups });
+      const preset = await savePresetFromEdit(draft, { name, folderId: folderId || null, presetType, groups });
       onClose();
+      void onExportXmp?.(preset);
     } catch {
       // The draft may be stale (edit, photo or settings changed); prepare a fresh one so a retry can work.
       setError(true);
@@ -93,7 +101,7 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
         onClick={(event) => event.stopPropagation()}
       >
         <h2 id={titleId} className="text-lg font-semibold">
-          {t('modals.configurePreset.titleSave')}
+          {onExportXmp ? t('editor.presets.newXmp') : t('modals.configurePreset.titleSave')}
         </h2>
         <fieldset disabled={saving} className="grid grid-cols-2 gap-3">
           <input
@@ -101,6 +109,7 @@ export default function CreatePresetFromEditModal({ onClose }: { onClose(): void
             aria-label={t('modals.configurePreset.placeholder')}
             className={fieldClass}
             placeholder={t('modals.configurePreset.placeholder')}
+            maxLength={128}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />

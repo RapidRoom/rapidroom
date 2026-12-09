@@ -535,6 +535,7 @@
       }
     },
     "createPresetFromEdit": {
+      "geometry": "Crop, Transform & Lens Correction",
       "loading": "Checking the photo’s defaults…",
       "noChanges": "This edit matches the photo’s defaults.",
       "noFolder": "No folder",
@@ -859,6 +860,15 @@
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "apply_favorite_preset_1": "Apply Favorite 1",
+        "apply_favorite_preset_2": "Apply Favorite 2",
+        "apply_favorite_preset_3": "Apply Favorite 3",
+        "apply_favorite_preset_4": "Apply Favorite 4",
+        "apply_favorite_preset_5": "Apply Favorite 5",
+        "apply_favorite_preset_6": "Apply Favorite 6",
+        "apply_favorite_preset_7": "Apply Favorite 7",
+        "apply_favorite_preset_8": "Apply Favorite 8",
+        "apply_favorite_preset_9": "Apply Favorite 9",
         "focus_preset_search": "Focus preset search",
         "save_preset_xmp": "Save new XMP preset",
         "toggle_af_points": "Toggle AF points",

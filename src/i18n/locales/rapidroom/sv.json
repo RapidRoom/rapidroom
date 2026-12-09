@@ -591,6 +591,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Beskärning, omvandling och objektivkorrigering",
       "loading": "Kontrollerar fotots standardinställningar…",
       "noChanges": "Den här redigeringen matchar fotots standardinställningar.",
       "noFolder": "Ingen mapp",
@@ -923,6 +924,15 @@
         "export_instagram": "Export for Instagram",
         "flag_pick": "Flag as pick",
         "flag_reject": "Flag as rejected",
+        "apply_favorite_preset_1": "Tillämpa favoritförinställning 1",
+        "apply_favorite_preset_2": "Tillämpa favoritförinställning 2",
+        "apply_favorite_preset_3": "Tillämpa favoritförinställning 3",
+        "apply_favorite_preset_4": "Tillämpa favoritförinställning 4",
+        "apply_favorite_preset_5": "Tillämpa favoritförinställning 5",
+        "apply_favorite_preset_6": "Tillämpa favoritförinställning 6",
+        "apply_favorite_preset_7": "Tillämpa favoritförinställning 7",
+        "apply_favorite_preset_8": "Tillämpa favoritförinställning 8",
+        "apply_favorite_preset_9": "Tillämpa favoritförinställning 9",
         "focus_preset_search": "Fokusera sökning bland förinställningar",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

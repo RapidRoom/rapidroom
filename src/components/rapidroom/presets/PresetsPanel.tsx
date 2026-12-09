@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { toast } from 'react-toastify';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import {
@@ -45,7 +45,8 @@ import {
   Check,
   Camera as CameraIcon,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
+import { PresetListFolderContents, usePresetListKeyboard } from './PresetListKeyboard';
 import CreatePresetFromEditModal from './CreatePresetFromEditModal';
 import ConfigurePresetModal from '../../modals/ConfigurePresetModal';
 import CreateFolderModal from '../../modals/CreateFolderModal';
@@ -73,6 +74,7 @@ import {
   commitPresetApplication,
 } from '../../../utils/presetApplication';
 import {
+  applyRapidRoomPhotoPreset,
   rapidRoomPresetRowState,
   removeRapidRoomStyle,
   useRapidRoomAppliedPresets,
@@ -87,6 +89,7 @@ import {
   RapidRoomPresetFilters,
   RapidRoomRecentPresetsFolder,
 } from './RapidRoomPresetParts';
+import { favoritePresets } from '../../../utils/rapidroom/presetShortcuts';
 import { recordRecentPreset } from '../../../utils/rapidroom/recentPresets';
 import { presetUnavailableReason, filterPresetLibrary } from '../../../utils/presetBrowser';
 import {
@@ -177,14 +180,6 @@ const itemVariants = {
     },
   }),
   exit: { opacity: 0, x: -15, transition: { duration: 0.2 } },
-};
-
-// Rows are dnd-kit drag handles without a keyboard sensor, so Enter and Space activate them instead.
-const handleActivationKey = (event: React.KeyboardEvent, activate: () => void) => {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  if ((event.target as HTMLElement).closest('button, input, textarea, select')) return;
-  event.preventDefault();
-  activate();
 };
 
 const presetPatch = (preset: Preset): Partial<Adjustments> => {
@@ -395,6 +390,7 @@ function DraggablePresetItem({
     [setDraggableNodeRef, setDroppableNodeRef],
   );
 
+  const present = useIsPresent();
   const cameraModel = useEditorStore((s) => s.selectedImage?.exif?.Model);
   const unavailable = presetUnavailableReason(preset, cameraModel);
   const style = {
@@ -408,9 +404,8 @@ function DraggablePresetItem({
   return (
     <div
       title={unavailable || undefined}
-      aria-disabled={!!unavailable}
+      inert={!present}
       onClick={() => !unavailable && onApply(preset)}
-      onKeyDown={(e) => handleActivationKey(e, () => !unavailable && onApply(preset))}
       onMouseEnter={() => !unavailable && onHover(preset)}
       onMouseLeave={onLeave}
       onContextMenu={(e) => onContextMenu(e, { preset })}
@@ -420,7 +415,16 @@ function DraggablePresetItem({
       <motion.div
         {...listeners}
         {...attributes}
-        className="cursor-grab"
+        data-preset-list-row
+        aria-disabled={!!unavailable}
+        tabIndex={unavailable ? -1 : 0}
+        onFocus={(event) => {
+          if (event.target === event.currentTarget && !unavailable) onHover(preset);
+        }}
+        onBlur={(event) => {
+          if (event.target === event.currentTarget) onLeave();
+        }}
+        className="cursor-grab rounded-md focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         whileTap={{ scale: isActive ? 1 : 0.98 }}
         transition={{ type: 'spring', stiffness: 400, damping: 17 }}
       >
@@ -471,21 +475,24 @@ function DroppableFolderItem({
 
   const hasChildren = folder.children && folder.children.length > 0;
   const Icon = isVirtual ? Star : isExpanded ? FolderOpen : FolderIcon;
+  const present = useIsPresent();
 
   return (
     <div
       className={`rounded-lg transition-colors ${isOver ? 'bg-surface-hover' : ''}`}
       ref={setDroppableNodeRef}
+      inert={!present}
       style={style}
     >
       <div
-        className={`flex items-center gap-2 p-2 rounded-lg bg-surface ${isVirtual ? 'cursor-pointer' : 'cursor-grab'}`}
+        className={`flex items-center gap-2 p-2 rounded-lg bg-surface focus-visible:outline-2 focus-visible:outline-primary ${isVirtual ? 'cursor-pointer' : 'cursor-grab'}`}
         onClick={() => onToggle(folder.id)}
-        onKeyDown={(e) => handleActivationKey(e, () => onToggle(folder.id))}
         onContextMenu={isVirtual ? undefined : (e) => onContextMenu(e, { folder })}
         ref={setDraggableNodeRef}
         {...listeners}
         {...attributes}
+        data-preset-list-row
+        aria-expanded={hasChildren ? isExpanded : undefined}
       >
         <Icon className={`m-1 shrink-0 ${isExpanded ? 'text-primary' : 'text-text-secondary'}`} size={18} />
         <Text color={TextColors.primary} weight={TextWeights.medium} className="grow truncate select-none">
@@ -496,16 +503,7 @@ function DroppableFolderItem({
         </Text>
       </div>
       <AnimatePresence>
-        {isExpanded && hasChildren && (
-          <motion.div
-            animate={{ height: 'auto', opacity: 1 }}
-            className="ml-4 pl-2 border-l-[1.5px] border-border-color/50 space-y-1 overflow-hidden pt-1"
-            exit={{ height: 0, opacity: 0 }}
-            initial={{ height: 0, opacity: 0 }}
-          >
-            {children}
-          </motion.div>
-        )}
+        {isExpanded && hasChildren && <PresetListFolderContents>{children}</PresetListFolderContents>}
       </AnimatePresence>
     </div>
   );
@@ -514,19 +512,22 @@ function DroppableFolderItem({
 function RootDroppableArea({
   children,
   onContextMenu,
-  onScroll,
+  clearPreview,
+  dragging,
 }: {
   children: React.ReactNode;
   onContextMenu: (e: ReactMouseEvent<HTMLDivElement>) => void;
-  onScroll?: () => void;
+  clearPreview(): void;
+  dragging: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'root' });
+  const keyboard = usePresetListKeyboard(clearPreview, dragging);
 
   return (
     <div
       className={`grow overflow-y-auto p-3 pr-0.5 [scrollbar-gutter:stable] space-y-1 rounded-lg transition-colors ${isOver ? 'bg-surface-hover' : ''}`}
       onContextMenu={onContextMenu}
-      onScroll={onScroll}
+      {...keyboard}
       ref={setNodeRef}
     >
       {children}
@@ -564,7 +565,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
   } = usePresets(presetSource ?? adjustments);
   const { showContextMenu } = useContextMenu();
   const [configureModalState, setConfigureModalState] = useState<ModalState>({ isOpen: false, preset: null });
-  const [isCreateFromEditOpen, setIsCreateFromEditOpen] = useState(false);
+  const [createPresetMode, setCreatePresetMode] = useState<'catalog' | 'xmp' | null>(null);
   const [isAddFolderModalOpen, setIsAddFolderModalOpen] = useState(false);
   const [renameFolderState, setRenameFolderState] = useState<FolderState>({ isOpen: false, folder: null });
   const [expandedFolders, setExpandedFolders] = useState(new Set<string>([FAVORITES_FOLDER_ID]));
@@ -573,7 +574,6 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
 
   const [query, setQuery] = useState('');
   const [compatibleOnly, setCompatibleOnly] = useState(false);
-  const exportNewXmp = useRef(false);
   const application = usePresetApplication((state) => state.application);
 
   const activePresetId = application?.stack ? null : (application?.preset.id ?? null);
@@ -590,7 +590,11 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     query,
     compatibleOnly,
     selectedImage,
-    modalsOpen: [configureModalState.isOpen || isCreateFromEditOpen, isAddFolderModalOpen, renameFolderState.isOpen],
+    modalsOpen: [
+      configureModalState.isOpen || createPresetMode !== null,
+      isAddFolderModalOpen,
+      renameFolderState.isOpen,
+    ],
   });
 
   useEffect(() => {
@@ -696,15 +700,9 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
       setIsActivePresetExpanded((expanded) => !expanded);
       return;
     }
-    debouncedSetHistory.flush();
-    try {
-      const plan = preparePresetApplication(preset, 100);
-      commitPresetApplication(plan, (next) => setAdjustments(() => next, plan.application.label));
+    if (applyRapidRoomPhotoPreset(preset, setAdjustments)) {
       setAppliedExpanded(true);
       setIsActivePresetExpanded(true);
-      debouncedSetHistory.flush();
-    } catch (error) {
-      toast.info(String(error instanceof Error ? error.message : error));
     }
   };
 
@@ -731,12 +729,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     if (configureModalState.preset) {
       configurePreset(configureModalState.preset.id, name, includeMasks, includeCropTransform, presetType);
     } else {
-      const preset = await addPreset(name, null, includeMasks, includeCropTransform, presetType);
-      if (!preset) return;
-      if (exportNewXmp.current) {
-        exportNewXmp.current = false;
-        await handleExportXmp(preset);
-      }
+      if (!(await addPreset(name, null, includeMasks, includeCropTransform, presetType))) return;
     }
     closeConfigureModal();
   };
@@ -891,8 +884,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     hoverPreview,
     activeView,
     isImageReady: selectedImage?.isReady,
-    exportNewXmp,
-    openNewPreset: () => setConfigureModalState({ isOpen: true, preset: null }),
+    openNewPreset: () => setCreatePresetMode('xmp'),
   });
 
   const handleExportAllPresets = async () => {
@@ -1052,7 +1044,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
         icon: Plus,
         label: t('editor.presets.menu.newPreset'),
         disabled: !selectedImage?.isReady || isLoading,
-        onClick: () => setIsCreateFromEditOpen(true),
+        onClick: () => setCreatePresetMode('catalog'),
       },
       {
         icon: FolderPlus,
@@ -1080,9 +1072,7 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
     () => ({
       id: FAVORITES_FOLDER_ID,
       name: t('editor.presets.favorites'),
-      children: visiblePresets
-        .flatMap((item: UserPreset) => (item.folder ? item.folder.children : item.preset ? [item.preset] : []))
-        .filter((p: Preset) => p.favorite && p.id !== deletingItemId),
+      children: favoritePresets(visiblePresets).filter((preset) => preset.id !== deletingItemId),
     }),
     [visiblePresets, deletingItemId, t],
   );
@@ -1123,15 +1113,12 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
           </button>
           <RapidRoomNewXmpButton
             disabled={!selectedImage?.isReady || isLoading}
-            onClick={() => {
-              exportNewXmp.current = true;
-              setConfigureModalState({ isOpen: true, preset: null });
-            }}
+            onClick={() => setCreatePresetMode('xmp')}
           />
           <button
             className="p-2 rounded-full hover:bg-surface transition-colors"
             disabled={!selectedImage?.isReady || isLoading}
-            onClick={() => setIsCreateFromEditOpen(true)}
+            onClick={() => setCreatePresetMode('catalog')}
             aria-label={t('editor.presets.tooltips.saveNew')}
             data-tooltip={t('editor.presets.tooltips.saveNew')}
           >
@@ -1153,7 +1140,11 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
           onIntensityChange={handleIntensityChange}
           onDragStateChange={handleDragStateChange}
         />
-        <RootDroppableArea onContextMenu={handleBackgroundContextMenu} onScroll={() => hoverPreview.show(null)}>
+        <RootDroppableArea
+          onContextMenu={handleBackgroundContextMenu}
+          clearPreview={() => hoverPreview.show(null)}
+          dragging={activeItem !== null}
+        >
           {isLoading && presets.length === 0 ? (
             <Text
               as="div"
@@ -1295,7 +1286,12 @@ export default function PresetsPanel({ onNavigateToCommunity }: PresetsPanelProp
           )}
         </RootDroppableArea>
 
-        {isCreateFromEditOpen && <CreatePresetFromEditModal onClose={() => setIsCreateFromEditOpen(false)} />}
+        {createPresetMode && (
+          <CreatePresetFromEditModal
+            onClose={() => setCreatePresetMode(null)}
+            onExportXmp={createPresetMode === 'xmp' ? handleExportXmp : undefined}
+          />
+        )}
         <ConfigurePresetModal
           isOpen={configureModalState.isOpen}
           initialPreset={configureModalState.preset}

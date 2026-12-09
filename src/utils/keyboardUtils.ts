@@ -1,4 +1,5 @@
 import type { ParseKeys } from 'i18next';
+import { favoritePresetKeybinds } from './rapidroom/presetShortcuts';
 
 export type KeybindContext = 'photo' | 'video' | 'media';
 
@@ -53,6 +54,7 @@ const videoKeybind = (
 });
 
 export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
+  ...favoritePresetKeybinds,
   {
     action: 'toggle_before_after',
     description: 'settings.keybinds.actions.toggle_before_after',
@@ -754,6 +756,11 @@ const modifierParts = (event: KeyboardEvent, isMacDelete: boolean) => {
 
 const keyCode = (event: KeyboardEvent, osPlatform: string | undefined, isMacDelete: boolean) => {
   const code = isMacDelete ? 'Delete' : event.code;
+  // Alt+1–9 are physical slots (favorite presets). Keep the digit when Alt is the only
+  // modifier, including AZERTY keys whose unshifted character is punctuation and Option
+  // characters on macOS. Ctrl/Cmd+digit still follows the typed punctuation, so Ctrl+Minus
+  // zoom matches the AZERTY minus key.
+  if (/^Digit[0-9]$/.test(code) && !event.ctrlKey && !event.metaKey) return code;
   const symbol = event.shiftKey ? (layoutKeys?.get(event.code) ?? event.key) : event.key;
   if (event.key && /^[a-zA-Z]$/.test(event.key)) return `Key${event.key.toUpperCase()}`;
   if (/^Numpad[0-9]$/.test(code)) return `Digit${code.slice(-1)}`;

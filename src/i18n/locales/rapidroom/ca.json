@@ -600,6 +600,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Retall, transformació i correcció de l’objectiu",
       "loading": "S’estan comprovant els ajustos per defecte de la foto…",
       "noChanges": "Aquesta edició coincideix amb els ajustos per defecte de la foto.",
       "noFolder": "Sense carpeta",
@@ -912,6 +913,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Marca com a seleccionada",
         "flag_reject": "Marca com a rebutjada",
+        "apply_favorite_preset_1": "Aplica el predefinit preferit 1",
+        "apply_favorite_preset_2": "Aplica el predefinit preferit 2",
+        "apply_favorite_preset_3": "Aplica el predefinit preferit 3",
+        "apply_favorite_preset_4": "Aplica el predefinit preferit 4",
+        "apply_favorite_preset_5": "Aplica el predefinit preferit 5",
+        "apply_favorite_preset_6": "Aplica el predefinit preferit 6",
+        "apply_favorite_preset_7": "Aplica el predefinit preferit 7",
+        "apply_favorite_preset_8": "Aplica el predefinit preferit 8",
+        "apply_favorite_preset_9": "Aplica el predefinit preferit 9",
         "focus_preset_search": "Enfocar cerca d'ajustos preestablerts",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

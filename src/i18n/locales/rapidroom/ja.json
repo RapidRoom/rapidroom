@@ -584,6 +584,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "切り抜き、変形、レンズ補正",
       "loading": "写真の初期設定を確認しています…",
       "noChanges": "現在の編集内容は写真の初期設定と同じです。",
       "noFolder": "フォルダーなし",
@@ -889,6 +890,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "採用フラグを付ける",
         "flag_reject": "除外フラグを付ける",
+        "apply_favorite_preset_1": "お気に入りプリセット 1 を適用",
+        "apply_favorite_preset_2": "お気に入りプリセット 2 を適用",
+        "apply_favorite_preset_3": "お気に入りプリセット 3 を適用",
+        "apply_favorite_preset_4": "お気に入りプリセット 4 を適用",
+        "apply_favorite_preset_5": "お気に入りプリセット 5 を適用",
+        "apply_favorite_preset_6": "お気に入りプリセット 6 を適用",
+        "apply_favorite_preset_7": "お気に入りプリセット 7 を適用",
+        "apply_favorite_preset_8": "お気に入りプリセット 8 を適用",
+        "apply_favorite_preset_9": "お気に入りプリセット 9 を適用",
         "focus_preset_search": "プリセット検索にフォーカス",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

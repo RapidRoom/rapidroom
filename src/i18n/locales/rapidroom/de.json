@@ -589,6 +589,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "Zuschnitt, Transformation und Objektivkorrektur",
       "loading": "Foto-Standardeinstellungen werden geprüft…",
       "noChanges": "Diese Bearbeitung entspricht den Standardeinstellungen des Fotos.",
       "noFolder": "Kein Ordner",
@@ -896,6 +897,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Als ausgewählt markieren",
         "flag_reject": "Als abgelehnt markieren",
+        "apply_favorite_preset_1": "Favorit 1 anwenden",
+        "apply_favorite_preset_2": "Favorit 2 anwenden",
+        "apply_favorite_preset_3": "Favorit 3 anwenden",
+        "apply_favorite_preset_4": "Favorit 4 anwenden",
+        "apply_favorite_preset_5": "Favorit 5 anwenden",
+        "apply_favorite_preset_6": "Favorit 6 anwenden",
+        "apply_favorite_preset_7": "Favorit 7 anwenden",
+        "apply_favorite_preset_8": "Favorit 8 anwenden",
+        "apply_favorite_preset_9": "Favorit 9 anwenden",
         "focus_preset_search": "Vorgabensuche fokussieren",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",

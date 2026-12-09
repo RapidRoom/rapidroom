@@ -584,6 +584,7 @@
   },
   "modals": {
     "createPresetFromEdit": {
+      "geometry": "裁切、變形與鏡頭校正",
       "loading": "正在檢查照片的預設設定…",
       "noChanges": "目前的編輯與照片的預設設定相同。",
       "noFolder": "無資料夾",
@@ -892,6 +893,15 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "標記為留用",
         "flag_reject": "標記為拒絕",
+        "apply_favorite_preset_1": "套用收藏預設 1",
+        "apply_favorite_preset_2": "套用收藏預設 2",
+        "apply_favorite_preset_3": "套用收藏預設 3",
+        "apply_favorite_preset_4": "套用收藏預設 4",
+        "apply_favorite_preset_5": "套用收藏預設 5",
+        "apply_favorite_preset_6": "套用收藏預設 6",
+        "apply_favorite_preset_7": "套用收藏預設 7",
+        "apply_favorite_preset_8": "套用收藏預設 8",
+        "apply_favorite_preset_9": "套用收藏預設 9",
         "focus_preset_search": "聚焦預設搜尋框",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
