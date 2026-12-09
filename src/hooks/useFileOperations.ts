@@ -26,6 +26,7 @@ import { Status } from '../types/export';
 import UndoToast from '../components/ui/UndoToast';
 import { RenameOptions, RenameOutcome, pathMapper } from '../utils/batchRename';
 import { trashOrAskPermanent, type DeleteOutcome } from '../utils/permanentDelete';
+import { planDeleteChoices, type DeleteChoice } from '../utils/deleteChoices';
 
 interface ImportSettings {
   dateFolderFormat: string;
@@ -48,6 +49,13 @@ export const transferFiles = (kind: JobKind.Copy | JobKind.Move, sourcePaths: st
   );
 
 // A hung mount can block the check; the dialog only loses its network note then.
+interface DeleteOptions {
+  includeAssociated: boolean;
+  /** A choice from the delete dialog, with exactly the files it listed. */
+  choice?: DeleteChoice;
+  expectedFiles?: Array<string>;
+}
+
 const NETWORK_CHECK_TIMEOUT_MS = 1500;
 
 const isOnNetworkShare = (paths: string[]) => {
@@ -77,7 +85,7 @@ export function useFileOperations(
   };
 
   const executeDelete = useCallback(
-    async (pathsToDelete: Array<string>, options = { includeAssociated: false }) => {
+    async (pathsToDelete: Array<string>, options: DeleteOptions = { includeAssociated: false }) => {
       if (!pathsToDelete || pathsToDelete.length === 0) return;
 
       const { libraryActivePath, setLibrary } = useLibraryStore.getState();
@@ -87,13 +95,16 @@ export function useFileOperations(
       // Determine the active path based on the current view
       const activePath = selectedImage && activeView === 'editor' ? selectedImage.path : libraryActivePath;
       let nextImagePath: string | null = null;
+      // A delete choice (#748) trashes the files its dialog listed, which can keep the selected
+      // photo (RAW only, derivatives only) and take others.
+      const removedPaths = options.choice ? (options.expectedFiles ?? []) : pathsToDelete;
       // Deleting an image also deletes its virtual copies.
-      const isDeleted = (path: string) => pathsToDelete.includes(path) || pathsToDelete.includes(path.split('?vc=')[0]);
+      const isDeleted = (path: string) => removedPaths.includes(path) || removedPaths.includes(path.split('?vc=')[0]);
       const isNextCandidate = (path: string) => !isDeleted(path) && (activeView !== 'editor' || canOpenInEditor(path));
 
       if (activePath) {
         const physicalPath = activePath.split('?vc=')[0];
-        const isActiveImageDeleted = pathsToDelete.some((p) => p === activePath || p === physicalPath);
+        const isActiveImageDeleted = removedPaths.some((p) => p === activePath || p === physicalPath);
 
         if (isActiveImageDeleted) {
           const currentIndex = sortedImageList.findIndex((img) => img.path === activePath);
@@ -123,11 +134,18 @@ export function useFileOperations(
         let kept: Array<string> = [];
         let keptCount = 0;
         await followProjectDelete(
-          pathsToDelete,
+          removedPaths,
           async () => {
             const result = await trashOrAskPermanent(
               'files',
-              () => invoke<DeleteOutcome>(command, { paths: pathsToDelete }),
+              () =>
+                options.choice
+                  ? invoke<DeleteOutcome>('delete_files_by_choice', {
+                      paths: pathsToDelete,
+                      choice: options.choice,
+                      expectedFiles: options.expectedFiles ?? [],
+                    })
+                  : invoke<DeleteOutcome>(command, { paths: pathsToDelete }),
               (outcome) =>
                 invoke('delete_files_permanently', {
                   files: outcome.notTrashed,
@@ -137,7 +155,7 @@ export function useFileOperations(
             kept = result.unfinishedRequests;
             keptCount = result.keptCount;
           },
-          () => pathsToDelete.filter((path) => !kept.includes(path)),
+          () => removedPaths.filter((path) => !kept.includes(path)),
         );
         await refreshAlbumTree();
         await refreshImageList();
@@ -150,7 +168,7 @@ export function useFileOperations(
 
         if (selectedImage && activeView === 'editor') {
           const physicalPath = selectedImage.path.split('?vc=')[0];
-          const isFileBeingEditedDeleted = pathsToDelete.some((p) => p === selectedImage.path || p === physicalPath);
+          const isFileBeingEditedDeleted = removedPaths.some((p) => p === selectedImage.path || p === physicalPath);
 
           if (isFileBeingEditedDeleted) {
             if (nextImagePath) {
@@ -168,7 +186,7 @@ export function useFileOperations(
 
           if (selectedImage) {
             const physicalPath = selectedImage.path.split('?vc=')[0];
-            if (pathsToDelete.some((p) => p === selectedImage.path || p === physicalPath)) {
+            if (removedPaths.some((p) => p === selectedImage.path || p === physicalPath)) {
               useEditorStore.getState().setEditor({ selectedImage: null });
             }
           }
@@ -214,6 +232,22 @@ export function useFileOperations(
       const { activeAlbumId } = useLibraryStore.getState();
       const albumId = !assistantRequest && activeAlbumId && !isImmichAlbumId(activeAlbumId) ? activeAlbumId : null;
       const albumNote = albumId ? `\n\n${t('library.delete.albumNote')}` : '';
+
+      // A shot with a RAW+JPEG pair or recorded exports offers which of its files go (#748). In a
+      // local album the dialog with "Remove from album" (#637) shows instead.
+      const choices = assistantRequest || albumId ? null : await planDeleteChoices(pathsToDelete);
+      if (choices) {
+        setUI({
+          deleteChoicesModalState: {
+            choices,
+            isOpen: true,
+            note: networkNote.trim() || undefined,
+            onConfirm: (choice, expectedFiles) =>
+              executeDelete(pathsToDelete, { includeAssociated: false, choice, expectedFiles }),
+          },
+        });
+        return;
+      }
 
       setUI({
         confirmModalState: {
