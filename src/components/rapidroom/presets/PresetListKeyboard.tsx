@@ -3,6 +3,11 @@ import { motion, useIsPresent } from 'framer-motion';
 
 const rowSelector = '[data-preset-list-row]';
 
+// Virtual folders are not draggable, so dnd-kit marks them aria-disabled. They are still
+// real rows: aria-expanded means the keyboard can land on them and toggle them.
+const rowSkipped = (row: HTMLElement) =>
+  row.getAttribute('aria-disabled') === 'true' && !row.hasAttribute('aria-expanded');
+
 export function usePresetListKeyboard(onScroll: () => void, dragging: boolean) {
   const keyboardScrollTop = useRef<number | null>(null);
 
@@ -25,11 +30,11 @@ export function usePresetListKeyboard(onScroll: () => void, dragging: boolean) {
 
       if (key === 'Enter' || key === ' ') {
         event.preventDefault();
-        if (!event.repeat && target.getAttribute('aria-disabled') !== 'true') target.click();
+        if (!event.repeat && !rowSkipped(target)) target.click();
       } else if (key === 'ArrowUp' || key === 'ArrowDown') {
         event.preventDefault();
         const rows = Array.from(currentTarget.querySelectorAll<HTMLElement>(rowSelector)).filter(
-          (row) => !row.closest('[inert]') && (row === target || row.getAttribute('aria-disabled') !== 'true'),
+          (row) => !row.closest('[inert]') && (row === target || !rowSkipped(row)),
         );
         const next = rows[rows.indexOf(target) + (key === 'ArrowDown' ? 1 : -1)];
         if (!next) return;

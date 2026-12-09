@@ -16,7 +16,7 @@ import { Theme, type AppSettings } from '../../../types/settings';
 import { Panel } from '../../../types/ui';
 import { INITIAL_ADJUSTMENTS } from '../../../utils/adjustments';
 import { isAppActionAvailable } from '../../../utils/appActions';
-import { PRESET_HOVER_INTENT_DELAY_MS } from '../../../utils/presetHoverPreview';
+import { PRESET_HOVER_INTENT_DELAY_MS, PRESET_HOVER_LEAVE_DELAY_MS } from '../../../utils/presetHoverPreview';
 import { useRecentPresetsStore } from '../../../utils/rapidroom/recentPresets';
 import PresetsPanel from './PresetsPanel';
 
@@ -172,6 +172,84 @@ it('applies the catalog Favorite in its numbered slot with the panel closed and 
   expect(applied.defaultPrevented).toBe(true);
   expect(useEditorStore.getState().adjustments.contrast).toBe(-15);
   expect(useRecentPresetsStore.getState().recentPresetIds).toEqual(['cool']);
+});
+
+it('toggles the Favorites header from the keyboard and skips a closed folder', async () => {
+  await act(async () => root.render(<Harness showPanel />));
+  const favorites = row('editor.presets.favorites');
+  const warmRow = row('Warm');
+  await act(async () => warmRow.focus());
+  await press(warmRow, 'ArrowUp');
+  expect(document.activeElement).toBe(favorites);
+  expect(favorites.getAttribute('aria-expanded')).toBe('true');
+  await press(favorites, 'Enter');
+  expect(favorites.getAttribute('aria-expanded')).toBe('false');
+  await press(favorites, 'ArrowDown');
+  expect(document.activeElement?.textContent).toContain('Looks');
+});
+
+it('does not apply a favorite from a contenteditable, the library, or an empty slot', async () => {
+  await act(async () => root.render(<Harness showPanel />));
+  const editable = container.appendChild(document.createElement('div'));
+  editable.contentEditable = 'true';
+  // jsdom does not implement isContentEditable; browsers do, and the shortcut guard reads it.
+  Object.defineProperty(editable, 'isContentEditable', { value: true });
+  await act(async () => editable.focus());
+  const typed = await press(editable, 'Digit1', { key: '¡', altKey: true });
+  expect(typed.defaultPrevented).toBe(false);
+
+  await act(async () => {
+    useUIStore.setState({ activeView: 'library' });
+  });
+  await press(window, 'Digit3', { key: '3', altKey: true });
+
+  await act(async () => {
+    usePresetCatalog.setState({
+      presets: [{ preset: { ...warm, favorite: false } }],
+      loaded: true,
+      loadError: null,
+    });
+    useUIStore.setState({ activeView: 'editor' });
+  });
+  await press(window, 'Digit1', { key: '1', altKey: true });
+  await press(window, 'Digit9', { key: '9', altKey: true });
+
+  expect(useEditorStore.getState().adjustments.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
+  expect(useRecentPresetsStore.getState().recentPresetIds).toEqual([]);
+});
+
+it('does not apply a favorite while the new-preset dialog is open', async () => {
+  await act(async () => root.render(<Harness showPanel />));
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-tooltip="editor.presets.newXmp"]')!.click());
+  const dialog = container.querySelector<HTMLElement>('[role="dialog"]');
+  expect(dialog).not.toBeNull();
+  const inDialog = await press(dialog!, 'Digit1', { key: '1', altKey: true });
+  expect(inDialog.defaultPrevented).toBe(false);
+  expect(useEditorStore.getState().adjustments.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
+  expect(useRecentPresetsStore.getState().recentPresetIds).toEqual([]);
+});
+
+it('reverts a keyboard preview on blur and photo change without writing history', async () => {
+  await act(async () => root.render(<Harness showPanel />));
+  const warmRow = row('Warm');
+  await act(async () => warmRow.focus());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, PRESET_HOVER_INTENT_DELAY_MS + 20)));
+  expect(useEditorStore.getState().previewOverride?.contrast).toBe(15);
+  const historyLength = useEditorStore.getState().history.length;
+
+  await act(async () => warmRow.blur());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, PRESET_HOVER_LEAVE_DELAY_MS + 20)));
+  expect(useEditorStore.getState().previewOverride).toBeNull();
+
+  await act(async () => warmRow.focus());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, PRESET_HOVER_INTENT_DELAY_MS + 20)));
+  expect(useEditorStore.getState().previewOverride?.contrast).toBe(15);
+  await act(async () => {
+    useEditorStore.setState({ selectedImage: { ...image, path: '/other.jpg' } });
+  });
+  expect(useEditorStore.getState().previewOverride).toBeNull();
+  expect(useEditorStore.getState().adjustments.contrast).toBe(INITIAL_ADJUSTMENTS.contrast);
+  expect(useEditorStore.getState().history).toHaveLength(historyLength);
 });
 
 it('leaves typing and cursor movement alone in the preset search and other text fields', async () => {
