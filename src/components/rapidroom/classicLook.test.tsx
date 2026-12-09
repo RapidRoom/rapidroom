@@ -6,6 +6,7 @@ import Slider from '../ui/Slider';
 import Button from '../ui/Button';
 import CollapsibleSection from '../ui/CollapsibleSection';
 import { useApplyClassicLook } from '../../hooks/rapidroom/useClassicLook';
+import { useUIStore } from '../../store/useUIStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { THEMES } from '../../utils/themes';
 import { Theme, type AppSettings } from '../../types/settings';
@@ -23,6 +24,7 @@ beforeAll(() => {
 });
 
 const initial = useSettingsStore.getState();
+const initialUI = useUIStore.getState();
 let root: Root;
 let container: HTMLDivElement;
 
@@ -65,6 +67,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   useSettingsStore.setState(initial);
+  useUIStore.setState(initialUI);
   document.documentElement.removeAttribute('data-classic');
   document.documentElement.removeAttribute('style');
 });
@@ -123,6 +126,31 @@ describe.each([
     expect(container.querySelector('.classic-section-triangle')!.textContent).toBe('▾');
     expect(resetButton().className).toContain('classic-button');
     expect(container.textContent).toContain('+ 0.35');
+  });
+
+  it('restores the user’s theme in video and brings Classic back when returning to photos', () => {
+    const dark = THEMES.find((theme) => theme.id === Theme.Dark)!;
+    const html = document.documentElement;
+    const { style } = document.body;
+    html.style.setProperty('--app-bg-secondary', dark.cssVariables['--app-bg-secondary']);
+    mount(preset);
+    const pinnedPanel = style.getPropertyValue('--app-bg-secondary');
+    expect(pinnedPanel).toBeTruthy();
+
+    act(() => useUIStore.getState().enterWorkspace('video'));
+    expect(html.hasAttribute('data-classic')).toBe(false);
+    expect(html.style.getPropertyValue('--classic-section-body')).toBe('');
+    expect(style.getPropertyValue('--app-bg-secondary')).toBe('');
+    expect(style.getPropertyValue('--color-bg-secondary')).toBe('');
+    expect(html.style.getPropertyValue('--app-bg-secondary')).toBe('rgb(35, 35, 35)');
+    expect(container.innerHTML).not.toContain('classic');
+    expect(container.textContent).not.toContain('+ 0.35');
+    expect(useSettingsStore.getState().appSettings?.workspacePreset).toBe(preset);
+
+    act(() => useUIStore.getState().enterWorkspace('photo'));
+    expect(html.getAttribute('data-classic')).toBe(variant);
+    expect(style.getPropertyValue('--app-bg-secondary')).toBe(pinnedPanel);
+    expect(resetButton().className).toContain('classic-button');
   });
 
   it('removes the tokens again when the default preset comes back', () => {

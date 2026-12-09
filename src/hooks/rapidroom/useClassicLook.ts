@@ -1,11 +1,17 @@
-import { useEffect } from 'react';
+import { createContext, useContext, useEffect } from 'react';
+import { useUIStore } from '../../store/useUIStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { classicVariantOf, type ClassicVariant } from '../../utils/rapidroom/classicPreset';
 import { classicCssVariables, classicPaletteVariables } from '../../utils/rapidroom/classicTokens';
 
-/** The active Classic variant, or null under the default look. */
+export const DefaultLookContext = createContext(false);
+
+/** The active Classic variant for this part of the photo workspace. */
 export function useClassicVariant(): ClassicVariant | null {
-  return useSettingsStore((state) => classicVariantOf(state.appSettings?.workspacePreset));
+  const defaultLook = useContext(DefaultLookContext);
+  const video = useUIStore((state) => state.workspaceMode === 'video');
+  const variant = useSettingsStore((state) => classicVariantOf(state.appSettings?.workspacePreset));
+  return video || defaultLook ? null : variant;
 }
 
 const ATTRIBUTE = 'data-classic';

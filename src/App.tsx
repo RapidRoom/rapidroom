@@ -130,7 +130,7 @@ import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
 import { useFocusScoreEvents } from './hooks/useFocusScores';
-import { isClassicPreset } from './utils/rapidroom/classicPreset';
+import { useClassicVariant } from './hooks/rapidroom/useClassicLook';
 import ClassicModuleBar from './components/rapidroom/classic/ClassicModuleBar';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
@@ -256,6 +256,7 @@ function ImageDragOverlayNode({ activeItem }: { activeItem: { path: string; path
 }
 
 function App() {
+  const classic = useClassicVariant() !== null;
   const { t } = useTranslation();
   const [activeImageDragItem, setActiveImageDragItem] = useState<{ path: string; paths: string[] } | null>(null);
   const [activeVideoDrag, setActiveVideoDrag] = useState<
@@ -927,7 +928,7 @@ function App() {
               isInstantTransition={isInstantTransition}
             />
           );
-          return isClassicPreset(appSettings?.workspacePreset) && activeView === 'editor' ? (
+          return classic && activeView === 'editor' ? (
             <LightroomSidebar
               onNavigateToCommunity={() => setUI({ activeView: 'community' })}
               onZoom={handleZoomChange}
@@ -953,7 +954,7 @@ function App() {
             />
           );
         case Panel.Adjustments:
-          return isClassicPreset(appSettings?.workspacePreset) && activeView === 'library' ? (
+          return classic && activeView === 'library' ? (
             <LightroomLibrarySidebar />
           ) : (
             <LookPanelFrame>
@@ -1027,6 +1028,7 @@ function App() {
     },
     [
       activeView,
+      classic,
       handleZoomChange,
       isResizing,
       handleFolderTreeContextMenu,
@@ -1265,20 +1267,17 @@ function App() {
             {appSettings?.decorations || (!isWindowFullScreen && <TitleBar />)}
           </div>
         )}
-        {isClassicPreset(appSettings?.workspacePreset) &&
-          (activeView === 'library' || activeView === 'editor') &&
-          !isFullScreen && (
-            <ClassicModuleBar
-              activeView={activeView}
-              developDisabled={!selectedImage && !libraryActivePath}
-              onLibrary={handleBackToLibrary}
-              onDevelop={() => {
-                const path =
-                  activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
-                if (path && activeView !== 'editor') handleImageSelect(path, true);
-              }}
-            />
-          )}
+        {classic && (activeView === 'library' || activeView === 'editor') && !isFullScreen && (
+          <ClassicModuleBar
+            activeView={activeView}
+            developDisabled={!selectedImage && !libraryActivePath}
+            onLibrary={handleBackToLibrary}
+            onDevelop={() => {
+              const path = activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
+              if (path && activeView !== 'editor') handleImageSelect(path, true);
+            }}
+          />
+        )}
         <div
           className={clsx(
             'lights-out-content flex-1 flex flex-col min-h-0',

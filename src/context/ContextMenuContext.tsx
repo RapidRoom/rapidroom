@@ -6,7 +6,8 @@ import { Option as AppOption, OPTION_SEPARATOR } from '../types/ui';
 import clsx from 'clsx';
 import Shortcut from '../components/ui/Shortcut';
 import { useShortcut } from '../hooks/useShortcuts';
-import { useClassicVariant } from '../hooks/rapidroom/useClassicLook';
+import { useDefaultLookMenu } from '../components/rapidroom/classic/useDefaultLookMenu';
+import { DefaultLookContext, useClassicVariant } from '../hooks/rapidroom/useClassicLook';
 
 interface ContextMenuProviderProps {
   children: any;
@@ -63,10 +64,11 @@ interface SubMenuProps {
 const ContextMenuContext = createContext('dark');
 
 export const useContextMenu = (): any => {
-  return useContext(ContextMenuContext);
+  return useDefaultLookMenu(useContext(ContextMenuContext));
 };
 
 function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, parentRef, parentPath }: SubMenuProps) {
+  const defaultLook = useContext(DefaultLookContext);
   const classic = useClassicVariant() !== null;
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [style, setStyle] = useState<any>({ opacity: 0 });
@@ -181,6 +183,7 @@ function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, p
             !CustomComponent && 'bg-surface/95 p-2 w-max min-w-56 max-w-72',
             classic && !CustomComponent && 'classic-menu',
           )}
+          data-theme-scope={defaultLook ? '' : undefined}
           role="menu"
         >
           {CustomComponent && customOption ? (
@@ -311,6 +314,7 @@ function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
 }
 
 function ContextMenu() {
+  const defaultLook = useContext(DefaultLookContext);
   const classic = useClassicVariant() !== null;
   const { menuState, hideContextMenu, menuRef, menuId } = useContextMenu();
   const { isVisible, x, y, options, anchor } = menuState;
@@ -352,6 +356,7 @@ function ContextMenu() {
               !CustomComponent && 'bg-surface/95 p-2 w-max min-w-64 max-w-80',
               classic && !CustomComponent && 'classic-menu',
             )}
+            data-theme-scope={defaultLook ? '' : undefined}
             role="menu"
           >
             {CustomComponent && customOption ? (
@@ -381,23 +386,26 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   const menuRef = useRef<any>(null);
   const submenuTimeoutRef = useRef<any>(null);
 
-  const showContextMenu = useCallback((x: number, y: number, options: Array<Option>) => {
+  const showContextMenu = useCallback((x: number, y: number, options: Array<Option>, defaultLook = false) => {
     const menuWidth = 320;
     const menuHeight =
       options.reduce((acc: number, opt: Option) => acc + (opt.type === OPTION_SEPARATOR ? 9 : 40), 0) + 16;
     const adjustedX = x + menuWidth > window.innerWidth ? window.innerWidth - menuWidth - 10 : x;
     const adjustedY = y + menuHeight > window.innerHeight ? window.innerHeight - menuHeight - 10 : y;
 
-    setMenuState({ isVisible: true, x: adjustedX, y: adjustedY, options });
+    setMenuState({ isVisible: true, x: adjustedX, y: adjustedY, options, defaultLook });
     setMenuId((id) => id + 1);
     setActiveSubmenu(null);
   }, []);
 
-  const showMenuAt = useCallback((rect: DOMRect, options: Array<Option>, placement: MenuPlacement = 'below-start') => {
-    setMenuState({ isVisible: true, x: 0, y: 0, options, anchor: { rect, placement } });
-    setMenuId((id) => id + 1);
-    setActiveSubmenu(null);
-  }, []);
+  const showMenuAt = useCallback(
+    (rect: DOMRect, options: Array<Option>, placement: MenuPlacement = 'below-start', defaultLook = false) => {
+      setMenuState({ isVisible: true, x: 0, y: 0, options, defaultLook, anchor: { rect, placement } });
+      setMenuId((id) => id + 1);
+      setActiveSubmenu(null);
+    },
+    [],
+  );
 
   const hideContextMenu = useCallback(() => {
     setMenuState((prev: any) => ({ ...prev, isVisible: false }));
@@ -486,7 +494,9 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   return (
     <ContextMenuContext.Provider value={value}>
       {children}
-      <ContextMenu />
+      <DefaultLookContext.Provider value={Boolean(menuState.defaultLook)}>
+        <ContextMenu />
+      </DefaultLookContext.Provider>
     </ContextMenuContext.Provider>
   );
 }
