@@ -53,7 +53,7 @@ use crate::library::file_naming;
 use crate::library::file_ops::generate_filename_from_template;
 use crate::library::sidecars::parse_virtual_path;
 use crate::masks::generation::{
-    MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
+    MaskContent, MaskDefinition, build_warped_image_for_masks, generate_mask_bitmap,
 };
 use crate::metadata::exif_processing;
 use crate::render::adjustment_utils::hydrate_adjustments;
@@ -61,7 +61,7 @@ use crate::render::gpu::context::{GpuContext, get_or_init_gpu_context};
 use crate::render::gpu::output::process_and_get_dynamic_image_with_precision;
 use crate::render::gpu::processor::{RenderOutputPrecision, RenderRequest};
 use crate::render::options::RenderOptions;
-use crate::render::preview::cached_patched_image;
+use crate::render::preview::cached_base_image;
 use crate::render::source::{RenderSource, fit_to_gpu, source_id};
 use crate::render::uniforms::get_all_adjustments_from_json;
 
@@ -86,10 +86,17 @@ fn process_image_for_export_pipeline(
     renders: &[(RenderOptions, RenderOutputPrecision)],
     image_id: u64,
 ) -> Result<Vec<DynamicImage>, String> {
+    let anchored = crate::masks::anchor::anchored(
+        js_adjustments,
+        path,
+        crate::masks::anchor::original_dims(base_image, base_scale),
+    );
+    let js_adjustments = &*anchored;
     let (fitted, fit_scale) = fit_to_gpu(context, base_image);
     let scale = fit_scale * base_scale;
     let source = RenderSource::edited(&fitted, image_id, path, js_adjustments).scaled(scale);
     let crop_offset = source.crop_offset();
+    let source = source.retouched(scale, crop_offset, is_raw);
     let (img_w, img_h) = source.size();
 
     let mask_definitions: Vec<MaskDefinition> = js_adjustments
@@ -114,7 +121,7 @@ fn process_image_for_export_pipeline(
                 img_h,
                 scale,
                 crop_offset,
-                warped_image.as_deref(),
+                MaskContent::of(js_adjustments, warped_image.as_ref()),
             )
         })
         .collect();
@@ -141,8 +148,7 @@ fn process_image_for_export_pipeline(
                     roi: None,
                     hsl_probe: false,
                     motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                        path,
-                        js_adjustments,
+                        &source,
                         (img_w, img_h),
                         crop_offset,
                         base_image.width().max(base_image.height()) as f32 * fit_scale,
@@ -158,6 +164,7 @@ fn process_image_for_export_pipeline(
 struct ExportImage {
     image: DynamicImage,
     hdr: Option<DynamicImage>,
+    clamped: Option<rapidroom_export::ExportClampedItem>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -239,9 +246,23 @@ fn process_image_for_export(
             .map(|(image, _)| image)
     });
 
+    let image = images.next().ok_or("Export produced no image")??;
+    let hdr = images.next().transpose()?;
+    let clamped = rapidroom_export::report_export_clamp(
+        path,
+        (base_image.width(), base_image.height()),
+        base_scale,
+        js_adjustments,
+        export_settings,
+        output_format,
+        context.limits.max_texture_dimension_2d,
+        (image.width(), image.height()),
+    );
+
     Ok(ExportImage {
-        image: images.next().ok_or("Export produced no image")??,
-        hdr: images.next().transpose()?,
+        image,
+        hdr,
+        clamped,
     })
 }
 
@@ -280,12 +301,19 @@ fn wait_for_ai_bases(
     cancellation_token: &AtomicBool,
 ) -> Result<(), String> {
     let generate = || -> Result<bool, String> {
+        let steady = crate::ai::shake_reduction::is_enabled(adjustments);
+        let alignment = crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments);
+        if steady
+            && !crate::ai::shake_reduction::generate_for_base(app_handle, path, base, alignment)?
+        {
+            return Ok(false);
+        }
         if crate::ai::denoise::is_enabled(adjustments)
             && !crate::ai::denoise::generate_for_base(
                 app_handle,
                 path,
                 base,
-                crate::ai::denoise::DenoiseMethod::from_adjustments(adjustments),
+                crate::ai::denoise::Layer::for_recipe(path, adjustments),
             )?
         {
             return Ok(false);
@@ -313,8 +341,11 @@ pub(crate) async fn export_images_impl(
     adjustments_mode: ExportAdjustmentsMode,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
-    completion_tx: Option<tokio::sync::oneshot::Sender<Result<usize, Vec<String>>>>,
+    completion_tx: Option<
+        tokio::sync::oneshot::Sender<Result<rapidroom_export::ExportRunResult, Vec<String>>>,
+    >,
 ) -> Result<(), String> {
+    crate::rapidroom::print_proof::validate_export(&export_settings, &output_format)?;
     rapidroom_export::ensure_export_destination_writable(
         &paths,
         &output_folder_or_file,
@@ -346,6 +377,8 @@ pub(crate) async fn export_images_impl(
     let context = Arc::new(context);
     let progress_counter = Arc::new(AtomicUsize::new(0));
     let skipped_counter = Arc::new(AtomicUsize::new(0));
+    let clamped_exports: Arc<Mutex<Vec<(usize, rapidroom_export::ExportClampedItem)>>> =
+        Arc::new(Mutex::new(Vec::new()));
 
     let available_cores = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -423,6 +456,7 @@ pub(crate) async fn export_images_impl(
             let context_clone = Arc::clone(&context);
             let progress_counter_clone = Arc::clone(&progress_counter);
             let skipped_counter_clone = Arc::clone(&skipped_counter);
+            let clamped_exports_clone = Arc::clone(&clamped_exports);
             let output_folder_path = output_folder_path.to_path_buf();
             let base_origin_folders = base_origin_folders.clone();
             let mut export_settings = export_settings.clone();
@@ -704,6 +738,14 @@ pub(crate) async fn export_images_impl(
                                 parse_virtual_path(&loaded.path).0
                                     == parse_virtual_path(&source_path_str).0
                             })
+                            // #672: the editor's pixels carry its recipe's lateral-CA alignment.
+                            .filter(|loaded| {
+                                loaded.lateral_ca
+                                    == crate::adjustments::rapidroom_lateral_ca::decoded(
+                                        &image_path_str,
+                                        &js_adjustments,
+                                    )
+                            })
                     } else {
                         None
                     };
@@ -736,7 +778,14 @@ pub(crate) async fn export_images_impl(
                             (Arc::clone(&loaded_image.image), loaded_image.path.as_str())
                         }
                         None => (
-                            Arc::new(load_export_source_image(&source_path_str, &settings)?),
+                            Arc::new(load_export_source_image(
+                                &source_path_str,
+                                &crate::adjustments::rapidroom_lateral_ca::settings_for(
+                                    &settings,
+                                    &image_path_str,
+                                    &js_adjustments,
+                                ),
+                            )?),
                             source_path_str.as_str(),
                         ),
                     };
@@ -750,34 +799,24 @@ pub(crate) async fn export_images_impl(
                         )?;
                     }
 
-                    let cached_patched = loaded_image.as_ref().and_then(|loaded_image| {
-                        cached_patched_image(&state, &loaded_image.image, &js_adjustments)
+                    let cached_base = loaded_image.as_ref().and_then(|loaded_image| {
+                        cached_base_image(&state, &loaded_image.image, &js_adjustments)
                     });
-                    let prepare_base = |adjustments: &Value| -> Result<Arc<DynamicImage>, String> {
-                        match prepare_base_image(&source_image, source_image_path, adjustments)
-                            .map_err(|e| format!("Failed to composite AI patches: {}", e))?
-                        {
-                            Cow::Owned(prepared) => Ok(Arc::new(prepared)),
-                            Cow::Borrowed(_) => Ok(Arc::clone(&source_image)),
+                    let prepare_base = |adjustments: &Value| -> Arc<DynamicImage> {
+                        match prepare_base_image(&source_image, source_image_path, adjustments) {
+                            Cow::Owned(prepared) => Arc::new(prepared),
+                            Cow::Borrowed(_) => Arc::clone(&source_image),
                         }
                     };
 
-                    let base_image = match cached_patched {
-                        Some(patched) => patched,
-                        None => prepare_base(&js_adjustments)?,
-                    };
+                    let base_image = cached_base.unwrap_or_else(|| prepare_base(&js_adjustments));
                     let base_scale = crate::ai::upscale::scale_between(&source_image, &base_image);
-                    let original_render = export_settings
-                        .export_original
-                        .as_ref()
-                        .map(|options| {
-                            let adjustments = original_export_adjustments(&js_adjustments, options);
-                            prepare_base(&adjustments).map(|base| {
-                                let scale = crate::ai::upscale::scale_between(&source_image, &base);
-                                (base, scale, adjustments)
-                            })
-                        })
-                        .transpose()?;
+                    let original_render = export_settings.export_original.as_ref().map(|options| {
+                        let adjustments = original_export_adjustments(&js_adjustments, options);
+                        let base = prepare_base(&adjustments);
+                        let scale = crate::ai::upscale::scale_between(&source_image, &base);
+                        (base, scale, adjustments)
+                    });
                     drop(source_image);
                     let mut base_image = Some(base_image);
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
@@ -825,6 +864,12 @@ pub(crate) async fn export_images_impl(
                         &export_xmp,
                         &export_settings,
                     )?;
+                    if let Some(clamped) = final_image.clamped {
+                        clamped_exports_clone
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push((global_index, clamped));
+                    }
                     ensure_export_not_cancelled(&cancellation_token_clone)?;
 
                     if export_settings.preserve_timestamps {
@@ -934,6 +979,18 @@ pub(crate) async fn export_images_impl(
         let errors: Vec<String> = results.into_iter().filter_map(Result::err).collect();
         let error_count = errors.len();
         let skipped_count = skipped_counter.load(Ordering::SeqCst);
+        let clamped_exports = {
+            let mut items = std::mem::take(
+                &mut *clamped_exports
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner),
+            );
+            items.sort_by_key(|(index, _)| *index);
+            items
+                .into_iter()
+                .map(|(_, item)| item)
+                .collect::<Vec<rapidroom_export::ExportClampedItem>>()
+        };
         let export_state = app_handle.state::<AppState>();
         let finalized = finish_export_task(
             &export_state.export_task_token,
@@ -973,6 +1030,7 @@ pub(crate) async fn export_images_impl(
                             "exported": total_paths.saturating_sub(skipped_count),
                             "skipped": skipped_count,
                             "instagramOutputFolder": instagram_output_folder.map(|p| p.to_string_lossy()),
+                            "clampedExports": &clamped_exports,
                         }),
                     );
                 }
@@ -987,7 +1045,10 @@ pub(crate) async fn export_images_impl(
             if error_count > 0 {
                 let _ = tx.send(Err(errors));
             } else {
-                let _ = tx.send(Ok(skipped_count));
+                let _ = tx.send(Ok(rapidroom_export::ExportRunResult {
+                    skipped: skipped_count,
+                    clamped: clamped_exports,
+                }));
             }
         }
     });
@@ -1006,7 +1067,7 @@ pub(crate) async fn export_images_and_wait(
     adjustments_mode: ExportAdjustmentsMode,
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
-) -> Result<usize, String> {
+) -> Result<rapidroom_export::ExportRunResult, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     export_images_impl(
         paths,
@@ -1023,7 +1084,7 @@ pub(crate) async fn export_images_and_wait(
     .await?;
 
     match rx.await {
-        Ok(Ok(skipped)) => Ok(skipped),
+        Ok(Ok(result)) => Ok(result),
         Ok(Err(errors)) => Err(rapidroom_export::format_export_errors(&errors)),
         Err(_) => Err("Export task panicked or was cancelled.".to_string()),
     }
@@ -1211,7 +1272,7 @@ pub async fn run_headless_export(
     };
 
     let total = paths.len();
-    let skipped = export_images_and_wait(
+    let result = export_images_and_wait(
         paths,
         session.output,
         is_explicit_file_path,
@@ -1223,10 +1284,21 @@ pub async fn run_headless_export(
         app_handle.clone(),
     )
     .await?;
-    if skipped > 0 {
+    for item in &result.clamped {
+        cli_println!(
+            "Warning: '{}' was shrunk to the GPU texture limit ({} px): requested {}x{}, exported {}x{}.",
+            item.path,
+            item.max_texture_dimension,
+            item.requested_width,
+            item.requested_height,
+            item.actual_width,
+            item.actual_height,
+        );
+    }
+    if result.skipped > 0 {
         cli_println!(
             "Skipped {} of {} images because their output files already exist.",
-            skipped,
+            result.skipped,
             total
         );
     }

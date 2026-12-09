@@ -1,5 +1,7 @@
+use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, entry_key, source_string};
-use crate::ai::denoise::DenoiseMethod;
+use crate::ai::denoise::{DenoiseMethod, Layer};
+use crate::ai::shake_reduction;
 use crate::app::state::{AppState, LoadedImage};
 use crate::decode::formats::is_raw_file;
 use crate::library::sidecars::parse_virtual_path;
@@ -13,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 pub const FACTOR: u32 = 2;
-const MODEL_TAG: &str = "upscale-v4";
+const MODEL_TAG: &str = "upscale-v5";
 pub(super) const GAMMA: f32 = 2.2;
 const DETAIL_GAIN: f32 = 1.5;
 const DETAIL_NOISE_FLOOR: f32 = 2.0;
@@ -55,9 +57,19 @@ fn denoise_input(adjustments: &serde_json::Value) -> Option<DenoiseMethod> {
         .then(|| DenoiseMethod::from_adjustments(adjustments))
 }
 
-fn key(path: &str, denoise: Option<DenoiseMethod>) -> String {
+/// `alignment` is the lateral-CA alignment (#672) of the decode the upscale is
+/// made from, as for the AI-denoise layer it may start from.
+fn key(
+    path: &str,
+    alignment: Option<LateralCa>,
+    denoise: Option<DenoiseMethod>,
+    steady: bool,
+) -> String {
     let input = denoise.map_or("none", DenoiseMethod::tag);
-    entry_key(&source_string(path), &format!("{MODEL_TAG}+{input}"))
+    let tag = format!("{MODEL_TAG}+{input}");
+    let tag = shake_reduction::tag(&tag, steady);
+    let tag = rapidroom_lateral_ca::cache_tag(&tag, alignment);
+    entry_key(&source_string(path), &tag)
 }
 
 pub fn scale_between(base: &DynamicImage, prepared: &DynamicImage) -> f32 {
@@ -90,7 +102,8 @@ fn upsample_add(dst: &mut [f32], src: &[f32], width: usize, height: usize) {
                 for c in 0..3 {
                     let near = 0.75 * r0[x0 * 3 + c] + 0.25 * r0[x1 * 3 + c];
                     let far = 0.75 * r1[x0 * 3 + c] + 0.25 * r1[x1 * 3 + c];
-                    row[ox * 3 + c] += 0.75 * near + 0.25 * far;
+                    let v = &mut row[ox * 3 + c];
+                    *v = (*v + 0.75 * near + 0.25 * far).max(0.0);
                 }
             }
         });
@@ -482,6 +495,7 @@ pub fn apply_ai_upscale<'a>(
     image: Cow<'a, DynamicImage>,
     path: &str,
     adjustments: &serde_json::Value,
+    steady: bool,
 ) -> Cow<'a, DynamicImage> {
     if !is_enabled(adjustments) {
         return image;
@@ -491,9 +505,10 @@ pub fn apply_ai_upscale<'a>(
         return image;
     }
     let source = source_string(path);
+    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     let load = |input| {
         CACHE
-            .load(&key(path, input), &source)
+            .load(&key(path, alignment, input, steady), &source)
             .filter(|entry| (entry.width, entry.height) == (w * FACTOR, h * FACTOR))
     };
 
@@ -522,14 +537,23 @@ pub fn apply_ai_upscale<'a>(
 fn input_for(
     base: &DynamicImage,
     path: &str,
+    alignment: Option<LateralCa>,
     denoise: Option<DenoiseMethod>,
+    steady: bool,
 ) -> Result<Rgb32FImage, String> {
     let input = match denoise {
-        None => Cow::Borrowed(base),
-        Some(method) => crate::ai::denoise::full_strength(path, method)
-            .filter(|entry| (entry.width, entry.height) == base.dimensions())
-            .map(|entry| Cow::Owned(DynamicImage::ImageRgb32F(entry.to_rgb32f())))
-            .ok_or_else(|| "AI denoise result is not available".to_string())?,
+        None => shake_reduction::steadied(base, path, steady, alignment)?,
+        Some(method) => crate::ai::denoise::full_strength(
+            path,
+            Layer {
+                method,
+                steady,
+                alignment,
+            },
+        )
+        .filter(|entry| (entry.width, entry.height) == base.dimensions())
+        .map(|entry| Cow::Owned(DynamicImage::ImageRgb32F(entry.to_rgb32f())))
+        .ok_or_else(|| "AI denoise result is not available".to_string())?,
     };
     Ok(model_input(input, base, path).into_owned())
 }
@@ -553,13 +577,18 @@ fn run_upscaler(
     }
     output.par_iter_mut().for_each(|v| *v = v.powf(GAMMA));
 
-    add_highlight_excess(&mut output, &mut input);
+    restore_input_residual(&mut output, &mut input);
     Ok(output)
 }
 
-fn add_highlight_excess(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
-    // Inference is finished; the owned model input can hold the highlight excess.
-    input.par_iter_mut().for_each(|v| *v -= v.clamp(0.0, 1.0));
+fn restore_input_residual(output: &mut Rgb32FImage, input: &mut Rgb32FImage) {
+    // Inference is finished; the owned model input can hold the residual.
+    let half = shake_reduction::halve(output);
+    input
+        .par_iter_mut()
+        .zip(half.as_raw().par_iter())
+        .for_each(|(s, &v)| *s -= v);
+    drop(half);
     upsample_add(
         output,
         input,
@@ -575,10 +604,23 @@ async fn load_session(app_handle: tauri::AppHandle) -> Result<Session, String> {
         .map_err(|e| e.to_string())
 }
 
-fn waiting_for_denoise(path: &str, denoise: Option<DenoiseMethod>) -> bool {
+fn waiting_for_denoise(
+    path: &str,
+    alignment: Option<LateralCa>,
+    denoise: Option<DenoiseMethod>,
+    steady: bool,
+) -> bool {
     denoise.is_some_and(|method| {
         crate::ai::denoise::is_generating(path)
-            || crate::ai::denoise::full_strength(path, method).is_none()
+            || crate::ai::denoise::full_strength(
+                path,
+                Layer {
+                    method,
+                    steady,
+                    alignment,
+                },
+            )
+            .is_none()
     })
 }
 
@@ -591,11 +633,16 @@ pub fn ensure_generated(
         return;
     }
     let path = loaded_image.path.clone();
+    let steady = shake_reduction::is_enabled(adjustments);
+    let alignment = loaded_image.lateral_ca;
+    if shake_reduction::is_waiting(&path, steady, alignment) {
+        return;
+    }
     for input in inputs(adjustments) {
-        if waiting_for_denoise(&path, input) {
+        if waiting_for_denoise(&path, alignment, input, steady) {
             continue;
         }
-        let key = key(&path, input);
+        let key = key(&path, alignment, input, steady);
         if CACHE.is_pending(&key) {
             return;
         }
@@ -610,7 +657,11 @@ pub fn ensure_generated(
             false,
             load_session(app_handle.clone()),
             move |session, base, progress| {
-                run_upscaler(input_for(base, &path, input)?, &session, progress)
+                run_upscaler(
+                    input_for(base, &path, alignment, input, steady)?,
+                    &session,
+                    progress,
+                )
             },
         );
         return;
@@ -619,15 +670,15 @@ pub fn ensure_generated(
 
 pub fn has_cached_entry(path: &str, adjustments: &serde_json::Value) -> bool {
     let source = source_string(path);
+    let steady = shake_reduction::is_enabled(adjustments);
+    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
     inputs(adjustments)
         .into_iter()
-        .all(|input| CACHE.has_entry(&key(path, input), &source))
+        .all(|input| CACHE.has_entry(&key(path, alignment, input, steady), &source))
 }
 
 pub fn is_generating(path: &str) -> bool {
-    [None, Some(DenoiseMethod::Nind), Some(DenoiseMethod::Bm3d)]
-        .into_iter()
-        .any(|input| CACHE.is_pending(&key(path, input)))
+    CACHE.is_pending_source(&source_string(path))
 }
 
 pub fn generate_for_base(
@@ -636,8 +687,13 @@ pub fn generate_for_base(
     base: &DynamicImage,
     adjustments: &serde_json::Value,
 ) -> Result<bool, String> {
+    let steady = shake_reduction::is_enabled(adjustments);
+    let alignment = rapidroom_lateral_ca::decoded(path, adjustments);
+    if let Some(waiting) = shake_reduction::wait(path, steady, alignment) {
+        return waiting;
+    }
     for input in inputs(adjustments) {
-        if waiting_for_denoise(path, input) {
+        if waiting_for_denoise(path, alignment, input, steady) {
             return if crate::ai::denoise::is_generating(path) {
                 Ok(false)
             } else {
@@ -648,10 +704,14 @@ pub fn generate_for_base(
             app_handle,
             path,
             base,
-            key(path, input),
+            key(path, alignment, input, steady),
             load_session(app_handle.clone()),
             |session, base, progress| {
-                run_upscaler(input_for(base, path, input)?, &session, progress)
+                run_upscaler(
+                    input_for(base, path, alignment, input, steady)?,
+                    &session,
+                    progress,
+                )
             },
         )?;
         if !generated {
@@ -672,17 +732,23 @@ mod tests {
     use image::Rgb;
 
     #[test]
-    fn upscale_reused_input_restores_the_same_highlight_excess_bits() {
+    fn upscale_reused_input_restores_the_same_residual_bits() {
         for (width, height) in [(1, 1), (9, 7)] {
             let mut input = Rgb32FImage::from_fn(width, height, |x, y| {
                 Rgb([x as f32 * 0.5 - 0.25, y as f32 * 0.33 + 1.0, 0.75])
             });
-            let mut output =
-                Rgb32FImage::from_pixel(width * FACTOR, height * FACTOR, Rgb([0.375; 3]));
+            let mut output = Rgb32FImage::from_fn(width * FACTOR, height * FACTOR, |x, y| {
+                Rgb([0.375 + x as f32 * 0.01, 0.5 - y as f32 * 0.02, 0.125])
+            });
             let mut expected = output.clone();
-            let excess: Vec<_> = input.iter().map(|&v| v - v.clamp(0.0, 1.0)).collect();
-            upsample_add(&mut expected, &excess, width as usize, height as usize);
-            add_highlight_excess(&mut output, &mut input);
+            // Upstream 53c62783d's allocation pattern.
+            let mut residual = shake_reduction::halve(&expected);
+            residual
+                .par_iter_mut()
+                .zip(input.as_raw().par_iter())
+                .for_each(|(v, &s)| *v = s - *v);
+            upsample_add(&mut expected, &residual, width as usize, height as usize);
+            restore_input_residual(&mut output, &mut input);
             for (actual, expected) in output.iter().zip(expected.iter()) {
                 assert_eq!(actual.to_bits(), expected.to_bits());
             }

@@ -58,7 +58,7 @@ import {
 } from './Masks';
 import { Mask, MaskType, SubMask, SubMaskMode, ToolType } from '../../../types/masks';
 import { formatMaskTypeName, getSubMaskName } from '../../../utils/maskNames';
-import { Adjustments, AiPatch, Coord } from '../../../utils/adjustments';
+import { Adjustments, AiPatch } from '../../../utils/adjustments';
 import { OPTION_SEPARATOR, type Option } from '../../../types/ui';
 import type { BrushSettings } from '../../../types/editor';
 import type { AiTask } from '../../../store/useProcessStore';
@@ -172,7 +172,7 @@ interface SettingsPanelProps {
   isGenerativeAvailable: boolean;
   onCancelAiTask: ReturnType<typeof useAiMasking>['handleCancelAiTask'];
   onGenerativeReplace: ReturnType<typeof useAiMasking>['handleGenerativeReplace'];
-  onManualCleanup: ReturnType<typeof useAiMasking>['handleDirectPatch'];
+  onStampSource: ReturnType<typeof useAiMasking>['handleStampSource'];
   setBrushSettings: BrushSettingsSetter;
   setCollapsibleState: Dispatch<SetStateAction<CollapsibleState>>;
   updateContainer: UpdatePatch;
@@ -279,36 +279,18 @@ const CloneHealControls = ({
   container,
   updateSubMask,
   updateContainer,
-  onRegenerate,
+  onNewSource,
 }: {
   subMask: SubMask;
   container: AiPatch;
   updateSubMask(id: string, data: Partial<SubMask>): void;
   updateContainer(id: string, data: Partial<AiPatch>): void;
-  onRegenerate(id: string, source?: Coord | null, sourceVariant?: number): void;
+  onNewSource(id: string, variant: number): void;
 }) => {
   const { t } = useTranslation();
   const hasStrokes = (subMask.parameters?.lines?.length ?? 0) > 0;
   const isGenerating = useDelayedLoading(!!container.isLoading);
-  const source =
-    subMask.parameters?.sourceX !== undefined && subMask.parameters?.sourceY !== undefined
-      ? { x: subMask.parameters.sourceX, y: subMask.parameters.sourceY }
-      : null;
   const opacity = subMask.opacity ?? 100;
-  const lastOpacity = useRef({ id: subMask.id, opacity });
-
-  useEffect(() => {
-    if (lastOpacity.current.id !== subMask.id) {
-      lastOpacity.current = { id: subMask.id, opacity };
-      return;
-    }
-    if (lastOpacity.current.opacity === opacity || !hasStrokes) return;
-    const timer = setTimeout(() => {
-      lastOpacity.current = { id: subMask.id, opacity };
-      onRegenerate(subMask.id, source);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [subMask.id, opacity]);
 
   const patchNameKey = (type: Mask) => (type === Mask.Heal ? 'editor.ai.patches.heal' : 'editor.ai.patches.clone');
 
@@ -319,7 +301,6 @@ const CloneHealControls = ({
       updateContainer(container.id, { name: t(patchNameKey(type), { count }) });
     }
     updateSubMask(subMask.id, { type, name: formatMaskTypeName(type) });
-    if (hasStrokes) setTimeout(() => onRegenerate(subMask.id, source), 0);
   };
 
   const modes = useMemo(
@@ -357,7 +338,7 @@ const CloneHealControls = ({
       <Button
         className="w-full"
         disabled={!hasStrokes || isGenerating}
-        onClick={() => onRegenerate(subMask.id, null, (subMask.parameters?.sourceVariant ?? 0) + 1)}
+        onClick={() => onNewSource(subMask.id, (subMask.parameters?.sourceVariant ?? 0) + 1)}
       >
         <Shuffle size={16} />
         <span className="ml-2">{t('editor.ai.cloneHeal.newSource')}</span>
@@ -527,7 +508,7 @@ export default function AIPanel() {
     handleGenerativeReplace,
     handleDeleteAiPatch,
     handleGenerateAiForegroundMask,
-    handleDirectPatch,
+    handleStampSource,
     handleCancelAiTask,
   } = useAiMasking();
 
@@ -1430,7 +1411,7 @@ export default function AIPanel() {
                       collapsibleState={collapsibleState}
                       setCollapsibleState={setCollapsibleState}
                       isGenerativeAvailable={isGenerativeAvailable}
-                      onManualCleanup={handleDirectPatch}
+                      onStampSource={handleStampSource}
                       aiProvider={aiProvider}
                     />
                   </motion.div>
@@ -2093,7 +2074,7 @@ function SettingsPanel({
   collapsibleState,
   setCollapsibleState,
   isGenerativeAvailable,
-  onManualCleanup,
+  onStampSource,
   aiProvider,
 }: SettingsPanelProps) {
   const { t } = useTranslation();
@@ -2275,7 +2256,7 @@ function SettingsPanel({
                     container={displayContainer}
                     updateSubMask={updateSubMask}
                     updateContainer={updateContainer}
-                    onRegenerate={onManualCleanup}
+                    onNewSource={onStampSource}
                   />
                   <StampControls container={displayContainer} updateContainer={updateContainer} />
                 </>
@@ -2298,15 +2279,6 @@ function SettingsPanel({
                       },
                     })
                   }
-                  onPointerUp={() => {
-                    const isDirectTool = activeSubMask.type === Mask.Liquify || activeSubMask.type === Mask.Retouch;
-
-                    if (isDirectTool && (activeSubMask.parameters?.lines?.length ?? 0) > 0) {
-                      setTimeout(() => {
-                        onManualCleanup(activeSubMask.id);
-                      }, 0);
-                    }
-                  }}
                   {...(param.key !== 'grow' && { fillOrigin: 'min' })}
                 />
               ))}
@@ -2328,12 +2300,6 @@ function SettingsPanel({
                       updateSubMask(activeSubMask.id, {
                         parameters: { ...activeSubMask.parameters, liquifyMode: val },
                       });
-
-                      setTimeout(() => {
-                        if ((activeSubMask.parameters?.lines?.length ?? 0) > 0) {
-                          onManualCleanup(activeSubMask.id);
-                        }
-                      }, 0);
                     }}
                   />
                 </div>

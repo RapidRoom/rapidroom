@@ -13,6 +13,7 @@ import { TextColors, TextVariants, TextWeights, TEXT_COLOR_KEYS } from '../../..
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useThumbnailRequestQueue } from '../../../hooks/useThumbnailRequestQueue';
+import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 
 const ListRow = (props: React.ComponentProps<typeof Row>): React.ReactElement => <Row {...props} />;
 
@@ -249,6 +250,7 @@ export default function LibraryGrid(props: any) {
     })),
   );
 
+  const classic = useClassicVariant() !== null;
   const [gridSize, setGridSize] = useState({ height: 0, width: 0 });
   const [listHandle, setListHandle] = useListCallbackRef();
   const [collapsedRecursiveFolders, setCollapsedRecursiveFolders] = useState<Set<string>>(new Set());
@@ -662,7 +664,7 @@ export default function LibraryGrid(props: any) {
   return (
     <div
       ref={libraryContainerRef}
-      className="flex-1 w-full h-full min-h-0 overflow-hidden"
+      className={`flex-1 w-full h-full min-h-0 overflow-hidden${classic && !gridData.isListView ? ' classic-grid' : ''}`}
       onClick={props.selectionModeActive ? undefined : props.onClearSelection}
       onContextMenu={props.onEmptyAreaContextMenu}
     >

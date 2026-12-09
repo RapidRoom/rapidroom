@@ -101,7 +101,8 @@ export interface DevelopDefaultsSettings {
 }
 
 export interface AppSettings {
-  workspacePreset?: 'rapidroom' | 'lightroom';
+  // `lightroom` is the id saved before the Classic rename; read it through normalizeWorkspacePreset.
+  workspacePreset?: 'rapidroom' | 'classic' | 'classic-dark' | 'lightroom';
   rapidroomWorkspaceBackup?: WorkspaceState;
   lightroomKeymap?: boolean;
   terminalSettings?: TerminalSettings;
@@ -109,12 +110,14 @@ export interface AppSettings {
   aiCacheLimitGb?: number;
   aiMapsCacheLimitGb?: number;
   aiUpscaleCacheLimitGb?: number;
+  aiShakeReductionCacheLimitGb?: number;
   thumbnailCacheLimitGb?: number;
   videoCacheLimitGb?: number;
   aiConnectorAddress?: string;
   aiGpuAcceleration?: boolean;
   aiProvider?: string;
   decorations?: boolean;
+  windowControls?: 'auto' | 'always' | 'hide';
   editorPreviewResolution?: number;
   smallThumbnailResolution?: number;
   mediumThumbnailResolution?: number;
@@ -201,6 +204,7 @@ export interface AppSettings {
   enableToolFocusMode?: boolean;
   autoAdvanceOnRate?: boolean;
   hideCollapsedPanels?: boolean;
+  checkForUpdates?: boolean;
   openTreeSections?: string[];
   folderIcons?: Record<string, string>;
   folderCaptureTimeShiftMinutes?: Record<string, number>;

@@ -82,7 +82,7 @@ fn bookkeeping(field: &str) -> bool {
             | "CircularGradientBasedCorrections"
             | "EnhanceDenoiseAlreadyApplied"
     ) || field.starts_with("Supports")
-        || field.starts_with("DefringePurpleHue") && field.ends_with("Default")
+        || field.starts_with("Defringe") && field.contains("Hue") && field.ends_with("Default")
 }
 
 fn unsupported_reason(field: &str) -> &'static str {
@@ -99,8 +99,6 @@ fn unsupported_reason(field: &str) -> &'static str {
         "calibration"
     } else if field.starts_with("Perspective") || field.starts_with("Upright") {
         "perspective"
-    } else if field.starts_with("Defringe") {
-        "defringe"
     } else if field.starts_with("Lens") || field.starts_with("Vignette") {
         "manualLens"
     } else if field.starts_with("PostCropVignette") {
@@ -181,7 +179,7 @@ fn target(field: &str) -> Option<String> {
                 "/crop"
             }
             "LensProfileEnable" => "/lensCorrectionMode",
-            "AutoLateralCA" => "/lensTcaEnabled",
+            "AutoLateralCA" => "/autoLateralCa",
             "LensProfileDistortionScale" => "/lensDistortionAmount",
             "LensProfileVignettingScale" => "/lensVignetteAmount",
             "SplitToningShadowHue" => "/colorGrading/shadows/hue",
@@ -197,6 +195,13 @@ fn target(field: &str) -> Option<String> {
             "ColorGradeGlobalHue" => "/colorGrading/global/hue",
             "ColorGradeGlobalSat" => "/colorGrading/global/saturation",
             "ColorGradeGlobalLum" => "/colorGrading/global/luminance",
+            "ParametricShadows" => "/parametricCurve/luma/shadows",
+            "ParametricDarks" => "/parametricCurve/luma/darks",
+            "ParametricLights" => "/parametricCurve/luma/lights",
+            "ParametricHighlights" => "/parametricCurve/luma/highlights",
+            "ParametricShadowSplit" => "/parametricCurve/luma/split1",
+            "ParametricMidtoneSplit" => "/parametricCurve/luma/split2",
+            "ParametricHighlightSplit" => "/parametricCurve/luma/split3",
             "ToneCurve" | "ToneCurvePV2012" => "/curves/luma",
             "ToneCurveRed" | "ToneCurvePV2012Red" => "/curves/red",
             "ToneCurveGreen" | "ToneCurvePV2012Green" => "/curves/green",
@@ -207,7 +212,12 @@ fn target(field: &str) -> Option<String> {
     )
 }
 
-fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome, &'static str) {
+fn classify(
+    field: &str,
+    property: &PhotoProperty,
+    preset: &Preset,
+    exposure_scaled: bool,
+) -> (Outcome, &'static str) {
     let scalar = match property {
         PhotoProperty::Scalar(s) => Some(s.as_str()),
         _ => None,
@@ -264,7 +274,7 @@ fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome,
                 "whiteBalanceBaseline"
             } else if pointer == "/crop" {
                 "cropUnavailable"
-            } else if field.starts_with("LensProfile") || field == "AutoLateralCA" {
+            } else if field.starts_with("LensProfile") {
                 "lensUnavailable"
             } else {
                 "notConverted"
@@ -281,16 +291,43 @@ fn classify(field: &str, property: &PhotoProperty, preset: &Preset) -> (Outcome,
         (Outcome::Approximated, "monochrome")
     } else if field.starts_with("ToneCurve") {
         (Outcome::Approximated, "curveInterpolation")
-    } else if field.starts_with("LensProfile") || field == "AutoLateralCA" {
+    } else if field == "AutoLateralCA" {
+        (Outcome::Approximated, "autoCa")
+    } else if field.starts_with("Parametric") {
+        (Outcome::Approximated, "parametricCurve")
+    } else if field.starts_with("LensProfile") {
         (Outcome::Approximated, "lensfun")
+    } else if field.starts_with("Defringe") {
+        (Outcome::Approximated, "defringeFit")
     } else if pointer == "/crop" {
         (Outcome::Mapped, "cropGeometry")
+    } else if exposure_scaled && pointer == "/exposure" {
+        (Outcome::Approximated, "exposureScale")
     } else {
         (Outcome::Approximated, "nativeResponse")
     }
 }
 
+/// Report for a photo sidecar import. Raw and DNG imports convert global
+/// exposure from EV to RapidRoom units, so Exposure gets its own reason there.
+pub fn settings_report_for_image(
+    content: &str,
+    preset: &Preset,
+    image_path: &std::path::Path,
+) -> Report {
+    report_settings(
+        content,
+        preset,
+        crate::library::preset_converter::scales_lightroom_exposure_for_image(image_path),
+    )
+}
+
+/// Report for a reusable preset import, which keeps Lightroom units 1:1.
 pub fn settings_report(content: &str, preset: &Preset) -> Report {
+    report_settings(content, preset, false)
+}
+
+fn report_settings(content: &str, preset: &Preset, exposure_scaled: bool) -> Report {
     let Ok(properties) =
         crate::metadata::xmp_dom::photo_properties(content, crate::metadata::xmp_dom::CRS)
     else {
@@ -351,7 +388,7 @@ pub fn settings_report(content: &str, preset: &Preset) -> Report {
         } else if as_shot && matches!(field.as_str(), "Temperature" | "Tint") {
             (Outcome::Ignored, "asShot")
         } else {
-            classify(field, property, preset)
+            classify(field, property, preset, exposure_scaled)
         };
         match outcome {
             Outcome::Mapped => report.mapped += 1,
@@ -403,11 +440,12 @@ pub fn reason_text(reason: &str) -> &'static str {
         "noiseCompanion" => "Lightroom noise detail/contrast/smoothness has no matching operator",
         "calibration" => "Camera calibration primaries and shadow tint are not supported",
         "perspective" => "Lightroom perspective/Upright transforms are not imported",
-        "defringe" => "Lightroom defringe controls are not supported",
         "manualLens" => "Manual Adobe lens corrections are not imported",
         "vignetteCompanion" => "Lightroom vignette style/highlights has no matching operator",
         "retouch" => "Lightroom retouch/spot removal is not imported",
-        "parametricCurve" => "Lightroom parametric curves are not imported",
+        "parametricCurve" => {
+            "Imported as an approximation baked before the point curve; Adobe response parity is not claimed"
+        }
         "cameraProfile" => "Adobe camera profiles are not available in the engine",
         "aiEnhancement" => {
             "AI enhancement is not recreated; enhanced pixels may already contain it"
@@ -422,6 +460,9 @@ pub fn reason_text(reason: &str) -> &'static str {
         }
         "lensUnavailable" => "Lens correction was not enabled or is not included in presets",
         "notConverted" => "No corresponding adjustment was produced by the converter",
+        "exposureScale" => {
+            "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos"
+        }
         "sharpnessScale" => "Amount is scaled from 0-150 to 0-100; the sharpening operator differs",
         "sharpenMasking" => "Masking is approximated by the native sharpening threshold",
         "hueScale" => "Hue is scaled by 0.75; engine colour response differs",
@@ -430,7 +471,13 @@ pub fn reason_text(reason: &str) -> &'static str {
         }
         "curveInterpolation" => "Curve points are transferred; engine interpolation differs",
         "lensfun" => {
-            "Lensfun substitutes for the Adobe lens profile when a matching lens is available"
+            "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available"
+        }
+        "autoCa" => {
+            "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA"
+        }
+        "defringeFit" => {
+            "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced"
         }
         "nativeResponse" => {
             "Transferred to native controls; Lightroom rendering and units may differ"
@@ -465,12 +512,10 @@ mod tests {
             ("PerspectiveVertical", "perspective"),
             ("UprightVersion", "perspective"),
             ("LensManualDistortionAmount", "manualLens"),
-            ("DefringePurpleAmount", "defringe"),
             ("PostCropVignetteStyle", "vignetteCompanion"),
             ("PostCropVignetteHighlightContrast", "vignetteCompanion"),
             ("RetouchInfo", "retouch"),
             ("CameraProfile", "cameraProfile"),
-            ("ParametricShadows", "parametricCurve"),
         ];
         for (field, reason) in fields {
             let r = report(&format!("crs:{field}=\"0\""));
@@ -478,6 +523,39 @@ mod tests {
             assert_eq!(r.settings[0].field, field);
             assert_eq!(r.settings[0].reason, reason);
         }
+    }
+
+    #[test]
+    fn imported_parametric_regions_are_reported_as_an_approximation() {
+        for fields in [
+            r#"crs:ParametricShadows="0""#,
+            r#"crs:ParametricShadows="-50" crs:ParametricShadowSplit="20""#,
+        ] {
+            let r = report(fields);
+            assert!(
+                r.settings.iter().any(|setting| {
+                    setting.field == "ParametricShadows"
+                        && setting.outcome == Outcome::Approximated
+                        && setting.reason == "parametricCurve"
+                }),
+                "{fields:?} {r:?}"
+            );
+            assert_eq!(r.ignored, 0, "{fields}");
+        }
+    }
+    #[test]
+    fn defringe_fields_import_and_export_with_a_fit_note() {
+        let xmp = r#"<root crs:DefringePurpleAmount="12" crs:DefringePurpleHueLo="30" crs:DefringePurpleHueHi="70" crs:DefringeGreenAmount="0" crs:DefringeGreenHueLo="40" crs:DefringeGreenHueHi="60" crs:DefringePurpleHueLoDefault="30"/>"#;
+        let preset = convert_xmp_to_preset(xmp).unwrap();
+        assert_eq!(preset.adjustments["defringePurpleAmount"], 12.0);
+        assert_eq!(preset.adjustments["defringeGreenHueHi"], 60.0);
+        let r = settings_report(xmp, &preset);
+        assert_eq!((r.mapped, r.approximated, r.ignored), (0, 6, 0));
+        assert!(r.settings.iter().all(|s| s.reason == "defringeFit"));
+        let (body, unsupported) = crate::library::preset_xmp::serialize(&preset).unwrap();
+        assert!(unsupported.is_empty(), "{unsupported:?}");
+        assert!(body.contains(r#"crs:DefringePurpleAmount="12""#), "{body}");
+        assert!(body.contains(r#"crs:DefringeGreenHueLo="40""#), "{body}");
     }
     #[test]
     fn scope_blank_metadata_and_bookkeeping_do_not_warn() {
@@ -529,6 +607,59 @@ mod tests {
                 && setting.outcome == Outcome::Ignored
                 && setting.reason == "asShot"
         }));
+    }
+
+    #[test]
+    fn raw_sidecar_exposure_reports_unit_conversion_but_rendered_and_presets_do_not() {
+        use crate::library::preset_converter::convert_xmp_sidecar_to_preset_for_image;
+        use std::path::Path;
+        let exposure_reason = |r: &Report, field: &str| {
+            r.settings
+                .iter()
+                .find(|s| s.field == field)
+                .map(|s| (s.outcome, s.reason))
+        };
+        let xmp = r#"<root crs:Exposure2012="1.25"/>"#;
+        for raw in ["photo.ARW", "photo.dng"] {
+            let path = Path::new(raw);
+            let sidecar = convert_xmp_sidecar_to_preset_for_image(xmp, path).unwrap();
+            assert_eq!(sidecar.adjustments["exposure"], 1.0, "{raw}");
+            assert_eq!(
+                exposure_reason(
+                    &settings_report_for_image(xmp, &sidecar, path),
+                    "Exposure2012"
+                ),
+                Some((Outcome::Approximated, "exposureScale")),
+                "{raw}"
+            );
+        }
+        let legacy = r#"<root crs:Exposure="1.25"/>"#;
+        let path = Path::new("photo.ARW");
+        let sidecar = convert_xmp_sidecar_to_preset_for_image(legacy, path).unwrap();
+        assert_eq!(
+            exposure_reason(
+                &settings_report_for_image(legacy, &sidecar, path),
+                "Exposure"
+            ),
+            Some((Outcome::Approximated, "exposureScale"))
+        );
+
+        let jpeg = Path::new("photo.jpg");
+        let rendered = convert_xmp_sidecar_to_preset_for_image(xmp, jpeg).unwrap();
+        assert_eq!(
+            exposure_reason(
+                &settings_report_for_image(xmp, &rendered, jpeg),
+                "Exposure2012"
+            ),
+            Some((Outcome::Approximated, "nativeResponse"))
+        );
+        let preset = convert_xmp_to_preset(xmp).unwrap();
+        assert_eq!(preset.adjustments["exposure"], 1.25);
+        assert_eq!(
+            exposure_reason(&settings_report(xmp, &preset), "Exposure2012"),
+            Some((Outcome::Approximated, "nativeResponse"))
+        );
+        assert!(!reason_text("exposureScale").starts_with("No supported"));
     }
 
     #[test]

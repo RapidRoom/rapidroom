@@ -3,10 +3,11 @@ import type { ClipSettings } from '../types/video';
 import { Crop } from 'react-image-crop';
 import { v4 as uuidv4 } from 'uuid';
 import type { ParseKeys } from 'i18next';
-import { SubMask, SubMaskMode } from '../types/masks';
+import { Mask, SubMask, SubMaskMode } from '../types/masks';
 import type { AdjustmentLayout, AppSettings } from '../types/settings';
 import type { WhiteBalance } from './whiteBalance';
 import defaultAdjustments from './defaultAdjustments.json';
+import { withAnchors } from './maskUtils';
 
 export enum ActiveChannel {
   Blue = 'blue',
@@ -120,10 +121,18 @@ export enum DetailsAdjustment {
   NegativeExposure = 'negativeExposure',
   NegativeGreenWeight = 'negativeGreenWeight',
   NegativeRedWeight = 'negativeRedWeight',
+  ShakeReductionEnabled = 'shakeReductionEnabled',
   Sharpness = 'sharpness',
   SharpnessThreshold = 'sharpnessThreshold',
   ChromaticAberrationRedCyan = 'chromaticAberrationRedCyan',
   ChromaticAberrationBlueYellow = 'chromaticAberrationBlueYellow',
+  AutoLateralCa = 'autoLateralCa',
+  DefringePurpleAmount = 'defringePurpleAmount',
+  DefringePurpleHueLo = 'defringePurpleHueLo',
+  DefringePurpleHueHi = 'defringePurpleHueHi',
+  DefringeGreenAmount = 'defringeGreenAmount',
+  DefringeGreenHueLo = 'defringeGreenHueLo',
+  DefringeGreenHueHi = 'defringeGreenHueHi',
 }
 
 export enum Effect {
@@ -202,6 +211,7 @@ export interface RelightLight {
   temperature: number;
   tint: number;
   color: string;
+  anchor?: Record<string, unknown>;
 }
 
 export const createRelightLight = (x: number, y: number): RelightLight => ({
@@ -348,14 +358,24 @@ export interface Adjustments {
   centréX: number;
   centréY: number;
   clarity: number;
+  autoLateralCa: boolean;
   chromaticAberrationBlueYellow: number;
   chromaticAberrationRedCyan: number;
+  defringePurpleAmount: number;
+  defringePurpleHueLo: number;
+  defringePurpleHueHi: number;
+  defringeGreenAmount: number;
+  defringeGreenHueLo: number;
+  defringeGreenHueHi: number;
   colorCalibration: ColorCalibration;
   colorGrading: ColorGradingProps;
   colorNoiseReduction: number;
   contrast: number;
   curves: Curves;
   pointCurves?: Curves;
+  nestedLookCurves?: NestedLookCurve[];
+  /** Set by Lightroom import. Native parametric edits leave this false and do not stack `pointCurves`. */
+  importedLightroomCurves?: boolean;
   parametricCurve?: ParametricCurve;
   curveMode?: 'point' | 'parametric';
   crop: Crop | null;
@@ -454,6 +474,7 @@ export interface Adjustments {
   negativeBlueWeight: number;
   negativeContrast: number;
   negativeConversionEnabled: boolean;
+  shakeReductionEnabled: boolean;
   negativeExposure: number;
   negativeGreenWeight: number;
   negativeRedWeight: number;
@@ -498,6 +519,16 @@ export interface AiPatch {
   visible: boolean;
 }
 
+type PatchShape = { subMasks: Array<Partial<SubMask>> };
+
+const STAMP_TYPES = [Mask.Clone, Mask.Heal];
+const LIVE_TYPES = [...STAMP_TYPES, Mask.Liquify, Mask.Retouch];
+
+const hasType = (patch: PatchShape, types: Array<Mask>) =>
+  patch.subMasks.some((subMask) => !!subMask.type && types.includes(subMask.type));
+
+export const isStampPatch = (patch: PatchShape) => hasType(patch, STAMP_TYPES);
+
 export interface Color {
   color: string;
   name: string;
@@ -524,6 +555,11 @@ export interface Curves {
   green: Array<Coord>;
   luma: Array<Coord>;
   red: Array<Coord>;
+}
+
+export interface NestedLookCurve {
+  amount: number;
+  points: Coord[];
 }
 
 export function buildParametricCurvePoints(settings: ParametricCurveSettings): Array<Coord> {
@@ -954,9 +990,14 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
         pointColor: normalizePointColors(containerAdjustments.pointColor),
         hsl: normalizeHsl(containerAdjustments.hsl, INITIAL_MASK_ADJUSTMENTS.hsl),
         curves: containerAdjustments.curves ? deepCloneCurves(containerAdjustments.curves) : getDefaultCurves(),
-        pointCurves: containerAdjustments.pointCurves
-          ? deepCloneCurves(containerAdjustments.pointCurves)
-          : getDefaultCurves(),
+        pointCurves:
+          containerAdjustments.curveMode === 'parametric'
+            ? containerAdjustments.pointCurves
+              ? deepCloneCurves(containerAdjustments.pointCurves)
+              : getDefaultCurves()
+            : containerAdjustments.curves
+              ? deepCloneCurves(containerAdjustments.curves)
+              : getDefaultCurves(),
         parametricCurve: containerAdjustments.parametricCurve
           ? deepCloneParametric(containerAdjustments.parametricCurve)
           : getDefaultParametricCurve(),
@@ -968,13 +1009,17 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     };
   });
 
-  const normalizedAiPatches = (loadedAdjustments.aiPatches || []).map((patch: any) => ({
-    visible: true,
-    ...patch,
-    subMasks: normalizeSubMasks(patch.subMasks),
-  }));
+  const normalizedAiPatches = (loadedAdjustments.aiPatches || []).map((patch: any) => {
+    const subMasks = normalizeSubMasks(patch.subMasks);
+    return {
+      visible: true,
+      ...patch,
+      subMasks,
+      ...(hasType({ subMasks }, LIVE_TYPES) && { patchData: null }),
+    };
+  });
 
-  return {
+  return withAnchors({
     ...INITIAL_ADJUSTMENTS,
     ...loadedValues,
     guidedPerspective: {
@@ -1061,7 +1106,21 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     monochromeMix: { ...INITIAL_ADJUSTMENTS.monochromeMix, ...(loadedAdjustments.monochromeMix || {}) },
     monochromeToning: { ...INITIAL_ADJUSTMENTS.monochromeToning, ...(loadedAdjustments.monochromeToning || {}) },
     curves: loadedAdjustments.curves ? deepCloneCurves(loadedAdjustments.curves) : getDefaultCurves(),
-    pointCurves: loadedAdjustments.pointCurves ? deepCloneCurves(loadedAdjustments.pointCurves) : getDefaultCurves(),
+    pointCurves:
+      loadedAdjustments.curveMode !== 'parametric' && !loadedAdjustments.nestedLookCurves?.length
+        ? loadedAdjustments.curves
+          ? deepCloneCurves(loadedAdjustments.curves)
+          : getDefaultCurves()
+        : loadedAdjustments.pointCurves
+          ? deepCloneCurves(loadedAdjustments.pointCurves)
+          : getDefaultCurves(),
+    nestedLookCurves: Array.isArray(loadedAdjustments.nestedLookCurves)
+      ? loadedAdjustments.nestedLookCurves.map((look) => ({
+          amount: look.amount,
+          points: look.points.map((point) => ({ ...point })),
+        }))
+      : [],
+    importedLightroomCurves: loadedAdjustments.importedLightroomCurves === true,
     parametricCurve: loadedAdjustments.parametricCurve
       ? deepCloneParametric(loadedAdjustments.parametricCurve)
       : getDefaultParametricCurve(),
@@ -1070,7 +1129,7 @@ export const normalizeLoadedAdjustments = (loadedAdjustments: Adjustments): any 
     aiPatches: normalizedAiPatches,
     activeTools: getActiveTools(loadedAdjustments),
     sharpnessThreshold: loadedAdjustments.sharpnessThreshold ?? INITIAL_ADJUSTMENTS.sharpnessThreshold,
-  };
+  } as unknown as Adjustments);
 };
 
 export const MONOCHROME_ADJUSTMENT_KEYS = [
@@ -1082,7 +1141,14 @@ export const MONOCHROME_ADJUSTMENT_KEYS = [
   'monochromeToning',
 ] as const;
 
-export const CURVE_ADJUSTMENT_KEYS = ['curves', 'pointCurves', 'parametricCurve', 'curveMode'];
+export const CURVE_ADJUSTMENT_KEYS = [
+  'curves',
+  'pointCurves',
+  'parametricCurve',
+  'curveMode',
+  'nestedLookCurves',
+  'importedLightroomCurves',
+];
 
 export interface AdjustmentGroup {
   label: ParseKeys;
@@ -1108,7 +1174,7 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
     },
     {
       label: 'modals.copyPaste.groups.curves',
-      keys: ['curves', 'pointCurves', 'parametricCurve', 'curveMode'],
+      keys: CURVE_ADJUSTMENT_KEYS,
     },
   ],
   color: [
@@ -1163,8 +1229,27 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
       keys: [DetailsAdjustment.AiUpscaleEnabled, DetailsAdjustment.AiUpscaleDetail],
     },
     {
+      label: 'modals.copyPaste.groups.shakeReduction',
+      keys: [DetailsAdjustment.ShakeReductionEnabled],
+    },
+    {
       label: 'modals.copyPaste.groups.chromaticAberration',
-      keys: [DetailsAdjustment.ChromaticAberrationRedCyan, DetailsAdjustment.ChromaticAberrationBlueYellow],
+      keys: [
+        DetailsAdjustment.AutoLateralCa,
+        DetailsAdjustment.ChromaticAberrationRedCyan,
+        DetailsAdjustment.ChromaticAberrationBlueYellow,
+      ],
+    },
+    {
+      label: 'modals.copyPaste.groups.defringe',
+      keys: [
+        DetailsAdjustment.DefringePurpleAmount,
+        DetailsAdjustment.DefringePurpleHueLo,
+        DetailsAdjustment.DefringePurpleHueHi,
+        DetailsAdjustment.DefringeGreenAmount,
+        DetailsAdjustment.DefringeGreenHueLo,
+        DetailsAdjustment.DefringeGreenHueHi,
+      ],
     },
     {
       label: 'modals.copyPaste.groups.negativeConversion',
@@ -1376,7 +1461,7 @@ export const pastePatch = (
           mode !== PasteMode.Merge || JSON.stringify(value) !== JSON.stringify(base[key as keyof Adjustments]),
       ),
   ) as Partial<Adjustments>;
-  // The curves are one setting spread over four keys: keep them in step so the panel shows the curve that renders.
+  // The curves are one setting spread over multiple keys: keep them in step so the panel shows the curve that renders.
   if (CURVE_ADJUSTMENT_KEYS.some((key) => hasKey(patch, key))) {
     for (const key of CURVE_ADJUSTMENT_KEYS) {
       if (includedAdjustments.includes(key) && hasKey(copied, key)) {
@@ -1400,7 +1485,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     'cameraExposureCompensation',
     'toneMapper',
   ],
-  curves: ['curves', 'pointCurves', 'parametricCurve', 'curveMode'],
+  curves: CURVE_ADJUSTMENT_KEYS,
   color: [
     ColorAdjustment.Saturation,
     ColorAdjustment.Temperature,
@@ -1431,8 +1516,16 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     DetailsAdjustment.AiDenoiseDetail,
     DetailsAdjustment.AiUpscaleEnabled,
     DetailsAdjustment.AiUpscaleDetail,
+    DetailsAdjustment.ShakeReductionEnabled,
+    DetailsAdjustment.AutoLateralCa,
     DetailsAdjustment.ChromaticAberrationRedCyan,
     DetailsAdjustment.ChromaticAberrationBlueYellow,
+    DetailsAdjustment.DefringePurpleAmount,
+    DetailsAdjustment.DefringePurpleHueLo,
+    DetailsAdjustment.DefringePurpleHueHi,
+    DetailsAdjustment.DefringeGreenAmount,
+    DetailsAdjustment.DefringeGreenHueLo,
+    DetailsAdjustment.DefringeGreenHueHi,
     DetailsAdjustment.NegativeConversionEnabled,
     DetailsAdjustment.NegativeRedWeight,
     DetailsAdjustment.NegativeGreenWeight,
@@ -1625,8 +1718,12 @@ export const getVisibleAdjustmentSections = (layout?: AdjustmentLayout): string[
 
 export const DEFAULT_HIDDEN_ADJUSTMENT_TOOLS = ['chromaticAberration', 'colorCalibration'];
 
+const MERGED_TOOLS: Record<string, string> = { superResolution: 'enhance' };
+
+const currentToolId = (id: string): string => MERGED_TOOLS[id] ?? id;
+
 export const getHiddenAdjustmentTools = (layout?: AdjustmentLayout): string[] =>
-  layout?.hiddenTools ?? DEFAULT_HIDDEN_ADJUSTMENT_TOOLS;
+  layout?.hiddenTools?.map(currentToolId) ?? DEFAULT_HIDDEN_ADJUSTMENT_TOOLS;
 
 export const withAdjustmentLayout = (settings: AppSettings, changes: Partial<AdjustmentLayout>): AppSettings => ({
   ...settings,
@@ -1652,7 +1749,7 @@ export const ADJUSTMENT_SECTION_TOOLS: Record<string, Array<AdjustmentSectionToo
     { id: 'sharpening', label: 'adjustments.details.sharpening' },
     { id: 'presence', label: 'adjustments.details.presence' },
     { id: 'noiseReduction', label: 'adjustments.details.noiseReduction' },
-    { id: 'superResolution', label: 'adjustments.details.superResolution' },
+    { id: 'enhance', label: 'adjustments.details.enhance', subTools: ['shakeReduction', 'superResolution'] },
     { id: 'chromaticAberration', label: 'adjustments.details.chromaticAberration' },
     { id: 'negativeConversion', label: 'adjustments.details.negativeConversion' },
   ],
@@ -1734,7 +1831,7 @@ export const mergeActiveTools = (base: ToolStateSource, overrides: ToolStateSour
 });
 
 export const getAdjustmentToolOrder = (section: string, toolOrder?: Record<string, string[]>): string[] =>
-  reconcileOrder(getAdjustmentSectionToolIds(section), toolOrder?.[section]);
+  reconcileOrder(getAdjustmentSectionToolIds(section), toolOrder?.[section]?.map(currentToolId));
 
 export function createResetAdjustmentsForImage(_image: { width: number; height: number } | null): Adjustments {
   return { ...INITIAL_ADJUSTMENTS, aiPatches: [] };

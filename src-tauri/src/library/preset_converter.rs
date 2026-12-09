@@ -313,11 +313,14 @@ fn probe_xmp_crop_image_dimensions(image_path: &Path) -> Option<(f64, f64)> {
 }
 
 /// RapidRAW's exposure slider moves 1.25 EV per unit, so a 1:1 copy of
-/// Lightroom's EV value overshoots (+1.23 EV becomes +1.54 EV). Scaling fixes
-/// that, but on its own it darkens an already too dark midrange. Keep it off
-/// until it can be enabled together with the tone calibration.
-const SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS: bool = false;
-const RAPIDRAW_EV_PER_EXPOSURE_UNIT: f64 = 1.25;
+/// Lightroom's EV value overshoots (+1.23 EV becomes +1.54 EV). Since the
+/// upstream tone rework (RapidRAW 38903c11) the default raw render's midtones
+/// sit close to Lightroom's, and on the calibration set (3 raws, Exposure
+/// -2/-1/+1/+2) the best match is 0.80x on every photo. Global exposure from
+/// raw sidecars is therefore scaled. Rendered sources keep their own policy,
+/// and masks stay 1:1 until local exposure is calibrated.
+const SCALE_LIGHTROOM_MASK_EXPOSURE_TO_RAPIDRAW_UNITS: bool = false;
+pub(crate) const RAPIDRAW_EV_PER_EXPOSURE_UNIT: f64 = 1.25;
 
 fn scale_lightroom_exposure(adjustments: &mut Map<String, Value>, enabled: bool) {
     if !enabled {
@@ -958,9 +961,9 @@ fn parse_tone_curve_points(items: &[String]) -> Option<Vec<Value>> {
     (!points.is_empty()).then_some(points)
 }
 
-const MAX_RAPIDRAW_CURVE_POINTS: usize = 16;
+pub(crate) const MAX_RAPIDRAW_CURVE_POINTS: usize = 16;
 
-fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
+pub(crate) fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
     points
         .iter()
         .filter_map(|point| Some((point["x"].as_f64()?, point["y"].as_f64()?)))
@@ -969,7 +972,7 @@ fn curve_points_as_f64(points: &[Value]) -> Vec<(f64, f64)> {
 
 // Port of apply_curve in shader.wgsl (monotone cubic Hermite on 0-255), so a
 // composed curve matches what RapidRAW renders for the source curves.
-fn evaluate_rapidraw_curve(points: &[(f64, f64)], x: f64) -> f64 {
+pub(crate) fn evaluate_rapidraw_curve(points: &[(f64, f64)], x: f64) -> f64 {
     let count = points.len();
     if count < 2 {
         return x;
@@ -1043,10 +1046,12 @@ fn extract_nested_look_luma_curves(xmp_content: &str) -> Vec<(f64, Vec<(f64, f64
         .collect()
 }
 
-/// Lightroom applies the profile look before the user's tone curve. RapidRAW
-/// has one luma curve, so sample the composition at evenly spaced inputs.
-fn compose_luma_curve_with_looks(
+/// Lightroom applies the profile look, then the parametric curve, then the
+/// user's point curve. RapidRoom has one luma curve, so sample that composition
+/// at evenly spaced inputs. `parametric` is omitted for an identity region curve.
+pub(crate) fn compose_luma_curve_with_looks(
     looks: &[(f64, Vec<(f64, f64)>)],
+    parametric: Option<&[(f64, f64)]>,
     outer: Option<&[(f64, f64)]>,
 ) -> Vec<Value> {
     let step = 255.0 / (MAX_RAPIDRAW_CURVE_POINTS - 1) as f64;
@@ -1056,6 +1061,9 @@ fn compose_luma_curve_with_looks(
             let mut y = x;
             for (amount, points) in looks {
                 y += amount * (evaluate_rapidraw_curve(points, y) - y);
+            }
+            if let Some(parametric) = parametric {
+                y = evaluate_rapidraw_curve(parametric, y);
             }
             if let Some(outer) = outer {
                 y = evaluate_rapidraw_curve(outer, y);
@@ -1072,6 +1080,27 @@ pub fn convert_xmp_to_preset(xmp_content: &str) -> Result<Preset, String> {
 #[cfg(test)]
 pub fn convert_xmp_sidecar_to_preset(xmp_content: &str) -> Result<Preset, String> {
     convert_xmp_sidecar_to_preset_with_as_shot_temperature(xmp_content, None)
+}
+
+fn xmp_image_kind_for_path(image_path: &Path) -> XmpImageKind {
+    let extension = image_path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if extension.as_deref() == Some("dng") || crate::decode::formats::is_raw_file(image_path) {
+        XmpImageKind::Raw
+    } else if matches!(extension.as_deref(), Some("jpg" | "jpeg")) {
+        XmpImageKind::RenderedJpeg
+    } else {
+        XmpImageKind::Rendered
+    }
+}
+
+/// Whether a sidecar import for this image converts global Lightroom exposure
+/// from EV to RapidRoom units (raw and DNG photos; see
+/// `RAPIDRAW_EV_PER_EXPOSURE_UNIT`).
+pub(crate) fn scales_lightroom_exposure_for_image(image_path: &Path) -> bool {
+    xmp_image_kind_for_path(image_path) == XmpImageKind::Raw
 }
 
 pub fn convert_xmp_sidecar_to_preset_for_image(
@@ -1092,18 +1121,7 @@ pub fn convert_xmp_sidecar_to_preset_for_image_with_mask_report(
     ),
     String,
 > {
-    let extension = image_path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_ascii_lowercase);
-    let image_kind =
-        if extension.as_deref() == Some("dng") || crate::decode::formats::is_raw_file(image_path) {
-            XmpImageKind::Raw
-        } else if matches!(extension.as_deref(), Some("jpg" | "jpeg")) {
-            XmpImageKind::RenderedJpeg
-        } else {
-            XmpImageKind::Rendered
-        };
+    let image_kind = xmp_image_kind_for_path(image_path);
     let geometry_needs_image_dimensions = !adobe_camera_raw_already_applied(xmp_content)?
         && (parse_xmp_attributes(xmp_content)
             .ok()
@@ -1330,7 +1348,7 @@ fn scalar_attributes(
         .collect()
 }
 
-fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, String> {
+pub(crate) fn parse_xmp_attributes(xmp_content: &str) -> Result<HashMap<String, String>, String> {
     let properties =
         crate::metadata::xmp_dom::photo_properties(xmp_content, crate::metadata::xmp_dom::CRS)
             .map_err(|e| e.to_string())?;
@@ -1358,6 +1376,12 @@ pub(crate) const BASIC_MAPPINGS: &[(&str, &str)] = &[
         "ChromaticAberrationBlueYellow",
         "chromaticAberrationBlueYellow",
     ),
+    ("DefringePurpleAmount", "defringePurpleAmount"),
+    ("DefringePurpleHueLo", "defringePurpleHueLo"),
+    ("DefringePurpleHueHi", "defringePurpleHueHi"),
+    ("DefringeGreenAmount", "defringeGreenAmount"),
+    ("DefringeGreenHueLo", "defringeGreenHueLo"),
+    ("DefringeGreenHueHi", "defringeGreenHueHi"),
     ("PostCropVignetteAmount", "vignetteAmount"),
     ("PostCropVignetteMidpoint", "vignetteMidpoint"),
     ("PostCropVignetteFeather", "vignetteFeather"),
@@ -1492,7 +1516,7 @@ fn convert_xmp_to_preset_with_crop(
     }
 
     import_legacy_basic_adjustments(&attrs, &mut adjustments, image_kind);
-    scale_lightroom_exposure(&mut adjustments, SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS);
+    scale_lightroom_exposure(&mut adjustments, image_kind == Some(XmpImageKind::Raw));
     apply_rendered_pv5_policy(&attrs, &mut adjustments, image_kind);
     apply_rendered_pv2012_policy(&attrs, &mut adjustments, image_kind);
 
@@ -1779,19 +1803,13 @@ fn convert_xmp_to_preset_with_crop(
         }
     }
     let look_curves = extract_nested_look_luma_curves(xmp_content);
-    if !look_curves.is_empty() {
-        let outer_luma = curves_map
-            .get("luma")
-            .and_then(Value::as_array)
-            .map(|points| curve_points_as_f64(points));
-        curves_map.insert(
-            "luma".to_string(),
-            Value::Array(compose_luma_curve_with_looks(
-                &look_curves,
-                outer_luma.as_deref(),
-            )),
-        );
-    }
+    crate::library::rapidroom_lightroom_curves::apply_imported_curves(
+        &mut adjustments,
+        &attrs,
+        &look_curves,
+        &mut curves_map,
+        include_crop_transform,
+    );
     if !curves_map.is_empty() {
         adjustments.insert("curves".to_string(), Value::Object(curves_map));
     }
@@ -1800,6 +1818,9 @@ fn convert_xmp_to_preset_with_crop(
         apply_missing_photo_defaults(&attrs, &properties, &mut adjustments, image_kind);
     }
 
+    if is_xmp_true(attrs.get("AutoLateralCA")) {
+        adjustments.insert("autoLateralCa".to_string(), json!(true));
+    }
     if include_crop_transform {
         import_xmp_crop(
             xmp_content,
@@ -1828,7 +1849,9 @@ fn convert_xmp_to_preset_with_crop(
                 xmp_content,
                 frame.as_ref(),
                 image_path,
-                |mask| scale_lightroom_exposure(mask, SCALE_LIGHTROOM_EXPOSURE_TO_RAPIDRAW_UNITS),
+                |mask| {
+                    scale_lightroom_exposure(mask, SCALE_LIGHTROOM_MASK_EXPOSURE_TO_RAPIDRAW_UNITS)
+                },
             );
         if let Some(report) = mask_report {
             *report = summary;
@@ -2294,7 +2317,7 @@ mod tests {
             convert_xmp_sidecar_to_preset_for_image(xml, Path::new("photo.DNG"))
                 .unwrap()
                 .adjustments["exposure"],
-            1.25
+            1.0
         );
         let baked = xml.replace(
             "a:Exposure2012=\"1.25\"",
@@ -2642,7 +2665,8 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(preset.adjustments["exposure"], json!(0.8));
+        // Lightroom EV in RapidRoom exposure units (1.25 EV per unit).
+        assert_eq!(preset.adjustments["exposure"], json!(0.64));
         assert_eq!(preset.adjustments["highlights"], json!(-46));
         assert_eq!(preset.adjustments["blacks"], json!(1));
         assert_eq!(preset.adjustments["vibrance"], json!(38));
@@ -2922,7 +2946,7 @@ mod tests {
             crs:Saturation="2"
             crs:Vibrance="33" />"#;
         let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
-        assert_eq!(raw.adjustments["exposure"], json!(0.5));
+        assert_eq!(raw.adjustments["exposure"], json!(0.4));
         assert_eq!(raw.adjustments["brightness"], json!(-5.0));
         assert_eq!(raw.adjustments["contrast"], json!(-25.0));
         assert_eq!(raw.adjustments["blacks"], json!(5.0));
@@ -3351,6 +3375,28 @@ mod tests {
     }
 
     #[test]
+    fn named_preset_fixture_matches_absolute_sidecar_conversion() {
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../src/utils/rapidroom/lightroomWhiteBalancePresets.fixture.json"
+        ))
+        .unwrap();
+        for (name, fixture) in fixtures["presets"].as_object().unwrap() {
+            let source = &fixture["xmp"];
+            let expected = &fixture["adjustments"];
+            let xmp = format!(
+                r#"<rdf:Description crs:WhiteBalance="{}" crs:Temperature="{}" crs:Tint="{:+}" />"#,
+                source["whiteBalance"].as_str().unwrap(),
+                source["temperature"].as_i64().unwrap(),
+                source["tint"].as_i64().unwrap(),
+            );
+            let preset = convert_xmp_sidecar_to_preset(&xmp).unwrap();
+            for key in ["temperature", "tint", "whiteBalance"] {
+                assert_eq!(preset.adjustments[key], expected[key], "{name}: {key}");
+            }
+        }
+    }
+
+    #[test]
     fn clamps_absolute_sidecar_white_balance_to_renderer_limits() {
         for (temperature, tint, expected_k, expected_tint) in [
             ("1000", "-200", MIN_TEMPERATURE, -MAX_TINT),
@@ -3545,8 +3591,9 @@ mod tests {
         );
     }
 
-    const ADOBE_COLOR_LOOK: &str = r#"<crs:Look>
-                <rdf:Description crs:Name="Adobe Color" crs:Amount="1">
+    /// Four-point synthetic look curve, not Adobe's Adobe Color profile curve.
+    const SYNTHETIC_LOOK_CURVE: &str = r#"<crs:Look>
+                <rdf:Description crs:Name="synthetic look" crs:Amount="1">
                   <crs:Parameters>
                     <rdf:Description crs:ProcessVersion="11.0" crs:LookTable="0000">
                       <crs:ToneCurvePV2012>
@@ -3587,15 +3634,54 @@ mod tests {
     #[test]
     fn composes_nested_look_tone_curve_into_luma() {
         let look_only = convert_xmp_sidecar_to_preset(&format!(
-            r#"<rdf:Description crs:Exposure2012="0">{ADOBE_COLOR_LOOK}</rdf:Description>"#
+            r#"<rdf:Description crs:Exposure2012="0">{SYNTHETIC_LOOK_CURVE}</rdf:Description>"#
         ))
         .unwrap();
         let luma = look_only.adjustments["curves"]["luma"].as_array().unwrap();
+        assert_eq!(
+            look_only.adjustments["nestedLookCurves"][0]["amount"],
+            json!(1.0)
+        );
+        assert_eq!(
+            look_only.adjustments["nestedLookCurves"][0]["points"],
+            json!([
+                { "x": 0.0, "y": 0.0 },
+                { "x": 64.0, "y": 48.0 },
+                { "x": 192.0, "y": 208.0 },
+                { "x": 255.0, "y": 255.0 }
+            ])
+        );
         assert_eq!(luma.len(), MAX_RAPIDRAW_CURVE_POINTS);
         assert_eq!(luma_at(&look_only, 0), 0);
         assert_eq!(luma_at(&look_only, 255), 255);
         assert!(luma_at(&look_only, 51) < 51);
         assert!(luma_at(&look_only, 204) > 204);
+
+        let look_with_explicit_zero = convert_xmp_sidecar_to_preset(&format!(
+            r#"<rdf:Description crs:HasSettings="True" crs:ParametricShadows="0">
+              <crs:ToneCurvePV2012><rdf:Seq>
+                <rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li>
+              </rdf:Seq></crs:ToneCurvePV2012>
+              {SYNTHETIC_LOOK_CURVE}
+            </rdf:Description>"#
+        ))
+        .unwrap();
+        assert_eq!(
+            look_with_explicit_zero.adjustments["curveMode"],
+            json!("parametric")
+        );
+        assert_eq!(
+            look_with_explicit_zero.adjustments["nestedLookCurves"],
+            look_only.adjustments["nestedLookCurves"]
+        );
+        assert_eq!(
+            look_with_explicit_zero.adjustments["pointCurves"],
+            json!({ "luma": [{ "x": 0, "y": 0 }, { "x": 255, "y": 255 }] })
+        );
+        assert_eq!(
+            look_with_explicit_zero.adjustments["curves"]["luma"],
+            look_only.adjustments["curves"]["luma"]
+        );
 
         // The user's curve applies on top of the look: here it inverts it.
         let with_user_curve = convert_xmp_sidecar_to_preset(&format!(
@@ -3606,7 +3692,7 @@ mod tests {
                   <rdf:li>255, 0</rdf:li>
                 </rdf:Seq>
               </crs:ToneCurvePV2012>
-              {ADOBE_COLOR_LOOK}
+              {SYNTHETIC_LOOK_CURVE}
             </rdf:Description>"#
         ))
         .unwrap();
@@ -3631,7 +3717,7 @@ mod tests {
                 </rdf:Seq>
               </crs:ToneCurvePV2012>
             </rdf:Description>"#,
-            ADOBE_COLOR_LOOK.replace("crs:Amount=\"1\"", "crs:Amount=\"0\"")
+            SYNTHETIC_LOOK_CURVE.replace("crs:Amount=\"1\"", "crs:Amount=\"0\"")
         ))
         .unwrap();
 
@@ -3644,12 +3730,12 @@ mod tests {
     #[test]
     fn scales_nested_look_curve_by_its_amount() {
         let full = convert_xmp_sidecar_to_preset(&format!(
-            r#"<rdf:Description crs:Exposure2012="0">{ADOBE_COLOR_LOOK}</rdf:Description>"#
+            r#"<rdf:Description crs:Exposure2012="0">{SYNTHETIC_LOOK_CURVE}</rdf:Description>"#
         ))
         .unwrap();
         let half = convert_xmp_sidecar_to_preset(&format!(
             r#"<rdf:Description crs:Exposure2012="0">{}</rdf:Description>"#,
-            ADOBE_COLOR_LOOK.replace("crs:Amount=\"1\"", "crs:Amount=\"0.5\"")
+            SYNTHETIC_LOOK_CURVE.replace("crs:Amount=\"1\"", "crs:Amount=\"0.5\"")
         ))
         .unwrap();
 
@@ -3695,7 +3781,7 @@ mod tests {
                 crs:SharpenRadius="2.0"
                 crs:EnhanceDenoiseVersion="1"
                 crs:EnhanceDenoiseLumaAmount="50">
-              {ADOBE_COLOR_LOOK}
+              {SYNTHETIC_LOOK_CURVE}
               <crs:MaskGroupBasedCorrections>
                 <rdf:Seq>
                   <rdf:li><rdf:Description crs:What="Correction" crs:LocalExposure2012="0.5" /></rdf:li>
@@ -3786,13 +3872,12 @@ mod tests {
     }
 
     #[test]
-    fn keeps_exposure_one_to_one_while_unit_scaling_is_off() {
-        let preset = convert_adobe_camera_raw_xmp_to_preset(
-            r#"<rdf:Description crs:Exposure2012="+1.25" />"#,
-            XmpImageKind::Raw,
-        )
-        .unwrap();
+    fn scales_raw_sidecar_exposure_but_keeps_presets_one_to_one() {
+        let xmp = r#"<rdf:Description crs:Exposure2012="+1.25" />"#;
+        let raw = convert_adobe_camera_raw_xmp_to_preset(xmp, XmpImageKind::Raw).unwrap();
+        assert_eq!(raw.adjustments["exposure"], json!(1.0));
 
+        let preset = convert_xmp_to_preset(xmp).unwrap();
         assert_eq!(preset.adjustments["exposure"], json!(1.25));
     }
 

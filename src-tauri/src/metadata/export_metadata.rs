@@ -4,6 +4,7 @@ use crate::metadata::exif_processing::{
     format_creation_datetime, read_focal_length_35mm_from_path, read_raw_metadata_from_path,
     read_rrexif_sidecar,
 };
+use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::xmp;
 use crate::metadata::xmp_dom;
@@ -26,7 +27,7 @@ use std::path::Path;
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,
     original_path: &Path,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
 ) -> bool {
     let Ok(source_metadata) = Metadata::new_from_path(original_path) else {
         return false;
@@ -37,7 +38,7 @@ fn copy_full_exif_from_source(
         if ifd.get_generic_ifd_nr() != 0 {
             continue;
         }
-        if strip_gps && ifd.get_ifd_type() == ExifTagGroup::GPS {
+        if privacy.strip_gps && ifd.get_ifd_type() == ExifTagGroup::GPS {
             continue;
         }
         for tag in ifd.get_tags() {
@@ -45,6 +46,7 @@ fn copy_full_exif_from_source(
             if !tag.is_writable()
                 || (crate::metadata::tiff_metadata::is_structural_tag(tag.as_u16())
                     && !is_resolution)
+                || privacy.should_skip_exif_tag(tag.as_u16())
             {
                 continue;
             }
@@ -313,7 +315,7 @@ pub fn write_image_with_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     output_format: &str,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     xmp: &ExportXmp,
     dpi: Option<u16>,
     is_srgb: bool,
@@ -335,11 +337,11 @@ pub fn write_image_with_metadata(
         image_bytes,
         original_path_str,
         file_type,
-        strip_gps,
+        privacy,
         dpi,
         is_srgb,
     )?;
-    embed_xmp(image_bytes, original_path_str, file_type, strip_gps, xmp);
+    embed_xmp(image_bytes, original_path_str, file_type, privacy, xmp);
 
     Ok(())
 }
@@ -348,7 +350,7 @@ fn write_exif_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     file_type: FileExtension,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     dpi: Option<u16>,
     is_srgb: bool,
 ) -> Result<(), String> {
@@ -365,7 +367,7 @@ fn write_exif_metadata(
     };
 
     let Some(mut metadata) =
-        collect_metadata_from_source(original_path_str, strip_gps, dimensions, is_srgb)
+        collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)
     else {
         return Ok(());
     };
@@ -395,7 +397,7 @@ fn write_exif_metadata(
 
 pub fn collect_metadata_from_source(
     original_path_str: &str,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     dimensions: Option<(u32, u32)>,
     is_srgb: bool,
 ) -> Option<Metadata> {
@@ -407,7 +409,7 @@ pub fn collect_metadata_from_source(
     let mut metadata = Metadata::new();
 
     let full_exif_copied = !is_raw_file(original_path_str)
-        && copy_full_exif_from_source(&mut metadata, original_path, strip_gps);
+        && copy_full_exif_from_source(&mut metadata, original_path, privacy);
     let mut source_read_success = full_exif_copied;
 
     let raw_metadata = if is_raw_file(original_path_str) {
@@ -634,7 +636,7 @@ pub fn collect_metadata_from_source(
         }
     }
 
-    if !strip_gps {
+    if !privacy.strip_gps {
         if is_raw_file(original_path_str) {
             if let Some(gps) = raw_metadata.and_then(|meta| meta.exif.gps) {
                 apply_gps_from_rawler(&mut metadata, gps);
@@ -717,10 +719,10 @@ fn embed_xmp(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     file_type: FileExtension,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     xmp: &ExportXmp,
 ) {
-    let source_xmp = if strip_gps || is_raw_file(original_path_str) {
+    let source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
         None
     } else {
         read_source_xmp(Path::new(original_path_str))
@@ -1036,7 +1038,12 @@ pub fn encode_converted_image(
     source_path_str: &str,
 ) -> Result<Vec<u8>, String> {
     let dimensions = image::GenericImageView::dimensions(image);
-    let metadata = collect_metadata_from_source(source_path_str, false, Some(dimensions), false);
+    let metadata = collect_metadata_from_source(
+        source_path_str,
+        ExportMetadataPrivacy::default(),
+        Some(dimensions),
+        false,
+    );
 
     match extension.to_lowercase().as_str() {
         "tif" | "tiff" => {
@@ -1223,7 +1230,7 @@ mod export_xmp_merge_tests {
             &mut jpeg,
             source_path.to_str().unwrap(),
             FileExtension::JPEG,
-            false,
+            ExportMetadataPrivacy::gps_only(false),
             &xmp,
         );
 
@@ -1379,7 +1386,7 @@ mod xmp_keyword_tests {
             &mut bytes,
             source.to_str().unwrap(),
             format,
-            false,
+            ExportMetadataPrivacy::gps_only(false),
             &ExportXmp::from_metadata(&ImageMetadata {
                 tags: Some(keywords),
                 ..ImageMetadata::default()
@@ -1454,7 +1461,7 @@ mod xmp_keyword_tests {
             &mut output,
             source.to_str().unwrap(),
             "jxl",
-            false,
+            ExportMetadataPrivacy::gps_only(false),
             &xmp,
             None,
             true,
@@ -1500,7 +1507,7 @@ mod xmp_keyword_tests {
             &mut without_gps,
             source.to_str().unwrap(),
             "jxl",
-            true,
+            ExportMetadataPrivacy::gps_only(true),
             &xmp,
             None,
             true,
@@ -1543,7 +1550,7 @@ mod xmp_keyword_tests {
             &mut simple,
             "unused-source.webp",
             FileExtension::WEBP,
-            true,
+            ExportMetadataPrivacy::gps_only(true),
             &xmp,
         );
         assert_eq!(&simple[12..16], b"VP8X");

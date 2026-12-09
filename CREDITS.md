@@ -39,6 +39,8 @@ Movable vignette and centré centres are adapted from [CyberTimon’s RapidRAW c
 
 Affected-area preview is adapted from [tybiboune’s RapidRAW commit 77872db12e](https://github.com/tybiboune/RapidRAW/commit/77872db12e14f5f6434f3e05854431340b88ace9), AGPL-3.0. Holding Alt on Highlights, Shadows, Whites, Blacks, a Colour Mixer slider, or a Colour Grading wheel shows where that control acts. Yojen kept Alt as a fine-adjustment modifier. The photo render is unchanged when the view is off.
 
+Alt-drag clipping preview (#800) follows Lightroom Classic parity and the threshold-side mapping and per-channel clipping view in [RAWmakase v0.12.0](https://github.com/pch/rawmakase/tree/0170c9c99395265da27c0d0ca5f93db7d367b9aa) (`crates/rawmakase-app/src/app/develop/clipping.rs` and `crates/rawmakase-engine/src/develop/threshold.rs`, MIT). Adapted for RapidRoom’s display-only WGPU shader and non-WGPU SVG transfer filter by yojen7.
+
 ## Bounded assistant judge policy
 
 The offline nondecreasing-score and bounded-round policy is adapted from skymanbp’s [autoshade@a1f3507808d1a9d61c44593244a5e6ee2c38cae3](https://github.com/skymanbp/autoshade/tree/a1f3507808d1a9d61c44593244a5e6ee2c38cae3), `src/pipeline.rs` and `src/advisor/judge.rs`, MIT copyright 2026 skymanbp. The notice is retained in `rapidroom/plugin/LICENSES/autoshade-MIT.txt`. Yojen adapted the policy with Codex; the closed move catalogue, generated RapidRoom range projection and local CLI are original integration. No remote model client or external dependency is imported.
@@ -233,6 +235,14 @@ Terminal dock containment, compact header and stepped native layout checks: orig
 
 24 Lightroom XMP starter presets adapted from [pch/rawmakase](https://github.com/pch/rawmakase/commit/a0bda901ada403fc48d926960f3dce8016670bcb), copyright 2026 RAWmakase contributors, MIT. The original licence, per-file hashes and exclusions are retained in `src-tauri/resources/starter-presets/`. Piotr Chmolowski authored the source. Both Creative presets naming Adobe Standard are excluded. The React browser and Rust XMP export are original RapidRoom implementations.
 
+### Defringe (RAWmakase)
+
+The Defringe stage adapts `Effects::defringe_color` and the fringe-colour rule from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4) (`crates/rawmakase-engine/src/develop/effects.rs`), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski. The Oklab chroma-reduction formula and its constants (hue windows at 0.875 and 0.46, 0.45 kept share, chroma scale 0.09, rate 2.5) were fitted there to Camera Raw 18.6 renders of Sony A7 II frames. RapidRoom's CPU reference is `src-tauri/src/adjustments/defringe.rs`; the WGSL stage, uniforms, sliders and Lightroom field mapping are original RapidRoom work.
+
+### Remove Chromatic Aberration (RAWmakase)
+
+The lateral-CA estimator in `src-tauri/src/adjustments/auto_ca.rs` (tile selection, red/blue-to-green radial matching with a parabola and Gauss-Newton steps, Tukey-reweighted radial fit) adapts `crates/rawmakase-model/src/lens/auto_ca.rs` from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski. RapidRoom applies the fit through its own lens warp (CPU and GPU), caches it per source file and replaces the lens data's lateral CA with it; those parts and the tests are original RapidRoom work.
+
 ### RAWmakase freedesktop thumbnailer
 
 The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thumbnail --size %s %i %o` subcommand comes from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e2) (MIT, copyright 2026 RAWmakase contributors; Piotr Chmolowski authored the source). No RAWmakase code is copied: the command, MIME list and packaging are original RapidRoom work reusing RapidRoom's own embedded-preview reader.
@@ -271,6 +281,10 @@ The AlreadyApplied photo-versus-preset policy and metadata-only pending-draft/hi
   [autoshade@cbca12b5](https://github.com/skymanbp/autoshade/commit/cbca12b5a903ff8d71faf25a3966ed3712e839ba)
   (MIT), adapted by Yojen with Codex/kano. The complete notice remains in
   `src-tauri/resources/licenses/autoshade-mask-semantics.txt`.
+
+### Print colour management
+
+Print phase 1 (ICC export conversion and the soft proof) uses [lcms2 6.3.0](https://crates.io/crates/lcms2), the Rust wrapper by Kornel Lesiński, with [LittleCMS](https://www.littlecms.com/) 2.20 by Marti Maria Saguer, built statically from the copy vendored in lcms2-sys 4.2.0. Both are MIT licensed; the notices ship as [lcms2-MIT](rapidroom/LICENSES/lcms2-6.3.0-MIT.txt) and [LittleCMS-MIT](rapidroom/LICENSES/LittleCMS-2.20-MIT.txt). The library licence implies no printer or paper calibration data.
 
 ### Sigma 20–200 mm Sony E measured profile
 
@@ -317,3 +331,7 @@ The Canon and Nikon reading rules (AF image frame, Y direction, selected and in-
 ## Duplicate finder with keep rules
 
 The idea of a duplicate finder that groups byte-identical files and picks the copy to keep by an ordered set of rules (preferred folders in a user-chosen order, preferred format, file date as a tie-breaker) comes from [Lap by julyx10](https://github.com/julyx10/lap/tree/f40a8eeee1453834b5b70620a037c1fa00ab9188) (GPL-3.0-or-later; `src-tauri/src/t_dedup.rs`, `src-vite/src/components/DedupSettings.vue`), issue #743. No Lap code was imported: Lap keeps its groups in a SQLite catalog, while RapidRoom scans the photos in view (size, then blake3 of the first 64 KiB, then the whole file) and runs the rules as a pure TypeScript function. The guard that a copy with edits, a rating, a pick, a label or tags always wins, the mark-only action (the Rejected flag; nothing is deleted or moved) and the UI are original work by Yojen with Claude Code.
+
+## Export private metadata stripping
+
+The idea of dropping identifying camera/lens serial numbers (`BodySerialNumber`, `LensSerialNumber`, `CameraSerialNumber`, Adobe `SerialNumber`) and `MakerNote` on export comes from [dpakkia/RapidRAW@bef45fa8cc](https://github.com/dpakkia/RapidRAW/commit/bef45fa8cc788bd0a25f73f8a583364ec32e46e3) (AGPL-3.0), issue #799. RapidRoom adapts this as a separate "Remove private metadata" export option (saved in presets and supported across GUI, batch, headless preset, and MCP exports) that also drops owner names (`CameraOwnerName` / Adobe `OwnerName`), `ImageUniqueID`, `RawDataUniqueID`, TIFF embedded `XMLPacket` (`0x02BC`), and copied source XMP packets while keeping `Artist`, `Copyright`, and RapidRoom-authored XMP ratings, labels, and keywords. Adapted for RapidRoom by yojen7.

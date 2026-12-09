@@ -18,6 +18,7 @@ import { debouncedSave, waitForPendingEditorSaves } from '../../../hooks/useEdit
 import { useEditorStore } from '../../../store/useEditorStore';
 import { useUIStore } from '../../../store/useUIStore';
 import { photoEditorImage } from '../../../store/videoIntegration';
+import type { PrintProfileOptions } from '../../../utils/rapidroom/printProfile';
 
 export interface RapidRoomExportPanelParams {
   appSettings: AppSettings | null;
@@ -29,6 +30,7 @@ export interface RapidRoomExportPanelParams {
   dpi: number;
   dpiParsed: number | null;
   outputSharpening: OutputSharpening | null;
+  stripPrivateMetadata: boolean;
   isVisible: boolean;
   isPanelReallyActive: boolean;
   onClose?: () => void;
@@ -71,6 +73,7 @@ export function useRapidRoomExportPanel({
   dpi,
   dpiParsed,
   outputSharpening,
+  stripPrivateMetadata,
   isVisible,
   isPanelReallyActive,
   onClose,
@@ -83,9 +86,14 @@ export function useRapidRoomExportPanel({
   const [instagramFrames, setInstagramFrames] = useState<Record<string, InstagramFrame>>({});
   const [showInstagramFraming, setShowInstagramFraming] = useState(false);
   const [instagramFolder, setInstagramFolder] = useState('');
+  // Session-only ICC conversion (#122 phase 1); applying any recipe turns it off.
+  const [printProfile, setPrintProfile] = useState<PrintProfileOptions | null>(null);
+  const [printProfileGeneration, setPrintProfileGeneration] = useState(0);
 
   const rememberRecipe = useCallback(
     (preset: ExportPreset) => {
+      setPrintProfile(null);
+      setPrintProfileGeneration((generation) => generation + 1);
       useUIStore.getState().setUI({ instagramExportRequest: null });
       setShowInstagramFraming(false);
       handleApplyPreset(preset);
@@ -213,6 +221,8 @@ export function useRapidRoomExportPanel({
     destinationType: isInstagramFolder ? 'customFolder' : destination,
     subfolder: isInstagramFolder ? '' : subfolder,
     outputSharpening,
+    printProfile,
+    stripPrivateMetadata,
   });
 
   const builtIns = recipes.map((preset) => ({ label: preset.name, value: preset.id }));
@@ -230,6 +240,7 @@ export function useRapidRoomExportPanel({
     isDpiValid,
     isInstagramFolder,
     exportSettingsExtras,
+    printProfile,
     presetListProps: {
       onApplyPreset: rememberRecipe,
       builtIns,
@@ -250,6 +261,9 @@ export function useRapidRoomExportPanel({
       disableInstagram,
       isAndroid,
       isFramingActive: isVisible && isPanelReallyActive,
+      printProfile,
+      setPrintProfile,
+      printProfileGeneration,
     },
   };
 }

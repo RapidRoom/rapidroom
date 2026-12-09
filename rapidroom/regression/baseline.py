@@ -846,7 +846,7 @@ def cmd_check(args):
         print(f"  {x['set']:24s} {x['id']:30s} {x.get('problem', 'identical')}")
     print(f"\n  {len(rows)} images: {len(rows) - len(bad)} identical, {len(bad)} FAILED")
     print(f"  overall: {'PASS' if not bad else 'FAIL'}")
-    sys.exit(0 if not bad else 1)
+    sys.exit(0 if not bad else args.diff_exit_code)
 
 
 # --------------------------------------------------------------------------- init / bless
@@ -967,6 +967,8 @@ def main():
     ck.add_argument("test", help="render dir or hash file")
     ck.add_argument("--json", help="write the per-image results here")
     ck.add_argument("--copy-differing", metavar="DIR", help="copy the TIFFs and logs of differing renders here")
+    ck.add_argument("--distinct-diff-exit-code", dest="diff_exit_code", action="store_const", const=3, default=1,
+                    help="exit 3 on a completed comparison with differences (default: 1)")
     ck.set_defaults(fn=cmd_check)
 
     i = sub.add_parser("init", help="record the first reference manifest (fails if one exists)")

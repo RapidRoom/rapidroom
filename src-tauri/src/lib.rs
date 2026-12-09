@@ -278,6 +278,7 @@ pub fn run() {
             if let Ok(cache_dir) = app_handle.path().app_cache_dir() {
                 crate::ai::denoise::initialize_cache_dir(&cache_dir);
                 crate::ai::upscale::initialize_cache_dir(&cache_dir);
+                crate::ai::shake_reduction::initialize_cache_dir(&cache_dir);
                 crate::effects::maps::initialize_cache_dir(cache_dir.clone());
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
                 crate::app::storage::initialize_caches(cache_dir);
@@ -452,6 +453,7 @@ pub fn run() {
             }
 
             let window = window_builder.build().expect("Failed to build window");
+            platform::window_controls::install(&window);
 
             #[cfg(not(target_os = "android"))]
             app::settings::apply_saved_ui_scale(&window, &settings);
@@ -656,9 +658,11 @@ pub fn run() {
             image_load_epoch: AtomicUsize::new(0),
             full_warped_cache: Mutex::new(None),
             full_warped_build_lock: Mutex::new(()),
+            lazy_mask_source_cache: Mutex::new(None),
+            lazy_mask_source_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
-            patched_cache: Mutex::new(None),
-            cleanup_source_cache: Mutex::new(None),
+            base_cache: Mutex::new(None),
+            base_build_lock: Mutex::new(()),
             working_cache: Mutex::new(None),
             decoded_image_cache: Mutex::new(DecodedImageCache::new(5)),
             decode_permit: Arc::new(tokio::sync::Semaphore::new(1)),
@@ -686,6 +690,7 @@ pub fn run() {
             render::commands::subscribe_analytics,
             render::commands::generate_preview_for_path,
             library::presets::generate_preset_preview,
+            render::commands::warp_grid,
             render::commands::generate_uncropped_preview,
             app::logging::get_log_file_path,
             app::logging::frontend_log,
@@ -739,6 +744,7 @@ pub fn run() {
             ai::commands::get_depth_preview,
             ai::denoise::clear_ai_denoise_cache,
             ai::upscale::clear_ai_upscale_cache,
+            ai::shake_reduction::clear_ai_shake_reduction_cache,
             ai::jobs::get_ai_jobs_status,
             ai::jobs::get_pending_ai_paths,
             ai::jobs::pause_ai_jobs,
@@ -748,10 +754,7 @@ pub fn run() {
             ai::jobs::retry_failed_ai_jobs,
             ai::commands::cancel_ai_task,
             retouch::inpainting::invoke_generative_replace_with_mask_def,
-            retouch::inpainting::generate_manual_cleanup_patch,
             retouch::inpainting::find_clone_source,
-            retouch::inpainting::generate_liquify_patch,
-            retouch::inpainting::generate_retouch_patch,
             decode::image_loader::load_image,
             decode::image_loader::is_image_cached,
             decode::image_preload::preload_images,
@@ -769,6 +772,8 @@ pub fn run() {
             adjustments::auto_straighten::calculate_auto_straighten,
             library::sidecars::apply_auto_straighten_to_paths,
             masks::generation::generate_mask_overlay,
+            masks::anchor::reanchor_sub_masks,
+            masks::anchor::reanchor_relight_lights,
             masks::generation::sample_mask_reference,
             library::listing::update_exif_fields,
             library::listing::get_supported_file_types,
@@ -822,6 +827,7 @@ pub fn run() {
             library::sidecars::set_flag_for_paths,
             library::file_ops::import_files,
             library::sidecars::create_virtual_copy,
+            platform::window_controls::get_window_control_state,
             library::albums::get_albums,
             library::albums::save_albums,
             library::albums::add_to_album,

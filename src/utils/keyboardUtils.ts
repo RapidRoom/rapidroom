@@ -363,6 +363,12 @@ export const KEYBIND_DEFINITIONS: KeybindDefinition[] = [
     section: 'panels',
   },
   {
+    action: 'focus_preset_search',
+    description: 'settings.keybinds.actions.focus_preset_search',
+    defaultCombo: ['ctrl', 'shift', 'KeyP'],
+    section: 'panels',
+  },
+  {
     action: 'toggle_metadata',
     description: 'settings.keybinds.actions.toggle_metadata',
     defaultCombo: ['KeyI'],
@@ -767,8 +773,12 @@ const keyCode = (event: KeyboardEvent, osPlatform: string | undefined, isMacDele
 
 const plusCombo = (combo: string[]) => [...combo.slice(0, -1).filter((part) => part !== 'shift'), 'Equal'];
 
+export function isIgnoredKeyEvent(event: KeyboardEvent): boolean {
+  return event.isComposing || event.key === 'Dead' || event.key === 'Process';
+}
+
 export function comboCandidates(event: KeyboardEvent, osPlatform?: string): string[][] {
-  if (event.isComposing || event.key === 'Dead' || event.key === 'Process') return [];
+  if (isIgnoredKeyEvent(event)) return [];
   const isMacDelete = osPlatform === 'macos' && event.code === 'Backspace' && (event.ctrlKey || event.metaKey);
   const modifiers = modifierParts(event, isMacDelete);
   if (modifiers.length === 0 && /^Digit[0-9]$/.test(event.code)) return [[event.code]];
@@ -813,6 +823,22 @@ export function formatKeyCode(key: string, osPlatform: string): string {
   if (key === 'alt') return osPlatform === 'macos' ? '⌥' : 'Alt';
   if (key === 'Delete' && osPlatform === 'macos') return 'Delete / ⌘+⌫';
   return keyLabel(key) ?? symMap[key] ?? key;
+}
+
+export function formatPhysicalKeyCode(code: string, osPlatform: string): string {
+  const mapped = layoutKeys?.get(code);
+  if (mapped && /^[a-z]$/i.test(mapped)) {
+    return mapped.toUpperCase();
+  }
+  return formatKeyCode(code, osPlatform);
+}
+
+export function speedEditKeyCode(event: KeyboardEvent, osPlatform?: string): string {
+  if (keyboardLayout()) {
+    if (isIgnoredKeyEvent(event) || event.ctrlKey || event.metaKey) return '';
+    return event.code;
+  }
+  return normalizeCombo(event, osPlatform).at(-1) ?? '';
 }
 
 export function formatCombo(combo: string[], osPlatform: string): string {

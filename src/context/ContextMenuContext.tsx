@@ -6,6 +6,7 @@ import { Option as AppOption, OPTION_SEPARATOR } from '../types/ui';
 import clsx from 'clsx';
 import Shortcut from '../components/ui/Shortcut';
 import { useShortcut } from '../hooks/useShortcuts';
+import { useClassicVariant } from '../hooks/rapidroom/useClassicLook';
 
 interface ContextMenuProviderProps {
   children: any;
@@ -66,6 +67,7 @@ export const useContextMenu = (): any => {
 };
 
 function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, parentRef, parentPath }: SubMenuProps) {
+  const classic = useClassicVariant() !== null;
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [style, setStyle] = useState<any>({ opacity: 0 });
   const [safeAreaPath, setSafeAreaPath] = useState<string | null>(null);
@@ -177,6 +179,7 @@ function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, p
           className={clsx(
             'backdrop-blur-md rounded-lg shadow-xl',
             !CustomComponent && 'bg-surface/95 p-2 w-max min-w-56 max-w-72',
+            classic && !CustomComponent && 'classic-menu',
           )}
           role="menu"
         >
@@ -202,6 +205,7 @@ function SubMenu({ cancelCloseSubmenu, closeSubmenu, hideContextMenu, options, p
 }
 
 function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
+  const classic = useClassicVariant() !== null;
   const { activeSubmenu, openSubmenu, closeSubmenu, cancelCloseSubmenu } = useContextMenu();
   const itemRef = useRef(null);
   const hoverTimeoutRef = useRef<any>(null);
@@ -248,12 +252,15 @@ function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
   return (
     <div onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} className="relative">
       <button
-        className={`
+        className={clsx(
+          `
           w-full text-left px-3 py-2 text-sm rounded-md flex items-center gap-3 justify-between
           transition-colors duration-150
           ${option.isDestructive ? 'text-red-400 hover:bg-red-500/20' : 'text-text-primary hover:bg-menu-hover'}
           ${option.disabled ? 'text-text-secondary bg-transparent cursor-not-allowed' : ''}
-        `}
+        `,
+          classic && 'classic-menu-item',
+        )}
         disabled={option.disabled}
         onClick={() => {
           if (!option.disabled && !option.submenu && option.onClick) {
@@ -304,6 +311,7 @@ function MenuItem({ option, path, hideContextMenu, iconSlot }: MenuItemProps) {
 }
 
 function ContextMenu() {
+  const classic = useClassicVariant() !== null;
   const { menuState, hideContextMenu, menuRef, menuId } = useContextMenu();
   const { isVisible, x, y, options, anchor } = menuState;
   const iconSlot = hasIcons(options);
@@ -342,6 +350,7 @@ function ContextMenu() {
             className={clsx(
               'backdrop-blur-md rounded-lg shadow-xl',
               !CustomComponent && 'bg-surface/95 p-2 w-max min-w-64 max-w-80',
+              classic && !CustomComponent && 'classic-menu',
             )}
             role="menu"
           >
@@ -417,16 +426,25 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
   }, []);
 
   useEffect(() => {
-    const handleClickOutside = (event: any) => {
+    const isInsideMenu = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false;
       const menuElements = document.querySelectorAll('[role="menu"]');
-      let isClickInside = false;
-      menuElements.forEach((menuEl) => {
-        if (menuEl.contains(event.target)) {
-          isClickInside = true;
+      for (const menuEl of menuElements) {
+        if (menuEl.contains(target)) {
+          return true;
         }
-      });
+      }
+      return false;
+    };
 
-      if (!isClickInside) {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (!isInsideMenu(event.target)) {
+        hideContextMenu();
+      }
+    };
+
+    const handleScroll = (event: Event) => {
+      if (!isInsideMenu(event.target)) {
         hideContextMenu();
       }
     };
@@ -441,13 +459,13 @@ export function ContextMenuProvider({ children }: ContextMenuProviderProps) {
 
     if (menuState.isVisible) {
       document.addEventListener('mousedown', handleClickOutside);
-      window.addEventListener('scroll', hideContextMenu, true);
+      window.addEventListener('scroll', handleScroll, true);
       document.addEventListener('keydown', handleKeyDown);
     }
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('scroll', hideContextMenu, true);
+      window.removeEventListener('scroll', handleScroll, true);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [menuState.isVisible, hideContextMenu]);

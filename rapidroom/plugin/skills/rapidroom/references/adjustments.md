@@ -35,20 +35,22 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 
 ### Curves
 
-| Key                                    | Type   | Default                             | Slider range | Step | Masks | Notes                                                                                                                                                |
-| -------------------------------------- | ------ | ----------------------------------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `curves.<channel>`                     | array  | `[{"x":0,"y":0},{"x":255,"y":255}]` |              |      | yes   | Points `{x, y}` from 0 to 255, sorted by x, at most 16, after tone mapping. `luma` is applied to R, G and B alike. The renderer reads only `curves`. |
-| `pointCurves.<channel>`                | array  | `[{"x":0,"y":0},{"x":255,"y":255}]` |              |      | yes   | Saved copy of the point curves for point mode. Write the same points as `curves`.                                                                    |
-| `parametricCurve.<channel>.darks`      | number | `0`                                 | -100 to 100  | 1    | yes   | Zone between split1 and split2. The renderer ignores `parametricCurve`: the GUI turns it into `curves`. Over MCP, write `curves` instead.            |
-| `parametricCurve.<channel>.shadows`    | number | `0`                                 | -100 to 100  | 1    | yes   | Zone from black to split1. GUI only, see darks.                                                                                                      |
-| `parametricCurve.<channel>.highlights` | number | `0`                                 | -100 to 100  | 1    | yes   | Zone from split3 to white. GUI only, see darks.                                                                                                      |
-| `parametricCurve.<channel>.lights`     | number | `0`                                 | -100 to 100  | 1    | yes   | Zone between split2 and split3. GUI only, see darks.                                                                                                 |
-| `parametricCurve.<channel>.whiteLevel` | number | `0`                                 | -100 to 0    | 1    | yes   | Lowers the white end point (0–255 units). GUI only, see darks.                                                                                       |
-| `parametricCurve.<channel>.blackLevel` | number | `0`                                 | 0 to 100     | 1    | yes   | Raises the black end point (0–255 units). GUI only, see darks.                                                                                       |
-| `parametricCurve.<channel>.split1`     | number | `25`                                |              |      | yes   | Zone boundary in % of the input; at least 10. GUI only, see darks.                                                                                   |
-| `parametricCurve.<channel>.split2`     | number | `50`                                |              |      | yes   | Zone boundary in % of the input. GUI only, see darks.                                                                                                |
-| `parametricCurve.<channel>.split3`     | number | `75`                                |              |      | yes   | Zone boundary in % of the input; at most 90. GUI only, see darks.                                                                                    |
-| `curveMode`                            | string | `"point"`                           |              |      | yes   | `point` or `parametric`: which curve editor the GUI shows. Leave at `point` and write `curves`.                                                      |
+| Key                                    | Type    | Default                             | Slider range | Step | Masks | Notes                                                                                                                                                |
+| -------------------------------------- | ------- | ----------------------------------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `curves.<channel>`                     | array   | `[{"x":0,"y":0},{"x":255,"y":255}]` |              |      | yes   | Points `{x, y}` from 0 to 255, sorted by x, at most 16, after tone mapping. `luma` is applied to R, G and B alike. The renderer reads only `curves`. |
+| `pointCurves.<channel>`                | array   | `[{"x":0,"y":0},{"x":255,"y":255}]` |              |      | yes   | Saved copy of the point curves for point mode. Write the same points as `curves`.                                                                    |
+| `parametricCurve.<channel>.darks`      | number  | `0`                                 | -100 to 100  | 1    | yes   | Zone between split1 and split2. The renderer ignores `parametricCurve`: the GUI turns it into `curves`. Over MCP, write `curves` instead.            |
+| `parametricCurve.<channel>.shadows`    | number  | `0`                                 | -100 to 100  | 1    | yes   | Zone from black to split1. GUI only, see darks.                                                                                                      |
+| `parametricCurve.<channel>.highlights` | number  | `0`                                 | -100 to 100  | 1    | yes   | Zone from split3 to white. GUI only, see darks.                                                                                                      |
+| `parametricCurve.<channel>.lights`     | number  | `0`                                 | -100 to 100  | 1    | yes   | Zone between split2 and split3. GUI only, see darks.                                                                                                 |
+| `parametricCurve.<channel>.whiteLevel` | number  | `0`                                 | -100 to 0    | 1    | yes   | Lowers the white end point (0–255 units). GUI only, see darks.                                                                                       |
+| `parametricCurve.<channel>.blackLevel` | number  | `0`                                 | 0 to 100     | 1    | yes   | Raises the black end point (0–255 units). GUI only, see darks.                                                                                       |
+| `parametricCurve.<channel>.split1`     | number  | `25`                                |              |      | yes   | Zone boundary in % of the input; at least 10. GUI only, see darks.                                                                                   |
+| `parametricCurve.<channel>.split2`     | number  | `50`                                |              |      | yes   | Zone boundary in % of the input. GUI only, see darks.                                                                                                |
+| `parametricCurve.<channel>.split3`     | number  | `75`                                |              |      | yes   | Zone boundary in % of the input; at most 90. GUI only, see darks.                                                                                    |
+| `curveMode`                            | string  | `"point"`                           |              |      | yes   | `point` or `parametric`: which curve editor the GUI shows. Leave at `point` and write `curves`.                                                      |
+| `nestedLookCurves`                     | array   | `[]`                                |              |      |       | Imported Lightroom profile-look tone curves. Keep unchanged; RapidRoom uses this saved chain when recomposing the curve after edits.                 |
+| `importedLightroomCurves`              | boolean | `false`                             |              |      |       | Import marker. True only for a Lightroom curve import. Native parametric edits stay false and render the parametric control points alone.            |
 
 ## Color
 
@@ -59,6 +61,17 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `temperature`  | number         | `0`     | -100 to 100  | 1    | yes   | + warmer (yellow/orange), − cooler (blue). Strong: ±30 is already a lot.                                                                                                                                                                       |
 | `tint`         | number         | `0`     | -100 to 100  | 1    | yes   | + magenta, − green.                                                                                                                                                                                                                            |
 | `whiteBalance` | object \| null | `null`  |              |      |       | Optional absolute Kelvin baseline {temperature: 2000–50000, tint: −150–150}; null uses the camera as-shot baseline. The relative temperature/tint offsets apply on top. Set both offsets to0 when setting an absolute target, as the GUI does. |
+
+The raw-photo GUI presets write the following absolute `whiteBalance` values and set both relative offsets to zero. As Shot instead writes `whiteBalance: null` and zero offsets. Non-raw photos expose only As Shot and Custom, and Auto is currently unavailable.
+
+| GUI preset  | `whiteBalance.temperature` | `whiteBalance.tint` |
+| ----------- | -------------------------: | ------------------: |
+| Daylight    |                       5500 |                  10 |
+| Cloudy      |                       6500 |                  10 |
+| Shade       |                       7500 |                  10 |
+| Tungsten    |                       2850 |                   0 |
+| Fluorescent |                       3800 |                  21 |
+| Flash       |                       5500 |                   0 |
 
 ### Presence
 
@@ -174,12 +187,30 @@ Every key of an edit, as `get_image_state` returns it and `update_adjustments` t
 | `aiUpscaleEnabled` | boolean | `false` |              |      |       | Turns on upstream 2× AI super-resolution: the model runs once per photo (cached) and the editor and export work at twice the resolution. Global only. |
 | `aiUpscaleDetail`  | number  | `30`    | 0 to 100     | 1    |       | + adds back more noise-aware fine detail from the source on the 2× result (0–100, default 30). Needs `aiUpscaleEnabled`.                              |
 
+### Shake Reduction
+
+| Key                     | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                      |
+| ----------------------- | ------- | ------- | ------------ | ---- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shakeReductionEnabled` | boolean | `false` |              |      |       | Turns on upstream AI shake reduction: a model sharpens blur from handheld camera shake once per photo (cached) before AI denoise and upscale. Global only. |
+
 ### Chromatic Aberration
 
-| Key                             | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                            |
-| ------------------------------- | ------ | ------- | ------------ | ---- | ----- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `chromaticAberrationRedCyan`    | number | `0`     | -100 to 100  | 1    |       | Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies. |
-| `chromaticAberrationBlueYellow` | number | `0`     | -100 to 100  | 1    |       | Scales the blue channel against green by up to 1 %. Try both signs, as above.                                                    |
+| Key                             | Type    | Default | Slider range | Step | Masks | Notes                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------- | ------- | ------- | ------------ | ---- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `autoLateralCa`                 | boolean | `false` |              |      |       | Remove Chromatic Aberration (Lightroom's `crs:AutoLateralCA`): measures red and blue against green in the photo itself and corrects the lateral CA through the lens warp, with no lens data. Replaces the lens profile's and camera's own lateral CA, so they never apply twice. Off by default; measured from the full-size photo. |
+| `chromaticAberrationRedCyan`    | number  | `0`     | -100 to 100  | 1    |       | Scales the red channel against green by up to 1 %. Try both signs and check high-contrast edges; which sign fixes a lens varies.                                                                                                                                                                                                    |
+| `chromaticAberrationBlueYellow` | number  | `0`     | -100 to 100  | 1    |       | Scales the blue channel against green by up to 1 %. Try both signs, as above.                                                                                                                                                                                                                                                       |
+
+### Defringe
+
+| Key                    | Type   | Default | Slider range | Step | Masks | Notes                                                                                                                                                                           |
+| ---------------------- | ------ | ------- | ------------ | ---- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defringePurpleAmount` | number | `0`     | 0 to 20      | 1    |       | Lightroom Defringe, purple fringes: 0 (off) to 20. Removes chroma from hues inside the purple hue range, more from stronger colours. Fitted to Camera Raw on Sony A7 II frames. |
+| `defringePurpleHueLo`  | number | `30`    | 0 to 100     | 1    |       | Low end of the purple hue range, 0 to 100 (default 30).                                                                                                                         |
+| `defringePurpleHueHi`  | number | `70`    | 0 to 100     | 1    |       | High end of the purple hue range, 0 to 100 (default 70).                                                                                                                        |
+| `defringeGreenAmount`  | number | `0`     | 0 to 20      | 1    |       | Lightroom Defringe, green fringes: 0 (off) to 20. As `defringePurpleAmount`, for the green range.                                                                               |
+| `defringeGreenHueLo`   | number | `40`    | 0 to 100     | 1    |       | Low end of the green hue range, 0 to 100 (default 40).                                                                                                                          |
+| `defringeGreenHueHi`   | number | `60`    | 0 to 100     | 1    |       | High end of the green hue range, 0 to 100 (default 60).                                                                                                                         |
 
 ### Negative Conversion
 

@@ -4,7 +4,7 @@ use half::f16;
 use half::slice::HalfFloatSliceExt;
 use image::{DynamicImage, GenericImageView, Rgb32FImage};
 use rayon::prelude::*;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::future::Future;
 use std::io::{BufReader, BufWriter, Read, Write};
@@ -150,7 +150,8 @@ impl CachedBase {
 struct CacheState {
     dir: Option<PathBuf>,
     entries: Vec<Arc<CachedBase>>,
-    pending: HashSet<String>,
+    /// Keys being generated, with the source each is for.
+    pending: HashMap<String, String>,
     epoch: u64,
 }
 
@@ -300,6 +301,15 @@ impl BaseCache {
         {
             std::thread::spawn(move || self.evict(&dir, None));
         }
+    }
+
+    fn claim(&self, key: &str, source: &str) -> bool {
+        let mut state = self.state();
+        if state.pending.contains_key(key) {
+            return false;
+        }
+        state.pending.insert(key.to_string(), source.to_string());
+        true
     }
 
     pub fn epoch(&self) -> u64 {
@@ -489,7 +499,12 @@ impl BaseCache {
     }
 
     pub fn is_pending(&self, key: &str) -> bool {
-        self.state().pending.contains(key)
+        self.state().pending.contains_key(key)
+    }
+
+    /// Whether any entry for `source` is being generated, whatever its key.
+    pub fn is_pending_source(&self, source: &str) -> bool {
+        self.state().pending.values().any(|s| s == source)
     }
 
     fn store(&self, job: Job, image: Rgb32FImage) {
@@ -562,7 +577,7 @@ impl BaseCache {
             + Send
             + 'static,
     {
-        if !self.state().pending.insert(job.key.clone()) {
+        if !self.claim(&job.key, &job.source) {
             return;
         }
         let pending = PendingGuard {
@@ -686,7 +701,7 @@ impl BaseCache {
         R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
     {
         let source = source_string(path);
-        if !self.state().pending.insert(key.clone()) {
+        if !self.claim(&key, &source) {
             return Attempt::Busy;
         }
         let _pending = PendingGuard {
@@ -719,6 +734,27 @@ impl BaseCache {
                 panic_message(payload.as_ref())
             ))
         }))
+    }
+
+    /// Runs `generate_blocking`'s readiness check for `base` and stores `layer`
+    /// when the entry is missing or was made from another base. True if it ran.
+    #[cfg(test)]
+    pub(crate) fn regenerates(
+        &self,
+        path: &str,
+        base: &DynamicImage,
+        key: &str,
+        layer: Rgb32FImage,
+    ) -> bool {
+        let attempt = self.run_blocking(
+            path,
+            base,
+            key.to_string(),
+            async { Ok::<(), String>(()) },
+            |(), _, _| Ok(layer),
+            &|_| {},
+        );
+        matches!(attempt, Attempt::Ran(Ok(())))
     }
 
     fn files(&self) -> Vec<PathBuf> {

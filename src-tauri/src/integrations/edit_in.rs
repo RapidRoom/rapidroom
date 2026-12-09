@@ -327,6 +327,7 @@ async fn render_tiff(
     app_handle: AppHandle,
 ) -> Result<(), String> {
     let export_settings = ExportSettings {
+        print_profile: None,
         instagram: None,
         jpeg_quality: 100,
         tiff_bit_depth: TiffBitDepth::Sixteen,
@@ -339,6 +340,7 @@ async fn render_tiff(
         keep_metadata: true,
         preserve_timestamps: false,
         strip_gps: false,
+        strip_private_metadata: false,
         filename_template: None,
         watermark: None,
         export_masks: false,

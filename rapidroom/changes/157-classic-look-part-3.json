@@ -1,0 +1,14 @@
+{
+  "id": "classic-look-part-3",
+  "title": "Classic look, part 3: masks",
+  "category": "feature",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude; design from PR #489, values sampled from the maintainer's screenshots)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Part 3 of 3. Under the Classic and Classic dark presets the Masks panel gets the Classic look: grey list bars with a lighter selected bar, a small black-and-white tile in front of each component (white adds, black subtracts, grey intersects, with the mask-type icon in it), flat grey Add buttons, flat grey tool tiles, flat switches, and a flat grey menu whose pointed-at item takes the selection grey. The menu is the shared context menu, so every menu looks that way while Classic is on. The mask sliders and sections already follow parts 1 and 2. Hidden masks are shown in italics instead of faded, so their text keeps its contrast. The tiles are not previews of the mask's coverage. Every text colour is at least 4.5:1 against the surface it sits on, in both variants. The default look is unchanged. The photo canvas surround still follows the colour theme and the video workspace shares the Classic greys, as noted in part 2. No rendering change."
+}

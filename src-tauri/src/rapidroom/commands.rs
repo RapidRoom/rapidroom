@@ -3,6 +3,7 @@ macro_rules! commands {
         tauri::generate_handler![
             $($upstream)*
             crate::library::culling_preview::begin_culling_preview_batch,
+            crate::rapidroom::print_proof::validate_print_profile,
             crate::library::culling_preview::set_culling_retain_path,
             crate::rapidroom::focus_map::compute_focus_map,
             crate::metadata::af_points::get_af_areas,
@@ -23,6 +24,7 @@ macro_rules! commands {
             crate::ai::denoising::queue::run_denoise_queue,
             crate::ai::denoising::save_denoised_image,
             crate::export::export_recipes::get_export_recipes,
+            crate::export::rapidroom_export::check_export_gpu_limit,
             crate::library::file_ops::set_card_browse_root,
             crate::library::folder_counts::count_folder_photos,
             crate::library::file_ops::preview_rename_files,

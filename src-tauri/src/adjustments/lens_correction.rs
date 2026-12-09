@@ -350,12 +350,18 @@ impl Shot {
 
     fn read(source_path: &str) -> Self {
         let path = std::path::Path::new(source_path);
-        crate::metadata::exif_processing::read_exif_for_query(
+        let stored = crate::metadata::exif_processing::read_exif_for_query(
             &crate::metadata::sidecar::get_primary_sidecar_path(path),
             path,
-        )
-        .map(|exif| Self::from_exif(&exif))
-        .unwrap_or_default()
+        );
+        let exif = match stored {
+            Some(exif) if exif.contains_key("LensModel") => Some(exif),
+            // Stored EXIF can predate reading the lens name from the Panasonic MakerNote.
+            stored => crate::metadata::exif_processing::read_source_exif_for_query(path)
+                .filter(|fresh| fresh.contains_key("LensModel"))
+                .or(stored),
+        };
+        exif.map(|exif| Self::from_exif(&exif)).unwrap_or_default()
     }
 
     fn key(&self) -> ShotKey {
@@ -794,6 +800,7 @@ pub fn lens_profile(path: &str, adjustments: &Value) -> Option<LensProfile> {
 }
 
 pub fn forget_lens_profiles(path: &str) {
+    crate::adjustments::auto_ca::forget(path);
     shot_cache().lock().unwrap().remove(&source_key(path));
 }
 
@@ -932,7 +939,7 @@ pub(crate) fn lens_correction_info(path: String, selection: Value) -> Option<Len
     else {
         return info;
     };
-    let has_distortion = table.iter().any(|sample| *sample != 0);
+    let has_distortion = table.samples.iter().any(|sample| *sample != 0);
     if !has_distortion && info.is_none() {
         return None;
     }
@@ -994,6 +1001,11 @@ pub(crate) fn load_bundled_db() -> LensDatabase {
         }
     }
     db
+}
+
+#[cfg(test)]
+pub(crate) fn init_test_lensfun_db() {
+    DATABASE.get_or_init(load_bundled_db);
 }
 
 #[cfg(test)]

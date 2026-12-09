@@ -304,8 +304,10 @@ fn process_and_get_dynamic_image_inner(
             needs,
             width,
             height,
+            scale: source.texel_scale(),
             transform_key,
             source_identity: identity,
+            noise_key: source.noise_key,
         });
 
         let pixels = |e: &GpuImageEntry| e.width as u64 * e.height as u64;
@@ -326,13 +328,15 @@ fn process_and_get_dynamic_image_inner(
     }
     mask_upload_span.gpu_sync(device);
     drop(mask_upload_span);
-    let motion = processor.motion_blurred(cache, &request, &mask_view)?;
+    let denoised = processor.denoised(cache, &request, &mask_view)?;
+    let source_entry = denoised.as_deref().unwrap_or(cache);
+    let motion = processor.motion_blurred(source_entry, &request, &mask_view)?;
     let (input, mask_view) = match &motion {
         Some(blurred) => (
             &blurred.entry,
             blurred.mask_view.clone().unwrap_or(mask_view),
         ),
-        None => (cache, mask_view),
+        None => (source_entry, mask_view),
     };
     let pixelated = processor.pixelated(input, &request, &mask_view)?;
     let input = pixelated.as_deref().unwrap_or(input);

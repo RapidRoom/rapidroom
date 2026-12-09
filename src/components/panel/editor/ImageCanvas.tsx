@@ -2,6 +2,7 @@ import { usePointColorPicker } from '../../../hooks/usePointColorPicker';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo, useMemo, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { centeredInstagramFrame, lastInstagramRatio } from '../../../utils/instagramFraming';
+import ClippingPreviewFilter, { CLIPPING_PREVIEW_FILTER_ID } from '../../rapidroom/ClippingPreviewFilter';
 import ReactCrop from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { Stage, Layer, Ellipse, Line, Transformer, Group, Circle, Rect, Arrow } from 'react-konva';
@@ -33,7 +34,6 @@ import { Invokes } from '../../../types/invokes';
 import { Panel } from '../../../types/ui';
 import { RenderSize } from '../../../hooks/useImageRenderSize';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { useWarpMatrices } from '../../../hooks/useWarpMatrices';
 import { useTranslation } from 'react-i18next';
 import {
   isVideoPlaying as isPlaybackRunning,
@@ -81,7 +81,14 @@ import {
   ShapeParameters,
 } from './overlays/ShapeMaskOverlay';
 import { PenPoint, newPenPoint } from '../../../utils/maskShapes';
-import { countPatchesOfType, createSubMask, getStrokeCenter } from '../../../utils/maskUtils';
+import {
+  countPatchesOfType,
+  createSubMask,
+  geometryAnchor,
+  geometryKey,
+  getStrokeCenter,
+} from '../../../utils/maskUtils';
+import { parseWarpGrid, unwarpUv, WarpGrid, warpUv } from '../../../utils/warpGrid';
 import {
   calculateStraightenAngle,
   getCropViewLayout,
@@ -165,7 +172,7 @@ interface ImageCanvasProps {
   maskOverlay: MaskOverlayImage | null;
   onGenerateAiMask(id: string | null, start: Coord, end: Coord): void;
   onLiveMaskPreview?: (previewMaskDef: MaskContainer | AiPatch) => void;
-  onDirectPatch?(subMaskId: string, source?: Coord | null): Promise<void> | void;
+  onStampSource?(subMaskId: string): Promise<void> | void;
   onQuickErase(subMaskId: string | null, startPoint: Coord, endpoint: Coord): void;
   onSelectAiSubMask(id: string | null): void;
   onSelectMask(id: string | null): void;
@@ -269,16 +276,6 @@ const SampleOutline = ({ x, y, width, height, zoomScale, dashed = false }: Sampl
     />
   </>
 );
-
-function project3x3(h: number[], x: number, y: number): { x: number; y: number } {
-  if (!h) return { x, y };
-  const W = h[6] * x + h[7] * y + h[8];
-  if (Math.abs(W) < 1e-12) return { x, y };
-  return {
-    x: (h[0] * x + h[1] * y + h[2]) / W,
-    y: (h[3] * x + h[4] * y + h[5]) / W,
-  };
-}
 
 function orientPoint(x: number, y: number, w: number, h: number, steps: number) {
   const s = ((steps % 4) + 4) % 4;
@@ -1591,7 +1588,7 @@ const ImageCanvas = memo(
     maskOverlay,
     onGenerateAiMask,
     onLiveMaskPreview,
-    onDirectPatch,
+    onStampSource,
     onQuickErase,
     onSelectAiSubMask,
     onSelectMask,
@@ -1619,6 +1616,8 @@ const ImageCanvas = memo(
     subscribeViewTransform,
   }: ImageCanvasProps) => {
     const interactivePatch = useEditorStore((state) => state.interactivePatch);
+    const clippingPreview = useEditorStore((state) => state.clippingPreview);
+    const previewShowsInfluence = useEditorStore((state) => state.previewShowsInfluence);
     const isVideoPlaying = useVideoPlaying();
     const liveStamps = useVideoRetouch() && isAiEditing;
     const maskContainer = isMasking
@@ -1692,7 +1691,7 @@ const ImageCanvas = memo(
     const [draftGuideLine, setDraftGuideLine] = useState<{ p1: Coord; p2: Coord } | null>(null);
     const [localDragLines, setLocalDragLines] = useState<GuideLine[] | null>(null);
 
-    const { forwardH, invH } = useWarpMatrices(selectedImage, adjustments);
+    const [warpGrid, setWarpGrid] = useState<WarpGrid | null>(null);
 
     const [isCropViewVisible, setIsCropViewVisible] = useState(false);
     const cropImageRef = useRef<HTMLImageElement>(null);
@@ -1734,7 +1733,8 @@ const ImageCanvas = memo(
     const [isAltPressed, setIsAltPressed] = useState(false);
     const retainedPatchRef = useRef<typeof interactivePatch>(null);
 
-    const isWgpuActive = appSettings?.useWgpuRenderer !== false && wgpuPhase === 'live';
+    const softProof = useEditorStore((state) => state.softProof);
+    const isWgpuActive = !softProof && appSettings?.useWgpuRenderer !== false && wgpuPhase === 'live';
 
     const [prevIsWgpuActive, setPrevIsWgpuActive] = useState(isWgpuActive);
     const [isWgpuHandoffFading, setIsWgpuHandoffFading] = useState(false);
@@ -1748,45 +1748,6 @@ const ImageCanvas = memo(
       return () => clearTimeout(timer);
     }, [isWgpuHandoffFading]);
     const { t } = useTranslation();
-
-    const directPatchStateRef = useRef({
-      inFlight: false,
-      pending: false,
-      activeId: null as string | null,
-      source: null as Coord | null,
-    });
-
-    const triggerDirectPatch = useCallback(
-      async (activeId: string, source: Coord | null = null) => {
-        if (!onDirectPatch) return;
-
-        if (directPatchStateRef.current.inFlight) {
-          directPatchStateRef.current.pending = true;
-          directPatchStateRef.current.activeId = activeId;
-          directPatchStateRef.current.source = source;
-          return;
-        }
-
-        directPatchStateRef.current.inFlight = true;
-        directPatchStateRef.current.pending = false;
-
-        const storedParameters = getShownAiSubMask(activeId)?.parameters;
-        const storedSource =
-          storedParameters?.sourceX !== undefined && storedParameters?.sourceY !== undefined
-            ? { x: storedParameters.sourceX, y: storedParameters.sourceY }
-            : null;
-
-        try {
-          await onDirectPatch(activeId, source ?? storedSource);
-        } finally {
-          directPatchStateRef.current.inFlight = false;
-          if (directPatchStateRef.current.pending && directPatchStateRef.current.activeId) {
-            triggerDirectPatch(directPatchStateRef.current.activeId, directPatchStateRef.current.source);
-          }
-        }
-      },
-      [onDirectPatch],
-    );
 
     const cloneStrokeRef = useRef<{
       id: string;
@@ -1813,9 +1774,9 @@ const ImageCanvas = memo(
         updateSubMask(id, {
           parameters: { ...parameters, lines, ...(source && { sourceX: source.x, sourceY: source.y }) },
         });
-        triggerDirectPatch(id, source);
+        if (!source) onStampSource?.(id);
       },
-      [updateSubMask, triggerDirectPatch],
+      [updateSubMask, onStampSource],
     );
 
     const createCloneSpot = useCallback(
@@ -1845,24 +1806,15 @@ const ImageCanvas = memo(
       [selectedImage, setAdjustments, onSelectAiPatchContainer, onSelectAiSubMask, t],
     );
 
-    const handleCloneSourceDragEnd = useCallback(
+    const handleCloneSourceMove = useCallback(
       (source: Coord) => {
         const id = useEditorStore.getState().activeAiSubMaskId;
         const subMask = id ? getStoredAiSubMask(id) : undefined;
         if (!subMask || !id) return;
         const moved = storedAiParameters(id, { sourceX: source.x, sourceY: source.y });
         updateStoredSubMask(id, { parameters: { ...subMask.parameters, ...moved } });
-        triggerDirectPatch(id, source);
       },
-      [updateStoredSubMask, triggerDirectPatch],
-    );
-
-    const handleCloneSourceDrag = useCallback(
-      (source: Coord) => {
-        if (isVideoRetouch()) handleCloneSourceDragEnd(source);
-        else if (activeAiSubMaskId) triggerDirectPatch(activeAiSubMaskId, source);
-      },
-      [activeAiSubMaskId, triggerDirectPatch, handleCloneSourceDragEnd],
+      [updateStoredSubMask],
     );
 
     const viewportWidth = imageRenderSize.containerWidth;
@@ -2439,6 +2391,23 @@ const ImageCanvas = memo(
       [subscribeViewTransform],
     );
 
+    const warpKey = geometryKey(adjustments);
+    useEffect(() => {
+      if (!selectedImage?.isReady) {
+        setWarpGrid(null);
+        return;
+      }
+      let isCurrent = true;
+      invoke<ArrayBuffer>(Invokes.WarpGrid, { jsAdjustments: JSON.parse(warpKey) })
+        .then((buffer) => {
+          if (isCurrent) setWarpGrid(parseWarpGrid(buffer));
+        })
+        .catch((e) => console.error('Warp grid failed', e));
+      return () => {
+        isCurrent = false;
+      };
+    }, [selectedImage?.path, selectedImage?.isReady, warpKey]);
+
     const mapUvToScreen = useCallback(
       (uv: Coord, isWarped = false) => {
         if (!uncroppedImageRenderSize?.width || !uncroppedImageRenderSize?.height) return { x: 0, y: 0 };
@@ -2448,9 +2417,8 @@ const ImageCanvas = memo(
         const Dw = orientationSteps % 2 !== 0 ? Oh : Ow;
         const Dh = orientationSteps % 2 !== 0 ? Ow : Oh;
 
-        const ox = uv.x * Ow;
-        const oy = uv.y * Oh;
-        const warped = isWarped ? { x: ox, y: oy } : project3x3(forwardH, ox, oy);
+        const shifted = isWarped ? uv : warpUv(warpGrid, uv);
+        const warped = { x: shifted.x * Ow, y: shifted.y * Oh };
 
         let { x: px, y: py } = orientPoint(warped.x, warped.y, Ow, Oh, orientationSteps);
         if (adjustments.flipHorizontal) px = Dw - px;
@@ -2477,7 +2445,7 @@ const ImageCanvas = memo(
 
         return { x: sx, y: sy };
       },
-      [forwardH, uncroppedImageRenderSize, selectedImage, adjustments, liveRotation],
+      [warpGrid, uncroppedImageRenderSize, selectedImage, adjustments, liveRotation],
     );
 
     const mapScreenToUv = useCallback(
@@ -2513,14 +2481,15 @@ const ImageCanvas = memo(
         if (adjustments.flipVertical) py = Dh - py;
 
         const unoriented = unorientPoint(px, py, Dw, Dh, orientationSteps);
-        const orig = isWarped ? unoriented : project3x3(invH, unoriented.x, unoriented.y);
+        const shown = { x: unoriented.x / Ow, y: unoriented.y / Oh };
+        const orig = isWarped ? shown : unwarpUv(warpGrid, shown);
 
         return {
-          x: Math.max(0, Math.min(1, orig.x / Ow)),
-          y: Math.max(0, Math.min(1, orig.y / Oh)),
+          x: Math.max(0, Math.min(1, orig.x)),
+          y: Math.max(0, Math.min(1, orig.y)),
         };
       },
-      [invH, uncroppedImageRenderSize, selectedImage, adjustments, liveRotation],
+      [warpGrid, uncroppedImageRenderSize, selectedImage, adjustments, liveRotation],
     );
 
     const sampleSquareStage = SAMPLE_SCREEN_SIZE / effectiveZoomScale;
@@ -2590,7 +2559,7 @@ const ImageCanvas = memo(
         setAdjustments((prev: Adjustments) => ({
           ...prev,
           relightLights: (prev.relightLights || []).map((l: RelightLight) =>
-            l.id === id ? { ...l, x: uv.x, y: uv.y } : l,
+            l.id === id ? { ...l, x: uv.x, y: uv.y, anchor: geometryAnchor(prev) } : l,
           ),
         }));
       },
@@ -2904,6 +2873,7 @@ const ImageCanvas = memo(
           newParams.flipHorizontal = adjustments.flipHorizontal || false;
           newParams.flipVertical = adjustments.flipVertical || false;
           newParams.orientationSteps = adjustments.orientationSteps || 0;
+          newParams.anchor = geometryAnchor(adjustments);
           delete newParams.isInitialDraw;
 
           const activeId = isMasking ? activeMaskId : activeAiSubMaskId;
@@ -3030,10 +3000,6 @@ const ImageCanvas = memo(
               },
             });
 
-            if (isDirectPatchActive && activeId) {
-              triggerDirectPatch(activeId);
-            }
-
             lastBrushPoint.current = endImageSpace;
             isDrawing.current = false;
             currentLine.current = null;
@@ -3110,7 +3076,6 @@ const ImageCanvas = memo(
         createCloneSpot,
         activeLineFlow,
         strokeTransformParams,
-        triggerDirectPatch,
         isAiSubjectActive,
         isParametricActive,
         brushSettings,
@@ -3362,8 +3327,6 @@ const ImageCanvas = memo(
                 lines: existingLines,
               },
             });
-
-            triggerDirectPatch(activeId);
           } else if (activeSubMask && isBrushActive) {
             const { scale } = imageRenderSize;
 
@@ -3410,7 +3373,6 @@ const ImageCanvas = memo(
         isCloneOrHealActive,
         isLiquifyActive,
         isRetouchActive,
-        triggerDirectPatch,
         commitCloneLines,
         activeLineFlow,
         isAiSubjectActive,
@@ -3668,10 +3630,6 @@ const ImageCanvas = memo(
         if (lastPoint) {
           lastBrushPoint.current = lastPoint;
         }
-
-        if (isDirectPatchActive && activeId) {
-          triggerDirectPatch(activeId);
-        }
       }
     }, [
       isGuidedPerspectiveActive,
@@ -3693,8 +3651,6 @@ const ImageCanvas = memo(
       isCloneOrHealActive,
       isLiquifyActive,
       isRetouchActive,
-      isDirectPatchActive,
-      triggerDirectPatch,
       commitCloneLines,
       getCloneOffset,
       activeLineFlow,
@@ -3984,6 +3940,10 @@ const ImageCanvas = memo(
             overflow: 'visible',
           };
 
+    const activeClippingMode =
+      !isWgpuActive && !isCropping && !showOriginal && !previewShowsInfluence ? (clippingPreview?.mode ?? null) : null;
+    const clippingFilter = activeClippingMode ? `url(#${CLIPPING_PREVIEW_FILTER_ID})` : undefined;
+
     return (
       <div className="relative" style={{ width: '100%', height: '100%', cursor: effectiveCursor }}>
         <div
@@ -4003,9 +3963,11 @@ const ImageCanvas = memo(
           >
             <div className="absolute inset-0 w-full h-full">
               <svg className="pointer-events-none" style={imageBoxStyle}>
+                {activeClippingMode && <ClippingPreviewFilter mode={activeClippingMode} />}
                 {displayState.base && (!isWgpuActive || isWgpuHandoffFading) && (
                   <image
                     href={displayState.base}
+                    filter={clippingFilter}
                     x="0"
                     y="0"
                     width="100%"
@@ -4021,6 +3983,7 @@ const ImageCanvas = memo(
                 {displayState.fade && !isWgpuActive && (
                   <image
                     href={displayState.fade}
+                    filter={clippingFilter}
                     x="0"
                     y="0"
                     width="100%"
@@ -4036,6 +3999,7 @@ const ImageCanvas = memo(
                 {visiblePatch && !isWgpuActive && (
                   <image
                     href={visiblePatch.url}
+                    filter={clippingFilter}
                     x={`${visiblePatch.normX * 100}%`}
                     y={`${visiblePatch.normY * 100}%`}
                     width={`${visiblePatch.normW * 100}%`}
@@ -4404,9 +4368,8 @@ const ImageCanvas = memo(
                       imageScale={imageRenderSize.scale}
                       zoom={effectiveZoomScale}
                       toScreen={toOverlayPoint}
-                      onSourceDrag={handleCloneSourceDrag}
+                      onSourceMove={handleCloneSourceMove}
                       onDragStateChange={(isDragging) => setEditor({ isSliderDragging: isDragging })}
-                      onSourceDragEnd={handleCloneSourceDragEnd}
                       tooltip={t('editor.ai.cloneHeal.dragSource')}
                     />
                   )}
