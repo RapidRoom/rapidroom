@@ -106,7 +106,8 @@ impl LateralCa {
                 pack(1),
                 pack(2),
                 u64::from(fit.reach.to_bits()),
-                0,
+                // Version the measured alignment for persistent AI layer caches.
+                1,
             ];
         }
         let [r0, r1, r2] = self.red.map(f64::to_bits);

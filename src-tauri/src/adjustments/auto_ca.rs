@@ -5,8 +5,8 @@
 //! red and blue are matched to green by sliding them along the radius: a coarse search
 //! for the best correlation, then Lucas-Kanade steps to a fraction of a pixel. A
 //! robust (Tukey-reweighted) fit of every tile's shift gives each channel's radial
-//! scale relative to green as `1 + k0 + k1 r^2 + k2 r^4`, held beyond the radius that
-//! 80 % of the measurements lie within.
+//! scale relative to green as `1 + k0 + k1 r^2 + k2 r^4`. A well-supported fit
+//! continues toward the corner along a damped tangent from the 80th-percentile radius.
 //!
 //! Adapted from RAWmakase's `crates/rawmakase-model/src/lens/auto_ca.rs`, copyright
 //! 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski
@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 /// Red's and blue's source-radius scale relative to green: `1 + k0 + k1 r^2 + k2 r^4`
-/// with `r` the radius from the image centre in half diagonals, held beyond `reach`.
+/// with `r` the radius from the image centre in half diagonals and `reach` the end of the quartic.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AutoCa {
     pub red: [f32; 3],
@@ -38,7 +38,8 @@ impl AutoCa {
 
     /// The scale of channel `c` (0 red, 1 blue) at radius `r`.
     pub fn scale(&self, c: usize, r: f32) -> f32 {
-        1.0 + poly(&[self.red, self.blue][c], r.min(self.reach))
+        let k = &[self.red, self.blue][c];
+        1.0 + poly(k, r.min(self.reach)) + corner_extension(k, self.reach, r)
     }
 }
 
@@ -87,12 +88,12 @@ fn fit_shifts(
     let shifts = measure(pixels, w, h, half, centre);
     let fit = |c: usize| fit_scale(&shifts, c);
     let (red, blue) = (fit(0)?, fit(1)?);
-    // Corner tiles are few, so beyond the radius that 80% of the measurements lie
-    // within the scale is held rather than extrapolated.
+    // Use the quartic through the 80th-percentile radius. Keep the admission
+    // threshold based on the measured fit, independent of corner extrapolation.
     let mut radii: Vec<f32> = shifts.iter().map(|s| s.r).collect();
     radii.sort_by(f32::total_cmp);
     let reach = radii[(radii.len() - 1) * 4 / 5];
-    // Largest shift either channel would undergo, in pixels, out to the corner.
+    // Largest shift in pixels with the scale held beyond reach.
     let shift = |r: f32, at: f32| poly(&red, r).abs().max(poly(&blue, r).abs()) * at * half;
     let largest = (0..=16)
         .map(|i| reach * i as f32 / 16.)
@@ -110,6 +111,18 @@ fn fit_shifts(
 fn poly(k: &[f32; 3], r: f32) -> f32 {
     let r2 = r * r;
     k[0] + k[1] * r2 + k[2] * r2 * r2
+}
+
+// Mirrors rapidroom/auto_ca.wgsl. Fits with thin coverage have k2 pinned to zero
+// in fit_scale, so they keep the scale at reach. Cap extra scale at about 1.4 px
+// of displacement at the corner of a 6000 × 4000 image.
+fn corner_extension(k: &[f32; 3], reach: f32, r: f32) -> f32 {
+    let r = r.min(1.0);
+    if r <= reach || k[2] == 0.0 {
+        return 0.0;
+    }
+    let slope = 2.0 * reach * (k[1] + 2.0 * reach * reach * k[2]);
+    (0.75 * slope * (r - reach)).clamp(-0.0004, 0.0004)
 }
 
 fn measure(pixels: &[[f32; 3]], w: usize, h: usize, half: f32, centre: [f32; 2]) -> Vec<Shift> {
@@ -599,6 +612,80 @@ mod tests {
                 "{}",
                 fit.scale(1, r)
             );
+        }
+    }
+
+    #[test]
+    fn extends_measured_ca_toward_the_corner() {
+        let offset = |r: f32| {
+            let r2 = r * r;
+            0.00015 + 0.001 * r2 + 0.0004 * r2 * r2
+        };
+        // Sample a known radial scale on tiles with broad coverage and no
+        // measurements at the corner being checked.
+        let shifts: Vec<_> = (0..200)
+            .map(|i| {
+                let r = 0.16 + 0.66 * i as f32 / 199.0;
+                let rho = 3606.0 * r;
+                let shift = rho * offset(r);
+                Shift {
+                    r,
+                    rho,
+                    shift: [shift, -shift],
+                    weight: [1.0; 2],
+                }
+            })
+            .collect();
+        let fit = AutoCa {
+            red: fit_scale(&shifts, 0).expect("red fit"),
+            blue: fit_scale(&shifts, 1).expect("blue fit"),
+            reach: shifts[159].r,
+        };
+        let corner = 0.95;
+        let expected = [1.0 + offset(corner), 1.0 - offset(corner)];
+        for (channel, expected) in expected.into_iter().enumerate() {
+            let held_error = (fit.scale(channel, fit.reach) - expected).abs();
+            let corner_error = (fit.scale(channel, corner) - expected).abs();
+            assert!(
+                corner_error < held_error * 0.7,
+                "{fit:?}, channel {channel}: {corner_error} vs {held_error}"
+            );
+        }
+    }
+
+    #[test]
+    fn limits_corner_extension_for_thin_or_steep_fits() {
+        let shifts: Vec<_> = (0..100)
+            .map(|i| {
+                let r = 0.2 + 0.5 * i as f32 / 100.0;
+                let rho = 3606.0 * r;
+                let shift = rho * (-0.0004 + 0.004 * r * r);
+                Shift {
+                    r,
+                    rho,
+                    shift: [shift, -shift],
+                    weight: [1.0; 2],
+                }
+            })
+            .collect();
+        let fit = AutoCa {
+            red: fit_scale(&shifts, 0).expect("thin red fit"),
+            blue: fit_scale(&shifts, 1).expect("thin blue fit"),
+            reach: shifts[79].r,
+        };
+        for channel in 0..2 {
+            assert_eq!(fit.scale(channel, 1.0), fit.scale(channel, fit.reach));
+        }
+
+        let steep = AutoCa {
+            red: [0.0, 0.0, 0.01],
+            blue: [0.0, 0.0, -0.01],
+            ..fit
+        };
+        for channel in 0..2 {
+            let corner = steep.scale(channel, 1.0);
+            assert!((corner - steep.scale(channel, steep.reach)).abs() < 0.000401);
+            assert_eq!(corner, steep.scale(channel, 1.2));
         }
     }
 

@@ -107,7 +107,10 @@ impl Group {
                 &["box_h", "box_v", "area_down", "gf_pack", "gf_coeffs"],
             ),
             Group::Transform => (
-                include_str!("../../shaders/transform.wgsl"),
+                concat!(
+                    include_str!("../../shaders/transform.wgsl"),
+                    include_str!("../../rapidroom/auto_ca.wgsl"),
+                ),
                 &["tf_warp", "tf_frame", "tf_downscale", "tf_grain"],
             ),
             Group::Relight => (

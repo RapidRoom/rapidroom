@@ -17,7 +17,10 @@ use crate::render::image_processing::into_rgb32f_parallel;
 
 mod cpu;
 
-const SHADER: &str = include_str!("../shaders/develop.wgsl");
+const SHADER: &str = concat!(
+    include_str!("../shaders/develop.wgsl"),
+    include_str!("../rapidroom/auto_ca.wgsl"),
+);
 const WORKGROUP: u32 = 8;
 const LINEAR: u32 = 256;
 const STRIDE_GROUPS: u32 = 1024;
