@@ -1,4 +1,22 @@
 {
+  "batchStyles": {
+    "all": "Tất cả…",
+    "applied_other": "Đã áp dụng kiểu cho {{count}} ảnh",
+    "apply": "Áp dụng kiểu",
+    "canceled": "Đã hủy",
+    "empty": "Không tìm thấy kiểu",
+    "failed_other": "{{count}} ảnh lỗi",
+    "full_other": "{{count}} ảnh đã có 3 kiểu. Bỏ qua các ảnh đó và áp dụng kiểu cho những ảnh còn lại?",
+    "history": "Kiểu: {{name}}",
+    "large_other": "Áp dụng kiểu này cho {{count}} ảnh?",
+    "reading": "Đang kiểm tra ảnh ({{current}} trên {{total}})",
+    "restored_other": "Đã khôi phục {{count}} ảnh",
+    "skip": "Bỏ qua các ảnh đó",
+    "skipped_other": "Đã bỏ qua {{count}} ảnh (3 kiểu)",
+    "undoHistory": "Hoàn tác áp dụng kiểu hàng loạt",
+    "undoing": "Đang khôi phục ảnh ({{current}} trên {{total}})",
+    "writing": "Đang áp dụng kiểu ({{current}} trên {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

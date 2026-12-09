@@ -25,6 +25,7 @@ import FolderTree from './components/panel/right/FolderTree';
 import SettingsPanel from './components/panel/SettingsPanel';
 import ExportPanel from './components/panel/right/ExportPanel';
 import GlobalTooltip from './components/ui/GlobalTooltip';
+import BatchStyleDialog from './components/rapidroom/presets/BatchStyleDialog';
 import AppModals from './components/modals/AppModals';
 import AppNotifications from './components/ui/AppNotifications';
 import CommandPalette from './components/ui/CommandPalette';
@@ -1433,6 +1434,7 @@ function App() {
         </div>
         <CommandPalette />
         <ProjectThumbnails onRequestThumbnails={requestThumbnails} />
+        <BatchStyleDialog />
         <AppModals
           {...rapidRoomApp.modalsProps}
           handleImageSelect={handleImageSelect}

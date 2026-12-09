@@ -1,3 +1,4 @@
+import { buildBatchStyleMenu, useBatchStyleCatalog } from './rapidroom/useBatchStyleMenu';
 import { useJpegMetadataReports } from './useJpegMetadataReports';
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack, isStackedPhoto, stackKey, toggleStack } from '../utils/photoStacks';
@@ -290,6 +291,7 @@ export interface UseAppContextMenusProps {
 }
 
 export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
+  useBatchStyleCatalog();
   const propsRef = useRef(latestProps);
   propsRef.current = latestProps;
   const props = useMemo<UseAppContextMenusProps>(
@@ -1137,7 +1139,7 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
   );
 
   const handleThumbnailContextMenu = useCallback(
-    (event: ReactMouseEvent<HTMLElement>, path: string, forceSingleSelection: boolean = false) => {
+    (event: ReactMouseEvent<HTMLElement>, path: string, forceSingleSelection = false, styleActsOnSelection = false) => {
       event.preventDefault();
       event.stopPropagation();
 
@@ -1494,6 +1496,9 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
           onClick: () => handlePasteAdjustments(finalSelection),
           shortcut: keysActOnSelection ? 'paste_adjustments' : undefined,
         },
+        ...(inLibrary
+          ? buildBatchStyleMenu(t, styleActsOnSelection && isTargetInSelection ? multiSelectedPaths : finalSelection)
+          : []),
         {
           disabled: !isSingleSelection,
           icon: FileUp,

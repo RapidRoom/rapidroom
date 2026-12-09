@@ -1,4 +1,28 @@
 {
+  "batchStyles": {
+    "all": "Alla…",
+    "applied_one": "Stilen användes på {{count}} foto",
+    "applied_other": "Stilen användes på {{count}} foton",
+    "apply": "Använd stil",
+    "canceled": "Avbrutet",
+    "empty": "Inga stilar hittades",
+    "failed_one": "{{count}} misslyckades",
+    "failed_other": "{{count}} misslyckades",
+    "full_one": "{{count}} foto har redan 3 stilar. Hoppa över det och använd stilen på resten?",
+    "full_other": "{{count}} foton har redan 3 stilar. Hoppa över dem och använd stilen på resten?",
+    "history": "Stil: {{name}}",
+    "large_one": "Använd den här stilen på {{count}} foto?",
+    "large_other": "Använd den här stilen på {{count}} foton?",
+    "reading": "Kontrollerar foton ({{current}} av {{total}})",
+    "restored_one": "{{count}} foto återställdes",
+    "restored_other": "{{count}} foton återställdes",
+    "skip": "Hoppa över dem",
+    "skipped_one": "{{count}} foto hoppades över (3 stilar)",
+    "skipped_other": "{{count}} foton hoppades över (3 stilar)",
+    "undoHistory": "Ångra stilen för de valda fotona",
+    "undoing": "Återställer foton ({{current}} av {{total}})",
+    "writing": "Använder stil ({{current}} av {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

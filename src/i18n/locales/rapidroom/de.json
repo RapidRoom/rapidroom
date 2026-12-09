@@ -1,4 +1,28 @@
 {
+  "batchStyles": {
+    "all": "Alle…",
+    "applied_one": "Stil auf {{count}} Foto angewendet",
+    "applied_other": "Stil auf {{count}} Fotos angewendet",
+    "apply": "Stil anwenden",
+    "canceled": "Abgebrochen",
+    "empty": "Keine Stile gefunden",
+    "failed_one": "{{count}} fehlgeschlagen",
+    "failed_other": "{{count}} fehlgeschlagen",
+    "full_one": "{{count}} Foto hat bereits 3 Stile. Dieses Foto überspringen und den Stil auf die übrigen anwenden?",
+    "full_other": "{{count}} Fotos haben bereits 3 Stile. Diese Fotos überspringen und den Stil auf die übrigen anwenden?",
+    "history": "Stil: {{name}}",
+    "large_one": "Diesen Stil auf {{count}} Foto anwenden?",
+    "large_other": "Diesen Stil auf {{count}} Fotos anwenden?",
+    "reading": "Fotos werden geprüft ({{current}} von {{total}})",
+    "restored_one": "{{count}} Foto wiederhergestellt",
+    "restored_other": "{{count}} Fotos wiederhergestellt",
+    "skip": "Diese überspringen",
+    "skipped_one": "{{count}} Foto übersprungen (3 Stile)",
+    "skipped_other": "{{count}} Fotos übersprungen (3 Stile)",
+    "undoHistory": "Stilanwendung auf Auswahl rückgängig machen",
+    "undoing": "Fotos werden wiederhergestellt ({{current}} von {{total}})",
+    "writing": "Stil wird angewendet ({{current}} von {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
