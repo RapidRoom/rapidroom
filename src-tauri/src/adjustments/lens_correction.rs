@@ -800,6 +800,7 @@ pub fn lens_profile(path: &str, adjustments: &Value) -> Option<LensProfile> {
 }
 
 pub fn forget_lens_profiles(path: &str) {
+    crate::adjustments::auto_ca::forget(path);
     shot_cache().lock().unwrap().remove(&source_key(path));
 }
 

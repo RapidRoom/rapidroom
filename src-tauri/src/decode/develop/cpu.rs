@@ -87,8 +87,14 @@ fn align_lateral_ca(
         for (x, pixel) in row.iter_mut().enumerate() {
             let (dx, dy) = (x as f32 - cx, y as f32 - cy);
             let r = dx.hypot(dy) / half_diagonal;
-            let vr = kr[0] + r * (kr[1] + r * kr[2]);
-            let vb = kb[0] + r * (kb[1] + r * kb[2]);
+            let (vr, vb) = if let Some(fit) = ca.measurement {
+                (fit.scale(0, r), fit.scale(1, r))
+            } else {
+                (
+                    kr[0] + r * (kr[1] + r * kr[2]),
+                    kb[0] + r * (kb[1] + r * kb[2]),
+                )
+            };
             *pixel = [
                 sample(cx + dx * vr, cy + dy * vr, 0),
                 data[y * width + x][1],

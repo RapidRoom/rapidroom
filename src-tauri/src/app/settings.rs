@@ -202,6 +202,7 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "aiUpscaleEnabled",
         "aiUpscaleDetail",
         "shakeReductionEnabled",
+        "autoLateralCa",
         "chromaticAberrationRedCyan",
         "chromaticAberrationBlueYellow",
         "defringePurpleAmount",

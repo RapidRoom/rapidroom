@@ -18,6 +18,8 @@ import { COLOR_LABELS, Color } from '../../../utils/adjustments';
 import FlagBadges from './FlagBadges';
 import StackBadge from '../../ui/StackBadge';
 import { ThumbnailBadges, ThumbnailRing } from './ThumbnailParts';
+import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
+import { classicFirstImageIndex } from '../../../utils/rapidroom/classicGrid';
 import { ThumbnailAspectRatio, ExifOverlay } from '../../../types/settings';
 import { ImageFile, ImageFlag, ColumnWidths } from '../../../types/library';
 import Text from '../../ui/Text';
@@ -63,6 +65,7 @@ const ThumbnailComponent = ({
   stack,
   onAspectRatioLoaded,
   showFileInfo = true,
+  classicIndex,
 }: any) => {
   const { t } = useTranslation();
   const data = useProcessStore((s) => s.thumbnails[path]);
@@ -188,7 +191,9 @@ const ThumbnailComponent = ({
       className={clsx(
         'w-full h-full bg-surface rounded-md overflow-hidden cursor-pointer group relative flex flex-col transition-all duration-150 transform-gpu [-webkit-mask-image:-webkit-radial-gradient(white,black)]',
         isDragging && 'opacity-50 ring-2 ring-accent z-50',
+        classicIndex !== undefined && 'classic-cell',
       )}
+      {...(classicIndex !== undefined && { 'data-classic-state': isActive || isSelected ? 'selected' : 'idle' })}
       data-bench-id="thumbnail"
       {...ctrlClickMenuGuard}
       onClick={(e: any) => {
@@ -199,6 +204,7 @@ const ThumbnailComponent = ({
       onContextMenu={(e: any) => onContextMenu(e, path)}
       onDoubleClick={() => onImageDoubleClick(path)}
     >
+      {classicIndex !== undefined && <span className="classic-cell-index">{classicIndex + 1}</span>}
       {selectionModeActive && (
         <div
           className={clsx(
@@ -222,6 +228,7 @@ const ThumbnailComponent = ({
       <div
         className={clsx(
           'relative w-full flex-1 min-h-0 z-0 bg-surface transition-opacity duration-200',
+          classicIndex !== undefined && 'classic-cell-photo',
           isRejected && !isForcedHover && 'opacity-40 group-hover:opacity-100',
         )}
       >
@@ -831,7 +838,9 @@ export const Row = ({
   showFileInfo,
 }: any): React.ReactElement | null => {
   const { t } = useTranslation();
+  const classic = useClassicVariant() !== null;
   const row = rows[index];
+  const firstImageIndex = classic ? classicFirstImageIndex(rows, index) : 0;
 
   useEffect(() => {
     if (!row || row.type !== 'images') return;
@@ -996,6 +1005,7 @@ export const Row = ({
                 groupBadgeLabel={imageFile.group_id && groupBadgeInfo?.get(imageFile.group_id)?.label}
                 onAspectRatioLoaded={onAspectRatioLoaded}
                 showFileInfo={showFileInfo}
+                classicIndex={classic ? firstImageIndex + imageIndex : undefined}
               />
             )}
           </div>
