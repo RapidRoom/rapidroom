@@ -111,16 +111,20 @@ beforeEach(async () => {
     return { saved, adjustments: before.adjustments, record: before.appliedPreset, size, cameraModel: null };
   });
   mockCommand('write_batch_style_photos', (args) => writes(args?.edits));
-  writes.mockImplementation((edits: Write[]) => ({
-    succeeded: edits
-      .filter(({ path, next }) => {
-        if (path === failedPath) return false;
-        disk.set(path, next);
-        return true;
+  writes.mockImplementation((edits: Write[]) => {
+    const failed: { path: string; error: string }[] = [];
+    const succeeded = edits
+      .filter(({ path, expected, next }) => {
+        // Like write_style_sidecar: refuse when the sidecar no longer holds the expected edit.
+        const current = disk.get(path) ?? '{"adjustments":null,"appliedPreset":null}';
+        const error = path === failedPath ? 'read-only' : current !== expected ? 'changed' : null;
+        if (error) failed.push({ path, error });
+        else disk.set(path, next);
+        return !error;
       })
-      .map(({ path }) => path),
-    failed: edits.filter(({ path }) => path === failedPath).map(({ path }) => ({ path, error: 'read-only' })),
-  }));
+      .map(({ path }) => path);
+    return { succeeded, failed };
+  });
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -181,6 +185,7 @@ it('applies to each remaining baseline like Develop, reports partial failure and
     ),
   );
   expect(host.textContent).toContain('Style applied to 2 photos · 1 failed');
+  expect(toast.error).toHaveBeenCalledWith('failed.jpg: read-only');
   expect(host.textContent).toContain('1 skipped (3 Styles)');
   await click('Undo');
   await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 2 photos · 0 failed'));
@@ -243,4 +248,34 @@ it('offers recent and favorite Styles and an All picker, excluding Tools and vid
   await click('Warm');
   await until(() => expect(toast).toHaveBeenCalledTimes(1));
   expect(reads.mock.calls).toEqual([[a]]);
+});
+
+it('Undo keeps a photo edited after the batch and names it', async () => {
+  const operation = start([a, b]);
+  await act(async () => operation);
+  const edited = JSON.stringify({ adjustments: controls(5), appliedPreset: null });
+  disk.set(b, edited);
+  const renderNotice = toast.mock.calls[0][0] as (props: { closeToast(): void }) => ReactNode;
+  await act(async () =>
+    root.render(
+      <>
+        <BatchStyleDialog />
+        {renderNotice({ closeToast: vi.fn() })}
+      </>,
+    ),
+  );
+  await click('Undo');
+  await until(() => expect(toast).toHaveBeenLastCalledWith('Restored 1 photos · 1 failed'));
+  expect(toast.error).toHaveBeenLastCalledWith('b.jpg: changed');
+  expect(disk.get(b)).toBe(edited);
+  expect(disk.get(a)).toBe('{"adjustments":null,"appliedPreset":null}');
+});
+
+it('leaves out the photo the Editor is still opening', async () => {
+  useEditorStore.setState({ selectedImage: { ...dimensions, path: b, isReady: false } as never });
+  const operation = start([a, b]);
+  await act(async () => operation);
+  expect(reads.mock.calls).toEqual([[a]]);
+  expect(writes.mock.calls.flat(2).map(({ path }: Write) => path)).toEqual([a]);
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('b.jpg: The photo is still opening'));
 });

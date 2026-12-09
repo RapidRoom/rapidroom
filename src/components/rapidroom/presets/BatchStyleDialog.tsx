@@ -50,6 +50,23 @@ function updatePhoto({ path, after }: StyleEdit) {
   }
 }
 
+// Paste and Rust errors name no photo, so list which photos were not changed and why.
+function reportFailures(failed: { path: string; error: string }[]) {
+  if (!failed.length) return;
+  const name = (path: string) => path.split('?vc=')[0].split(/[\\/]/).pop() ?? path;
+  const lines = failed.slice(0, 10).map(({ path, error }) => `${name(path)}: ${error}`);
+  if (failed.length > 10) lines.push(`… +${failed.length - 10}`);
+  toast.error(lines.join('\n'));
+}
+
+const OPENING_ERROR = 'The photo is still opening in the Editor. Try again once it has loaded.';
+
+// Like paste: while the Editor loads a photo it may hold the previous recipe and save it over this write later.
+function photoStillOpening(paths: string[]): string | null {
+  const image = useEditorStore.getState().selectedImage;
+  return image && !image.isReady && paths.includes(image.path) ? image.path : null;
+}
+
 async function settlePhotoWrites() {
   flushEditorDraftForImage(useEditorStore.getState().selectedImage);
   await waitForAppliedPresetWrites();
@@ -62,11 +79,18 @@ async function undo(edits: StyleEdit[]) {
   show({ kind: 'progress', phase: 'undo', current: 0, total: edits.length });
   try {
     await settlePhotoWrites();
-    const result = await undoStyleSelection(edits, i18n.t('batchStyles.undoHistory'), {
-      progress: (_phase, current, total) => show({ kind: 'progress', phase: 'undo', current, total }),
-      updated: updatePhoto,
-    });
+    const loading = photoStillOpening(edits.map(({ path }) => path));
+    const result = await undoStyleSelection(
+      edits.filter(({ path }) => path !== loading),
+      i18n.t('batchStyles.undoHistory'),
+      {
+        progress: (_phase, current, total) => show({ kind: 'progress', phase: 'undo', current, total }),
+        updated: updatePhoto,
+      },
+    );
+    if (loading) result.failed.push({ path: loading, error: OPENING_ERROR });
     toast(i18n.t('batchStyles.restored', { photos: result.succeeded.length, failed: result.failed.length }));
+    reportFailures(result.failed);
   } catch (error) {
     toast.error(String(error));
   } finally {
@@ -85,12 +109,20 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
   progress('reading', 0, paths.length);
   try {
     await settlePhotoWrites();
-    const result = await applyStyleToSelection(paths, preset, i18n.t('batchStyles.history', { name: preset.name }), {
-      signal: controller.signal,
-      progress,
-      confirm: (kind, count) => new Promise((answer) => show({ kind, count, answer })),
-      updated: updatePhoto,
-    });
+    const loading = photoStillOpening(paths);
+    const result = await applyStyleToSelection(
+      loading ? paths.filter((path) => path !== loading) : paths,
+      preset,
+      i18n.t('batchStyles.history', { name: preset.name }),
+      {
+        signal: controller.signal,
+        progress,
+        confirm: (kind, count) => new Promise((answer) => show({ kind, count, answer })),
+        updated: updatePhoto,
+      },
+    );
+    if (loading && !(result.canceled && !result.succeeded.length && !result.failed.length))
+      result.failed.push({ path: loading, error: OPENING_ERROR });
     const { succeeded, failed, skipped, canceled, edits } = result;
     if (canceled && !succeeded.length && !failed.length && !skipped) return;
     const summary = i18n.t('batchStyles.applied', { photos: succeeded.length, failed: failed.length });
@@ -117,6 +149,7 @@ export async function runBatchStyle(paths: string[], preset: Preset): Promise<vo
     } else {
       toast(message);
     }
+    reportFailures(failed);
   } catch (error) {
     toast.error(String(error));
   } finally {

@@ -79,7 +79,13 @@ async function planEdit(
     );
   if (needsSize && !photo.size) throw new Error('Photo dimensions could not be read');
   const [width, height] = photo.size ?? [0, 0];
-  let stack = changeStyleStack(before.stack, before.adjustments, { preset, amount: 100 }, { width, height });
+  // Develop treats a record without entries as no stack (presetApplication.ts stylePlan).
+  let stack = changeStyleStack(
+    before.stack?.entries.length ? before.stack : null,
+    before.adjustments,
+    { preset, amount: 100 },
+    { width, height },
+  );
   // The Develop action leaves current controls untouched when the stack entries are unchanged.
   if (sameAdjustmentValue(before.stack?.entries ?? [], stack.entries)) {
     stack = { ...stack, result: before.adjustments };
