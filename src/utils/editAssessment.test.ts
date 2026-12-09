@@ -7,6 +7,7 @@ const reset = createResetAdjustmentsForImage(image);
 describe('edit protection assessment', () => {
   it('edits an untouched or simply cropped/basic image in place, without treating history length as complexity', () => {
     expect(assessEdit(reset, image, 1).recommendVirtualCopy).toBe(false);
+    expect(assessEdit({ ...reset, autoLateralCa: true }, image, 1).changedKeys).toEqual([]);
     const simple = {
       ...reset,
       crop: { x: 500, y: 0, width: 3000, height: 4000, unit: 'px' as const },

@@ -77,7 +77,8 @@
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)",
-      "removeChromaticAberration": "Remove Chromatic Aberration"
+      "removeChromaticAberration": "Remove Chromatic Aberration",
+      "removeChromaticAberrationTooltip": "Activado por defecto en las ediciones RAW nuevas. Mide los halos de color de esta foto y sustituye la corrección de la aberración cromática lateral del perfil del objetivo."
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."

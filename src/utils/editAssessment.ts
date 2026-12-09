@@ -26,6 +26,8 @@ export function assessEdit(adjustments: Adjustments, image: { width: number; hei
     derived.add('lensMaker');
     derived.add('lensModel');
   }
+  // Remove CA on is the fresh-RAW default (#395), not evidence of an edit.
+  if (adjustments.autoLateralCa) derived.add('autoLateralCa');
   const meaningful = changedKeys.filter((key) => !derived.has(key));
   const beyondCrop = meaningful.filter((key) => !crop.has(key));
   const masks = (adjustments.masks?.length ?? 0) > 0 || (adjustments.aiPatches?.length ?? 0) > 0;

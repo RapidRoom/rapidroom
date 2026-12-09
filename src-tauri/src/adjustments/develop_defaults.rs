@@ -311,8 +311,14 @@ pub fn keeps_embedded_preview(path: &Path) -> bool {
 }
 
 pub fn apply_overlay(base: &mut Value, path: &Path) {
-    if let (Some(base), Some(overlay)) = (base.as_object_mut(), lookup(path).0) {
-        for (key, value) in overlay.iter() {
+    if let Some(overlay) = lookup(path).0 {
+        overlay_onto(base, &overlay);
+    }
+}
+
+fn overlay_onto(base: &mut Value, overlay: &Map<String, Value>) {
+    if let Some(base) = base.as_object_mut() {
+        for (key, value) in overlay {
             base.insert(key.clone(), value.clone());
         }
     }

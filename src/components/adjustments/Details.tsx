@@ -37,11 +37,9 @@ function DetailsPanel({
   onDragStateChange,
 }: DetailsPanelProps) {
   const { t } = useTranslation();
-  // Defringe and Remove CA values from an import or a paste must stay visible while the section is hidden.
-  const hasDefringe =
-    !!adjustments.autoLateralCa ||
-    (adjustments.defringePurpleAmount ?? 0) > 0 ||
-    (adjustments.defringeGreenAmount ?? 0) > 0;
+  // Defringe values from an import or a paste must stay visible while the section is hidden.
+  // Remove CA is on by default for new RAW edits (#395), so it does not reopen a hidden section.
+  const hasDefringe = (adjustments.defringePurpleAmount ?? 0) > 0 || (adjustments.defringeGreenAmount ?? 0) > 0;
   const setEditor = useEditorStore((state) => state.setEditor);
   const aiDenoiseProgress = useEditorStore((state) =>
     state.selectedImage ? state.aiDenoiseProgress[state.selectedImage.path] : undefined,
@@ -345,6 +343,7 @@ function DetailsPanel({
         >
           <Switch
             label={t('adjustments.details.removeChromaticAberration')}
+            tooltip={t('adjustments.details.removeChromaticAberrationTooltip')}
             checked={!!adjustments.autoLateralCa}
             onChange={(checked: boolean) =>
               setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, autoLateralCa: checked }))

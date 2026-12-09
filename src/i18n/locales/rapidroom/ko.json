@@ -65,7 +65,8 @@
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)",
-      "removeChromaticAberration": "Remove Chromatic Aberration"
+      "removeChromaticAberration": "Remove Chromatic Aberration",
+      "removeChromaticAberrationTooltip": "새 RAW 편집에서는 기본적으로 켜져 있습니다. 이 사진의 색 번짐을 측정하여 렌즈 프로필의 배율 색수차 보정을 대신합니다."
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."

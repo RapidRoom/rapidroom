@@ -82,7 +82,8 @@
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)",
-      "removeChromaticAberration": "Remove Chromatic Aberration"
+      "removeChromaticAberration": "Remove Chromatic Aberration",
+      "removeChromaticAberrationTooltip": "Типово увімкнено для нових редагувань RAW. Вимірює кольорову облямівку на цьому знімку й замінює корекцію поперечної хроматичної аберації з профілю об'єктива."
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."

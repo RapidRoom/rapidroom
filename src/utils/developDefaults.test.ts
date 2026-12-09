@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useEditorStore } from '../store/useEditorStore';
-import { captureOpenImage } from './developDefaults';
+import { adjustmentsFromMetadata, captureOpenImage } from './developDefaults';
 
 const initialEditorState = useEditorStore.getState();
 afterEach(() => useEditorStore.setState(initialEditorState, true));
@@ -23,5 +23,15 @@ describe('captureOpenImage', () => {
     expect(stillOpen()).toBe(true);
     open(null);
     expect(stillOpen()).toBe(false);
+  });
+});
+
+// #395: the backend writes Remove CA on into fresh RAW recipes; older recipes have no key.
+describe('Remove CA on open', () => {
+  it('keeps the fresh RAW default on and leaves saved recipes as they were', () => {
+    expect(adjustmentsFromMetadata({ baselineExposure: true, autoLateralCa: true }).autoLateralCa).toBe(true);
+    expect(adjustmentsFromMetadata({ baselineExposure: true, exposure: 0.3 }).autoLateralCa).toBe(false);
+    expect(adjustmentsFromMetadata({ autoLateralCa: false }).autoLateralCa).toBe(false);
+    expect(adjustmentsFromMetadata(null).autoLateralCa).toBe(false);
   });
 });

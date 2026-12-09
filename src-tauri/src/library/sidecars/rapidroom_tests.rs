@@ -2702,3 +2702,57 @@ fn lightroom_uuid_sidecars_list_under_their_source_photo() {
         Some(("trip.v2.ARW.jpg", None))
     );
 }
+
+mod remove_ca_default_tests {
+    use super::*;
+    use crate::adjustments::auto_ca::enabled;
+    use serde_json::json;
+
+    fn open(dir: &Path, adjustments: Option<Value>) -> Value {
+        let source = dir.join("photo.ARW");
+        let sidecar = dir.join("photo.ARW.rrdata");
+        fs::write(
+            &source,
+            crate::metadata::exif_processing::rating_samples::sony_arw(true, None, None),
+        )
+        .unwrap();
+        if let Some(adjustments) = adjustments {
+            let metadata = ImageMetadata {
+                adjustments,
+                ..Default::default()
+            };
+            fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
+        }
+        load_sidecar_with_raw_defaults(&sidecar, &source, &AppSettings::default(), None).adjustments
+    }
+
+    // #395: new RAW edits start with Remove CA on; saved recipes render as saved.
+    #[test]
+    fn new_raw_edits_get_remove_ca_and_saved_recipes_keep_theirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let fresh = open(dir.path(), None);
+        assert_eq!(fresh["autoLateralCa"], true);
+        assert!(crate::render::adjustment_utils::is_unedited(
+            &crate::render::adjustment_utils::fresh_adjustments(true)
+        ));
+
+        let legacy = open(
+            dir.path(),
+            Some(json!({ "baselineExposure": true, "exposure": 0.3 })),
+        );
+        assert!(legacy.get("autoLateralCa").is_none());
+        assert!(
+            !enabled(&legacy),
+            "a recipe saved before #395 keeps Remove CA off"
+        );
+
+        let off = open(
+            dir.path(),
+            Some(json!({ "autoLateralCa": false, "exposure": 0.3 })),
+        );
+        assert!(!enabled(&off));
+
+        let jpeg = crate::render::adjustment_utils::default_adjustments(&dir.path().join("a.jpg"));
+        assert!(!enabled(&jpeg), "non-RAW files keep the factory default");
+    }
+}

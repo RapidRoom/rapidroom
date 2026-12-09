@@ -37,7 +37,8 @@
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)",
-      "removeChromaticAberration": "Remove Chromatic Aberration"
+      "removeChromaticAberration": "Remove Chromatic Aberration",
+      "removeChromaticAberrationTooltip": "On by default for new RAW edits. Measures colour fringing in this photo and replaces the lens profile's lateral CA correction."
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."

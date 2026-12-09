@@ -77,7 +77,8 @@
       "defringePurpleHueHi": "Purple hue to",
       "defringePurpleHueLo": "Purple hue from",
       "quickNoiseReduction": "Quick noise reduction (basic)",
-      "removeChromaticAberration": "Remove Chromatic Aberration"
+      "removeChromaticAberration": "Remove Chromatic Aberration",
+      "removeChromaticAberrationTooltip": "Activat per defecte en les edicions RAW noves. Mesura les franges de color d'aquesta foto i substitueix la correcció de l'aberració cromàtica lateral del perfil de l'objectiu."
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."

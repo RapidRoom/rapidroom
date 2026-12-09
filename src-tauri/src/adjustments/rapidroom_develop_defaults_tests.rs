@@ -240,3 +240,33 @@ fn camera_is_only_read_when_there_are_camera_rules() {
     let (overlay, _) = build(&settings, &presets).pick(true, || panic!("camera read"));
     assert!(overlay.is_some());
 }
+
+// #395: Remove CA is on in the fresh RAW recipe, under develop defaults, so a
+// default preset (all cameras or one camera) that turns it off wins.
+#[test]
+fn a_default_preset_with_remove_ca_off_wins_over_the_fresh_raw_default() {
+    use crate::adjustments::auto_ca::enabled;
+    use crate::render::adjustment_utils::fresh_adjustments;
+    let presets = vec![
+        PresetItem::Preset(preset("off", json!({ "autoLateralCa": false }))),
+        PresetItem::Preset(preset("tone", json!({ "exposure": 0.5 }))),
+    ];
+    let settings = DevelopDefaultsSettings {
+        preset_id: Some("tone".to_string()),
+        auto_lens_correction: true,
+        cameras: vec![rule("Sony", "ILCE-7CM2", Some("off"))],
+        ..Default::default()
+    };
+    let defaults = build(&settings, &presets);
+    let with = |camera: Option<Camera>| {
+        let mut adjustments = fresh_adjustments(true);
+        if let (Some(overlay), _) = defaults.pick(true, || camera) {
+            overlay_onto(&mut adjustments, &overlay);
+        }
+        adjustments
+    };
+    assert!(enabled(&fresh_adjustments(true)));
+    assert!(!enabled(&fresh_adjustments(false)));
+    assert!(enabled(&with(camera("Sony", "DSC-RX100M7"))));
+    assert!(!enabled(&with(camera("Sony", "ILCE-7CM2"))));
+}

@@ -1,0 +1,13 @@
+{
+  "id": "395-remove-ca-default-on",
+  "title": "Turn on Remove Chromatic Aberration for new RAW edits",
+  "category": "feature",
+  "landed": "2026-12-09",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "Fresh and reset RAW recipes write Remove CA on. Recipes saved without the setting, and recipes with it off, keep rendering as before. A develop-defaults preset that turns it off wins. Where the photo measurement succeeds it replaces the lens profile's lateral CA, as before; a thin measurement falls back to the lens profile. Non-RAW files are unchanged."
+}

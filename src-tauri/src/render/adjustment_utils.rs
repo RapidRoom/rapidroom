@@ -205,6 +205,7 @@ pub fn apply_all_transformations<'a, I: IntoCowImage<'a>>(
 
 const BASELINE_EXPOSURE_KEY: &str = "baselineExposure";
 const CAMERA_EXPOSURE_COMPENSATION_KEY: &str = "cameraExposureCompensation";
+const AUTO_LATERAL_CA_KEY: &str = "autoLateralCa";
 
 pub fn mark_baseline_exposure(adjustments: &mut Value) {
     if let Some(object) = adjustments.as_object_mut() {
@@ -220,8 +221,20 @@ pub fn base_default_adjustments() -> Value {
     adjustments
 }
 
-pub fn default_adjustments(path: &std::path::Path) -> Value {
+/// RapidRoom #395: the fresh recipe before develop defaults. A new RAW edit has
+/// Remove Chromatic Aberration on, written into the recipe so a develop-defaults
+/// preset that turns it off still wins. Recipes saved without the key keep
+/// rendering with it off.
+pub fn fresh_adjustments(is_raw: bool) -> Value {
     let mut adjustments = base_default_adjustments();
+    if is_raw {
+        adjustments[AUTO_LATERAL_CA_KEY] = Value::Bool(true);
+    }
+    adjustments
+}
+
+pub fn default_adjustments(path: &std::path::Path) -> Value {
+    let mut adjustments = fresh_adjustments(crate::decode::formats::is_raw_file(path));
     crate::adjustments::develop_defaults::apply_overlay(&mut adjustments, path);
     crate::decode::raw_processing::apply_camera_crop_default_from_path(&mut adjustments, path);
     adjustments
@@ -265,7 +278,9 @@ pub fn is_unedited(adjustments: &Value) -> bool {
             map.get(BASELINE_EXPOSURE_KEY).and_then(Value::as_bool) == Some(true)
                 && map.iter().all(|(key, value)| match key.as_str() {
                     BASELINE_EXPOSURE_KEY => true,
-                    CAMERA_EXPOSURE_COMPENSATION_KEY => value.as_bool() == Some(true),
+                    CAMERA_EXPOSURE_COMPENSATION_KEY | AUTO_LATERAL_CA_KEY => {
+                        value.as_bool() == Some(true)
+                    }
                     _ => false,
                 })
         }
@@ -332,6 +347,8 @@ pub fn is_default_adjustments(adjustments: &Value, path: &std::path::Path) -> bo
     overlay_satisfied
         && map.iter().all(|(key, value)| match key.as_str() {
             BASELINE_EXPOSURE_KEY => true,
+            // Remove CA on is the fresh RAW default and off the legacy one; neither is an edit.
+            AUTO_LATERAL_CA_KEY => value.is_boolean(),
             "activeTools" => is_null_or_all_true(value),
             _ => overlay
                 .get(key)
