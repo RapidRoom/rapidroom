@@ -3,17 +3,18 @@ import { classicVariantOf, isClassicPreset, normalizeWorkspacePreset } from './c
 import { usesClassicButtonLook } from './classicButton';
 
 describe('workspace preset ids', () => {
-  it('maps the id saved before the rename to Classic', () => {
-    expect(normalizeWorkspacePreset('lightroom')).toBe('classic');
-    expect(classicVariantOf('lightroom')).toBe('classic');
-    expect(isClassicPreset('lightroom')).toBe(true);
+  it('maps the ids saved before the single Classic preset to Classic', () => {
+    for (const saved of ['lightroom', 'classic-dark', 'classic']) {
+      expect(normalizeWorkspacePreset(saved)).toBe('classic');
+      expect(classicVariantOf(saved)).toBe('classic');
+      expect(isClassicPreset(saved)).toBe(true);
+    }
   });
 
   it('keeps the current ids', () => {
     expect(normalizeWorkspacePreset('classic')).toBe('classic');
-    expect(normalizeWorkspacePreset('classic-dark')).toBe('classic-dark');
     expect(normalizeWorkspacePreset('rapidroom')).toBe('rapidroom');
-    expect(classicVariantOf('classic-dark')).toBe('classic-dark');
+    expect(classicVariantOf('rapidroom')).toBeNull();
   });
 
   it('treats a missing or unknown value as the default RapidRoom preset', () => {
