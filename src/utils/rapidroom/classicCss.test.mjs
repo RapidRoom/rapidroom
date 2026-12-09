@@ -72,11 +72,28 @@ describe('rapidroom-classic.css', () => {
     expect(shortcut?.body).toContain('background-color: inherit');
   });
 
-  it('clears the photo-well background only, so the file-info plate stays opaque', () => {
+  it('clears the photo well and the section body, so the file-info plate stays opaque', () => {
     const transparent = rules.filter(({ body }) => /background-color:\s*transparent/.test(body));
+    const allowed = ['.classic-cell-photo', '.classic-section-body'];
     expect(transparent.length).toBeGreaterThan(0);
     for (const { selectors } of transparent) {
-      for (const selector of selectors) expect(selector).toContain('.classic-cell-photo');
+      for (const selector of selectors) {
+        expect(
+          allowed.some((part) => selector.includes(part)),
+          selector,
+        ).toBe(true);
+      }
     }
+  });
+
+  it('draws one card per section and a shadow on the shells', () => {
+    const section = rules.find(({ selectors }) => selectors.includes('html[data-classic] .classic-section'));
+    const body = rules.find(({ selectors }) => selectors.includes('html[data-classic] .classic-section-body'));
+    const shell = rules.find(({ selectors }) => selectors.includes('html[data-classic] .bg-bg-secondary.rounded-lg'));
+    expect(section.body).toContain('box-shadow: var(--classic-shadow)');
+    expect(section.body).toContain('background-color: var(--classic-section-body)');
+    expect(body.body).toContain('background-color: transparent');
+    expect(body.body).toContain('border-radius: var(--classic-radius-well)');
+    expect(shell.body).toContain('border: 1px solid var(--classic-shell-border, var(--classic-section-edge))');
   });
 });

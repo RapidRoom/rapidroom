@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLASSIC_DARK_GREYS,
+  CLASSIC_METRICS,
   CLASSIC_TOKENS,
-  CLASSIC_DARK_TEXT,
   classicCssVariables,
   classicPaletteVariables,
   classicSpacedSign,
   classicTokens,
-  type ClassicTokens,
 } from './classicTokens';
 
 const channel = (hex: string, offset: number) => {
@@ -20,22 +18,21 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-const VARIANTS = ['classic', 'classic-dark'] as const;
-
-describe.each(VARIANTS)('%s contrast', (variant) => {
-  const t = classicTokens(variant);
+describe('contrast', () => {
+  const t = classicTokens();
 
   it.each([
     ['label', t.textLabel, t.sectionBody],
     ['value', t.textValue, t.sectionBody],
     ['subhead', t.textSubhead, t.sectionBody],
-    ['section title', t.textTitle, t.panel],
+    ['section title', t.textTitle, t.sectionBody],
+    ['section title, pointed at', t.textTitle, t.control],
     ['button text', t.controlText, t.control],
     ['hovered button text', t.controlHoverText, t.controlHover],
     ['selected row text', t.selectionText, t.selection],
     ['module tab', t.textLabel, t.chrome],
     ['active module tab', t.textActive, t.chrome],
-    ['filmstrip info bar', t.textLabel, t.chrome],
+    ['filmstrip info bar', t.textLabel, t.panel],
     ['histogram EXIF row', t.textSubhead, t.sectionBody],
     ['cell index number', t.cellText, t.cell],
     ['selected cell index number', t.selectionText, t.selection],
@@ -73,7 +70,7 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
   });
 
   describe('palette pinned over the colour theme', () => {
-    const pinned = classicPaletteVariables(variant);
+    const pinned = classicPaletteVariables();
     const colours = (names: string[]) => names.map((name) => [name, pinned[`--color-${name}`]] as const);
     const surfaces = colours(['bg-primary', 'bg-secondary', 'surface', 'card-active', 'menu-hover']);
 
@@ -94,75 +91,85 @@ describe.each(VARIANTS)('%s contrast', (variant) => {
       expect(contrast(pinned['--color-button-text'], pinned['--color-accent'])).toBeGreaterThanOrEqual(4.5);
     });
 
-    it('does not depend on any colour theme: every value is a Classic grey', () => {
-      for (const value of Object.values(pinned)) expect(value).toMatch(/^#([0-9a-f]{2})\1\1$/);
+    it('pins Dark colours, and the only non-grey is Dark text', () => {
+      for (const value of Object.values(pinned)) {
+        expect(value === '#e8eaed' || /^#([0-9a-f]{2})\1\1$/.test(value), value).toBe(true);
+      }
+      expect(Object.values(pinned)).toContain('#e8eaed');
     });
   });
 
-  it('keeps the slider handle visible against the body and its rim', () => {
+  it('keeps the slider handle visible against the card and its rim', () => {
     expect(contrast(t.sliderHandle, t.sectionBody)).toBeGreaterThanOrEqual(3);
     expect(contrast(t.sliderHandle, t.sliderHandleRim)).toBeGreaterThanOrEqual(3);
-  });
-
-  it('exposes the same set of CSS variables', () => {
-    expect(Object.keys(classicCssVariables(variant)).sort()).toEqual(
-      Object.keys(classicCssVariables('classic')).sort(),
-    );
   });
 });
 
 describe('Classic design values', () => {
-  it('matches the contrast figures the maintainer approved', () => {
+  it('matches the Dark surfaces for option A', () => {
     const t = CLASSIC_TOKENS;
-    expect(t.textLabel).toBe('#c0c0c0');
-    expect(t.textValue).toBe('#b8b8b8');
-    expect(t.textSubhead).toBe('#b5b5b5');
-    expect(contrast(t.textLabel, t.sectionBody)).toBeCloseTo(5.11, 2);
-    expect(contrast(t.textValue, t.sectionBody)).toBeCloseTo(4.68, 2);
-    expect(contrast(t.textSubhead, t.sectionBody)).toBeCloseTo(4.53, 2);
-    expect(contrast(t.sliderHandle, t.sectionBody)).toBeCloseTo(3.3, 2);
+    expect(t).toEqual({
+      chrome: '#181818',
+      canvas: '#181818',
+      panel: '#232323',
+      sectionBody: '#1c1c1c',
+      sectionEdge: '#141414',
+      scope: '#141414',
+      control: '#2b2b2b',
+      controlBorder: '#3a3a3a',
+      controlText: '#e8eaed',
+      controlHover: '#363636',
+      controlHoverText: '#ffffff',
+      selection: '#3a3a3a',
+      selectionText: '#e8eaed',
+      grid: '#141414',
+      cell: '#232323',
+      cellText: '#e8eaed',
+      textActive: '#ffffff',
+      textLabel: '#e8eaed',
+      textValue: '#9e9e9e',
+      textSubhead: '#9e9e9e',
+      textTitle: '#e8eaed',
+      sliderTrack: '#3a3a3a',
+      sliderTrackEdge: '#101010',
+      sliderHandle: '#9a9a9a',
+      sliderHandleRim: '#1a1a1a',
+    });
+    expect(CLASSIC_METRICS.radiusSection).toBe('15px');
+    expect(CLASSIC_METRICS.radiusControl).toBe('8px');
+    expect(CLASSIC_METRICS.radiusWell).toBe('8px');
+    expect(CLASSIC_METRICS.shadow).toBe('0 1px 2px 0 rgb(0 0 0 / 0.05)');
+    expect(CLASSIC_METRICS.shellBorder).toBe('#1c1c1c');
+    expect(contrast(t.textSubhead, t.panel)).toBeCloseTo(5.87, 2);
+    expect(contrast(t.textValue, t.sectionBody)).toBeCloseTo(6.36, 2);
+    expect(contrast(t.textLabel, t.sectionBody)).toBeCloseTo(14.14, 2);
+    expect(contrast(t.sliderHandle, t.sectionBody)).toBeCloseTo(6.06, 2);
     expect(contrast(t.sliderHandle, t.sliderHandleRim)).toBeCloseTo(6.19, 2);
   });
-});
 
-describe('Classic dark', () => {
-  const entries = Object.entries(CLASSIC_DARK_GREYS) as Array<[keyof ClassicTokens, string]>;
-
-  it('only overrides grey values, and only to darker greys', () => {
-    expect(entries.length).toBeGreaterThan(0);
-    for (const [key, value] of entries) {
-      expect(value, key).toMatch(/^#([0-9a-f]{2})\1\1$/);
-      expect(luminance(value), key).toBeLessThanOrEqual(luminance(CLASSIC_TOKENS[key]));
-    }
+  it('publishes the shadow, radii and shell border as CSS variables', () => {
+    const css = classicCssVariables();
+    expect(css['--classic-radius-section']).toBe('15px');
+    expect(css['--classic-radius-control']).toBe('8px');
+    expect(css['--classic-radius-well']).toBe('8px');
+    expect(css['--classic-shadow']).toBe(CLASSIC_METRICS.shadow);
+    expect(css['--classic-shell-border']).toBe('#1c1c1c');
+    expect(css['--classic-section-body']).toBe('#1c1c1c');
   });
 
-  it('changes one text colour, the cell index number, because dark cells need light text', () => {
-    expect(Object.keys(CLASSIC_DARK_TEXT)).toEqual(['cellText']);
-    expect(classicTokens('classic-dark').cellText).toBe(CLASSIC_TOKENS.textLabel);
-  });
-
-  it('leaves every other text colour as it is in Classic', () => {
-    const dark = classicTokens('classic-dark');
-    const shared = [
-      'textLabel',
-      'textValue',
-      'textSubhead',
-      'textTitle',
-      'controlText',
-      'controlHoverText',
-      'selectionText',
-      'sliderHandle',
-      'textActive',
-    ] as const;
-    for (const key of shared) {
-      expect(dark[key]).toBe(CLASSIC_TOKENS[key]);
-    }
-  });
-
-  it('differs from Classic in the CSS variables it sets', () => {
-    expect(classicCssVariables('classic-dark')['--classic-section-body']).not.toBe(
-      classicCssVariables('classic')['--classic-section-body'],
-    );
+  it('pins the Dark theme palette', () => {
+    const pinned = classicPaletteVariables();
+    expect(pinned['--color-bg-primary']).toBe('#181818');
+    expect(pinned['--color-bg-secondary']).toBe('#232323');
+    expect(pinned['--color-surface']).toBe('#1c1c1c');
+    expect(pinned['--color-card-active']).toBe('#2b2b2b');
+    expect(pinned['--color-button-text']).toBe('#000000');
+    expect(pinned['--color-text-primary']).toBe('#e8eaed');
+    expect(pinned['--color-text-secondary']).toBe('#9e9e9e');
+    expect(pinned['--color-accent']).toBe('#ffffff');
+    expect(pinned['--color-border-color']).toBe('#2d2d2d');
+    expect(pinned['--color-hover-color']).toBe('#ffffff');
+    expect(pinned['--color-menu-hover']).toBe('#181818');
   });
 });
 

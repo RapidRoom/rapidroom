@@ -23,10 +23,10 @@ export function useApplyClassicLook(): void {
     if (!variant) return;
     const root = document.documentElement;
     const { body } = document;
-    const variables = classicCssVariables(variant);
+    const variables = classicCssVariables();
     // The colour theme writes its variables on <html>; the Classic palette sits on <body>, below
     // them, so the theme cannot overwrite it and Classic does not depend on the colour theme.
-    const palette = classicPaletteVariables(variant);
+    const palette = classicPaletteVariables();
     root.setAttribute(ATTRIBUTE, variant);
     Object.entries(variables).forEach(([key, value]) => root.style.setProperty(key, value));
     Object.entries(palette).forEach(([key, value]) => body.style.setProperty(key, value));

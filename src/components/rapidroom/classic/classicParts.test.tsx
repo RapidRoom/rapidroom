@@ -138,8 +138,9 @@ describe.each(['classic', 'classic-dark'] as const)('%s', (preset) => {
   it('pins the Classic palette on <body> and removes it again', () => {
     mount(preset, createElement('div'));
     const variable = (name: string) => document.body.style.getPropertyValue(name);
-    expect(variable('--color-bg-primary')).toBe(preset === 'classic' ? '#222222' : '#161616');
-    expect(variable('--app-surface')).toBe(preset === 'classic' ? '#292929' : '#1c1c1c');
+    expect(variable('--color-bg-primary')).toBe('#181818');
+    expect(variable('--app-surface')).toBe('#1c1c1c');
+    expect(variable('--color-text-primary')).toBe('#e8eaed');
     mount('rapidroom', createElement('div'));
     expect(document.body.style.length).toBe(0);
   });
