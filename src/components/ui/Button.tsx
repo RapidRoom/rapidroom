@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
-import { usesClassicButtonLook } from '../../utils/rapidroom/classicButton';
+import { isClassicIconButton, usesClassicButtonLook } from '../../utils/rapidroom/classicButton';
 
 interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'size'> {
   children: ReactNode;
@@ -35,6 +35,7 @@ const Button = ({
       'bg-accent': !hasSurfaceBg,
       'bg-surface': hasSurfaceBg,
       'classic-button': classic,
+      'classic-button-icon': classic && isClassicIconButton(className),
     },
     className,
   );

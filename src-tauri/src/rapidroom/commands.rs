@@ -24,6 +24,7 @@ macro_rules! commands {
             crate::ai::denoising::queue::run_denoise_queue,
             crate::ai::denoising::save_denoised_image,
             crate::export::export_recipes::get_export_recipes,
+            crate::export::rapidroom_export::check_export_gpu_limit,
             crate::library::file_ops::set_card_browse_root,
             crate::library::folder_counts::count_folder_photos,
             crate::library::file_ops::preview_rename_files,

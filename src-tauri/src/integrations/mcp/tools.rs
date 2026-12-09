@@ -990,7 +990,7 @@ async fn export_images(app_handle: &AppHandle, arguments: &Value) -> Result<Valu
     let destination_type = export_settings.destination_type.clone();
     let subfolder = export_settings.subfolder.clone();
 
-    crate::export::export_request_and_wait(
+    let result = crate::export::export_request_and_wait(
         ExportRequest {
             paths: paths.clone(),
             output_folder: output_directory.clone(),
@@ -1011,6 +1011,7 @@ async fn export_images(app_handle: &AppHandle, arguments: &Value) -> Result<Valu
         "subfolder": subfolder,
         "outputFormat": output_format,
         "exportedCount": image_paths.len(),
+        "clampedExports": result.clamped,
         "activeImagePath": edit_path,
         "historyIndex":history_index,"historyRevision":history.as_ref().map(|snapshot| &snapshot["historyRevision"]),
     }))

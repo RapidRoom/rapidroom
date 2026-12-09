@@ -575,6 +575,11 @@ pub async fn generate_uncropped_preview(
             1.0
         };
 
+        crate::adjustments::auto_ca::prime_for_edit(
+            loaded_image.lens_path(),
+            &loaded_image.image,
+            &adjustments_clone,
+        );
         let geometry = crate::render::geometry::GeometryParams {
             decoded_lateral_ca: loaded_image.lateral_ca,
             ..get_geometry_params_from_json(loaded_image.lens_path(), &adjustments_clone)

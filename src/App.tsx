@@ -131,6 +131,7 @@ import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
 import { useFocusScoreEvents } from './hooks/useFocusScores';
 import { isClassicPreset } from './utils/rapidroom/classicPreset';
+import ClassicModuleBar from './components/rapidroom/classic/ClassicModuleBar';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -1267,34 +1268,16 @@ function App() {
         {isClassicPreset(appSettings?.workspacePreset) &&
           (activeView === 'library' || activeView === 'editor') &&
           !isFullScreen && (
-            <nav
-              aria-label={t('lightroomWorkspace.modules')}
-              className="lights-out-chrome h-11 shrink-0 flex items-center justify-end gap-6 px-6 border-b border-surface"
-            >
-              <button
-                aria-current={activeView === 'library' ? 'page' : undefined}
-                onClick={handleBackToLibrary}
-                className={activeView === 'library' ? 'text-text-primary font-semibold' : 'text-text-secondary'}
-              >
-                {t('lightroomWorkspace.library')}
-              </button>
-              <button
-                aria-current={activeView === 'editor' ? 'page' : undefined}
-                disabled={!selectedImage && !libraryActivePath}
-                onClick={() => {
-                  const path =
-                    activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
-                  if (path && activeView !== 'editor') handleImageSelect(path, true);
-                }}
-                className={
-                  activeView === 'editor'
-                    ? 'text-text-primary font-semibold'
-                    : 'text-text-secondary disabled:opacity-40'
-                }
-              >
-                {t('lightroomWorkspace.develop')}
-              </button>
-            </nav>
+            <ClassicModuleBar
+              activeView={activeView}
+              developDisabled={!selectedImage && !libraryActivePath}
+              onLibrary={handleBackToLibrary}
+              onDevelop={() => {
+                const path =
+                  activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
+                if (path && activeView !== 'editor') handleImageSelect(path, true);
+              }}
+            />
           )}
         <div
           className={clsx(

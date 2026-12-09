@@ -56,6 +56,10 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
             mapped.insert(*key);
         }
     }
+    if let Some(on) = obj.get("autoLateralCa").and_then(Value::as_bool) {
+        body.push_str(&format!(" crs:AutoLateralCA=\"{}\"", u8::from(on)));
+        mapped.insert("autoLateralCa");
+    }
     if let Some(hsl) = obj.get("hsl") {
         for (name, band) in [
             ("Red", "reds"),

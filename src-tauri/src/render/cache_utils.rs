@@ -30,6 +30,7 @@ pub const GEOMETRY_KEYS: &[&str] = &[
     "lensModel",
     "lensDistortionEnabled",
     "lensTcaEnabled",
+    "autoLateralCa",
     "lensVignetteEnabled",
     "guidedPerspective",
 ];

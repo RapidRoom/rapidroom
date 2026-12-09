@@ -238,6 +238,10 @@ Terminal dock containment, compact header and stepped native layout checks: orig
 
 The Defringe stage adapts `Effects::defringe_color` and the fringe-colour rule from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4) (`crates/rawmakase-engine/src/develop/effects.rs`), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski. The Oklab chroma-reduction formula and its constants (hue windows at 0.875 and 0.46, 0.45 kept share, chroma scale 0.09, rate 2.5) were fitted there to Camera Raw 18.6 renders of Sony A7 II frames. RapidRoom's CPU reference is `src-tauri/src/adjustments/defringe.rs`; the WGSL stage, uniforms, sliders and Lightroom field mapping are original RapidRoom work.
 
+### Remove Chromatic Aberration (RAWmakase)
+
+The lateral-CA estimator in `src-tauri/src/adjustments/auto_ca.rs` (tile selection, red/blue-to-green radial matching with a parabola and Gauss-Newton steps, Tukey-reweighted radial fit) adapts `crates/rawmakase-model/src/lens/auto_ca.rs` from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e223fe1dd499f4865747c9b0a16ffd4dd4), copyright 2026 RAWmakase contributors, MIT, authored by Piotr Chmolowski. RapidRoom applies the fit through its own lens warp (CPU and GPU), caches it per source file and replaces the lens data's lateral CA with it; those parts and the tests are original RapidRoom work.
+
 ### RAWmakase freedesktop thumbnailer
 
 The idea of installing a freedesktop `.thumbnailer` that calls an explicit `thumbnail --size %s %i %o` subcommand comes from [pch/rawmakase](https://github.com/pch/rawmakase/commit/82b2f7e2) (MIT, copyright 2026 RAWmakase contributors; Piotr Chmolowski authored the source). No RAWmakase code is copied: the command, MIME list and packaging are original RapidRoom work reusing RapidRoom's own embedded-preview reader.

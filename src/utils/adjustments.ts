@@ -126,6 +126,7 @@ export enum DetailsAdjustment {
   SharpnessThreshold = 'sharpnessThreshold',
   ChromaticAberrationRedCyan = 'chromaticAberrationRedCyan',
   ChromaticAberrationBlueYellow = 'chromaticAberrationBlueYellow',
+  AutoLateralCa = 'autoLateralCa',
   DefringePurpleAmount = 'defringePurpleAmount',
   DefringePurpleHueLo = 'defringePurpleHueLo',
   DefringePurpleHueHi = 'defringePurpleHueHi',
@@ -357,6 +358,7 @@ export interface Adjustments {
   centréX: number;
   centréY: number;
   clarity: number;
+  autoLateralCa: boolean;
   chromaticAberrationBlueYellow: number;
   chromaticAberrationRedCyan: number;
   defringePurpleAmount: number;
@@ -1232,7 +1234,11 @@ export const ADJUSTMENT_GROUPS: Record<string, AdjustmentGroup[]> = {
     },
     {
       label: 'modals.copyPaste.groups.chromaticAberration',
-      keys: [DetailsAdjustment.ChromaticAberrationRedCyan, DetailsAdjustment.ChromaticAberrationBlueYellow],
+      keys: [
+        DetailsAdjustment.AutoLateralCa,
+        DetailsAdjustment.ChromaticAberrationRedCyan,
+        DetailsAdjustment.ChromaticAberrationBlueYellow,
+      ],
     },
     {
       label: 'modals.copyPaste.groups.defringe',
@@ -1511,6 +1517,7 @@ export const ADJUSTMENT_SECTIONS: Sections = {
     DetailsAdjustment.AiUpscaleEnabled,
     DetailsAdjustment.AiUpscaleDetail,
     DetailsAdjustment.ShakeReductionEnabled,
+    DetailsAdjustment.AutoLateralCa,
     DetailsAdjustment.ChromaticAberrationRedCyan,
     DetailsAdjustment.ChromaticAberrationBlueYellow,
     DetailsAdjustment.DefringePurpleAmount,

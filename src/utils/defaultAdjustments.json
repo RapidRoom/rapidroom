@@ -8,6 +8,7 @@
   "aiUpscaleDetail": 30,
   "aiUpscaleEnabled": false,
   "aspectRatio": 0,
+  "autoLateralCa": false,
   "baselineExposure": true,
   "cameraExposureCompensation": true,
   "blacks": 0,
