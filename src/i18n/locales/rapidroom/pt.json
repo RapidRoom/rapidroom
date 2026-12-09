@@ -1,4 +1,21 @@
 {
+  "batchStyles": {
+    "all": "Todos…",
+    "applied": "Estilo aplicado a {{photos}} fotos · {{failed}} falhas",
+    "apply": "Aplicar estilo",
+    "canceled": "Cancelado",
+    "empty": "Nenhum estilo encontrado",
+    "full": "{{photos}} fotos já têm 3 estilos. Ignorar essas fotos e aplicar o estilo às restantes?",
+    "history": "Estilo: {{name}}",
+    "large": "Aplicar este estilo a {{photos}} fotos?",
+    "reading": "Verificando fotos ({{current}} de {{total}})",
+    "restored": "{{photos}} fotos restauradas · {{failed}} falhas",
+    "skip": "Ignorar essas fotos",
+    "skipped": "{{photos}} ignoradas (3 estilos)",
+    "undoHistory": "Desfazer aplicação do estilo em lote",
+    "undoing": "Restaurando fotos ({{current}} de {{total}})",
+    "writing": "Aplicando estilo ({{current}} de {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

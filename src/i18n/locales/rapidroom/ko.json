@@ -1,4 +1,21 @@
 {
+  "batchStyles": {
+    "all": "모두…",
+    "applied": "사진 {{photos}}장에 스타일 적용 · {{failed}}장 실패",
+    "apply": "스타일 적용",
+    "canceled": "취소됨",
+    "empty": "스타일을 찾을 수 없음",
+    "full": "사진 {{photos}}장에 이미 스타일 3개가 적용되어 있습니다. 해당 사진을 건너뛰고 나머지 사진에 스타일을 적용할까요?",
+    "history": "스타일: {{name}}",
+    "large": "사진 {{photos}}장에 이 스타일을 적용할까요?",
+    "reading": "사진 확인 중 ({{current}} / {{total}})",
+    "restored": "사진 {{photos}}장 복원 · {{failed}}장 실패",
+    "skip": "해당 사진 건너뛰기",
+    "skipped": "{{photos}}장 건너뜀 (스타일 3개)",
+    "undoHistory": "스타일 일괄 적용 실행 취소",
+    "undoing": "사진 복원 중 ({{current}} / {{total}})",
+    "writing": "스타일 적용 중 ({{current}} / {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

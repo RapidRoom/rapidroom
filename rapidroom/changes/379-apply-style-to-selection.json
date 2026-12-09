@@ -1,0 +1,13 @@
+{
+  "id": "379-apply-style-to-selection",
+  "title": "Apply a Style to selected photos in Library and Culling",
+  "category": "feature",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Choose a recent or favorite Style, or browse all Styles. Each photo keeps its own editing baseline, and one Undo restores the photos changed by the batch."
+}

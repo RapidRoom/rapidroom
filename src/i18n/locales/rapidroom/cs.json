@@ -1,4 +1,21 @@
 {
+  "batchStyles": {
+    "all": "Všechny…",
+    "applied": "Styl použit na {{photos}} fotografií · {{failed}} chyb",
+    "apply": "Použít styl",
+    "canceled": "Zrušeno",
+    "empty": "Žádné styly nenalezeny",
+    "full": "Počet fotografií, které už mají 3 styly: {{photos}}. Přeskočit je a použít styl na ostatní?",
+    "history": "Styl: {{name}}",
+    "large": "Použít tento styl na {{photos}} fotografií?",
+    "reading": "Kontrola fotografií ({{current}} z {{total}})",
+    "restored": "Obnoveno {{photos}} fotografií · {{failed}} chyb",
+    "skip": "Přeskočit je",
+    "skipped": "Přeskočeno: {{photos}} (3 styly)",
+    "undoHistory": "Vrátit hromadné použití stylu",
+    "undoing": "Obnovování fotografií ({{current}} z {{total}})",
+    "writing": "Používání stylu ({{current}} z {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

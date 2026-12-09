@@ -1,4 +1,21 @@
 {
+  "batchStyles": {
+    "all": "Visi…",
+    "applied": "Stilius pritaikytas · Nuotraukos: {{photos}} · Klaidos: {{failed}}",
+    "apply": "Taikyti stilių",
+    "canceled": "Atšaukta",
+    "empty": "Stilių nerasta",
+    "full": "Nuotraukų, kurioms jau pritaikyti 3 stiliai: {{photos}}. Praleisti jas ir taikyti stilių likusioms?",
+    "history": "Stilius: {{name}}",
+    "large": "Taikyti šį stilių pasirinktoms nuotraukoms ({{photos}})?",
+    "reading": "Tikrinamos nuotraukos ({{current}} iš {{total}})",
+    "restored": "Atkurta: {{photos}} · Klaidos: {{failed}}",
+    "skip": "Praleisti šias nuotraukas",
+    "skipped": "Praleista: {{photos}} (3 stiliai)",
+    "undoHistory": "Atšaukti stiliaus taikymą atrinktoms nuotraukoms",
+    "undoing": "Atkuriamos nuotraukos ({{current}} iš {{total}})",
+    "writing": "Taikomas stilius ({{current}} iš {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

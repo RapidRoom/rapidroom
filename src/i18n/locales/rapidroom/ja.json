@@ -1,4 +1,21 @@
 {
+  "batchStyles": {
+    "all": "すべて…",
+    "applied": "{{photos}}枚にスタイルを適用 · {{failed}}枚失敗",
+    "apply": "スタイルを適用",
+    "canceled": "キャンセル済み",
+    "empty": "スタイルが見つかりません",
+    "full": "{{photos}}枚の写真にはすでにスタイルが3つ適用されています。これらをスキップし、残りの写真に適用しますか？",
+    "history": "スタイル: {{name}}",
+    "large": "このスタイルを{{photos}}枚の写真に適用しますか？",
+    "reading": "写真を確認中（{{current}} / {{total}}）",
+    "restored": "{{photos}}枚を復元 · {{failed}}枚失敗",
+    "skip": "対象の写真をスキップ",
+    "skipped": "{{photos}}枚スキップ（スタイル3つ）",
+    "undoHistory": "スタイルの一括適用を元に戻す",
+    "undoing": "写真を復元中（{{current}} / {{total}}）",
+    "writing": "スタイルを適用中（{{current}} / {{total}}）"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

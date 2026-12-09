@@ -43,6 +43,23 @@
       "relightLimit": "Relight uses up to {{max}} lights."
     }
   },
+  "batchStyles": {
+    "all": "All…",
+    "applied": "Style applied to {{photos}} photos · {{failed}} failed",
+    "apply": "Apply Style",
+    "canceled": "Canceled",
+    "empty": "No Styles found",
+    "full": "{{photos}} photos already have 3 Styles. Skip those photos and apply the Style to the rest?",
+    "history": "Style: {{name}}",
+    "large": "Apply this Style to {{photos}} photos?",
+    "reading": "Checking photos ({{current}} of {{total}})",
+    "restored": "Restored {{photos}} photos · {{failed}} failed",
+    "skip": "Skip those",
+    "skipped": "{{photos}} skipped (3 Styles)",
+    "undoHistory": "Undo batch Style",
+    "undoing": "Restoring photos ({{current}} of {{total}})",
+    "writing": "Applying Style ({{current}} of {{total}})"
+  },
   "captureTime": {
     "cameraZone": "Camera zone: {{zone}}",
     "cancel": "Cancel",

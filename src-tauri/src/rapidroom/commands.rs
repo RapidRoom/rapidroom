@@ -83,6 +83,8 @@ macro_rules! commands {
             crate::library::sidecars::get_default_raw_lens_adjustments,
             crate::library::preset_application::load_applied_preset,
             crate::library::preset_application::save_applied_preset,
+            crate::library::rapidroom_batch_styles::read_batch_style_photo,
+            crate::library::rapidroom_batch_styles::write_batch_style_photos,
             crate::library::rapidroom_history::read_edit_history,
             crate::library::rapidroom_history::save_metadata_and_edit_history,
             crate::export::export_framing::get_instagram_framing_preview,

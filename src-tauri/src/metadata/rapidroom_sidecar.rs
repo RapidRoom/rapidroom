@@ -778,15 +778,6 @@ pub fn update_applied_preset_with_adjustments(
     record: Value,
     adjustments: Option<Value>,
 ) -> Result<Option<String>, String> {
-    let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
-    let mut metadata = match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string())?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())?
-        }
-        Err(error) => return Err(error.to_string()),
-    };
-    let before = metadata.get("adjustments").cloned().unwrap_or(Value::Null);
     let label = format!(
         "Preset: {}",
         record
@@ -794,6 +785,48 @@ pub fn update_applied_preset_with_adjustments(
             .and_then(Value::as_str)
             .unwrap_or("Styles")
     );
+    write_style_sidecar(path, record, adjustments, &label, None)
+}
+
+/// Read just the sidecar. Missing sidecars are normal; malformed ones are errors.
+pub(crate) fn read_style_sidecar(path: &Path) -> Result<Value, String> {
+    match fs::read(path) {
+        Ok(bytes) => {
+            let metadata: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            if !metadata.is_object() {
+                return Err("Invalid photo metadata".into());
+            }
+            Ok(metadata)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            serde_json::to_value(ImageMetadata::default()).map_err(|e| e.to_string())
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+pub(crate) struct StyleSidecarExpectation<'a> {
+    pub adjustments: &'a Value,
+    pub record: &'a Value,
+    pub before_defaults: &'a Value,
+    pub after_defaults: &'a Value,
+}
+
+pub(crate) fn write_style_sidecar(
+    path: &Path,
+    record: Value,
+    adjustments: Option<Value>,
+    label: &str,
+    expected: Option<StyleSidecarExpectation<'_>>,
+) -> Result<Option<String>, String> {
+    let _guard = lock_sidecar(path).map_err(|e| e.to_string())?;
+    let mut metadata = read_style_sidecar(path)?;
+    let before = metadata["adjustments"].clone();
+    if let Some(expected) = &expected
+        && (&before != expected.adjustments || &metadata["appliedPreset"] != expected.record)
+    {
+        return Err("The photo edit changed while applying or undoing the Style.".into());
+    }
     metadata
         .as_object_mut()
         .ok_or("Invalid photo metadata")?
@@ -809,14 +842,25 @@ pub fn update_applied_preset_with_adjustments(
     file_ops::write_file_atomic_unmerged(path, &bytes).map_err(|e| e.to_string())?;
     Ok(records_step
         .then(|| {
-            crate::library::rapidroom_history::append_history_locked(
-                path,
-                &before,
-                &metadata["adjustments"],
-                &label,
-                crate::library::rapidroom_history::Actor::User,
-            )
-            .err()
+            use crate::library::rapidroom_history::{
+                Actor, append_history_locked, append_style_history_locked,
+            };
+            let after = &metadata["adjustments"];
+            if let Some(expected) = expected {
+                let before = if before.is_object() {
+                    &before
+                } else {
+                    expected.before_defaults
+                };
+                let after = if after.is_object() {
+                    after
+                } else {
+                    expected.after_defaults
+                };
+                append_style_history_locked(path, before, after, label).err()
+            } else {
+                append_history_locked(path, &before, after, label, Actor::User).err()
+            }
         })
         .flatten())
 }

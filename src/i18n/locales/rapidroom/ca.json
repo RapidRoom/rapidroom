@@ -1,4 +1,21 @@
 {
+  "batchStyles": {
+    "all": "Tots…",
+    "applied": "Estil aplicat a {{photos}} fotos · {{failed}} errors",
+    "apply": "Aplica un estil",
+    "canceled": "Cancel·lat",
+    "empty": "No s’han trobat estils",
+    "full": "Hi ha {{photos}} fotos que ja tenen 3 estils. Voleu ometre-les i aplicar l’estil a la resta?",
+    "history": "Estil: {{name}}",
+    "large": "Voleu aplicar aquest estil a {{photos}} fotos?",
+    "reading": "S’estan comprovant les fotos ({{current}} de {{total}})",
+    "restored": "{{photos}} fotos restaurades · {{failed}} errors",
+    "skip": "Omet-les",
+    "skipped": "{{photos}} omeses (3 estils)",
+    "undoHistory": "Desfés l’aplicació de l’estil en lot",
+    "undoing": "S’estan restaurant les fotos ({{current}} de {{total}})",
+    "writing": "S’està aplicant l’estil ({{current}} de {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",

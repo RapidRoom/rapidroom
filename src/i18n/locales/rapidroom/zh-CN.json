@@ -1,4 +1,21 @@
 {
+  "batchStyles": {
+    "all": "全部…",
+    "applied": "已将样式应用到 {{photos}} 张照片 · {{failed}} 张失败",
+    "apply": "应用样式",
+    "canceled": "已取消",
+    "empty": "未找到样式",
+    "full": "有 {{photos}} 张照片已有 3 个样式。是否跳过这些照片并将样式应用到其余照片？",
+    "history": "样式：{{name}}",
+    "large": "将此样式应用到 {{photos}} 张照片？",
+    "reading": "正在检查照片（{{current}} / {{total}}）",
+    "restored": "已恢复 {{photos}} 张照片 · {{failed}} 张失败",
+    "skip": "跳过这些照片",
+    "skipped": "已跳过 {{photos}} 张（已有 3 个样式）",
+    "undoHistory": "撤销批量应用样式",
+    "undoing": "正在恢复照片（{{current}} / {{total}}）",
+    "writing": "正在应用样式（{{current}} / {{total}}）"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
