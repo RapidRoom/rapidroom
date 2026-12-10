@@ -1928,3 +1928,78 @@ fn leaves_lens_correction_alone_without_lightroom_lens_profile() {
         convert_xmp_to_preset(r#"<rdf:Description crs:LensProfileEnable="1" />"#).unwrap();
     assert!(reusable.adjustments.get("lensCorrectionMode").is_none());
 }
+
+#[test]
+fn vignette_roundness_follows_lightroom_direction() {
+    let imported = |roundness: &str| {
+        convert_xmp_to_preset(&format!(
+            r#"<rdf:Description crs:PostCropVignetteAmount="-30" crs:PostCropVignetteRoundness="{roundness}"/>"#
+        ))
+        .unwrap()
+        .adjustments["vignetteRoundness"]
+            .clone()
+    };
+    // Lightroom 0 follows the frame (RapidRoom +100); Lightroom +100 is a circle (RapidRoom 0).
+    assert_eq!(imported("0"), json!(100));
+    assert_eq!(imported("+100"), json!(0));
+    assert_eq!(imported("+30"), json!(70));
+    assert_eq!(imported("12.5"), json!(87.5));
+    // Negative values square the shape in both programs and pass through.
+    assert_eq!(imported("-40"), json!(-40));
+    assert_eq!(imported("-100"), json!(-100));
+    // Out-of-range input is clamped instead of running off the scale.
+    assert_eq!(imported("150"), json!(0));
+    // A photo sidecar that omits roundness is at Lightroom's default 0, the frame oval. A sparse
+    // preset patch without the key leaves the control alone.
+    let sidecar = convert_xmp_sidecar_to_preset_for_image(
+        r#"<rdf:Description crs:HasSettings="True" crs:ProcessVersion="11.0" crs:PostCropVignetteAmount="-30"/>"#,
+        Path::new("photo.DNG"),
+    )
+    .unwrap();
+    assert_eq!(sidecar.adjustments["vignetteRoundness"], json!(100));
+    let patch =
+        convert_xmp_to_preset(r#"<rdf:Description crs:PostCropVignetteAmount="-30"/>"#).unwrap();
+    assert!(patch.adjustments.get("vignetteRoundness").is_none());
+}
+
+#[test]
+fn roundness_mapping_is_its_own_inverse_on_the_whole_scale() {
+    for step in -1000..=1000 {
+        let value = step as f64 / 10.0;
+        let there = rapidroom_roundness_to_lightroom(value);
+        assert_eq!(lightroom_roundness_to_rapidroom(there), value, "{value}");
+        let back = lightroom_roundness_to_rapidroom(value);
+        assert_eq!(rapidroom_roundness_to_lightroom(back), value, "{value}");
+    }
+    assert_eq!(
+        lightroom_roundness_to_rapidroom(-0.0).to_bits(),
+        100f64.to_bits()
+    );
+}
+
+#[test]
+fn vignette_roundness_exports_in_lightroom_units_and_round_trips() {
+    for roundness in -100..=100 {
+        let mut preset = crate::library::preset_converter::convert_xmp_to_preset(
+            r#"<rdf:Description crs:Exposure2012="1"/>"#,
+        )
+        .unwrap();
+        preset.adjustments =
+            serde_json::json!({"vignetteAmount": -30, "vignetteRoundness": roundness});
+        let (xml, _) = crate::library::preset_xmp::serialize(&preset).unwrap();
+        let lightroom = if roundness >= 0 {
+            100 - roundness
+        } else {
+            roundness
+        };
+        assert!(
+            xml.contains(&format!("crs:PostCropVignetteRoundness=\"{lightroom}\"")),
+            "{roundness}: {xml}"
+        );
+        let start = xml.find("<rr:Adjustments>").unwrap();
+        let end = xml.find("</rr:Adjustments>").unwrap() + "</rr:Adjustments>".len();
+        let crs_only = format!("{}{}", &xml[..start], &xml[end..]);
+        let imported = crate::library::preset_converter::convert_xmp_to_preset(&crs_only).unwrap();
+        assert_eq!(imported.adjustments["vignetteRoundness"], roundness);
+    }
+}

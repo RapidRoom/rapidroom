@@ -10,7 +10,7 @@ interface ClassicFilmstripFrameProps {
   selectedPath?: string;
 }
 
-/** Classic's filmstrip: a black strip with an info bar above it (photo count, selection, name). */
+/** Classic's filmstrip: a panel card with an info bar above the strip (photo count, selection, name). */
 export default function ClassicFilmstripFrame({
   children,
   imageList,

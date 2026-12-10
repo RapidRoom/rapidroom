@@ -61,12 +61,15 @@ html[data-classic] .classic-slider-input::-moz-range-thumb {
   background: var(--classic-slider-handle-image) center / 100% 100% no-repeat;
 }
 
-/* Sections: a full-width band, the title and disclosure triangle at the right, an inset body. */
+/* Sections: one rounded card. The title and disclosure triangle stay on the right.
+   The body is the same card, not a separate well. */
 html[data-classic] .classic-section {
-  background-color: var(--classic-panel);
+  background-color: var(--classic-section-body);
+  border: 1px solid var(--classic-section-edge);
   border-radius: var(--classic-radius-section);
-  /* The band and body are Classic greys under every colour theme, so the theme's text
-     colours inside them take the Classic greys too (AA against the body). */
+  box-shadow: var(--classic-shadow);
+  /* The card is a Classic grey under every colour theme, so the theme's text
+     colours inside it take the Classic greys too (AA against the card). */
   --color-text-primary: var(--classic-text-label);
   --color-text-secondary: var(--classic-text-subhead);
 }
@@ -88,7 +91,7 @@ html[data-classic] .classic-section-header {
 }
 
 html[data-classic] .classic-section-header:hover {
-  background-color: var(--classic-panel);
+  background-color: var(--classic-control);
 }
 
 html[data-classic] .classic-section-title {
@@ -110,9 +113,9 @@ html[data-classic] .classic-section-triangle {
 html[data-classic] .classic-section-body {
   margin: 0 4px 4px;
   padding: 6px 8px;
-  background-color: var(--classic-section-body);
-  border: 1px solid var(--classic-section-edge);
-  border-radius: var(--classic-radius-section);
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--classic-radius-well);
 }
 
 /* Buttons: flat grey rectangles with a darker 1px edge. */
@@ -142,7 +145,7 @@ html[data-classic] .classic-slider-row > .relative {
   height: var(--classic-slider-row);
 }
 
-/* Module bar: text tabs on black, thin rules between them, the active module in white. */
+/* Module bar: text tabs on the page colour, thin rules between them, the active module in white. */
 html[data-classic] .classic-module-bar {
   padding: 0 16px;
   background-color: var(--classic-chrome);
@@ -166,10 +169,10 @@ html[data-classic] .classic-module-tab[aria-current='page'] {
   color: var(--classic-text-active);
 }
 
-/* Histogram: the scope on its own grey with square corners, clipping triangles in its top corners. */
+/* Histogram: the scope on its own grey, clipping triangles in its top corners. */
 html[data-classic] .classic-scope {
   background-color: var(--classic-scope);
-  border-radius: 0;
+  border-radius: var(--classic-radius-well);
   box-shadow: none;
 }
 
@@ -218,10 +221,19 @@ html[data-classic] .classic-exif-item {
   gap: 4px;
 }
 
-/* Filmstrip: a black strip with an info bar above it. */
+/* Filmstrip: a panel card with an info bar above the strip. */
 html[data-classic] .classic-filmstrip-dock {
-  background-color: var(--classic-chrome);
-  border-radius: 0;
+  background-color: var(--classic-panel);
+  border-radius: var(--classic-radius-section);
+  border: 1px solid var(--classic-shell-border, var(--classic-section-edge));
+  box-shadow: var(--classic-shadow);
+}
+
+/* Library and side-panel shells. They already carry rounded-lg (15px). Floating panels that carry
+   their own shadow (the command palette, the external-edit bar) keep it. */
+html[data-classic] .bg-bg-secondary.rounded-lg:not(.shadow-2xl):not(.shadow-lg) {
+  box-shadow: var(--classic-shadow);
+  border: 1px solid var(--classic-shell-border, var(--classic-section-edge));
 }
 
 html[data-classic] .classic-filmstrip {
@@ -229,7 +241,7 @@ html[data-classic] .classic-filmstrip {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background-color: var(--classic-chrome);
+  background-color: var(--classic-panel);
 }
 
 html[data-classic] .classic-filmstrip-bar {
@@ -242,7 +254,7 @@ html[data-classic] .classic-filmstrip-bar {
   font-size: var(--classic-font-label);
   line-height: 1;
   color: var(--classic-text-label);
-  background-color: var(--classic-chrome);
+  background-color: var(--classic-panel);
   border-bottom: 1px solid var(--classic-section-edge);
 }
 
@@ -269,7 +281,7 @@ html[data-classic] .classic-cell {
   color: var(--classic-cell-text);
 }
 
-/* A selected cell is lighter, and its dark outline marks it where the lighter grey alone is subtle. */
+/* A selected cell is lighter, and its light outline marks it where the lighter grey alone is subtle. */
 html[data-classic] .classic-cell[data-classic-state='selected'] {
   background-color: var(--classic-selection);
   color: var(--classic-selection-text);

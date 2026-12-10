@@ -62,12 +62,36 @@ Some upstream components have a RapidRoom copy that the app uses instead. The up
 | --- | --- | --- |
 | `src/components/panel/right/PresetsPanel.tsx` | the RapidRoom presets panel under `src/components/**/rapidroom/` (#826) | 2026-12-07 |
 
-Some RapidRoom functions in `rapidroom_*.rs` siblings started as copies of an upstream function whose body upstream may still change. The upstream file keeps a thin wrapper that calls the RapidRoom version. When a sync touches the upstream function, port the change into the RapidRoom copy:
+Some RapidRoom functions in sibling modules copy, adapt, or extract part of an upstream function. The original module may retain a wrapper or a separate implementation. When a sync touches the upstream function, check the corresponding RapidRoom code for changes to port.
 
 | Upstream item | RapidRoom copy | Since |
 | --- | --- | --- |
 | `extract_metadata` in `src-tauri/src/metadata/exif_processing.rs` | `extract_metadata_in` in `metadata/rapidroom_exif_processing.rs` | 2026-12-08 (#838) |
 | `convert_xmp_to_preset` and `BASIC_MAPPINGS` in `src-tauri/src/library/preset_converter.rs` | `convert_xmp_to_preset_with_crop` and `BASIC_MAPPINGS` in `library/rapidroom_preset_converter.rs` | 2026-12-08 (#838) |
+| `extract_tile_mirror` in `src-tauri/src/ai/tiling.rs` | `extract_upscale_tile` and `extract_tile_reflect` in `ai/rapidroom_tiling.rs` | 2026-12-08 (#512) |
+| `run_tiled` in `src-tauri/src/ai/tiling.rs` | `normalize_upscale` in `ai/rapidroom_tiling.rs` | 2026-12-08 (#512) |
+| `develop_raw_image` in `src-tauri/src/decode/raw_processing.rs` | `develop_raw` in `decode/rapidroom_raw_processing.rs` | 2026-12-08 (#512) |
+| `raw_dimensions` in `src-tauri/src/decode/raw_processing.rs` | `get_raw_dimensions` in `decode/rapidroom_raw_processing.rs` | 2026-12-08 (#512) |
+| `read_from_prefix` in `src-tauri/src/decode/raw_processing.rs` | `read_raw_header_from` and `prefix_warnings_seen` in `decode/rapidroom_raw_processing.rs` | 2026-12-08 (#512) |
+| `sync_album_path_changes` in `src-tauri/src/library/albums.rs` | `apply_path_changes_to_tree` in `library/rapidroom_albums.rs` | 2026-12-08 (#512) |
+| `find_all_associated_files` in `src-tauri/src/library/file_ops.rs` | `associated_files` in `library/rapidroom_file_ops.rs` | 2026-12-08 (#512) |
+| `write_file_atomic` in `src-tauri/src/library/file_ops.rs` | `write_file_atomic_unmerged` in `library/rapidroom_file_ops.rs` | 2026-12-08 (#512) |
+| `write_unique_output` in `src-tauri/src/library/file_ops.rs` | `new_output_tempfile` and `persist_unique_output` in `library/rapidroom_file_ops.rs` | 2026-12-08 (#512) |
+| `list_images_in_dir` in `src-tauri/src/library/listing.rs` | `scan_dir` and `list_images_in_dir_blocking` in `library/rapidroom_listing.rs` | 2026-12-08 (#512) |
+| `list_images_recursive` in `src-tauri/src/library/listing.rs` | `scan_recursive` and `list_images_recursive_blocking` in `library/rapidroom_listing.rs` | 2026-12-08 (#512) |
+| `read_exif_for_paths` in `src-tauri/src/library/listing.rs` | `exif_for_path` in `library/rapidroom_listing.rs` | 2026-12-08 (#512) |
+| `apply_adjustments_to_paths` in `src-tauri/src/library/sidecars.rs` | `apply_adjustments_to_path` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `apply_auto_lens_correction_to_paths` in `src-tauri/src/library/sidecars.rs` | `apply_auto_lens_correction_to_path` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `clear_all_sidecars` in `src-tauri/src/library/sidecars.rs` | `clear_all_sidecars_blocking` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `create_virtual_copy` in `src-tauri/src/library/sidecars.rs` | `create_virtual_copy_on_disk` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `reset_adjustments_for_paths` in `src-tauri/src/library/sidecars.rs` | `reset_adjustments_for_path` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `save_metadata_and_update_thumbnail` in `src-tauri/src/library/sidecars.rs` | `save_metadata_and_update_thumbnail_blocking` and `queue_import_thumbnail_refresh` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `clear_ai_tags` in `src-tauri/src/library/tagging/mod.rs` | `clear_ai_tags_in_tree` in `library/tagging/rapidroom_mod.rs` | 2026-12-08 (#512) |
+| `generate_tags_with_clip` in `src-tauri/src/library/tagging/mod.rs` | `encode_clip_texts`, `run_clip`, and `generate_tags_and_embedding_with_clip` in `library/tagging/rapidroom_mod.rs` | 2026-12-08 (#512) |
+| `retain_tags_under` in `src-tauri/src/library/tagging/mod.rs` | `clear_tags_in_tree` in `library/tagging/rapidroom_mod.rs` | 2026-12-08 (#512) |
+| `generate_preview_for_path` in `src-tauri/src/render/commands.rs` | `render_preview_for_path` in `render/rapidroom_commands.rs` | 2026-12-08 (#512) |
+| `sample_preview_area` in `src-tauri/src/render/commands.rs` | `sample_point_color_input` in `render/rapidroom_commands.rs` | 2026-12-08 (#512) |
+| `decode_s16` in `src-tauri/src/video/audio.rs` | `open_s16` in `video/rapidroom_audio.rs` | 2026-12-08 (#512) |
 
 In every sync, run `git log --oneline <previous upstream base>..<new upstream base> -- <upstream file>` for each row. For each commit listed, port the change to the RapidRoom copy, or say in the sync PR why it doesn't apply. List the commits and what was done in the sync PR body.
 

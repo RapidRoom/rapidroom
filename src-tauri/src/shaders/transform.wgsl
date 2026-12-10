@@ -83,15 +83,16 @@ fn tca_point(c: vec2<f32>, p: vec2<f32>, k: vec3<f32>) -> vec2<f32> {
     return c + d * (k.x + r * (k.y + r * k.z));
 }
 
-// Remove Chromatic Aberration: scale 1 + k0 + k1 r^2 + k2 r^4, held beyond reach.
+// Remove Chromatic Aberration: quartic scale with bounded continuation toward the corner.
 fn tca_auto_point(c: vec2<f32>, p: vec2<f32>, k: vec4<f32>, table: vec3<f32>) -> vec2<f32> {
     let d = p - c;
     let radius = length(d);
-    let r = min(radius * sqrt(params.max_radius_sq_inv), k.w);
-    let r2 = r * r;
+    let r = radius * sqrt(params.max_radius_sq_inv);
+    let limited = min(r, k.w);
+    let r2 = limited * limited;
     let rt = radius * params.tca_scale;
     let scale = table.x + rt * (table.y + rt * table.z);
-    return c + d * (scale + k.x + r2 * (k.y + r2 * k.z));
+    return c + d * (scale + k.x + r2 * (k.y + r2 * k.z) + auto_ca_corner_extension(k, r));
 }
 
 fn sony_knot(index: u32) -> f32 {

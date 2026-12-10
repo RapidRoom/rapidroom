@@ -994,11 +994,6 @@ export default function SettingsPanel({
   const selectWorkspacePreset = async (value: WorkspacePreset) => {
     const previous = normalizeWorkspacePreset(appSettings?.workspacePreset);
     if (value === previous || workspaceMode === 'video') return;
-    if (isClassicPreset(value) && isClassicPreset(previous)) {
-      // Classic and Classic dark share one layout; only the greys change.
-      await onSettingsChange({ ...appSettings, workspacePreset: value });
-      return;
-    }
     const ui = useUIStore.getState();
     const current = {
       leftPanelWidth: ui.leftPanelWidth,
@@ -1439,7 +1434,6 @@ export default function SettingsPanel({
                           >
                             <option value="rapidroom">RapidRoom</option>
                             <option value="classic">{t('settings.general.workspacePresetClassic')}</option>
-                            <option value="classic-dark">{t('settings.general.workspacePresetClassicDark')}</option>
                           </select>
                           <ChevronDown
                             aria-hidden="true"

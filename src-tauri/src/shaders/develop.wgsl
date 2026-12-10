@@ -130,7 +130,7 @@ fn ca_scale(k: vec4<f32>, r: f32) -> f32 {
     if (k.w > 0.0) {
         let limited = min(r, k.w);
         let r2 = limited * limited;
-        return 1.0 + k.x + r2 * (k.y + r2 * k.z);
+        return 1.0 + k.x + r2 * (k.y + r2 * k.z) + auto_ca_corner_extension(k, r);
     }
     return k.x + r * (k.y + r * k.z);
 }

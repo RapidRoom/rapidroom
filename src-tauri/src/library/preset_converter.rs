@@ -18,7 +18,7 @@ use rapidroom_preset_converter::*;
 pub(crate) use rapidroom_preset_converter::{
     BASIC_MAPPINGS, adobe_camera_raw_already_applied, compose_luma_curve_with_looks,
     curve_points_as_f64, extract_namespaced_scalar, is_mapped_xmp_scalar, orient_normalized_point,
-    rotate_point_clockwise, scales_lightroom_exposure_for_image,
+    rapidroom_roundness_to_lightroom, rotate_point_clockwise, scales_lightroom_exposure_for_image,
 };
 #[cfg(test)]
 pub(crate) use rapidroom_preset_converter::{

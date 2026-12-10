@@ -220,8 +220,9 @@ pub fn generate_ai_depth_bitmap(
         .collect();
     let mut mask = GrayImage::from_raw(w, h, data)?;
 
-    if params.feather > 0.0 {
-        mask = image::imageops::blur(&mask, params.feather * 0.1);
+    let feather_sigma = params.feather * 0.1 * scale;
+    if feather_sigma > 0.01 {
+        mask = image::imageops::blur(&mask, feather_sigma);
     }
 
     apply_grow_and_feather(

@@ -141,3 +141,28 @@ fn upsampled_depth_mask_is_smoothed() {
     assert!(upsampled.as_raw().contains(&0) && upsampled.as_raw().contains(&255));
     assert!(upsampled.as_raw().iter().any(|&v| v > 0 && v < 255));
 }
+
+#[test]
+fn depth_feather_scales_with_output_size() {
+    let source = GrayImage::from_fn(256, 256, |x, _| Luma([if x < 128 { 0 } else { 255 }]));
+    let mut png = Cursor::new(Vec::new());
+    DynamicImage::ImageLuma8(source)
+        .write_to(&mut png, ImageFormat::Png)
+        .unwrap();
+    let params = serde_json::json!({"maskDataBase64":base64::Engine::encode(&general_purpose::STANDARD,png.into_inner()),
+        "minDepth":80.0,"maxDepth":100.0,"minFade":0.0,"maxFade":0.0,"feather":100.0,"grow":0.0});
+    let full = generate_ai_depth_bitmap(&params, 256, 256, 1.0, (0.0, 0.0), None).unwrap();
+    let half = generate_ai_depth_bitmap(&params, 128, 128, 0.5, (0.0, 0.0), None).unwrap();
+    let reduced = imageops::resize(&full, 128, 128, imageops::FilterType::Triangle);
+    let worst = reduced
+        .as_raw()
+        .iter()
+        .zip(half.as_raw())
+        .map(|(a, b)| a.abs_diff(*b))
+        .max()
+        .unwrap();
+    assert!(
+        worst <= 6,
+        "feather differs by {worst} levels between scales"
+    );
+}

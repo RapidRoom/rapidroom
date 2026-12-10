@@ -1,0 +1,81 @@
+import { writeFileSync } from 'node:fs';
+import { it } from 'vitest';
+import type { ClipItem, FrameRate, MediaInfo, VideoProject } from '../../types/video';
+import { addMedia, placeItem, tidy, withFrameRate } from './edit';
+import { createAudioItem, createClipItem, createProject, itemEnd, mainTrack, settingsFor } from './model';
+import { fromFrame, toFrame } from './time';
+
+const info = (duration: number, fps: number): MediaInfo =>
+  ({ duration, width: 1920, height: 1080, fps, hasVideo: true, hasAudio: true, isStill: false }) as MediaInfo;
+
+const build = (fps: FrameRate, sources: Array<[number, number]>, clips: number) => {
+  const settings = { ...settingsFor(undefined), fps };
+  let project: VideoProject = createProject('p', settings);
+  const [a, ref] = addMedia(project, '/ref.mp4', 'video');
+  const [b, mark] = addMedia(a, '/mark.mp4', 'video');
+  const [c, music] = addMedia(b, '/music.wav', 'audio');
+  project = c;
+  let at = 0;
+  const items: Array<ClipItem> = [];
+  const marks: Array<ClipItem> = [];
+  for (let i = 0; i < clips; i++) {
+    const [frames, rate] = sources[i % sources.length];
+    const clip = { ...createClipItem(ref, info(frames / rate, rate), settings, null), start: at };
+    items.push(clip);
+    marks.push({ ...createClipItem(mark, info(0.5, 30), settings, null, true), start: at });
+    at += clip.duration;
+  }
+  project = { ...project, videoTracks: [{ ...project.videoTracks[0], items }, ...project.videoTracks.slice(1)] };
+  project = tidy(project);
+  marks.forEach((m, i) => {
+    project = placeItem(project, { ...m, start: items[i].start }, 1, false);
+  });
+  const sting = (start: number) => ({ ...createAudioItem(music, info(0.3, 30), start, settings) });
+  items.forEach((it) => {
+    project = placeItem(project, sting(it.start), 0, false);
+  });
+  return { project, items };
+};
+
+const rate = (num: number, den: number): FrameRate => ({ num, den });
+const scenarios = [
+  { name: '29.97 project from 23.976/25/29.97 sources, export 24', fps: rate(30000, 1001), to: rate(24, 1), sources: [[101, 23.976], [125, 25], [91, 29.97]] as Array<[number, number]>, clips: 18 },
+  { name: '29.97 project from 23.976/25/29.97 sources, export 25', fps: rate(30000, 1001), to: rate(25, 1), sources: [[101, 23.976], [125, 25], [91, 29.97]] as Array<[number, number]>, clips: 18 },
+  { name: '25 project, export 30', fps: rate(25, 1), to: rate(30, 1), sources: [[101, 25], [61, 25], [137, 25]] as Array<[number, number]>, clips: 18 },
+  { name: '60 project with 121-frame clips, export capped at 30', fps: rate(60, 1), to: rate(30, 1), sources: [[121, 60]] as Array<[number, number]>, clips: 61 },
+];
+
+it('probe', () => {
+  const out = scenarios.map((s) => {
+    const { project, items } = build(s.fps, s.sources, s.clips);
+    const result = withFrameRate(project, s.to);
+    const main = mainTrack(result).items;
+    const marks = result.videoTracks[1].items;
+    const music = result.audioTracks[0].items;
+    const cuts = items.map((item, i) => {
+      const expected = toFrame(item.start, s.to);
+      return {
+        cut: i,
+        expected,
+        mainStart: toFrame(main[i].start, s.to),
+        overlay: toFrame(marks[i].start, s.to),
+        music: toFrame(music[i].start, s.to),
+      };
+    });
+    const total = toFrame(itemEnd(items[items.length - 1]), s.to);
+    const at = (proj: VideoProject, frame: number) => {
+      const t = fromFrame(frame, s.to);
+      const m = proj.videoTracks[0].items.findIndex((x) => x.start <= t && t < itemEnd(x));
+      const o = proj.videoTracks[1].items.some((x) => x.start <= t && t < itemEnd(x));
+      return { clip: m, title: o };
+    };
+    const centre = cuts[cuts.length - 1].expected;
+    const strip = Array.from({ length: 9 }, (_, k) => centre - 4 + k).map((frame) => ({
+      frame,
+      expected: at(project, frame),
+      export: at(result, frame),
+    }));
+    return { strip, name: s.name, to: s.to, expectedTotal: total, mainTotal: toFrame(itemEnd(main[main.length - 1]), s.to), cuts };
+  });
+  writeFileSync(process.env.PROBE_OUT as string, JSON.stringify(out, null, 1));
+});

@@ -385,6 +385,7 @@ fn move_parameters(kind: &str, params: &mut Map<String, Value>, map: &Reanchor) 
         "rectangle" => move_shape(params, ("width", "height"), map),
         "linear" => move_linear(params, map),
         "pen" => move_pen(params, map),
+        "polygon" => rapidroom_anchor::move_polygon(params, map),
         "color" | "luminance" if params.get("reference").is_some_and(|r| !r.is_null()) => {
             move_point(params, ("targetX", "targetY"), |p| map.point(p))
         }
@@ -644,6 +645,9 @@ pub fn reanchor_sub_masks(
     }
     Ok(changed.then_some(sub_masks))
 }
+
+#[path = "rapidroom_anchor.rs"]
+mod rapidroom_anchor;
 
 #[cfg(test)]
 #[path = "rapidroom_anchor_tests.rs"]
