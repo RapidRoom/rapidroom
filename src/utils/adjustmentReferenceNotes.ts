@@ -142,7 +142,7 @@ export const ADJUSTMENT_NOTES: Record<string, string> = {
   vignetteAmount: '− darkens the corners (the usual edge burn); + lightens them towards white.',
   vignetteFeather: 'Width of the transition: higher is softer.',
   vignetteMidpoint: 'Where the transition sits: higher pushes it towards the corners.',
-  vignetteRoundness: 'Changes the shape between rectangular and round.',
+  vignetteRoundness: 'Negative squares the vignette; positive follows the frame shape.',
   vignetteCenterX: 'Normalized horizontal vignette centre (0–1); default 0.5.',
   vignetteCenterY: 'Normalized vertical vignette centre (0–1); default 0.5.',
   grainAmount: '+ more film grain, mostly in the midtones. Applied last, after the LUT.',

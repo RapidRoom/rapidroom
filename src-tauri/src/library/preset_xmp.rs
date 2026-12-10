@@ -52,6 +52,11 @@ pub fn serialize(preset: &Preset) -> Result<(String, Vec<String>), String> {
     let mut unsupported = Vec::new();
     for (crs, key) in crate::library::preset_converter::BASIC_MAPPINGS {
         if let Some(value) = obj.get(*key).and_then(Value::as_f64) {
+            let value = if *key == "vignetteRoundness" {
+                crate::library::preset_converter::rapidroom_roundness_to_lightroom(value)
+            } else {
+                value
+            };
             body.push_str(&format!(" crs:{crs}=\"{value}\""));
             mapped.insert(*key);
         }
