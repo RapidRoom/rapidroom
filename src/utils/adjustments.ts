@@ -723,6 +723,8 @@ export interface MaskContainer {
   invert: boolean;
   name: string;
   opacity: number;
+  // Whole-mask Refine edge, 0 to 100; unset or 0 is off.
+  refineEdge?: number;
   subMasks: Array<SubMask>;
   visible: boolean;
   // Video compositor fields. Still masks leave them unset.

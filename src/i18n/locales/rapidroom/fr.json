@@ -289,6 +289,10 @@
       "polygon": {
         "drawHint": "Cliquez pour ajouter des sommets. Cliquez sur le premier sommet pour fermer la forme. Retour arrière supprime le dernier sommet.",
         "editHint": "Faites glisser un sommet pour le déplacer. Cliquez sur le contour pour en ajouter un ; sélectionnez-en un et appuyez sur Suppr, ou faites un clic droit dessus, pour le supprimer."
+      },
+      "settings": {
+        "refineEdge": "Affiner le bord",
+        "refineEdgeTooltip": "Ajuste le bord de tout le masque aux contours de la photo. 0 le désactive."
       }
     },
     "metadata": {

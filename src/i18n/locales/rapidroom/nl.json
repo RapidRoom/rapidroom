@@ -276,6 +276,10 @@
       "polygon": {
         "drawHint": "Klik om hoekpunten toe te voegen. Klik op het eerste hoekpunt om de vorm te sluiten. Backspace verwijdert het laatste hoekpunt.",
         "editHint": "Sleep een hoekpunt om het te verplaatsen. Klik op de omtrek om een hoekpunt toe te voegen; selecteer er een en druk op Delete, of klik er met de rechtermuisknop op, om het te verwijderen."
+      },
+      "settings": {
+        "refineEdge": "Rand verfijnen",
+        "refineEdgeTooltip": "Past de rand van het hele masker aan op de randen in de foto. 0 is uit."
       }
     },
     "metadata": {

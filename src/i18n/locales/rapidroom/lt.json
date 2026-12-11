@@ -245,6 +245,10 @@
       "polygon": {
         "drawHint": "Spustelėkite, kad pridėtumėte viršūnes. Spustelėkite pirmąją viršūnę, kad uždarytumėte figūrą. Backspace pašalina paskutinę viršūnę.",
         "editHint": "Vilkite viršūnę, kad ją perkeltumėte. Spustelėkite kontūrą, kad pridėtumėte viršūnę; norėdami pašalinti, pasirinkite viršūnę ir paspauskite Delete arba spustelėkite ją dešiniuoju pelės mygtuku."
+      },
+      "settings": {
+        "refineEdge": "Patikslinti kraštą",
+        "refineEdgeTooltip": "Pritaiko visos kaukės kraštą prie nuotraukos kraštų. 0 – išjungta."
       }
     },
     "metadata": {
