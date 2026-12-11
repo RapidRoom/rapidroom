@@ -15,7 +15,7 @@ let root: Root;
 let container: HTMLDivElement;
 const initial = useEditorStore.getState();
 
-const renderSection = (onReset = vi.fn(), onToggle = vi.fn()) =>
+const renderSection = (onReset = vi.fn(), onToggle = vi.fn(), compact = false) =>
   act(() => {
     root.render(
       createElement(CollapsibleSection, {
@@ -23,6 +23,7 @@ const renderSection = (onReset = vi.fn(), onToggle = vi.fn()) =>
         isContentVisible: true,
         isOpen: false,
         onToggle,
+        compact,
         title: 'Basic',
         children: null,
       }),
@@ -60,5 +61,27 @@ describe('SectionResetButton', () => {
     act(() => button().click());
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it('keeps Enter for itself in a compact header that folds on Enter', () => {
+    const onToggle = vi.fn();
+    renderSection(vi.fn(), onToggle, true);
+    act(() => useEditorStore.setState({ adjustments: { ...INITIAL_ADJUSTMENTS, exposure: 1 } }));
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      button().dispatchEvent(event);
+    });
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('stays hidden on an older sidecar whose only difference is the exposure-policy markers', () => {
+    renderSection();
+    act(() =>
+      useEditorStore.setState({
+        adjustments: { ...INITIAL_ADJUSTMENTS, baselineExposure: false, cameraExposureCompensation: false },
+      }),
+    );
+    expect(button().classList.contains('invisible')).toBe(true);
   });
 });

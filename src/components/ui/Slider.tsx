@@ -175,6 +175,7 @@ const Slider = ({
   const rangeInputRef = useRef<HTMLInputElement | null>(null);
   const editStartRef = useRef<number | null>(null);
   const editCancelledRef = useRef(false);
+  const editAppliedRef = useRef(false);
   const [isLabelHovered, setIsLabelHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const wheelFocus = useSliderWheelFocus(containerRef, rangeInputRef);
@@ -384,15 +385,14 @@ const Slider = ({
     if (!sliderElement) return;
 
     const handleWheel = (event: WheelEvent) => {
-      if (
-        wheelStateRef.current.disabled ||
-        !wheelAdjustsSlider({ focused: wheelFocus.hasFocus(), shiftKey: event.shiftKey })
-      ) {
+      const focused = wheelFocus.hasFocus() && !wheelFocus.midScroll(event);
+      if (wheelStateRef.current.disabled || !wheelAdjustsSlider({ focused, shiftKey: event.shiftKey })) {
         return;
       }
 
       event.preventDefault();
-      nudgeRef.current(-Math.sign(event.deltaY || event.deltaX) as 1 | -1, event.ctrlKey ? 'fine' : 'normal');
+      const direction = wheelFocus.direction(event);
+      if (direction !== 0) nudgeRef.current(direction, event.ctrlKey ? 'fine' : 'normal');
     };
 
     sliderElement.addEventListener('wheel', handleWheel, { passive: false });
@@ -700,6 +700,7 @@ const Slider = ({
     const shown = formatValue(numericValue);
     editStartRef.current = numericValue;
     editCancelledRef.current = false;
+    editAppliedRef.current = false;
     liveEditRef.current = isLive ? parseFloat(shown) : null;
     if (isLive) setInputValue(shown);
     setIsEditing(true);
@@ -708,6 +709,7 @@ const Slider = ({
   const applyTypedValue = (next: number) => {
     if (next === liveEditRef.current) return;
     if (liveEditRef.current !== null) liveEditRef.current = next;
+    editAppliedRef.current = true;
     onChange({ target: { value: next } });
   };
 
@@ -771,7 +773,7 @@ const Slider = ({
     } else if (e.key === 'Escape') {
       e.stopPropagation();
       const start = editStartRef.current;
-      if (start !== null && start !== numericValue) onChange({ target: { value: start } });
+      if (editAppliedRef.current && start !== null && start !== numericValue) onChange({ target: { value: start } });
       editCancelledRef.current = true;
       setInputValue(String(start ?? value));
       setIsEditing(false);
@@ -812,6 +814,8 @@ const Slider = ({
       return;
     }
     if (e.key === 'Escape') {
+      // The first Escape only gives the keys back; it does not also leave the view.
+      e.preventDefault();
       wheelFocus.release();
       e.currentTarget.blur();
       return;

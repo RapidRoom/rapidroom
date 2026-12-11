@@ -249,3 +249,45 @@ describe('Slider value field', () => {
     expect(press(field(), 'Tab').defaultPrevented).toBe(false);
   });
 });
+
+describe('Slider review fixes', () => {
+  it('sums a touchpad’s small pixel deltas into whole steps', () => {
+    const { range, row, onChange } = mount();
+    act(() => range.focus());
+    for (let i = 0; i < 40; i += 1) wheel(row, { deltaY: -3 });
+    expect(onChange).toHaveBeenCalledTimes(3);
+  });
+
+  it('lets a panel scroll carry on when it slides a focused slider under the pointer', () => {
+    const { range, row, onChange } = mount();
+    act(() => range.focus());
+    wheel(container!);
+    wheel(row);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('gives the keys back when the pointer is pressed elsewhere', () => {
+    const { range } = mount();
+    act(() => range.focus());
+    act(() => {
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    });
+    expect(document.activeElement).not.toBe(range);
+  });
+
+  it('keeps the first Escape from also reaching the window shortcuts', () => {
+    const { range } = mount();
+    act(() => range.focus());
+    expect(press(range, 'Escape').defaultPrevented).toBe(true);
+  });
+
+  it('writes nothing on Escape when nothing was typed', () => {
+    const { row, onChange } = mount({ value: 10 });
+    act(() => (row.querySelector('[data-slider-value]') as HTMLElement).click());
+    act(() =>
+      root!.render(createElement(Slider, { label: 'Slider', min: -100, max: 100, step: 1, value: 20, onChange })),
+    );
+    press(container!.querySelector('input[type="text"]') as HTMLInputElement, 'Escape');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

@@ -25,6 +25,8 @@ export const adjacentInReadingOrder = <T>(placed: Array<PlacedItem<T>>, current:
 const isInFoldedSection = (element: HTMLElement, boundary: HTMLElement): boolean => {
   for (let node: HTMLElement | null = element; node && node !== boundary; node = node.parentElement) {
     if (node.hidden || node.style.display === 'none' || node.style.height === '0px') return true;
+    // A closed <details> (Classic's "Extra") keeps its rows' computed style; skip them too.
+    if (node instanceof HTMLDetailsElement && !node.open) return true;
   }
   return false;
 };

@@ -21,16 +21,24 @@ export const adjustmentValuesEqual = (a: unknown, b: unknown): boolean => {
   return false;
 };
 
-/** True when any of the section's keys holds something other than its default. */
+/**
+ * Keys a section resets but never shows. Sidecars written before these exposure-policy
+ * markers load them as false while fresh defaults are true, so counting them would show the
+ * arrow on every older edit whose visible sliders are untouched.
+ */
+export const SECTION_RESET_UNSHOWN_KEYS: readonly string[] = ['baselineExposure', 'cameraExposureCompensation'];
+
+/** True when any of the section's keys (less `ignore`) holds something other than its default. */
 export const sectionDiffersFromDefaults = (
   adjustments: Adjustments,
   defaults: Adjustments,
   keys: readonly string[],
+  ignore: readonly string[] = [],
 ): boolean => {
   if (adjustments === defaults) return false;
   const current = adjustments as unknown as Record<string, unknown>;
   const initial = defaults as unknown as Record<string, unknown>;
-  return keys.some((key) => !adjustmentValuesEqual(current[key], initial[key]));
+  return keys.some((key) => !ignore.includes(key) && !adjustmentValuesEqual(current[key], initial[key]));
 };
 
 /**
@@ -46,6 +54,7 @@ export const CLASSIC_SECTION_KEYS: Record<string, readonly string[]> = {
     ColorAdjustment.Saturation,
     ColorAdjustment.Vibrance,
     ColorAdjustment.Hue,
+    'monochromeEnabled',
     DetailsAdjustment.Structure,
     DetailsAdjustment.Clarity,
     DetailsAdjustment.Dehaze,
