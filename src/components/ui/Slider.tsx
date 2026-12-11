@@ -23,6 +23,15 @@ import { useSliderResetResolver } from '../../context/SliderResetContext';
 import { useLiveValues, useSliderKeyframe } from '../../context/SliderKeyframeContext';
 import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 import { classicSpacedSign } from '../../utils/rapidroom/classicTokens';
+import {
+  arrowKeyDirection,
+  nextSliderValue,
+  sliderSteps,
+  stepSizeForModifiers,
+  wheelAdjustsSlider,
+  type SliderStepSize,
+} from '../../utils/rapidroom/sliderSteps';
+import { useSliderWheelFocus } from '../../hooks/rapidroom/useSliderWheelFocus';
 
 export type SliderChangeEvent =
   | React.ChangeEvent<HTMLInputElement>
@@ -163,6 +172,8 @@ const Slider = ({
   const rangeInputRef = useRef<HTMLInputElement | null>(null);
   const [isLabelHovered, setIsLabelHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const wheelFocus = useSliderWheelFocus(containerRef, rangeInputRef);
+  const steps = useMemo(() => sliderSteps({ resetKey, min, max, step }), [resetKey, min, max, step]);
   const labelTextRef = useRef<HTMLSpanElement>(null);
   const labelRef = labelTextRef;
   const [isLabelTruncated, setIsLabelTruncated] = useState(false);
@@ -316,8 +327,29 @@ const Slider = ({
     };
   }, []);
 
-  const wheelStateRef = useRef({ disabled, value, min, max, step, decimalPlaces });
-  wheelStateRef.current = { disabled, value, min, max, step, decimalPlaces };
+  const wheelStateRef = useRef({ disabled });
+  wheelStateRef.current = { disabled };
+
+  const nudgeRef = useRef<(direction: 1 | -1, size: SliderStepSize) => void>(() => {});
+  nudgeRef.current = (direction, size) => {
+    claimSpeedEdit();
+    const clampedValue = nextSliderValue({ value, direction, size, steps, min, max, step });
+
+    if (clampedValue !== value && !isNaN(clampedValue)) {
+      isWheelActivelyChangingRef.current = true;
+      setDisplayValue(clampedValue);
+      setInputValue(String(clampedValue));
+
+      if (wheelTimeoutRef.current !== undefined) {
+        window.clearTimeout(wheelTimeoutRef.current);
+      }
+      wheelTimeoutRef.current = window.setTimeout(() => {
+        isWheelActivelyChangingRef.current = false;
+      }, 150);
+
+      onChange({ target: { value: clampedValue } });
+    }
+  };
 
   useEffect(() => {
     if (!disabled) return;
@@ -347,38 +379,15 @@ const Slider = ({
     if (!sliderElement) return;
 
     const handleWheel = (event: WheelEvent) => {
-      const { disabled, value, min, max, step, decimalPlaces } = wheelStateRef.current;
-      if (disabled || !event.shiftKey) {
+      if (
+        wheelStateRef.current.disabled ||
+        !wheelAdjustsSlider({ focused: wheelFocus.hasFocus(), shiftKey: event.shiftKey })
+      ) {
         return;
       }
 
       event.preventDefault();
-      claimSpeedEdit();
-      const direction = -Math.sign(event.deltaY || event.deltaX);
-      const newValue = value + direction * step;
-      const roundedNewValue = parseFloat(newValue.toFixed(decimalPlaces));
-
-      const clampedValue = Math.max(min, Math.min(max, roundedNewValue));
-
-      if (clampedValue !== value && !isNaN(clampedValue)) {
-        isWheelActivelyChangingRef.current = true;
-        setDisplayValue(clampedValue);
-        setInputValue(String(clampedValue));
-
-        if (wheelTimeoutRef.current !== undefined) {
-          window.clearTimeout(wheelTimeoutRef.current);
-        }
-        wheelTimeoutRef.current = window.setTimeout(() => {
-          isWheelActivelyChangingRef.current = false;
-        }, 150);
-
-        const syntheticEvent = {
-          target: {
-            value: clampedValue,
-          },
-        };
-        onChangeRef.current(syntheticEvent);
-      }
+      nudgeRef.current(-Math.sign(event.deltaY || event.deltaX) as 1 | -1, event.ctrlKey ? 'fine' : 'normal');
     };
 
     sliderElement.addEventListener('wheel', handleWheel, { passive: false });
@@ -386,7 +395,7 @@ const Slider = ({
     return () => {
       sliderElement.removeEventListener('wheel', handleWheel);
     };
-  }, []);
+  }, [wheelFocus]);
 
   // Handle Dragging
   useEffect(() => {
@@ -585,6 +594,7 @@ const Slider = ({
       return;
     }
     e.preventDefault();
+    wheelFocus.press();
 
     const rect = e.currentTarget.getBoundingClientRect();
     const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -766,6 +776,17 @@ const Slider = ({
   };
 
   const handleRangeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const direction = arrowKeyDirection(e.key);
+    if (direction !== 0 && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      if (!disabled) nudgeRef.current(direction, stepSizeForModifiers(e));
+      return;
+    }
+    if (e.key === 'Escape') {
+      wheelFocus.release();
+      e.currentTarget.blur();
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       e.currentTarget.blur();
       return;
