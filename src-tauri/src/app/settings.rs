@@ -976,6 +976,12 @@ pub struct AppSettings {
     pub slider_reset_target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duplicate_keep_rules: Option<Value>,
+    /// Offer "Import from card" when a memory card is mounted; `None` means on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_detection: Option<bool>,
+    /// Saved card import settings (name, destination, folders, file names), owned by the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_presets: Option<Value>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1193,6 +1199,8 @@ impl Default for AppSettings {
             },
             slider_reset_target: None,
             duplicate_keep_rules: None,
+            card_detection: None,
+            import_presets: None,
         }
     }
 }

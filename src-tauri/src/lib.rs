@@ -827,6 +827,8 @@ pub fn run() {
             library::sidecars::set_flag_for_paths,
             library::file_ops::import_files,
             library::import_index::check_already_imported,
+            library::card_detect::list_cards,
+            library::card_detect::set_card_detection,
             library::sidecars::create_virtual_copy,
             platform::window_controls::get_window_control_state,
             library::albums::get_albums,
