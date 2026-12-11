@@ -293,6 +293,10 @@
       "list": {
         "fold": "Fold the list",
         "unfold": "Unfold the list"
+      },
+      "settings": {
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {

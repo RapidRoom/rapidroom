@@ -152,3 +152,61 @@ describe('row hover', () => {
     expect(useEditorStore.getState().maskHover).toBeNull();
   });
 });
+
+const setMask = (id: string, patch: Record<string, unknown>) =>
+  act(async () => {
+    useEditorStore.setState((s) => ({
+      adjustments: {
+        ...s.adjustments,
+        masks: s.adjustments.masks.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+      },
+    }));
+  });
+const hidden = () => useEditorStore.getState().isMaskOverlayHidden;
+const pressO = () =>
+  act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyO', key: 'o' }));
+  });
+const overlaySwitch = () =>
+  [...container.querySelectorAll('label')].find((l) => l.textContent?.includes('editor.masks.settings.showOverlay'))!;
+
+describe('overlay hides for an edit', () => {
+  it("hides when the mask's own sliders change, and shows again when they are reset", async () => {
+    seedMasks(null);
+    await mount();
+    expect(hidden()).toBe(false);
+    await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.5 } });
+    expect(hidden()).toBe(true);
+    await setMask('m1', { adjustments: INITIAL_MASK_ADJUSTMENTS });
+    expect(hidden()).toBe(false);
+  });
+
+  it('leaves it for shape controls, and O or the switch bring it back', async () => {
+    seedMasks(null);
+    await mount();
+    await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.5 } });
+    expect(hidden()).toBe(true);
+    await setMask('m1', { invert: true });
+    expect(hidden()).toBe(true);
+    await pressO();
+    expect(hidden()).toBe(false);
+    await setMask('m1', { invert: false });
+    expect(hidden()).toBe(false);
+    // Turned on by hand, the next slider change hides it again.
+    await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.7 } });
+    expect(hidden()).toBe(true);
+    const input = overlaySwitch().querySelector('input')!;
+    expect(input.checked).toBe(false);
+    await act(async () => input.click());
+    expect(hidden()).toBe(false);
+  });
+
+  it('shows the overlay when a mask with no edit is chosen', async () => {
+    seedMasks(null);
+    await mount();
+    await setMask('m1', { adjustments: { ...INITIAL_MASK_ADJUSTMENTS, exposure: 0.5 } });
+    expect(hidden()).toBe(true);
+    await act(async () => useEditorStore.setState({ activeMaskContainerId: 'm2' }));
+    expect(hidden()).toBe(false);
+  });
+});

@@ -107,6 +107,7 @@ import { useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
 import PinnedMaskList, { PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
 import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
+import { toggleMaskOverlay, useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAutoOff';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { useAiMasking } from '../../../hooks/useAiMasking';
@@ -544,6 +545,7 @@ function MasksPanelContent() {
 
   const activeContainer = adjustments.masks?.find((m) => m.id === activeMaskContainerId);
   const activeSubMaskData = activeContainer?.subMasks?.find((sm) => sm.id === activeMaskId);
+  useMaskOverlayAutoOff(activeContainer?.id, activeContainer?.adjustments, activeContainer?.opacity);
 
   useEffect(() => {
     if (activeMaskContainerId) {
@@ -2055,6 +2057,7 @@ function SettingsPanel({
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const isActive = !!container;
+  const isMaskOverlayHidden = useEditorStore((s) => s.isMaskOverlayHidden);
   const presetButtonRef = useRef<HTMLButtonElement>(null);
   const faceMaskTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [textPrompt, setTextPrompt] = useState(activeSubMask?.parameters?.prompt || '');
@@ -2377,6 +2380,14 @@ function SettingsPanel({
               </div>
             </>
           )}
+
+          <Switch
+            checked={isActive && !isMaskOverlayHidden}
+            disabled={!isActive}
+            label={t('editor.masks.settings.showOverlay')}
+            tooltip={t('editor.masks.settings.showOverlayTooltip')}
+            onChange={toggleMaskOverlay}
+          />
 
           <Switch
             checked={!!(isComponentMode ? activeSubMask.invert : displayContainer.invert)}
