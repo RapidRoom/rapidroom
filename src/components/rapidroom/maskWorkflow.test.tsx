@@ -52,9 +52,9 @@ function seedMasks(activeMaskId: string | null = 's2') {
       name: 'Mask 1',
       visible: true,
       subMasks: [
-        subMask('s1', Mask.Linear, SubMaskMode.Additive),
+        { ...subMask('s1', Mask.Linear, SubMaskMode.Additive), name: 'Linear' },
         { ...subMask('s2', Mask.Radial, SubMaskMode.Subtractive), name: 'Radial' },
-        subMask('s3', Mask.Brush, SubMaskMode.Intersect),
+        { ...subMask('s3', Mask.Brush, SubMaskMode.Intersect), name: 'Brush' },
       ],
       adjustments: INITIAL_MASK_ADJUSTMENTS,
     },
@@ -208,5 +208,36 @@ describe('overlay hides for an edit', () => {
     expect(hidden()).toBe(true);
     await act(async () => useEditorStore.setState({ activeMaskContainerId: 'm2' }));
     expect(hidden()).toBe(false);
+  });
+});
+
+describe('shape rows', () => {
+  const shapeRow = (name: string) => rowNamed(name);
+  const shapes = () => useEditorStore.getState().adjustments.masks[0].subMasks;
+
+  it('show how each shape joins the mask, the first always adding', async () => {
+    seedMasks();
+    await mount();
+    const glyphs = ['Linear', 'Radial', 'Brush'].map((name) => {
+      const row = shapeRow(name);
+      return row.querySelector('span.w-4, button.w-4')!.textContent;
+    });
+    expect(glyphs).toEqual(['+', '−', '∩']);
+    expect(shapeRow('Linear').querySelector('button.w-4')).toBeNull();
+  });
+
+  it('cycle the join from its glyph, and invert one shape from its row', async () => {
+    seedMasks();
+    await mount();
+    await act(async () => shapeRow('Radial').querySelector<HTMLButtonElement>('button.w-4')!.click());
+    expect(shapes()[1].mode).toBe(SubMaskMode.Intersect);
+    expect(useEditorStore.getState().activeMaskId).toBe('s2');
+
+    const invert = () => shapeRow('Brush').querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+    expect(invert().getAttribute('aria-pressed')).toBe('false');
+    await act(async () => invert().click());
+    expect(shapes()[2].invert).toBe(true);
+    expect(invert().getAttribute('aria-pressed')).toBe('true');
+    expect(invert().className).toContain('text-accent');
   });
 });

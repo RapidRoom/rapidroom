@@ -29,6 +29,7 @@ import {
   ChartArea,
   Circle,
   ClipboardPaste,
+  Contrast,
   Copy,
   Eye,
   EyeOff,
@@ -108,6 +109,7 @@ import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
 import PinnedMaskList, { PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
 import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
 import { toggleMaskOverlay, useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAutoOff';
+import { joinGlyph, nextJoinMode } from '../../../utils/rapidroom/maskJoin';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { useAiMasking } from '../../../hooks/useAiMasking';
@@ -1955,6 +1957,28 @@ function SubMaskRow({
           )}
         </AnimatePresence>
       </Text>
+      {index > 1 ? (
+        <button
+          className="w-4 shrink-0 text-center font-semibold text-text-secondary hover:text-text-primary"
+          data-tooltip={
+            subMask.mode === SubMaskMode.Additive
+              ? t('editor.masks.actions.switchToSubtract')
+              : subMask.mode === SubMaskMode.Subtractive
+                ? t('editor.masks.actions.switchToIntersect')
+                : t('editor.masks.actions.switchToAdd')
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            updateSubMask(subMask.id, { mode: nextJoinMode(subMask.mode) });
+          }}
+        >
+          {joinGlyph(subMask.mode)}
+        </button>
+      ) : (
+        <span className="w-4 shrink-0 text-center font-semibold text-text-secondary select-none">
+          {joinGlyph(SubMaskMode.Additive)}
+        </span>
+      )}
       {renamingId === subMask.id ? (
         <input
           autoFocus
@@ -1970,38 +1994,23 @@ function SubMaskRow({
           {getSubMaskName(subMask)}
         </Text>
       )}
-      <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
-        {index > 1 && (
-          <button
-            className="p-1 hover:text-text-primary text-text-secondary"
-            data-tooltip={
-              subMask.mode === SubMaskMode.Additive
-                ? t('editor.masks.actions.switchToSubtract')
-                : subMask.mode === SubMaskMode.Subtractive
-                  ? t('editor.masks.actions.switchToIntersect')
-                  : t('editor.masks.actions.switchToAdd')
-            }
-            onClick={(e) => {
-              e.stopPropagation();
-              updateSubMask(subMask.id, {
-                mode:
-                  subMask.mode === SubMaskMode.Additive
-                    ? SubMaskMode.Subtractive
-                    : subMask.mode === SubMaskMode.Subtractive
-                      ? SubMaskMode.Intersect
-                      : SubMaskMode.Additive,
-              });
-            }}
-          >
-            {subMask.mode === SubMaskMode.Additive ? (
-              <Plus size={16} />
-            ) : subMask.mode === SubMaskMode.Subtractive ? (
-              <Minus size={16} />
-            ) : (
-              <SquaresIntersect size={16} />
-            )}
-          </button>
+      <button
+        className={clsx(
+          'p-1 transition-opacity',
+          subMask.invert
+            ? 'text-accent'
+            : 'opacity-0 group-hover:opacity-100 hover:text-text-primary text-text-secondary',
         )}
+        aria-pressed={!!subMask.invert}
+        data-tooltip={t('editor.masks.settings.invertComponent')}
+        onClick={(e) => {
+          e.stopPropagation();
+          updateSubMask(subMask.id, { invert: !subMask.invert });
+        }}
+      >
+        <Contrast size={16} />
+      </button>
+      <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
         <button
           className="p-1 hover:text-text-primary text-text-secondary"
           data-tooltip={
