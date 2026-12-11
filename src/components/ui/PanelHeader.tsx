@@ -1,16 +1,15 @@
-import { ReactNode } from 'react';
+import { type HTMLAttributes, type ReactNode } from 'react';
 import Text from './Text';
 import { TextVariants } from '../../types/typography';
 
-interface PanelHeaderProps {
+interface PanelHeaderProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
   title: ReactNode;
   chip?: ReactNode;
-  children?: ReactNode;
 }
 
-export default function PanelHeader({ title, chip, children }: PanelHeaderProps) {
+export default function PanelHeader({ title, chip, children, ...rest }: PanelHeaderProps) {
   return (
-    <div className="box-content h-8.5 p-3 flex items-center gap-2 shrink-0 border-b border-surface">
+    <div {...rest} className="box-content h-8.5 p-3 flex items-center gap-2 shrink-0 border-b border-surface">
       {typeof title === 'string' ? (
         <Text variant={TextVariants.title} className="shrink-0 whitespace-nowrap">
           {title}
