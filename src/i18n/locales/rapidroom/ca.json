@@ -289,6 +289,10 @@
       "polygon": {
         "drawHint": "Fes clic per afegir vèrtexs. Fes clic al primer vèrtex per tancar la forma. Retrocés elimina l'últim vèrtex.",
         "editHint": "Arrossega un vèrtex per moure'l. Fes clic al contorn per afegir-ne un; selecciona'n un i prem Supr, o fes-hi clic amb el botó dret, per eliminar-lo."
+      },
+      "settings": {
+        "refineEdge": "Refina la vora",
+        "refineEdgeTooltip": "Ajusta la vora de tota la màscara a les vores de la foto. 0 la desactiva."
       }
     },
     "metadata": {

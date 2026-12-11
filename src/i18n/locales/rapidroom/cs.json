@@ -253,6 +253,10 @@
       "polygon": {
         "drawHint": "Kliknutím přidáte vrcholy. Kliknutím na první vrchol tvar uzavřete. Backspace odstraní poslední vrchol.",
         "editHint": "Přetažením vrchol přesunete. Kliknutím na obrys přidáte vrchol; vrchol odstraníte tak, že ho vyberete a stisknete Delete, nebo na něj kliknete pravým tlačítkem."
+      },
+      "settings": {
+        "refineEdge": "Upřesnit okraj",
+        "refineEdgeTooltip": "Přizpůsobí okraj celé masky hranám ve fotografii. 0 znamená vypnuto."
       }
     },
     "metadata": {

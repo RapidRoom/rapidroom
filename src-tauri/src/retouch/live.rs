@@ -315,6 +315,7 @@ impl LivePatch {
             visible: true,
             invert: self.invert,
             opacity: 100.0,
+            refine_edge: 0.0,
             adjustments: Value::Null,
             sub_masks: self.sub_masks.clone(),
         }

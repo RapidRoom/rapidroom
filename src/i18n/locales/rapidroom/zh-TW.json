@@ -271,6 +271,10 @@
       "polygon": {
         "drawHint": "按一下以新增頂點。按一下第一個頂點以封閉形狀。按 Backspace 刪除最後一個頂點。",
         "editHint": "拖曳頂點即可移動。按一下輪廓可新增頂點；選取頂點後按 Delete 或按右鍵即可刪除。"
+      },
+      "settings": {
+        "refineEdge": "調整邊緣",
+        "refineEdgeTooltip": "讓整個遮罩的邊緣貼合照片中的邊緣。0 為關閉。"
       }
     },
     "metadata": {

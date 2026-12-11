@@ -280,6 +280,10 @@
       "polygon": {
         "drawHint": "Klicken, um Eckpunkte hinzuzufügen. Auf den ersten Eckpunkt klicken, um die Form zu schließen. Rücktaste entfernt den letzten Eckpunkt.",
         "editHint": "Eckpunkt ziehen, um ihn zu verschieben. Auf die Kontur klicken, um einen Eckpunkt hinzuzufügen; zum Entfernen einen Eckpunkt auswählen und Entf drücken oder mit der rechten Maustaste anklicken."
+      },
+      "settings": {
+        "refineEdge": "Kante verbessern",
+        "refineEdgeTooltip": "Passt die Kante der ganzen Maske an die Kanten im Foto an. 0 ist aus."
       }
     },
     "metadata": {

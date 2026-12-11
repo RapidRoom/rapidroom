@@ -2225,6 +2225,9 @@ export default function Editor({
       id: activeMaskDef.id,
       invert: activeMaskDef.invert,
       ...('opacity' in activeMaskDef ? { opacity: activeMaskDef.opacity } : {}),
+      ...('refineEdge' in activeMaskDef
+        ? { refineEdge: activeMaskDef.refineEdge, exposure: adjustments.exposure }
+        : {}),
       subMasks,
       geometry,
       renderSize: { w: imageRenderSize.width, h: imageRenderSize.height },

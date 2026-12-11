@@ -298,6 +298,10 @@
       "polygon": {
         "drawHint": "Kliknij, aby dodać wierzchołki. Kliknij pierwszy wierzchołek, aby zamknąć kształt. Backspace usuwa ostatni wierzchołek.",
         "editHint": "Przeciągnij wierzchołek, aby go przesunąć. Kliknij kontur, aby dodać wierzchołek; aby go usunąć, zaznacz go i naciśnij Delete lub kliknij go prawym przyciskiem myszy."
+      },
+      "settings": {
+        "refineEdge": "Popraw krawędź",
+        "refineEdgeTooltip": "Dopasowuje krawędź całej maski do krawędzi na zdjęciu. 0 wyłącza."
       }
     },
     "metadata": {

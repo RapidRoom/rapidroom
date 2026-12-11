@@ -289,6 +289,10 @@
       "polygon": {
         "drawHint": "Click to add points. Click the first point to close the shape. Backspace removes the last point.",
         "editHint": "Drag a point to move it. Click the outline to add a point; select a point and press Delete, or right-click it, to remove it."
+      },
+      "settings": {
+        "refineEdge": "Refine Edge",
+        "refineEdgeTooltip": "Fits the whole mask's edge to the edges in the photo. 0 is off."
       }
     },
     "metadata": {

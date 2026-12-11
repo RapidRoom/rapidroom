@@ -107,6 +107,7 @@ import { useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
+import MaskRefineEdgeSlider from '../../rapidroom/MaskRefineEdgeSlider';
 import { useAiMasking } from '../../../hooks/useAiMasking';
 import { useEditorActions } from '../../../hooks/useEditorActions';
 import { isPanelVisible, useUIStore } from '../../../store/useUIStore';
@@ -2397,6 +2398,15 @@ function SettingsPanel({
             fillOrigin="min"
             onDragStateChange={onDragStateChange}
           />
+
+          {!isComponentMode && (
+            <MaskRefineEdgeSlider
+              value={displayContainer.refineEdge}
+              onChange={(v) => handleMaskPropertyChange('refineEdge', v)}
+              onDragStateChange={onDragStateChange}
+              resetKey={`${subMaskKey}refineEdge`}
+            />
+          )}
 
           {isComponentMode && (
             <>
