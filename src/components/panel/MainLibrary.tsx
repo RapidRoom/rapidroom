@@ -55,6 +55,7 @@ import { RAPIDROOM_REPO_URL, RAPIDROOM_VERSION, UPSTREAM_REPO_URL } from '../../
 import { executeAppAction } from '../../utils/appActions';
 import { isPresentationImage } from '../../utils/libraryPresentation';
 import { isPathInCardRoot } from '../../utils/cardMode';
+import { countDateMismatches, useFolderDateStore, useLoadFolderDateWindows } from '../../utils/folderDates';
 import { sharpnessFilterActive } from '../../utils/focusScores';
 import { useLibraryFocusScores } from '../../hooks/useFocusScores';
 
@@ -219,6 +220,16 @@ export default function MainLibrary(props: MainLibraryProps) {
   const searchCriteria = useLibraryStore((state) => state.searchCriteria);
   const hasSimilaritySearch = useLibraryStore((state) => state.similaritySearch !== null);
   const totalPhotos = useLibraryStore((state) => state.imageList.length);
+  const allImages = useLibraryStore((state) => state.imageList);
+  const libraryRoots = useLibraryStore((state) => state.rootPaths);
+  const allExif = useLibraryStore((state) => state.exifByPath);
+  const folderDateWindows = useFolderDateStore((state) => state.windows);
+  const captureShifts = props.appSettings?.folderCaptureTimeShiftMinutes;
+  useLoadFolderDateWindows(allImages, libraryRoots);
+  const dateMismatchCount = useMemo(
+    () => countDateMismatches(allImages, folderDateWindows, allExif, captureShifts).total,
+    [allImages, folderDateWindows, allExif, captureShifts],
+  );
   const filterCriteria = useLibraryStore((state) => state.filterCriteria);
   const hasFilters =
     hasSimilaritySearch ||
@@ -230,6 +241,7 @@ export default function MainLibrary(props: MainLibraryProps) {
     (!!filterCriteria.editedStatus && filterCriteria.editedStatus !== EditedStatus.All) ||
     (!!filterCriteria.flagStatus && filterCriteria.flagStatus !== FlagStatus.All) ||
     (!!filterCriteria.denoiseStatus && filterCriteria.denoiseStatus !== 'all') ||
+    !!filterCriteria.dateMismatch ||
     sharpnessFilterActive(filterCriteria);
   const activeAlbumId = useLibraryStore((state) => state.activeAlbumId);
   const activeAlbum = useLibraryStore((state) =>
@@ -618,6 +630,7 @@ export default function MainLibrary(props: MainLibraryProps) {
               total: totalPhotos,
             })}
             {props.libraryViewMode === LibraryViewMode.Recursive && ` ${t('library.photoCounts.recursive')}`}
+            {dateMismatchCount > 0 && ` · ${t('library.items.dateMismatchCount', { count: dateMismatchCount })}`}
           </p>
           {isCardFolder && (
             <div

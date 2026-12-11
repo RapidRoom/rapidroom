@@ -554,7 +554,7 @@ export function CullingPreview({
             </div>
 
             <div className="flex flex-col gap-4">
-              <CaptureTime path={image.path} exif={imageExif} />
+              <CaptureTime path={image.path} exif={imageExif} override={image.capture_time_override} />
               {imageWidth && imageHeight && (
                 <div>
                   <Text

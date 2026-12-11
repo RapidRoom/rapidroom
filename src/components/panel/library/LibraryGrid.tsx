@@ -14,6 +14,9 @@ import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useThumbnailRequestQueue } from '../../../hooks/useThumbnailRequestQueue';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
+import { countDateMismatches, useFolderDateStore } from '../../../utils/folderDates';
+
+const NO_COUNTS: Record<string, number> = {};
 
 const ListRow = (props: React.ComponentProps<typeof Row>): React.ReactElement => <Row {...props} />;
 
@@ -258,6 +261,8 @@ export default function LibraryGrid(props: any) {
   const gridObserverRef = useRef<ResizeObserver | null>(null);
   const loadedThumbnailsRef = useRef(new Set<string>());
   const exifOverlay = useSettingsStore((s) => s.appSettings?.exifOverlay || ExifOverlay.Off);
+  const captureShifts = useSettingsStore((s) => s.appSettings?.folderCaptureTimeShiftMinutes);
+  const exifByPath = useLibraryStore((s) => s.exifByPath);
   const showExifCols = exifOverlay !== ExifOverlay.Off;
 
   const isClickSelectionRef = useRef(false);
@@ -458,6 +463,17 @@ export default function LibraryGrid(props: any) {
     ratioMapVersion,
   ]);
 
+  // Kept out of `gridData` so an EXIF batch updates the header counts without rebuilding the layout.
+  const folderDateWindows = useFolderDateStore((s) => s.windows);
+  const isRecursiveView = libraryViewMode === LibraryViewMode.Recursive;
+  const dateMismatchCounts = useMemo(
+    () =>
+      isRecursiveView
+        ? countDateMismatches(imageList, folderDateWindows, exifByPath, captureShifts).byFolder
+        : NO_COUNTS,
+    [isRecursiveView, imageList, folderDateWindows, exifByPath, captureShifts],
+  );
+
   const visibleImagePaths = useMemo(() => (gridData ? getVisibleImagePaths(gridData.rows) : []), [gridData]);
 
   useEffect(() => {
@@ -616,8 +632,10 @@ export default function LibraryGrid(props: any) {
       groupBadgeInfo,
       onAspectRatioLoaded: handleAspectRatioLoaded,
       selectionModeActive: props.selectionModeActive,
+      dateMismatchCounts,
     };
   }, [
+    dateMismatchCounts,
     gridData,
     activePath,
     multiSelectedPaths,
