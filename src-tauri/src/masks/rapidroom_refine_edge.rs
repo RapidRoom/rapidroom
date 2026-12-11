@@ -95,21 +95,30 @@ pub fn refine_mask(
     }
     let to_source = scale / source.units();
     // Grid texels in mask pixels: the radius is a share of the photo, so the
-    // preview and an export of any size refine alike.
+    // preview and an export of any size refine alike. The window is a whole
+    // number of blocks each way: the block size (a quarter to a third of the
+    // reach) is the one whose whole blocks come closest to the reach, so
+    // rounding does not change the reach from one mask size to the next.
     let texel = source_w.max(source_h) as f32 * to_source / GRID;
-    let r = (radius * texel).round().max(1.0) as usize;
-    let s = (r as f32 / RADIUS_PER_BLOCK).round().max(1.0) as usize;
-    let guide = guide_in_mask_space(source, frame, (w, h), to_source, crop_offset);
-    let input: Vec<f32> = mask
-        .as_raw()
-        .par_iter()
-        .map(|v| *v as f32 / 255.0)
-        .collect();
+    let reach = (radius * texel).max(1.0);
+    let blocks = |s: usize| (reach / s as f32).round().max(1.0);
+    let miss = |s: usize| (blocks(s) * s as f32 - reach).abs();
+    // Never smaller than a quarter of the reach: the block grid stays small.
+    let least = ((reach / RADIUS_PER_BLOCK).round() as usize).max(1);
+    let most = ((reach / 3.0).ceil() as usize).max(least);
+    let s = (least..=most)
+        .min_by(|a, b| miss(*a).total_cmp(&miss(*b)).then(b.cmp(a)))
+        .unwrap_or(1);
+    let r = blocks(s) as usize * s;
+    // The guide is sampled a row at a time where it is read, never held whole
+    // (12 bytes a pixel, 0.7 GB at 61 MP).
+    let guide = guide_rows(source, frame, (w, h), to_source, crop_offset);
     let eps = EPS * (-2.0 * frame.exposure / 3.0).exp2();
-    let out = refine_edge_fast(&guide, &input, w, h, r, eps, s);
-    mask.par_iter_mut()
-        .zip(out.par_iter())
-        .for_each(|(pixel, v)| *pixel = (v * 255.0).round() as u8);
+    let raw = mask.as_raw();
+    let coefficients = fast_model(&guide, &|i| raw[i] as f32 / 255.0, w, h, r, eps, s);
+    apply_model(&guide, &coefficients, w, h, s, mask, |v| {
+        (v * 255.0).round() as u8
+    });
 }
 
 fn srgb_to_linear(v: u8) -> f32 {
@@ -132,15 +141,15 @@ fn linear_to_oklab([r, g, b]: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// The mask source read at every mask pixel's centre, bilinearly and clamped
-/// to its edges, in Oklab.
-fn guide_in_mask_space(
-    source: &MaskSource,
+/// The mask source read at a mask row's pixel centres, bilinearly and
+/// clamped to its edges, in Oklab.
+fn guide_rows<'a>(
+    source: &'a MaskSource,
     frame: RefineFrame,
     (w, h): (usize, usize),
     to_source: f32,
     crop_offset: (f32, f32),
-) -> Vec<[f32; 3]> {
+) -> impl Fn(usize, &mut [[f32; 3]]) + Sync + 'a {
     let (source_w, source_h) = source.dimensions();
     let linear: Vec<f32> = (0..=255u8).map(srgb_to_linear).collect();
     let transform = TransformParams {
@@ -153,10 +162,9 @@ fn guide_in_mask_space(
         scale: to_source,
         crop_offset,
     };
-    let map = output_to_source(&transform, source_w, source_h);
     let (max_x, max_y) = (source_w as f32 - 1.0, source_h as f32 - 1.0);
-    let mut guide = vec![[0.0f32; 3]; w * h];
-    guide.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+    move |y, row| {
+        let map = output_to_source(&transform, source_w, source_h);
         for (x, out) in row.iter_mut().enumerate() {
             let (sx, sy) = map(x as f32 + 0.5, y as f32 + 0.5);
             let fx = (sx - 0.5).clamp(0.0, max_x);
@@ -173,14 +181,15 @@ fn guide_in_mask_space(
             });
             *out = linear_to_oklab(rgb);
         }
-    });
-    guide
+    }
 }
 
 /// `mask` (`w` by `h`, 0 to 1) filtered against the three-channel `guide`
 /// with a window of radius `r` pixels and regularizer `eps`, its model made on
 /// blocks of `s` by `s` pixels, held to 0 to 1. Greycard's
-/// `refine_edge_fast`, unchanged but for names.
+/// `refine_edge_fast`, unchanged but for names and for reading the guide a
+/// row at a time ([`fast_model`], [`apply_model`]).
+#[cfg(test)]
 pub(crate) fn refine_edge_fast(
     guide: &[[f32; 3]],
     mask: &[f32],
@@ -195,6 +204,25 @@ pub(crate) fn refine_edge_fast(
     if r == 0 {
         return mask.to_vec();
     }
+    let rows = |y: usize, row: &mut [[f32; 3]]| row.copy_from_slice(&guide[y * w..(y + 1) * w]);
+    let coefficients = fast_model(&rows, &|i| mask[i], w, h, r, eps, s);
+    let mut out = vec![0.0f32; w * h];
+    apply_model(&rows, &coefficients, w, h, s, &mut out, |v| v);
+    out
+}
+
+/// The window's model `[a_r, a_g, a_b, b]` on blocks of `s` by `s` pixels
+/// (`w.div_ceil(s)` by `h.div_ceil(s)` of them), from the guide's rows and the
+/// mask's pixels.
+fn fast_model(
+    guide: &(impl Fn(usize, &mut [[f32; 3]]) + Sync),
+    mask: &(impl Fn(usize) -> f32 + Sync),
+    w: usize,
+    h: usize,
+    r: usize,
+    eps: f32,
+    s: usize,
+) -> Vec<[f32; 4]> {
     let s = s.max(1);
     let (sw, sh) = (w.div_ceil(s), h.div_ceil(s));
     let rs = (r / s).max(1);
@@ -204,17 +232,22 @@ pub(crate) fn refine_edge_fast(
     let mut small = vec![[0.0f32; 13]; sw * sh];
     small.par_chunks_mut(sw).enumerate().for_each(|(by, out)| {
         let (y0, y1) = (by * s, ((by + 1) * s).min(h));
-        for (bx, o) in out.iter_mut().enumerate() {
-            let (x0, x1) = (bx * s, ((bx + 1) * s).min(w));
-            let (mut g, mut m) = ([0.0f32; 3], 0.0f32);
-            for y in y0..y1 {
-                for i in y * w + x0..y * w + x1 {
-                    g[0] += guide[i][0];
-                    g[1] += guide[i][1];
-                    g[2] += guide[i][2];
-                    m += mask[i];
+        let mut row = vec![[0.0f32; 3]; w];
+        let mut sums = vec![([0.0f32; 3], 0.0f32); sw];
+        for y in y0..y1 {
+            guide(y, &mut row);
+            for (bx, (g, m)) in sums.iter_mut().enumerate() {
+                let (x0, x1) = (bx * s, ((bx + 1) * s).min(w));
+                for (x, v) in (x0..).zip(&row[x0..x1]) {
+                    g[0] += v[0];
+                    g[1] += v[1];
+                    g[2] += v[2];
+                    *m += mask(y * w + x);
                 }
             }
+        }
+        for (bx, (o, (g, m))) in out.iter_mut().zip(sums).enumerate() {
+            let (x0, x1) = (bx * s, ((bx + 1) * s).min(w));
             let n = ((x1 - x0) * (y1 - y0)) as f32;
             let (g, p) = (g.map(|v| v / n), m / n);
             *o = [
@@ -244,9 +277,22 @@ pub(crate) fn refine_edge_fast(
         })
         .collect();
     drop(means);
-    let coefficients = box_direct(&model, sw, sh, rs);
-    // Each pixel's centre on the blocks' grid, bilinear between block
-    // centres, clamped at the edges.
+    box_direct(&model, sw, sh, rs)
+}
+
+/// The model read back at every pixel, bilinear between block centres and
+/// clamped at the edges, applied to the guide and held to 0 to 1.
+fn apply_model<T: Send>(
+    guide: &(impl Fn(usize, &mut [[f32; 3]]) + Sync),
+    coefficients: &[[f32; 4]],
+    w: usize,
+    h: usize,
+    s: usize,
+    out: &mut [T],
+    store: impl Fn(f32) -> T + Sync,
+) {
+    let s = s.max(1);
+    let (sw, sh) = (w.div_ceil(s), h.div_ceil(s));
     let tap = |v: usize, len: usize| {
         let c = ((v as f32 + 0.5) / s as f32 - 0.5).max(0.0);
         let i0 = (c.floor() as usize).min(len - 1);
@@ -254,23 +300,24 @@ pub(crate) fn refine_edge_fast(
         (i0, i1, c - i0 as f32)
     };
     let across: Vec<(usize, usize, f32)> = (0..w).map(|x| tap(x, sw)).collect();
-    let mut out = vec![0.0f32; w * h];
-    out.par_chunks_mut(w).enumerate().for_each(|(y, line)| {
-        let (y0, y1, fy) = tap(y, sh);
-        let (top, bottom) = (&coefficients[y0 * sw..], &coefficients[y1 * sw..]);
-        let row = &guide[y * w..];
-        for (x, o) in line.iter_mut().enumerate() {
-            let (x0, x1, fx) = across[x];
-            let c: [f32; 4] = std::array::from_fn(|k| {
-                let t = top[x0][k] + (top[x1][k] - top[x0][k]) * fx;
-                let b = bottom[x0][k] + (bottom[x1][k] - bottom[x0][k]) * fx;
-                t + (b - t) * fy
-            });
-            let g = row[x];
-            *o = (c[0] * g[0] + c[1] * g[1] + c[2] * g[2] + c[3]).clamp(0.0, 1.0);
-        }
-    });
-    out
+    out.par_chunks_mut(w).enumerate().for_each_init(
+        || vec![[0.0f32; 3]; w],
+        |row, (y, line)| {
+            let (y0, y1, fy) = tap(y, sh);
+            let (top, bottom) = (&coefficients[y0 * sw..], &coefficients[y1 * sw..]);
+            guide(y, row);
+            for (x, o) in line.iter_mut().enumerate() {
+                let (x0, x1, fx) = across[x];
+                let c: [f32; 4] = std::array::from_fn(|k| {
+                    let t = top[x0][k] + (top[x1][k] - top[x0][k]) * fx;
+                    let b = bottom[x0][k] + (bottom[x1][k] - bottom[x0][k]) * fx;
+                    t + (b - t) * fy
+                });
+                let g = row[x];
+                *o = store((c[0] * g[0] + c[1] * g[1] + c[2] * g[2] + c[3]).clamp(0.0, 1.0));
+            }
+        },
+    );
 }
 
 /// One window's linear model from its means: the guide's `m`, the mask's `p`,

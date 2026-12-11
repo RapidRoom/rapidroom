@@ -243,3 +243,84 @@ fn refine_edge_timing_24mp() {
         println!("refine {amount}: {:?}", start.elapsed());
     }
 }
+
+/// Where a refined row first rises above `floor`, as a share of the width.
+fn rise(mask: &GrayImage, floor: u8) -> f32 {
+    let (w, y) = (mask.width(), mask.height() / 2);
+    let first = (0..w)
+        .find(|&x| mask.get_pixel(x, y)[0] > floor)
+        .unwrap_or(w);
+    first as f32 / w as f32
+}
+
+/// The reach is a share of the photo: the full-size export and previews of
+/// it make the same ramp on a flat photo, at every amount.
+#[test]
+fn previews_and_the_export_reach_alike() {
+    let (sw, sh) = (6000u32, 400u32);
+    let image = RgbImage::from_pixel(sw, sh, Rgb([120, 150, 200]));
+    let source = MaskSource::full(Arc::new(DynamicImage::ImageRgb8(image)));
+    for amount in [25.0f32, 50.0, 75.0, 100.0] {
+        let reaches: Vec<f32> = [1.0f32, 0.64, 0.32]
+            .iter()
+            .map(|&scale| {
+                let (w, h) = ((sw as f32 * scale) as u32, (sh as f32 * scale) as u32);
+                let mut mask =
+                    GrayImage::from_fn(w, h, |x, _| Luma([if x < w / 2 { 0 } else { 255 }]));
+                refine_mask(
+                    &mut mask,
+                    amount,
+                    &source,
+                    RefineFrame::default(),
+                    scale,
+                    (0.0, 0.0),
+                );
+                0.5 - rise(&mask, 5)
+            })
+            .collect();
+        let (least, most) = reaches
+            .iter()
+            .fold((f32::MAX, 0.0f32), |(l, m), v| (l.min(*v), m.max(*v)));
+        assert!(most / least < 1.12, "amount {amount}: reaches {reaches:?}");
+    }
+}
+
+/// The guide is read through the photo's orientation: with the photo turned
+/// a quarter, its step runs across the mask, and the mask's edge lands on it.
+#[test]
+fn the_guide_follows_the_orientation() {
+    let (sw, sh) = (W, H);
+    let source = step_photo();
+    let (ow, oh) = (sh, sw);
+    let transform = TransformParams {
+        rotation: 0.0,
+        flip_horizontal: false,
+        flip_vertical: false,
+        orientation_steps: 1,
+        width: ow,
+        height: oh,
+        scale: 1.0,
+        crop_offset: (0.0, 0.0),
+    };
+    let map = output_to_source(&transform, sw, sh);
+    let column = ow as f32 / 2.0;
+    let bright = |y: u32| map(column, y as f32 + 0.5).0 >= EDGE as f32;
+    // The output row where the photo changes, and which side is bright.
+    let below = bright(oh - 1);
+    let edge = (1..oh).find(|&y| bright(y) != bright(y - 1)).unwrap();
+    // Drawn 6 px onto the dark side, as in a_hard_edge_snaps_to_the_photos_edge.
+    let cut = if below { edge - 6 } else { edge + 6 };
+    let mut mask = GrayImage::from_fn(ow, oh, |_, y| {
+        Luma([if (y >= cut) == below { 255 } else { 0 }])
+    });
+    let frame = RefineFrame {
+        orientation: 1,
+        ..Default::default()
+    };
+    refine_mask(&mut mask, 60.0, &source, frame, 1.0, (0.0, 0.0));
+    let values: Vec<u8> = (0..oh).map(|y| mask.get_pixel(ow / 2, y)[0]).collect();
+    let half = (1..oh as usize)
+        .find(|&y| (values[y] >= 128) != (values[y - 1] >= 128))
+        .unwrap() as u32;
+    assert!(half.abs_diff(edge) <= 1, "edge {edge}, half way at {half}");
+}

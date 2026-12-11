@@ -570,7 +570,11 @@ pub fn generate_mask_overlay(
     let content = MaskContent {
         image: warped_image.as_ref(),
         patches,
-        frame: js_adjustments.as_ref().map(RefineFrame::from_adjustments),
+        // Video masks are not refined (the render has no guide), so neither is their overlay.
+        frame: js_adjustments
+            .as_ref()
+            .filter(|_| source_frame.is_none())
+            .map(RefineFrame::from_adjustments),
     };
 
     if let Some(gray_mask) = generate_mask_bitmap(
