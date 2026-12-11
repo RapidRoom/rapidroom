@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type Point,
   cubicAt,
+  deletePenPoint,
   nearestOnPen,
+  newPenPoint,
   penAsPolygon,
   penSegments,
   polygonAsPen,
@@ -55,5 +58,62 @@ describe('polygon editing through the pen overlay', () => {
     expect(added.every((point) => point.inX === 0 && point.outX === 0 && point.inY === 0 && point.outY === 0)).toBe(
       true,
     );
+  });
+});
+
+describe('deleting a point keeps its neighbour selected', () => {
+  const open = [0, 1, 2, 3].map((x) => newPenPoint({ x, y: 0 }));
+  const idsOf = (points: Array<{ id: string }>) => points.map((point) => point.id);
+
+  it('on an open pen path selects the previous point, or the new first when the first goes', () => {
+    expect(deletePenPoint(open, false, 0).selectedId).toBe(open[1].id);
+    expect(deletePenPoint(open, false, 2).selectedId).toBe(open[1].id);
+    expect(deletePenPoint(open, false, 3)).toMatchObject({ selectedId: open[2].id, lastId: open[2].id });
+    expect(idsOf(deletePenPoint(open, false, 2).points)).toEqual([open[0].id, open[1].id, open[3].id]);
+  });
+
+  it('on a closed pen path wraps from the first point to the last', () => {
+    expect(deletePenPoint(open, true, 0).selectedId).toBe(open[3].id);
+    expect(deletePenPoint(open, true, 1).selectedId).toBe(open[0].id);
+    expect(deletePenPoint(open, true, 3).selectedId).toBe(open[2].id);
+  });
+
+  it('renumbers polygon corners so the selected id exists in the next render', () => {
+    const anchors = polygonAsPen(square);
+    const first = deletePenPoint(anchors, true, 0, true);
+    expect(idsOf(first.points)).toEqual(['0', '1', '2']);
+    expect(first.selectedId).toBe('2');
+    expect(penAsPolygon(first.points)).toEqual(square.slice(1));
+    const middle = deletePenPoint(anchors, true, 2, true);
+    expect(middle.selectedId).toBe('1');
+    expect(penAsPolygon(middle.points)).toEqual([square[0], square[1], square[3]]);
+    const last = deletePenPoint(anchors, true, 3, true);
+    expect(last.selectedId).toBe('2');
+    expect(last.lastId).toBe('2');
+  });
+
+  it('repeated Delete walks back along the outline until the minimum', () => {
+    let points = polygonAsPen([...square, { x: 50, y: 150 }]);
+    const removed: Array<Point> = [];
+    let selected = '4';
+    while (points.length > 3) {
+      const index = points.findIndex((point) => point.id === selected);
+      removed.push({ x: points[index].x, y: points[index].y });
+      ({ points, selectedId: selected } = deletePenPoint(points, true, index, true));
+      expect(points.some((point) => point.id === selected)).toBe(true);
+    }
+    expect(removed).toEqual([
+      { x: 50, y: 150 },
+      { x: 0, y: 100 },
+    ]);
+    expect(penAsPolygon(points)).toEqual(square.slice(0, 3));
+  });
+
+  it('leaves the original points untouched, so undo restores them and the selection stays valid', () => {
+    const before = polygonAsPen(square);
+    const snapshot = structuredClone(before);
+    const { selectedId } = deletePenPoint(before, true, 0, true);
+    expect(before).toEqual(snapshot);
+    expect(before.some((point) => point.id === selectedId)).toBe(true);
   });
 });

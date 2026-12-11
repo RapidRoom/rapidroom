@@ -7,6 +7,8 @@ import Switch from '../../ui/Switch';
 import Text from '../../ui/Text';
 import { InstagramFrame, InstagramRatio, OutputSharpening, SharpenAmount, SharpenTarget } from '../../../types/export';
 import { TextVariants } from '../../../types/typography';
+import type { PrintProfileOptions } from '../../../utils/rapidroom/printProfile';
+import PrintProfileControl from '../print/PrintProfileControl';
 
 export interface RapidRoomExportOptionsProps {
   instagramExportRequest: number | null;
@@ -23,6 +25,9 @@ export interface RapidRoomExportOptionsProps {
   isAndroid: boolean;
   isExporting: boolean;
   isFramingActive: boolean;
+  printProfile: PrintProfileOptions | null;
+  setPrintProfile: (value: PrintProfileOptions | null) => void;
+  printProfileGeneration: number;
 }
 
 export default function RapidRoomExportOptions({
@@ -40,6 +45,9 @@ export default function RapidRoomExportOptions({
   isAndroid,
   isExporting,
   isFramingActive,
+  printProfile,
+  setPrintProfile,
+  printProfileGeneration,
 }: RapidRoomExportOptionsProps) {
   const { t } = useTranslation();
 
@@ -93,6 +101,14 @@ export default function RapidRoomExportOptions({
           </button>
         </PanelSection>
       )}
+      <PanelSection title={t('printProof.exportTitle')}>
+        <PrintProfileControl
+          value={printProfile}
+          onChange={setPrintProfile}
+          disabled={isExporting}
+          selectionGeneration={printProfileGeneration}
+        />
+      </PanelSection>
     </>
   );
 }
@@ -167,5 +183,30 @@ export function RapidRoomOutputSharpening({
         </div>
       )}
     </>
+  );
+}
+
+export interface RapidRoomExportPrivacyProps {
+  stripPrivateMetadata: boolean;
+  setStripPrivateMetadata: (value: boolean) => void;
+  disabled: boolean;
+}
+
+export function RapidRoomExportPrivacy({
+  stripPrivateMetadata,
+  setStripPrivateMetadata,
+  disabled,
+}: RapidRoomExportPrivacyProps) {
+  const { t } = useTranslation();
+
+  return (
+    <Switch
+      label={t('export.metadata.removePrivateMetadata')}
+      tooltip={t('export.metadata.removePrivateMetadataTooltip')}
+      checked={stripPrivateMetadata}
+      onChange={setStripPrivateMetadata}
+      disabled={disabled}
+      trackClassName="bg-surface"
+    />
   );
 }

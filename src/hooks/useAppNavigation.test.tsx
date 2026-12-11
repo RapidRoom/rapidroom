@@ -237,6 +237,34 @@ describe('per-photo edit history', () => {
   });
 });
 
+describe('print soft proof and the photo cache', () => {
+  it.each([false, true])('caches the editor frame on leaving only when no proof is shown (proof=%s)', async (proof) => {
+    const refs = createRefs();
+    const image = selectedImage('/proof.arw');
+    refs.cachedEditStateRef.current = {
+      adjustments: INITIAL_ADJUSTMENTS,
+      selectedImage: image,
+      finalPreviewUrl: 'blob:frame',
+      uncroppedPreviewUrl: null,
+      histogram: null,
+      waveform: null,
+      originalSize: { width: 640, height: 480 },
+    };
+    useEditorStore.setState({
+      selectedImage: image,
+      softProof: proof ? { profilePath: '/paper.icc', intent: 'relative', blackPointCompensation: true } : null,
+    });
+    mockCommand(Invokes.SetCardBrowseRoot, () => {});
+    const { navigation, unmount } = await mountNavigation(refs);
+    try {
+      await act(async () => navigation.handleBackToLibrary());
+      expect(globalImageCache.get(image.path)?.finalPreviewUrl).toBe(proof ? undefined : 'blob:frame');
+    } finally {
+      await unmount();
+    }
+  });
+});
+
 describe('transient card albums', () => {
   it('cancels a pending read-only load when Card mode exits', async () => {
     let resolveImages!: (images: ImageFile[]) => void;

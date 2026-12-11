@@ -52,6 +52,7 @@ pub struct DisplayTransform {
     pub peak_map: [f32; 4],
     pub peak_u: [f32; 4],
     pub peak_v: [f32; 4],
+    pub clipping: [f32; 4],
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -87,6 +88,7 @@ impl Default for DisplayTransform {
             peak_map: [0.0; 4],
             peak_u: [0.0; 4],
             peak_v: [0.0; 4],
+            clipping: [0.0; 4],
         }
     }
 }
@@ -560,6 +562,22 @@ impl WgpuDisplay {
 
     pub fn set_background(&mut self, color: [f32; 4]) {
         self.set_backgrounds(color, color);
+    }
+
+    /// `headroom` must be the one previews render with (`frame_output`), so the highlight
+    /// threshold matches the render's `output_peak` even when the viewer display is SDR.
+    pub fn set_clipping_preview(
+        &mut self,
+        mode: crate::rapidroom::clipping_preview::ClippingPreviewMode,
+        headroom: Headroom,
+    ) {
+        let peak = if headroom.is_hdr() {
+            self.space.curve().encode(headroom.ratio())
+        } else {
+            1.0
+        };
+        self.latest_transform.clipping =
+            crate::rapidroom::clipping_preview::clipping_uniform(mode, peak);
     }
 
     pub fn resize(&mut self, device: &wgpu::Device, size: tauri::PhysicalSize<u32>) {

@@ -6,6 +6,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::app::settings::AppSettings;
+use crate::export::derivatives::DerivativeKind;
 use crate::export::export_framing::InstagramFraming;
 use crate::export::settings::{ExportSettings, WatermarkSource};
 use crate::metadata::export_metadata::ExportXmp;
@@ -19,6 +20,7 @@ pub struct ExportRecords {
     app_version: String,
     previous: HashMap<String, String>,
     updated: Mutex<HashMap<String, Option<String>>>,
+    written: Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 impl ExportRecords {
@@ -33,6 +35,7 @@ impl ExportRecords {
             file,
             app_version: app_handle.package_info().version.to_string(),
             updated: Mutex::default(),
+            written: Mutex::default(),
         }
     }
 
@@ -49,6 +52,7 @@ impl ExportRecords {
         export_xmp: &ExportXmp,
     ) -> String {
         let settings = ExportSettings {
+            print_profile: None,
             on_conflict: None,
             ..export_settings.clone()
         };
@@ -100,7 +104,22 @@ impl ExportRecords {
         }
     }
 
+    /// Remembers that `output_path` was written from `source_path`, for the delete choices.
+    pub fn record_output(&self, output_path: &Path, source_path: &Path) {
+        self.written
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((output_path.to_path_buf(), source_path.to_path_buf()));
+    }
+
     pub fn save(&self) {
+        let written =
+            std::mem::take(&mut *self.written.lock().unwrap_or_else(PoisonError::into_inner));
+        let written: Vec<_> = written
+            .into_iter()
+            .map(|(output, source)| (output, source, DerivativeKind::Export))
+            .collect();
+        crate::export::derivatives::record_all(&written);
         let updated =
             std::mem::take(&mut *self.updated.lock().unwrap_or_else(PoisonError::into_inner));
         let Some(file) = self.file.as_deref().filter(|_| !updated.is_empty()) else {
@@ -190,68 +209,5 @@ fn file_stamp(path: &Path) -> Option<(u64, u128)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::export::export_framing::{InstagramRatio, NormalizedFrame};
-    use crate::metadata::sidecar::ImageMetadata;
-    use serde_json::json;
-
-    fn fingerprint(keep_metadata: bool, rating: u8, framing: Option<&InstagramFraming>) -> String {
-        let records = ExportRecords {
-            file: None,
-            app_version: "test".into(),
-            previous: HashMap::new(),
-            updated: Mutex::default(),
-        };
-        let settings: ExportSettings = serde_json::from_value(json!({
-            "jpegQuality": 90,
-            "keepMetadata": keep_metadata,
-            "stripGps": false
-        }))
-        .unwrap();
-        let metadata = ImageMetadata {
-            rating,
-            rating_is_explicit: rating > 0,
-            ..ImageMetadata::default()
-        };
-        records.fingerprint(
-            Path::new("/photos/source.ARW"),
-            &json!({"exposure": 0.5}),
-            "jpeg",
-            &settings,
-            &AppSettings::default(),
-            true,
-            framing,
-            &ExportXmp::from_metadata(&metadata),
-        )
-    }
-
-    #[test]
-    fn overwrite_fingerprint_covers_only_metadata_that_will_be_written() {
-        assert_ne!(fingerprint(true, 3, None), fingerprint(true, 4, None));
-        assert_eq!(fingerprint(false, 3, None), fingerprint(false, 4, None));
-
-        let first = InstagramFraming {
-            version: 1,
-            ratio: InstagramRatio::Portrait,
-            geometry_signature: "geometry".into(),
-            frame: NormalizedFrame {
-                x: 0.0,
-                y: 0.0,
-                width: 0.8,
-                height: 1.0,
-            },
-        };
-        let second = InstagramFraming {
-            frame: NormalizedFrame {
-                x: 0.1,
-                ..first.frame.clone()
-            },
-            ..first.clone()
-        };
-        assert_ne!(
-            fingerprint(true, 3, Some(&first)),
-            fingerprint(true, 3, Some(&second))
-        );
-    }
-}
+#[path = "rapidroom_records_tests.rs"]
+mod tests;

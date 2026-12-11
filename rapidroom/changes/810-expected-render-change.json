@@ -1,0 +1,12 @@
+{
+  "id": "expected-render-change",
+  "title": "Report expected render differences without failing the PR check",
+  "category": "ci",
+  "landed": "2026-12-06",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "The regression check reads current PR labels after a mismatch. Labelled differences still require render approval, and both sync merge paths require renders to match the reference."
+}

@@ -19,6 +19,15 @@ When a session is started with "take the next cloud issue":
 4. One issue per session. Open a PR into `main` titled `#<issue> <summary>` that closes the issue. Then stop.
 5. **Keep your PR mergeable.** Other sessions merge into `main` while yours is open. When your PR conflicts, merge `main` into your branch (don't force-push over reviewed commits). Keep every independent `rapidroom/changes/*.json` record and every `CREDITS.md` row. Do not regenerate `CHANGES.md` or the README status block in PRs. Run `node rapidroom/status.mjs --check`, rerun applicable checks, and push. Code conflicts with another PR: keep both behaviours, and say in a PR comment what you did.
 
+## Keep RapidRoom code in its own files
+
+Every line RapidRoom adds inside a file shared with upstream makes the next upstream sync harder. Since 2026-12-07 (maintainer decision, #512):
+
+- Put new RapidRoom functions, components, shaders and tests in RapidRoom files: `rapidroom_*.rs` modules, `src/**/rapidroom/` directories or `rapidroom*.ts(x)` files, `src/i18n/locales/rapidroom/`, and the `rapidroom/` directory.
+- Edit an upstream file only where it must call or hook into RapidRoom code, and keep that change to a few lines.
+- This also applies to bug fixes in upstream code. Fix the upstream line in place when the fix is small, and offer it upstream. Put any larger helper, and its tests, in a RapidRoom file.
+- In the PR, say which upstream files you touched and why each change could not live in a RapidRoom file.
+
 ## Harvesting from forks
 
 - **Keep authorship:** `git cherry-pick -x <sha>`. If you have to adapt a change, keep the original author on the commit (`--author`), or add a `Co-authored-by:` trailer plus a `(from <fork>@<sha>)` line.

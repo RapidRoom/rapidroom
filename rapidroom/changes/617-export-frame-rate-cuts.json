@@ -1,0 +1,12 @@
+{
+  "id": "export-frame-rate-cuts",
+  "title": "Export at another frame rate keeps cuts, titles and music in step",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Exporting at a frame rate other than the project's (the export panel's rate, or a preset's frame-rate cap) rounded each main-track clip's length on its own, so odd-length clips grew or shrank and the error added up along the track while titles, overlays and music stayed put. Main-track clips are now snapped by their start and end like every other track, and the in-out range is snapped too, so each cut lands on the output frame nearest its timeline time. Exported cut timing changes for those exports; exports at the project's own rate are unchanged. Nested sequences are not re-snapped, as before."
+}

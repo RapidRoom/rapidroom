@@ -10,9 +10,9 @@ use crate::library::batch_rename::{
     RenameOptions, RenameOutcome, RenamePreview, UndoInfo, apply_plan_with_intent,
     finalize_undo_record, plan_rename, undo_from_journal_with_intent, undo_info,
 };
+use crate::library::file_ops::ImportSettings;
 #[cfg(test)]
 use crate::library::file_ops::write_file_atomic;
-use crate::library::file_ops::{ImportSettings, write_file_atomic_unmerged};
 use crate::library::file_transfer as transfer;
 use crate::library::rapidroom_history::{history_image_name, history_path};
 use crate::library::sidecars::{parse_sidecar_name, parse_virtual_path};
@@ -1613,7 +1613,6 @@ pub(crate) mod card_mode_test_support {
 mod card_mode_tests {
     use super::card_mode_test_support::{CardMode, folders, path_str, snapshot};
     use super::*;
-    use crate::library::file_ops::{copy_files_blocking, duplicate_file_on_disk};
     use crate::library::folders::{create_folder, delete_folder_on_disk, rename_folder_on_disk};
     use crate::library::listing::update_exif_fields;
     use crate::library::presets::handle_export_presets_to_file;
@@ -3925,4 +3924,504 @@ mod pair_xmp_follows_raw_tests {
         assert_eq!(names(&src), vec!["IMG2.ARW"]);
         assert_eq!(names(&dst), vec!["IMG.JPG", "IMG.xmp"]);
     }
+}
+
+// Items moved out of the upstream file (shrink B2b, #512).
+use crate::library::albums::sync_album_path_changes;
+use crate::library::file_ops::{is_exclusive_rename_unsupported, read_file_mapped, sync_file};
+use crate::library::rapidroom_delete::{self, DeleteOutcome};
+use crate::library::sidecars::is_virtual_copy_id;
+use memmap2::Mmap;
+use std::io::Write;
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+use std::process::Command;
+
+/// Header parsers jump around a file. Without this hint the kernel reads ahead
+/// of each small read, and on a network share later reads of other parts of
+/// the file trigger read-ahead of megabytes of raw data.
+pub fn advise_random_access(file: &fs::File) {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        use std::os::fd::AsRawFd;
+        libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_RANDOM);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = file;
+}
+/// True when `path`'s folder is on a network share. Remembered per folder,
+/// since the check resolves the path and reads the mount table.
+pub fn on_network_share(path: &Path) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    static FOLDERS: LazyLock<Mutex<HashMap<PathBuf, bool>>> = LazyLock::new(Default::default);
+    let Some(folder) = path.parent() else {
+        return false;
+    };
+    let cached = FOLDERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(folder)
+        .copied();
+    cached.unwrap_or_else(|| {
+        let network = crate::library::linux_mounts::is_network_path(folder);
+        let mut folders = FOLDERS.lock().unwrap_or_else(PoisonError::into_inner);
+        if folders.len() >= 256 {
+            folders.clear();
+        }
+        folders.insert(folder.to_path_buf(), network);
+        network
+    })
+}
+/// A whole file: mapped on a local disk, or read into memory on a network
+/// share, where a mapped page the share fails to deliver (a timeout on a soft
+/// mount, a file truncated by another client) kills the app with SIGBUS.
+pub enum SourceBytes {
+    Mapped(Mmap),
+    Read(Vec<u8>),
+}
+impl std::ops::Deref for SourceBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Mapped(mmap) => mmap,
+            Self::Read(bytes) => bytes,
+        }
+    }
+}
+impl AsRef<[u8]> for SourceBytes {
+    fn as_ref(&self) -> &[u8] {
+        self
+    }
+}
+/// The whole file, falling back to a plain read when it cannot be mapped.
+pub fn read_source_bytes(path: &Path) -> std::io::Result<SourceBytes> {
+    match read_file_mapped(path) {
+        Ok(bytes) => Ok(bytes),
+        Err(e) => {
+            log::warn!("Fallback read for {}: {}", path.display(), e);
+            fs::read(path).map(SourceBytes::Read)
+        }
+    }
+}
+/// A hidden temporary file in `dir` for a new output; the umask decides its final mode.
+pub fn new_output_tempfile(
+    dir: &Path,
+    prefix: &str,
+    suffix: &str,
+) -> std::io::Result<tempfile::NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(prefix).suffix(suffix);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    builder.tempfile_in(dir)
+}
+/// Moves `temporary` to the first free `<stem>.<ext>`, `<stem>_1.<ext>`, ... in `dir`. Never
+/// replaces a file, and skips a name that already has a `.rrdata` or `.rrexif` sidecar, so a
+/// new file never picks up another photo's edits.
+pub fn persist_unique_output(
+    mut temporary: tempfile::NamedTempFile,
+    dir: &Path,
+    stem: &str,
+    extension: &str,
+) -> std::io::Result<PathBuf> {
+    use std::io;
+
+    let mut sidecar_sources = HashSet::new();
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        if let Some(name) = name.to_str() {
+            let name = name.to_lowercase();
+            let source = parse_sidecar_name(&name)
+                .map(|(source, _)| source)
+                .or_else(|| name.strip_suffix(".rrexif"));
+            if let Some(source) = source {
+                sidecar_sources.insert(source.to_owned());
+            }
+        }
+    }
+
+    let mut counter = 0_u64;
+    loop {
+        let name = if counter == 0 {
+            format!("{stem}.{extension}")
+        } else {
+            format!("{stem}_{counter}.{extension}")
+        };
+        let path = dir.join(&name);
+        let mut has_sidecar = sidecar_sources.contains(&name.to_lowercase());
+        for suffix in [".rrdata", ".rrexif"] {
+            if has_sidecar {
+                break;
+            }
+            let mut sidecar = path.as_os_str().to_owned();
+            sidecar.push(suffix);
+            has_sidecar = Path::new(&sidecar).try_exists()?;
+        }
+        if !has_sidecar {
+            crate::integrations::edit_in::record_app_output(&path);
+            match temporary.persist_noclobber(&path) {
+                Ok(_) => return Ok(path),
+                Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
+                    temporary = error.file;
+                }
+                Err(error) if is_exclusive_rename_unsupported(&error.error) => {
+                    temporary = error.file;
+                    match fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(&path)
+                    {
+                        Ok(_) => {
+                            if let Err(error) = temporary.persist(&path) {
+                                let _ = fs::remove_file(&path);
+                                return Err(error.error);
+                            }
+                            return Ok(path);
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+                Err(error) => return Err(error.error),
+            }
+        }
+        counter = counter
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("No available output filename"))?;
+    }
+}
+pub fn write_file_atomic_unmerged(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    if is_card_read_only_path(path) {
+        return Err(card_read_only_io_error());
+    }
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("rrdata"))
+    {
+        crate::metadata::sidecar::refuse_unreadable_overwrite(path)?;
+    }
+    let target = match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path)?,
+        _ => path.to_path_buf(),
+    };
+    if is_card_read_only_path(&target) {
+        return Err(card_read_only_io_error());
+    }
+    let dir = target
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut tmp = tempfile::Builder::new()
+        .prefix(".rr-")
+        .suffix(".tmp")
+        .tempfile_in(dir)?;
+    tmp.write_all(contents)?;
+    match fs::metadata(&target) {
+        Ok(existing) => fs::set_permissions(tmp.path(), existing.permissions())?,
+        #[cfg(unix)]
+        Err(_) => {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o644))?;
+        }
+        #[cfg(not(unix))]
+        Err(_) => {}
+    }
+    sync_file(tmp.as_file())?;
+
+    let mut tmp = tmp.into_temp_path();
+    let mut attempt = 0;
+    loop {
+        match tmp.persist(&target) {
+            Ok(()) => return Ok(()),
+            Err(e) if attempt < 5 && e.error.kind() == std::io::ErrorKind::PermissionDenied => {
+                tmp = e.path;
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20 << attempt));
+            }
+            Err(e) => return Err(e.error),
+        }
+    }
+}
+#[cfg(test)]
+pub(crate) fn duplicate_file_on_disk(path: &str) -> Result<String, String> {
+    self::duplicate_file_on_disk_with(path, None)
+}
+/// The files that move or are deleted with a photo. In a RAW+JPEG pair the
+/// raw owns `IMG.xmp` (the JPEG uses `IMG.JPG.xmp`), so the JPEG leaves it
+/// behind and only the raw takes it along.
+pub(crate) fn find_files_owned_by_photo(source_image_path: &Path) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, true, None)
+}
+/// Like `find_files_owned_by_photo`, for a caller that already listed the photo's folder with
+/// `list_files_in`. Looking up many photos of one folder then costs one directory read, not one each.
+pub(crate) fn find_files_owned_by_photo_in(
+    source_image_path: &Path,
+    folder_files: &[PathBuf],
+) -> Result<Vec<PathBuf>, String> {
+    associated_files(source_image_path, true, Some(folder_files))
+}
+/// The regular files directly inside `dir`, including symlinks to files. The entry type comes from
+/// the directory listing itself, so only symlinks (and entries whose type the listing lacks) cost a
+/// `stat`; on a network share that is one round trip per entry saved.
+pub(crate) fn list_files_in(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| match entry.file_type() {
+                    Ok(kind) if kind.is_file() => true,
+                    Ok(kind) if kind.is_dir() => false,
+                    _ => entry.path().is_file(),
+                })
+                .map(|entry| entry.path())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+pub(super) fn associated_files(
+    source_image_path: &Path,
+    raw_owns_pair_xmp: bool,
+    folder_files: Option<&[PathBuf]>,
+) -> Result<Vec<PathBuf>, String> {
+    let mut associated_files = vec![source_image_path.to_path_buf()];
+    if is_video_project_file(source_image_path) {
+        return Ok(associated_files);
+    }
+
+    let mut rrexif_name = source_image_path
+        .file_name()
+        .unwrap_or_default()
+        .to_os_string();
+    rrexif_name.push(".rrexif");
+    let rrexif_path = source_image_path.with_file_name(rrexif_name);
+
+    if rrexif_path.exists() {
+        associated_files.push(rrexif_path);
+    }
+
+    let parent_dir = source_image_path
+        .parent()
+        .ok_or("Could not determine parent directory")?;
+    let source_os_filename = source_image_path
+        .file_name()
+        .ok_or("Could not get source filename")?;
+    let source_filename = source_os_filename.to_string_lossy();
+    let source_stem = source_image_path.file_stem();
+
+    let mut stem_xmps = Vec::new();
+    let mut raw_pair_member = false;
+    let listed;
+    let folder_files = match folder_files {
+        Some(files) => files,
+        None => {
+            listed = list_files_in(parent_dir);
+            &listed
+        }
+    };
+    for entry_path in folder_files.iter().cloned() {
+        let entry_os_filename = entry_path.file_name().unwrap_or_default().to_os_string();
+        let entry_filename = entry_os_filename.to_string_lossy();
+
+        // `<name>.rrdata` or `<name>.<virtual copy id>.rrdata`, never another
+        // image's edits such as `IMG.CR2.jpg.rrdata`.
+        let is_sidecar = entry_filename
+            .strip_prefix(&*source_filename)
+            .and_then(|rest| {
+                rest.strip_suffix(".rrdata")
+                    .or_else(|| rest.strip_suffix(".rrhistory"))
+            })
+            .is_some_and(|rest| {
+                rest.is_empty() || rest.strip_prefix('.').is_some_and(is_virtual_copy_id)
+            });
+        // `<stem>.xmp`/`.XMP` or `<name>.xmp`/`.XMP` sidecars.
+        let is_xmp = crate::metadata::xmp::is_xmp_sidecar_path(&entry_path)
+            && (entry_path.file_stem() == Some(source_os_filename)
+                || (source_stem.is_some() && entry_path.file_stem() == source_stem));
+        if raw_owns_pair_xmp
+            && entry_path != source_image_path
+            && source_stem.is_some()
+            && entry_path.file_stem() == source_stem
+            && crate::decode::formats::is_raw_file(&entry_path)
+        {
+            raw_pair_member = true;
+        }
+        if is_xmp && entry_path.file_stem() != Some(source_os_filename) {
+            stem_xmps.push(entry_path);
+        } else if is_sidecar || is_xmp {
+            associated_files.push(entry_path);
+        }
+    }
+    let source_is_pair_jpeg = raw_pair_member
+        && source_stem != Some(source_os_filename)
+        && !crate::decode::formats::is_raw_file(source_image_path);
+    if !source_is_pair_jpeg {
+        associated_files.extend(stem_xmps);
+    }
+
+    Ok(associated_files)
+}
+#[cfg(test)]
+pub fn copy_files_blocking(
+    source_paths: Vec<String>,
+    destination_folder: String,
+) -> Result<crate::library::file_transfer::TransferSummary, String> {
+    self::copy_files_with_app(source_paths, destination_folder, None)
+}
+#[tauri::command]
+pub fn instagram_export_folder(
+    folder: Option<String>,
+    create: bool,
+    app_handle: AppHandle,
+) -> Result<String, String> {
+    let path = if let Some(folder) = folder.filter(|s| !s.trim().is_empty()) {
+        PathBuf::from(folder)
+    } else {
+        app_handle
+            .path()
+            .picture_dir()
+            .map_err(|e| e.to_string())?
+            .join("Instagram")
+            .join(chrono::Local::now().format("%Y-%m-%d").to_string())
+    };
+    if !path.is_absolute() {
+        return Err("Export folder must be an absolute path".into());
+    }
+    if create {
+        ensure_card_writable(&path)?;
+        fs::create_dir_all(&path).map_err(|e| format!("Could not create export folder: {e}"))?;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+#[tauri::command]
+pub fn open_export_folder(path: String) -> Result<(), String> {
+    let path = Path::new(&path);
+    if !path.is_dir() {
+        return Err("Export folder no longer exists".into());
+    }
+    #[cfg(target_os = "linux")]
+    let mut command = Command::new("xdg-open");
+    #[cfg(target_os = "macos")]
+    let mut command = Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut command = Command::new("explorer");
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    {
+        command.arg(path).spawn().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        Err("Opening an export folder is unavailable on this platform".into())
+    }
+}
+/// Trashes the planned files and syncs albums for what actually went. Files the trash refused stay
+/// on disk; the frontend asks before calling `delete_files_permanently` for them.
+pub(super) fn trash_planned_files(
+    app_handle: &AppHandle,
+    files: Vec<PathBuf>,
+    deletions: HashSet<String>,
+) -> Result<DeleteOutcome, String> {
+    if files.is_empty() {
+        return Ok(DeleteOutcome::default());
+    }
+    let outcome =
+        rapidroom_delete::trash_files(&files, &deletions, &rapidroom_delete::system_trash);
+    let unfinished: HashSet<&String> = outcome.unfinished_requests.iter().collect();
+    let finished: HashSet<String> = deletions
+        .iter()
+        .filter(|path| !unfinished.contains(path))
+        .cloned()
+        .collect();
+    sync_album_path_changes(app_handle, None, Some(&finished), None);
+    Ok(outcome)
+}
+/// What each delete choice would trash for these paths, for the delete dialog.
+#[tauri::command(async)]
+pub fn plan_delete_choices(
+    paths: Vec<String>,
+) -> Result<Vec<crate::library::delete_choices::ChoiceSummary>, String> {
+    let index = crate::export::derivatives::DerivativeIndex::load();
+    crate::library::delete_choices::plan_all_choices(&paths, &index)
+}
+/// Trashes what the chosen delete choice plans, only if that is exactly the list the dialog showed.
+#[tauri::command]
+pub fn delete_files_by_choice(
+    paths: Vec<String>,
+    choice: crate::library::delete_choices::DeleteChoice,
+    expected_files: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<DeleteOutcome, String> {
+    // Immich photos go through the plain delete, which also trashes the remote asset.
+    if paths
+        .iter()
+        .any(|path| crate::integrations::immich::is_remote(&parse_virtual_path(path).0))
+    {
+        return Err("Delete choices do not apply to Immich photos. Nothing was deleted.".into());
+    }
+    let index = crate::export::derivatives::DerivativeIndex::load();
+    let plan = crate::library::delete_choices::confirm_delete_choice(
+        &paths,
+        choice,
+        &expected_files,
+        &index,
+    )?;
+    let files: Vec<PathBuf> = plan.files.iter().map(PathBuf::from).collect();
+    let outcome = trash_planned_files(&app_handle, files.clone(), plan.deletions)?;
+    let trashed: Vec<PathBuf> = files
+        .into_iter()
+        .filter(|file| {
+            !outcome
+                .not_trashed
+                .contains(&file.to_string_lossy().into_owned())
+        })
+        .collect();
+    crate::export::derivatives::forget(&trashed);
+    Ok(outcome)
+}
+/// Permanent delete for the files the trash refused, after the user said yes.
+/// `requests` are the paths from `unfinished_requests`; their albums are synced afterwards.
+#[tauri::command]
+pub fn delete_files_permanently(
+    files: Vec<String>,
+    requests: Vec<String>,
+    app_handle: AppHandle,
+) -> Result<(), String> {
+    let files: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
+    for file in &files {
+        if !rapidroom_delete::is_plain_absolute(file) {
+            return Err(format!("Not a file path: {}", file.display()));
+        }
+        ensure_card_writable(file)?;
+    }
+    let failed = rapidroom_delete::delete_permanently(&files);
+    let failed_paths: Vec<PathBuf> = failed.iter().map(|(path, _)| path.clone()).collect();
+    let requests: HashSet<String> = requests.into_iter().collect();
+    let unfinished: HashSet<String> =
+        rapidroom_delete::unfinished_requests(&requests, &failed_paths)
+            .into_iter()
+            .collect();
+    let finished: HashSet<String> = requests.difference(&unfinished).cloned().collect();
+    sync_album_path_changes(&app_handle, None, Some(&finished), None);
+    match failed.first() {
+        None => Ok(()),
+        Some((path, error)) => Err(format!(
+            "Could not delete {} item(s); first: {}: {error}",
+            failed.len(),
+            path.display()
+        )),
+    }
+}
+/// Which of these paths are on a network share (the delete dialog says so before deleting).
+#[tauri::command(async)]
+pub fn paths_on_network_share(paths: Vec<String>) -> bool {
+    let mut checked = HashSet::new();
+    paths.iter().any(|path| {
+        let physical = parse_virtual_path(path).0;
+        let dir = physical.parent().unwrap_or(&physical).to_path_buf();
+        checked.insert(dir.clone()) && crate::library::linux_mounts::is_network_path(&dir)
+    })
 }

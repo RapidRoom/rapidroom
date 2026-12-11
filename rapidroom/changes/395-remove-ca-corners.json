@@ -1,0 +1,13 @@
+{
+  "id": "395-remove-ca-corners",
+  "title": "Improve Remove Chromatic Aberration in the corners",
+  "category": "fix",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "Continue well-supported photo measurements toward the corners with a bounded slope. Thin measurements retain the previous correction."
+}

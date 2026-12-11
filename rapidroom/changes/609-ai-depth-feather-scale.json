@@ -1,0 +1,12 @@
+{
+  "id": "ai-depth-mask-feather-scale",
+  "title": "The AI depth mask feather now scales with the output size, so the editor preview, thumbnails and the export show the same softness (the preview's feather is narrower than before and now matches the export)",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "The depth mask feather was a blur measured in output pixels, so a reduced preview blurred four times more of the photo than a full-size export. Full-size exports are unchanged; previews and thumbnails get a proportionally narrower feather."
+}
