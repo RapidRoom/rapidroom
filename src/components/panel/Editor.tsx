@@ -1731,9 +1731,11 @@ export default function Editor({
         const image = new Image();
         image.src = url;
         await image.decode().catch(() => {});
-        if (cacheKey) maskOverlayCache.put(cacheKey, url, overlayView);
+        // An overlay made for an edit that has since changed must not enter the cache.
+        const cacheable = !!cacheKey && useEditorStore.getState().adjustments === jsAdjustments;
+        if (cacheKey && cacheable) maskOverlayCache.put(cacheKey, url, overlayView);
         if (seq < maskOverlayCachedSeqRef.current || (!isLive && pendingOverlayRequestRef.current)) {
-          if (!cacheKey) URL.revokeObjectURL(url);
+          if (!cacheable) URL.revokeObjectURL(url);
           return;
         }
         maskOverlayViewRef.current = overlayView;

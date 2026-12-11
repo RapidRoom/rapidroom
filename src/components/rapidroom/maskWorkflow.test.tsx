@@ -201,6 +201,26 @@ describe('overlay hides for an edit', () => {
     expect(hidden()).toBe(false);
   });
 
+  it('O ignores a text field and an unchosen mask, but not a switch that was just clicked', async () => {
+    seedMasks(null);
+    await mount();
+    const field = document.createElement('input');
+    field.type = 'text';
+    document.body.appendChild(field);
+    field.focus();
+    await pressO();
+    expect(hidden()).toBe(false);
+    field.remove();
+    const box = overlaySwitch().querySelector('input')!;
+    box.focus();
+    await pressO();
+    expect(hidden()).toBe(true);
+    await pressO();
+    await act(async () => useEditorStore.setState({ activeMaskContainerId: null }));
+    await pressO();
+    expect(hidden()).toBe(false);
+  });
+
   it('shows the overlay when a mask with no edit is chosen', async () => {
     seedMasks(null);
     await mount();

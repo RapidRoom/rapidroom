@@ -45,6 +45,16 @@ describe('maskHoverOverlayDef', () => {
   });
 });
 
+describe('maskOverlayKey', () => {
+  it('tells a hovered shape from the same one-shape mask as chosen', () => {
+    const one = { ...masks[0], invert: false, opacity: 40, subMasks: [shape('a', SubMaskMode.Additive)] };
+    const hover = maskHoverOverlayDef([one], { containerId: 'm1', subMaskId: 'a' })!;
+    expect(maskOverlayKey(hover, null)).not.toBe(maskOverlayKey(one, null));
+    const whole = maskHoverOverlayDef([one], { containerId: 'm1', subMaskId: null })!;
+    expect(maskOverlayKey(hover, null)).not.toBe(maskOverlayKey(whole, null));
+  });
+});
+
 describe('MaskOverlayCache', () => {
   const view = (x: number, w: number, scale = 1) => ({
     region: [x, 0, w, 1] as [number, number, number, number],

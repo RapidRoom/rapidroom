@@ -41,8 +41,17 @@ export interface OverlayView {
 const containsRegion = ([x, y, w, h]: OverlayRegion, [ix, iy, iw, ih]: OverlayRegion, tolerance = 1e-3) =>
   ix >= x - tolerance && iy >= y - tolerance && ix + iw <= x + w + tolerance && iy + ih <= y + h + tolerance;
 
-export const maskOverlayKey = (maskDef: { id?: string; invert?: boolean; subMasks?: SubMask[] }, frame: unknown) =>
-  `${maskDef.id}|${maskDef.invert ? 1 : 0}|${(maskDef.subMasks ?? []).map((sm) => sm.id).join(',')}|${JSON.stringify(frame ?? null)}`;
+// A row's hover def and the chosen mask's def can name the same ids and still paint differently
+// (a shape switched off, a Subtract in front, the mask's Opacity), so the key names those too.
+export const maskOverlayKey = (
+  maskDef: { id?: string; invert?: boolean; opacity?: number; subMasks?: SubMask[] },
+  frame: unknown,
+) => {
+  const shapes = (maskDef.subMasks ?? [])
+    .map((sm) => `${sm.id}:${sm.visible === false ? 0 : 1}${sm.mode ?? ''}${sm.invert ? 'i' : ''}`)
+    .join(',');
+  return `${maskDef.id}|${maskDef.invert ? 1 : 0}|${maskDef.opacity ?? ''}|${shapes}|${JSON.stringify(frame ?? null)}`;
+};
 
 // The overlays painted since the edit last changed, so hovering back and forth over the list
 // shows a mask again without making it again. Any change to the edit empties it. A dropped
