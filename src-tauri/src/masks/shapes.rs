@@ -98,6 +98,23 @@ struct PenMaskParameters {
     feather: f32,
 }
 
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(default)]
+struct PolygonPoint {
+    x: f64,
+    y: f64,
+}
+
+// Corners only, in original-image pixels like the pen mask; Feather is the pen's 0-1 share
+// of the shape's size. Nothing renders until the outline is closed.
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct PolygonMaskParameters {
+    points: Vec<PolygonPoint>,
+    feather: f32,
+    is_initial_draw: Option<bool>,
+}
+
 impl Default for LinearMaskParameters {
     fn default() -> Self {
         Self {
@@ -660,6 +677,71 @@ fn flatten_pen(points: &[PenPoint], scale: f32, crop_offset: (f32, f32)) -> Vec<
     polygon
 }
 
+#[derive(Clone, Copy)]
+struct NearEdge<'a> {
+    start: f32,
+    end: f32,
+    edge: &'a Edge,
+    index: usize,
+}
+
+impl<'a> NearEdge<'a> {
+    fn new(edge: &'a Edge, index: usize, reach: f32) -> Self {
+        Self {
+            start: edge.x_range.0 - reach,
+            end: edge.x_range.1 + reach,
+            edge,
+            index,
+        }
+    }
+}
+
+fn near_edge_order(a: &NearEdge, b: &NearEdge) -> std::cmp::Ordering {
+    a.start
+        .total_cmp(&b.start)
+        .then_with(|| a.index.cmp(&b.index))
+}
+
+fn emit_row_distances(
+    crossings: &[(f32, i32)],
+    near: &[NearEdge],
+    py: f32,
+    xs: impl Iterator<Item = f32>,
+    reach: f32,
+    mut emit: impl FnMut(f32),
+) {
+    let (mut winding, mut crossed, mut entered) = (0, 0, 0);
+    let mut live: Vec<NearEdge> = Vec::new();
+    for px in xs {
+        while crossed < crossings.len() && crossings[crossed].0 < px {
+            winding += crossings[crossed].1;
+            crossed += 1;
+        }
+        while entered < near.len() && near[entered].start <= px {
+            live.push(near[entered]);
+            entered += 1;
+        }
+        live.retain(|entry| entry.end >= px);
+        let nearest = live
+            .iter()
+            .map(|entry| entry.edge.distance_sq(px, py))
+            .fold(reach * reach, f32::min)
+            .sqrt();
+        emit(if winding != 0 { -nearest } else { nearest });
+    }
+}
+
+fn near_edges_at(edges: &[Edge], py: f32, reach: f32) -> Vec<NearEdge<'_>> {
+    let mut near: Vec<NearEdge> = edges
+        .iter()
+        .enumerate()
+        .filter(|(_, edge)| edge.y_range.0 - reach <= py && edge.y_range.1 + reach >= py)
+        .map(|(index, edge)| NearEdge::new(edge, index, reach))
+        .collect();
+    near.sort_by(near_edge_order);
+    near
+}
+
 fn row_distances(
     edges: &[Edge],
     py: f32,
@@ -698,6 +780,167 @@ fn row_distances(
     }
 }
 
+struct RowEdgeEvents {
+    crossing_start: Vec<Vec<usize>>,
+    crossing_end: Vec<Vec<usize>>,
+    near_start: Vec<Vec<usize>>,
+    near_end: Vec<Vec<usize>>,
+}
+
+impl RowEdgeEvents {
+    fn new(edges: &[Edge], pys: &[f32], reach: f32) -> Option<Self> {
+        if !reach.is_finite()
+            || pys.iter().any(|py| !py.is_finite())
+            || pys.windows(2).any(|pair| pair[0] > pair[1])
+            || edges.iter().any(|edge| {
+                !edge.x0.is_finite()
+                    || !edge.y0.is_finite()
+                    || !edge.dx.is_finite()
+                    || !edge.dy.is_finite()
+                    || !edge.len_sq.is_finite()
+                    || !edge.x_range.0.is_finite()
+                    || !edge.x_range.1.is_finite()
+                    || !edge.y_range.0.is_finite()
+                    || !edge.y_range.1.is_finite()
+                    || !(edge.y0 + edge.dy).is_finite()
+            })
+        {
+            return None;
+        }
+
+        let mut events = Self {
+            crossing_start: vec![Vec::new(); pys.len()],
+            crossing_end: vec![Vec::new(); pys.len() + 1],
+            near_start: vec![Vec::new(); pys.len()],
+            near_end: vec![Vec::new(); pys.len() + 1],
+        };
+        for (index, edge) in edges.iter().enumerate() {
+            let other_y = edge.y0 + edge.dy;
+            if other_y != edge.y0 {
+                let low = edge.y0.min(other_y);
+                let high = edge.y0.max(other_y);
+                let start = pys.partition_point(|py| *py < low);
+                let end = pys.partition_point(|py| *py < high);
+                if start < end {
+                    events.crossing_start[start].push(index);
+                    events.crossing_end[end].push(index);
+                }
+            }
+
+            let low = edge.y_range.0 - reach;
+            let high = edge.y_range.1 + reach;
+            let start = pys.partition_point(|py| *py < low);
+            let end = pys.partition_point(|py| *py <= high);
+            if start < end {
+                events.near_start[start].push(index);
+                events.near_end[end].push(index);
+            }
+        }
+        Some(events)
+    }
+}
+
+struct ActiveEdges<'a> {
+    edges: &'a [Edge],
+    reach: f32,
+    crossing: Vec<usize>,
+    near: Vec<NearEdge<'a>>,
+}
+
+impl<'a> ActiveEdges<'a> {
+    fn new(edges: &'a [Edge], py: f32, reach: f32) -> Self {
+        Self {
+            edges,
+            reach,
+            crossing: edges
+                .iter()
+                .enumerate()
+                .filter(|(_, edge)| edge.crossing(py).is_some())
+                .map(|(index, _)| index)
+                .collect(),
+            near: near_edges_at(edges, py, reach),
+        }
+    }
+
+    fn advance(&mut self, events: &RowEdgeEvents, row: usize) {
+        for &index in &events.crossing_end[row] {
+            if let Ok(position) = self.crossing.binary_search(&index) {
+                self.crossing.remove(position);
+            }
+        }
+        for &index in &events.crossing_start[row] {
+            if let Err(position) = self.crossing.binary_search(&index) {
+                self.crossing.insert(position, index);
+            }
+        }
+        for &index in &events.near_end[row] {
+            let entry = NearEdge::new(&self.edges[index], index, self.reach);
+            if let Ok(position) = self
+                .near
+                .binary_search_by(|live| near_edge_order(live, &entry))
+            {
+                self.near.remove(position);
+            }
+        }
+        for &index in &events.near_start[row] {
+            let entry = NearEdge::new(&self.edges[index], index, self.reach);
+            let position = self
+                .near
+                .binary_search_by(|live| near_edge_order(live, &entry))
+                .unwrap_or_else(|position| position);
+            self.near.insert(position, entry);
+        }
+    }
+
+    fn emit(&self, py: f32, xs: impl Iterator<Item = f32>, emit: impl FnMut(f32)) {
+        let mut crossings: Vec<(f32, i32)> = self
+            .crossing
+            .iter()
+            .filter_map(|index| self.edges[*index].crossing(py))
+            .collect();
+        crossings.sort_by(|a, b| a.0.total_cmp(&b.0));
+        emit_row_distances(&crossings, &self.near, py, xs, self.reach, emit);
+    }
+}
+
+fn fill_pen_scanlines(
+    mask: &mut GrayImage,
+    bounds: (usize, usize, usize, usize),
+    edges: &[Edge],
+    reach: f32,
+    feather: f32,
+) -> bool {
+    let (x0, y0, x1, y1) = bounds;
+    let pys: Vec<f32> = (y0..=y1).map(|y| y as f32 + 0.5).collect();
+    let Some(events) = RowEdgeEvents::new(edges, &pys, reach) else {
+        return false;
+    };
+    const ROWS_PER_CHUNK: usize = 32;
+    let width = mask.width() as usize;
+    let pixels: &mut [u8] = mask.as_mut();
+    pixels[y0 * width..(y1 + 1) * width]
+        .par_chunks_mut(width * ROWS_PER_CHUNK)
+        .enumerate()
+        .for_each(|(chunk, pixels)| {
+            let first = chunk * ROWS_PER_CHUNK;
+            let mut active = ActiveEdges::new(edges, pys[first], reach);
+            for (offset, row) in pixels.chunks_mut(width).enumerate() {
+                let row_index = first + offset;
+                if offset > 0 {
+                    active.advance(&events, row_index);
+                }
+                let mut values = row[x0..=x1].iter_mut();
+                let centers = (x0..=x1).map(|x| x as f32 + 0.5);
+                active.emit(pys[row_index], centers, |distance| {
+                    if let Some(value) = values.next() {
+                        *value = coverage_byte(edge_coverage(distance, feather));
+                    }
+                });
+            }
+        });
+    true
+}
+
 pub fn generate_pen_bitmap(
     params_value: &Value,
     width: u32,
@@ -707,6 +950,46 @@ pub fn generate_pen_bitmap(
 ) -> GrayImage {
     let params: PenMaskParameters =
         serde_json::from_value(params_value.clone()).unwrap_or_default();
+    render_pen(&params, width, height, scale, crop_offset)
+}
+
+/// A polygon is a pen path whose anchors have no handles, so it fills with the pen's
+/// non-zero winding rule: a self-crossing outline fills every loop it makes.
+pub fn generate_polygon_bitmap(
+    params_value: &Value,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+) -> GrayImage {
+    let params: PolygonMaskParameters =
+        serde_json::from_value(params_value.clone()).unwrap_or_default();
+    if params.is_initial_draw == Some(true) || params.points.len() < 3 {
+        return GrayImage::new(width, height);
+    }
+    let pen = PenMaskParameters {
+        points: params
+            .points
+            .iter()
+            .map(|point| PenPoint {
+                x: point.x,
+                y: point.y,
+                ..PenPoint::default()
+            })
+            .collect(),
+        closed: true,
+        feather: params.feather,
+    };
+    render_pen(&pen, width, height, scale, crop_offset)
+}
+
+fn render_pen(
+    params: &PenMaskParameters,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+) -> GrayImage {
     let mut mask = GrayImage::new(width, height);
     if !params.closed || params.points.len() < 2 {
         return mask;
@@ -749,15 +1032,17 @@ pub fn generate_pen_bitmap(
     };
 
     if step <= 1.0 {
-        fill_within(&mut mask, bounds, |py, x0, span| {
-            let mut values = span.iter_mut();
-            let centers = (x0..x0 + values.len()).map(|x| x as f32 + 0.5);
-            row_distances(&edges, py, centers, reach, |distance| {
-                if let Some(value) = values.next() {
-                    *value = coverage_byte(edge_coverage(distance, feather));
-                }
+        if !fill_pen_scanlines(&mut mask, bounds, &edges, reach, feather) {
+            fill_within(&mut mask, bounds, |py, x0, span| {
+                let mut values = span.iter_mut();
+                let centers = (x0..x0 + values.len()).map(|x| x as f32 + 0.5);
+                row_distances(&edges, py, centers, reach, |distance| {
+                    if let Some(value) = values.next() {
+                        *value = coverage_byte(edge_coverage(distance, feather));
+                    }
+                });
             });
-        });
+        }
         return mask;
     }
 
@@ -955,131 +1240,17 @@ pub fn generate_flow_bitmap(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn directed_linear_boundaries_cover_the_expected_half_plane_and_feather() {
-        let parameters = |start_x, start_y, end_x, end_y, range| {
-            json!({
-                "startX":start_x,"startY":start_y,"endX":end_x,"endY":end_y,"range":range
-            })
-        };
-        let horizontal = generate_linear_bitmap(
-            &parameters(16.0, 48.0, 112.0, 48.0, 8.0),
-            128,
-            96,
-            1.0,
-            (0.0, 0.0),
-        );
-        for (y, expected) in [(0, 255), (40, 255), (48, 127), (56, 0), (95, 0)] {
-            assert_eq!(horizontal.get_pixel(64, y)[0], expected);
-        }
-        let vertical = generate_linear_bitmap(
-            &parameters(64.0, 16.0, 64.0, 80.0, 8.0),
-            128,
-            96,
-            1.0,
-            (0.0, 0.0),
-        );
-        assert_eq!(vertical.get_pixel(0, 48)[0], 0);
-        assert_eq!(vertical.get_pixel(64, 48)[0], 127);
-        assert_eq!(vertical.get_pixel(72, 48)[0], 255);
-        let diagonal = generate_linear_bitmap(
-            &parameters(16.0, 16.0, 80.0, 80.0, 8.0),
-            128,
-            96,
-            1.0,
-            (0.0, 0.0),
-        );
-        assert_eq!(diagonal.get_pixel(80, 16)[0], 255);
-        assert_eq!(diagonal.get_pixel(16, 80)[0], 0);
-        assert_eq!(diagonal.get_pixel(48, 48)[0], 127);
-        let near_horizontal = generate_linear_bitmap(
-            &parameters(16.0, 48.0, 112.0, 48.001, 8.0),
-            128,
-            96,
-            1.0,
-            (0.0, 0.0),
-        );
-        let reversed = generate_linear_bitmap(
-            &parameters(112.0, 48.0, 16.0, 48.0, 8.0),
-            128,
-            96,
-            1.0,
-            (0.0, 0.0),
-        );
-        for ((plain, near), reversed) in horizontal
-            .as_raw()
-            .iter()
-            .zip(near_horizontal.as_raw())
-            .zip(reversed.as_raw())
-        {
-            assert!(plain.abs_diff(*near) <= 1);
-            assert!((i16::from(*plain) + i16::from(*reversed) - 255).abs() <= 1);
-        }
-        let reduced = generate_linear_bitmap(
-            &parameters(16.0, 48.0, 112.0, 48.0, 8.0),
-            64,
-            48,
-            0.5,
-            (0.0, 0.0),
-        );
-        for (x, y, pixel) in reduced.enumerate_pixels() {
-            assert_eq!(*pixel, *horizontal.get_pixel(x * 2, y * 2));
-        }
-        let near_edge = generate_linear_bitmap(
-            &parameters(16.0, 94.0, 112.0, 94.0, 10.0),
-            128,
-            96,
-            1.0,
-            (0.0, 0.0),
-        );
-        assert!(near_edge.as_raw().iter().all(|value| *value > 0));
-        let empty = generate_linear_bitmap(
-            &parameters(64.0, 48.0, 64.0, 48.0, 8.0),
-            128,
-            96,
-            1.0,
-            (0.0, 0.0),
-        );
-        assert!(empty.as_raw().iter().all(|value| *value == 0));
-    }
-}
+#[path = "rapidroom_shapes_tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod imported_flow_precision_tests {
-    use super::*;
-    use serde_json::json;
+#[path = "rapidroom_shapes_polygon_tests.rs"]
+mod polygon_tests;
 
-    #[test]
-    fn tiny_imported_dabs_accumulate_and_erase_before_final_quantization() {
-        let line = json!({"tool":"brush","brushSize":8,"feather":0,"flow":0.01,"points":[{"x":10,"y":10}]});
-        let mut params = json!({"lines":vec![line;100]});
-        let legacy = generate_flow_bitmap(&params, 20, 20, 1.0, (0.0, 0.0));
-        assert_eq!(legacy.get_pixel(10, 10)[0], 0);
-        params["highPrecisionAccumulation"] = json!(true);
-        let precise = generate_flow_bitmap(&params, 20, 20, 1.0, (0.0, 0.0));
-        assert_eq!(precise.get_pixel(10, 10)[0], 3);
-        assert_eq!(precise.get_pixel(0, 0)[0], 0);
-        params["lines"].as_array_mut().unwrap().push(json!({"tool":"eraser","brushSize":8,"feather":0,"flow":100,"points":[{"x":10,"y":10}]}));
-        let erased = generate_flow_bitmap(&params, 20, 20, 1.0, (0.0, 0.0));
-        assert_eq!(erased.get_pixel(10, 10)[0], 0);
-    }
+#[cfg(test)]
+#[path = "rapidroom_shapes_pen_raster_reference_tests.rs"]
+mod pen_raster_reference_tests;
 
-    #[test]
-    fn existing_flow_parameters_keep_their_previous_rounding() {
-        let line = json!({"tool":"brush","brushSize":8,"feather":0,"flow":5.69,"points":[{"x":10,"y":10}]});
-        let mut params = json!({"lines":[line.clone(),line]});
-        assert_eq!(
-            generate_flow_bitmap(&params, 20, 20, 1.0, (0.0, 0.0)).get_pixel(10, 10)[0],
-            29
-        );
-        params["highPrecisionAccumulation"] = json!(true);
-        assert_eq!(
-            generate_flow_bitmap(&params, 20, 20, 1.0, (0.0, 0.0)).get_pixel(10, 10)[0],
-            28
-        );
-    }
-}
+#[cfg(test)]
+#[path = "rapidroom_shapes_imported_flow_precision_tests.rs"]
+mod imported_flow_precision_tests;

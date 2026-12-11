@@ -11,6 +11,7 @@ import { useLibraryStore } from '../../../store/useLibraryStore';
 import { expandGroupedPaths } from '../../../utils/imageGrouping';
 import { keywordAddNeeded, reportFailedTagWrites, type TagChange } from '../../../utils/tagChange';
 import { toast } from 'react-toastify';
+import { getGroupingMode } from '../../../utils/groupingMode';
 
 interface TaggingSubMenuProps {
   paths: string[];
@@ -48,7 +49,7 @@ export default function TaggingSubMenu({
   }, []);
 
   const getPathsToUpdate = () =>
-    expandGroupedPaths(useLibraryStore.getState().imageList, paths, appSettings?.grouping ?? 'off');
+    expandGroupedPaths(useLibraryStore.getState().imageList, paths, getGroupingMode(appSettings?.grouping));
 
   const handleAddTag = async (tagToAdd: string) => {
     const newTagValue = tagToAdd.trim().toLowerCase();
@@ -120,10 +121,10 @@ export default function TaggingSubMenu({
                   exit="exit"
                   onClick={() => handleRemoveTag(tagItem)}
                   data-tooltip={t('menus.tagging.removeTooltip', { tag: tagItem.tag })}
-                  className="flex items-center gap-1 bg-bg-primary text-text-primary text-xs font-medium px-2 py-1 rounded-sm group cursor-pointer"
+                  className="flex items-center gap-1 max-w-full bg-bg-primary text-text-primary text-xs font-medium px-2 py-1 rounded-sm group cursor-pointer"
                 >
-                  <span>{tagItem.tag}</span>
-                  <span className="rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
+                  <span className="min-w-0 break-all">{tagItem.tag}</span>
+                  <span className="shrink-0 rounded-full group-hover:bg-black/20 p-0.5 transition-colors">
                     <X size={12} />
                   </span>
                 </motion.div>

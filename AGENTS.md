@@ -19,6 +19,15 @@ When a session is started with "take the next cloud issue":
 4. One issue per session. Open a PR into `main` titled `#<issue> <summary>` that closes the issue. Then stop.
 5. **Keep your PR mergeable.** Other sessions merge into `main` while yours is open. When your PR conflicts, merge `main` into your branch (don't force-push over reviewed commits). Keep every independent `rapidroom/changes/*.json` record and every `CREDITS.md` row. Do not regenerate `CHANGES.md` or the README status block in PRs. Run `node rapidroom/status.mjs --check`, rerun applicable checks, and push. Code conflicts with another PR: keep both behaviours, and say in a PR comment what you did.
 
+## Keep RapidRoom code in its own files
+
+Every line RapidRoom adds inside a file shared with upstream makes the next upstream sync harder. Since 2026-12-07 (maintainer decision, #512):
+
+- Put new RapidRoom functions, components, shaders and tests in RapidRoom files: `rapidroom_*.rs` modules, `src/**/rapidroom/` directories or `rapidroom*.ts(x)` files, `src/i18n/locales/rapidroom/`, and the `rapidroom/` directory.
+- Edit an upstream file only where it must call or hook into RapidRoom code, and keep that change to a few lines.
+- This also applies to bug fixes in upstream code. Fix the upstream line in place when the fix is small, and offer it upstream. Put any larger helper, and its tests, in a RapidRoom file.
+- In the PR, say which upstream files you touched and why each change could not live in a RapidRoom file.
+
 ## Harvesting from forks
 
 - **Keep authorship:** `git cherry-pick -x <sha>`. If you have to adapt a change, keep the original author on the commit (`--author`), or add a `Co-authored-by:` trailer plus a `(from <fork>@<sha>)` line.
@@ -73,7 +82,7 @@ Don't run full builds, clippy or the full test suite on a shared machine. Push t
 
 - **Agent build** (`.github/workflows/agent-build.yml`) is started by hand. It works on any branch, tag or commit of RapidRoom, or of a fork such as `yojen7/RapidRAW` (the `repo` input), so it also covers upstream-PR branches. It runs on Ubuntu 22.04, so the binary runs on newer glibc.
   - `mode=build` (the default) builds a release binary with `tauri build --no-bundle`. `features` adds Cargo features, for example `mcp`. It uploads `rapidroom` (and `rapidroom-mcp-stdio` when built), `BUILD.json` and `SHA256SUMS` as an artifact kept for 7 days.
-  - `mode=check` runs `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` and `cargo test --lib`, and uploads nothing. It installs `rustfmt` and `clippy` itself, so a branch that pins its own toolchain still works.
+  - `mode=check` runs `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --lib`, a terminal-feature clippy pass and the terminal-filtered library tests, and uploads nothing. It installs `rustfmt` and `clippy` itself, so a branch that pins its own toolchain still works.
   - ```sh
     gh workflow run agent-build.yml -R RapidRoom/rapidroom -f ref=<branch|tag|sha> [-f repo=yojen7/RapidRAW] [-f features=mcp] [-f mode=check]
     gh run download <run-id> -R RapidRoom/rapidroom -n rapidroom-<label>

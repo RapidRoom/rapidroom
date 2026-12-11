@@ -647,9 +647,24 @@ export const splitItem = (project: VideoProject, id: string, time: Ticks): Video
   const link = locateItem(project, id)?.item.link ? uuidv4() : undefined;
   const split = splitOne(project, id, time, link);
   if (split === project) return project;
-  return linkedIds(project, [id])
+  const starts = new Map(linkedIds(project, [id]).map((member) => [member, locateItem(project, member)?.item.start]));
+  // Splitting the first member can slide its partners (a shorter head shrinks the transition overlap), so each
+  // partner is cut at the same distance from its own start, measured in the project as it is now.
+  const result = [...starts.keys()]
     .filter((member) => member !== id)
-    .reduce((current, member) => splitOne(current, member, time, link), split);
+    .reduce((current, member) => {
+      const was = starts.get(member);
+      const now = locateItem(current, member)?.item.start;
+      return splitOne(current, member, was === undefined || now === undefined ? time : time + (now - was), link);
+    }, split);
+  if (!link) return result;
+  const tails = [...result.videoTracks, ...result.audioTracks]
+    .flatMap((track) => track.items as Array<TimelineItem>)
+    .filter((item) => item.link === link);
+  if (tails.length > 1) return result;
+  // Only one piece was actually cut: it has no partner, so it must not carry a link.
+  const lone = tails[0];
+  return lone ? updateItem<TimelineItem>(result, lone.id, ({ link: _link, ...rest }) => rest as TimelineItem) : result;
 };
 
 const trimLimits = (project: VideoProject, item: TimelineItem, mediaDuration: Ticks) => {
@@ -1141,9 +1156,12 @@ export const nudgeItems = (project: VideoProject, ids: Array<string>, delta: Tic
 };
 
 export const splitAll = (project: VideoProject, time: Ticks) =>
-  allItems(project)
-    .filter((item) => time > item.start && time < itemEnd(item))
-    .reduce((current, item) => splitItem(current, item.id, time), project);
+  groupLeaders(
+    project,
+    allItems(project)
+      .filter((item) => time > item.start && time < itemEnd(item))
+      .map((item) => item.id),
+  ).reduce((current, id) => splitItem(current, id, time), project);
 
 export const markerAt = (project: VideoProject, time: Ticks) =>
   project.markers.find((marker) => marker.time === time) ?? null;
@@ -1813,11 +1831,9 @@ export const overwriteItemAt = (
   durations: MediaDurations,
 ) => sparingLocked(project, (current) => overwriteAt(current, item, target, time, durations));
 
-const snapItem = (item: TimelineItem, fps: FrameRate, ripple: boolean): TimelineItem => {
+const snapItem = (item: TimelineItem, fps: FrameRate): TimelineItem => {
   const start = snapTicks(item.start, fps);
-  const duration = ripple
-    ? Math.max(minItemDuration(fps), snapTicks(item.duration, fps))
-    : Math.max(minItemDuration(fps), snapTicks(itemEnd(item), fps) - start);
+  const duration = Math.max(minItemDuration(fps), snapTicks(itemEnd(item), fps) - start);
   const snapped = {
     ...item,
     start,
@@ -1839,18 +1855,48 @@ const snapItem = (item: TimelineItem, fps: FrameRate, ripple: boolean): Timeline
   return clampFades(withTransition, fps);
 };
 
-export const withFrameRate = (project: VideoProject, fps: FrameRate): VideoProject =>
-  tidy({
-    ...project,
-    settings: { ...project.settings, fps },
+const snapMain = (project: VideoProject, items: Array<VisualItem>, fps: FrameRate): Array<VisualItem> => {
+  let end = 0;
+  const placed: Array<VisualItem> = [];
+  items.forEach((item) => {
+    const snapped = snapItem(item, fps) as VisualItem;
+    const gap = gapOf(item) > 0 ? Math.max(0, snapped.start - end) : 0;
+    const lead = withGap(snapped, gap);
+    const start = Math.max(0, end - (gap > 0 ? 0 : transitionOverlap(project, placed[placed.length - 1], lead))) + gap;
+    const duration = Math.max(minItemDuration(fps), itemEnd(snapped) - start);
+    placed.push({ ...lead, start, duration });
+    end = start + duration;
+  });
+  return placed;
+};
+
+const snapRange = (range: TimeRange | null | undefined, fps: FrameRate): TimeRange | null | undefined =>
+  range && { start: snapTicks(range.start, fps), end: snapTicks(range.end, fps) };
+
+export const withFrameRate = (project: VideoProject, fps: FrameRate): VideoProject => {
+  const rated = { ...project, settings: { ...project.settings, fps } };
+  const main = snapMain(rated, project.videoTracks[0].items, fps);
+  const placed = new Map(main.filter((item) => item.link).map((item) => [item.link, item]));
+  const was = new Map(project.videoTracks[0].items.filter((item) => item.link).map((item) => [item.link, item]));
+  const snapLinked = <T extends TimelineItem>(item: T): T => {
+    const snapped = snapItem(item, fps) as T;
+    const old = was.get(item.link);
+    const now = placed.get(item.link);
+    return old && now && old.start === item.start && old.duration === item.duration
+      ? { ...snapped, start: now.start, duration: now.duration }
+      : snapped;
+  };
+  return tidy({
+    ...rated,
     videoTracks: project.videoTracks.map((track, index) => ({
       ...track,
-      items: track.items.map((item) => snapItem(item, fps, index === 0) as VisualItem),
+      items: index === 0 ? main : track.items.map((item) => snapLinked(item) as VisualItem),
     })),
     audioTracks: project.audioTracks.map((track) => ({
       ...track,
-      items: track.items.map((item) => snapItem(item, fps, false) as AudioItem),
+      items: track.items.map((item) => snapLinked(item) as AudioItem),
     })),
+    range: snapRange(project.range, fps),
     markers: project.markers.map((marker) => ({ ...marker, time: snapTicks(marker.time, fps) })),
     captions: project.captions && {
       ...project.captions,
@@ -1864,6 +1910,7 @@ export const withFrameRate = (project: VideoProject, fps: FrameRate): VideoProje
       }),
     },
   });
+};
 
 export interface KeyRef {
   channel: string;

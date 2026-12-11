@@ -1,0 +1,14 @@
+{
+  "id": "shrink-b1-rust-tests",
+  "title": "Keep RapidRoom's Rust tests out of files shared with upstream",
+  "category": "ci",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (fork shrink, part of #512)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Moves 100 inline RapidRoom test modules (about 13,900 lines) out of upstream-shared Rust files into rapidroom_*_tests.rs files, loaded with #[path]. Module paths, test names and bodies are unchanged, so the same tests run. No behaviour change."
+}

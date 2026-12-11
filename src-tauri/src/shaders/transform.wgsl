@@ -24,6 +24,9 @@ struct Params {
     flip: vec2<u32>,
     grain: vec4<u32>,
     sony_knots: array<vec4<f32>, 4>,
+    sony_span: vec4<f32>,
+    tca_auto_red: vec4<f32>,
+    tca_auto_blue: vec4<f32>,
 }
 
 @group(0) @binding(7) var<uniform> params: Params;
@@ -34,6 +37,7 @@ const WARP_VIGNETTE: u32 = 4u;
 const WARP_DISTORTION: u32 = 8u;
 const WARP_SONY: u32 = 16u;
 const WARP_SONY_CLAMP: u32 = 32u;
+const WARP_TCA_AUTO: u32 = 64u;
 const FRAME_ROTATE: u32 = 1u;
 
 fn sample_inside(p: vec2<f32>, size: vec2<u32>, clamp_edges: bool) -> vec3<f32> {
@@ -79,15 +83,28 @@ fn tca_point(c: vec2<f32>, p: vec2<f32>, k: vec3<f32>) -> vec2<f32> {
     return c + d * (k.x + r * (k.y + r * k.z));
 }
 
+// Remove Chromatic Aberration: quartic scale with bounded continuation toward the corner.
+fn tca_auto_point(c: vec2<f32>, p: vec2<f32>, k: vec4<f32>, table: vec3<f32>) -> vec2<f32> {
+    let d = p - c;
+    let radius = length(d);
+    let r = radius * sqrt(params.max_radius_sq_inv);
+    let limited = min(r, k.w);
+    let r2 = limited * limited;
+    let rt = radius * params.tca_scale;
+    let scale = table.x + rt * (table.y + rt * table.z);
+    return c + d * (scale + k.x + r2 * (k.y + r2 * k.z) + auto_ca_corner_extension(k, r));
+}
+
 fn sony_knot(index: u32) -> f32 {
     return params.sony_knots[index / 4u][index % 4u];
 }
 
 fn sony_factor(radius: f32) -> f32 {
-    let position = clamp(radius * 15.0 - 0.5, 0.0, 15.0);
+    let span = params.sony_span.x;
+    let position = clamp(radius * span - 0.5, 0.0, span);
     let left = u32(position);
     let low = sony_knot(left);
-    let high = sony_knot(min(left + 1u, 15u));
+    let high = sony_knot(min(left + 1u, u32(span)));
     return 1.0 + (low + (position - f32(left)) * (high - low));
 }
 
@@ -125,7 +142,13 @@ fn tf_warp(@builtin(global_invocation_id) id: vec3<u32>) {
                 p = c + d * (1.0 + r * (k.x + r * (k.y + r * (k.z + r * k.w))));
             }
         }
-        if ((flags & WARP_TCA) != 0u) {
+        if ((flags & WARP_TCA_AUTO) != 0u) {
+            rgb = vec3<f32>(
+                sample_channel(tca_auto_point(c, p, params.tca_auto_red, params.tca_red), size, 0u),
+                sample_channel(p, size, 1u),
+                sample_channel(tca_auto_point(c, p, params.tca_auto_blue, params.tca_blue), size, 2u),
+            );
+        } else if ((flags & WARP_TCA) != 0u) {
             rgb = vec3<f32>(
                 sample_channel(tca_point(c, p, params.tca_red), size, 0u),
                 sample_channel(p, size, 1u),
@@ -210,7 +233,7 @@ fn tf_downscale(@builtin(global_invocation_id) id: vec3<u32>) {
             for (var x = lo.x; x < hi.x; x++) {
                 let wx = max(min(end.x, f32(x + 1u)) - max(start.x, f32(x)), 0.0) * inv.x;
                 if (wx <= 0.0) { continue; }
-                acc += max(textureLoad(t0, vec2<u32>(x, y), 0).rgb, vec3<f32>(0.0)) * (wx * wy);
+                acc += textureLoad(t0, vec2<u32>(x, y), 0).rgb * (wx * wy);
             }
         }
     }

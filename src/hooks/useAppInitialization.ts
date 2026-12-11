@@ -27,8 +27,11 @@ import {
 import { Invokes } from '../types/invokes';
 import { AppSettings, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from '../types/settings';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'react-toastify';
 import type { i18n as I18n } from 'i18next';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
+import { withoutSharpnessFilter } from '../utils/focusScores';
+import { useApplyClassicLook } from './rapidroom/useClassicLook';
 
 interface PreloadedLibraryData {
   currentPath?: string;
@@ -188,6 +191,7 @@ export const useAppInitialization = ({
       invoke<boolean>(Invokes.IsTerminalSupported).catch(() => false),
     ])
       .then(async ([settings, isTetheringSupported, isTerminalSupported]) => {
+        useSettingsStore.setState({ settingsWritable: true });
         if (
           !settings.copyPasteSettings ||
           !settings.copyPasteSettings.includedAdjustments ||
@@ -227,7 +231,7 @@ export const useAppInitialization = ({
         if (filterCriteria) {
           setFilterCriteria((prev: FilterCriteria) => ({
             ...prev,
-            ...filterCriteria,
+            ...withoutSharpnessFilter(filterCriteria),
             ratingOperator: filterCriteria.ratingOperator ?? (filterCriteria.ratingExact ? 'eq' : 'gte'),
             rawStatus: filterCriteria.rawStatus || RawStatus.All,
             editedStatus: filterCriteria.editedStatus || EditedStatus.All,
@@ -331,6 +335,8 @@ export const useAppInitialization = ({
       })
       .catch((err) => {
         console.error('Failed to load settings:', err);
+        useSettingsStore.setState({ settingsWritable: false });
+        toast.error(i18n.t('settings.loadFailed', { error: String(err) }));
         setAppSettings({
           lastRootPath: null,
           theme: DEFAULT_THEME_ID as Theme,
@@ -418,8 +424,9 @@ export const useAppInitialization = ({
 
   useEffect(() => {
     if (isInitialMount.current || !appSettings) return;
-    if (JSON.stringify(appSettings.filterCriteria) !== JSON.stringify(filterCriteria)) {
-      handleSettingsChange({ ...appSettings, filterCriteria });
+    const persisted = withoutSharpnessFilter(filterCriteria);
+    if (JSON.stringify(appSettings.filterCriteria) !== JSON.stringify(persisted)) {
+      handleSettingsChange({ ...appSettings, filterCriteria: persisted });
     }
   }, [filterCriteria, appSettings, handleSettingsChange]);
 
@@ -532,6 +539,8 @@ export const useAppInitialization = ({
         });
     }
   }, [appSettings?.enableFolderImageCounts, appSettings?.folderTreeSort?.key]);
+
+  useApplyClassicLook();
 
   useEffect(() => {
     const root = document.documentElement;

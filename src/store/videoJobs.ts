@@ -164,6 +164,8 @@ export function jobStatusFeed<S>(
         stale = false;
         await update(publish);
       } while (stale);
+    } catch (error) {
+      console.error(`Could not refresh ${kind} status`, error);
     } finally {
       refreshing = false;
     }

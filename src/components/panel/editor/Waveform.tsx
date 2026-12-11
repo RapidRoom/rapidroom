@@ -4,6 +4,8 @@ import { AlertOctagon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DisplayMode } from '../../../utils/adjustments';
 import { useEditorStore } from '../../../store/useEditorStore';
+import { ScopeMaskBadge, ScopeMaskToggle } from './ScopeMaskToggle';
+import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 
 interface WaveformProps {
   hasWaveform: boolean;
@@ -471,6 +473,7 @@ function Waveform({
   theme,
 }: WaveformProps) {
   const { t } = useTranslation();
+  const classic = useClassicVariant() !== null;
   const [isHovered, setIsHovered] = useState(false);
   const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -516,7 +519,7 @@ function Waveform({
 
   return (
     <div
-      className="relative w-full h-full bg-surface rounded-lg overflow-hidden border-border-color shadow-inner"
+      className={`relative w-full h-full bg-surface rounded-lg overflow-hidden border-border-color shadow-inner${classic ? ' classic-scope' : ''}`}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
@@ -524,7 +527,7 @@ function Waveform({
         className="absolute inset-0 z-0 pointer-events-none"
         style={{
           isolation: 'isolate',
-          filter: isLightTheme ? 'invert(1) hue-rotate(180deg)' : 'none',
+          filter: isLightTheme && !classic ? 'invert(1) hue-rotate(180deg)' : 'none',
           transition: 'filter 0.3s ease',
         }}
       >
@@ -583,6 +586,7 @@ function Waveform({
         </AnimatePresence>
         {isReady && !isVectorscope && <SdrWhiteMarker horizontal={!isHistogram} />}
       </div>
+      <ScopeMaskBadge />
 
       <AnimatePresence>
         {isHovered && (
@@ -600,6 +604,7 @@ function Waveform({
               transition={{ duration: 0.1, ease: 'easeOut', delay: 0.05 }}
               className="flex items-center justify-center gap-1 p-1 bg-surface/90 backdrop-blur-md rounded-lg w-full shadow-lg border border-white/5"
             >
+              <ScopeMaskToggle />
               {onToggleClipping && (
                 <>
                   <button

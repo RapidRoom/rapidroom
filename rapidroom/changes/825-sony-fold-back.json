@@ -1,0 +1,14 @@
+{
+  "id": "sony-fold-back",
+  "title": "Negative manual distortion no longer folds the frame when a Sony distortion table is active",
+  "category": "fix",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "rapidroom_only": true,
+  "notes": "With Auto lens correction on a Sony ARW, manual Distortion of about −15 or lower could peak inside the frame and mirror the edges. The crop now keeps the corner inside that peak, the same fold-back the lens model already applies. Distortion 0, mild negative values, and positive values keep the previous crop."
+}

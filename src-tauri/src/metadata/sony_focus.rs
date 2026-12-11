@@ -3,6 +3,8 @@
 //! The metres are shown in the metadata panel. They are not written to
 //! `SubjectDistance`, which lens correction already reads.
 
+use crate::decode::rapidroom_image_loader::RawBytes;
+
 /// Exiftool `Decipher` for tags 0x2010 and 0x94xx: byte `b` becomes `(b³ mod 249)`,
 /// and bytes 249–255 stay put. Built the same way as `Sony.pm`'s translation table.
 const DECIPHER: [u8; 256] = decipher_table();
@@ -24,7 +26,7 @@ const fn decipher_table() -> [u8; 256] {
 }
 
 /// Printed focus distance for a Sony raw, or nothing when exiftool would omit it.
-pub(crate) fn focus_distance(file_bytes: &[u8]) -> Option<String> {
+pub(crate) fn focus_distance<B: RawBytes + ?Sized>(file_bytes: &B) -> Option<String> {
     let tiff = Tiff::open(file_bytes)?;
     let ifd0 = tiff
         .u32(4)
@@ -62,7 +64,7 @@ pub(crate) fn focus_distance(file_bytes: &[u8]) -> Option<String> {
     for_entries(&tiff, maker_ifd, |tag, kind, count, value_at| {
         if tag == 0x9400
             && let Some((offset, _)) = located(&tiff, kind, count, value_at)
-            && let Some(&first) = file_bytes.get(offset)
+            && let Some(first) = byte_at(file_bytes, offset)
             && matches!(first, 0x5E | 0xE7 | 0x04)
         {
             // Exiftool sets DoubleCipher when Tag9400's first byte is already
@@ -73,10 +75,10 @@ pub(crate) fn focus_distance(file_bytes: &[u8]) -> Option<String> {
             && count > 0x2D
             && let Some((offset, size)) = located(&tiff, kind, count, value_at)
             && size > 0x2D
-            && let Some(&first) = file_bytes.get(offset)
+            && let Some(first) = byte_at(file_bytes, offset)
             && first != 0x05
             && first != 0xFF
-            && let Some(&byte) = file_bytes.get(offset + 0x2D)
+            && let Some(byte) = byte_at(file_bytes, offset + 0x2D)
         {
             focus_byte = Some(byte);
         }
@@ -207,8 +209,12 @@ fn scientific(digits: &[u8], exp: i32) -> String {
     out
 }
 
-pub(super) fn maker_note_has_header(bytes: &[u8], offset: usize) -> bool {
-    let Some(head) = bytes.get(offset..offset.saturating_add(12)) else {
+fn byte_at<B: RawBytes + ?Sized>(bytes: &B, at: usize) -> Option<u8> {
+    bytes.range(at as u64, 1)?.first().copied()
+}
+
+pub(super) fn maker_note_has_header<B: RawBytes + ?Sized>(bytes: &B, offset: usize) -> bool {
+    let Some(head) = bytes.range(offset as u64, 12) else {
         return false;
     };
     head.starts_with(b"SONY DSC \0")
@@ -218,14 +224,14 @@ pub(super) fn maker_note_has_header(bytes: &[u8], offset: usize) -> bool {
         || head.starts_with(b"VHAB     \0")
 }
 
-pub(super) struct Tiff<'a> {
-    pub(super) data: &'a [u8],
+pub(super) struct Tiff<'a, B: ?Sized = [u8]> {
+    pub(super) data: &'a B,
     little: bool,
 }
 
-impl<'a> Tiff<'a> {
-    pub(super) fn open(data: &'a [u8]) -> Option<Self> {
-        let little = match data.get(..2)? {
+impl<'a, B: RawBytes + ?Sized> Tiff<'a, B> {
+    pub(super) fn open(data: &'a B) -> Option<Self> {
+        let little = match &*data.range(0, 2)? {
             b"II" => true,
             b"MM" => false,
             _ => return None,
@@ -238,7 +244,7 @@ impl<'a> Tiff<'a> {
     }
 
     pub(super) fn u16(&self, at: usize) -> Option<u16> {
-        let bytes: [u8; 2] = self.data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        let bytes: [u8; 2] = (*self.data.range(at as u64, 2)?).try_into().ok()?;
         Some(if self.little {
             u16::from_le_bytes(bytes)
         } else {
@@ -255,7 +261,7 @@ impl<'a> Tiff<'a> {
     }
 
     pub(super) fn u32(&self, at: usize) -> Option<u32> {
-        let bytes: [u8; 4] = self.data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        let bytes: [u8; 4] = (*self.data.range(at as u64, 4)?).try_into().ok()?;
         Some(if self.little {
             u32::from_le_bytes(bytes)
         } else {
@@ -264,8 +270,8 @@ impl<'a> Tiff<'a> {
     }
 }
 
-pub(super) fn for_entries(
-    tiff: &Tiff<'_>,
+pub(super) fn for_entries<B: RawBytes + ?Sized>(
+    tiff: &Tiff<'_, B>,
     ifd: usize,
     mut visit: impl FnMut(u16, u16, u32, usize) -> bool,
 ) -> Option<()> {
@@ -274,7 +280,7 @@ pub(super) fn for_entries(
         return None;
     }
     let entries_end = ifd.checked_add(2)?.checked_add(count.checked_mul(12)?)?;
-    if entries_end > tiff.data.len() {
+    if entries_end as u64 > tiff.data.len() {
         return None;
     }
     for index in 0..count {
@@ -286,8 +292,8 @@ pub(super) fn for_entries(
     Some(())
 }
 
-pub(super) fn located(
-    tiff: &Tiff<'_>,
+pub(super) fn located<B: RawBytes + ?Sized>(
+    tiff: &Tiff<'_, B>,
     kind: u16,
     count: u32,
     value_at: usize,
@@ -304,13 +310,17 @@ pub(super) fn located(
         return Some((value_at, size));
     }
     let offset = usize::try_from(tiff.u32(value_at)?).ok()?;
-    if offset.checked_add(size)? > tiff.data.len() {
+    if offset.checked_add(size)? as u64 > tiff.data.len() {
         return None;
     }
     Some((offset, size))
 }
 
-pub(super) fn ascii_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<String> {
+pub(super) fn ascii_tag<B: RawBytes + ?Sized>(
+    tiff: &Tiff<'_, B>,
+    ifd: usize,
+    wanted: u16,
+) -> Option<String> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag != wanted || kind != 2 {
@@ -320,7 +330,7 @@ pub(super) fn ascii_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<Stri
             return false;
         };
         let size = size.min(64);
-        let Some(bytes) = tiff.data.get(offset..offset + size) else {
+        let Some(bytes) = tiff.data.range(offset as u64, size as u64) else {
             return false;
         };
         let end = bytes
@@ -333,7 +343,11 @@ pub(super) fn ascii_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<Stri
     found.filter(|text| !text.is_empty())
 }
 
-pub(super) fn long_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<usize> {
+pub(super) fn long_tag<B: RawBytes + ?Sized>(
+    tiff: &Tiff<'_, B>,
+    ifd: usize,
+    wanted: u16,
+) -> Option<usize> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag == wanted && kind == 4 && count >= 1 {
@@ -347,7 +361,11 @@ pub(super) fn long_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<usize
     found
 }
 
-pub(super) fn short_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<u16> {
+pub(super) fn short_tag<B: RawBytes + ?Sized>(
+    tiff: &Tiff<'_, B>,
+    ifd: usize,
+    wanted: u16,
+) -> Option<u16> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag == wanted && kind == 3 && count >= 1 {
@@ -359,7 +377,11 @@ pub(super) fn short_tag(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<u16>
     found
 }
 
-pub(super) fn tag_bytes(tiff: &Tiff<'_>, ifd: usize, wanted: u16) -> Option<(usize, usize)> {
+pub(super) fn tag_bytes<B: RawBytes + ?Sized>(
+    tiff: &Tiff<'_, B>,
+    ifd: usize,
+    wanted: u16,
+) -> Option<(usize, usize)> {
     let mut found = None;
     for_entries(tiff, ifd, |tag, kind, count, value_at| {
         if tag == wanted {
@@ -454,6 +476,108 @@ mod tests {
         data
     }
 
+    /// Header readers on a network share read the file in chunks. They must
+    /// see what the mapped bytes show, and a file cut short after opening
+    /// (a dropped share, another client truncating it) must give nothing
+    /// rather than the SIGBUS a mapping raises.
+    #[test]
+    fn chunked_header_reads_match_the_bytes_and_survive_truncation() {
+        use crate::decode::rapidroom_image_loader::{FileRanges, RawFile};
+        use crate::metadata::exif_processing::{
+            read_exif_data_in, read_exif_in, read_raw_metadata_in, sony_correction_metadata_in,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        let bytes = sample("ILCE-7CM2", 24, 0x09);
+        std::fs::write(&path, &bytes).unwrap();
+        let file = RawFile::Ranges(FileRanges::open(&path).unwrap());
+        let source = path.to_str().unwrap();
+
+        assert_eq!(focus_distance(&file).as_deref(), Some("5.19 m"));
+        assert_eq!(focus_distance(&file), focus_distance(&*bytes));
+        assert_eq!(
+            sony_correction_metadata_in(&file),
+            sony_correction_metadata_in(&*bytes)
+        );
+        let exif = read_exif_data_in(source, &file);
+        assert_eq!(
+            exif.get("FocusDistance").map(String::as_str),
+            Some("5.19 m")
+        );
+        assert_eq!(exif, read_exif_data_in(source, &*bytes));
+        assert_eq!(
+            read_exif_in(&file).map(|e| e.fields().count()),
+            read_exif_in(&*bytes).map(|e| e.fields().count())
+        );
+
+        let file = RawFile::Ranges(FileRanges::open(&path).unwrap());
+        truncate(&path, 16);
+        assert_eq!(focus_distance(&file), None);
+        assert!(sony_correction_metadata_in(&file).is_empty());
+        assert!(read_exif_in(&file).is_none());
+        assert!(read_raw_metadata_in(&file).is_none());
+        assert!(read_exif_data_in(source, &file).is_empty());
+    }
+
+    fn truncate(path: &std::path::Path, len: u64) {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(len)
+            .unwrap();
+    }
+
+    /// The share dropped after the first chunk: the first chunk alone holds
+    /// enough EXIF for a map, but caching that would keep it short for good.
+    #[test]
+    fn a_read_that_fails_part_way_gives_no_exif_rather_than_a_partial_map() {
+        use crate::decode::rapidroom_image_loader::{FileRanges, RawBytes, RawFile};
+        use crate::metadata::exif_processing::read_exif_data_in;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        let mut bytes = sample("ILCE-7CM2", 24, 0x09);
+        bytes.resize(600 << 10, 0);
+        std::fs::write(&path, &bytes).unwrap();
+        let source = path.to_str().unwrap();
+        assert!(!read_exif_data_in(source, &bytes[..]).is_empty());
+
+        // The first chunk is read, then the share drops: a later read fails.
+        let file = RawFile::Ranges(FileRanges::open(&path).unwrap());
+        assert!(file.range(0, 4).is_some());
+        truncate(&path, 100 << 10);
+        assert!(file.range(300 << 10, 4).is_none());
+        assert!(file.read_failed());
+        assert!(read_exif_data_in(source, &file).is_empty());
+    }
+
+    /// Rawler header lookups on a share parse a padded prefix. An answer that
+    /// depends on bytes past the prefix needs the whole file; a file cut short
+    /// then gives nothing, not a crash or a half-read answer.
+    #[test]
+    fn header_lookups_read_a_prefix_and_survive_truncation() {
+        use crate::decode::rapidroom_image_loader::{FileRanges, RawFile};
+        use crate::decode::raw_processing::read_raw_header_from;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.ARW");
+        let mut bytes = sample("ILCE-7CM2", 24, 0x09);
+        bytes.resize(600 << 10, 7);
+        std::fs::write(&path, &bytes).unwrap();
+        let open = || RawFile::Ranges(FileRanges::open(&path).unwrap());
+        let early = |b: &[u8]| b.get(..4).map(<[u8]>::to_vec);
+        let late = |b: &[u8]| b.get(500 << 10).copied();
+
+        assert_eq!(
+            read_raw_header_from(&open(), early),
+            Some(bytes[..4].to_vec())
+        );
+        assert_eq!(read_raw_header_from(&open(), late), Some(7));
+
+        let file = open();
+        truncate(&path, 300 << 10);
+        assert_eq!(read_raw_header_from(&file, late), None);
+    }
+
     #[test]
     fn matches_exiftool_focus_distance2_strings() {
         // Enciphered bytes and printed distances from exiftool 13.50 on ILCE-7CM2 and ILCE-7CR raws.
@@ -470,7 +594,7 @@ mod tests {
         ];
         for (model, focal, byte, expected) in cases {
             assert_eq!(
-                focus_distance(&sample(model, focal, byte)).as_deref(),
+                focus_distance(&*sample(model, focal, byte)).as_deref(),
                 expected,
                 "{model} focal {focal} byte {byte:#x}"
             );
@@ -509,10 +633,10 @@ mod tests {
 
     #[test]
     fn skips_models_whose_focus_byte_is_not_at_this_offset() {
-        assert_eq!(focus_distance(&sample("DSC-RX100", 24, 0x09)), None);
-        assert_eq!(focus_distance(&sample("SLT-A99", 24, 0x09)), None);
-        assert_eq!(focus_distance(&sample("ILCA-77M2", 24, 0x09)), None);
-        assert_eq!(focus_distance(&sample("Stellar", 24, 0x09)), None);
+        assert_eq!(focus_distance(&*sample("DSC-RX100", 24, 0x09)), None);
+        assert_eq!(focus_distance(&*sample("SLT-A99", 24, 0x09)), None);
+        assert_eq!(focus_distance(&*sample("ILCA-77M2", 24, 0x09)), None);
+        assert_eq!(focus_distance(&*sample("Stellar", 24, 0x09)), None);
     }
 
     #[test]
@@ -528,7 +652,7 @@ mod tests {
                 continue;
             }
             let bytes = std::fs::read(&path).unwrap();
-            let got = focus_distance(&bytes);
+            let got = focus_distance(&*bytes);
             let output = std::process::Command::new("exiftool")
                 .args(["-s3", "-FocusDistance2"])
                 .arg(&path)

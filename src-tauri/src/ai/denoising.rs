@@ -546,6 +546,11 @@ fn run_batch(
         }
 
         let _ = crate::metadata::exif_processing::write_rrexif_sidecar(&real_path, &output_path);
+        crate::export::derivatives::record(
+            &output_path,
+            Path::new(&real_path),
+            crate::export::derivatives::DerivativeKind::Denoise,
+        );
 
         results.push(output_path.to_string_lossy().to_string());
     }
@@ -702,6 +707,11 @@ fn save_denoised_next_to(
     let _ = crate::metadata::exif_processing::write_rrexif_sidecar(
         &real_path.to_string_lossy(),
         &output_path,
+    );
+    crate::export::derivatives::record(
+        &output_path,
+        &real_path,
+        crate::export::derivatives::DerivativeKind::Denoise,
     );
 
     Ok(output_path.to_string_lossy().to_string())
@@ -992,7 +1002,22 @@ fn denoise_image_with_settings(
     let file_bytes = fs::read(path).map_err(|e| e.to_string())?;
     job.check()?;
 
-    let mut original_settings = settings.clone();
+    // #672: decode with the lateral-CA alignment the photo's recipe renders with.
+    let mut original_settings = match source_recipe {
+        Some(recipe) => crate::adjustments::rapidroom_lateral_ca::settings_for(
+            &settings,
+            image_path,
+            recipe.adjustments(),
+        ),
+        None => {
+            let recipe = selected_exposure_policy(image_path, &options.exposure_policies);
+            crate::adjustments::rapidroom_lateral_ca::settings_for(
+                &settings,
+                image_path,
+                &crate::adjustments::rapidroom_lateral_ca::with_editor_defaults(&recipe),
+            )
+        }
+    };
     if method == "raw9"
         || matches!(
             ai_session,

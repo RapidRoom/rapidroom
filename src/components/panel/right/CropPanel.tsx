@@ -25,7 +25,7 @@ import {
 import { useTranslation, Trans } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { Adjustments } from '../../../utils/adjustments';
-import { getDefaultAdjustments, getOpenImageDefaults } from '../../../utils/developDefaults';
+import { captureOpenImage, getDefaultAdjustments, getOpenImageDefaults } from '../../../utils/developDefaults';
 import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
 import Text from '../../ui/Text';
@@ -50,7 +50,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { useUIStore } from '../../../store/useUIStore';
 import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OverlayMode } from '../../../types/editor';
-import { Panel } from '../../../types/ui';
+import { cropOverlayShortcutBlocked } from '../../../utils/rapidroom/cropShortcutGuard';
+import { cropSectionProps } from './rapidroom/cropSectionProps';
+import './rapidroom/cropSections.css';
 
 interface LensCorrectionInfo {
   maker: string;
@@ -222,27 +224,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
     // Embedded Lens/Transform sections must not register the crop-only overlay shortcut.
     if (section !== 'all') return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      const ui = useUIStore.getState();
-      if (
-        ui.activeView !== 'editor' ||
-        ui.isSettingsOpen ||
-        ui.activePanel !== Panel.Crop ||
-        ui.openModals > 0 ||
-        ui.isCreateFolderModalOpen ||
-        ui.isRenameFolderModalOpen ||
-        ui.isRenameFileModalOpen ||
-        ui.isImportModalOpen ||
-        ui.isCopyPasteSettingsModalOpen ||
-        ui.confirmModalState.isOpen ||
-        ui.mergeModalState.isOpen ||
-        ui.cullingModalState.isOpen ||
-        ui.collageModalState.isOpen ||
-        ui.denoiseModalState.isOpen ||
-        document.activeElement?.closest('input,textarea,select,[contenteditable="true"]') ||
-        document.querySelector('[role="dialog"]')
-      )
-        return;
-
+      if (cropOverlayShortcutBlocked()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key.toLowerCase() === 'o') {
@@ -297,7 +279,9 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
 
     setOverlay('thirds');
 
+    const stillOpen = captureOpenImage();
     const defaults = await getOpenImageDefaults();
+    if (!stillOpen()) return;
     setAdjustments((prev: Adjustments) => ({
       ...prev,
       aspectRatio: defaults.aspectRatio,
@@ -495,7 +479,9 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
 
     const handleResetLens = async () => {
       setLenses([]);
+      const stillOpen = captureOpenImage();
       const defaults = await getOpenImageDefaults();
+      if (!stillOpen()) return;
       setAdjustments((prev: Adjustments) => ({
         ...prev,
         lensMaker: defaults.lensMaker,
@@ -522,751 +508,740 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
   };
 
   return (
-    <div className="flex flex-col h-full">
-      {section === 'all' && (
-        <PanelHeader title={t('editor.crop.title')}>
-          <button
-            className="p-2 rounded-full hover:bg-surface transition-colors"
-            onClick={handleReset}
-            data-tooltip={t('editor.crop.resetTooltip')}
-          >
-            <RotateCcw size={18} />
-          </button>
-        </PanelHeader>
-      )}
+    <div className="flex flex-col h-full" data-crop-mode={section}>
+      <PanelHeader title={t('editor.crop.title')} {...cropSectionProps(section, 'header')}>
+        <button
+          className="p-2 rounded-full hover:bg-surface transition-colors"
+          onClick={handleReset}
+          data-tooltip={t('editor.crop.resetTooltip')}
+        >
+          <RotateCcw size={18} />
+        </button>
+      </PanelHeader>
 
       <div className="grow overflow-y-auto p-3 space-y-6 custom-scrollbar">
         {selectedImage ? (
           <>
             {section === 'all' && (
-              <>
-                <AspectRatioPicker
-                  key={resetCount}
-                  title={t('editor.crop.aspectRatioHeading')}
-                  value={adjustments.aspectRatio}
-                  original={originalDimensions}
-                  allowFree
-                  resetKey={selectedImage.path}
-                  onChange={applyAspectRatio}
-                  actions={
-                    <button
-                      className="p-1.5 rounded-md hover:bg-surface transition-colors"
-                      onClick={handleOverlayCycle}
-                      data-tooltip={getOverlayTooltip()}
-                    >
-                      <Grid3x3 size={16} />
-                    </button>
-                  }
-                />
-
-                <div className="space-y-4">
-                  <Text variant={TextVariants.heading} className="mb-2">
-                    {t('editor.crop.rotationHeading')}
-                  </Text>
-                  <div className="bg-surface px-4 pt-3 pb-4 rounded-lg">
-                    <Slider
-                      data-adjustment-key="rotation"
-                      label={
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => {
-                              setEditor((state) => ({
-                                isStraightenActive: !state.isStraightenActive,
-                              }));
-                            }}
-                            className={clsx(
-                              'p-1.5 rounded-md transition-colors',
-                              isStraightenActive
-                                ? 'bg-accent text-button-text'
-                                : 'text-text-secondary hover:bg-card-active hover:text-text-primary',
-                            )}
-                            data-tooltip={t('editor.crop.tooltips.straighten')}
-                            {...shortcut('toggle_crop')}
-                          >
-                            <Ruler size={14} />
-                          </button>
-                          <button
-                            onClick={handleAutoStraighten}
-                            className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary disabled:cursor-wait"
-                            data-tooltip={t('editor.crop.tooltips.autoStraighten')}
-                            {...shortcut('auto_straighten')}
-                            disabled={isAutoStraightening}
-                          >
-                            {isAutoStraightening ? (
-                              <Loader size={14} className="animate-spin" />
-                            ) : (
-                              <ScanLine size={14} />
-                            )}
-                          </button>
-                          <button
-                            className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary"
-                            onClick={resetFineRotation}
-                            data-tooltip={t('editor.crop.tooltips.resetFineRotation')}
-                            disabled={displayRotation === 0}
-                          >
-                            <RotateCcw size={14} />
-                          </button>
-                        </div>
-                      }
-                      min={-MAX_FINE_ROTATION}
-                      max={MAX_FINE_ROTATION}
-                      step={0.1}
-                      value={displayRotation}
-                      defaultValue={0}
-                      suffix="°"
-                      onChange={handleFineRotationChange}
-                      onDragStateChange={handleDragStateChange}
-                      speedEditId="rotation"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <Text variant={TextVariants.heading} className="mb-2">
-                    {t('editor.crop.orientationHeading')}
-                  </Text>
-                  <div className="grid grid-cols-2 gap-2">
-                    <motion.div
-                      className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
-                      onClick={() => handleRotate(-90)}
-                      data-tooltip={t('editor.crop.tooltips.rotateLeft')}
-                      {...shortcut('rotate_left')}
-                      whileTap={{ scale: 0.98 }}
-                      transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                    >
-                      <RotateCcw size={20} className="transition-none" />
-                      <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateLeft')}</span>
-                    </motion.div>
-                    <motion.div
-                      className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
-                      onClick={() => handleRotate(90)}
-                      data-tooltip={t('editor.crop.tooltips.rotateRight')}
-                      {...shortcut('rotate_right')}
-                      whileTap={{ scale: 0.98 }}
-                      transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                    >
-                      <RotateCw size={20} className="transition-none" />
-                      <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateRight')}</span>
-                    </motion.div>
-                    <motion.div
-                      className={clsx(
-                        'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
-                        flipHorizontal
-                          ? 'bg-accent text-button-text'
-                          : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
-                      )}
-                      onClick={() =>
-                        setAdjustments((prev: Adjustments) => ({
-                          ...prev,
-                          flipHorizontal: !prev.flipHorizontal,
-                        }))
-                      }
-                      data-tooltip={t('editor.crop.tooltips.flipHoriz')}
-                      whileTap={{ scale: 0.98 }}
-                      transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                    >
-                      <FlipHorizontal size={20} className="transition-none" />
-                      <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipHoriz')}</span>
-                    </motion.div>
-                    <motion.div
-                      className={clsx(
-                        'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
-                        flipVertical
-                          ? 'bg-accent text-button-text'
-                          : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
-                      )}
-                      onClick={() =>
-                        setAdjustments((prev: Adjustments) => ({ ...prev, flipVertical: !prev.flipVertical }))
-                      }
-                      data-tooltip={t('editor.crop.tooltips.flipVert')}
-                      whileTap={{ scale: 0.98 }}
-                      transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                    >
-                      <FlipVertical size={20} className="transition-none" />
-                      <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipVert')}</span>
-                    </motion.div>
-                  </div>
-                </div>
-              </>
+              <AspectRatioPicker
+                key={resetCount}
+                title={t('editor.crop.aspectRatioHeading')}
+                value={adjustments.aspectRatio}
+                original={originalDimensions}
+                allowFree
+                allowOriginalOrientationSwitch
+                resetKey={selectedImage.path}
+                onChange={applyAspectRatio}
+                actions={
+                  <button
+                    className="p-1.5 rounded-md hover:bg-surface transition-colors"
+                    onClick={handleOverlayCycle}
+                    data-tooltip={getOverlayTooltip()}
+                  >
+                    <Grid3x3 size={16} />
+                  </button>
+                }
+              />
             )}
 
-            {section !== 'lens' && (
-              <div className="space-y-4">
-                <Text variant={TextVariants.heading} className="mb-2">
-                  {t('modals.transform.title')}
-                </Text>
-                <div className="bg-surface rounded-xl overflow-hidden" onContextMenu={handleTransformContextMenu}>
-                  {section === 'all' && (
-                    <button
-                      onClick={() => toggleSection('transform')}
-                      className="w-full flex items-center justify-between p-4 text-text-secondary hover:text-text-primary hover:bg-card-active transition-colors"
-                    >
-                      <Text as="span" variant={TextVariants.label} className="flex items-center gap-3">
-                        <Scan size={16} /> {t('modals.transform.geometry')}
-                      </Text>
-                      {isTransformExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                    </button>
-                  )}
-
-                  <AnimatePresence initial={false}>
-                    {isTransformExpanded && (
-                      <motion.div
-                        key="transform-accordion"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{
-                          height: { duration: 0.35, ease: [0.25, 0.1, 0.25, 1] },
-                          opacity: { duration: 0.25, ease: 'easeOut' },
-                        }}
-                        style={{ overflow: 'hidden' }}
-                        className="overflow-hidden"
-                      >
-                        <div className="px-4 pb-4 pt-3 border-t border-surface/50 flex flex-col gap-6">
-                          <div>
-                            <Text variant={TextVariants.heading} className="mb-2">
-                              {t('modals.transform.guided')}
-                            </Text>
-                            <div className="space-y-3">
-                              <motion.button
-                                type="button"
-                                onClick={() => setEditor({ isGuidedPerspectiveActive: !isGuidedPerspectiveActive })}
-                                whileTap={{ scale: 0.98 }}
-                                transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-                                className={clsx(
-                                  'w-full flex items-center justify-center p-2.5 rounded-lg text-sm font-medium cursor-pointer transition-colors',
-                                  isGuidedPerspectiveActive
-                                    ? 'bg-accent text-button-text group hover:bg-red-600 hover:text-white'
-                                    : 'bg-bg-secondary text-text-secondary hover:bg-card-active hover:text-text-primary',
-                                )}
-                              >
-                                {isGuidedPerspectiveActive ? (
-                                  <>
-                                    <span className="flex items-center gap-2 group-hover:hidden">
-                                      <Cuboid size={16} />
-                                      {t('editor.guided.drawingActive')}
-                                    </span>
-                                    <span className="hidden items-center gap-2 group-hover:flex">
-                                      <Ban size={16} />
-                                      {t('editor.guided.cancel')}
-                                    </span>
-                                  </>
-                                ) : (
-                                  <span className="flex items-center gap-2">
-                                    <Cuboid size={16} />
-                                    {t('modals.transform.guided')}
-                                  </span>
-                                )}
-                              </motion.button>
-
-                              {adjustments.guidedPerspective?.lines &&
-                                adjustments.guidedPerspective.lines.length > 0 && (
-                                  <div className="p-3 bg-bg-primary rounded-md border border-surface flex flex-col gap-2">
-                                    <div className="flex justify-between items-center text-xs font-medium">
-                                      <span>{t('editor.guided.linesStatus')}</span>
-                                      <span
-                                        className={clsx(
-                                          adjustments.guidedPerspective.lines.length >= 2
-                                            ? 'text-accent'
-                                            : 'text-text-secondary',
-                                        )}
-                                      >
-                                        {`${adjustments.guidedPerspective.lines.length} / 4`}
-                                      </span>
-                                    </div>
-                                    <div className="flex flex-col gap-1 mt-1">
-                                      {adjustments.guidedPerspective.lines.map((line, idx) => (
-                                        <div
-                                          key={line.id}
-                                          className="flex items-center gap-2 p-2 rounded-md bg-surface transition-colors group"
-                                        >
-                                          <Text
-                                            as="div"
-                                            color={TextColors.secondary}
-                                            className="p-0.5 rounded transition-colors shrink-0 flex items-center justify-center"
-                                          >
-                                            <Minus size={16} />
-                                          </Text>
-                                          <div className="flex-1 min-w-0">
-                                            <Text
-                                              color={TextColors.primary}
-                                              weight={TextWeights.medium}
-                                              className="truncate select-none text-xs"
-                                            >
-                                              {t(
-                                                line.type === 'horizontal'
-                                                  ? 'editor.guided.horizontalLine'
-                                                  : 'editor.guided.verticalLine',
-                                                { index: idx + 1 },
-                                              )}
-                                            </Text>
-                                          </div>
-                                          <button
-                                            className="p-1 hover:text-red-500 text-text-secondary transition-colors"
-                                            onClick={() => {
-                                              const newLines = adjustments.guidedPerspective!.lines.filter(
-                                                (guide) => guide.id !== line.id,
-                                              );
-                                              setAdjustments((prev) => ({
-                                                ...prev,
-                                                guidedPerspective: {
-                                                  ...prev.guidedPerspective,
-                                                  lines: newLines,
-                                                  enabled: newLines.length >= 2,
-                                                },
-                                              }));
-                                            }}
-                                          >
-                                            <Trash2 size={16} />
-                                          </button>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                            </div>
-                          </div>
-
-                          <div>
-                            <Text variant={TextVariants.heading} className="mb-2">
-                              {t('modals.transform.distortion')}
-                            </Text>
-                            <div className="space-y-3">
-                              <Slider
-                                resetKey="transformDistortion"
-                                label={t('modals.transform.amount')}
-                                step={1}
-                                value={adjustments.transformDistortion || 0}
-                                min={-100}
-                                max={100}
-                                defaultValue={0}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformDistortion: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <Text variant={TextVariants.heading} className="mb-2">
-                              {t('modals.transform.perspective')}
-                            </Text>
-                            <div className="space-y-3">
-                              <Slider
-                                resetKey="transformVertical"
-                                label={t('modals.transform.vertical')}
-                                step={1}
-                                value={adjustments.transformVertical || 0}
-                                min={-100}
-                                max={100}
-                                defaultValue={0}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformVertical: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                              <Slider
-                                resetKey="transformHorizontal"
-                                label={t('modals.transform.horizontal')}
-                                step={1}
-                                value={adjustments.transformHorizontal || 0}
-                                min={-100}
-                                max={100}
-                                defaultValue={0}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformHorizontal: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <Text variant={TextVariants.heading} className="mb-2">
-                              {t('modals.transform.title')}
-                            </Text>
-                            <div className="space-y-3">
-                              <Slider
-                                resetKey="transformRotate"
-                                label={t('modals.transform.rotate')}
-                                step={0.1}
-                                value={adjustments.transformRotate || 0}
-                                min={-45}
-                                max={45}
-                                defaultValue={0}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformRotate: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                              <Slider
-                                resetKey="transformAspect"
-                                label={t('modals.transform.aspect')}
-                                step={1}
-                                value={adjustments.transformAspect || 0}
-                                min={-100}
-                                max={100}
-                                defaultValue={0}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformAspect: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                              <Slider
-                                resetKey="transformScale"
-                                label={t('modals.transform.scale')}
-                                step={1}
-                                value={adjustments.transformScale || 100}
-                                min={50}
-                                max={150}
-                                defaultValue={100}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformScale: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <Text variant={TextVariants.heading} className="mb-2">
-                              {t('modals.transform.offset')}
-                            </Text>
-                            <div className="space-y-3">
-                              <Slider
-                                resetKey="transformXOffset"
-                                label={t('modals.transform.xAxis')}
-                                step={1}
-                                value={adjustments.transformXOffset || 0}
-                                min={-100}
-                                max={100}
-                                defaultValue={0}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformXOffset: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                              <Slider
-                                resetKey="transformYOffset"
-                                label={t('modals.transform.yAxis')}
-                                step={1}
-                                value={adjustments.transformYOffset || 0}
-                                min={-100}
-                                max={100}
-                                defaultValue={0}
-                                onChange={(e) =>
-                                  setAdjustments((prev) => ({
-                                    ...prev,
-                                    transformYOffset: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
-            )}
-
-            {section !== 'transform' && (
-              <div className="space-y-4">
-                <Text variant={TextVariants.heading} className="mb-2">
-                  {t('modals.lensCorrection.title')}
-                </Text>
-                <div className="bg-surface rounded-xl overflow-hidden mb-6" onContextMenu={handleLensContextMenu}>
-                  {section === 'all' && (
-                    <button
-                      onClick={() => toggleSection('lens')}
-                      className="w-full flex items-center justify-between p-4 text-text-secondary hover:text-text-primary hover:bg-card-active transition-colors"
-                    >
-                      <Text as="span" variant={TextVariants.label} className="flex items-center gap-3">
-                        <Aperture size={16} /> {t('modals.lensCorrection.title')}
-                      </Text>
-                      {isLensExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                    </button>
-                  )}
-
-                  <AnimatePresence initial={false}>
-                    {isLensExpanded && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-                        className="overflow-hidden"
-                      >
-                        <div className="px-4 pb-4 pt-2 border-t border-surface/50 flex flex-col gap-4">
-                          <div className="w-full p-1 bg-card-active rounded-md">
-                            <div className="relative flex w-full">
-                              <motion.div
-                                className="absolute top-0 bottom-0 z-0 bg-accent"
-                                style={{ borderRadius: 6 }}
-                                animate={modeBubbleStyle}
-                                transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-                              />
-                              <button
-                                onClick={() => handleModeChange('auto')}
-                                className={clsx(
-                                  'relative flex-1 flex items-center justify-center gap-2 px-3 p-1.5 text-sm font-medium rounded-md transition-colors',
-                                  lensMode === 'auto' ? 'text-button-text' : 'text-text-primary hover:bg-surface/50',
-                                )}
-                                style={{ WebkitTapHighlightColor: 'transparent' }}
-                              >
-                                <span className="relative z-10 flex items-center">
-                                  {t('modals.lensCorrection.modeAuto')}
-                                </span>
-                              </button>
-                              <button
-                                onClick={() => handleModeChange('manual')}
-                                className={clsx(
-                                  'relative flex-1 flex items-center justify-center gap-2 px-3 p-1.5 text-sm font-medium rounded-md transition-colors',
-                                  lensMode === 'manual' ? 'text-button-text' : 'text-text-primary hover:bg-surface/50',
-                                )}
-                                style={{ WebkitTapHighlightColor: 'transparent' }}
-                              >
-                                <span className="relative z-10 flex items-center">
-                                  {t('modals.lensCorrection.modeManual')}
-                                </span>
-                              </button>
-                            </div>
-                          </div>
-
-                          {lensMode === 'auto' ? (
-                            <div
-                              className={clsx(
-                                'w-full flex items-center justify-center gap-2 p-3 text-sm rounded-md border transition-colors',
-                                lensInfo === null
-                                  ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                                  : lensInfo
-                                    ? 'bg-green-500/10 text-green-400 border-green-500/20'
-                                    : 'bg-bg-primary border-surface text-text-secondary',
-                              )}
-                            >
-                              {lensInfo === undefined ? (
-                                <>
-                                  <Loader size={16} className="animate-spin" />{' '}
-                                  {t('modals.lensCorrection.detectingExif')}
-                                </>
-                              ) : lensInfo === null ? (
-                                t('modals.lensCorrection.lensProfileNotFound')
-                              ) : (
-                                <>
-                                  <Check size={16} /> {lensInfo.maker} - {lensInfo.model}
-                                </>
-                              )}
-                            </div>
-                          ) : (
-                            <>
-                              <Dropdown
-                                options={myLensOptions}
-                                value=""
-                                onChange={handleMyLensSelect}
-                                placeholder={t('modals.lensCorrection.chooseSavedLens')}
-                              />
-                              <Dropdown
-                                options={makers.map((m) => ({ label: m, value: m }))}
-                                value={adjustments.lensMaker || ''}
-                                onChange={handleMakerChange}
-                                placeholder={t('modals.lensCorrection.selectManufacturer')}
-                              />
-                              {adjustments.lensMaker && (
-                                <Dropdown
-                                  options={lenses.map((l) => ({ label: l, value: l }))}
-                                  value={adjustments.lensModel || ''}
-                                  onChange={handleModelChange}
-                                  placeholder={t('modals.lensCorrection.selectLensModel')}
-                                />
-                              )}
-                            </>
+            <div className="space-y-4" {...cropSectionProps(section, 'header')}>
+              <Text variant={TextVariants.heading} className="mb-2">
+                {t('editor.crop.rotationHeading')}
+              </Text>
+              <div className="bg-surface px-4 pt-3 pb-4 rounded-lg">
+                {section === 'all' && (
+                  <Slider
+                    data-adjustment-key="rotation"
+                    label={
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            setEditor((state) => ({
+                              isStraightenActive: !state.isStraightenActive,
+                            }));
+                          }}
+                          className={clsx(
+                            'p-1.5 rounded-md transition-colors',
+                            isStraightenActive
+                              ? 'bg-accent text-button-text'
+                              : 'text-text-secondary hover:bg-card-active hover:text-text-primary',
                           )}
+                          data-tooltip={t('editor.crop.tooltips.straighten')}
+                          {...shortcut('toggle_crop')}
+                        >
+                          <Ruler size={14} />
+                        </button>
+                        <button
+                          onClick={handleAutoStraighten}
+                          className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary disabled:cursor-wait"
+                          data-tooltip={t('editor.crop.tooltips.autoStraighten')}
+                          {...shortcut('auto_straighten')}
+                          disabled={isAutoStraightening}
+                        >
+                          {isAutoStraightening ? <Loader size={14} className="animate-spin" /> : <ScanLine size={14} />}
+                        </button>
+                        <button
+                          className="p-1.5 rounded-md text-text-secondary transition-colors cursor-pointer hover:bg-card-active hover:text-text-primary"
+                          onClick={resetFineRotation}
+                          data-tooltip={t('editor.crop.tooltips.resetFineRotation')}
+                          disabled={displayRotation === 0}
+                        >
+                          <RotateCcw size={14} />
+                        </button>
+                      </div>
+                    }
+                    min={-MAX_FINE_ROTATION}
+                    max={MAX_FINE_ROTATION}
+                    step={0.1}
+                    value={displayRotation}
+                    defaultValue={0}
+                    suffix="°"
+                    onChange={handleFineRotationChange}
+                    onDragStateChange={handleDragStateChange}
+                    speedEditId="rotation"
+                  />
+                )}
+              </div>
+            </div>
 
-                          <div className="flex flex-col gap-3 mt-2">
-                            <div
+            <div className="space-y-4" {...cropSectionProps(section, 'header')}>
+              <Text variant={TextVariants.heading} className="mb-2">
+                {t('editor.crop.orientationHeading')}
+              </Text>
+              {section === 'all' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <motion.div
+                    className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
+                    onClick={() => handleRotate(-90)}
+                    data-tooltip={t('editor.crop.tooltips.rotateLeft')}
+                    {...shortcut('rotate_left')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <RotateCcw size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateLeft')}</span>
+                  </motion.div>
+                  <motion.div
+                    className="flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary"
+                    onClick={() => handleRotate(90)}
+                    data-tooltip={t('editor.crop.tooltips.rotateRight')}
+                    {...shortcut('rotate_right')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <RotateCw size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.rotateRight')}</span>
+                  </motion.div>
+                  <motion.div
+                    className={clsx(
+                      'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
+                      flipHorizontal
+                        ? 'bg-accent text-button-text'
+                        : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
+                    )}
+                    onClick={() =>
+                      setAdjustments((prev: Adjustments) => ({
+                        ...prev,
+                        flipHorizontal: !prev.flipHorizontal,
+                      }))
+                    }
+                    data-tooltip={t('editor.crop.tooltips.flipHoriz')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <FlipHorizontal size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipHoriz')}</span>
+                  </motion.div>
+                  <motion.div
+                    className={clsx(
+                      'flex flex-col items-center justify-center p-3 cursor-pointer rounded-lg transition-colors',
+                      flipVertical
+                        ? 'bg-accent text-button-text'
+                        : 'bg-surface text-text-secondary hover:bg-card-active hover:text-text-primary',
+                    )}
+                    onClick={() =>
+                      setAdjustments((prev: Adjustments) => ({ ...prev, flipVertical: !prev.flipVertical }))
+                    }
+                    data-tooltip={t('editor.crop.tooltips.flipVert')}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 17 }}
+                  >
+                    <FlipVertical size={20} className="transition-none" />
+                    <span className="text-xs mt-2 transition-none">{t('editor.crop.labels.flipVert')}</span>
+                  </motion.div>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-4" {...cropSectionProps(section, 'transform')}>
+              <Text variant={TextVariants.heading} className="mb-2">
+                {t('modals.transform.title')}
+              </Text>
+              <div className="bg-surface rounded-xl overflow-hidden" onContextMenu={handleTransformContextMenu}>
+                <button
+                  {...cropSectionProps(section, 'header')}
+                  onClick={() => toggleSection('transform')}
+                  className="w-full flex items-center justify-between p-4 text-text-secondary hover:text-text-primary hover:bg-card-active transition-colors"
+                >
+                  <Text as="span" variant={TextVariants.label} className="flex items-center gap-3">
+                    <Scan size={16} /> {t('modals.transform.geometry')}
+                  </Text>
+                  {isTransformExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                </button>
+
+                <AnimatePresence initial={false} key={section === 'lens' ? 'concealed' : 'visible'}>
+                  {section !== 'lens' && isTransformExpanded && (
+                    <motion.div
+                      key="transform-accordion"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{
+                        height: { duration: 0.35, ease: [0.25, 0.1, 0.25, 1] },
+                        opacity: { duration: 0.25, ease: 'easeOut' },
+                      }}
+                      style={{ overflow: 'hidden' }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-4 pb-4 pt-3 border-t border-surface/50 flex flex-col gap-6">
+                        <div>
+                          <Text variant={TextVariants.heading} className="mb-2">
+                            {t('modals.transform.guided')}
+                          </Text>
+                          <div className="space-y-3">
+                            <motion.button
+                              type="button"
+                              onClick={() => setEditor({ isGuidedPerspectiveActive: !isGuidedPerspectiveActive })}
+                              whileTap={{ scale: 0.98 }}
+                              transition={{ type: 'spring', stiffness: 400, damping: 17 }}
                               className={clsx(
-                                'bg-bg-primary p-3 rounded-md border border-surface transition-colors',
-                                hasDistortion ? '' : 'opacity-50 grayscale',
+                                'w-full flex items-center justify-center p-2.5 rounded-lg text-sm font-medium cursor-pointer transition-colors',
+                                isGuidedPerspectiveActive
+                                  ? 'bg-accent text-button-text group hover:bg-red-600 hover:text-white'
+                                  : 'bg-bg-secondary text-text-secondary hover:bg-card-active hover:text-text-primary',
                               )}
                             >
-                              <div className="flex items-center gap-3">
-                                <SquareDashed size={16} className="text-text-secondary shrink-0" />
-                                <Switch
-                                  className="grow"
-                                  label={t('modals.lensCorrection.distortion')}
-                                  disabled={!hasDistortion}
-                                  checked={(adjustments.lensDistortionEnabled ?? true) && hasDistortion}
-                                  onChange={(v) => setAdjustments((prev) => ({ ...prev, lensDistortionEnabled: v }))}
-                                />
-                              </div>
-                              <AnimatePresence initial={false}>
-                                {hasDistortion && (adjustments.lensDistortionEnabled ?? true) && (
-                                  <motion.div
-                                    initial={{ height: 0, opacity: 0, marginTop: 0 }}
-                                    animate={{ height: 'auto', opacity: 1, marginTop: 16 }}
-                                    exit={{ height: 0, opacity: 0, marginTop: 0 }}
-                                    className="px-2 overflow-hidden"
-                                  >
-                                    <Slider
-                                      resetKey="lensDistortionAmount"
-                                      label={t('modals.lensCorrection.amount')}
-                                      step={1}
-                                      value={adjustments.lensDistortionAmount ?? 100}
-                                      min={0}
-                                      max={200}
-                                      defaultValue={100}
-                                      onChange={(e) =>
-                                        setAdjustments((prev) => ({
-                                          ...prev,
-                                          lensDistortionAmount: Number(e.target.value),
-                                        }))
-                                      }
-                                    />
-                                  </motion.div>
-                                )}
-                              </AnimatePresence>
-                            </div>
-
-                            <div
-                              className={clsx(
-                                'bg-bg-primary p-3 rounded-md border border-surface transition-colors',
-                                hasTca ? '' : 'opacity-50 grayscale',
+                              {isGuidedPerspectiveActive ? (
+                                <>
+                                  <span className="flex items-center gap-2 group-hover:hidden">
+                                    <Cuboid size={16} />
+                                    {t('editor.guided.drawingActive')}
+                                  </span>
+                                  <span className="hidden items-center gap-2 group-hover:flex">
+                                    <Ban size={16} />
+                                    {t('editor.guided.cancel')}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="flex items-center gap-2">
+                                  <Cuboid size={16} />
+                                  {t('modals.transform.guided')}
+                                </span>
                               )}
-                            >
-                              <div className="flex items-center gap-3">
-                                <Activity size={16} className="text-text-secondary shrink-0" />
-                                <Switch
-                                  className="grow"
-                                  label={t('modals.lensCorrection.chromaticAberration')}
-                                  disabled={!hasTca}
-                                  checked={(adjustments.lensTcaEnabled ?? true) && hasTca}
-                                  onChange={(v) => setAdjustments((prev) => ({ ...prev, lensTcaEnabled: v }))}
-                                />
-                              </div>
-                              <AnimatePresence initial={false}>
-                                {hasTca && (adjustments.lensTcaEnabled ?? true) && (
-                                  <motion.div
-                                    initial={{ height: 0, opacity: 0, marginTop: 0 }}
-                                    animate={{ height: 'auto', opacity: 1, marginTop: 16 }}
-                                    exit={{ height: 0, opacity: 0, marginTop: 0 }}
-                                    className="px-2 overflow-hidden"
-                                  >
-                                    <Slider
-                                      resetKey="lensTcaAmount"
-                                      label={t('modals.lensCorrection.amount')}
-                                      step={1}
-                                      value={adjustments.lensTcaAmount ?? 100}
-                                      min={0}
-                                      max={200}
-                                      defaultValue={100}
-                                      onChange={(e) =>
-                                        setAdjustments((prev) => ({
-                                          ...prev,
-                                          lensTcaAmount: Number(e.target.value),
-                                        }))
-                                      }
-                                    />
-                                  </motion.div>
-                                )}
-                              </AnimatePresence>
-                            </div>
+                            </motion.button>
 
-                            <div
-                              className={clsx(
-                                'bg-bg-primary p-3 rounded-md border border-surface transition-colors',
-                                hasVignetting ? '' : 'opacity-50 grayscale',
-                              )}
-                            >
-                              <div className="flex items-center gap-3">
-                                <CircleDashed size={16} className="text-text-secondary shrink-0" />
-                                <Switch
-                                  className="grow"
-                                  label={t('modals.lensCorrection.vignetting')}
-                                  disabled={!hasVignetting}
-                                  checked={(adjustments.lensVignetteEnabled ?? true) && hasVignetting}
-                                  onChange={(v) => setAdjustments((prev) => ({ ...prev, lensVignetteEnabled: v }))}
-                                />
-                              </div>
-                              <AnimatePresence initial={false}>
-                                {hasVignetting && (adjustments.lensVignetteEnabled ?? true) && (
-                                  <motion.div
-                                    initial={{ height: 0, opacity: 0, marginTop: 0 }}
-                                    animate={{ height: 'auto', opacity: 1, marginTop: 16 }}
-                                    exit={{ height: 0, opacity: 0, marginTop: 0 }}
-                                    className="px-2 overflow-hidden"
+                            {adjustments.guidedPerspective?.lines && adjustments.guidedPerspective.lines.length > 0 && (
+                              <div className="p-3 bg-bg-primary rounded-md border border-surface flex flex-col gap-2">
+                                <div className="flex justify-between items-center text-xs font-medium">
+                                  <span>{t('editor.guided.linesStatus')}</span>
+                                  <span
+                                    className={clsx(
+                                      adjustments.guidedPerspective.lines.length >= 2
+                                        ? 'text-accent'
+                                        : 'text-text-secondary',
+                                    )}
                                   >
-                                    <Slider
-                                      resetKey="lensVignetteAmount"
-                                      label={t('modals.lensCorrection.amount')}
-                                      step={1}
-                                      value={adjustments.lensVignetteAmount ?? 100}
-                                      min={0}
-                                      max={200}
-                                      defaultValue={100}
-                                      onChange={(e) =>
-                                        setAdjustments((prev) => ({
-                                          ...prev,
-                                          lensVignetteAmount: Number(e.target.value),
-                                        }))
-                                      }
-                                    />
-                                  </motion.div>
-                                )}
-                              </AnimatePresence>
-                            </div>
+                                    {`${adjustments.guidedPerspective.lines.length} / 4`}
+                                  </span>
+                                </div>
+                                <div className="flex flex-col gap-1 mt-1">
+                                  {adjustments.guidedPerspective.lines.map((line, idx) => (
+                                    <div
+                                      key={line.id}
+                                      className="flex items-center gap-2 p-2 rounded-md bg-surface transition-colors group"
+                                    >
+                                      <Text
+                                        as="div"
+                                        color={TextColors.secondary}
+                                        className="p-0.5 rounded transition-colors shrink-0 flex items-center justify-center"
+                                      >
+                                        <Minus size={16} />
+                                      </Text>
+                                      <div className="flex-1 min-w-0">
+                                        <Text
+                                          color={TextColors.primary}
+                                          weight={TextWeights.medium}
+                                          className="truncate select-none text-xs"
+                                        >
+                                          {t(
+                                            line.type === 'horizontal'
+                                              ? 'editor.guided.horizontalLine'
+                                              : 'editor.guided.verticalLine',
+                                            { index: idx + 1 },
+                                          )}
+                                        </Text>
+                                      </div>
+                                      <button
+                                        className="p-1 hover:text-red-500 text-text-secondary transition-colors"
+                                        onClick={() => {
+                                          const newLines = adjustments.guidedPerspective!.lines.filter(
+                                            (guide) => guide.id !== line.id,
+                                          );
+                                          setAdjustments((prev) => ({
+                                            ...prev,
+                                            guidedPerspective: {
+                                              ...prev.guidedPerspective,
+                                              lines: newLines,
+                                              enabled: newLines.length >= 2,
+                                            },
+                                          }));
+                                        }}
+                                      >
+                                        <Trash2 size={16} />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                           </div>
+                        </div>
 
-                          <Text
-                            as="div"
-                            variant={TextVariants.small}
-                            className="p-3 mt-2 bg-bg-primary rounded-md border border-surface flex items-start gap-3"
+                        <div>
+                          <Text variant={TextVariants.heading} className="mb-2">
+                            {t('modals.transform.distortion')}
+                          </Text>
+                          <div className="space-y-3">
+                            <Slider
+                              resetKey="transformDistortion"
+                              label={t('modals.transform.amount')}
+                              step={1}
+                              value={adjustments.transformDistortion || 0}
+                              min={-100}
+                              max={100}
+                              defaultValue={0}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformDistortion: Number(e.target.value),
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <Text variant={TextVariants.heading} className="mb-2">
+                            {t('modals.transform.perspective')}
+                          </Text>
+                          <div className="space-y-3">
+                            <Slider
+                              resetKey="transformVertical"
+                              label={t('modals.transform.vertical')}
+                              step={1}
+                              value={adjustments.transformVertical || 0}
+                              min={-100}
+                              max={100}
+                              defaultValue={0}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformVertical: Number(e.target.value),
+                                }))
+                              }
+                            />
+                            <Slider
+                              resetKey="transformHorizontal"
+                              label={t('modals.transform.horizontal')}
+                              step={1}
+                              value={adjustments.transformHorizontal || 0}
+                              min={-100}
+                              max={100}
+                              defaultValue={0}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformHorizontal: Number(e.target.value),
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <Text variant={TextVariants.heading} className="mb-2">
+                            {t('modals.transform.title')}
+                          </Text>
+                          <div className="space-y-3">
+                            <Slider
+                              resetKey="transformRotate"
+                              label={t('modals.transform.rotate')}
+                              step={0.1}
+                              value={adjustments.transformRotate || 0}
+                              min={-45}
+                              max={45}
+                              defaultValue={0}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformRotate: Number(e.target.value),
+                                }))
+                              }
+                            />
+                            <Slider
+                              resetKey="transformAspect"
+                              label={t('modals.transform.aspect')}
+                              step={1}
+                              value={adjustments.transformAspect || 0}
+                              min={-100}
+                              max={100}
+                              defaultValue={0}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformAspect: Number(e.target.value),
+                                }))
+                              }
+                            />
+                            <Slider
+                              resetKey="transformScale"
+                              label={t('modals.transform.scale')}
+                              step={1}
+                              value={adjustments.transformScale || 100}
+                              min={50}
+                              max={150}
+                              defaultValue={100}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformScale: Number(e.target.value),
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <Text variant={TextVariants.heading} className="mb-2">
+                            {t('modals.transform.offset')}
+                          </Text>
+                          <div className="space-y-3">
+                            <Slider
+                              resetKey="transformXOffset"
+                              label={t('modals.transform.xAxis')}
+                              step={1}
+                              value={adjustments.transformXOffset || 0}
+                              min={-100}
+                              max={100}
+                              defaultValue={0}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformXOffset: Number(e.target.value),
+                                }))
+                              }
+                            />
+                            <Slider
+                              resetKey="transformYOffset"
+                              label={t('modals.transform.yAxis')}
+                              step={1}
+                              value={adjustments.transformYOffset || 0}
+                              min={-100}
+                              max={100}
+                              defaultValue={0}
+                              onChange={(e) =>
+                                setAdjustments((prev) => ({
+                                  ...prev,
+                                  transformYOffset: Number(e.target.value),
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            <div className="space-y-4" {...cropSectionProps(section, 'lens')}>
+              <Text variant={TextVariants.heading} className="mb-2">
+                {t('modals.lensCorrection.title')}
+              </Text>
+              <div className="bg-surface rounded-xl overflow-hidden mb-6" onContextMenu={handleLensContextMenu}>
+                <button
+                  {...cropSectionProps(section, 'header')}
+                  onClick={() => toggleSection('lens')}
+                  className="w-full flex items-center justify-between p-4 text-text-secondary hover:text-text-primary hover:bg-card-active transition-colors"
+                >
+                  <Text as="span" variant={TextVariants.label} className="flex items-center gap-3">
+                    <Aperture size={16} /> {t('modals.lensCorrection.title')}
+                  </Text>
+                  {isLensExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                </button>
+
+                <AnimatePresence initial={false} key={section === 'transform' ? 'concealed' : 'visible'}>
+                  {section !== 'transform' && isLensExpanded && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-4 pb-4 pt-2 border-t border-surface/50 flex flex-col gap-4">
+                        <div className="w-full p-1 bg-card-active rounded-md">
+                          <div className="relative flex w-full">
+                            <motion.div
+                              className="absolute top-0 bottom-0 z-0 bg-accent"
+                              style={{ borderRadius: 6 }}
+                              animate={modeBubbleStyle}
+                              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
+                            />
+                            <button
+                              onClick={() => handleModeChange('auto')}
+                              className={clsx(
+                                'relative flex-1 flex items-center justify-center gap-2 px-3 p-1.5 text-sm font-medium rounded-md transition-colors',
+                                lensMode === 'auto' ? 'text-button-text' : 'text-text-primary hover:bg-surface/50',
+                              )}
+                              style={{ WebkitTapHighlightColor: 'transparent' }}
+                            >
+                              <span className="relative z-10 flex items-center">
+                                {t('modals.lensCorrection.modeAuto')}
+                              </span>
+                            </button>
+                            <button
+                              onClick={() => handleModeChange('manual')}
+                              className={clsx(
+                                'relative flex-1 flex items-center justify-center gap-2 px-3 p-1.5 text-sm font-medium rounded-md transition-colors',
+                                lensMode === 'manual' ? 'text-button-text' : 'text-text-primary hover:bg-surface/50',
+                              )}
+                              style={{ WebkitTapHighlightColor: 'transparent' }}
+                            >
+                              <span className="relative z-10 flex items-center">
+                                {t('modals.lensCorrection.modeManual')}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {lensMode === 'auto' ? (
+                          <div
+                            className={clsx(
+                              'w-full flex items-center justify-center gap-2 p-3 text-sm rounded-md border transition-colors',
+                              lensInfo === null
+                                ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                                : lensInfo
+                                  ? 'bg-green-500/10 text-green-400 border-green-500/20'
+                                  : 'bg-bg-primary border-surface text-text-secondary',
+                            )}
                           >
-                            <Info size={16} className="shrink-0 mt-0.5" />
-                            <div className="leading-tight space-y-1">
-                              <Trans
-                                i18nKey="modals.lensCorrection.databaseNotice"
-                                components={[
-                                  <a
-                                    key="0"
-                                    href="https://lensfun.github.io/"
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="underline hover:text-primary transition-colors"
-                                  />,
-                                  <a
-                                    key="1"
-                                    href="https://creativecommons.org/licenses/by-sa/3.0/"
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="underline hover:text-primary transition-colors"
-                                  />,
-                                ]}
+                            {lensInfo === undefined ? (
+                              <>
+                                <Loader size={16} className="animate-spin" /> {t('modals.lensCorrection.detectingExif')}
+                              </>
+                            ) : lensInfo === null ? (
+                              t('modals.lensCorrection.lensProfileNotFound')
+                            ) : (
+                              <>
+                                <Check size={16} /> {lensInfo.maker} - {lensInfo.model}
+                              </>
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <Dropdown
+                              options={myLensOptions}
+                              value=""
+                              onChange={handleMyLensSelect}
+                              placeholder={t('modals.lensCorrection.chooseSavedLens')}
+                            />
+                            <Dropdown
+                              options={makers.map((m) => ({ label: m, value: m }))}
+                              value={adjustments.lensMaker || ''}
+                              onChange={handleMakerChange}
+                              placeholder={t('modals.lensCorrection.selectManufacturer')}
+                            />
+                            {adjustments.lensMaker && (
+                              <Dropdown
+                                options={lenses.map((l) => ({ label: l, value: l }))}
+                                value={adjustments.lensModel || ''}
+                                onChange={handleModelChange}
+                                placeholder={t('modals.lensCorrection.selectLensModel')}
+                              />
+                            )}
+                          </>
+                        )}
+
+                        <div className="flex flex-col gap-3 mt-2">
+                          <div
+                            className={clsx(
+                              'bg-bg-primary p-3 rounded-md border border-surface transition-colors',
+                              hasDistortion ? '' : 'opacity-50 grayscale',
+                            )}
+                          >
+                            <div className="flex items-center gap-3">
+                              <SquareDashed size={16} className="text-text-secondary shrink-0" />
+                              <Switch
+                                className="grow"
+                                label={t('modals.lensCorrection.distortion')}
+                                disabled={!hasDistortion}
+                                checked={(adjustments.lensDistortionEnabled ?? true) && hasDistortion}
+                                onChange={(v) => setAdjustments((prev) => ({ ...prev, lensDistortionEnabled: v }))}
                               />
                             </div>
-                          </Text>
+                            <AnimatePresence initial={false}>
+                              {hasDistortion && (adjustments.lensDistortionEnabled ?? true) && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0, marginTop: 0 }}
+                                  animate={{ height: 'auto', opacity: 1, marginTop: 16 }}
+                                  exit={{ height: 0, opacity: 0, marginTop: 0 }}
+                                  className="px-2 overflow-hidden"
+                                >
+                                  <Slider
+                                    resetKey="lensDistortionAmount"
+                                    label={t('modals.lensCorrection.amount')}
+                                    step={1}
+                                    value={adjustments.lensDistortionAmount ?? 100}
+                                    min={0}
+                                    max={200}
+                                    defaultValue={100}
+                                    onChange={(e) =>
+                                      setAdjustments((prev) => ({
+                                        ...prev,
+                                        lensDistortionAmount: Number(e.target.value),
+                                      }))
+                                    }
+                                  />
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+
+                          <div
+                            className={clsx(
+                              'bg-bg-primary p-3 rounded-md border border-surface transition-colors',
+                              hasTca ? '' : 'opacity-50 grayscale',
+                            )}
+                          >
+                            <div className="flex items-center gap-3">
+                              <Activity size={16} className="text-text-secondary shrink-0" />
+                              <Switch
+                                className="grow"
+                                label={t('modals.lensCorrection.chromaticAberration')}
+                                disabled={!hasTca}
+                                checked={(adjustments.lensTcaEnabled ?? true) && hasTca}
+                                onChange={(v) => setAdjustments((prev) => ({ ...prev, lensTcaEnabled: v }))}
+                              />
+                            </div>
+                            <AnimatePresence initial={false}>
+                              {hasTca && (adjustments.lensTcaEnabled ?? true) && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0, marginTop: 0 }}
+                                  animate={{ height: 'auto', opacity: 1, marginTop: 16 }}
+                                  exit={{ height: 0, opacity: 0, marginTop: 0 }}
+                                  className="px-2 overflow-hidden"
+                                >
+                                  <Slider
+                                    resetKey="lensTcaAmount"
+                                    label={t('modals.lensCorrection.amount')}
+                                    step={1}
+                                    value={adjustments.lensTcaAmount ?? 100}
+                                    min={0}
+                                    max={200}
+                                    defaultValue={100}
+                                    onChange={(e) =>
+                                      setAdjustments((prev) => ({
+                                        ...prev,
+                                        lensTcaAmount: Number(e.target.value),
+                                      }))
+                                    }
+                                  />
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+
+                          <div
+                            className={clsx(
+                              'bg-bg-primary p-3 rounded-md border border-surface transition-colors',
+                              hasVignetting ? '' : 'opacity-50 grayscale',
+                            )}
+                          >
+                            <div className="flex items-center gap-3">
+                              <CircleDashed size={16} className="text-text-secondary shrink-0" />
+                              <Switch
+                                className="grow"
+                                label={t('modals.lensCorrection.vignetting')}
+                                disabled={!hasVignetting}
+                                checked={(adjustments.lensVignetteEnabled ?? true) && hasVignetting}
+                                onChange={(v) => setAdjustments((prev) => ({ ...prev, lensVignetteEnabled: v }))}
+                              />
+                            </div>
+                            <AnimatePresence initial={false}>
+                              {hasVignetting && (adjustments.lensVignetteEnabled ?? true) && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0, marginTop: 0 }}
+                                  animate={{ height: 'auto', opacity: 1, marginTop: 16 }}
+                                  exit={{ height: 0, opacity: 0, marginTop: 0 }}
+                                  className="px-2 overflow-hidden"
+                                >
+                                  <Slider
+                                    resetKey="lensVignetteAmount"
+                                    label={t('modals.lensCorrection.amount')}
+                                    step={1}
+                                    value={adjustments.lensVignetteAmount ?? 100}
+                                    min={0}
+                                    max={200}
+                                    defaultValue={100}
+                                    onChange={(e) =>
+                                      setAdjustments((prev) => ({
+                                        ...prev,
+                                        lensVignetteAmount: Number(e.target.value),
+                                      }))
+                                    }
+                                  />
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
                         </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
+
+                        <Text
+                          as="div"
+                          variant={TextVariants.small}
+                          className="p-3 mt-2 bg-bg-primary rounded-md border border-surface flex items-start gap-3"
+                        >
+                          <Info size={16} className="shrink-0 mt-0.5" />
+                          <div className="leading-tight space-y-1">
+                            <Trans
+                              i18nKey="modals.lensCorrection.databaseNotice"
+                              components={[
+                                <a
+                                  key="0"
+                                  href="https://lensfun.github.io/"
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="underline hover:text-primary transition-colors"
+                                />,
+                                <a
+                                  key="1"
+                                  href="https://creativecommons.org/licenses/by-sa/3.0/"
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="underline hover:text-primary transition-colors"
+                                />,
+                              ]}
+                            />
+                          </div>
+                        </Text>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
-            )}
+            </div>
           </>
         ) : (
           <div className="flex items-center justify-center h-full">

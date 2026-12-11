@@ -19,13 +19,14 @@ use crate::video::model::{
 use crate::video::proxy::{cache_file, fingerprint, write_cache_file};
 use crate::video::retime::{self, Schedule};
 use crate::video::{VideoState, blocking, hash_of, reverse, speech};
+#[path = "rapidroom_audio.rs"]
+mod rapidroom_audio;
+pub use rapidroom_audio::write_reversed_wav;
+use rapidroom_audio::*;
 
 pub const SAMPLE_RATE: u32 = 48000;
 pub const CHANNELS: usize = 2;
 const BYTES_PER_SAMPLE: usize = 2;
-const FRAME_BYTES: usize = CHANNELS * BYTES_PER_SAMPLE;
-const MAX_WAV_PCM_BYTES: usize = (u32::MAX as usize - 36) / FRAME_BYTES * FRAME_BYTES;
-const REVERSE_BUFFER_BYTES: usize = 256 * 1024;
 const NESTED_AUDIO_DIR: &str = "nested-audio";
 const RETIMED_AUDIO_DIR: &str = "retimed-audio";
 const RETIMED_AUDIO_VERSION: u32 = 1;
@@ -994,66 +995,8 @@ fn decode_s16(
     open_s16(path, sample_rate, channels, span)?.read_all()
 }
 
-fn open_s16(
-    path: &Path,
-    sample_rate: u32,
-    channels: usize,
-    span: Option<(f64, f64)>,
-) -> Result<AudioMix, String> {
-    let (seek, trim) = span.map_or((0.0, String::new()), |(start, duration)| {
-        (
-            start,
-            format!(
-                "atrim=start={:.6}:duration={:.6},asetpts=PTS-STARTPTS,",
-                start, duration
-            ),
-        )
-    });
-    crate::video::libav::audio::AudioMix::open(
-        &[crate::video::libav::audio::AudioInput { path, seek }],
-        &format!(
-            "[in0]{}aresample={},aformat=sample_fmts=s16:channel_layouts={}[out]",
-            trim,
-            sample_rate,
-            if channels == 1 { "mono" } else { "stereo" }
-        ),
-        &[],
-        None,
-    )
-}
-
 pub fn decode_mono(path: &Path, sample_rate: u32) -> Result<Vec<f32>, String> {
     Ok(s16_to_f32(&decode_s16(path, sample_rate, 1, None)?).collect())
-}
-
-pub fn write_reversed_wav(source: &Path, target: &Path) -> Result<(), String> {
-    let parent = target
-        .parent()
-        .ok_or("Missing reverse audio cache directory")?;
-    crate::library::file_ops::ensure_card_writable(target)?;
-    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    // Decode once to preserve sequential decoder and resampler state.
-    let mut pcm = tempfile::tempfile_in(parent).map_err(|e| e.to_string())?;
-    let length = open_s16(source, SAMPLE_RATE, CHANNELS, None)?
-        .write_samples(&mut pcm, MAX_WAV_PCM_BYTES + FRAME_BYTES)?;
-    let header = wav_header(length)?;
-
-    write_wav_cache(target, |out| {
-        out.write_all(&header).map_err(|e| e.to_string())?;
-        let mut block = vec![0; REVERSE_BUFFER_BYTES];
-        let mut end = length;
-        while end > 0 {
-            let bytes = end.min(block.len());
-            end -= bytes;
-            let block = &mut block[..bytes];
-            pcm.seek(SeekFrom::Start(end as u64))
-                .map_err(|e| e.to_string())?;
-            pcm.read_exact(block).map_err(|e| e.to_string())?;
-            block.as_chunks_mut::<FRAME_BYTES>().0.reverse();
-            out.write_all(block).map_err(|e| e.to_string())?;
-        }
-        Ok(())
-    })
 }
 
 pub fn s16_to_f32(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
@@ -1064,33 +1007,8 @@ pub fn s16_to_f32(bytes: &[u8]) -> impl Iterator<Item = f32> + '_ {
         .map(|pair| i16::from_le_bytes(*pair) as f32 / 32768.0)
 }
 
-fn pcm_bytes(duration: f64) -> usize {
-    ((duration * SAMPLE_RATE as f64).round() as usize).saturating_mul(FRAME_BYTES)
-}
-
 fn silence(duration: f64) -> Vec<u8> {
     vec![0; pcm_bytes(duration)]
-}
-
-fn wav_header(length: usize) -> Result<[u8; 44], String> {
-    if length > MAX_WAV_PCM_BYTES || !length.is_multiple_of(FRAME_BYTES) {
-        return Err("PCM data does not fit a stereo RIFF WAV".into());
-    }
-    let length = length as u32;
-    let mut header = [0; 44];
-    header[..4].copy_from_slice(b"RIFF");
-    header[4..8].copy_from_slice(&(36 + length).to_le_bytes());
-    header[8..16].copy_from_slice(b"WAVEfmt ");
-    header[16..20].copy_from_slice(&16u32.to_le_bytes());
-    header[20..22].copy_from_slice(&1u16.to_le_bytes());
-    header[22..24].copy_from_slice(&(CHANNELS as u16).to_le_bytes());
-    header[24..28].copy_from_slice(&SAMPLE_RATE.to_le_bytes());
-    header[28..32].copy_from_slice(&(SAMPLE_RATE * FRAME_BYTES as u32).to_le_bytes());
-    header[32..34].copy_from_slice(&(FRAME_BYTES as u16).to_le_bytes());
-    header[34..36].copy_from_slice(&((BYTES_PER_SAMPLE * 8) as u16).to_le_bytes());
-    header[36..40].copy_from_slice(b"data");
-    header[40..44].copy_from_slice(&length.to_le_bytes());
-    Ok(header)
 }
 
 fn wav(samples: &[u8]) -> Result<Vec<u8>, String> {
@@ -1099,55 +1017,6 @@ fn wav(samples: &[u8]) -> Result<Vec<u8>, String> {
     bytes.extend_from_slice(&header);
     bytes.extend_from_slice(samples);
     Ok(bytes)
-}
-
-fn write_wav_cache(
-    path: &Path,
-    write: impl FnOnce(&mut BufWriter<&mut std::fs::File>) -> Result<(), String>,
-) -> Result<(), String> {
-    crate::library::file_ops::ensure_card_writable(path)?;
-    let parent = path.parent().ok_or("Missing audio cache directory")?;
-    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let mut temp = tempfile::Builder::new()
-        .prefix("wav-")
-        .suffix(".part")
-        .tempfile_in(parent)
-        .map_err(|e| e.to_string())?;
-    {
-        let mut out = BufWriter::new(temp.as_file_mut());
-        write(&mut out)?;
-        out.flush().map_err(|e| e.to_string())?;
-    }
-    temp.as_file().sync_all().map_err(|e| e.to_string())?;
-    let file = temp.persist(path).map_err(|e| e.to_string())?;
-    record_video_cache_write(file.metadata().map_or(0, |meta| meta.len()));
-    Ok(())
-}
-
-fn write_nested_wav(
-    project: &VideoProject,
-    duration: f64,
-    output: &mut impl Write,
-) -> Result<(), String> {
-    let length = pcm_bytes(duration);
-    let header = wav_header(length)?;
-    output.write_all(&header).map_err(|e| e.to_string())?;
-    let mix = MixGraph::new(
-        project,
-        Some(Window {
-            start: 0.0,
-            duration,
-        }),
-    );
-    let written = if mix.is_empty() {
-        0
-    } else {
-        mix.open_libav("s16", SAMPLE_RATE, "stereo", None)?
-            .write_samples(output, length)?
-    };
-    io::copy(&mut io::repeat(0).take((length - written) as u64), output)
-        .map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 fn nested_audio(project: &VideoProject, id: &str) -> Option<PathBuf> {
@@ -1260,149 +1129,5 @@ pub async fn video_audio_chunk(
 }
 
 #[cfg(test)]
-mod streamed_audio_tests {
-    use super::*;
-    use crate::library::file_ops::card_mode_test_support::CardMode;
-
-    fn input_wav(path: &Path) {
-        let samples: Vec<_> = (0..SAMPLE_RATE * 3)
-            .flat_map(|i| {
-                let left = ((i % 997) as i16) * 11;
-                let right = ((i % 457) as i16) * -12;
-                [left.to_le_bytes(), right.to_le_bytes()]
-                    .into_iter()
-                    .flatten()
-            })
-            .collect();
-        std::fs::write(path, wav(&samples).unwrap()).unwrap();
-    }
-
-    #[test]
-    fn streamed_reverse_matches_full_decode_across_blocks() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("source.wav");
-        let target = dir.path().join("cache/reversed.wav");
-        input_wav(&source);
-
-        let mut samples = decode_s16(&source, SAMPLE_RATE, CHANNELS, None).unwrap();
-        assert!(samples.len() > REVERSE_BUFFER_BYTES * 2);
-        samples.as_chunks_mut::<FRAME_BYTES>().0.reverse();
-        let reference = wav(&samples).unwrap();
-
-        write_reversed_wav(&source, &target).unwrap();
-        assert_eq!(std::fs::read(target).unwrap(), reference);
-        println!(
-            "3 s reverse, complete PCM/WAV buffer capacity before: {} bytes; fixed reverse block after: {} bytes",
-            samples.capacity() + reference.capacity(),
-            REVERSE_BUFFER_BYTES
-        );
-    }
-
-    #[test]
-    fn streamed_nested_mix_matches_the_preview_mix_and_its_silence_padding() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("source.wav");
-        let target = dir.path().join("cache/nested.wav");
-        input_wav(&source);
-        let project: VideoProject = serde_json::from_value(serde_json::json!({
-            "settings": {"width": 640, "height": 360, "fps": {"num": 30, "den": 1}},
-            "media": [{"id": "source", "kind": "audio", "path": source}],
-            "audioTracks": [{"items": [{
-                "type": "audio",
-                "media": "source",
-                "start": ticks(0.25),
-                "duration": ticks(3.0),
-                "fadeOut": ticks(0.25)
-            }]}]
-        }))
-        .unwrap();
-        let duration = 3.5;
-        let samples = render_chunk(
-            &project,
-            Window {
-                start: 0.0,
-                duration,
-            },
-        )
-        .unwrap();
-        assert!(samples.iter().any(|byte| *byte != 0));
-        assert!(
-            samples
-                .iter()
-                .rev()
-                .take(pcm_bytes(0.125))
-                .all(|byte| *byte == 0)
-        );
-        let reference = wav(&samples).unwrap();
-
-        write_wav_cache(&target, |output| {
-            write_nested_wav(&project, duration, output)
-        })
-        .unwrap();
-        assert_eq!(std::fs::read(target).unwrap(), reference);
-        println!(
-            "3.5 s nested mix, complete PCM/WAV buffer capacity before: {} bytes; complete buffers after: 0 bytes",
-            samples.capacity() + reference.capacity()
-        );
-    }
-
-    #[test]
-    fn video_cache_prunes_a_wav_stage_left_by_a_previous_process() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join(NESTED_AUDIO_DIR).join("nested.wav");
-        let session_start = std::time::SystemTime::now();
-        let old = filetime::FileTime::from_unix_time(1, 0);
-        write_wav_cache(&target, |output| {
-            output.write_all(b"valid cache payload").unwrap();
-            let stage = std::fs::read_dir(target.parent().unwrap())
-                .unwrap()
-                .next()
-                .unwrap()
-                .unwrap()
-                .path();
-            // Copy the actual stage under another name with the same suffix,
-            // as if a previous process had crashed while writing it.
-            let orphan = stage.with_file_name(format!(
-                "orphan-{}",
-                stage.file_name().unwrap().to_string_lossy()
-            ));
-            std::fs::copy(&stage, &orphan).unwrap();
-            filetime::set_file_mtime(&orphan, old).unwrap();
-            filetime::set_file_mtime(
-                &stage,
-                filetime::FileTime::from_system_time(
-                    session_start + std::time::Duration::from_secs(1),
-                ),
-            )
-            .unwrap();
-            crate::video::proxy::prune_cache(dir.path(), u64::MAX, session_start);
-            assert!(!orphan.exists());
-            assert!(stage.exists());
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(std::fs::read(target).unwrap(), b"valid cache payload");
-    }
-
-    #[test]
-    fn failed_wav_cache_write_preserves_previous_file() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("nested.wav");
-        std::fs::write(&target, b"old cache").unwrap();
-        assert_eq!(
-            write_wav_cache(&target, |output| {
-                output.write_all(b"incomplete new cache").unwrap();
-                Err("disk full".into())
-            })
-            .unwrap_err(),
-            "disk full"
-        );
-        assert_eq!(std::fs::read(&target).unwrap(), b"old cache");
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-        assert!(wav_header(MAX_WAV_PCM_BYTES + FRAME_BYTES).is_err());
-    }
-}
+#[path = "rapidroom_audio_streamed_audio_tests.rs"]
+mod streamed_audio_tests;

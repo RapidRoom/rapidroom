@@ -233,6 +233,7 @@ pub fn run() {
         })
         .setup(move |app| {
             platform::monitor::watch_screen_changes(app.handle());
+            export::derivatives::init(app.handle());
 
             #[cfg(feature = "tethering")]
             {
@@ -277,6 +278,7 @@ pub fn run() {
             if let Ok(cache_dir) = app_handle.path().app_cache_dir() {
                 crate::ai::denoise::initialize_cache_dir(&cache_dir);
                 crate::ai::upscale::initialize_cache_dir(&cache_dir);
+                crate::ai::shake_reduction::initialize_cache_dir(&cache_dir);
                 crate::effects::maps::initialize_cache_dir(cache_dir.clone());
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
                 crate::app::storage::initialize_caches(cache_dir);
@@ -451,6 +453,7 @@ pub fn run() {
             }
 
             let window = window_builder.build().expect("Failed to build window");
+            platform::window_controls::install(&window);
 
             #[cfg(not(target_os = "android"))]
             app::settings::apply_saved_ui_scale(&window, &settings);
@@ -655,9 +658,11 @@ pub fn run() {
             image_load_epoch: AtomicUsize::new(0),
             full_warped_cache: Mutex::new(None),
             full_warped_build_lock: Mutex::new(()),
+            lazy_mask_source_cache: Mutex::new(None),
+            lazy_mask_source_lock: Mutex::new(()),
             wgpu_presented_generation: AtomicUsize::new(usize::MAX),
-            patched_cache: Mutex::new(None),
-            cleanup_source_cache: Mutex::new(None),
+            base_cache: Mutex::new(None),
+            base_build_lock: Mutex::new(()),
             working_cache: Mutex::new(None),
             decoded_image_cache: Mutex::new(DecodedImageCache::new(5)),
             decode_permit: Arc::new(tokio::sync::Semaphore::new(1)),
@@ -685,6 +690,7 @@ pub fn run() {
             render::commands::subscribe_analytics,
             render::commands::generate_preview_for_path,
             library::presets::generate_preset_preview,
+            render::commands::warp_grid,
             render::commands::generate_uncropped_preview,
             app::logging::get_log_file_path,
             app::logging::frontend_log,
@@ -738,6 +744,7 @@ pub fn run() {
             ai::commands::get_depth_preview,
             ai::denoise::clear_ai_denoise_cache,
             ai::upscale::clear_ai_upscale_cache,
+            ai::shake_reduction::clear_ai_shake_reduction_cache,
             ai::jobs::get_ai_jobs_status,
             ai::jobs::get_pending_ai_paths,
             ai::jobs::pause_ai_jobs,
@@ -747,10 +754,7 @@ pub fn run() {
             ai::jobs::retry_failed_ai_jobs,
             ai::commands::cancel_ai_task,
             retouch::inpainting::invoke_generative_replace_with_mask_def,
-            retouch::inpainting::generate_manual_cleanup_patch,
             retouch::inpainting::find_clone_source,
-            retouch::inpainting::generate_liquify_patch,
-            retouch::inpainting::generate_retouch_patch,
             decode::image_loader::load_image,
             decode::image_loader::is_image_cached,
             decode::image_preload::preload_images,
@@ -768,6 +772,8 @@ pub fn run() {
             adjustments::auto_straighten::calculate_auto_straighten,
             library::sidecars::apply_auto_straighten_to_paths,
             masks::generation::generate_mask_overlay,
+            masks::anchor::reanchor_sub_masks,
+            masks::anchor::reanchor_relight_lights,
             masks::generation::sample_mask_reference,
             library::listing::update_exif_fields,
             library::listing::get_supported_file_types,
@@ -789,6 +795,8 @@ pub fn run() {
             library::file_ops::show_in_finder,
             library::file_ops::delete_files_from_disk,
             library::file_ops::delete_files_with_associated,
+            library::file_ops::plan_delete_choices,
+            library::file_ops::delete_files_by_choice,
             library::file_ops::delete_files_permanently,
             library::file_ops::paths_on_network_share,
             library::sidecars::save_metadata_and_update_thumbnail,
@@ -809,6 +817,7 @@ pub fn run() {
             library::sidecars::clear_all_sidecars,
             library::thumbnails::clear_thumbnail_cache,
             app::storage::get_storage_usage,
+            app::storage::clear_search_index,
             app::storage::clear_ai_maps_cache,
             app::storage::clear_metadata_cache,
             app::storage::clear_immich_cache,
@@ -822,17 +831,23 @@ pub fn run() {
             library::card_detect::list_cards,
             library::card_detect::set_card_detection,
             library::sidecars::create_virtual_copy,
+            platform::window_controls::get_window_control_state,
             library::albums::get_albums,
             library::albums::save_albums,
             library::albums::add_to_album,
             library::albums::set_opened_album,
             library::albums::get_album_images,
             library::tagging::start_background_indexing,
+            library::tagging::search::search_images_by_text,
+            library::tagging::search::find_similar_images,
+            library::tagging::search::cancel_search_index,
+            library::tagging::search::set_search_index_paused,
             library::tagging::clear_ai_tags,
             library::tagging::clear_all_tags,
             library::tagging::add_tag_for_paths,
             library::tagging::remove_tag_for_paths,
             library::culling::cull_images,
+            library::duplicates::find_duplicate_files,
             adjustments::lens_correction::get_lensfun_makers,
             adjustments::lens_correction::get_lensfun_lenses_for_maker,
             adjustments::lens_correction::get_lens_correction_info,
@@ -853,6 +868,7 @@ pub fn run() {
             integrations::immich::commands::immich_sync_status,
             integrations::immich::commands::immich_flush,
             integrations::immich::commands::immich_prepare_export,
+            integrations::immich::commands::immich_finish_export,
             integrations::immich::commands::immich_remove_from_album,
             integrations::immich::commands::immich_timeline,
             integrations::immich::commands::immich_media_refs,

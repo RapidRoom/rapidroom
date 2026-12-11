@@ -1,4 +1,22 @@
 {
+  "batchStyles": {
+    "all": "全部…",
+    "applied_other": "已將樣式套用至 {{count}} 張相片",
+    "apply": "套用樣式",
+    "canceled": "已取消",
+    "empty": "找不到樣式",
+    "failed_other": "{{count}} 張失敗",
+    "full_other": "有 {{count}} 張相片已有 3 個樣式。要略過這些相片並將樣式套用至其餘相片嗎？",
+    "history": "樣式：{{name}}",
+    "large_other": "將此樣式套用至 {{count}} 張相片？",
+    "reading": "正在檢查相片（{{current}} / {{total}}）",
+    "restored_other": "已還原 {{count}} 張相片",
+    "skip": "略過這些相片",
+    "skipped_other": "已略過 {{count}} 張（已有 3 個樣式）",
+    "undoHistory": "復原批次套用樣式",
+    "undoing": "正在還原相片（{{current}} / {{total}}）",
+    "writing": "正在套用樣式（{{current}} / {{total}}）"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
@@ -11,6 +29,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "白平衡",
+        "history": "白平衡：{{preset}}",
+        "asShot": "拍攝時",
+        "custom": "自訂",
+        "daylight": "日光",
+        "cloudy": "陰天",
+        "shade": "陰影",
+        "tungsten": "鎢絲燈",
+        "fluorescent": "螢光燈",
+        "flash": "閃光燈"
+      },
       "toggleMixerExpanded": "展開顏色混合器"
     },
     "curves": {
@@ -27,7 +57,15 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
@@ -74,7 +112,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "尋找重複項目"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -130,24 +169,26 @@
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
           "asShotReset": "Reset native white balance to the source's as-shot rendering",
+          "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringe": "Lightroom defringe controls are not supported",
+          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
           "disabled": "The source disables this feature; no native adjustment is applied",
+          "exposureScale": "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos",
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
           "invalidValue": "Invalid or non-finite setting value",
           "lensUnavailable": "Lens correction was not enabled or is not included in presets",
-          "lensfun": "Lensfun substitutes for the Adobe lens profile when a matching lens is available",
+          "lensfun": "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available",
           "manualLens": "Manual Adobe lens corrections are not imported",
           "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
           "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
           "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
           "notConverted": "No corresponding adjustment was produced by the converter",
-          "parametricCurve": "Lightroom parametric curves are not imported",
+          "parametricCurve": "Imported as an approximation baked before the point curve; Adobe response parity is not claimed",
           "perspective": "Lightroom perspective/Upright transforms are not imported",
           "pointColor": "Lightroom Point Color is not imported",
           "retouch": "Lightroom retouch/spot removal is not imported",
@@ -164,6 +205,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "已保留現有編輯；未匯入支援的調整。"
+    },
+    "library": {
+      "findDuplicates": "在目前檢視中尋找重複項目"
     }
   },
   "denoiseQueue": {
@@ -218,15 +262,25 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "按一下以新增頂點。按一下第一個頂點以封閉形狀。按 Backspace 刪除最後一個頂點。",
+        "editHint": "拖曳頂點即可移動。按一下輪廓可新增頂點；選取頂點後按 Delete 或按右鍵即可刪除。"
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "對焦距離"
+      },
+      "sharpness": {
+        "label": "清晰度",
+        "measuring": "正在測量…",
+        "none": "無評分"
       }
     },
     "presets": {
@@ -238,6 +292,7 @@
       "favorites": "收藏",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "最近使用",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "加入收藏",
@@ -257,6 +312,7 @@
       "replace": "選擇其他參考",
       "unavailable": "參考影像無法使用"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "參考檢視 (Shift+R)",
@@ -280,6 +336,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
@@ -299,6 +364,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "移除隱私中繼資料",
+      "removePrivateMetadataTooltip": "移除相機與鏡頭序號、擁有者名稱、影像唯一 ID、MakerNote 及複製的來源 XMP。保留作者、版權以及 RapidRoom 的評分與關鍵字。"
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -344,6 +413,13 @@
     "title": "History",
     "user": "User"
   },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
+  },
   "jpegMetadata": {
     "failed": "Metadata write failed: {{error}}",
     "restored_one": "Restored metadata for {{count}} file.",
@@ -354,6 +430,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -375,6 +472,13 @@
         "oneOnly": "僅 1 星",
         "threeOnly": "僅 3 星",
         "twoOnly": "僅 2 星"
+      },
+      "sharpness": {
+        "title": "依清晰度篩選",
+        "all": "全部",
+        "blurry": "模糊",
+        "sharp": "清晰",
+        "hint": "清晰度用於比較在相近條件下拍攝的照片：高 ISO 夜景的分數會低於白天的照片。"
       }
     },
     "header": {
@@ -426,6 +530,33 @@
       "previous": "上一張相片",
       "seconds": "{{seconds}} 秒",
       "title": "簡報"
+    },
+    "aiSearch": {
+      "button": "依描述搜尋",
+      "buttonTooltip": "使用本機 AI 依描述搜尋（Shift+Enter）",
+      "findSimilar": "尋找相似相片",
+      "textBanner": "符合「{{query}}」的相片",
+      "similarBanner": "與 {{name}} 相似的相片",
+      "indexed": "已索引 {{indexed}}/{{total}} 張相片",
+      "clear": "清除",
+      "unavailable": "請先在設定中開啟 AI 標籤。AI 標籤執行時會為搜尋建立相片索引。",
+      "failed": "AI 搜尋失敗：{{error}}",
+      "stopIndex": "停止建立搜尋索引",
+      "noCloseMatches": "沒有與「{{query}}」相近的相片，正在顯示最接近的相片。",
+      "englishHint": "使用英文描述效果最好。"
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "搜尋索引"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "清晰度"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -446,6 +577,8 @@
     "develop": "Develop",
     "effects": "Effects",
     "extra": "Extra RapidRoom controls",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}",
     "fit": "Fit",
     "grading": "Color Grading",
     "healing": "Healing",
@@ -468,8 +601,16 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "geometry": "裁切、變形與鏡頭校正",
+      "loading": "正在檢查照片的預設設定…",
+      "noChanges": "目前的編輯與照片的預設設定相同。",
+      "noFolder": "無資料夾",
+      "saveFailed": "無法儲存此預設。"
+    },
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "曝光與色調映射",
         "tone": "色調"
       }
@@ -635,6 +776,50 @@
       "summary": "On the card: {{total}} · already imported: {{imported}} · selected: {{selected}}",
       "title": "Import from card",
       "checkFailed": "Couldn't check which photos were imported before ({{error}}). All photos are ticked; a photo already in the destination under the same name is still skipped."
+    },
+    "duplicates": {
+      "title": "尋找重複檔案",
+      "scope": "待檢查相片：{{total}}。只有位元組完全相同的檔案才算重複。",
+      "keepRules": "保留哪個副本",
+      "rule": {
+        "worked": "已編輯、評分、挑選、加上色彩標籤或標籤的副本一律優先",
+        "preferredFolder": "偏好資料夾",
+        "format": "檔案格式",
+        "modified": "檔案日期",
+        "shortestPath": "最短路徑"
+      },
+      "preferOlder": "較舊",
+      "preferNewer": "較新",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "removeRule": "移除規則",
+      "removeFolder": "移除資料夾",
+      "addFolder": "新增資料夾",
+      "addRule": "新增規則",
+      "noPreferredFolders": "尚無資料夾。清單中較前面資料夾裡的副本優先。",
+      "tieBreak": "規則由上而下套用，直到只剩一個副本。若仍平手，依字母順序排在最前的路徑保留。",
+      "marksOnly": "不會刪除或移動任何檔案。多餘的副本只會標上「已拒絕」，可以復原。",
+      "start": "尋找重複項目",
+      "stage": {
+        "size": "正在比較檔案大小…",
+        "head": "正在比較每個檔案的開頭…",
+        "full": "正在比較整個檔案…",
+        "sidecars": "正在統計附屬檔案…"
+      },
+      "slowNote": "網路共用上的資料夾可能需要一些時間。",
+      "groupHeader": "{{copies}} 個相同副本 · 每個 {{size}}",
+      "keep": "保留",
+      "extra": "多餘",
+      "worked": "已編輯或已評分",
+      "failed": "尋找重複項目失敗",
+      "noneFound": "找不到重複項目",
+      "noneFoundDesc": "已檢查 {{total}} 個檔案，沒有相同的副本。",
+      "resultsTitle": "相同檔案群組：{{groups}}",
+      "reclaimable": "多餘副本（含附屬檔案）佔用的空間：{{size}}",
+      "markRejected": "將多餘副本標為已拒絕（{{extras}}）",
+      "markedToast": "已標為已拒絕：{{extras}}。檔案仍在磁碟上。如要刪除，請依「{{rejected}}」篩選，再使用「{{deleteRejected}}」。",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -653,6 +838,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -676,8 +863,10 @@
       "logsButton": "開啟",
       "logsDesc": "檢視應用程式的日誌檔案以進行故障排除。日誌檔案位於：",
       "modals": {
+        "searchIndexMessage": "確定要清除搜尋索引嗎？\n\n下次開啟每個資料夾時，其索引將在背景重建。",
         "confirmCacheTitle": "確認刪除快取",
-        "confirmClearCache": "清除快取"
+        "confirmClearCache": "清除快取",
+        "immichExportsMessage": "確定要清除保留的 Immich 匯出檔案嗎?\n\n這些是未能上傳的匯出檔案,清除後無法復原。"
       },
       "resetLayoutButton": "重設版面配置",
       "statuses": {
@@ -691,12 +880,16 @@
         "resettingLayout": "正在重設工作區..."
       },
       "storage": {
+        "searchIndex": "搜尋索引",
+        "searchIndexDesc": "用於 AI 搜尋。重新開啟資料夾時會在背景重建。",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich 匯出檔案",
+        "immichExportsDesc": "未能上傳到 Immich 的匯出檔案,保留下來以便復原。RapidRoom 啟動時會刪除保留超過 30 天的檔案。"
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -722,12 +915,13 @@
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
       "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
-      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymap": "Classic shortcuts",
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. Colours and section shapes follow the Dark theme: one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetClassic": "Classic",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
       "xmpNaming": "XMP File Names",
@@ -735,7 +929,7 @@
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other.",
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins.",
       "cardDetection": "Offer import when a memory card is inserted",
       "cardDetectionDesc": "Watches for cards with a DCIM folder under /run/media and /media (Linux). Turn off to stop watching."
     },
@@ -743,8 +937,21 @@
       "actions": {
         "cycle_lights_out": "循環切換熄燈模式",
         "cycle_lights_out_reverse": "反向循環切換熄燈模式",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "標記為留用",
         "flag_reject": "標記為拒絕",
+        "apply_favorite_preset_1": "套用收藏預設 1",
+        "apply_favorite_preset_2": "套用收藏預設 2",
+        "apply_favorite_preset_3": "套用收藏預設 3",
+        "apply_favorite_preset_4": "套用收藏預設 4",
+        "apply_favorite_preset_5": "套用收藏預設 5",
+        "apply_favorite_preset_6": "套用收藏預設 6",
+        "apply_favorite_preset_7": "套用收藏預設 7",
+        "apply_favorite_preset_8": "套用收藏預設 8",
+        "apply_favorite_preset_9": "套用收藏預設 9",
+        "focus_preset_search": "聚焦預設搜尋框",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -842,5 +1049,54 @@
       "speed_other": "變更速度",
       "transition_other": "編輯轉場"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "遮罩",
+      "tooltips": {
+        "scopeSelectedMask": "示波器：僅所選遮罩",
+        "scopeWholeImage": "示波器：整張影像"
+      }
+    }
+  },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_other": "Move {{count}} files to the trash"
+  },
+  "masks": {
+    "types": {
+      "polygon": "多邊形"
+    }
+  },
+  "printProof": {
+    "title": "Soft proof",
+    "enabled": "Preview printer/paper colours",
+    "exportEnabled": "Convert to chosen ICC profile",
+    "chooseProfile": "Choose a local ICC profile…",
+    "intent": "Rendering intent",
+    "relative": "Relative colorimetric",
+    "perceptual": "Perceptual",
+    "bpc": "Black point compensation",
+    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
+    "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
+    "exportTitle": "Output colour profile",
+    "profilePath": "ICC profile path",
+    "useProfile": "Use profile"
   }
 }

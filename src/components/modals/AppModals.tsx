@@ -1,4 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
+import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
 import { closeMergeModal, useUIStore } from '../../store/useUIStore';
 import { useLibraryStore } from '../../store/useLibraryStore';
@@ -14,9 +15,12 @@ import RenameFolderModal from './RenameFolderModal';
 import RenameFileModal from './RenameFileModal';
 import { RenameOptions } from '../../utils/batchRename';
 import ConfirmModal from './ConfirmModal';
+import DeleteChoicesModal from './DeleteChoicesModal';
 import ImportSettingsModal from './ImportSettingsModal';
 import CardImportModal from './CardImportModal';
 import CullingModal from './CullingModal';
+import DuplicatesModal from './DuplicatesModal';
+import { markExtrasRejected } from '../../utils/duplicateMarking';
 import CollageModal from './CollageModal';
 import { ProjectSwitcher, TimelapseModal } from '../../store/videoIntegration';
 import LightroomImportModal from './LightroomImportModal';
@@ -48,7 +52,7 @@ export interface AppModalsProps {
   handleSaveRename: (nameTemplate: string, options: RenameOptions) => Promise<void>;
   handleUndoRename: () => Promise<void>;
   handleStartImport: (settings: any) => Promise<void>;
-  handleSetFlag: (flag: ImageFlag | null, paths?: string[]) => void;
+  handleSetFlag: (flag: ImageFlag | null, paths?: string[], options?: { exact?: boolean }) => void;
   handleRate: (rating: number, paths?: string[], toggle?: boolean) => void;
   executeDelete: (paths: string[], options: any) => Promise<void>;
   handleSaveCollage: (base64Data: string, firstPath: string) => Promise<string>;
@@ -82,10 +86,12 @@ export default function AppModals(props: AppModalsProps) {
     albumActionTarget,
     lightroomImportCatalog,
     confirmModalState,
+    deleteChoicesModalState,
     mergeModalState,
     denoiseModalState,
     closeDenoiseModal,
     cullingModalState,
+    duplicatesModalState,
     collageModalState,
     setUI,
   } = useUIStore(
@@ -104,10 +110,12 @@ export default function AppModals(props: AppModalsProps) {
       albumActionTarget: state.albumActionTarget,
       lightroomImportCatalog: state.lightroomImportCatalog,
       confirmModalState: state.confirmModalState,
+      deleteChoicesModalState: state.deleteChoicesModalState,
       mergeModalState: state.mergeModalState,
       denoiseModalState: state.denoiseModalState,
       closeDenoiseModal: state.closeDenoiseModal,
       cullingModalState: state.cullingModalState,
+      duplicatesModalState: state.duplicatesModalState,
       collageModalState: state.collageModalState,
       setUI: state.setUI,
     })),
@@ -244,6 +252,12 @@ export default function AppModals(props: AppModalsProps) {
         onUndo={props.handleUndoRename}
       />
       <ConfirmModal {...confirmModalState} onClose={closeConfirmModal} />
+      <DeleteChoicesModal
+        {...deleteChoicesModalState}
+        onClose={() =>
+          setUI((state) => ({ deleteChoicesModalState: { ...state.deleteChoicesModalState, isOpen: false } }))
+        }
+      />
       <ImportSettingsModal
         fileCount={importSourcePaths.length}
         isOpen={isImportModalOpen}
@@ -264,6 +278,36 @@ export default function AppModals(props: AppModalsProps) {
             props.executeDelete(paths, { includeAssociated: false });
           }
           setUI({ cullingModalState: { isOpen: false, pathsToCull: [] } });
+        }}
+      />
+      <DuplicatesModal
+        isOpen={duplicatesModalState.isOpen}
+        onClose={() => setUI({ duplicatesModalState: { isOpen: false, paths: [] } })}
+        imagePaths={duplicatesModalState.paths}
+        onMarkRejected={(paths) => {
+          const undo = markExtrasRejected(useLibraryStore.getState().imageList, paths, props.handleSetFlag);
+          toast.info(
+            <div className="flex items-center gap-3">
+              <span>
+                {t('modals.duplicates.markedToast', {
+                  extras: paths.length,
+                  rejected: t('library.filters.flag.rejected'),
+                  deleteRejected: t('contextMenus.library.deleteRejected'),
+                })}
+              </span>
+              <button
+                className="shrink-0 underline"
+                onClick={() => {
+                  undo();
+                  toast.dismiss('duplicates-marked');
+                }}
+              >
+                {t('library.filterExit.undo')}
+              </button>
+            </div>,
+            { autoClose: 15000, toastId: 'duplicates-marked' },
+          );
+          setUI({ duplicatesModalState: { isOpen: false, paths: [] } });
         }}
       />
       <CollageModal

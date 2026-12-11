@@ -28,6 +28,7 @@ import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { getDevicePixelRatio } from '../../utils/displayScale';
 import { useModalGate } from '../../store/useUIStore';
+import { MAX_EXPORT_DIMENSION, clampExportDimension, isValidExportSize } from '../../utils/collageExport';
 
 interface CollageModalProps {
   isOpen: boolean;
@@ -394,7 +395,7 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: 
   };
 
   const handleExportDimChange = (e: React.ChangeEvent<HTMLInputElement>, dimension: 'width' | 'height') => {
-    const value = parseInt(e.target.value, 10) || 0;
+    const value = clampExportDimension(parseInt(e.target.value, 10) || 0);
     const ratio = activeAspectRatio.value;
     if (dimension === 'width') {
       setExportWidth(value);
@@ -719,6 +720,8 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: 
           <input
             type="number"
             value={exportWidth}
+            min={1}
+            max={MAX_EXPORT_DIMENSION}
             onChange={(e) => handleExportDimChange(e, 'width')}
             className="w-full bg-bg-primary text-center rounded-md p-1 border border-surface focus:border-accent focus:ring-accent"
             placeholder="W"
@@ -727,6 +730,8 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: 
           <input
             type="number"
             value={exportHeight}
+            min={1}
+            max={MAX_EXPORT_DIMENSION}
             onChange={(e) => handleExportDimChange(e, 'height')}
             className="w-full bg-bg-primary text-center rounded-md p-1 border border-surface focus:border-accent focus:ring-accent"
             placeholder="H"
@@ -897,7 +902,10 @@ export default function CollageModal({ isOpen, onClose, onSave, sourceImages }: 
                   : t('modals.collage.cancel')}
               </button>
               {!savedPath && !error && (
-                <Button onClick={handleSave} disabled={isSaving || isLoading || !activeLayout}>
+                <Button
+                  onClick={handleSave}
+                  disabled={isSaving || isLoading || !activeLayout || !isValidExportSize(exportWidth, exportHeight)}
+                >
                   {isSaving ? <Loader2 className="animate-spin mr-2" /> : <Save size={16} className="mr-2" />}
                   {isSaving ? t('modals.collage.saving') : t('modals.collage.saveButton')}
                 </Button>

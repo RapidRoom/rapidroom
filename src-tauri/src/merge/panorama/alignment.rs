@@ -202,6 +202,9 @@ fn optimize(
     options: &BundleOptions,
     pruning_threshold: f64,
 ) {
+    if observations.is_empty() {
+        return;
+    }
     bundle_adjust(cameras, lens, observations, reference, options);
     for _ in 0..MAX_PRUNING_ROUNDS {
         let errors = pair_errors(cameras, lens, observations);
@@ -281,6 +284,9 @@ pub fn align_images(
     }
     let selected: Vec<&AlignmentImage> = included.iter().map(|&i| &images[i]).collect();
     let mut observations = build_observations(&verified, &index_of);
+    if observations.is_empty() {
+        return Err("Could not align the images".to_string());
+    }
 
     progress("Estimating camera alignment...".to_string());
     let focals = initial_focals(&selected, &observations);
@@ -354,3 +360,7 @@ pub fn align_images(
         photometric,
     })
 }
+
+#[cfg(test)]
+#[path = "rapidroom_alignment_tests.rs"]
+mod tests;

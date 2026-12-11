@@ -1,0 +1,231 @@
+// @vitest-environment jsdom
+import { act, createElement, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Circle } from 'lucide-react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import MasksPanel from '../../panel/right/MasksPanel';
+import ToolTile from '../../ui/ToolTile';
+import Switch from '../../ui/Switch';
+import { ContextMenuProvider, useContextMenu } from '../../../context/ContextMenuContext';
+import { useApplyClassicLook } from '../../../hooks/rapidroom/useClassicLook';
+import { useSettingsStore } from '../../../store/useSettingsStore';
+import { useEditorStore } from '../../../store/useEditorStore';
+import { INITIAL_ADJUSTMENTS, INITIAL_MASK_ADJUSTMENTS, INITIAL_MASK_CONTAINER } from '../../../utils/adjustments';
+import { invoke } from '../../../test/tauriMock';
+import { Mask, SubMaskMode } from '../../../types/masks';
+import type { AppSettings } from '../../../types/settings';
+import type { SelectedImage } from '../../../types/editor';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('tauri-plugin-clerk', () => ({ initClerk: vi.fn() }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  Trans: ({ children }: { children: unknown }) => children,
+}));
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
+const initialSettings = useSettingsStore.getState();
+const initialEditor = useEditorStore.getState();
+let root: Root;
+let container: HTMLDivElement;
+
+function Look({ children }: { children: ReactElement }) {
+  useApplyClassicLook();
+  return children;
+}
+
+const subMask = (id: string, type: Mask, mode: SubMaskMode) => ({
+  id,
+  type,
+  mode,
+  invert: false,
+  opacity: 100,
+  visible: true,
+  parameters: {},
+});
+
+function seedMasks(selectedSub: string | null = 's2') {
+  const masks = [
+    {
+      ...INITIAL_MASK_CONTAINER,
+      id: 'm1',
+      name: 'Mask 1',
+      visible: true,
+      subMasks: [
+        subMask('s1', Mask.Linear, SubMaskMode.Additive),
+        { ...subMask('s2', Mask.Radial, SubMaskMode.Subtractive), name: 'Radial' },
+        subMask('s3', Mask.Brush, SubMaskMode.Intersect),
+      ],
+      adjustments: INITIAL_MASK_ADJUSTMENTS,
+    },
+  ];
+  useEditorStore.setState({
+    adjustments: { ...INITIAL_ADJUSTMENTS, masks },
+    selectedImage: { path: '/test.raw', width: 6000, height: 4000, isReady: true, exif: {} } as SelectedImage,
+    activeMaskContainerId: 'm1',
+    activeMaskId: selectedSub,
+  });
+}
+
+async function mount(preset: AppSettings['workspacePreset'], element: ReactElement) {
+  useSettingsStore.setState({
+    appSettings: { ...initialSettings.appSettings, workspacePreset: preset } as AppSettings,
+  });
+  await act(async () => root.render(createElement(Look, null, createElement(ContextMenuProvider, null, element))));
+}
+
+beforeEach(() => {
+  invoke.mockImplementation(async (command) => (command === 'load_settings' ? {} : []));
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  useSettingsStore.setState(initialSettings, true);
+  useEditorStore.setState(initialEditor, true);
+  document.documentElement.removeAttribute('data-classic');
+  document.documentElement.removeAttribute('style');
+  document.body.removeAttribute('style');
+});
+
+const classicMarks = (html: string) => html.match(/classic[-\w]*/g) ?? [];
+
+describe('Masks panel: default look', () => {
+  it.each([undefined, 'rapidroom' as const])('adds nothing Classic with the %s preset', async (preset) => {
+    seedMasks();
+    await mount(preset, createElement(MasksPanel));
+    expect(container.textContent).toContain('Mask 1');
+    expect(container.querySelectorAll('[role="button"], div').length).toBeGreaterThan(10);
+    expect(classicMarks(container.innerHTML)).toEqual([]);
+    expect(container.innerHTML).not.toContain('data-classic');
+  });
+
+  it('keeps the default class strings of a row, a tool tile and a switch', async () => {
+    seedMasks();
+    await mount(
+      'rapidroom',
+      createElement(
+        'div',
+        null,
+        createElement(MasksPanel),
+        createElement(ToolTile, { icon: Circle, label: 'Radial' }),
+        createElement(Switch, { checked: true, onChange: vi.fn(), label: 'Invert' }),
+      ),
+    );
+    const html = container.innerHTML;
+    expect(html).toContain('flex items-center gap-2 p-2 rounded-md transition-colors group');
+    expect(html).toContain(
+      'bg-surface text-text-primary rounded-lg p-2 flex flex-col items-center justify-center gap-2 aspect-square transition-colors hover:bg-card-active active:bg-accent/20',
+    );
+    expect(html).toContain('w-full h-full bg-card-active/50 rounded-full shadow-inner');
+    expect(html).toContain('absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-colors bg-accent');
+    expect(classicMarks(html)).toEqual([]);
+  });
+});
+
+describe.each(['classic', 'classic-dark'] as const)('Masks panel: %s', (preset) => {
+  it('keeps the selected row and adjustment controls in the default look', async () => {
+    seedMasks();
+    await mount('rapidroom', createElement(MasksPanel));
+    const masks = () => container.querySelector('[data-theme-scope="panel"]')!;
+    const selectedRow = () => masks().querySelector('.group.bg-surface');
+    const slider = () => masks().querySelector('input[type="range"]');
+    const defaultRow = selectedRow()?.className;
+    const defaultSlider = slider()?.className;
+    expect(defaultRow).toBeTruthy();
+    expect(defaultSlider).toBeTruthy();
+
+    await act(async () => {
+      useSettingsStore.setState({
+        appSettings: { ...initialSettings.appSettings, workspacePreset: preset } as AppSettings,
+      });
+    });
+
+    expect(document.documentElement.getAttribute('data-classic')).toBe('classic');
+    expect(document.body.style.getPropertyValue('--color-bg-secondary')).not.toBe('');
+    expect(selectedRow()?.textContent).toContain('Radial');
+    expect(selectedRow()?.className).toBe(defaultRow);
+    expect(slider()?.className).toBe(defaultSlider);
+    expect(classicMarks(masks().innerHTML)).toEqual([]);
+  });
+
+  it('uses the default theme for the shared menu opened from the panel', async () => {
+    seedMasks();
+    await mount(preset, createElement(MasksPanel));
+    const panel = container.querySelector('[data-theme-scope="panel"]')!;
+    await act(async () => panel.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true })));
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    expect(menu.hasAttribute('data-theme-scope')).toBe(true);
+    expect(panel.contains(menu)).toBe(false);
+    expect(classicMarks(menu.outerHTML)).toEqual([]);
+  });
+
+  it('styles switches, and carries the on/off state for the CSS', async () => {
+    await mount(
+      preset,
+      createElement(
+        'div',
+        null,
+        createElement(Switch, { checked: true, onChange: vi.fn(), label: 'Invert' }),
+        createElement(Switch, { checked: false, onChange: vi.fn(), disabled: true }),
+      ),
+    );
+    const tracks = [...container.querySelectorAll<HTMLElement>('.classic-switch-track')];
+    expect(tracks.map((track) => track.dataset.classicChecked)).toEqual(['true', 'false']);
+    expect(container.querySelectorAll('.classic-switch-knob')).toHaveLength(2);
+    expect(container.querySelectorAll('.classic-switch-label')).toHaveLength(1);
+    expect(container.querySelector('.classic-switch-disabled input:disabled')).not.toBeNull();
+  });
+
+  it('keeps shared context menus outside Masks in the Classic look', async () => {
+    function OpenMenu() {
+      const { showContextMenu } = useContextMenu();
+      return createElement(
+        'button',
+        {
+          onClick: () =>
+            showContextMenu(10, 10, [
+              { label: 'Linear', onClick: vi.fn() },
+              { label: 'Delete', isDestructive: true, onClick: vi.fn() },
+            ]),
+        },
+        'open',
+      );
+    }
+    await mount(preset, createElement(OpenMenu));
+    await act(async () => container.querySelector('button')!.click());
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu.classList.contains('classic-menu')).toBe(true);
+    expect(menu.querySelectorAll('.classic-menu-item')).toHaveLength(2);
+  });
+});
+
+describe('menu: default look', () => {
+  it('adds nothing Classic to a context menu', async () => {
+    function OpenMenu() {
+      const { showContextMenu } = useContextMenu();
+      return createElement(
+        'button',
+        { onClick: () => showContextMenu(10, 10, [{ label: 'Linear', onClick: vi.fn() }]) },
+        'open',
+      );
+    }
+    await mount('rapidroom', createElement(OpenMenu));
+    await act(async () => container.querySelector('button')!.click());
+    const menu = document.querySelector('[role="menu"]')!;
+    expect(menu.className).toBe('backdrop-blur-md rounded-lg shadow-xl bg-surface/95 p-2 w-max min-w-64 max-w-80');
+    expect(classicMarks(menu.outerHTML)).toEqual([]);
+  });
+});
