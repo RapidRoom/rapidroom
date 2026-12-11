@@ -602,6 +602,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: lista widziana ostatnio {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Do przeglądania offline zapisano tylko część tego folderu."
     }
   },
   "lightroomWorkspace": {
@@ -892,6 +899,7 @@
         "searchIndexMessage": "Czy na pewno chcesz wyczyścić indeks wyszukiwania?\n\nIndeks każdego folderu zostanie odbudowany w tle przy następnym otwarciu.",
         "confirmCacheTitle": "Potwierdź wyczyszczenie pamięci",
         "confirmClearCache": "Wyczyść pamięć podręczną",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
         "immichExportsMessage": "Czy na pewno chcesz wyczyścić zachowane eksporty Immich?\n\nSą to eksporty, których nie udało się wysłać. Później nie będzie można ich odzyskać."
       },
       "resetLayoutButton": "Zresetuj układ",
@@ -914,6 +922,8 @@
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
         "immichExports": "Eksporty Immich",
         "immichExportsDesc": "Eksporty, których nie udało się wysłać do Immich, zachowane, aby można je było odzyskać. Przy uruchomieniu RapidRoom usuwa te, które są zachowane dłużej niż 30 dni."
       },
@@ -922,7 +932,9 @@
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Przechowuj ograniczone listy folderów, metadane (bez GPS) i klucze miniatur w pamięci podręcznej aplikacji, aby przeglądać tylko do odczytu, gdy dysk lub udział jest niedostępny."
     },
     "general": {
       "autoAdvance": "Przejdź dalej po ocenie",

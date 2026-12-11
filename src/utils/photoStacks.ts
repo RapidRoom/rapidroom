@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'react-toastify';
 import i18next from 'i18next';
 import { Invokes } from '../types/invokes';
+import { guardOfflineCommand } from '../utils/offlinePolicy';
 import { ImageFile, StackMember } from '../types/library';
 import { useLibraryStore } from '../store/useLibraryStore';
 import { useEditorStore } from '../store/useEditorStore';
@@ -130,6 +131,7 @@ export function acceptStackUpdates(updates: StackUpdate[]) {
 // Serialize stack gestures; publish only after sidecars have been saved.
 let stackQueue: Promise<void> = Promise.resolve();
 export function editStack(paths: string[], action: 'stack' | 'unstack' | 'cover'): Promise<void> {
+  if (!guardOfflineCommand(Invokes.EditPhotoStack)) return stackQueue;
   const selected = [...paths];
   const run = async () => {
     const { imageList } = useLibraryStore.getState();

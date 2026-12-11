@@ -1224,7 +1224,10 @@ pub async fn run_headless_export(
             app_handle.clone(),
         )
         .await?;
-        paths = images.into_iter().map(|img| img.path).collect();
+        if images.offline {
+            return Err("Cannot export from an offline folder".to_string());
+        }
+        paths = images.images.into_iter().map(|img| img.path).collect();
     } else {
         paths.push(session.source.clone());
     }

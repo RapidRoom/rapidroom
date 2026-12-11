@@ -548,6 +548,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: showing the list last seen on {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Only part of this folder was saved for offline browsing."
     }
   },
   "modals": {
@@ -811,6 +818,7 @@
         "searchIndexMessage": "Are you sure you want to clear the search index?\n\nEach folder's index will be rebuilt in the background the next time you open it.",
         "confirmCacheTitle": "Confirm Cache Deletion",
         "confirmClearCache": "Clear Cache",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
         "immichExportsMessage": "Are you sure you want to clear the kept Immich exports?\n\nThese are exports that could not be uploaded. They cannot be recovered afterwards."
       },
       "resetLayoutButton": "Reset Layout",
@@ -833,6 +841,8 @@
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
         "immichExports": "Immich exports",
         "immichExportsDesc": "Exports that could not be uploaded to Immich, kept so you can recover them. When RapidRoom starts, it removes those kept more than 30 days ago."
       },
@@ -841,7 +851,9 @@
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Keep bounded folder lists, metadata (without GPS) and thumbnail keys in the app cache for read-only browsing when a drive or share is unavailable."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",

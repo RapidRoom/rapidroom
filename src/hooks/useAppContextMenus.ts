@@ -1143,6 +1143,13 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
       event.preventDefault();
       event.stopPropagation();
 
+      if (useLibraryStore.getState().offlineFolder) {
+        showContextMenu(event.clientX, event.clientY, [
+          { label: t('library.offline.actionUnavailable'), disabled: true },
+        ]);
+        return;
+      }
+
       const { selectedImage, copiedAdjustments } = useEditorStore.getState();
       const { multiSelectedPaths, imageList, albumTree, activeAlbumId, currentFolderPath, setLibrary } =
         useLibraryStore.getState();
@@ -1895,6 +1902,14 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
         return;
       }
 
+      if (useLibraryStore.getState().offlineFolder?.path === path) {
+        showContextMenu(event.clientX, event.clientY, [
+          { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh },
+          { label: t('library.offline.actionUnavailable'), disabled: true },
+        ]);
+        return;
+      }
+
       const { rootPaths, currentFolderPath, folderTrees, setLibrary } = useLibraryStore.getState();
       const { copiedFilePaths, setProcess } = useProcessStore.getState();
       const { appSettings, handleSettingsChange } = useSettingsStore.getState();
@@ -2427,6 +2442,14 @@ export function useAppContextMenus(latestProps: UseAppContextMenusProps) {
     (event: ReactMouseEvent<HTMLElement>) => {
       event.preventDefault();
       event.stopPropagation();
+
+      if (useLibraryStore.getState().offlineFolder) {
+        showContextMenu(event.clientX, event.clientY, [
+          { label: t('contextMenus.library.refreshView'), icon: RefreshCw, onClick: props.handleLibraryRefresh },
+          { label: t('library.offline.actionUnavailable'), disabled: true },
+        ]);
+        return;
+      }
 
       const { copiedFilePaths, setProcess } = useProcessStore.getState();
       const { currentFolderPath, activeAlbumId, albumTree, imageList, setLibrary } = useLibraryStore.getState();

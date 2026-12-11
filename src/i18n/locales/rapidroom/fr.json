@@ -585,6 +585,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Hors ligne : affichage de la liste vue pour la dernière fois le {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Seule une partie de ce dossier a été enregistrée pour la navigation hors ligne."
     }
   },
   "lightroomWorkspace": {
@@ -870,6 +877,7 @@
         "searchIndexMessage": "Voulez-vous vraiment effacer l'index de recherche ?\n\nL'index de chaque dossier sera reconstruit en arrière-plan à sa prochaine ouverture.",
         "confirmCacheTitle": "Confirmer la suppression du cache",
         "confirmClearCache": "Effacer le cache",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
         "immichExportsMessage": "Voulez-vous vraiment effacer les exports Immich conservés ?\n\nCe sont des exports qui n'ont pas pu être envoyés. Ils ne pourront plus être récupérés ensuite."
       },
       "resetLayoutButton": "Réinitialiser la disposition",
@@ -892,6 +900,8 @@
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
         "immichExports": "Exports Immich",
         "immichExportsDesc": "Exports qui n'ont pas pu être envoyés vers Immich, conservés pour que vous puissiez les récupérer. Au démarrage, RapidRoom supprime ceux conservés depuis plus de 30 jours."
       },
@@ -900,7 +910,9 @@
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Conserver des listes de dossiers limitées, des métadonnées (sans GPS) et des clés de vignettes dans le cache de l'application pour une navigation en lecture seule lorsqu'un disque ou un partage est indisponible."
     },
     "general": {
       "autoAdvance": "Avancer après la notation",

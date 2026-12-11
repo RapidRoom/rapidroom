@@ -89,6 +89,7 @@ export interface ImageFile {
   stack?: StackMember | null;
   is_edited: boolean;
   modified: number;
+  size?: number;
   path: string;
   rating: number;
   flag: ImageFlag | null;
@@ -272,6 +273,21 @@ export interface AlbumGroup {
   children: AlbumItem[];
 }
 
+export interface FolderListing {
+  images: ImageFile[];
+  offline: boolean;
+  snapshotAt: number | null;
+  truncated: boolean;
+}
+
+export interface OfflineFolder {
+  path: string;
+  /** When a live listing last matched the snapshot (seconds). */
+  snapshotAt: number;
+  /** The folder had more photos than the snapshot keeps. */
+  truncated?: boolean;
+}
+
 export interface FolderNode {
   children: FolderNode[];
   isDir: boolean;
@@ -281,6 +297,7 @@ export interface FolderNode {
   hasSubdirs?: boolean;
   modified?: number;
   created?: number;
+  offline?: boolean;
 }
 
 export interface ColumnWidths {

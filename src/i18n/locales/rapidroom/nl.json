@@ -556,6 +556,13 @@
     "delete": {
       "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
       "removeFromAlbum": "Remove from album"
+    },
+    "offline": {
+      "actionUnavailable": "This folder is offline. Reconnect it to edit, export, or change files.",
+      "banner": "Offline: lijst zoals laatst gezien op {{date}}",
+      "folderTooltip": "Offline folder · cached browsing only",
+      "retry": "Retry",
+      "partial": "Van deze map is maar een deel bewaard voor offline bladeren."
     }
   },
   "lightroomWorkspace": {
@@ -836,6 +843,7 @@
         "searchIndexMessage": "Weet je zeker dat je de zoekindex wilt wissen?\n\nDe index van elke map wordt de volgende keer dat je die opent op de achtergrond opnieuw opgebouwd.",
         "confirmCacheTitle": "Cacheverwijdering bevestigen",
         "confirmClearCache": "Cache wissen",
+        "offlineSnapshotsMessage": "Clear cached folder lists and metadata? Photos and sidecars are not affected.",
         "immichExportsMessage": "Weet je zeker dat je de bewaarde Immich-exports wilt wissen?\n\nDit zijn exports die niet konden worden geüpload. Ze kunnen daarna niet meer worden hersteld."
       },
       "resetLayoutButton": "Indeling herstellen",
@@ -858,6 +866,8 @@
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
         "workspaceDesc": "Panel layout for photo editing.",
+        "offlineSnapshots": "Offline Folder Snapshots",
+        "offlineSnapshotsDesc": "Cached folder lists, metadata, and thumbnail keys for read-only offline browsing. Clearing this does not delete photos.",
         "immichExports": "Immich-exports",
         "immichExportsDesc": "Exports die niet naar Immich konden worden geüpload en bewaard blijven zodat je ze kunt terughalen. Bij het starten verwijdert RapidRoom de exports die langer dan 30 dagen bewaard zijn."
       },
@@ -866,7 +876,9 @@
       "videoWorkspace": "Video Workspace Layout",
       "videoWorkspaceDesc": "Panel layout for video editing.",
       "workspace": "Workspace Layout",
-      "workspaceDesc": "Panel layout for photo editing."
+      "workspaceDesc": "Panel layout for photo editing.",
+      "offlineBrowsing": "Offline folder browsing",
+      "offlineBrowsingDesc": "Begrensde maplijsten, metadata (zonder gps) en miniatuursleutels in de app-cache bewaren om alleen-lezen te bladeren wanneer een schijf of share niet beschikbaar is."
     },
     "general": {
       "autoAdvance": "Auto-Advance After Rating",

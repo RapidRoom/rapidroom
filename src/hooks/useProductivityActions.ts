@@ -7,6 +7,7 @@ import { toast } from 'react-toastify';
 import { MergeModalState, useUIStore } from '../store/useUIStore';
 import { discardDenoiseJob } from '../store/rapidroomUISlices';
 import { Invokes } from '../types/invokes';
+import { guardOfflineCommand, offlineReason } from '../utils/offlinePolicy';
 import type { DenoiseMethod } from '../components/modals/DenoiseModal';
 import { useEditorStore } from '../store/useEditorStore';
 import { MergePreview, MergeSettings } from '../types/library';
@@ -60,6 +61,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
   );
 
   const handleStartMerge = useCallback(async () => {
+    if (!guardOfflineCommand(Invokes.StartMerge)) return;
     const request = ++mergeRequest.current;
     sidecarPending.current = false;
     chooseFolder.current = false;
@@ -192,6 +194,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
 
   const handleBatchDenoise = useCallback(
     async (intensity: number, method: DenoiseMethod, paths: string[], sharpen = true, allowModelDownload = false) => {
+      if (!guardOfflineCommand(Invokes.BatchDenoiseImages)) return [];
       const { denoiseModalState, denoiseRun } = useUIStore.getState();
       if (!denoiseModalState.isOpen || denoiseModalState.isProcessing || paths.length === 0) return [];
       discardDenoiseJob(denoiseModalState.jobId);
@@ -241,6 +244,7 @@ export function useProductivityActions(refreshImageList: () => Promise<void>) {
 
   const handleSaveCollage = useCallback(
     async (base64Data: string, firstPath: string): Promise<string> => {
+      if (!guardOfflineCommand(Invokes.SaveCollage)) throw new Error(offlineReason());
       try {
         const savedPath: string = await invoke(Invokes.SaveCollage, { base64Data, firstPathStr: firstPath });
         await refreshImageList();

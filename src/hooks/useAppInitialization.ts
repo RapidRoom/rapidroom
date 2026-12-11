@@ -22,6 +22,7 @@ import {
   EditedStatus,
   FlagStatus,
   SupportedTypes,
+  type FolderListing,
   type FolderNode,
 } from '../types/library';
 import { Invokes } from '../types/invokes';
@@ -35,7 +36,7 @@ import { useApplyClassicLook } from './rapidroom/useClassicLook';
 
 interface PreloadedLibraryData {
   currentPath?: string;
-  images?: Promise<ImageFile[]>;
+  images?: Promise<FolderListing | ImageFile[]>;
   rootPaths?: string[];
   trees?: Promise<FolderNode[]>;
 }
@@ -312,7 +313,7 @@ export const useAppInitialization = ({
               expandedFolders: settings.lastFolderState?.expandedFolders ?? rootFolders,
               showImageCounts: settings.enableFolderImageCounts || settings.folderTreeSort?.key === 'imageCount',
             }),
-            images: isAlbum ? undefined : invoke<ImageFile[]>(command, { path: currentPath }),
+            images: isAlbum ? undefined : invoke<FolderListing | ImageFile[]>(command, { path: currentPath }),
           };
         }
 

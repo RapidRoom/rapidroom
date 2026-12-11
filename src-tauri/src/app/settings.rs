@@ -799,6 +799,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub enable_folder_image_counts: Option<bool>,
     #[serde(default)]
+    pub enable_offline_browsing: Option<bool>,
+    #[serde(default)]
     pub display_edit_icon: Option<bool>,
     #[serde(default)]
     pub enable_xmp_sync: Option<bool>,
@@ -1094,6 +1096,7 @@ impl Default for AppSettings {
             #[cfg(not(target_os = "android"))]
             high_res_zoom_multiplier: Some(1.0),
             enable_folder_image_counts: Some(false),
+            enable_offline_browsing: Some(true),
             display_edit_icon: Some(true),
             enable_xmp_sync: Some(true),
             create_xmp_if_missing: Some(false),

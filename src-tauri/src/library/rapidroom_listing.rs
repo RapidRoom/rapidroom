@@ -96,7 +96,8 @@ pub(super) fn scan_dir(
 pub(super) fn scan_recursive(
     path: &str,
     videos_supported: &impl Fn() -> bool,
-) -> (Vec<walkdir::DirEntry>, SidecarIndex) {
+) -> std::io::Result<(Vec<walkdir::DirEntry>, SidecarIndex)> {
+    fs::read_dir(path)?;
     let mut images = Vec::new();
     let mut sidecars_by_path = SidecarIndex::new();
 
@@ -122,7 +123,7 @@ pub(super) fn scan_recursive(
             images.push(entry);
         }
     }
-    (images, sidecars_by_path)
+    Ok((images, sidecars_by_path))
 }
 /// Folders whose stale lock files were already tried this session.
 pub(super) static LOCK_CLEANUP_TRIED: std::sync::LazyLock<
@@ -150,49 +151,86 @@ pub(super) fn clean_stale_lock_files_in_background(
             .ok()
     })?
 }
+fn list_live_folder(
+    path: &str,
+    recursive: bool,
+    app_handle: &AppHandle,
+) -> std::io::Result<Vec<ImageFile>> {
+    update_rotational_disk_flag(path, app_handle);
+    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
+    if recursive {
+        let (images, sidecars_by_path) = scan_recursive(path, &|| *videos_supported)?;
+        Ok(collect_image_files(
+            images,
+            |entry| {
+                let metadata = entry.metadata().map_err(std::io::Error::from);
+                let size = metadata.as_ref().map_or(0, fs::Metadata::len);
+                ListedImage {
+                    modified: modified_secs(metadata, entry.path()),
+                    size,
+                    file_name: entry.file_name().to_string_lossy().into_owned(),
+                    path: entry.into_path(),
+                }
+            },
+            sidecars_by_path,
+            app_handle,
+        ))
+    } else {
+        let (images, sidecars_by_path, lock_files) = scan_dir(path, &|| *videos_supported)?;
+        // Older versions left a hidden lock file next to every photo they listed.
+        clean_stale_lock_files_in_background(Path::new(path), lock_files);
+        Ok(collect_image_files(
+            images,
+            |(entry, file_name)| {
+                let path = entry.path();
+                let metadata = entry.metadata();
+                let size = metadata.as_ref().map_or(0, fs::Metadata::len);
+                ListedImage {
+                    modified: modified_secs(metadata, &path),
+                    size,
+                    path,
+                    file_name,
+                }
+            },
+            sidecars_by_path,
+            app_handle,
+        ))
+    }
+}
+
+pub(super) fn list_folder_with_snapshot(
+    path: String,
+    recursive: bool,
+    app_handle: AppHandle,
+) -> Result<crate::library::offline::FolderListing, String> {
+    let settings = load_settings(app_handle.clone()).unwrap_or_default();
+    let live = list_live_folder(&path, recursive, &app_handle);
+    crate::library::offline::resolve_listing(&app_handle, &path, recursive, live, &settings)
+}
+
+/// Live rows only: an offline folder is an error here (MCP and headless callers).
+fn list_live_rows(
+    path: String,
+    recursive: bool,
+    app_handle: AppHandle,
+) -> Result<Vec<ImageFile>, String> {
+    let listing = list_folder_with_snapshot(path, recursive, app_handle)?;
+    if listing.offline {
+        return Err(crate::library::offline::OFFLINE_REASON.to_string());
+    }
+    Ok(listing.images)
+}
+
 pub fn list_images_in_dir_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
-
-    let (images, sidecars_by_path, lock_files) =
-        scan_dir(&path, &|| *videos_supported).map_err(|e| e.to_string())?;
-    // Older versions left a hidden lock file next to every photo they listed.
-    clean_stale_lock_files_in_background(Path::new(&path), lock_files);
-
-    Ok(collect_image_files(
-        images,
-        |(entry, file_name)| {
-            let path = entry.path();
-            ListedImage {
-                modified: modified_secs(entry.metadata(), &path),
-                path,
-                file_name,
-            }
-        },
-        sidecars_by_path,
-        &app_handle,
-    ))
+    list_live_rows(path, false, app_handle)
 }
+
 pub fn list_images_recursive_blocking(
     path: String,
     app_handle: AppHandle,
 ) -> Result<Vec<ImageFile>, String> {
-    update_rotational_disk_flag(&path, &app_handle);
-    let videos_supported = std::cell::LazyCell::new(|| crate::video::libav::get().is_some());
-
-    let (images, sidecars_by_path) = scan_recursive(&path, &|| *videos_supported);
-
-    Ok(collect_image_files(
-        images,
-        |entry| ListedImage {
-            modified: modified_secs(entry.metadata().map_err(std::io::Error::from), entry.path()),
-            file_name: entry.file_name().to_string_lossy().into_owned(),
-            path: entry.into_path(),
-        },
-        sidecars_by_path,
-        &app_handle,
-    ))
+    list_live_rows(path, true, app_handle)
 }

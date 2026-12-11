@@ -10,6 +10,7 @@ import {
   SearchCriteria,
   FolderNode,
   ColumnWidths,
+  OfflineFolder,
 } from '../types/library';
 import type { GroupingMode } from '../types/settings';
 import { Adjustments, INITIAL_ADJUSTMENTS } from '../utils/adjustments';
@@ -42,6 +43,7 @@ interface LibraryState {
   rootPaths: string[];
   cardBrowseRoot: string | null;
   currentFolderPath: string | null;
+  offlineFolder: OfflineFolder | null;
   expandedFolders: Set<string>;
   folderTrees: FolderNode[];
   pinnedFolderTrees: FolderNode[];
@@ -97,6 +99,7 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   rootPaths: [],
   cardBrowseRoot: null,
   currentFolderPath: null,
+  offlineFolder: null,
   expandedFolders: new Set<string>(),
   folderTrees: [],
   pinnedFolderTrees: [],

@@ -18,7 +18,7 @@ fn listed(root: &Path) -> [Vec<(String, bool)>; 2] {
         flat.extend(listing_rows(&entry.path(), &name, rows));
     }
 
-    let (images, mut sidecars) = scan_recursive(&root_str, &no_video);
+    let (images, mut sidecars) = scan_recursive(&root_str, &no_video).unwrap();
     let mut recursive = Vec::new();
     for entry in images {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -45,7 +45,7 @@ fn recursive_listing_skips_hidden_directory_trees() {
     fs::write(dir.path().join(".Trash-1000/files/b.jpg"), "b").unwrap();
     fs::write(dir.path().join("sub/c.jpg"), "c").unwrap();
 
-    let (images, _) = scan_recursive(&dir.path().to_string_lossy(), &|| false);
+    let (images, _) = scan_recursive(&dir.path().to_string_lossy(), &|| false).unwrap();
     let mut names: Vec<_> = images
         .iter()
         .map(|entry| {
