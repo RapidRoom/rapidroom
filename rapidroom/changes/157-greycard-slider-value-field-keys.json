@@ -1,0 +1,14 @@
+{
+  "id": "greycard-slider-value-field-keys",
+  "title": "Slider value field: Up/Down nudge, Escape cancels, Tab and Shift+Tab move to the next and previous slider",
+  "category": "feature",
+  "landed": "2026-12-11",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation with Claude Code); behaviour from Greycard",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "While typing in a slider's value field, Up and Down nudge the value (Shift big, Ctrl fine), Escape puts back the value it had, and Tab or Shift+Tab commit and open the next or previous slider's field.",
+  "notes": "Tab follows the order the sliders are drawn in the panel, skips sliders in folded or switched-off sections and disabled sliders, and at the first or last slider leaves the panel as before. Escape used to close the field and keep what had been typed."
+}

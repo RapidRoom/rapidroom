@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import Slider from './Slider';
+import Slider, { SliderDensityScope } from './Slider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -140,5 +140,112 @@ describe('Slider arrow keys', () => {
     act(() => range.focus());
     press(range, 'Escape');
     expect(document.activeElement).not.toBe(range);
+  });
+});
+
+describe('Slider value field', () => {
+  function Harness({ onSeen }: { onSeen: (values: number[]) => void }) {
+    const [values, setValues] = useState([5, 0, 0]);
+    onSeen(values);
+    const labels = ['One', 'Two', 'Three'];
+    return createElement(
+      SliderDensityScope,
+      { density: 'compact' },
+      values.map((value, index) =>
+        createElement(Slider, {
+          key: labels[index],
+          label: labels[index],
+          min: -5,
+          max: 5,
+          step: 0.01,
+          resetKey: index === 0 ? 'exposure' : undefined,
+          value,
+          disabled: index === 1 && disabledMiddle,
+          onChange: (event: { target: { value: number | string } }) =>
+            setValues((prev) => prev.map((v, i) => (i === index ? Number(event.target.value) : v))),
+        }),
+      ),
+    );
+  }
+
+  let disabledMiddle = false;
+  let seen: number[] = [];
+
+  const mountHarness = () => {
+    seen = [];
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root!.render(createElement(Harness, { onSeen: (values: number[]) => (seen = values) }));
+    });
+  };
+  const valueSpans = () => [...container!.querySelectorAll<HTMLElement>('[data-slider-value]')];
+  const openField = (index: number) => act(() => valueSpans()[index].click());
+  const field = () => document.activeElement as HTMLInputElement;
+  const type = (text: string) =>
+    act(() => {
+      const input = field();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+  afterEach(() => {
+    disabledMiddle = false;
+  });
+
+  it('nudges by the step with Up and Down, Shift for big and Ctrl for fine', () => {
+    mountHarness();
+    openField(0);
+    expect(field().tagName).toBe('INPUT');
+    press(field(), 'ArrowUp');
+    expect(seen[0]).toBe(5);
+    press(field(), 'ArrowDown');
+    expect(seen[0]).toBe(4.9);
+    press(field(), 'ArrowDown', { ctrlKey: true });
+    expect(seen[0]).toBe(4.89);
+    press(field(), 'ArrowDown', { shiftKey: true });
+    expect(seen[0]).toBe(4.67);
+  });
+
+  it('commits on Enter and cancels on Escape', () => {
+    mountHarness();
+    openField(0);
+    type('2.5');
+    press(field(), 'Enter');
+    expect(seen[0]).toBe(2.5);
+    expect(container!.querySelector('input[type="text"]')).toBeNull();
+
+    openField(0);
+    type('-3');
+    expect(seen[0]).toBe(-3);
+    press(field(), 'Escape');
+    expect(seen[0]).toBe(2.5);
+    expect(container!.querySelector('input[type="text"]')).toBeNull();
+  });
+
+  it('commits on Tab and opens the next slider field; Shift+Tab goes back', () => {
+    mountHarness();
+    openField(0);
+    type('1');
+    const tab = press(field(), 'Tab');
+    expect(tab.defaultPrevented).toBe(true);
+    expect(seen[0]).toBe(1);
+    expect(container!.querySelectorAll('input[type="text"]')).toHaveLength(1);
+    expect(field().getAttribute('aria-labelledby')).toBe(container!.querySelectorAll('span[id]')[1].id);
+    press(field(), 'Tab');
+    expect(field().getAttribute('aria-labelledby')).toBe(container!.querySelectorAll('span[id]')[2].id);
+    press(field(), 'Tab', { shiftKey: true });
+    press(field(), 'Tab', { shiftKey: true });
+    expect(field().getAttribute('aria-labelledby')).toBe(container!.querySelectorAll('span[id]')[0].id);
+  });
+
+  it('skips a disabled slider and lets Tab leave the panel at the last one', () => {
+    disabledMiddle = true;
+    mountHarness();
+    openField(0);
+    press(field(), 'Tab');
+    expect(field().getAttribute('aria-labelledby')).toBe(container!.querySelectorAll('span[id]')[2].id);
+    expect(press(field(), 'Tab').defaultPrevented).toBe(false);
   });
 });

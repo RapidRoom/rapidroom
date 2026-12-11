@@ -31,6 +31,7 @@ import {
   wheelAdjustsSlider,
   type SliderStepSize,
 } from '../../utils/rapidroom/sliderSteps';
+import { adjacentSliderValue } from '../../utils/rapidroom/sliderFieldOrder';
 import { useSliderWheelFocus } from '../../hooks/rapidroom/useSliderWheelFocus';
 
 export type SliderChangeEvent =
@@ -56,7 +57,9 @@ interface SliderDensityScopeProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export const SliderDensityScope = ({ density, children, ...divProps }: SliderDensityScopeProps) => (
   <SliderDensityContext.Provider value={density}>
-    <div {...divProps}>{children}</div>
+    <div data-slider-panel="" {...divProps}>
+      {children}
+    </div>
   </SliderDensityContext.Provider>
 );
 
@@ -170,6 +173,8 @@ const Slider = ({
   const liveEditRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rangeInputRef = useRef<HTMLInputElement | null>(null);
+  const editStartRef = useRef<number | null>(null);
+  const editCancelledRef = useRef(false);
   const [isLabelHovered, setIsLabelHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const wheelFocus = useSliderWheelFocus(containerRef, rangeInputRef);
@@ -693,6 +698,8 @@ const Slider = ({
     if (disabled) return;
 
     const shown = formatValue(numericValue);
+    editStartRef.current = numericValue;
+    editCancelledRef.current = false;
     liveEditRef.current = isLive ? parseFloat(shown) : null;
     if (isLive) setInputValue(shown);
     setIsEditing(true);
@@ -720,6 +727,11 @@ const Slider = ({
   };
 
   const handleInputCommit = () => {
+    if (editCancelledRef.current) {
+      editCancelledRef.current = false;
+      setIsEditing(false);
+      return;
+    }
     if (disabled) {
       setInputValue(String(value));
       setIsEditing(false);
@@ -758,7 +770,10 @@ const Slider = ({
       e.currentTarget.blur();
     } else if (e.key === 'Escape') {
       e.stopPropagation();
-      setInputValue(String(value));
+      const start = editStartRef.current;
+      if (start !== null && start !== numericValue) onChange({ target: { value: start } });
+      editCancelledRef.current = true;
+      setInputValue(String(start ?? value));
       setIsEditing(false);
       e.currentTarget.blur();
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -767,11 +782,25 @@ const Slider = ({
       if (isNaN(currentNum)) {
         currentNum = value;
       }
-      const direction = e.key === 'ArrowUp' ? 1 : -1;
-      const newValue = currentNum + direction * step;
-      const snappedNewValue = snapToStep(newValue);
-      setInputValue(String(snappedNewValue));
-      applyTypedValue(snappedNewValue);
+      const newValue = nextSliderValue({
+        value: currentNum,
+        direction: arrowKeyDirection(e.key) as 1 | -1,
+        size: stepSizeForModifiers(e),
+        steps,
+        min,
+        max,
+        step,
+      });
+      setInputValue(String(newValue));
+      applyTypedValue(newValue);
+    } else if (e.key === 'Tab') {
+      const next = containerRef.current && adjacentSliderValue(containerRef.current, e.shiftKey ? -1 : 1);
+      if (next) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleInputCommit();
+        next.click();
+      }
     }
   };
 
@@ -853,6 +882,7 @@ const Slider = ({
       className={`text-sm text-text-primary w-full text-right select-none ${isCompact ? 'tabular-nums ' : ''}${
         classic ? 'classic-slider-value ' : ''
       }${disabled ? '' : 'cursor-text'}`}
+      data-slider-value={disabled ? undefined : ''}
       onClick={disabled ? undefined : handleValueClick}
       onDoubleClick={disabled ? undefined : handleReset}
       data-tooltip={disabled ? undefined : t('ui.slider.clickToEdit')}
@@ -929,6 +959,7 @@ const Slider = ({
           disabled ? 'opacity-50 cursor-not-allowed' : ''
         }`}
         ref={containerRef}
+        data-slider-row=""
         data-speed-edit-id={speedEditId}
         {...influenceAttributes(disabled ? null : influence)}
         onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
@@ -950,6 +981,7 @@ const Slider = ({
     <div
       className={`mb-2 group${keyframe ? ' relative group/keyframe' : ''} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
       ref={containerRef}
+      data-slider-row=""
       data-speed-edit-id={speedEditId}
       {...influenceAttributes(disabled ? null : influence)}
       onPointerDownCapture={disabled ? undefined : claimSpeedEdit}
