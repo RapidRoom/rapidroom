@@ -117,7 +117,6 @@ import {
 } from './components/views/RapidRoomAppShell';
 import './i18n';
 import { useTranslation } from 'react-i18next';
-import AppErrorBoundary from './components/ui/AppErrorBoundary';
 
 import { Invokes } from './types/invokes';
 import { ImageFile } from './types/library';
@@ -1307,86 +1306,85 @@ function App() {
                     />
                   </RapidRoomChrome>
                 )}
-                <div
+                <rapidRoomApp.ViewBoundary
+                  scope="editor"
+                  resetKey={selectedImage?.path}
                   className={clsx(
                     'flex-1 flex flex-col min-w-0 min-h-0 h-full',
                     activeView === 'editor' && selectedImage ? 'flex' : 'hidden',
                   )}
                 >
                   {selectedImage && (
-                    <AppErrorBoundary scope="editor" resetKey={selectedImage.path}>
-                      <EditorView
-                        transformWrapperRef={transformWrapperRef}
-                        wgpuBackgroundRef={wgpuBackgroundRef}
-                        isResizing={isResizing}
-                        layoutMode={layoutMode}
-                        isAndroid={isAndroid}
-                        compactEditorPanelHeight={compactEditorPanelHeight}
-                        compactEditorPanelCollapsedHeight={compactEditorPanelCollapsedHeight}
-                        timelineMaxHeight={timelineMaxHeight}
-                        thumbnailAspectRatio={thumbnailAspectRatio}
-                        sortedImageList={sortedImageList}
-                        createResizeHandler={createResizeHandler}
-                        createResizeResetHandler={createResizeResetHandler}
-                        handleBackToLibrary={handleBackToLibrary}
-                        handleEditorContextMenu={handleEditorContextMenu}
-                        handleThumbnailContextMenu={handleThumbnailContextMenu}
-                        handleMainLibraryContextMenu={handleMainLibraryContextMenu}
-                        handleImageClick={handleImageClick}
-                        handleClearSelection={handleClearSelection}
-                        handleCopyAdjustments={handleCopyAdjustments}
-                        handlePasteAdjustments={handlePasteAdjustments}
-                        handleRate={handleRate}
-                        handleZoomChange={handleZoomChange}
-                        handlePanelSelect={handlePanelSelect}
-                        requestThumbnails={requestThumbnails}
-                        renderAppPanel={renderAppPanel}
-                        sidePanels={panelsBesideViewer ? rightPanels(uiVisibility.rightPanel) : null}
-                        rightPanelOpen={uiVisibility.rightPanel}
-                        leftPanels={leftBesideViewer ? leftPanels(uiVisibility.leftPanel) : null}
-                        leftPanelOpen={uiVisibility.leftPanel}
-                      />
-                    </AppErrorBoundary>
+                    <EditorView
+                      transformWrapperRef={transformWrapperRef}
+                      wgpuBackgroundRef={wgpuBackgroundRef}
+                      isResizing={isResizing}
+                      layoutMode={layoutMode}
+                      isAndroid={isAndroid}
+                      compactEditorPanelHeight={compactEditorPanelHeight}
+                      compactEditorPanelCollapsedHeight={compactEditorPanelCollapsedHeight}
+                      timelineMaxHeight={timelineMaxHeight}
+                      thumbnailAspectRatio={thumbnailAspectRatio}
+                      sortedImageList={sortedImageList}
+                      createResizeHandler={createResizeHandler}
+                      createResizeResetHandler={createResizeResetHandler}
+                      handleBackToLibrary={handleBackToLibrary}
+                      handleEditorContextMenu={handleEditorContextMenu}
+                      handleThumbnailContextMenu={handleThumbnailContextMenu}
+                      handleMainLibraryContextMenu={handleMainLibraryContextMenu}
+                      handleImageClick={handleImageClick}
+                      handleClearSelection={handleClearSelection}
+                      handleCopyAdjustments={handleCopyAdjustments}
+                      handlePasteAdjustments={handlePasteAdjustments}
+                      handleRate={handleRate}
+                      handleZoomChange={handleZoomChange}
+                      handlePanelSelect={handlePanelSelect}
+                      requestThumbnails={requestThumbnails}
+                      renderAppPanel={renderAppPanel}
+                      sidePanels={panelsBesideViewer ? rightPanels(uiVisibility.rightPanel) : null}
+                      rightPanelOpen={uiVisibility.rightPanel}
+                      leftPanels={leftBesideViewer ? leftPanels(uiVisibility.leftPanel) : null}
+                      leftPanelOpen={uiVisibility.leftPanel}
+                    />
                   )}
-                </div>
-                <div
+                </rapidRoomApp.ViewBoundary>
+                <rapidRoomApp.ViewBoundary
+                  scope="library"
                   className={clsx(
                     'flex-1 flex flex-col min-w-0 min-h-0 h-full',
                     activeView === 'editor' && selectedImage ? 'hidden' : 'flex',
                   )}
                 >
-                  <AppErrorBoundary scope="library">
-                    <LibraryView
-                      {...rapidRoomApp.libraryViewProps}
-                      sortedImageList={sortedImageList}
-                      groupBadgeInfo={groupBadgeInfo}
-                      thumbnailSize={thumbnailSize}
-                      thumbnailAspectRatio={thumbnailAspectRatio}
-                      libraryViewMode={libraryViewMode}
-                      isAndroid={isAndroid}
-                      layoutMode={layoutMode}
-                      setThumbnailSize={setThumbnailSize}
-                      setThumbnailAspectRatio={setThumbnailAspectRatio}
-                      setLibraryViewMode={setLibraryViewMode}
-                      handleClearSelection={handleClearSelection}
-                      handleLibraryImageSingleClick={handleLibraryImageSingleClick}
-                      handleImageSelect={handleImageSelect}
-                      handleRate={handleRate}
-                      handleThumbnailContextMenu={handleThumbnailContextMenu}
-                      handleMainLibraryContextMenu={handleMainLibraryContextMenu}
-                      handleContinueSession={handleContinueSession}
-                      handleGoHome={handleGoHome}
-                      handleOpenFolder={handleOpenFolder}
-                      handleNavigateToFolder={handleNavigateToFolder}
-                      handleImportClick={handleImportClick}
-                      handleLibraryRefresh={handleLibraryRefresh}
-                      handleCopyAdjustments={handleCopyAdjustments}
-                      handlePasteAdjustments={handlePasteAdjustments}
-                      handleResetAdjustments={handleResetAdjustments}
-                      requestThumbnails={requestThumbnails}
-                    />
-                  </AppErrorBoundary>
-                </div>
+                  <LibraryView
+                    {...rapidRoomApp.libraryViewProps}
+                    sortedImageList={sortedImageList}
+                    groupBadgeInfo={groupBadgeInfo}
+                    thumbnailSize={thumbnailSize}
+                    thumbnailAspectRatio={thumbnailAspectRatio}
+                    libraryViewMode={libraryViewMode}
+                    isAndroid={isAndroid}
+                    layoutMode={layoutMode}
+                    setThumbnailSize={setThumbnailSize}
+                    setThumbnailAspectRatio={setThumbnailAspectRatio}
+                    setLibraryViewMode={setLibraryViewMode}
+                    handleClearSelection={handleClearSelection}
+                    handleLibraryImageSingleClick={handleLibraryImageSingleClick}
+                    handleImageSelect={handleImageSelect}
+                    handleRate={handleRate}
+                    handleThumbnailContextMenu={handleThumbnailContextMenu}
+                    handleMainLibraryContextMenu={handleMainLibraryContextMenu}
+                    handleContinueSession={handleContinueSession}
+                    handleGoHome={handleGoHome}
+                    handleOpenFolder={handleOpenFolder}
+                    handleNavigateToFolder={handleNavigateToFolder}
+                    handleImportClick={handleImportClick}
+                    handleLibraryRefresh={handleLibraryRefresh}
+                    handleCopyAdjustments={handleCopyAdjustments}
+                    handlePasteAdjustments={handlePasteAdjustments}
+                    handleResetAdjustments={handleResetAdjustments}
+                    requestThumbnails={requestThumbnails}
+                  />
+                </rapidRoomApp.ViewBoundary>
                 {isSettingsOpen && appSettings && hasMainContent && (
                   <div className="absolute inset-0 z-50 flex bg-bg-secondary rounded-lg">
                     <div className="w-full h-full flex flex-col p-4 lg:p-8 overflow-y-auto custom-scrollbar">
