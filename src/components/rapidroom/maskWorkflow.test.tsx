@@ -126,3 +126,29 @@ describe('pinned mask list', () => {
     expect(rows()).not.toBeNull();
   });
 });
+
+const rowNamed = (name: string) =>
+  [...container.querySelectorAll<HTMLElement>('.group')].find((row) => row.textContent?.includes(name))!;
+const hover = (el: HTMLElement, type: 'mouseover' | 'mouseout') =>
+  act(async () => {
+    el.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: document.body }));
+  });
+
+describe('row hover', () => {
+  it('names the hovered mask or shape for the canvas, without changing the selection', async () => {
+    seedMasks(null);
+    await mount();
+    await hover(rowNamed('Mask 2'), 'mouseover');
+    expect(useEditorStore.getState().maskHover).toEqual({ containerId: 'm2', subMaskId: null });
+    await hover(rowNamed('Mask 2'), 'mouseout');
+    expect(useEditorStore.getState().maskHover).toBeNull();
+
+    await hover(rowNamed('Radial'), 'mouseover');
+    expect(useEditorStore.getState().maskHover).toEqual({ containerId: 'm1', subMaskId: 's2' });
+    expect(useEditorStore.getState().activeMaskContainerId).toBe('m1');
+    expect(useEditorStore.getState().activeMaskId).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    expect(useEditorStore.getState().maskHover).toBeNull();
+  });
+});

@@ -106,6 +106,7 @@ import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
 import PinnedMaskList, { PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
+import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { useAiMasking } from '../../../hooks/useAiMasking';
@@ -1484,6 +1485,7 @@ function ContainerRow({
 }: ContainerRowProps) {
   const { t } = useTranslation();
   const canCutout = useMaskCutout();
+  const rowHover = useMaskRowHover(container.id, null, !!activeDragItem);
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id: container.id,
     data: { type: 'Container', item: container },
@@ -1623,6 +1625,7 @@ function ContainerRow({
           onSelect();
         }}
         onContextMenu={onContextMenu}
+        {...rowHover}
       >
         <Text
           as="div"
@@ -1819,8 +1822,10 @@ function SubMaskRow({
 
   const isDraggingContainer = activeDragItem?.type === 'Container';
   const isAnalyzing = Boolean(activeAiTasks?.[subMask.id]);
+  const rowHover = useMaskRowHover(containerId, subMask.id, !!activeDragItem);
 
   const handleMouseEnter = () => {
+    rowHover.onMouseEnter();
     if (hoverTimeoutRef.current) {
       clearTimeout(hoverTimeoutRef.current);
       hoverTimeoutRef.current = null;
@@ -1829,6 +1834,7 @@ function SubMaskRow({
   };
 
   const handleMouseLeave = () => {
+    rowHover.onMouseLeave();
     hoverTimeoutRef.current = setTimeout(() => {
       setIsHovered(false);
     }, 1000);
