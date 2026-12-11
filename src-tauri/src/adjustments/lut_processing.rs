@@ -467,6 +467,35 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
                 }
             }
 
+            "LUT_1D_SIZE" | "LUT_1D_INPUT_RANGE" => {
+                return Err(anyhow!(
+                    "1D and shaper LUTs are not supported (line {})",
+                    line_num
+                ));
+            }
+            "LUT_3D_INPUT_RANGE" => {
+                if parts.len() != 3 {
+                    return Err(anyhow!(
+                        "LUT_3D_INPUT_RANGE requires a minimum and a maximum on line {}",
+                        line_num
+                    ));
+                }
+                let mut range = [0.0f32; 2];
+                for (value, part) in range.iter_mut().zip(&parts[1..]) {
+                    *value = part
+                        .parse::<f32>()
+                        .map_err(|_| anyhow!("Invalid input range on line {}", line_num))?;
+                    if !value.is_finite() {
+                        return Err(anyhow!("Non-finite input range on line {}", line_num));
+                    }
+                }
+                if domain_min.replace([range[0]; 3]).is_some()
+                    || domain_max.replace([range[1]; 3]).is_some()
+                {
+                    return Err(anyhow!("Duplicate input range header on line {}", line_num));
+                }
+            }
+
             "LUT_3D_SIZE" => {
                 if parts.len() < 2 {
                     return Err(anyhow!(
@@ -518,6 +547,9 @@ fn parse_cube(reader: impl BufRead) -> anyhow::Result<Lut> {
                             e
                         )
                     })?;
+                    if !(r.is_finite() && g.is_finite() && b.is_finite()) {
+                        return Err(anyhow!("Non-finite value on line {}: '{}'", line_num, line));
+                    }
                     data.push(r);
                     data.push(g);
                     data.push(b);
@@ -917,18 +949,23 @@ fn list_luts_in_cache() -> anyhow::Result<Vec<LutEntry>> {
 }
 
 #[tauri::command]
-pub fn import_luts(
+pub async fn import_luts(
     app_handle: AppHandle,
     source_paths: Vec<String>,
 ) -> Result<Vec<LutEntry>, String> {
-    let data_dir = app_handle
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?;
-    let luts_dir = get_luts_dir(&data_dir).map_err(|e| e.to_string())?;
-    import_luts_to_dir(&luts_dir, &source_paths).map_err(|e| e.to_string())?;
+    // Every file is parsed in full to validate it: a folder of film LUTs must not freeze the window.
+    tokio::task::spawn_blocking(move || {
+        let data_dir = app_handle
+            .path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?;
+        let luts_dir = get_luts_dir(&data_dir).map_err(|e| e.to_string())?;
+        import_luts_to_dir(&luts_dir, &source_paths).map_err(|e| e.to_string())?;
 
-    list_luts(app_handle)
+        list_luts(app_handle)
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))?
 }
 
 #[tauri::command]
@@ -1160,101 +1197,8 @@ pub fn export_adjustments_as_lut(
 }
 
 #[cfg(test)]
-mod domain_tests {
-    use super::*;
-    fn cube(headers: &str) -> String {
-        format!(
-            "{headers}\nLUT_3D_SIZE 2\n0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1\n"
-        )
-    }
-    #[test]
-    fn cube_domains_default_and_parse_asymmetric_bounds() {
-        let unit = parse_cube(Cursor::new(cube(""))).unwrap();
-        assert_eq!(unit.domain_min, [0.0; 3]);
-        assert_eq!(unit.domain_max, [1.0; 3]);
-        let lut = parse_cube(Cursor::new(cube(
-            "DOMAIN_MIN -1 0 2\nDOMAIN_MAX 1 4 6 # domain comment",
-        )))
-        .unwrap();
-        assert_eq!(lut.domain_min, [-1.0, 0.0, 2.0]);
-        assert_eq!(lut.domain_max, [1.0, 4.0, 6.0]);
-        assert_eq!(unit.data, lut.data, "Do not normalize LUT output samples");
-        let max_only = parse_cube(Cursor::new(cube("DOMAIN_MAX 2 3 4"))).unwrap();
-        assert_eq!(max_only.domain_min, [0.0; 3]);
-        assert_eq!(max_only.domain_max, [2.0, 3.0, 4.0]);
-        let min_only = parse_cube(Cursor::new(cube("DOMAIN_MIN -1 -2 -3"))).unwrap();
-        assert_eq!(min_only.domain_max, [1.0; 3]);
-    }
-    #[test]
-    fn rejects_invalid_or_ambiguous_domain_headers() {
-        for headers in [
-            "DOMAIN_MIN 0 0",
-            "DOMAIN_MAX 1 1 1 2",
-            "DOMAIN_MIN nan 0 0",
-            "DOMAIN_MAX inf 1 1",
-            "DOMAIN_MIN 1 0 0",
-            "DOMAIN_MIN 2 0 0",
-            "DOMAIN_MAX 0 1 1",
-            "DOMAIN_MAX -1 1 1",
-            "DOMAIN_MIN 0 0 0\nDOMAIN_MIN 0 0 0",
-            "DOMAIN_MAX 1 1 1\nDOMAIN_MAX 2 2 2",
-            "DOMAIN_MIN -3.4e38 0 0\nDOMAIN_MAX 3.4e38 1 1",
-            "DOMAIN_MAX 1e-40 1 1",
-        ] {
-            assert!(parse_cube(Cursor::new(cube(headers))).is_err(), "{headers}");
-        }
-        assert!(parse_cube(Cursor::new("LUT_3D_SIZE 0")).is_err());
-        assert!(parse_cube(Cursor::new("LUT_3D_SIZE 4294967295")).is_err());
-    }
-    #[test]
-    fn ocio_baked_lustre_identity_preserves_asymmetric_colors() {
-        // OpenColorIO 2.6.0 Baker, raw-to-raw, lustre format, cube size 5.
-        let fixture = include_str!("testdata/ocio-lustre-identity.3dl");
-        let lut = parse_3dl(Cursor::new(fixture)).unwrap();
-        assert_eq!(lut.size, 5);
-        for rgb in [[1.0, 0.0, 0.25], [0.125, 0.8, 0.6], [0.25, 0.5, 1.0]] {
-            for (actual, expected) in lut.sample_tetrahedral(rgb).into_iter().zip(rgb) {
-                assert!((actual - expected).abs() <= 0.5 / 4095.0 + f32::EPSILON);
-            }
-        }
-    }
-
-    #[test]
-    fn headerless_3dl_scale_follows_ocio_rules() {
-        let rows = |hi: &str| {
-            let mut out = String::new();
-            for r in 0..2 {
-                for g in 0..2 {
-                    for b in 0..2 {
-                        let v = |c: i32| if c == 1 { hi } else { "0" };
-                        out.push_str(&format!("{} {} {}\n", v(r), v(g), v(b)));
-                    }
-                }
-            }
-            out
-        };
-        let eight_bit = parse_3dl(Cursor::new(rows("255"))).unwrap();
-        assert!(eight_bit.data.iter().all(|v| *v == 0.0 || *v == 1.0));
-        assert_eq!(eight_bit.data.iter().cloned().fold(0.0, f32::max), 1.0);
-        let float = parse_3dl(Cursor::new(rows("1.2"))).unwrap();
-        assert_eq!(float.data.iter().cloned().fold(0.0, f32::max), 1.2);
-        let ten_bit = parse_3dl(Cursor::new(rows("1023"))).unwrap();
-        assert_eq!(ten_bit.data.iter().cloned().fold(0.0, f32::max), 1.0);
-    }
-
-    #[test]
-    fn hald_and_3dl_keep_unit_domains() {
-        let hald = parse_hald(DynamicImage::new_rgb8(8, 8)).unwrap();
-        assert_eq!(hald.domain_min, [0.0; 3]);
-        assert_eq!(hald.domain_max, [1.0; 3]);
-        let lut = parse_3dl(Cursor::new(
-            "0 0 0\n0 0 1\n0 1 0\n0 1 1\n1 0 0\n1 0 1\n1 1 0\n1 1 1",
-        ))
-        .unwrap();
-        assert_eq!(lut.domain_min, [0.0; 3]);
-        assert_eq!(lut.domain_max, [1.0; 3]);
-    }
-}
+#[path = "rapidroom_lut_processing_domain_tests.rs"]
+mod domain_tests;
 
 #[cfg(test)]
 #[path = "lut_shader_tests.rs"]

@@ -1,0 +1,1255 @@
+[
+ {
+  "strip": [
+   {
+    "frame": 1686,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": false
+    }
+   },
+   {
+    "frame": 1687,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": false
+    }
+   },
+   {
+    "frame": 1688,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": false
+    }
+   },
+   {
+    "frame": 1689,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": false
+    }
+   },
+   {
+    "frame": 1690,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": true
+    }
+   },
+   {
+    "frame": 1691,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1692,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1693,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1694,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   }
+  ],
+  "name": "29.97 project from 23.976/25/29.97 sources, export 24",
+  "to": {
+   "num": 24,
+   "den": 1
+  },
+  "expectedTotal": 1763,
+  "mainTotal": 1764,
+  "cuts": [
+   {
+    "cut": 0,
+    "expected": 0,
+    "mainStart": 0,
+    "overlay": 0,
+    "music": 0
+   },
+   {
+    "cut": 1,
+    "expected": 101,
+    "mainStart": 101,
+    "overlay": 101,
+    "music": 101
+   },
+   {
+    "cut": 2,
+    "expected": 221,
+    "mainStart": 221,
+    "overlay": 221,
+    "music": 221
+   },
+   {
+    "cut": 3,
+    "expected": 294,
+    "mainStart": 294,
+    "overlay": 294,
+    "music": 294
+   },
+   {
+    "cut": 4,
+    "expected": 395,
+    "mainStart": 395,
+    "overlay": 395,
+    "music": 395
+   },
+   {
+    "cut": 5,
+    "expected": 515,
+    "mainStart": 515,
+    "overlay": 515,
+    "music": 515
+   },
+   {
+    "cut": 6,
+    "expected": 588,
+    "mainStart": 588,
+    "overlay": 588,
+    "music": 588
+   },
+   {
+    "cut": 7,
+    "expected": 689,
+    "mainStart": 689,
+    "overlay": 689,
+    "music": 689
+   },
+   {
+    "cut": 8,
+    "expected": 809,
+    "mainStart": 809,
+    "overlay": 809,
+    "music": 809
+   },
+   {
+    "cut": 9,
+    "expected": 882,
+    "mainStart": 882,
+    "overlay": 882,
+    "music": 882
+   },
+   {
+    "cut": 10,
+    "expected": 983,
+    "mainStart": 983,
+    "overlay": 983,
+    "music": 983
+   },
+   {
+    "cut": 11,
+    "expected": 1103,
+    "mainStart": 1103,
+    "overlay": 1103,
+    "music": 1103
+   },
+   {
+    "cut": 12,
+    "expected": 1176,
+    "mainStart": 1176,
+    "overlay": 1176,
+    "music": 1176
+   },
+   {
+    "cut": 13,
+    "expected": 1276,
+    "mainStart": 1277,
+    "overlay": 1276,
+    "music": 1276
+   },
+   {
+    "cut": 14,
+    "expected": 1397,
+    "mainStart": 1397,
+    "overlay": 1397,
+    "music": 1397
+   },
+   {
+    "cut": 15,
+    "expected": 1469,
+    "mainStart": 1470,
+    "overlay": 1469,
+    "music": 1469
+   },
+   {
+    "cut": 16,
+    "expected": 1570,
+    "mainStart": 1571,
+    "overlay": 1570,
+    "music": 1570
+   },
+   {
+    "cut": 17,
+    "expected": 1690,
+    "mainStart": 1691,
+    "overlay": 1690,
+    "music": 1690
+   }
+  ]
+ },
+ {
+  "strip": [
+   {
+    "frame": 1757,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": false
+    }
+   },
+   {
+    "frame": 1758,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": false
+    }
+   },
+   {
+    "frame": 1759,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 16,
+     "title": false
+    }
+   },
+   {
+    "frame": 1760,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 17,
+     "title": false
+    }
+   },
+   {
+    "frame": 1761,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1762,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1763,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1764,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1765,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   }
+  ],
+  "name": "29.97 project from 23.976/25/29.97 sources, export 25",
+  "to": {
+   "num": 25,
+   "den": 1
+  },
+  "expectedTotal": 1837,
+  "mainTotal": 1836,
+  "cuts": [
+   {
+    "cut": 0,
+    "expected": 0,
+    "mainStart": 0,
+    "overlay": 0,
+    "music": 0
+   },
+   {
+    "cut": 1,
+    "expected": 105,
+    "mainStart": 105,
+    "overlay": 105,
+    "music": 105
+   },
+   {
+    "cut": 2,
+    "expected": 230,
+    "mainStart": 230,
+    "overlay": 230,
+    "music": 230
+   },
+   {
+    "cut": 3,
+    "expected": 306,
+    "mainStart": 306,
+    "overlay": 306,
+    "music": 306
+   },
+   {
+    "cut": 4,
+    "expected": 411,
+    "mainStart": 411,
+    "overlay": 411,
+    "music": 411
+   },
+   {
+    "cut": 5,
+    "expected": 536,
+    "mainStart": 536,
+    "overlay": 536,
+    "music": 536
+   },
+   {
+    "cut": 6,
+    "expected": 612,
+    "mainStart": 612,
+    "overlay": 612,
+    "music": 612
+   },
+   {
+    "cut": 7,
+    "expected": 717,
+    "mainStart": 717,
+    "overlay": 717,
+    "music": 717
+   },
+   {
+    "cut": 8,
+    "expected": 843,
+    "mainStart": 842,
+    "overlay": 843,
+    "music": 843
+   },
+   {
+    "cut": 9,
+    "expected": 918,
+    "mainStart": 918,
+    "overlay": 918,
+    "music": 918
+   },
+   {
+    "cut": 10,
+    "expected": 1024,
+    "mainStart": 1023,
+    "overlay": 1024,
+    "music": 1024
+   },
+   {
+    "cut": 11,
+    "expected": 1149,
+    "mainStart": 1148,
+    "overlay": 1149,
+    "music": 1149
+   },
+   {
+    "cut": 12,
+    "expected": 1225,
+    "mainStart": 1224,
+    "overlay": 1225,
+    "music": 1225
+   },
+   {
+    "cut": 13,
+    "expected": 1330,
+    "mainStart": 1329,
+    "overlay": 1330,
+    "music": 1330
+   },
+   {
+    "cut": 14,
+    "expected": 1455,
+    "mainStart": 1454,
+    "overlay": 1455,
+    "music": 1455
+   },
+   {
+    "cut": 15,
+    "expected": 1531,
+    "mainStart": 1530,
+    "overlay": 1531,
+    "music": 1531
+   },
+   {
+    "cut": 16,
+    "expected": 1636,
+    "mainStart": 1635,
+    "overlay": 1636,
+    "music": 1636
+   },
+   {
+    "cut": 17,
+    "expected": 1761,
+    "mainStart": 1760,
+    "overlay": 1761,
+    "music": 1761
+   }
+  ]
+ },
+ {
+  "strip": [
+   {
+    "frame": 1984,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 17,
+     "title": false
+    }
+   },
+   {
+    "frame": 1985,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 17,
+     "title": false
+    }
+   },
+   {
+    "frame": 1986,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 17,
+     "title": false
+    }
+   },
+   {
+    "frame": 1987,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 17,
+     "title": false
+    }
+   },
+   {
+    "frame": 1988,
+    "expected": {
+     "clip": 16,
+     "title": false
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1989,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1990,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1991,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   },
+   {
+    "frame": 1992,
+    "expected": {
+     "clip": 17,
+     "title": true
+    },
+    "export": {
+     "clip": 17,
+     "title": true
+    }
+   }
+  ],
+  "name": "25 project, export 30",
+  "to": {
+   "num": 30,
+   "den": 1
+  },
+  "expectedTotal": 2153,
+  "mainTotal": 2148,
+  "cuts": [
+   {
+    "cut": 0,
+    "expected": 0,
+    "mainStart": 0,
+    "overlay": 0,
+    "music": 0
+   },
+   {
+    "cut": 1,
+    "expected": 121,
+    "mainStart": 121,
+    "overlay": 121,
+    "music": 121
+   },
+   {
+    "cut": 2,
+    "expected": 194,
+    "mainStart": 194,
+    "overlay": 194,
+    "music": 194
+   },
+   {
+    "cut": 3,
+    "expected": 359,
+    "mainStart": 358,
+    "overlay": 359,
+    "music": 359
+   },
+   {
+    "cut": 4,
+    "expected": 480,
+    "mainStart": 479,
+    "overlay": 480,
+    "music": 480
+   },
+   {
+    "cut": 5,
+    "expected": 553,
+    "mainStart": 552,
+    "overlay": 553,
+    "music": 553
+   },
+   {
+    "cut": 6,
+    "expected": 718,
+    "mainStart": 716,
+    "overlay": 718,
+    "music": 718
+   },
+   {
+    "cut": 7,
+    "expected": 839,
+    "mainStart": 837,
+    "overlay": 839,
+    "music": 839
+   },
+   {
+    "cut": 8,
+    "expected": 912,
+    "mainStart": 910,
+    "overlay": 912,
+    "music": 912
+   },
+   {
+    "cut": 9,
+    "expected": 1076,
+    "mainStart": 1074,
+    "overlay": 1076,
+    "music": 1076
+   },
+   {
+    "cut": 10,
+    "expected": 1198,
+    "mainStart": 1195,
+    "overlay": 1198,
+    "music": 1198
+   },
+   {
+    "cut": 11,
+    "expected": 1271,
+    "mainStart": 1268,
+    "overlay": 1271,
+    "music": 1271
+   },
+   {
+    "cut": 12,
+    "expected": 1435,
+    "mainStart": 1432,
+    "overlay": 1435,
+    "music": 1435
+   },
+   {
+    "cut": 13,
+    "expected": 1556,
+    "mainStart": 1553,
+    "overlay": 1556,
+    "music": 1556
+   },
+   {
+    "cut": 14,
+    "expected": 1630,
+    "mainStart": 1626,
+    "overlay": 1630,
+    "music": 1630
+   },
+   {
+    "cut": 15,
+    "expected": 1794,
+    "mainStart": 1790,
+    "overlay": 1794,
+    "music": 1794
+   },
+   {
+    "cut": 16,
+    "expected": 1915,
+    "mainStart": 1911,
+    "overlay": 1915,
+    "music": 1915
+   },
+   {
+    "cut": 17,
+    "expected": 1988,
+    "mainStart": 1984,
+    "overlay": 1988,
+    "music": 1988
+   }
+  ]
+ },
+ {
+  "strip": [
+   {
+    "frame": 3626,
+    "expected": {
+     "clip": 59,
+     "title": false
+    },
+    "export": {
+     "clip": 59,
+     "title": false
+    }
+   },
+   {
+    "frame": 3627,
+    "expected": {
+     "clip": 59,
+     "title": false
+    },
+    "export": {
+     "clip": 59,
+     "title": false
+    }
+   },
+   {
+    "frame": 3628,
+    "expected": {
+     "clip": 59,
+     "title": false
+    },
+    "export": {
+     "clip": 59,
+     "title": false
+    }
+   },
+   {
+    "frame": 3629,
+    "expected": {
+     "clip": 59,
+     "title": false
+    },
+    "export": {
+     "clip": 59,
+     "title": false
+    }
+   },
+   {
+    "frame": 3630,
+    "expected": {
+     "clip": 60,
+     "title": true
+    },
+    "export": {
+     "clip": 59,
+     "title": true
+    }
+   },
+   {
+    "frame": 3631,
+    "expected": {
+     "clip": 60,
+     "title": true
+    },
+    "export": {
+     "clip": 59,
+     "title": true
+    }
+   },
+   {
+    "frame": 3632,
+    "expected": {
+     "clip": 60,
+     "title": true
+    },
+    "export": {
+     "clip": 59,
+     "title": true
+    }
+   },
+   {
+    "frame": 3633,
+    "expected": {
+     "clip": 60,
+     "title": true
+    },
+    "export": {
+     "clip": 59,
+     "title": true
+    }
+   },
+   {
+    "frame": 3634,
+    "expected": {
+     "clip": 60,
+     "title": true
+    },
+    "export": {
+     "clip": 59,
+     "title": true
+    }
+   }
+  ],
+  "name": "60 project with 121-frame clips, export capped at 30",
+  "to": {
+   "num": 30,
+   "den": 1
+  },
+  "expectedTotal": 3691,
+  "mainTotal": 3721,
+  "cuts": [
+   {
+    "cut": 0,
+    "expected": 0,
+    "mainStart": 0,
+    "overlay": 0,
+    "music": 0
+   },
+   {
+    "cut": 1,
+    "expected": 61,
+    "mainStart": 61,
+    "overlay": 61,
+    "music": 61
+   },
+   {
+    "cut": 2,
+    "expected": 121,
+    "mainStart": 122,
+    "overlay": 121,
+    "music": 121
+   },
+   {
+    "cut": 3,
+    "expected": 182,
+    "mainStart": 183,
+    "overlay": 182,
+    "music": 182
+   },
+   {
+    "cut": 4,
+    "expected": 242,
+    "mainStart": 244,
+    "overlay": 242,
+    "music": 242
+   },
+   {
+    "cut": 5,
+    "expected": 303,
+    "mainStart": 305,
+    "overlay": 303,
+    "music": 303
+   },
+   {
+    "cut": 6,
+    "expected": 363,
+    "mainStart": 366,
+    "overlay": 363,
+    "music": 363
+   },
+   {
+    "cut": 7,
+    "expected": 424,
+    "mainStart": 427,
+    "overlay": 424,
+    "music": 424
+   },
+   {
+    "cut": 8,
+    "expected": 484,
+    "mainStart": 488,
+    "overlay": 484,
+    "music": 484
+   },
+   {
+    "cut": 9,
+    "expected": 545,
+    "mainStart": 549,
+    "overlay": 545,
+    "music": 545
+   },
+   {
+    "cut": 10,
+    "expected": 605,
+    "mainStart": 610,
+    "overlay": 605,
+    "music": 605
+   },
+   {
+    "cut": 11,
+    "expected": 666,
+    "mainStart": 671,
+    "overlay": 666,
+    "music": 666
+   },
+   {
+    "cut": 12,
+    "expected": 726,
+    "mainStart": 732,
+    "overlay": 726,
+    "music": 726
+   },
+   {
+    "cut": 13,
+    "expected": 787,
+    "mainStart": 793,
+    "overlay": 787,
+    "music": 787
+   },
+   {
+    "cut": 14,
+    "expected": 847,
+    "mainStart": 854,
+    "overlay": 847,
+    "music": 847
+   },
+   {
+    "cut": 15,
+    "expected": 908,
+    "mainStart": 915,
+    "overlay": 908,
+    "music": 908
+   },
+   {
+    "cut": 16,
+    "expected": 968,
+    "mainStart": 976,
+    "overlay": 968,
+    "music": 968
+   },
+   {
+    "cut": 17,
+    "expected": 1029,
+    "mainStart": 1037,
+    "overlay": 1029,
+    "music": 1029
+   },
+   {
+    "cut": 18,
+    "expected": 1089,
+    "mainStart": 1098,
+    "overlay": 1089,
+    "music": 1089
+   },
+   {
+    "cut": 19,
+    "expected": 1150,
+    "mainStart": 1159,
+    "overlay": 1150,
+    "music": 1150
+   },
+   {
+    "cut": 20,
+    "expected": 1210,
+    "mainStart": 1220,
+    "overlay": 1210,
+    "music": 1210
+   },
+   {
+    "cut": 21,
+    "expected": 1271,
+    "mainStart": 1281,
+    "overlay": 1271,
+    "music": 1271
+   },
+   {
+    "cut": 22,
+    "expected": 1331,
+    "mainStart": 1342,
+    "overlay": 1331,
+    "music": 1331
+   },
+   {
+    "cut": 23,
+    "expected": 1392,
+    "mainStart": 1403,
+    "overlay": 1392,
+    "music": 1392
+   },
+   {
+    "cut": 24,
+    "expected": 1452,
+    "mainStart": 1464,
+    "overlay": 1452,
+    "music": 1452
+   },
+   {
+    "cut": 25,
+    "expected": 1513,
+    "mainStart": 1525,
+    "overlay": 1513,
+    "music": 1513
+   },
+   {
+    "cut": 26,
+    "expected": 1573,
+    "mainStart": 1586,
+    "overlay": 1573,
+    "music": 1573
+   },
+   {
+    "cut": 27,
+    "expected": 1634,
+    "mainStart": 1647,
+    "overlay": 1634,
+    "music": 1634
+   },
+   {
+    "cut": 28,
+    "expected": 1694,
+    "mainStart": 1708,
+    "overlay": 1694,
+    "music": 1694
+   },
+   {
+    "cut": 29,
+    "expected": 1755,
+    "mainStart": 1769,
+    "overlay": 1755,
+    "music": 1755
+   },
+   {
+    "cut": 30,
+    "expected": 1815,
+    "mainStart": 1830,
+    "overlay": 1815,
+    "music": 1815
+   },
+   {
+    "cut": 31,
+    "expected": 1876,
+    "mainStart": 1891,
+    "overlay": 1876,
+    "music": 1876
+   },
+   {
+    "cut": 32,
+    "expected": 1936,
+    "mainStart": 1952,
+    "overlay": 1936,
+    "music": 1936
+   },
+   {
+    "cut": 33,
+    "expected": 1997,
+    "mainStart": 2013,
+    "overlay": 1997,
+    "music": 1997
+   },
+   {
+    "cut": 34,
+    "expected": 2057,
+    "mainStart": 2074,
+    "overlay": 2057,
+    "music": 2057
+   },
+   {
+    "cut": 35,
+    "expected": 2118,
+    "mainStart": 2135,
+    "overlay": 2118,
+    "music": 2118
+   },
+   {
+    "cut": 36,
+    "expected": 2178,
+    "mainStart": 2196,
+    "overlay": 2178,
+    "music": 2178
+   },
+   {
+    "cut": 37,
+    "expected": 2239,
+    "mainStart": 2257,
+    "overlay": 2239,
+    "music": 2239
+   },
+   {
+    "cut": 38,
+    "expected": 2299,
+    "mainStart": 2318,
+    "overlay": 2299,
+    "music": 2299
+   },
+   {
+    "cut": 39,
+    "expected": 2360,
+    "mainStart": 2379,
+    "overlay": 2360,
+    "music": 2360
+   },
+   {
+    "cut": 40,
+    "expected": 2420,
+    "mainStart": 2440,
+    "overlay": 2420,
+    "music": 2420
+   },
+   {
+    "cut": 41,
+    "expected": 2481,
+    "mainStart": 2501,
+    "overlay": 2481,
+    "music": 2481
+   },
+   {
+    "cut": 42,
+    "expected": 2541,
+    "mainStart": 2562,
+    "overlay": 2541,
+    "music": 2541
+   },
+   {
+    "cut": 43,
+    "expected": 2602,
+    "mainStart": 2623,
+    "overlay": 2602,
+    "music": 2602
+   },
+   {
+    "cut": 44,
+    "expected": 2662,
+    "mainStart": 2684,
+    "overlay": 2662,
+    "music": 2662
+   },
+   {
+    "cut": 45,
+    "expected": 2723,
+    "mainStart": 2745,
+    "overlay": 2723,
+    "music": 2723
+   },
+   {
+    "cut": 46,
+    "expected": 2783,
+    "mainStart": 2806,
+    "overlay": 2783,
+    "music": 2783
+   },
+   {
+    "cut": 47,
+    "expected": 2844,
+    "mainStart": 2867,
+    "overlay": 2844,
+    "music": 2844
+   },
+   {
+    "cut": 48,
+    "expected": 2904,
+    "mainStart": 2928,
+    "overlay": 2904,
+    "music": 2904
+   },
+   {
+    "cut": 49,
+    "expected": 2965,
+    "mainStart": 2989,
+    "overlay": 2965,
+    "music": 2965
+   },
+   {
+    "cut": 50,
+    "expected": 3025,
+    "mainStart": 3050,
+    "overlay": 3025,
+    "music": 3025
+   },
+   {
+    "cut": 51,
+    "expected": 3086,
+    "mainStart": 3111,
+    "overlay": 3086,
+    "music": 3086
+   },
+   {
+    "cut": 52,
+    "expected": 3146,
+    "mainStart": 3172,
+    "overlay": 3146,
+    "music": 3146
+   },
+   {
+    "cut": 53,
+    "expected": 3207,
+    "mainStart": 3233,
+    "overlay": 3207,
+    "music": 3207
+   },
+   {
+    "cut": 54,
+    "expected": 3267,
+    "mainStart": 3294,
+    "overlay": 3267,
+    "music": 3267
+   },
+   {
+    "cut": 55,
+    "expected": 3328,
+    "mainStart": 3355,
+    "overlay": 3328,
+    "music": 3328
+   },
+   {
+    "cut": 56,
+    "expected": 3388,
+    "mainStart": 3416,
+    "overlay": 3388,
+    "music": 3388
+   },
+   {
+    "cut": 57,
+    "expected": 3449,
+    "mainStart": 3477,
+    "overlay": 3449,
+    "music": 3449
+   },
+   {
+    "cut": 58,
+    "expected": 3509,
+    "mainStart": 3538,
+    "overlay": 3509,
+    "music": 3509
+   },
+   {
+    "cut": 59,
+    "expected": 3570,
+    "mainStart": 3599,
+    "overlay": 3570,
+    "music": 3570
+   },
+   {
+    "cut": 60,
+    "expected": 3630,
+    "mainStart": 3660,
+    "overlay": 3630,
+    "music": 3630
+   }
+  ]
+ }
+]

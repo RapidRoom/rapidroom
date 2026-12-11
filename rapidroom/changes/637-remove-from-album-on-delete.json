@@ -1,0 +1,14 @@
+{
+  "id": "remove-from-album-on-delete",
+  "title": "Pressing Delete inside an album now offers \"Remove from album\" as well, which keeps the files on disk",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "idea from RapidReady (on370, MIT); implemented in RapidRoom",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "highlight": "Delete in an album asks whether to remove the photos from the album or delete the files.",
+  "notes": "Local albums only; Immich albums keep the plain delete dialog. The remove path is the one the context menu already used, now shared in `removePathsFromAlbum`. Nothing is deleted without the existing confirmation and the trash."
+}

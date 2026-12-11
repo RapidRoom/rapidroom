@@ -25,6 +25,7 @@ import FolderTree from './components/panel/right/FolderTree';
 import SettingsPanel from './components/panel/SettingsPanel';
 import ExportPanel from './components/panel/right/ExportPanel';
 import GlobalTooltip from './components/ui/GlobalTooltip';
+import BatchStyleDialog from './components/rapidroom/presets/BatchStyleDialog';
 import AppModals from './components/modals/AppModals';
 import AppNotifications from './components/ui/AppNotifications';
 import CommandPalette from './components/ui/CommandPalette';
@@ -41,7 +42,7 @@ import AdjustmentSliderResetProvider from './components/adjustments/AdjustmentSl
 import LookSliderKeyframes from './components/video/inspector/LookSliderKeyframes';
 import MasksPanel from './components/panel/right/MasksPanel';
 import AIPanel from './components/panel/right/AIPanel';
-import PresetsPanel from './components/panel/right/PresetsPanel';
+import PresetsPanel from './components/rapidroom/presets/PresetsPanel';
 import TetheringPanel from './components/panel/right/TetheringPanel';
 import ProjectPanel from './components/video/ProjectPanel';
 import InspectorPanel from './components/video/inspector/InspectorPanel';
@@ -81,7 +82,7 @@ import {
   usableActivePanel,
   useUIStore,
 } from './store/useUIStore';
-import { findAlbum, useLibraryStore } from './store/useLibraryStore';
+import { findAlbumItem, useLibraryStore } from './store/useLibraryStore';
 import { canvasToolState, useEditorStore } from './store/useEditorStore';
 import { JobKind, useProcessStore } from './store/useProcessStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -129,6 +130,9 @@ import { isImmichAlbumId } from './utils/immichApi';
 import { guardWindowClose, watchWindowClose } from './utils/windowClose';
 import { MODAL_ROOT_ID } from './utils/modalRoot';
 import { useImmichEvents } from './hooks/useImmichEvents';
+import { useFocusScoreEvents } from './hooks/useFocusScores';
+import { useClassicVariant } from './hooks/rapidroom/useClassicLook';
+import ClassicModuleBar from './components/rapidroom/classic/ClassicModuleBar';
 
 const DND_MEASURING = { droppable: { strategy: MeasuringStrategy.Always } };
 const LAYOUT_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -253,6 +257,7 @@ function ImageDragOverlayNode({ activeItem }: { activeItem: { path: string; path
 }
 
 function App() {
+  const classic = useClassicVariant() !== null;
   const { t } = useTranslation();
   const [activeImageDragItem, setActiveImageDragItem] = useState<{ path: string; paths: string[] } | null>(null);
   const [activeVideoDrag, setActiveVideoDrag] = useState<
@@ -518,8 +523,18 @@ function App() {
         const { activeAlbumId } = useLibraryStore.getState();
         if (activeAlbumId) {
           const albumTree = await refreshAlbumTree();
-          const album = findAlbum(albumTree, activeAlbumId);
-          if (album) await handleSelectAlbum(album.id, album.name, album.images, true);
+          const album = findAlbumItem(albumTree, activeAlbumId);
+          if (album)
+            await handleSelectAlbum(
+              album.id,
+              album.name,
+              album.type === 'album' ? album.images : [],
+              true,
+              false,
+              false,
+              undefined,
+              album.type === 'smart',
+            );
           else if (isImmichAlbumId(activeAlbumId))
             await handleSelectAlbum(activeAlbumId, currentFolderPath.slice('Album: '.length), [], true);
         }
@@ -594,6 +609,7 @@ function App() {
     handleImageSelect,
     handleBackToLibrary,
     handleLibraryRefresh,
+    handleSelectAlbum,
     handleRenameFiles,
     handleImportClick,
     refreshAllFolderTrees,
@@ -614,6 +630,7 @@ function App() {
   });
 
   useAndroidBackHandler();
+  useFocusScoreEvents();
 
   useKeyboardShortcuts({
     sortedImageList,
@@ -912,7 +929,7 @@ function App() {
               isInstantTransition={isInstantTransition}
             />
           );
-          return appSettings?.workspacePreset === 'lightroom' && activeView === 'editor' ? (
+          return classic && activeView === 'editor' ? (
             <LightroomSidebar
               onNavigateToCommunity={() => setUI({ activeView: 'community' })}
               onZoom={handleZoomChange}
@@ -938,7 +955,7 @@ function App() {
             />
           );
         case Panel.Adjustments:
-          return appSettings?.workspacePreset === 'lightroom' && activeView === 'library' ? (
+          return classic && activeView === 'library' ? (
             <LightroomLibrarySidebar />
           ) : (
             <LookPanelFrame>
@@ -1012,6 +1029,7 @@ function App() {
     },
     [
       activeView,
+      classic,
       handleZoomChange,
       isResizing,
       handleFolderTreeContextMenu,
@@ -1151,6 +1169,8 @@ function App() {
 
     if (!isPoolTile && active.data.current?.type === 'library-image' && over?.data.current?.type === 'album') {
       const targetAlbumId = over.data.current.id;
+      const targetAlbum = findAlbumItem(useLibraryStore.getState().albumTree, targetAlbumId);
+      if (targetAlbum?.type === 'smart') return;
       const sourcePaths = activeImageDragItem?.paths || [active.data.current.path];
 
       invoke(Invokes.AddToAlbum, { albumId: targetAlbumId, paths: sourcePaths })
@@ -1248,38 +1268,17 @@ function App() {
             {appSettings?.decorations || (!isWindowFullScreen && <TitleBar />)}
           </div>
         )}
-        {appSettings?.workspacePreset === 'lightroom' &&
-          (activeView === 'library' || activeView === 'editor') &&
-          !isFullScreen && (
-            <nav
-              aria-label={t('lightroomWorkspace.modules')}
-              className="lights-out-chrome h-11 shrink-0 flex items-center justify-end gap-6 px-6 border-b border-surface"
-            >
-              <button
-                aria-current={activeView === 'library' ? 'page' : undefined}
-                onClick={handleBackToLibrary}
-                className={activeView === 'library' ? 'text-text-primary font-semibold' : 'text-text-secondary'}
-              >
-                {t('lightroomWorkspace.library')}
-              </button>
-              <button
-                aria-current={activeView === 'editor' ? 'page' : undefined}
-                disabled={!selectedImage && !libraryActivePath}
-                onClick={() => {
-                  const path =
-                    activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
-                  if (path && activeView !== 'editor') handleImageSelect(path, true);
-                }}
-                className={
-                  activeView === 'editor'
-                    ? 'text-text-primary font-semibold'
-                    : 'text-text-secondary disabled:opacity-40'
-                }
-              >
-                {t('lightroomWorkspace.develop')}
-              </button>
-            </nav>
-          )}
+        {classic && (activeView === 'library' || activeView === 'editor') && !isFullScreen && (
+          <ClassicModuleBar
+            activeView={activeView}
+            developDisabled={!selectedImage && !libraryActivePath}
+            onLibrary={handleBackToLibrary}
+            onDevelop={() => {
+              const path = activeView === 'library' ? (libraryActivePath ?? selectedImage?.path) : selectedImage?.path;
+              if (path && activeView !== 'editor') handleImageSelect(path, true);
+            }}
+          />
+        )}
         <div
           className={clsx(
             'lights-out-content flex-1 flex flex-col min-h-0',
@@ -1434,6 +1433,7 @@ function App() {
         </div>
         <CommandPalette />
         <ProjectThumbnails onRequestThumbnails={requestThumbnails} />
+        <BatchStyleDialog />
         <AppModals
           {...rapidRoomApp.modalsProps}
           handleImageSelect={handleImageSelect}

@@ -1,0 +1,58 @@
+import { expect, it } from 'vitest';
+import {
+  CURVE_ADJUSTMENT_KEYS,
+  INITIAL_ADJUSTMENTS,
+  INITIAL_MASK_CONTAINER,
+  normalizeLoadedAdjustments,
+} from '../adjustments';
+import { capturePresetEditGroups, defaultPresetEditGroups } from './presetFromEdit';
+
+it('compares to the photo defaults and captures curves as one editable bundle', () => {
+  const defaults = normalizeLoadedAdjustments({ ...INITIAL_ADJUSTMENTS, exposure: 1, saturation: 20 });
+  const curves = {
+    ...defaults.curves,
+    luma: [
+      { x: 0, y: 0 },
+      { x: 100, y: 140 },
+      { x: 255, y: 255 },
+    ],
+  };
+  const source = {
+    ...defaults,
+    curves,
+    pointCurves: curves,
+    contrast: 12,
+    shadows: -3,
+    crop: { x: 5, y: 0, width: 95, height: 100, unit: '%' as const },
+    masks: [{ ...INITIAL_MASK_CONTAINER, id: 'subject' }],
+  };
+  const changes = capturePresetEditGroups(source, defaults);
+  expect([...changes.keys()]).toEqual(['tone', 'curves', 'masks', 'geometry']);
+  expect(defaultPresetEditGroups(changes)).toEqual(['tone', 'curves']);
+  expect(changes.get('tone')).toEqual({ contrast: 12, shadows: -3 });
+  expect(changes.get('curves')).toEqual(
+    Object.fromEntries(CURVE_ADJUSTMENT_KEYS.map((key) => [key, source[key as keyof typeof source]])),
+  );
+  expect(changes.get('geometry')).toEqual({ crop: source.crop });
+  expect(changes.get('masks')).toEqual({ masks: source.masks });
+});
+
+it('keeps exposure and lens policy context when their numeric defaults match', () => {
+  const defaults = normalizeLoadedAdjustments({ ...INITIAL_ADJUSTMENTS, exposure: 1, lensCorrectionMode: 'auto' });
+  const changes = capturePresetEditGroups(
+    { ...defaults, baselineExposure: false, cameraLensCorrectionVersion: 1 },
+    defaults,
+  );
+  expect(changes.get('tone')).toEqual({ exposure: 1, baselineExposure: false, cameraExposureCompensation: true });
+  expect(changes.get('geometry')).toEqual({ lensCorrectionMode: 'auto', cameraLensCorrectionVersion: 1 });
+  expect(defaultPresetEditGroups(changes)).toEqual(['tone']);
+});
+
+it('ignores property order when identifying a changed group', () => {
+  const defaults = normalizeLoadedAdjustments(INITIAL_ADJUSTMENTS);
+  const source = {
+    ...defaults,
+    colorGrading: Object.fromEntries(Object.entries(defaults.colorGrading).reverse()) as typeof defaults.colorGrading,
+  };
+  expect(capturePresetEditGroups(source, defaults).size).toBe(0);
+});

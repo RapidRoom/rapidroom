@@ -1,4 +1,40 @@
 {
+  "batchStyles": {
+    "all": "Все…",
+    "applied_few": "Стиль применён к {{count}} фотографиям",
+    "applied_many": "Стиль применён к {{count}} фотографиям",
+    "applied_one": "Стиль применён к {{count}} фотографии",
+    "applied_other": "Стиль применён · Фото: {{count}}",
+    "apply": "Применить стиль",
+    "canceled": "Отменено",
+    "empty": "Стили не найдены",
+    "failed_few": "{{count}} ошибки",
+    "failed_many": "{{count}} ошибок",
+    "failed_one": "{{count}} ошибка",
+    "failed_other": "Ошибки: {{count}}",
+    "full_few": "У {{count}} фотографий уже есть 3 стиля. Пропустить их и применить стиль к остальным?",
+    "full_many": "У {{count}} фотографий уже есть 3 стиля. Пропустить их и применить стиль к остальным?",
+    "full_one": "У {{count}} фотографии уже есть 3 стиля. Пропустить её и применить стиль к остальным?",
+    "full_other": "Фотографий, у которых уже есть 3 стиля: {{count}}. Пропустить их и применить стиль к остальным?",
+    "history": "Стиль: {{name}}",
+    "large_few": "Применить этот стиль к {{count}} фотографиям?",
+    "large_many": "Применить этот стиль к {{count}} фотографиям?",
+    "large_one": "Применить этот стиль к {{count}} фотографии?",
+    "large_other": "Применить этот стиль к выбранным фотографиям ({{count}})?",
+    "reading": "Проверка фотографий ({{current}} из {{total}})",
+    "restored_few": "Восстановлено {{count}} фотографии",
+    "restored_many": "Восстановлено {{count}} фотографий",
+    "restored_one": "Восстановлена {{count}} фотография",
+    "restored_other": "Фото восстановлено: {{count}}",
+    "skip": "Пропустить эти фото",
+    "skipped_few": "Пропущено {{count}} фотографии (3 стиля)",
+    "skipped_many": "Пропущено {{count}} фотографий (3 стиля)",
+    "skipped_one": "Пропущена {{count}} фотография (3 стиля)",
+    "skipped_other": "Пропущено: {{count}} (3 стиля)",
+    "undoHistory": "Отменить пакетное применение стиля",
+    "undoing": "Восстановление фотографий ({{current}} из {{total}})",
+    "writing": "Применение стиля ({{current}} из {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
@@ -11,6 +47,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "ББ",
+        "history": "Баланс белого: {{preset}}",
+        "asShot": "Как при съёмке",
+        "custom": "Пользовательский",
+        "daylight": "Дневной свет",
+        "cloudy": "Облачно",
+        "shade": "Тень",
+        "tungsten": "Лампа накаливания",
+        "fluorescent": "Флуоресцентный",
+        "flash": "Вспышка"
+      },
       "toggleMixerExpanded": "Расширенное смешение цветов"
     },
     "curves": {
@@ -27,7 +75,15 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
@@ -74,7 +130,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Найти дубликаты"
     },
     "toasts": {
       "albumFilesUnreachable": "None of this album's files can be found. Connect the drive, or relink the folders if they moved.",
@@ -125,9 +182,9 @@
       "settings": {
         "detail": "{{field}} — {{outcome}}: {{reason}}",
         "omitted": "{{count}} additional settings omitted.",
+        "omitted_one": "{{count}} additional setting omitted.",
         "omitted_few": "{{count}} additional settings omitted.",
         "omitted_many": "{{count}} additional settings omitted.",
-        "omitted_one": "{{count}} additional setting omitted.",
         "omitted_other": "{{count}} additional settings omitted.",
         "outcomes": {
           "approximated": "approximated",
@@ -139,24 +196,26 @@
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
           "asShotReset": "Reset native white balance to the source's as-shot rendering",
+          "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringe": "Lightroom defringe controls are not supported",
+          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
           "disabled": "The source disables this feature; no native adjustment is applied",
+          "exposureScale": "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos",
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
           "invalidValue": "Invalid or non-finite setting value",
           "lensUnavailable": "Lens correction was not enabled or is not included in presets",
-          "lensfun": "Lensfun substitutes for the Adobe lens profile when a matching lens is available",
+          "lensfun": "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available",
           "manualLens": "Manual Adobe lens corrections are not imported",
           "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
           "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
           "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
           "notConverted": "No corresponding adjustment was produced by the converter",
-          "parametricCurve": "Lightroom parametric curves are not imported",
+          "parametricCurve": "Imported as an approximation baked before the point curve; Adobe response parity is not claimed",
           "perspective": "Lightroom perspective/Upright transforms are not imported",
           "pointColor": "Lightroom Point Color is not imported",
           "retouch": "Lightroom retouch/spot removal is not imported",
@@ -173,6 +232,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Существующие правки сохранены; поддерживаемые настройки не были импортированы."
+    },
+    "library": {
+      "findDuplicates": "Найти дубликаты в просмотре"
     }
   },
   "denoiseQueue": {
@@ -227,15 +289,25 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Щёлкайте, чтобы добавить вершины. Щёлкните первую вершину, чтобы замкнуть фигуру. Backspace удаляет последнюю вершину.",
+        "editHint": "Перетащите вершину, чтобы переместить её. Щёлкните по контуру, чтобы добавить вершину; чтобы удалить вершину, выделите её и нажмите Delete или щёлкните по ней правой кнопкой мыши."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Дистанция фокусировки"
+      },
+      "sharpness": {
+        "label": "Резкость",
+        "measuring": "Измерение…",
+        "none": "Нет оценки"
       }
     },
     "presets": {
@@ -247,6 +319,7 @@
       "favorites": "Избранное",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Недавно использованные",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Добавить в избранное",
@@ -266,6 +339,7 @@
       "replace": "Выбрать другой эталон",
       "unavailable": "Эталонное изображение недоступно"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Эталонный вид (Shift+R)",
@@ -289,6 +363,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
@@ -308,6 +391,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Удалить приватные метаданные",
+      "removePrivateMetadataTooltip": "Удаляет серийные номера камеры и объектива, имя владельца, уникальный ID изображения, MakerNote и скопированный исходный XMP. Сохраняет автора, авторские права, а также оценки и ключевые слова RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -359,6 +446,13 @@
     "title": "History",
     "user": "User"
   },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
+  },
   "jpegMetadata": {
     "failed": "Metadata write failed: {{error}}",
     "restored_few": "Restored metadata for {{count}} files.",
@@ -373,6 +467,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -394,6 +509,13 @@
         "oneOnly": "Только 1",
         "threeOnly": "Только 3",
         "twoOnly": "Только 2"
+      },
+      "sharpness": {
+        "title": "Фильтр по резкости",
+        "all": "Все",
+        "blurry": "Нерезкие",
+        "sharp": "Резкие",
+        "hint": "Резкость сравнивает снимки, сделанные в похожих условиях: ночной кадр с высоким ISO получает меньшую оценку, чем дневной."
       }
     },
     "header": {
@@ -453,6 +575,33 @@
       "previous": "Предыдущее фото",
       "seconds": "{{seconds}} с",
       "title": "Презентация"
+    },
+    "aiSearch": {
+      "button": "Искать по описанию",
+      "buttonTooltip": "Искать по описанию с помощью ИИ на устройстве (Shift+Enter)",
+      "findSimilar": "Найти похожие",
+      "textBanner": "Фото по запросу «{{query}}»",
+      "similarBanner": "Фото, похожие на {{name}}",
+      "indexed": "Проиндексировано {{indexed}} из {{total}} фото",
+      "clear": "Сбросить",
+      "unavailable": "Сначала включите ИИ-теги в настройках. Фото индексируются для поиска во время расстановки тегов.",
+      "failed": "Ошибка ИИ-поиска: {{error}}",
+      "stopIndex": "Остановить построение поискового индекса",
+      "noCloseMatches": "Нет близких совпадений для «{{query}}». Показаны самые похожие фото.",
+      "englishHint": "Описания лучше всего работают на английском."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Поисковый индекс"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Резкость"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -473,6 +622,8 @@
     "develop": "Develop",
     "effects": "Effects",
     "extra": "Extra RapidRoom controls",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}",
     "fit": "Fit",
     "grading": "Color Grading",
     "healing": "Healing",
@@ -495,8 +646,16 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "geometry": "Кадрирование, трансформация и коррекция объектива",
+      "loading": "Проверка настроек фотографии по умолчанию…",
+      "noChanges": "Текущая обработка совпадает с настройками фотографии по умолчанию.",
+      "noFolder": "Без папки",
+      "saveFailed": "Не удалось сохранить этот пресет."
+    },
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "Экспозиция и тональное отображение",
         "tone": "Тональность"
       }
@@ -640,6 +799,50 @@
       "undoLast_one": "Отменить последнее переименование ({{count}} фото)",
       "undoLast_other": "Отменить последнее переименование ({{count}} фото)",
       "undone": "Переименование отменено"
+    },
+    "duplicates": {
+      "title": "Поиск дубликатов файлов",
+      "scope": "Фото для проверки: {{total}}. Дубликатами считаются только файлы с полностью одинаковыми байтами.",
+      "keepRules": "Какую копию оставить",
+      "rule": {
+        "worked": "Копия, которую вы редактировали, оценили, отобрали, пометили цветом или тегами, всегда побеждает",
+        "preferredFolder": "Предпочтительные папки",
+        "format": "Формат файла",
+        "modified": "Дата файла",
+        "shortestPath": "Самый короткий путь"
+      },
+      "preferOlder": "Старее",
+      "preferNewer": "Новее",
+      "moveUp": "Вверх",
+      "moveDown": "Вниз",
+      "removeRule": "Убрать правило",
+      "removeFolder": "Убрать папку",
+      "addFolder": "Добавить папку",
+      "addRule": "Добавить правило",
+      "noPreferredFolders": "Папок пока нет. Побеждает копия в папке выше по списку.",
+      "tieBreak": "Правила применяются сверху вниз, пока не останется одна копия. При равенстве побеждает первый по алфавиту путь.",
+      "marksOnly": "Ничего не удаляется и не перемещается. Лишние копии только получают отметку «Отклонено», которую можно отменить.",
+      "start": "Найти дубликаты",
+      "stage": {
+        "size": "Сравнение размеров файлов…",
+        "head": "Сравнение начала каждого файла…",
+        "full": "Сравнение файлов целиком…",
+        "sidecars": "Подсчёт сопутствующих файлов…"
+      },
+      "slowNote": "Папки в сетевом хранилище могут обрабатываться долго.",
+      "groupHeader": "Одинаковых копий: {{copies}} · по {{size}}",
+      "keep": "Оставить",
+      "extra": "Лишняя",
+      "worked": "Отредактировано или оценено",
+      "failed": "Поиск дубликатов не удался",
+      "noneFound": "Дубликаты не найдены",
+      "noneFoundDesc": "Проверено файлов: {{total}}. Ни у одного нет одинаковой копии.",
+      "resultsTitle": "Групп одинаковых файлов: {{groups}}",
+      "reclaimable": "Место, занятое лишними копиями вместе с сопутствующими файлами: {{size}}",
+      "markRejected": "Отметить лишние как отклонённые ({{extras}})",
+      "markedToast": "Отмечено как отклонённые: {{extras}}. Файлы всё ещё на диске. Чтобы удалить их, отфильтруйте по «{{rejected}}» и используйте «{{deleteRejected}}».",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -664,6 +867,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -684,8 +889,10 @@
       "logsButton": "Открыть",
       "logsDesc": "Просмотрите лог-файл приложения для диагностики неисправностей. Лог расположен по пути:",
       "modals": {
+        "searchIndexMessage": "Очистить поисковый индекс?\n\nИндекс каждой папки будет заново создан в фоновом режиме при следующем её открытии.",
         "confirmCacheTitle": "Подтверждение удаления кеша",
-        "confirmClearCache": "Очистить кеш"
+        "confirmClearCache": "Очистить кеш",
+        "immichExportsMessage": "Очистить сохранённые экспортированные файлы для Immich?\n\nЭто экспортированные файлы, которые не удалось загрузить. После очистки восстановить их будет нельзя."
       },
       "resetLayoutButton": "Сбросить макет",
       "statuses": {
@@ -699,12 +906,16 @@
         "resettingLayout": "Сброс рабочей области..."
       },
       "storage": {
+        "searchIndex": "Поисковый индекс",
+        "searchIndexDesc": "Используется для поиска с ИИ. Перестраивается в фоновом режиме при повторном открытии папки.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Экспорт для Immich",
+        "immichExportsDesc": "Экспортированные файлы, которые не удалось загрузить в Immich; они сохраняются, чтобы их можно было восстановить. При запуске RapidRoom удаляет те, что хранятся дольше 30 дней."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -730,12 +941,13 @@
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
       "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
-      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymap": "Classic shortcuts",
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. Colours and section shapes follow the Dark theme: one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetClassic": "Classic",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
       "xmpNaming": "XMP File Names",
@@ -743,14 +955,27 @@
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other."
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins."
     },
     "keybinds": {
       "actions": {
         "cycle_lights_out": "Переключить Lights Out",
         "cycle_lights_out_reverse": "Переключить Lights Out назад",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Отметить как «выбрано»",
         "flag_reject": "Отметить как «отклонено»",
+        "apply_favorite_preset_1": "Применить избранный пресет 1",
+        "apply_favorite_preset_2": "Применить избранный пресет 2",
+        "apply_favorite_preset_3": "Применить избранный пресет 3",
+        "apply_favorite_preset_4": "Применить избранный пресет 4",
+        "apply_favorite_preset_5": "Применить избранный пресет 5",
+        "apply_favorite_preset_6": "Применить избранный пресет 6",
+        "apply_favorite_preset_7": "Применить избранный пресет 7",
+        "apply_favorite_preset_8": "Применить избранный пресет 8",
+        "apply_favorite_preset_9": "Применить избранный пресет 9",
+        "focus_preset_search": "Перейти к поиску пресетов",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -860,5 +1085,60 @@
       "transition_one": "Изменить переход",
       "transition_other": "Изменить переход"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Маска",
+      "tooltips": {
+        "scopeSelectedMask": "Скопы: только выбранная маска",
+        "scopeWholeImage": "Скопы: всё изображение"
+      }
+    }
+  },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_few": "{{count}} files will be moved to the trash:",
+    "files_many": "{{count}} files will be moved to the trash:",
+    "files_one": "{{count}} file will be moved to the trash:",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_few": "Move {{count}} files to the trash",
+    "confirm_many": "Move {{count}} files to the trash",
+    "confirm_one": "Move {{count}} file to the trash",
+    "confirm_other": "Move {{count}} files to the trash"
+  },
+  "masks": {
+    "types": {
+      "polygon": "Многоугольник"
+    }
+  },
+  "printProof": {
+    "title": "Soft proof",
+    "enabled": "Preview printer/paper colours",
+    "exportEnabled": "Convert to chosen ICC profile",
+    "chooseProfile": "Choose a local ICC profile…",
+    "intent": "Rendering intent",
+    "relative": "Relative colorimetric",
+    "perceptual": "Perceptual",
+    "bpc": "Black point compensation",
+    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
+    "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
+    "exportTitle": "Output colour profile",
+    "profilePath": "ICC profile path",
+    "useProfile": "Use profile"
   }
 }

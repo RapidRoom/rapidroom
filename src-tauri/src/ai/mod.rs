@@ -19,6 +19,8 @@ pub mod okeinla_denoise;
 ))]
 pub mod openvino_runtime;
 pub mod processing;
+pub mod rapidroom_foreground_refine;
+pub mod shake_reduction;
 pub mod speech;
 pub mod tiling;
 pub mod tree_denoise;

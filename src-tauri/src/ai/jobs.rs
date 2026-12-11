@@ -16,11 +16,11 @@ use crate::ai::denoise::DenoiseMethod;
 use crate::ai::models::{AiMaskModel, get_or_init_ai_models};
 use crate::ai::processing::AiDepthMaskParameters;
 use crate::app::state::AppState;
+use crate::decode::image_loader::prepare_base_image;
 use crate::effects::maps::{EffectMapKind, is_map_reference, is_map_valid_for};
 use crate::library::rapidroom_history;
 use crate::library::sidecars::parse_virtual_path;
-use crate::render::cache_utils::GEOMETRY_KEYS;
-use crate::render::preview::build_ai_source_image;
+use crate::masks::generation::build_mask_source;
 
 const JOURNAL_FILE: &str = "ai_jobs.json";
 const MAX_ATTEMPTS: u32 = 3;
@@ -30,13 +30,14 @@ const AI_SOURCE_KEY: &str = "aiSource";
 const TEXT_PROMPT_KEY: &str = "prompt";
 const FACE_PARTS_KEY: &str = "parts";
 const SUBJECT_BOX_KEYS: [&str; 4] = ["startX", "startY", "endX", "endY"];
-const MASK_RESULT_KEYS: [&str; 6] = [
+const MASK_RESULT_KEYS: [&str; 7] = [
     "maskDataBase64",
     "aiSource",
     "rotation",
     "flipHorizontal",
     "flipVertical",
     "orientationSteps",
+    "anchor",
 ];
 const SUBJECT_RESULT_KEYS: [&str; 6] = [
     "startX",
@@ -123,6 +124,7 @@ impl MaskKind {
 }
 
 enum Job {
+    ShakeReduction,
     Denoise(DenoiseMethod),
     Upscale,
     EffectMap(EffectMapKind),
@@ -136,6 +138,7 @@ enum Job {
 impl Job {
     fn kind_label(&self) -> &'static str {
         match self {
+            Job::ShakeReduction => "shakeReduction",
             Job::Denoise(_) => "denoise",
             Job::Upscale => "upscale",
             Job::EffectMap(EffectMapKind::Depth) => "depthMap",
@@ -244,6 +247,9 @@ fn ai_sub_masks(adjustments: &Value) -> impl Iterator<Item = (MaskKind, &Value)>
 
 pub fn has_ai_results(adjustments: &Value) -> bool {
     ai_sub_masks(adjustments).next().is_some()
+        || adjustments["shakeReductionEnabled"]
+            .as_bool()
+            .unwrap_or(false)
         || adjustments["aiDenoiseEnabled"].as_bool().unwrap_or(false)
         || adjustments["aiUpscaleEnabled"].as_bool().unwrap_or(false)
         || EffectMapKind::ALL
@@ -259,11 +265,16 @@ fn sub_mask_id(sub_mask: &Value) -> Option<&str> {
 fn plan(adjustments: &Value, path: &str, source_id: &str) -> Vec<Job> {
     let mut jobs = Vec::new();
 
-    let denoise_method = DenoiseMethod::from_adjustments(adjustments);
-    if crate::ai::denoise::is_enabled(adjustments)
-        && !crate::ai::denoise::has_cached_entry(path, denoise_method)
-    {
-        jobs.push(Job::Denoise(denoise_method));
+    let alignment = crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments);
+    let steady = crate::ai::shake_reduction::is_enabled(adjustments);
+    if steady && !crate::ai::shake_reduction::has_cached_entry(path, alignment) {
+        jobs.push(Job::ShakeReduction);
+    }
+    if crate::ai::denoise::is_enabled(adjustments) {
+        let denoise = crate::ai::denoise::Layer::for_recipe(path, adjustments);
+        if !crate::ai::denoise::has_cached_entry(path, denoise) {
+            jobs.push(Job::Denoise(denoise.method));
+        }
     }
     if crate::ai::upscale::is_enabled(adjustments)
         && !crate::ai::upscale::has_cached_entry(path, adjustments)
@@ -707,7 +718,10 @@ fn finish_path(app_handle: &AppHandle, path: &str, result: Result<Outcome, Strin
         Ok(Outcome::Interrupted) => queue.pending.push_front(path.to_string()),
         Ok(Outcome::Deferred) => {
             queue.pending.push_back(path.to_string());
-            if crate::ai::denoise::is_generating(path) || crate::ai::upscale::is_generating(path) {
+            if crate::ai::shake_reduction::is_generating(path)
+                || crate::ai::denoise::is_generating(path)
+                || crate::ai::upscale::is_generating(path)
+            {
                 queue.deferred.insert(path.to_string());
             }
         }
@@ -815,9 +829,19 @@ struct JobResults {
     maps: Vec<(EffectMapKind, String)>,
 }
 
-fn decode_source(app_handle: &AppHandle, source_path: &Path) -> Result<Arc<DynamicImage>, String> {
+fn decode_source(
+    app_handle: &AppHandle,
+    source_path: &Path,
+    path: &str,
+    adjustments: &Value,
+) -> Result<Arc<DynamicImage>, String> {
     let state = app_handle.state::<AppState>();
-    let settings = crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default();
+    // #672: the same lateral-CA alignment as the editor's decode of this recipe.
+    let settings = crate::adjustments::rapidroom_lateral_ca::settings_for(
+        &crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default(),
+        path,
+        adjustments,
+    );
     // Same flight as the editor, so a returned photo with a pending AI job is
     // not decoded twice. A half entry is a miss. The job must not insert:
     // a background Full entry pushes the photos just viewed out of the window.
@@ -946,7 +970,7 @@ fn run_jobs(
     }
 
     let source_path = parse_virtual_path(path).0;
-    let base = decode_source(app_handle, &source_path)?;
+    let base = decode_source(app_handle, &source_path, path, adjustments)?;
     let is_raw = crate::decode::formats::is_raw_file(&source_path);
     let mut warped_image: Option<DynamicImage> = None;
     let mut errors = Vec::new();
@@ -974,8 +998,25 @@ fn run_jobs(
         }
 
         let job_result = match &job {
+            Job::ShakeReduction => {
+                let alignment =
+                    crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments);
+                match crate::ai::shake_reduction::generate_for_base(
+                    app_handle, path, &base, alignment,
+                ) {
+                    Ok(false) => {
+                        outcome = Outcome::Deferred;
+                        continue;
+                    }
+                    result => result.map(|_| ()),
+                }
+            }
             Job::Denoise(method) => {
-                match crate::ai::denoise::generate_for_base(app_handle, path, &base, *method) {
+                let layer = crate::ai::denoise::Layer {
+                    method: *method,
+                    ..crate::ai::denoise::Layer::for_recipe(path, adjustments)
+                };
+                match crate::ai::denoise::generate_for_base(app_handle, path, &base, layer) {
                     Ok(false) => {
                         outcome = Outcome::Deferred;
                         continue;
@@ -1008,19 +1049,18 @@ fn run_jobs(
             }
             Job::Mask {
                 sub_mask_id, kind, ..
-            } => {
-                let warped = warped_image.get_or_insert_with(|| {
-                    build_ai_source_image(&base, is_raw, path, &geometry_adjustments(adjustments))
-                });
-                generate_mask(
-                    app_handle,
-                    path,
-                    adjustments,
-                    sub_mask_id,
-                    *kind,
-                    warped,
-                    source_id,
-                )
+            } => mask_source(&mut warped_image, &base, is_raw, path, adjustments)
+                .and_then(|warped| {
+                    generate_mask(
+                        app_handle,
+                        path,
+                        adjustments,
+                        sub_mask_id,
+                        *kind,
+                        warped,
+                        source_id,
+                    )
+                })
                 .map(|(original, result, no_result)| {
                     if let Some(no_result) = no_result {
                         results.no_results.insert(sub_mask_id.clone(), no_result);
@@ -1028,8 +1068,7 @@ fn run_jobs(
                     results
                         .sub_masks
                         .insert(sub_mask_id.clone(), (original, result));
-                })
-            }
+                }),
         };
         match job_result {
             Ok(()) => generated_any = true,
@@ -1079,10 +1118,8 @@ fn generate_mask(
     .map_err(|e| e.to_string())?;
     let transform = MaskTransform::from_adjustments(adjustments);
     let ai_source = Some(source_id.to_string());
-    let cache_key = commands::ai_cache_key(
-        &parse_virtual_path(path).0.to_string_lossy(),
-        &geometry_adjustments(adjustments),
-    );
+    let cache_key =
+        commands::ai_cache_key(&parse_virtual_path(path).0.to_string_lossy(), adjustments);
 
     let result = match kind {
         MaskKind::Foreground => {
@@ -1151,17 +1188,35 @@ fn generate_mask(
             .and_then(commands::to_json)
         }
     };
-    let (result, no_result) = commands::or_empty_mask(result, transform, ai_source)?;
+    let (mut result, no_result) = commands::or_empty_mask(result, transform, ai_source)?;
+    result["anchor"] = crate::masks::anchor::snapshot(adjustments);
 
     Ok((original, result, no_result))
 }
 
-fn geometry_adjustments(adjustments: &Value) -> Value {
-    GEOMETRY_KEYS
-        .iter()
-        .filter_map(|key| Some((key.to_string(), adjustments.get(*key)?.clone())))
-        .collect::<serde_json::Map<_, _>>()
-        .into()
+fn mask_source<'a>(
+    cached: &'a mut Option<DynamicImage>,
+    base: &DynamicImage,
+    is_raw: bool,
+    path: &str,
+    adjustments: &Value,
+) -> Result<&'a DynamicImage, String> {
+    let source = match cached.take() {
+        Some(source) => source,
+        None => {
+            let prepared = prepare_base_image(base, path, adjustments);
+            build_mask_source(
+                &prepared,
+                crate::ai::upscale::scale_between(base, &prepared),
+                is_raw,
+                path,
+                adjustments,
+                // `base` was decoded for the full recipe.
+                crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+            )
+        }
+    };
+    Ok(cached.insert(source))
 }
 
 fn apply_results(
@@ -1309,65 +1364,5 @@ pub async fn retry_failed_ai_jobs(app_handle: AppHandle) {
 }
 
 #[cfg(test)]
-mod bad_parameters_tests {
-    use super::*;
-
-    fn results_for(id: &str) -> JobResults {
-        let mut sub_masks = HashMap::new();
-        sub_masks.insert(
-            id.to_string(),
-            (
-                json!("x"),
-                json!({"maskDataBase64": "AAAA", AI_SOURCE_KEY: "src"}),
-            ),
-        );
-        JobResults {
-            sub_masks,
-            no_results: HashMap::new(),
-            maps: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn plan_schedules_no_job_for_non_object_parameters() {
-        let adjustments = json!({"masks": [{"subMasks": [
-            {"type": "ai-foreground", "id": "m1", "parameters": "x"},
-            {"type": "ai-sky", "id": "m2", "parameters": {}},
-        ]}]});
-        let jobs = plan(&adjustments, "/photos/IMG_0001.jpg", "src");
-        let ids: Vec<&str> = jobs
-            .iter()
-            .filter_map(|job| match job {
-                Job::Mask { sub_mask_id, .. } => Some(sub_mask_id.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(ids, ["m2"]);
-    }
-
-    #[test]
-    fn non_object_parameters_skip_the_mask_instead_of_panicking() {
-        for bad in [json!("x"), json!(7), json!(true), json!([1, 2])] {
-            let mut adjustments = json!({"masks": [{"subMasks": [
-                {"type": "ai-foreground", "id": "m1", "parameters": bad},
-                {"type": "ai-sky", "id": "m2", "parameters": {}},
-            ]}]});
-            let mut results = results_for("m1");
-            results.sub_masks.insert(
-                "m2".into(),
-                (
-                    json!({}),
-                    json!({"maskDataBase64": "BBBB", AI_SOURCE_KEY: "src"}),
-                ),
-            );
-            let (committed, _) = apply_results(&mut adjustments, "src", &results);
-            assert_eq!(adjustments["masks"][0]["subMasks"][0]["parameters"], bad);
-            assert!(!committed.contains_key("m1"));
-            assert!(committed.contains_key("m2"));
-
-            let mut incoming = adjustments.clone();
-            reconcile_ai_results(&mut incoming, &adjustments, "src", true);
-            assert!(ai_sub_masks(&adjustments).all(|(_, m)| m["id"] != "m1"));
-        }
-    }
-}
+#[path = "rapidroom_jobs_bad_parameters_tests.rs"]
+mod bad_parameters_tests;

@@ -1,0 +1,15 @@
+
+    #[test]
+    #[ignore]
+    fn evidence_609_dump_depth_masks() {
+        let params: Value =
+            serde_json::from_str(&std::fs::read_to_string(std::env::var("EVIDENCE_PARAMS").unwrap()).unwrap())
+                .unwrap();
+        let out = std::env::var("EVIDENCE_OUT").unwrap();
+        let (w, h) = (7008u32, 4672u32);
+        for (name, scale) in [("1", 1.0f32), ("0.25", 0.25f32)] {
+            let (ow, oh) = ((w as f32 * scale) as u32, (h as f32 * scale) as u32);
+            let mask = generate_ai_depth_bitmap(&params, ow, oh, scale, (0.0, 0.0)).unwrap();
+            mask.save(format!("{out}/scale-{name}.png")).unwrap();
+        }
+    }

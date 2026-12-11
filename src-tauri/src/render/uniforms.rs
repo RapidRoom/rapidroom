@@ -182,6 +182,8 @@ pub struct GlobalAdjustments {
 
     pub monochrome: MonochromeSettings,
     pub frame_view: [[f32; 4]; 2],
+    /// Purple then green: amount 0-1 (Lightroom 0-20), hue range lo, hi (0-1 of Lightroom's 0-100).
+    pub defringe: [[f32; 4]; 2],
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Pod, Zeroable, Default)]
@@ -861,7 +863,17 @@ fn get_global_adjustments_from_json(
             MonochromeSettings::default()
         },
         frame_view: [[0.0; 4]; 2],
+        defringe: defringe_uniform(js_adjustments, is_monochrome),
     }
+}
+
+/// Lightroom's Defringe fields as the shader's two `[amount, hue lo, hue hi, 0]` rows.
+fn defringe_uniform(js_adjustments: &serde_json::Value, is_monochrome: bool) -> [[f32; 4]; 2] {
+    if is_monochrome || !is_tool_active(js_adjustments, "chromaticAberration") {
+        return [[0.0; 4]; 2];
+    }
+    crate::adjustments::defringe::fringes_from_json(js_adjustments)
+        .map(|fringe| [fringe.amount, fringe.range[0], fringe.range[1], 0.0])
 }
 
 fn get_mask_adjustments_from_json(
@@ -1090,172 +1102,9 @@ pub fn get_all_adjustments_from_json(
 }
 
 #[cfg(test)]
-mod color_tool_visibility_tests {
-    use super::*;
-    use serde_json::json;
-
-    fn edited(visibility: Option<serde_json::Value>) -> serde_json::Value {
-        let mut adj = json!({
-            "saturation": 20,
-            "colorGrading": {
-                "shadows": { "hue": 200, "saturation": 40, "luminance": 0 },
-                "midtones": { "hue": 30, "saturation": 10, "luminance": 5 },
-                "highlights": { "hue": 60, "saturation": 25, "luminance": 0 },
-                "global": { "hue": 0, "saturation": 0, "luminance": 0 },
-                "blending": 70,
-                "balance": 15
-            },
-            "hsl": { "reds": { "hue": 10, "saturation": -20, "luminance": 5 } }
-        });
-        if let Some(v) = visibility {
-            adj["sectionVisibility"] = v;
-        }
-        adj
-    }
-
-    fn global(adj: &serde_json::Value) -> GlobalAdjustments {
-        get_global_adjustments_from_json(adj, true, [0.0; 3], 0.0, RenderOptions::default(), 1.0)
-    }
-
-    fn mask(adj: &serde_json::Value) -> MaskAdjustments {
-        get_mask_adjustments_from_json(adj, WhiteBalance::reference())
-    }
-
-    #[test]
-    fn saved_long_curve_keeps_white_point_in_global_and_mask_uniforms() {
-        let points: Vec<_> = (0..20)
-            .map(|i| json!({ "x": i * 255 / 19, "y": i * 255 / 19 }))
-            .collect();
-        let adj = json!({ "curves": { "luma": points } });
-        let global = global(&adj);
-        let mask = mask(&adj);
-        for (points, count) in [
-            (global.luma_curve, global.luma_curve_count),
-            (mask.luma_curve, mask.luma_curve_count),
-        ] {
-            assert_eq!(count, 16);
-            assert_eq!((points[0].x, points[0].y), (0.0, 0.0));
-            assert_eq!((points[15].x, points[15].y), (255.0, 255.0));
-        }
-    }
-
-    fn has_grade_tint(g: &ColorGradeSettings) -> bool {
-        g.tint_a != 0.0 || g.tint_b != 0.0
-    }
-
-    fn has_grading(a: &GlobalAdjustments) -> bool {
-        has_grade_tint(&a.color_grading_shadows) && a.color_grading_balance != 0.0
-    }
-
-    fn has_mixer(a: &GlobalAdjustments) -> bool {
-        a.hsl[0].hue != 0.0
-    }
-
-    #[test]
-    fn absent_tool_keys_render_like_all_visible() {
-        let all_on = global(&edited(Some(json!({
-            "basic": true, "curves": true, "color": true,
-            "colorGrading": true, "colorMixer": true, "details": true, "effects": true
-        }))));
-        for vis in [None, Some(json!({})), Some(json!({ "color": true }))] {
-            let a = global(&edited(vis));
-            assert_eq!(bytemuck::bytes_of(&a), bytemuck::bytes_of(&all_on));
-        }
-        assert!(has_grading(&all_on) && has_mixer(&all_on));
-    }
-
-    #[test]
-    fn tools_toggle_independently() {
-        let no_grading = global(&edited(Some(json!({ "colorGrading": false }))));
-        assert!(!has_grading(&no_grading) && has_mixer(&no_grading));
-        assert_eq!(no_grading.color_grading_blending, 0.5);
-
-        let no_mixer = global(&edited(Some(json!({ "colorMixer": false }))));
-        assert!(has_grading(&no_mixer) && !has_mixer(&no_mixer));
-        assert!(no_mixer.saturation != 0.0);
-    }
-
-    #[test]
-    fn color_panel_eye_bypasses_both_tools() {
-        let a = global(&edited(Some(json!({
-            "color": false, "colorGrading": true, "colorMixer": true
-        }))));
-        assert!(!has_grading(&a) && !has_mixer(&a));
-        assert_eq!(a.saturation, 0.0);
-    }
-
-    #[test]
-    fn mask_tools_follow_the_same_rules() {
-        let on = mask(&edited(None));
-        let explicit = mask(&edited(Some(json!({ "color": true }))));
-        assert_eq!(bytemuck::bytes_of(&on), bytemuck::bytes_of(&explicit));
-        assert!(has_grade_tint(&on.color_grading_shadows) && on.hsl[0].hue != 0.0);
-
-        let no_grading = mask(&edited(Some(json!({ "colorGrading": false }))));
-        assert!(!has_grade_tint(&no_grading.color_grading_shadows) && no_grading.hsl[0].hue != 0.0);
-
-        let no_mixer = mask(&edited(Some(json!({ "colorMixer": false }))));
-        assert!(has_grade_tint(&no_mixer.color_grading_shadows) && no_mixer.hsl[0].hue == 0.0);
-
-        let parent_off = mask(&edited(Some(json!({ "color": false }))));
-        assert!(!has_grade_tint(&parent_off.color_grading_shadows) && parent_off.hsl[0].hue == 0.0);
-    }
-}
+#[path = "rapidroom_uniforms_color_tool_visibility_tests.rs"]
+mod color_tool_visibility_tests;
 
 #[cfg(test)]
-mod movable_centre_tests {
-    use super::*;
-    use serde_json::json;
-
-    fn global(value: &serde_json::Value) -> GlobalAdjustments {
-        get_global_adjustments_from_json(value, true, [0.0; 3], 0.0, RenderOptions::default(), 1.0)
-    }
-
-    #[test]
-    fn omitted_legacy_centres_equal_explicit_midpoints() {
-        let old = global(&json!({"centré":40,"vignetteAmount":-50}));
-        let centered = global(
-            &json!({"centré":40,"vignetteAmount":-50,"centréX":0.5,"centréY":0.5,
-            "vignetteCenterX":0.5,"vignetteCenterY":0.5}),
-        );
-        assert_eq!(bytemuck::bytes_of(&old), bytemuck::bytes_of(&centered));
-        assert_eq!(
-            [
-                old.centre_x,
-                old.centre_y,
-                old.vignette_center_x,
-                old.vignette_center_y
-            ],
-            [0.5; 4]
-        );
-    }
-
-    #[test]
-    fn independent_centres_reach_the_renderer_and_respect_tool_visibility() {
-        let mut value = json!({"centré":40,"vignetteAmount":-50,"centréX":0.2,"centréY":0.3,
-            "vignetteCenterX":0.7,"vignetteCenterY":0.8});
-        let changed = global(&value);
-        assert_eq!(
-            [
-                changed.centre_x,
-                changed.centre_y,
-                changed.vignette_center_x,
-                changed.vignette_center_y
-            ],
-            [0.2, 0.3, 0.7, 0.8]
-        );
-        value["activeTools"] = json!({"presence":false,"vignette":false});
-        let hidden = global(&value);
-        assert_eq!(
-            [
-                hidden.centre_x,
-                hidden.centre_y,
-                hidden.vignette_center_x,
-                hidden.vignette_center_y
-            ],
-            [0.5; 4]
-        );
-        assert_eq!(hidden.centré, 0.0);
-        assert_eq!(hidden.vignette_amount, 0.0);
-    }
-}
+#[path = "rapidroom_uniforms_movable_centre_tests.rs"]
+mod movable_centre_tests;

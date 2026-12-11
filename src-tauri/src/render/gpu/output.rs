@@ -195,6 +195,7 @@ fn process_and_get_dynamic_image_inner(
             && e.source_identity == identity
             && e.needs.covers(needs)
     };
+    let oneshot = image_cache.is_none();
     let local_cache;
     let image_cache = match image_cache {
         Some(cache) => cache,
@@ -262,7 +263,17 @@ fn process_and_get_dynamic_image_inner(
             },
         };
         let input = source.render(context, &uploaded.slot)?;
-        cache.sources.push(uploaded);
+        // A one-shot render (no shared cache) never reuses its upload: free it
+        // as soon as the source chain has replaced it.
+        if !oneshot {
+            cache.sources.push(uploaded);
+        } else if input.texture != uploaded.slot.texture {
+            drop(uploaded);
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(60)),
+            });
+        }
         let pixels = |s: &UploadedSource| s.slot.size.0 as u64 * s.slot.size.1 as u64;
         while cache.sources.len() > GPU_SOURCE_CACHE_ENTRIES
             || (cache.sources.len() > 1
@@ -293,8 +304,10 @@ fn process_and_get_dynamic_image_inner(
             needs,
             width,
             height,
+            scale: source.texel_scale(),
             transform_key,
             source_identity: identity,
+            noise_key: source.noise_key,
         });
 
         let pixels = |e: &GpuImageEntry| e.width as u64 * e.height as u64;
@@ -315,13 +328,15 @@ fn process_and_get_dynamic_image_inner(
     }
     mask_upload_span.gpu_sync(device);
     drop(mask_upload_span);
-    let motion = processor.motion_blurred(cache, &request, &mask_view)?;
+    let denoised = processor.denoised(cache, &request, &mask_view)?;
+    let source_entry = denoised.as_deref().unwrap_or(cache);
+    let motion = processor.motion_blurred(source_entry, &request, &mask_view)?;
     let (input, mask_view) = match &motion {
         Some(blurred) => (
             &blurred.entry,
             blurred.mask_view.clone().unwrap_or(mask_view),
         ),
-        None => (cache, mask_view),
+        None => (source_entry, mask_view),
     };
     let pixelated = processor.pixelated(input, &request, &mask_view)?;
     let input = pixelated.as_deref().unwrap_or(input);
@@ -477,6 +492,7 @@ fn process_and_get_dynamic_image_inner(
                     },
                     compute_waveform: analytics.compute_waveform,
                     active_waveform_channel: analytics.active_waveform_channel,
+                    scope_weights: analytics.scope_weights,
                 });
             } else {
                 log::warn!("Skipping analytics for a high-precision CPU readback");
@@ -629,118 +645,5 @@ fn process_and_get_dynamic_image_inner(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::render::source::SourceTransform;
-    use crate::render::uniforms::AllAdjustments;
-
-    #[test]
-    #[ignore = "requires a GPU adapter"]
-    fn oneshot_render_does_not_populate_shared_gpu_image_cache() {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-        let context = GpuContext {
-            limits: device.limits(),
-            backend: adapter.get_info().backend,
-            instance,
-            adapter,
-            device: Arc::new(device),
-            queue: Arc::new(queue),
-            display: Default::default(),
-            pending_surface_size: Default::default(),
-            viewer_display: Default::default(),
-            pipelines: Default::default(),
-            compute: Default::default(),
-            motion_blur: Arc::new(std::sync::OnceLock::new()),
-        };
-
-        let gpu_processor = std::sync::Mutex::new(None);
-        let shared_cache: std::sync::Mutex<Option<GpuImageCache>> = std::sync::Mutex::new(None);
-        let adjustments = serde_json::Value::Null;
-
-        // First render into the shared editor cache.
-        let preview = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
-            32,
-            24,
-            image::Rgb([10, 20, 30]),
-        ));
-        let preview_source =
-            RenderSource::new(&preview, 1, &adjustments, SourceTransform::default());
-        process_and_get_dynamic_image_inner(
-            &context,
-            &gpu_processor,
-            &preview_source,
-            RenderRequest {
-                adjustments: AllAdjustments::default(),
-                mask_bitmaps: &[],
-                mask_cache_key: None,
-                lut: None,
-                roi: None,
-                hsl_probe: false,
-                motion_blur: Default::default(),
-            },
-            "editor_preview_test",
-            RenderOutputPrecision::EightBit,
-            None,
-            None,
-            None,
-            None,
-            Some(&shared_cache),
-        )
-        .unwrap();
-        let before_ids: Vec<(u64, u32, u32)> = shared_cache
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .entries
-            .iter()
-            .map(|e| (e.id, e.width, e.height))
-            .collect();
-        assert_eq!(before_ids.len(), 1);
-
-        // One-shot render (image_cache = None) must drop its textures and leave the shared cache untouched.
-        let image = DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
-            64,
-            48,
-            image::Rgb([64, 128, 192]),
-        ));
-        let source = RenderSource::new(&image, 2, &adjustments, SourceTransform::default());
-        let out = process_and_get_dynamic_image_inner(
-            &context,
-            &gpu_processor,
-            &source,
-            RenderRequest {
-                adjustments: AllAdjustments::default(),
-                mask_bitmaps: &[],
-                mask_cache_key: None,
-                lut: None,
-                roi: None,
-                hsl_probe: false,
-                motion_blur: Default::default(),
-            },
-            "oneshot_test",
-            RenderOutputPrecision::EightBit,
-            None,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap();
-        assert_eq!(out.width(), 64);
-        assert_eq!(out.height(), 48);
-        let after_ids: Vec<(u64, u32, u32)> = shared_cache
-            .lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .entries
-            .iter()
-            .map(|e| (e.id, e.width, e.height))
-            .collect();
-        assert_eq!(after_ids, before_ids);
-    }
-}
+#[path = "rapidroom_output_tests.rs"]
+mod tests;

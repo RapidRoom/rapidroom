@@ -1,4 +1,28 @@
 {
+  "batchStyles": {
+    "all": "Alle…",
+    "applied_one": "Stil auf {{count}} Foto angewendet",
+    "applied_other": "Stil auf {{count}} Fotos angewendet",
+    "apply": "Stil anwenden",
+    "canceled": "Abgebrochen",
+    "empty": "Keine Stile gefunden",
+    "failed_one": "{{count}} fehlgeschlagen",
+    "failed_other": "{{count}} fehlgeschlagen",
+    "full_one": "{{count}} Foto hat bereits 3 Stile. Dieses Foto überspringen und den Stil auf die übrigen anwenden?",
+    "full_other": "{{count}} Fotos haben bereits 3 Stile. Diese Fotos überspringen und den Stil auf die übrigen anwenden?",
+    "history": "Stil: {{name}}",
+    "large_one": "Diesen Stil auf {{count}} Foto anwenden?",
+    "large_other": "Diesen Stil auf {{count}} Fotos anwenden?",
+    "reading": "Fotos werden geprüft ({{current}} von {{total}})",
+    "restored_one": "{{count}} Foto wiederhergestellt",
+    "restored_other": "{{count}} Fotos wiederhergestellt",
+    "skip": "Diese überspringen",
+    "skipped_one": "{{count}} Foto übersprungen (3 Stile)",
+    "skipped_other": "{{count}} Fotos übersprungen (3 Stile)",
+    "undoHistory": "Stilanwendung auf Auswahl rückgängig machen",
+    "undoing": "Fotos werden wiederhergestellt ({{current}} von {{total}})",
+    "writing": "Stil wird angewendet ({{current}} von {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
@@ -11,6 +35,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "WB",
+        "history": "Weißabgleich: {{preset}}",
+        "asShot": "Wie aufgenommen",
+        "custom": "Benutzerdefiniert",
+        "daylight": "Tageslicht",
+        "cloudy": "Bewölkt",
+        "shade": "Schatten",
+        "tungsten": "Glühlampe",
+        "fluorescent": "Leuchtstofflampe",
+        "flash": "Blitz"
+      },
       "toggleMixerExpanded": "Erweiterter Farbmischer"
     },
     "curves": {
@@ -27,7 +63,15 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
@@ -74,7 +118,8 @@
       "openTerminal": "Open Terminal Here"
     },
     "thumbnail": {
-      "importXmpAdjustments": "Import XMP Adjustments"
+      "importXmpAdjustments": "Import XMP Adjustments",
+      "findDuplicates": "Duplikate suchen"
     },
     "toasts": {
       "albumFilesUnreachable": "Keine Dateien dieses Albums sind erreichbar. Bitte den Datenträger verbinden oder die Ordner neu zuordnen, falls sie verschoben wurden.",
@@ -133,24 +178,26 @@
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
           "asShotReset": "Reset native white balance to the source's as-shot rendering",
+          "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringe": "Lightroom defringe controls are not supported",
+          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
           "disabled": "The source disables this feature; no native adjustment is applied",
+          "exposureScale": "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos",
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
           "invalidValue": "Invalid or non-finite setting value",
           "lensUnavailable": "Lens correction was not enabled or is not included in presets",
-          "lensfun": "Lensfun substitutes for the Adobe lens profile when a matching lens is available",
+          "lensfun": "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available",
           "manualLens": "Manual Adobe lens corrections are not imported",
           "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
           "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
           "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
           "notConverted": "No corresponding adjustment was produced by the converter",
-          "parametricCurve": "Lightroom parametric curves are not imported",
+          "parametricCurve": "Imported as an approximation baked before the point curve; Adobe response parity is not claimed",
           "perspective": "Lightroom perspective/Upright transforms are not imported",
           "pointColor": "Lightroom Point Color is not imported",
           "retouch": "Lightroom retouch/spot removal is not imported",
@@ -167,6 +214,9 @@
       "title": "XMP Import Report",
       "unchanged": "Not imported — no supported changes ({{total}})",
       "unchangedForImage": "Vorhandene Bearbeitungen wurden beibehalten; keine unterstützten Anpassungen wurden importiert."
+    },
+    "library": {
+      "findDuplicates": "Duplikate in dieser Ansicht suchen"
     }
   },
   "denoiseQueue": {
@@ -221,15 +271,25 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
         "pressure": "Pressure"
+      },
+      "polygon": {
+        "drawHint": "Klicken, um Eckpunkte hinzuzufügen. Auf den ersten Eckpunkt klicken, um die Form zu schließen. Rücktaste entfernt den letzten Eckpunkt.",
+        "editHint": "Eckpunkt ziehen, um ihn zu verschieben. Auf die Kontur klicken, um einen Eckpunkt hinzuzufügen; zum Entfernen einen Eckpunkt auswählen und Entf drücken oder mit der rechten Maustaste anklicken."
       }
     },
     "metadata": {
       "camera": {
         "focusDistance": "Fokusentfernung"
+      },
+      "sharpness": {
+        "label": "Schärfe",
+        "measuring": "Wird gemessen…",
+        "none": "Kein Wert"
       }
     },
     "presets": {
@@ -241,6 +301,7 @@
       "favorites": "Favoriten",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Zuletzt verwendet",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Zu Favoriten hinzufügen",
@@ -260,6 +321,7 @@
       "replace": "Andere Referenz wählen",
       "unavailable": "Referenzbild nicht verfügbar"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Referenzansicht (Umschalt+R)",
@@ -283,6 +345,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
@@ -302,6 +373,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Private Metadaten entfernen",
+      "removePrivateMetadataTooltip": "Entfernt Kamera- und Objektiv-Seriennummern, Besitzername, eindeutige Bild-ID, MakerNote und kopiertes Quell-XMP. Behält Autor, Copyright sowie Bewertungen und Stichwörter aus RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -349,6 +424,13 @@
     "title": "History",
     "user": "User"
   },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
+  },
   "jpegMetadata": {
     "failed": "Metadata write failed: {{error}}",
     "restored_one": "Restored metadata for {{count}} file.",
@@ -359,6 +441,27 @@
     "written_other": "Wrote JPEG metadata to {{count}} files."
   },
   "library": {
+    "smartAlbums": {
+      "saveCurrent": "Save current filters as smart album",
+      "saveUnavailable": "Open a folder to save its current view as a smart album",
+      "createTitle": "New smart album",
+      "namePlaceholder": "Smart album name",
+      "createButton": "Save smart album",
+      "saveFailed": "Could not save smart album: {{error}}",
+      "editRules": "Edit rules",
+      "updateFromCurrent": "Update from current view",
+      "updateTooltip": "Save the current filters, search, sort and grouping to this smart album",
+      "openToUpdate": "Open this smart album to update it from the current view",
+      "updated": "Smart album updated.",
+      "updateFailed": "Could not update smart album: {{error}}",
+      "manualMembershipDisabled": "Smart album membership is computed from its rules and cannot be edited by hand.",
+      "delete": "Delete smart album",
+      "confirmDelete": "Delete this smart album rule? This never deletes or moves any photos.",
+      "folderUnavailable": "Folder not available",
+      "folderUnavailableDescription": "The folder {{path}} is not available. Reconnect it or restore the folder, then refresh this smart album.",
+      "unsupportedVersion": "This smart album uses an unsupported rule version.",
+      "unsupportedVersionDescription": "Update RapidRoom to open it. The saved rules have been left unchanged."
+    },
     "cardMode": {
       "badge": "Card mode · read-only",
       "badgeDetail": "Nothing is written to this card",
@@ -380,6 +483,13 @@
         "oneOnly": "Nur 1",
         "threeOnly": "Nur 3",
         "twoOnly": "Nur 2"
+      },
+      "sharpness": {
+        "title": "Nach Schärfe filtern",
+        "all": "Alle",
+        "blurry": "Unscharf",
+        "sharp": "Scharf",
+        "hint": "Die Schärfe vergleicht Fotos, die unter ähnlichen Bedingungen aufgenommen wurden: Eine Nachtaufnahme mit hoher ISO erhält einen niedrigeren Wert als eine bei Tageslicht."
       }
     },
     "header": {
@@ -431,6 +541,33 @@
       "previous": "Vorheriges Foto",
       "seconds": "{{seconds}} s",
       "title": "Präsentation"
+    },
+    "aiSearch": {
+      "button": "Nach Beschreibung suchen",
+      "buttonTooltip": "Mit KI auf diesem Gerät nach Beschreibung suchen (Umschalt+Eingabe)",
+      "findSimilar": "Ähnliche finden",
+      "textBanner": "Fotos zu „{{query}}“",
+      "similarBanner": "Fotos ähnlich wie {{name}}",
+      "indexed": "{{indexed}} von {{total}} Fotos indexiert",
+      "clear": "Zurücksetzen",
+      "unavailable": "Aktiviere zuerst die KI-Verschlagwortung in den Einstellungen. Fotos werden dabei für die Suche indexiert.",
+      "failed": "KI-Suche fehlgeschlagen: {{error}}",
+      "stopIndex": "Aufbau des Suchindex stoppen",
+      "noCloseMatches": "Keine guten Treffer für „{{query}}“. Die ähnlichsten Fotos werden angezeigt.",
+      "englishHint": "Beschreibungen funktionieren auf Englisch am besten."
+    },
+    "jobs": {
+      "kinds": {
+        "searchIndex": "Suchindex"
+      }
+    },
+    "sort": {
+      "folderDate": "Folder & Date Taken",
+      "sharpness": "Schärfe"
+    },
+    "delete": {
+      "albumNote": "The open album is only a list. \"Remove from album\" takes the photos out of it and keeps the files on disk.",
+      "removeFromAlbum": "Remove from album"
     }
   },
   "lightroomWorkspace": {
@@ -451,6 +588,8 @@
     "develop": "Develop",
     "effects": "Effects",
     "extra": "Extra RapidRoom controls",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}",
     "fit": "Fit",
     "grading": "Color Grading",
     "healing": "Healing",
@@ -473,8 +612,16 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "geometry": "Zuschnitt, Transformation und Objektivkorrektur",
+      "loading": "Foto-Standardeinstellungen werden geprüft…",
+      "noChanges": "Diese Bearbeitung entspricht den Standardeinstellungen des Fotos.",
+      "noFolder": "Kein Ordner",
+      "saveFailed": "Diese Vorgabe konnte nicht gespeichert werden."
+    },
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "Belichtung & Tonemapper",
         "tone": "Tonwerte"
       }
@@ -612,6 +759,50 @@
       "undoLast_one": "Letztes Umbenennen rückgängig ({{count}} Foto)",
       "undoLast_other": "Letztes Umbenennen rückgängig ({{count}} Fotos)",
       "undone": "Umbenennen rückgängig gemacht"
+    },
+    "duplicates": {
+      "title": "Doppelte Dateien suchen",
+      "scope": "Zu prüfende Fotos: {{total}}. Nur Dateien mit exakt gleichen Bytes gelten als Duplikate.",
+      "keepRules": "Welche Kopie behalten",
+      "rule": {
+        "worked": "Eine Kopie, die du bearbeitet, bewertet, markiert, beschriftet oder verschlagwortet hast, gewinnt immer",
+        "preferredFolder": "Bevorzugte Ordner",
+        "format": "Dateiformat",
+        "modified": "Dateidatum",
+        "shortestPath": "Kürzester Pfad"
+      },
+      "preferOlder": "Älter",
+      "preferNewer": "Neuer",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "removeRule": "Regel entfernen",
+      "removeFolder": "Ordner entfernen",
+      "addFolder": "Ordner hinzufügen",
+      "addRule": "Regel hinzufügen",
+      "noPreferredFolders": "Noch keine Ordner. Eine Kopie in einem früher genannten Ordner gewinnt.",
+      "tieBreak": "Die Regeln gelten von oben nach unten, bis eine Kopie übrig ist. Bei Gleichstand gewinnt der alphabetisch erste Pfad.",
+      "marksOnly": "Nichts wird gelöscht oder verschoben. Die zusätzlichen Kopien erhalten nur die Markierung „Abgelehnt“, die du rückgängig machen kannst.",
+      "start": "Duplikate suchen",
+      "stage": {
+        "size": "Dateigrößen werden verglichen…",
+        "head": "Dateianfänge werden verglichen…",
+        "full": "Ganze Dateien werden verglichen…",
+        "sidecars": "Sidecar-Dateien werden gemessen…"
+      },
+      "slowNote": "Ordner auf einer Netzwerkfreigabe können eine Weile dauern.",
+      "groupHeader": "{{copies}} identische Kopien · je {{size}}",
+      "keep": "Behalten",
+      "extra": "Extra",
+      "worked": "Bearbeitet oder bewertet",
+      "failed": "Duplikatsuche fehlgeschlagen",
+      "noneFound": "Keine Duplikate gefunden",
+      "noneFoundDesc": "{{total}} Dateien geprüft. Keine hat eine identische Kopie.",
+      "resultsTitle": "Gruppen identischer Dateien: {{groups}}",
+      "reclaimable": "Platz der zusätzlichen Kopien samt Sidecars: {{size}}",
+      "markRejected": "Zusätzliche als abgelehnt markieren ({{extras}})",
+      "markedToast": "Als abgelehnt markiert: {{extras}}. Die Dateien sind noch auf der Festplatte. Zum Entfernen nach {{rejected}} filtern und {{deleteRejected}} verwenden.",
+      "preferRaw": "RAW",
+      "preferJpeg": "JPEG"
     }
   },
   "permanentDelete": {
@@ -632,6 +823,8 @@
     "title": "Can't Move to Trash"
   },
   "settings": {
+    "loadFailed": "Settings could not be loaded. Saving is disabled to protect your files. {{error}}",
+    "presetsLoadFailed": "Presets could not be loaded. Saving presets is disabled until they load successfully. {{error}}",
     "categories": {
       "view": "View"
     },
@@ -652,8 +845,10 @@
       "logsButton": "Öffnen",
       "logsDesc": "Zeigen Sie die Protokolldatei der Anwendung zur Fehlerbehebung an. Das Protokoll befindet sich unter:",
       "modals": {
+        "searchIndexMessage": "Möchten Sie den Suchindex wirklich löschen?\n\nDer Index jedes Ordners wird beim nächsten Öffnen im Hintergrund neu aufgebaut.",
         "confirmCacheTitle": "Cache löschen bestätigen",
-        "confirmClearCache": "Cache löschen"
+        "confirmClearCache": "Cache löschen",
+        "immichExportsMessage": "Möchten Sie die aufbewahrten Immich-Exporte wirklich löschen?\n\nDas sind Exporte, die nicht hochgeladen werden konnten. Danach lassen sie sich nicht mehr wiederherstellen."
       },
       "resetLayoutButton": "Layout zurücksetzen",
       "statuses": {
@@ -667,12 +862,16 @@
         "resettingLayout": "Arbeitsbereich wird zurückgesetzt..."
       },
       "storage": {
+        "searchIndex": "Suchindex",
+        "searchIndexDesc": "Wird für die KI-Suche verwendet. Beim erneuten Öffnen eines Ordners wird er im Hintergrund neu aufgebaut.",
         "videoPortraitWorkspace": "Portrait Video Workspace Layout",
         "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Immich-Exporte",
+        "immichExportsDesc": "Exporte, die nicht zu Immich hochgeladen werden konnten und zur Wiederherstellung aufbewahrt werden. Beim Start entfernt RapidRoom die, die seit mehr als 30 Tagen aufbewahrt werden."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -698,12 +897,13 @@
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
       "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
-      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymap": "Classic shortcuts",
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. Colours and section shapes follow the Dark theme: one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetClassic": "Classic",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
       "xmpNaming": "XMP File Names",
@@ -711,14 +911,27 @@
       "xmpNamingAdobe": "Lightroom (IMG_0001.xmp)",
       "xmpNamingDarktable": "darktable (IMG_0001.ARW.xmp)",
       "xmpNewestWins": "Take the Latest Change",
-      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins. A RAW and a JPEG with the same name share one XMP file, so a change to one carries over to the other."
+      "xmpNewestWinsDesc": "When a rating, label or keyword changes in another app, RapidRoom takes the change, and removals too. If both apps changed the same rating or label, the file saved last wins."
     },
     "keybinds": {
       "actions": {
         "cycle_lights_out": "Lights Out durchschalten",
         "cycle_lights_out_reverse": "Lights Out rückwärts durchschalten",
+        "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Als ausgewählt markieren",
         "flag_reject": "Als abgelehnt markieren",
+        "apply_favorite_preset_1": "Favorit 1 anwenden",
+        "apply_favorite_preset_2": "Favorit 2 anwenden",
+        "apply_favorite_preset_3": "Favorit 3 anwenden",
+        "apply_favorite_preset_4": "Favorit 4 anwenden",
+        "apply_favorite_preset_5": "Favorit 5 anwenden",
+        "apply_favorite_preset_6": "Favorit 6 anwenden",
+        "apply_favorite_preset_7": "Favorit 7 anwenden",
+        "apply_favorite_preset_8": "Favorit 8 anwenden",
+        "apply_favorite_preset_9": "Favorit 9 anwenden",
+        "focus_preset_search": "Vorgabensuche fokussieren",
+        "preview_next_folder": "Next folder (editor)",
+        "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
         "toggle_denoise_mark": "Toggle denoise mark",
         "toggle_focus_peaking": "Toggle Focus Peaking",
@@ -820,5 +1033,56 @@
       "transition_one": "Übergang bearbeiten",
       "transition_other": "Übergang bearbeiten"
     }
+  },
+  "ui": {
+    "waveform": {
+      "maskBadge": "Maske",
+      "tooltips": {
+        "scopeSelectedMask": "Scopes: nur ausgewählte Maske",
+        "scopeWholeImage": "Scopes: ganzes Bild"
+      }
+    }
+  },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_one": "{{count}} file will be moved to the trash:",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_one": "Move {{count}} file to the trash",
+    "confirm_other": "Move {{count}} files to the trash"
+  },
+  "masks": {
+    "types": {
+      "polygon": "Polygon"
+    }
+  },
+  "printProof": {
+    "title": "Soft proof",
+    "enabled": "Preview printer/paper colours",
+    "exportEnabled": "Convert to chosen ICC profile",
+    "chooseProfile": "Choose a local ICC profile…",
+    "intent": "Rendering intent",
+    "relative": "Relative colorimetric",
+    "perceptual": "Perceptual",
+    "bpc": "Black point compensation",
+    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
+    "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
+    "exportTitle": "Output colour profile",
+    "profilePath": "ICC profile path",
+    "useProfile": "Use profile"
   }
 }

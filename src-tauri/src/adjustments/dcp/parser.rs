@@ -80,13 +80,15 @@ pub fn parse_dcp(path: &Path) -> Result<Vec<DcpProfile>, DcpError> {
         )));
     }
 
-    let bytes: FileBytes = if metadata.len() > MMAP_THRESHOLD {
-        let file = File::open(path).map_err(DcpError::Io)?;
-        let mmap = unsafe { MmapOptions::new().map(&file) }.map_err(DcpError::Io)?;
-        FileBytes::Mapped(mmap)
-    } else {
-        FileBytes::Small(fs::read(path).map_err(DcpError::Io)?)
-    };
+    // A mapping on a network share can raise SIGBUS if the share drops.
+    let bytes: FileBytes =
+        if metadata.len() > MMAP_THRESHOLD && !crate::library::file_ops::on_network_share(path) {
+            let file = File::open(path).map_err(DcpError::Io)?;
+            let mmap = unsafe { MmapOptions::new().map(&file) }.map_err(DcpError::Io)?;
+            FileBytes::Mapped(mmap)
+        } else {
+            FileBytes::Small(fs::read(path).map_err(DcpError::Io)?)
+        };
 
     let id = ProfileId(*blake3::hash(&bytes).as_bytes());
     parse_bytes(&bytes, id, Some(path))

@@ -73,4 +73,9 @@ module.exports = [
       ],
     },
   },
+  {
+    // Preserve the unused upstream panel verbatim for future upstream syncs.
+    files: ['src/components/panel/right/PresetsPanel.tsx'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
 ];

@@ -108,6 +108,24 @@ describe('layout-aware punctuation shortcuts', () => {
     );
   });
 
+  it('keeps Alt+number on the physical digit for favorite presets', () => {
+    for (const os of ['linux', 'windows', 'macos']) {
+      expect(normalizeCombo(keyboardEvent({ code: 'Digit6', key: '-', altKey: true }), os)).toEqual(['alt', 'Digit6']);
+      expect(normalizeCombo(keyboardEvent({ code: 'Digit3', key: '"', altKey: true }), os)).toEqual(['alt', 'Digit3']);
+      expect(normalizeCombo(keyboardEvent({ code: 'Digit1', key: '¡', altKey: true }), os)).toEqual(['alt', 'Digit1']);
+      expect(
+        comboMapFor('photo', undefined, os).get(
+          normalizeCombo(keyboardEvent({ code: 'Digit6', key: '-', altKey: true }), os).join('+'),
+        ),
+      ).toBe('apply_favorite_preset_6');
+    }
+    expect(normalizeCombo(keyboardEvent({ code: 'Digit6', key: '-', ctrlKey: true, altKey: true }))).toEqual([
+      'ctrl',
+      'alt',
+      'Minus',
+    ]);
+  });
+
   it('records and matches relocated punctuation without changing modifiers', () => {
     for (const [key, expected] of [
       [';', 'Semicolon'],

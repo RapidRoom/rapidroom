@@ -14,7 +14,7 @@ use crate::render::gpu::compute::{
 };
 use crate::render::gpu::context::GpuContext;
 use crate::render::image_processing::{downscale_f32_image, fitted_size};
-use crate::retouch::stamps::Stamps;
+use crate::retouch::live::{LiveRetouch, LiveSpace, live_retouch, patches_of};
 
 const FRAME_ROTATE: u32 = 1;
 const WARP_LENS: u32 = 1;
@@ -23,6 +23,7 @@ const WARP_VIGNETTE: u32 = 4;
 const WARP_DISTORTION: u32 = 8;
 const WARP_SONY: u32 = 16;
 const WARP_SONY_CLAMP: u32 = 32;
+const WARP_TCA_AUTO: u32 = 64;
 const IDENTITY_SAMPLES: usize = 4096;
 static NO_ADJUSTMENTS: Value = Value::Null;
 
@@ -54,6 +55,10 @@ pub(crate) struct TransformParams {
     flip: [u32; 2],
     grain: [u32; 4],
     sony_knots: [[f32; 4]; 4],
+    sony_span: [f32; 4],
+    /// Remove Chromatic Aberration: red's and blue's `[k0, k1, k2, reach]`.
+    tca_auto_red: [f32; 4],
+    tca_auto_blue: [f32; 4],
 }
 
 impl TransformParams {
@@ -63,6 +68,41 @@ impl TransformParams {
             ..Default::default()
         }
     }
+}
+
+pub(crate) type Affine = [[f64; 3]; 2];
+
+pub(crate) const IDENTITY: Affine = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+
+pub(crate) fn apply(map: &Affine, (x, y): (f64, f64)) -> (f64, f64) {
+    (
+        map[0][0] * x + map[0][1] * y + map[0][2],
+        map[1][0] * x + map[1][1] * y + map[1][2],
+    )
+}
+
+pub(crate) fn then(first: &Affine, second: &Affine) -> Affine {
+    std::array::from_fn(|row| {
+        [
+            second[row][0] * first[0][0] + second[row][1] * first[1][0],
+            second[row][0] * first[0][1] + second[row][1] * first[1][1],
+            second[row][0] * first[0][2] + second[row][1] * first[1][2] + second[row][2],
+        ]
+    })
+}
+
+pub(crate) fn inverse(map: &Affine) -> Affine {
+    let det = map[0][0] * map[1][1] - map[0][1] * map[1][0];
+    let (a, b, c, d) = (
+        map[1][1] / det,
+        -map[0][1] / det,
+        -map[1][0] / det,
+        map[0][0] / det,
+    );
+    [
+        [a, b, -(a * map[0][2] + b * map[1][2])],
+        [c, d, -(c * map[0][2] + d * map[1][2])],
+    ]
 }
 
 #[derive(Clone, Debug, Default)]
@@ -109,6 +149,41 @@ impl Frame {
         self.rotation % 360.0 != 0.0
     }
 
+    pub(crate) fn to_working(&self, size: (u32, u32)) -> Affine {
+        let extent = self.oriented_size(size);
+        let rotation = if self.rotates() {
+            let (sin, cos) = (self.rotation as f64).to_radians().sin_cos();
+            let center = (extent.0 as f64 / 2.0, extent.1 as f64 / 2.0);
+            [
+                [cos, sin, center.0 - (cos * center.0 + sin * center.1)],
+                [-sin, cos, center.1 - (-sin * center.0 + cos * center.1)],
+            ]
+        } else {
+            IDENTITY
+        };
+        let last = (extent.0 as f64 - 1.0, extent.1 as f64 - 1.0);
+        let flip = [
+            if self.flip_horizontal {
+                [-1.0, 0.0, last.0]
+            } else {
+                [1.0, 0.0, 0.0]
+            },
+            if self.flip_vertical {
+                [0.0, -1.0, last.1]
+            } else {
+                [0.0, 1.0, 0.0]
+            },
+        ];
+        let bottom = (size.0 as f64 - 1.0, size.1 as f64 - 1.0);
+        let orientation = match self.orientation {
+            1 => [[0.0, 1.0, 0.0], [-1.0, 0.0, bottom.1]],
+            2 => [[-1.0, 0.0, bottom.0], [0.0, -1.0, bottom.1]],
+            3 => [[0.0, -1.0, bottom.0], [1.0, 0.0, 0.0]],
+            _ => IDENTITY,
+        };
+        then(&then(&rotation, &flip), &orientation)
+    }
+
     pub(crate) fn crop_rect(&self, size: (u32, u32)) -> (u32, u32, u32, u32) {
         self.crop
             .as_ref()
@@ -147,7 +222,33 @@ fn fit(size: (u32, u32), target: Option<(u32, u32)>) -> (u32, u32) {
 
 impl SourceTransform {
     pub fn from_adjustments(path: &str, adjustments: &Value) -> Self {
-        let geometry = get_geometry_params_from_json(path, adjustments);
+        Self::from_geometry(
+            get_geometry_params_from_json(path, adjustments),
+            adjustments,
+        )
+    }
+
+    /// For pixels decoded without the #672 lateral-CA alignment (video
+    /// frames, and fast decodes, which run no colour noise reduction): the
+    /// warp applies the full lens TCA, as before.
+    pub fn from_unaligned(path: &str, adjustments: &Value) -> Self {
+        Self::from_decoded(path, adjustments, None)
+    }
+
+    /// For pixels whose decode alignment is already known.
+    pub fn from_decoded(
+        path: &str,
+        adjustments: &Value,
+        alignment: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
+    ) -> Self {
+        let geometry = GeometryParams {
+            decoded_lateral_ca: alignment,
+            ..get_geometry_params_from_json(path, adjustments)
+        };
+        Self::from_geometry(geometry, adjustments)
+    }
+
+    fn from_geometry(geometry: GeometryParams, adjustments: &Value) -> Self {
         Self {
             warp: (!is_geometry_identity(&geometry)).then_some(geometry),
             effects: true,
@@ -162,6 +263,13 @@ impl SourceTransform {
 
     pub fn output_size(&self, source: (u32, u32)) -> (u32, u32) {
         fit(self.frame.size(self.working_size(source)), self.output_fit)
+    }
+
+    pub fn texel_scale(&self, source: (u32, u32)) -> f32 {
+        let long = |size: (u32, u32)| size.0.max(size.1).max(1) as f32;
+        let working = self.working_size(source);
+        let frame = self.frame.size(working);
+        long(source) / long(working) * long(frame) / long(fit(frame, self.output_fit))
     }
 }
 
@@ -185,8 +293,10 @@ pub struct RenderSource<'a> {
     pub id: u64,
     pub adjustments: &'a Value,
     pub transform: SourceTransform,
-    pub stamps: Option<Arc<Stamps>>,
+    pub retouch: Option<Arc<LiveRetouch>>,
+    pub patches: &'a [Value],
     pub footage: bool,
+    pub noise_key: u64,
 }
 
 impl<'a> RenderSource<'a> {
@@ -201,8 +311,10 @@ impl<'a> RenderSource<'a> {
             id,
             adjustments,
             transform,
-            stamps: None,
+            retouch: None,
+            patches: &[],
             footage: false,
+            noise_key: 0,
         }
     }
 
@@ -217,8 +329,10 @@ impl<'a> RenderSource<'a> {
             id,
             adjustments,
             transform,
-            stamps: None,
+            retouch: None,
+            patches: &[],
             footage: false,
+            noise_key: 0,
         }
     }
 
@@ -241,7 +355,37 @@ impl<'a> RenderSource<'a> {
     }
 
     pub fn edited(image: &'a DynamicImage, id: u64, path: &str, adjustments: &'a Value) -> Self {
-        let mut transform = SourceTransform::from_adjustments(path, adjustments);
+        crate::adjustments::auto_ca::prime_for_edit(path, image, adjustments);
+        Self::edited_with(
+            image,
+            id,
+            SourceTransform::from_adjustments(path, adjustments),
+            adjustments,
+        )
+    }
+
+    /// [`Self::edited`] for pixels decoded without the #672 alignment.
+    pub fn edited_unaligned(
+        image: &'a DynamicImage,
+        id: u64,
+        path: &str,
+        adjustments: &'a Value,
+    ) -> Self {
+        crate::adjustments::auto_ca::prime_for_edit(path, image, adjustments);
+        Self::edited_with(
+            image,
+            id,
+            SourceTransform::from_unaligned(path, adjustments),
+            adjustments,
+        )
+    }
+
+    fn edited_with(
+        image: &'a DynamicImage,
+        id: u64,
+        mut transform: SourceTransform,
+        adjustments: &'a Value,
+    ) -> Self {
         if adjustments["crop"]["unit"].as_str() == Some("%") {
             let (width, height) = transform.frame.oriented_size(image.dimensions());
             transform.frame.crop = crate::render::geometry::crop_in_pixels(
@@ -253,12 +397,36 @@ impl<'a> RenderSource<'a> {
         Self::new(image, id, adjustments, transform)
     }
 
-    pub fn with_stamps(self, stamps: Option<Arc<Stamps>>) -> Self {
-        Self { stamps, ..self }
+    pub fn with_retouch(self, patches: &'a [Value], space: &LiveSpace) -> Self {
+        Self {
+            retouch: live_retouch(patches, space),
+            patches,
+            ..self
+        }
+    }
+
+    pub fn retouched(self, scale: f32, crop_offset: (f32, f32), is_raw: bool) -> Self {
+        let space = LiveSpace::new(
+            &self.transform,
+            self.pixels.dimensions(),
+            scale,
+            crop_offset,
+            crate::adjustments::negative_conversion::effective_is_raw(is_raw, self.adjustments),
+        );
+        let patches = patches_of(self.adjustments);
+        self.with_retouch(patches, &space)
+    }
+
+    pub fn follow(&self) -> Option<Arc<LiveRetouch>> {
+        self.retouch.as_ref()?.following(self.patches)
     }
 
     pub fn with_footage(self, footage: bool) -> Self {
         Self { footage, ..self }
+    }
+
+    pub fn with_noise_key(self, noise_key: u64) -> Self {
+        Self { noise_key, ..self }
     }
 
     pub fn scaled(mut self, scale: f32) -> Self {
@@ -278,6 +446,10 @@ impl<'a> RenderSource<'a> {
 
     pub fn size(&self) -> (u32, u32) {
         self.transform.output_size(self.pixels.dimensions())
+    }
+
+    pub fn texel_scale(&self) -> f32 {
+        self.transform.texel_scale(self.pixels.dimensions())
     }
 
     pub fn identity(&self) -> u64 {
@@ -300,8 +472,8 @@ impl<'a> RenderSource<'a> {
         if self.transform.effects {
             crate::render::cache_utils::calculate_effects_hash(self.adjustments).hash(&mut hasher);
         }
-        if let Some(stamps) = &self.stamps {
-            stamps.key().hash(&mut hasher);
+        if let Some(retouch) = &self.retouch {
+            retouch.key().hash(&mut hasher);
         }
         hasher.finish()
     }
@@ -333,23 +505,33 @@ impl<'a> RenderSource<'a> {
         if working_size != source.size {
             stage(enc, &mut current, working_size, &downscale);
         }
-        if let Some(stamps) = &self.stamps {
+        if let Some(retouch) = &self.retouch {
             stage(enc, &mut current, working_size, &|enc, src, dst| {
-                stamps.encode(enc, src, dst)
+                retouch.encode(enc, src, dst)
             });
         }
         if transform.effects {
             let adjustments = self.adjustments;
-            if let Some(job) =
-                crate::effects::relight::prepare(adjustments, transform.warp.as_ref(), working_size)
-            {
+            let follow = crate::effects::maps::uses_maps(adjustments)
+                .then(|| self.follow())
+                .flatten();
+            let follow = follow.as_deref();
+            if let Some(job) = crate::effects::relight::prepare(
+                adjustments,
+                transform.warp.as_ref(),
+                working_size,
+                follow,
+            ) {
                 stage(enc, &mut current, working_size, &|enc, src, dst| {
                     crate::effects::relight::encode(enc, &job, src, dst)
                 });
             }
-            if let Some(job) =
-                crate::effects::fog::prepare(adjustments, transform.warp.as_ref(), working_size)
-            {
+            if let Some(job) = crate::effects::fog::prepare(
+                adjustments,
+                transform.warp.as_ref(),
+                working_size,
+                follow,
+            ) {
                 stage(enc, &mut current, working_size, &|enc, src, dst| {
                     crate::effects::fog::encode(enc, &job, src, dst)
                 });
@@ -358,6 +540,7 @@ impl<'a> RenderSource<'a> {
                 adjustments,
                 transform.warp.as_ref(),
                 working_size,
+                follow,
             ) {
                 stage(enc, &mut current, working_size, &|enc, src, dst| {
                     crate::effects::lens_blur::encode(enc, &job, src, dst)
@@ -386,7 +569,7 @@ pub fn source_id(tag: &str, path: &str, adjustments: &Value) -> u64 {
     (
         tag,
         path,
-        crate::render::cache_utils::calculate_patch_hash(adjustments),
+        crate::render::cache_utils::calculate_base_hash(adjustments),
     )
         .hash(&mut hasher);
     hasher.finish()
@@ -429,6 +612,7 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
         (model.sony_distortion.is_some(), WARP_SONY),
         (model.sony_clamp_edges, WARP_SONY_CLAMP),
         (model.has_tca, WARP_TCA),
+        (model.tca_auto.is_some(), WARP_TCA_AUTO),
         (model.has_vignetting, WARP_VIGNETTE),
         (model.k_distortion.abs() > 1e-5, WARP_DISTORTION),
     ]
@@ -451,11 +635,23 @@ fn warp(enc: &mut ComputeEncoder, geometry: &GeometryParams, src: &Slot, dst: &S
             .sony_distortion
             .map(|sony| sony.gpu_knots())
             .unwrap_or_default(),
+        sony_span: [
+            model.sony_distortion.map_or(15.0, |sony| sony.gpu_span()),
+            0.0,
+            0.0,
+            0.0,
+        ],
         vignette_k: model.vignette_k.map(|k| k as f32),
         vignette_amount: model.vignette_amount as f32,
         tca_red: model.tca_red.map(|k| k as f32),
         tca_scale: model.tca_scale as f32,
         tca_blue: model.tca_blue.map(|k| k as f32),
+        tca_auto_red: model
+            .tca_auto
+            .map_or([0.0; 4], |a| [a.red[0], a.red[1], a.red[2], a.reach]),
+        tca_auto_blue: model
+            .tca_auto
+            .map_or([0.0; 4], |a| [a.blue[0], a.blue[1], a.blue[2], a.reach]),
         vignette_scale: model.vignette_scale as f32,
         ..Default::default()
     };

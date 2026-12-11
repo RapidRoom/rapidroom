@@ -25,7 +25,7 @@ import {
 import { useTranslation, Trans } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { Adjustments } from '../../../utils/adjustments';
-import { getDefaultAdjustments, getOpenImageDefaults } from '../../../utils/developDefaults';
+import { captureOpenImage, getDefaultAdjustments, getOpenImageDefaults } from '../../../utils/developDefaults';
 import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
 import Text from '../../ui/Text';
@@ -297,7 +297,9 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
 
     setOverlay('thirds');
 
+    const stillOpen = captureOpenImage();
     const defaults = await getOpenImageDefaults();
+    if (!stillOpen()) return;
     setAdjustments((prev: Adjustments) => ({
       ...prev,
       aspectRatio: defaults.aspectRatio,
@@ -495,7 +497,9 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
 
     const handleResetLens = async () => {
       setLenses([]);
+      const stillOpen = captureOpenImage();
       const defaults = await getOpenImageDefaults();
+      if (!stillOpen()) return;
       setAdjustments((prev: Adjustments) => ({
         ...prev,
         lensMaker: defaults.lensMaker,
@@ -546,6 +550,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                   value={adjustments.aspectRatio}
                   original={originalDimensions}
                   allowFree
+                  allowOriginalOrientationSwitch
                   resetKey={selectedImage.path}
                   onChange={applyAspectRatio}
                   actions={

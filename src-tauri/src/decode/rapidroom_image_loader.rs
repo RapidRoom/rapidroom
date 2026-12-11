@@ -1,12 +1,11 @@
 //! RapidRoom's image-loading additions. Upstream's `image_loader.rs` calls
 //! these from its decision points, so upstream syncs only meet those calls.
 
+use crate::adjustments::rapidroom_lateral_ca::LateralCa;
 use crate::app::settings::AppSettings;
 use crate::app::state::{AppState, PreviewTarget};
 use crate::decode::formats::{has_non_raw_image_signature, is_raw_file};
-use crate::decode::image_loader::{
-    composite_patches_cow, get_or_decode_pristine, load_and_composite_inner,
-};
+use crate::decode::image_loader::{get_or_decode_pristine, load_and_prepare_inner};
 use crate::render::cache_utils::{
     DecodeFingerprint, DecodedImageCache, DecodedImageCacheHit, Flight, FlightGuard, SharedDecode,
     clear_preview_slot,
@@ -43,7 +42,7 @@ pub fn decode_as_raw(bytes: &[u8], path_for_ext_check: &str) -> bool {
 
 /// Decode a render source without persisting EXIF or migrating any legacy cache.
 /// Comparison rendering calls this so merely looking at a photo cannot edit it.
-pub fn load_and_composite_read_only(
+pub fn load_and_prepare_read_only(
     bytes: &[u8],
     path: &str,
     adjustments: &Value,
@@ -51,7 +50,7 @@ pub fn load_and_composite_read_only(
     settings: &AppSettings,
     cancel_token: Option<(Arc<AtomicUsize>, usize)>,
 ) -> Result<(DynamicImage, f32)> {
-    load_and_composite_inner(
+    load_and_prepare_inner(
         bytes,
         path,
         adjustments,
@@ -62,26 +61,16 @@ pub fn load_and_composite_read_only(
     )
 }
 
-/// Composites only the saved AI patches, without upstream's AI denoise or negative conversion.
-pub fn composite_patches_on_image(
-    base_image: &DynamicImage,
-    path: &str,
-    current_adjustments: &Value,
-) -> Result<DynamicImage> {
-    composite_patches_cow(
-        Cow::Borrowed(base_image),
-        base_image.dimensions(),
-        path,
-        current_adjustments,
-    )
-    .map(Cow::into_owned)
-}
-
 /// A raw file's bytes, whole in memory (or mapped), or read range by range.
 pub(crate) trait RawBytes {
     fn len(&self) -> u64;
     /// `offset..offset + len`, or `None` past the end or on a read error.
     fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>>;
+    /// True once a read inside the file failed (a dropped share, a file cut
+    /// short after opening). Results read so far may be incomplete.
+    fn read_failed(&self) -> bool {
+        false
+    }
 }
 
 impl RawBytes for [u8] {
@@ -103,6 +92,7 @@ pub(crate) struct FileRanges {
     file: std::fs::File,
     len: u64,
     chunks: std::cell::RefCell<HashMap<u64, std::rc::Rc<[u8]>>>,
+    failed: std::cell::Cell<bool>,
 }
 
 const FILE_RANGE_CHUNK: u64 = 256 << 10;
@@ -116,10 +106,19 @@ impl FileRanges {
             file,
             len,
             chunks: Default::default(),
+            failed: Default::default(),
         })
     }
 
     fn read_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
+        let read = self.read_exact_at(offset, len);
+        if read.is_none() {
+            self.failed.set(true);
+        }
+        read
+    }
+
+    fn read_exact_at(&self, offset: u64, len: u64) -> Option<Vec<u8>> {
         let mut buf = vec![0; usize::try_from(len).ok()?];
         #[cfg(unix)]
         std::os::unix::fs::FileExt::read_exact_at(&self.file, &mut buf, offset).ok()?;
@@ -142,6 +141,11 @@ impl FileRanges {
         Some(buf)
     }
 
+    #[cfg(test)]
+    pub(crate) fn chunks_read(&self) -> usize {
+        self.chunks.borrow().len()
+    }
+
     fn chunk(&self, index: u64) -> Option<std::rc::Rc<[u8]>> {
         if let Some(chunk) = self.chunks.borrow().get(&index) {
             return Some(chunk.clone());
@@ -158,6 +162,10 @@ impl FileRanges {
 impl RawBytes for FileRanges {
     fn len(&self) -> u64 {
         self.len
+    }
+
+    fn read_failed(&self) -> bool {
+        self.failed.get()
     }
 
     fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
@@ -178,6 +186,99 @@ impl RawBytes for FileRanges {
             at += (to - from) as u64;
         }
         Some(Cow::Owned(out))
+    }
+}
+
+/// A raw file for header readers: mapped on a local disk, read in chunks on a
+/// network share. Readers see the same bytes either way.
+pub(crate) enum RawFile {
+    Whole(crate::library::file_ops::SourceBytes),
+    Ranges(FileRanges),
+}
+
+impl RawFile {
+    /// Like `read_file_mapped`: a local file that cannot be mapped (locked, empty)
+    /// is an error.
+    pub(crate) fn open(path: &Path) -> std::io::Result<Self> {
+        if crate::library::file_ops::on_network_share(path) {
+            FileRanges::open(path).map(Self::Ranges)
+        } else {
+            crate::library::file_ops::read_file_mapped(path)
+                .map(Self::Whole)
+                .map_err(|e| std::io::Error::other(e.to_string()))
+        }
+    }
+
+    /// Like `open`, but a local file that cannot be mapped is read instead.
+    pub(crate) fn open_or_read(path: &Path) -> std::io::Result<Self> {
+        if crate::library::file_ops::on_network_share(path) {
+            FileRanges::open(path).map(Self::Ranges)
+        } else {
+            crate::library::file_ops::read_source_bytes(path).map(Self::Whole)
+        }
+    }
+}
+
+/// `Read + Seek` over any byte source, for parsers that take a reader. Wrap it
+/// in a `BufReader`; reads then fetch only the chunks the parser reaches.
+pub(crate) struct RawReader<'a, B: ?Sized> {
+    bytes: &'a B,
+    pos: u64,
+}
+
+impl<'a, B: RawBytes + ?Sized> RawReader<'a, B> {
+    pub(crate) fn new(bytes: &'a B) -> Self {
+        Self { bytes, pos: 0 }
+    }
+}
+
+impl<B: RawBytes + ?Sized> std::io::Read for RawReader<'_, B> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = (buf.len() as u64).min(self.bytes.len().saturating_sub(self.pos));
+        if n == 0 {
+            return Ok(0);
+        }
+        let bytes = self
+            .bytes
+            .range(self.pos, n)
+            .ok_or_else(|| std::io::Error::other("file read failed"))?;
+        buf[..bytes.len()].copy_from_slice(&bytes);
+        self.pos += n;
+        Ok(bytes.len())
+    }
+}
+
+impl<B: RawBytes + ?Sized> std::io::Seek for RawReader<'_, B> {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let (base, delta) = match to {
+            std::io::SeekFrom::Start(at) => (at, 0),
+            std::io::SeekFrom::End(delta) => (self.bytes.len(), delta),
+            std::io::SeekFrom::Current(delta) => (self.pos, delta),
+        };
+        self.pos = base.checked_add_signed(delta).ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek before start")
+        })?;
+        Ok(self.pos)
+    }
+}
+
+impl RawBytes for RawFile {
+    fn len(&self) -> u64 {
+        match self {
+            Self::Whole(bytes) => RawBytes::len(&**bytes),
+            Self::Ranges(file) => file.len(),
+        }
+    }
+
+    fn range(&self, offset: u64, len: u64) -> Option<Cow<'_, [u8]>> {
+        match self {
+            Self::Whole(bytes) => bytes.range(offset, len),
+            Self::Ranges(file) => file.range(offset, len),
+        }
+    }
+
+    fn read_failed(&self) -> bool {
+        matches!(self, Self::Ranges(file) if file.read_failed())
     }
 }
 
@@ -469,14 +570,18 @@ pub enum PristineCachePolicy {
 
 /// A background re-decode may replace the open photo only when it is still
 /// the same file. Tethering reuses paths, so the size and the fingerprint
-/// both have to agree with the provisional buffer.
+/// both have to agree with the provisional buffer. It also has to carry the
+/// lateral-CA alignment the open photo has meanwhile been re-decoded for (#672).
 fn exact_redecode_can_replace(
     current_dimensions: (u32, u32),
     decoded_dimensions: (u32, u32),
     fingerprint_before: &Option<DecodeFingerprint>,
     fingerprint_after: &Option<DecodeFingerprint>,
+    alignment: (Option<LateralCa>, Option<LateralCa>),
 ) -> bool {
-    current_dimensions == decoded_dimensions && fingerprint_before == fingerprint_after
+    current_dimensions == decoded_dimensions
+        && fingerprint_before == fingerprint_after
+        && alignment.0 == alignment.1
 }
 
 /// A follower of a path-keyed decode flight reuses the leader's buffer when
@@ -721,6 +826,13 @@ pub(crate) fn spawn_exact_redecode(
                     decoded_dimensions,
                     &fingerprint_before,
                     &fingerprint_after,
+                    (
+                        current.lateral_ca,
+                        crate::adjustments::rapidroom_lateral_ca::applied(
+                            &source_path.to_string_lossy(),
+                            settings.decode_lateral_ca,
+                        ),
+                    ),
                 )
             {
                 return;
@@ -762,6 +874,71 @@ pub(crate) fn spawn_exact_redecode(
             serde_json::json!({ "path": virtual_path, "loadGeneration": my_generation }),
         );
     });
+}
+
+/// #672: the open photo's lens TCA is part of its raw decode. When the
+/// editor's recipe asks for a different alignment than the loaded pixels
+/// carry (TCA or lens switched), decode again before rendering.
+pub(crate) fn match_lateral_ca(
+    app_handle: &tauri::AppHandle,
+    state: &AppState,
+    loaded: crate::app::state::LoadedImage,
+    adjustments: &Value,
+) -> Result<crate::app::state::LoadedImage, String> {
+    use crate::adjustments::rapidroom_lateral_ca as lateral_ca;
+    if !loaded.is_raw || loaded.source_time.is_some() || loaded.lens_source.is_some() {
+        return Ok(loaded);
+    }
+    let settings = lateral_ca::settings_for(
+        &crate::app::settings::load_settings(app_handle.clone()).unwrap_or_default(),
+        &loaded.path,
+        adjustments,
+    );
+    let source = crate::library::sidecars::parse_virtual_path(&loaded.path).0;
+    let source_str = source.to_string_lossy().into_owned();
+    if lateral_ca::applied(&source_str, settings.decode_lateral_ca) == loaded.lateral_ca {
+        return Ok(loaded);
+    }
+    let started = Instant::now();
+    let (image, _, _) = get_or_decode_pristine(
+        state,
+        &source,
+        &settings,
+        Some((state.load_image_generation.clone(), loaded.generation)),
+        PristineCachePolicy::Store,
+    )?;
+    let current = {
+        let mut guard = state
+            .original_image
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(current) = guard
+            .as_mut()
+            .filter(|c| c.generation == loaded.generation && c.path == loaded.path)
+        else {
+            return Err("Load cancelled".to_string());
+        };
+        current.image = image;
+        current.lateral_ca = lateral_ca::applied(&source_str, settings.decode_lateral_ca);
+        current.source_epoch = state.decoded_source_epoch.fetch_add(1, Ordering::SeqCst) + 1;
+        current.clone()
+    };
+    *state
+        .full_warped_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
+    crate::render::cache_utils::clear_preview_stage_caches(state);
+    state
+        .mask_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
+    log::info!(
+        "Lateral CA re-decode for '{}' took {:?}",
+        loaded.path,
+        started.elapsed()
+    );
+    Ok(current)
 }
 
 #[cfg(test)]
@@ -815,7 +992,7 @@ mod embedded_preview_tests {
         let sidecar_mtime = std::fs::metadata(&sidecar).unwrap().modified().unwrap();
         let legacy_mtime = std::fs::metadata(&legacy).unwrap().modified().unwrap();
 
-        let (decoded, _) = load_and_composite_read_only(
+        let (decoded, _) = load_and_prepare_read_only(
             &bytes,
             source.to_str().unwrap(),
             &serde_json::json!({
@@ -1114,8 +1291,20 @@ mod embedded_preview_tests {
 
     #[test]
     fn exact_redecode_requires_matching_dimensions_and_fingerprint() {
-        assert!(exact_redecode_can_replace((8, 8), (8, 8), &None, &None));
-        assert!(!exact_redecode_can_replace((8, 8), (7, 8), &None, &None));
+        assert!(exact_redecode_can_replace(
+            (8, 8),
+            (8, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (8, 8),
+            (7, 8),
+            &None,
+            &None,
+            (None, None)
+        ));
 
         let dir = tempfile::tempdir().unwrap();
         let first = dir.path().join("same-name.ARW");
@@ -1127,15 +1316,62 @@ mod embedded_preview_tests {
         let after = DecodeFingerprint::for_file(&second, &settings);
         assert!(before.is_some());
         assert_ne!(before, after);
-        assert!(exact_redecode_can_replace((4, 4), (4, 4), &before, &before));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &after));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &after,
+            (None, None)
+        ));
         assert!(!exact_redecode_can_replace(
             (4, 4),
             (5, 4),
             &before,
-            &before
+            &before,
+            (None, None)
         ));
-        assert!(!exact_redecode_can_replace((4, 4), (4, 4), &before, &None));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &None,
+            (None, None)
+        ));
+
+        // #672: a load-time re-decode must not overwrite a newer lateral-CA re-decode.
+        let ca = Some(LateralCa::from_lensfun(
+            &[1.0003, 0.9998, 0.0, 0.0, 0.0, 0.0],
+            1.0,
+            1.0,
+        ));
+        assert!(exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, ca)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (ca, None)
+        ));
+        assert!(!exact_redecode_can_replace(
+            (4, 4),
+            (4, 4),
+            &before,
+            &before,
+            (None, ca)
+        ));
     }
 
     #[test]

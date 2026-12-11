@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import Slider, { SliderChangeEvent } from '../ui/Slider';
+import Switch from '../ui/Switch';
 import Text from '../ui/Text';
 import { TextVariants } from '../../types/typography';
 import { SpatialEffect } from './Effects';
@@ -36,12 +37,20 @@ function DetailsPanel({
   onDragStateChange,
 }: DetailsPanelProps) {
   const { t } = useTranslation();
+  // Defringe and Remove CA values from an import or a paste must stay visible while the section is hidden.
+  const hasDefringe =
+    !!adjustments.autoLateralCa ||
+    (adjustments.defringePurpleAmount ?? 0) > 0 ||
+    (adjustments.defringeGreenAmount ?? 0) > 0;
   const setEditor = useEditorStore((state) => state.setEditor);
   const aiDenoiseProgress = useEditorStore((state) =>
     state.selectedImage ? state.aiDenoiseProgress[state.selectedImage.path] : undefined,
   );
   const aiUpscaleProgress = useEditorStore((state) =>
     state.selectedImage ? state.aiUpscaleProgress[state.selectedImage.path] : undefined,
+  );
+  const aiShakeReductionProgress = useEditorStore((state) =>
+    state.selectedImage ? state.aiShakeReductionProgress[state.selectedImage.path] : undefined,
   );
   const aiModelDownloadStatus = useProcessStore(selectAiModelDownloadStatus);
   const isVideo = useVideoKind() !== 'none';
@@ -254,57 +263,93 @@ function DetailsPanel({
         </AdjustmentSubSection>
       )}
 
-      {!isForMask && !isVideo && !isAiFree && !hiddenTools.includes('superResolution') && (
+      {!isForMask && !isVideo && !isAiFree && !hiddenTools.includes('enhance') && (
         <AdjustmentSubSection
-          id="superResolution"
-          order={toolOrder.indexOf('superResolution')}
-          title={t('adjustments.details.superResolution')}
+          id="enhance"
+          order={toolOrder.indexOf('enhance')}
+          title={t('adjustments.details.enhance')}
         >
-          <SpatialEffect
-            enabled={!!adjustments.aiUpscaleEnabled}
-            label={t('adjustments.details.aiUpscale')}
-            onToggle={(enabled: boolean) =>
-              setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, aiUpscaleEnabled: enabled }))
-            }
-          >
-            {aiUpscaleProgress !== undefined ? (
-              <div className="flex flex-col items-center justify-center gap-1 p-4 text-text-secondary text-center">
-                <div className="flex items-center gap-2">
-                  <Loader2 size={16} className="animate-spin shrink-0" />
-                  <Text variant={TextVariants.label}>
-                    {aiModelDownloadStatus ? t('editor.masks.settings.aiModelDownloading') : t('editor.ai.upscaling')}
+          <div className="space-y-3">
+            <SpatialEffect
+              enabled={!!adjustments.shakeReductionEnabled}
+              label={t('adjustments.details.shakeReduction')}
+              onToggle={(enabled: boolean) =>
+                setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, shakeReductionEnabled: enabled }))
+              }
+            >
+              {aiShakeReductionProgress !== undefined ? (
+                <div className="flex flex-col items-center justify-center gap-1 p-4 text-text-secondary text-center">
+                  <div className="flex items-center gap-2">
+                    <Loader2 size={16} className="animate-spin shrink-0" />
+                    <Text variant={TextVariants.label}>
+                      {aiModelDownloadStatus
+                        ? t('editor.masks.settings.aiModelDownloading')
+                        : t('editor.ai.reducingShake')}
+                    </Text>
+                  </div>
+                  <Text variant={TextVariants.small} className="text-accent">
+                    {aiModelDownloadStatus || `${Math.round(aiShakeReductionProgress * 100)}%`}
                   </Text>
                 </div>
-                <Text variant={TextVariants.small} className="text-accent">
-                  {aiModelDownloadStatus || `${Math.round(aiUpscaleProgress * 100)}%`}
+              ) : (
+                <Text variant={TextVariants.small} className="text-text-secondary">
+                  {t('adjustments.details.shakeReductionHint')}
                 </Text>
-              </div>
-            ) : (
-              <Slider
-                resetKey="aiUpscaleDetail"
-                label={t('adjustments.details.aiUpscaleDetail')}
-                max={100}
-                min={0}
-                defaultValue={30}
-                onChange={(e: SliderChangeEvent) =>
-                  handleAdjustmentChange(DetailsAdjustment.AiUpscaleDetail, String(e.target.value))
-                }
-                step={1}
-                value={adjustments.aiUpscaleDetail ?? 30}
-                onDragStateChange={onDragStateChange}
-                fillOrigin="min"
-              />
-            )}
-          </SpatialEffect>
+              )}
+            </SpatialEffect>
+            <SpatialEffect
+              enabled={!!adjustments.aiUpscaleEnabled}
+              label={t('adjustments.details.aiUpscale')}
+              onToggle={(enabled: boolean) =>
+                setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, aiUpscaleEnabled: enabled }))
+              }
+            >
+              {aiUpscaleProgress !== undefined ? (
+                <div className="flex flex-col items-center justify-center gap-1 p-4 text-text-secondary text-center">
+                  <div className="flex items-center gap-2">
+                    <Loader2 size={16} className="animate-spin shrink-0" />
+                    <Text variant={TextVariants.label}>
+                      {aiModelDownloadStatus ? t('editor.masks.settings.aiModelDownloading') : t('editor.ai.upscaling')}
+                    </Text>
+                  </div>
+                  <Text variant={TextVariants.small} className="text-accent">
+                    {aiModelDownloadStatus || `${Math.round(aiUpscaleProgress * 100)}%`}
+                  </Text>
+                </div>
+              ) : (
+                <Slider
+                  resetKey="aiUpscaleDetail"
+                  label={t('adjustments.details.aiUpscaleDetail')}
+                  max={100}
+                  min={0}
+                  defaultValue={30}
+                  onChange={(e: SliderChangeEvent) =>
+                    handleAdjustmentChange(DetailsAdjustment.AiUpscaleDetail, String(e.target.value))
+                  }
+                  step={1}
+                  value={adjustments.aiUpscaleDetail ?? 30}
+                  onDragStateChange={onDragStateChange}
+                  fillOrigin="min"
+                />
+              )}
+            </SpatialEffect>
+          </div>
         </AdjustmentSubSection>
       )}
 
-      {!isForMask && !hiddenTools.includes('chromaticAberration') && (
+      {!isForMask && (!hiddenTools.includes('chromaticAberration') || hasDefringe) && (
         <AdjustmentSubSection
           id="chromaticAberration"
           order={toolOrder.indexOf('chromaticAberration')}
           title={t('adjustments.details.chromaticAberration')}
         >
+          <Switch
+            label={t('adjustments.details.removeChromaticAberration')}
+            checked={!!adjustments.autoLateralCa}
+            onChange={(checked: boolean) =>
+              setAdjustments((prev: Partial<Adjustments>) => ({ ...prev, autoLateralCa: checked }))
+            }
+          />
           <Slider
             resetKey="chromaticAberrationRedCyan"
             label={t('adjustments.details.redCyan')}
@@ -324,6 +369,75 @@ function DetailsPanel({
             step={1}
             value={adjustments.chromaticAberrationBlueYellow}
             onDragStateChange={onDragStateChange}
+          />
+          <Text variant={TextVariants.label} className="pt-2">
+            {t('adjustments.details.defringe')}
+          </Text>
+          <Slider
+            resetKey="defringePurpleAmount"
+            label={t('adjustments.details.defringePurpleAmount')}
+            max={20}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleAmount, e.target.value)}
+            step={1}
+            value={adjustments.defringePurpleAmount}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringePurpleHueLo"
+            label={t('adjustments.details.defringePurpleHueLo')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueLo, e.target.value)}
+            step={1}
+            value={adjustments.defringePurpleHueLo}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringePurpleHueHi"
+            label={t('adjustments.details.defringePurpleHueHi')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringePurpleHueHi, e.target.value)}
+            step={1}
+            value={adjustments.defringePurpleHueHi}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringeGreenAmount"
+            label={t('adjustments.details.defringeGreenAmount')}
+            max={20}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenAmount, e.target.value)}
+            step={1}
+            value={adjustments.defringeGreenAmount}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringeGreenHueLo"
+            label={t('adjustments.details.defringeGreenHueLo')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueLo, e.target.value)}
+            step={1}
+            value={adjustments.defringeGreenHueLo}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
+          />
+          <Slider
+            resetKey="defringeGreenHueHi"
+            label={t('adjustments.details.defringeGreenHueHi')}
+            max={100}
+            min={0}
+            onChange={(e) => handleAdjustmentChange(DetailsAdjustment.DefringeGreenHueHi, e.target.value)}
+            step={1}
+            value={adjustments.defringeGreenHueHi}
+            onDragStateChange={onDragStateChange}
+            fillOrigin="min"
           />
         </AdjustmentSubSection>
       )}

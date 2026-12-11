@@ -21,6 +21,7 @@ import AdjustmentSection from '../../adjustments/AdjustmentSection';
 import CropPanel from './CropPanel';
 import CollapsibleSection from '../../ui/CollapsibleSection';
 import Waveform from '../editor/Waveform';
+import ClassicHistogram from '../../rapidroom/classic/ClassicHistogram';
 import Slider from '../../ui/Slider';
 import VisibilityToggle from '../../ui/VisibilityToggle';
 
@@ -156,20 +157,23 @@ export default function LightroomDevelopSections() {
       </CollapsibleSection>
     );
   };
+  const toggleClipping = () => setAdjustments((previous) => ({ ...previous, showClipping: !previous.showClipping }));
   return (
     <>
-      <div className="h-36 shrink-0" aria-label={t('ui.waveform.tooltips.histogram')}>
-        <Waveform
-          histogramOnly
-          hasWaveform={false}
-          hasHistogram={!!histogram?.red}
-          displayMode={DisplayMode.Histogram}
-          setDisplayMode={() => {}}
-          theme={theme}
-          showClipping={adjustments.showClipping}
-          onToggleClipping={() => setAdjustments((previous) => ({ ...previous, showClipping: !previous.showClipping }))}
-        />
-      </div>
+      <ClassicHistogram showClipping={adjustments.showClipping} onToggleClipping={toggleClipping}>
+        <div className="h-24 shrink-0" aria-label={t('ui.waveform.tooltips.histogram')}>
+          <Waveform
+            histogramOnly
+            hasWaveform={false}
+            hasHistogram={!!histogram?.red}
+            displayMode={DisplayMode.Histogram}
+            setDisplayMode={() => {}}
+            theme={theme}
+            showClipping={adjustments.showClipping}
+            onToggleClipping={toggleClipping}
+          />
+        </div>
+      </ClassicHistogram>
       <div
         role="toolbar"
         aria-label={t('lightroomWorkspace.tools')}

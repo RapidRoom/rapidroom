@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,8 @@ pub struct FilterCriteria {
     pub rating_exact: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating_operator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharpness_level: Option<String>,
 }
 
 impl Default for FilterCriteria {
@@ -50,6 +52,7 @@ impl Default for FilterCriteria {
             colors: Vec::new(),
             rating_exact: false,
             rating_operator: None,
+            sharpness_level: None,
         }
     }
 }
@@ -157,6 +160,8 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "contrast",
         "curves",
         "pointCurves",
+        "nestedLookCurves",
+        "importedLightroomCurves",
         "parametricCurve",
         "curveMode",
         "highlights",
@@ -196,8 +201,16 @@ pub fn all_available_adjustments() -> HashSet<String> {
         "aiDenoiseDetail",
         "aiUpscaleEnabled",
         "aiUpscaleDetail",
+        "shakeReductionEnabled",
+        "autoLateralCa",
         "chromaticAberrationRedCyan",
         "chromaticAberrationBlueYellow",
+        "defringePurpleAmount",
+        "defringePurpleHueLo",
+        "defringePurpleHueHi",
+        "defringeGreenAmount",
+        "defringeGreenHueLo",
+        "defringeGreenHueHi",
         "negativeConversionEnabled",
         "negativeRedWeight",
         "negativeGreenWeight",
@@ -363,6 +376,8 @@ pub struct ExportPreset {
     pub dont_enlarge: bool,
     pub keep_metadata: bool,
     pub strip_gps: bool,
+    #[serde(default)]
+    pub strip_private_metadata: Option<bool>,
     pub filename_template: String,
     pub enable_watermark: bool,
     pub watermark_path: Option<String>,
@@ -450,6 +465,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dont_enlarge: true,
             keep_metadata: true,
             strip_gps: false,
+            strip_private_metadata: Some(true),
             filename_template: "{original_filename}".to_string(),
             enable_watermark: false,
             watermark_path: None,
@@ -502,6 +518,7 @@ pub fn default_export_presets() -> Vec<ExportPreset> {
             dont_enlarge: true,
             keep_metadata: false,
             strip_gps: true,
+            strip_private_metadata: Some(true),
             filename_template: "{original_filename}_web".to_string(),
             enable_watermark: false,
             watermark_path: None,
@@ -669,6 +686,10 @@ pub fn default_ai_upscale_cache_limit_gb() -> u32 {
     25
 }
 
+pub fn default_ai_shake_reduction_cache_limit_gb() -> u32 {
+    25
+}
+
 pub fn default_thumbnail_cache_limit_gb() -> u32 {
     10
 }
@@ -724,6 +745,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub font_family: Option<String>,
     pub decorations: Option<bool>,
+    #[serde(default)]
+    pub window_controls: Option<String>,
     #[serde(alias = "comfyuiAddress")]
     pub ai_connector_address: Option<String>,
     pub last_folder_state: Option<LastFolderState>,
@@ -832,6 +855,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub ai_upscale_cache_limit_gb: Option<u32>,
     #[serde(default)]
+    pub ai_shake_reduction_cache_limit_gb: Option<u32>,
+    #[serde(default)]
     pub video_cache_limit_gb: Option<u32>,
     #[serde(default)]
     pub export_worker_threads: Option<u32>,
@@ -867,6 +892,8 @@ pub struct AppSettings {
     pub auto_advance_on_rate: Option<bool>,
     pub hide_collapsed_panels: Option<bool>,
     #[serde(default)]
+    pub check_for_updates: Option<bool>,
+    #[serde(default)]
     pub folder_icons: Option<HashMap<String, String>>,
     #[serde(default)]
     pub folder_capture_time_shift_minutes: Option<HashMap<String, i32>>,
@@ -880,6 +907,11 @@ pub struct AppSettings {
     pub use_apple_raw9: Option<bool>,
     #[serde(default)]
     pub remove_hot_pixels: Option<bool>,
+    /// Not a saved setting: the red/blue alignment one photo's raw decode
+    /// applies before colour noise reduction, from its lens TCA (#672). Part of
+    /// the decode cache key; see `rapidroom_lateral_ca::settings_for`.
+    #[serde(skip)]
+    pub decode_lateral_ca: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
     #[serde(default)]
     pub exif_overlay: Option<String>,
     #[serde(default)]
@@ -942,6 +974,8 @@ pub struct AppSettings {
     pub develop_defaults: crate::adjustments::develop_defaults::DevelopDefaultsSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slider_reset_target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicate_keep_rules: Option<Value>,
 }
 
 const UI_SCALE_MIN: f64 = 0.5;
@@ -1023,6 +1057,7 @@ impl Default for AppSettings {
             theme: Some("dark".to_string()),
             font_family: None,
             decorations: Some(false),
+            window_controls: Some("auto".into()),
             ai_connector_address: None,
             last_folder_state: None,
             ui_visibility: None,
@@ -1095,6 +1130,7 @@ impl Default for AppSettings {
             thumbnail_cache_limit_gb: Some(default_thumbnail_cache_limit_gb()),
             ai_maps_cache_limit_gb: Some(default_ai_maps_cache_limit_gb()),
             ai_upscale_cache_limit_gb: Some(default_ai_upscale_cache_limit_gb()),
+            ai_shake_reduction_cache_limit_gb: Some(default_ai_shake_reduction_cache_limit_gb()),
             video_cache_limit_gb: Some(default_video_cache_limit_gb()),
             export_worker_threads: None,
             export_memory_limit: None,
@@ -1113,6 +1149,7 @@ impl Default for AppSettings {
             enable_tool_focus_mode: Some(false),
             auto_advance_on_rate: Some(false),
             hide_collapsed_panels: Some(false),
+            check_for_updates: Some(true),
             folder_icons: Some(HashMap::new()),
             folder_capture_time_shift_minutes: Some(HashMap::new()),
             raw_preprocessing_color_nr: Some(0.5),
@@ -1120,6 +1157,7 @@ impl Default for AppSettings {
             apply_preprocessing_to_non_raws: Some(false),
             use_apple_raw9: Some(false),
             remove_hot_pixels: Some(true),
+            decode_lateral_ca: None,
             exif_overlay: Some("off".to_string()),
             shooting_info_visibility: Some("always".to_string()),
             language: Some("en".to_string()),
@@ -1154,6 +1192,7 @@ impl Default for AppSettings {
                 ..Default::default()
             },
             slider_reset_target: None,
+            duplicate_keep_rules: None,
         }
     }
 }
@@ -1342,15 +1381,54 @@ fn settings_from_disk_json(content: &str) -> AppSettings {
     AppSettings::deserialize(&Value::Object(merged)).unwrap_or_default()
 }
 
+fn backup_corrupt_settings(path: &Path, content: &str) -> Result<PathBuf, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    // `load_settings` re-reads a file that failed to parse on every call, so reuse an
+    // identical backup instead of writing a new one each time.
+    let prefix = format!("{name}.corrupt-");
+    if let Some(dir) = path.parent()
+        && let Ok(entries) = fs::read_dir(dir)
+    {
+        for entry in entries.flatten() {
+            let candidate = entry.path();
+            if entry.file_name().to_string_lossy().starts_with(&prefix)
+                && fs::read(&candidate).is_ok_and(|bytes| bytes == content.as_bytes())
+            {
+                return Ok(candidate);
+            }
+        }
+    }
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_millis();
+    let backup = path.with_file_name(format!("{name}.corrupt-{timestamp}"));
+    fs::write(&backup, content).map_err(|error| error.to_string())?;
+    Ok(backup)
+}
+
+fn read_settings_file(path: &Path) -> Result<AppSettings, String> {
+    if !path.exists() {
+        return Ok(AppSettings::default());
+    }
+    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    if !matches!(
+        serde_json::from_str::<Value>(&content),
+        Ok(Value::Object(_))
+    ) {
+        let backup = backup_corrupt_settings(path, &content)?;
+        return Err(format!(
+            "Settings file {} is not a valid JSON object. The original was copied to {}.",
+            path.display(),
+            backup.display()
+        ));
+    }
+    Ok(settings_from_disk_json(&content))
+}
+
 fn read_settings_from_disk(app_handle: &AppHandle) -> Result<AppSettings, String> {
     let path = get_settings_path(app_handle)?;
-
-    let mut settings: AppSettings = if path.exists() {
-        let content = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        settings_from_disk_json(&content)
-    } else {
-        AppSettings::default()
-    };
+    let mut settings: AppSettings = read_settings_file(&path)?;
 
     let all_current_keys = all_available_adjustments();
     let default_included = default_included_adjustments();
@@ -1469,6 +1547,8 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
         .unwrap()
         .set_capacity(cache_size);
     crate::app::storage::apply_cache_limits(&settings);
+    crate::library::tagging::search::SEARCH_INDEX
+        .set_tagging_enabled(settings.enable_ai_tagging.unwrap_or(false));
 
     if previous_gpu_acceleration != Some(settings.ai_gpu_acceleration) {
         crate::ai::models::reset_ai_sessions(&state.ai_state);
@@ -1478,85 +1558,5 @@ pub fn save_settings(mut settings: AppSettings, app_handle: AppHandle) -> Result
 }
 
 #[cfg(test)]
-mod rapidroom_tests {
-    use super::*;
-
-    #[test]
-    fn shooting_info_setting_survives_save_and_old_settings_load() {
-        let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
-        assert_eq!(saved["shootingInfoVisibility"], "always");
-        saved
-            .as_object_mut()
-            .unwrap()
-            .remove("shootingInfoVisibility");
-        let old: AppSettings = serde_json::from_value(saved.clone()).unwrap();
-        assert!(old.shooting_info_visibility.is_none());
-        for mode in ["always", "hover", "off"] {
-            saved["shootingInfoVisibility"] = serde_json::json!(mode);
-            let loaded: AppSettings = serde_json::from_value(saved.clone()).unwrap();
-            assert_eq!(loaded.shooting_info_visibility.as_deref(), Some(mode));
-            assert_eq!(
-                serde_json::to_value(loaded).unwrap()["shootingInfoVisibility"],
-                mode
-            );
-        }
-    }
-
-    #[test]
-    fn existing_preferences_do_not_enable_ai_control() {
-        let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
-        saved.as_object_mut().unwrap().remove("mcpEnabled");
-        saved["adjustmentDensity"] = serde_json::json!("compact");
-        let settings: AppSettings = serde_json::from_value(saved).unwrap();
-        assert!(!settings.mcp_enabled);
-        assert_eq!(settings.adjustment_density.as_deref(), Some("compact"));
-    }
-
-    #[test]
-    fn adjustment_density_is_left_out_until_chosen() {
-        let saved = serde_json::to_value(AppSettings::default()).unwrap();
-        assert!(saved.get("adjustmentDensity").is_none());
-
-        let reloaded: AppSettings = serde_json::from_value(saved).unwrap();
-        assert!(reloaded.adjustment_density.is_none());
-        let resaved = serde_json::to_value(reloaded).unwrap();
-        assert!(resaved.get("adjustmentDensity").is_none());
-    }
-
-    #[test]
-    fn adjustment_density_round_trips() {
-        let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
-        saved["adjustmentDensity"] = serde_json::json!("compact");
-
-        let reloaded: AppSettings = serde_json::from_value(saved).unwrap();
-        assert_eq!(reloaded.adjustment_density.as_deref(), Some("compact"));
-    }
-
-    #[test]
-    fn editor_canvas_background_round_trips() {
-        let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
-        saved["editorCanvasBackground"] = serde_json::json!("white");
-
-        let reloaded: AppSettings = serde_json::from_value(saved).unwrap();
-        assert_eq!(reloaded.editor_canvas_background.as_deref(), Some("white"));
-        assert_eq!(
-            serde_json::to_value(reloaded).unwrap()["editorCanvasBackground"],
-            "white"
-        );
-    }
-
-    #[test]
-    fn baseline_exposure_is_on_by_default_but_keeps_a_saved_choice() {
-        assert!(AppSettings::default().enable_baseline_exposure);
-
-        let mut saved = serde_json::to_value(AppSettings::default()).unwrap();
-        let object = saved.as_object_mut().unwrap();
-        object.remove("enableBaselineExposure");
-        let missing: AppSettings = serde_json::from_value(saved.clone()).unwrap();
-        assert!(missing.enable_baseline_exposure);
-
-        saved["enableBaselineExposure"] = serde_json::json!(false);
-        let turned_off: AppSettings = serde_json::from_value(saved).unwrap();
-        assert!(!turned_off.enable_baseline_exposure);
-    }
-}
+#[path = "rapidroom_settings_tests.rs"]
+mod rapidroom_tests;

@@ -1,5 +1,5 @@
 import { resolveEditorCanvasBackground } from '../../utils/editorCanvasBackground';
-import { Fragment, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
 import {
   ArrowLeft,
   Cloud,
@@ -41,6 +41,7 @@ import { useCloudUsage } from '../../hooks/useCloudUsage';
 import { open } from '@tauri-apps/plugin-shell';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { workspaceForPreset } from '../../utils/workspacePreset';
+import { isClassicPreset, normalizeWorkspacePreset, type WorkspacePreset } from '../../utils/rapidroom/classicPreset';
 import { useUIStore, WORKSPACE_LAYOUT_VERSION } from '../../store/useUIStore';
 import Button from '../ui/Button';
 import ConfirmModal from '../modals/ConfirmModal';
@@ -56,13 +57,15 @@ import { Invokes } from '../../types/invokes';
 import { type AppSettings } from '../../types/settings';
 import {
   formatCombo,
-  formatKeyCode,
+  formatPhysicalKeyCode,
   getDefaultCombo,
   KeybindDefinition,
   keybindContext,
+  keyboardLayout,
   KEYBIND_DEFINITIONS,
   KEYBIND_SECTIONS,
   normalizeCombo,
+  subscribeKeyboardLayout,
 } from '../../utils/keyboardUtils';
 import { DEFAULT_SPEED_EDIT_ADJUSTMENTS, SPEED_EDIT_ADJUSTMENTS } from '../../utils/adjustments';
 import Text from '../ui/Text';
@@ -78,6 +81,7 @@ import SettingItem, { SettingsSection, settingTitle, TooltipLabel } from './sett
 import FocusPeakingSetting from '../rapidroom/FocusPeakingSetting';
 import { applyUiScale, clampUiScale, getDevicePixelRatio, UI_SCALE_PRESETS } from '../../utils/displayScale';
 import type { ParseKeys } from 'i18next';
+import { syncProcessingSettings } from '../../utils/processingSettings';
 
 interface ConfirmModalState {
   confirmText: string;
@@ -389,6 +393,7 @@ interface SpeedEditKeyProps {
 }
 
 const SpeedEditKey = ({ code, label, osPlatform }: SpeedEditKeyProps) => {
+  useSyncExternalStore(subscribeKeyboardLayout, keyboardLayout);
   const isHold = code === 'KeyW';
   return (
     <kbd
@@ -399,7 +404,7 @@ const SpeedEditKey = ({ code, label, osPlatform }: SpeedEditKeyProps) => {
         !label && 'border-dashed border-border-color text-text-secondary opacity-40',
       )}
     >
-      <span className="text-sm font-semibold leading-none">{formatKeyCode(code, osPlatform)}</span>
+      <span className="text-sm font-semibold leading-none">{formatPhysicalKeyCode(code, osPlatform)}</span>
       {label && (
         <span className={clsx('text-[9px] leading-tight', isHold ? 'text-button-text/80' : 'text-text-secondary')}>
           {label}
@@ -409,11 +414,14 @@ const SpeedEditKey = ({ code, label, osPlatform }: SpeedEditKeyProps) => {
   );
 };
 
-const MiniKey = ({ code, osPlatform }: { code: string; osPlatform: string }) => (
-  <kbd className="px-1.5 py-0.5 rounded-sm border border-border-color bg-bg-primary font-sans text-[10px] font-semibold">
-    {formatKeyCode(code, osPlatform)}
-  </kbd>
-);
+const MiniKey = ({ code, osPlatform }: { code: string; osPlatform: string }) => {
+  useSyncExternalStore(subscribeKeyboardLayout, keyboardLayout);
+  return (
+    <kbd className="px-1.5 py-0.5 rounded-sm border border-border-color bg-bg-primary font-sans text-[10px] font-semibold">
+      {formatPhysicalKeyCode(code, osPlatform)}
+    </kbd>
+  );
+};
 
 interface AiProviderSwitchProps {
   selectedProvider: string;
@@ -654,6 +662,7 @@ const THANKS_CREDITS: Array<{ name: string; url: string; description: ParseKeys 
     description: 'settings.thanks.list.depth',
   },
   { name: 'nind-denoise', url: 'https://github.com/trougnouf/nind-denoise', description: 'settings.thanks.list.nind' },
+  { name: 'FFTformer', url: 'https://github.com/kkkls/FFTformer', description: 'settings.thanks.list.fftformer' },
   {
     name: '2xBHI_small_span_pretrain',
     url: 'https://github.com/Phhofm/models/releases/tag/2xBHI_small_span_pretrain',
@@ -921,28 +930,33 @@ export default function SettingsPanel({
     if (appSettings?.aiProvider !== aiProvider) {
       setAiProvider(appSettings?.aiProvider || 'cpu');
     }
-    setProcessingSettings({
-      editorPreviewResolution: appSettings?.editorPreviewResolution || 1920,
-      smallThumbnailResolution: appSettings?.smallThumbnailResolution || 480,
-      mediumThumbnailResolution: appSettings?.mediumThumbnailResolution || 1280,
-      rawHighlightCompression: appSettings?.rawHighlightCompression ?? 2.5,
-      baselineExposure: appSettings?.baselineExposure ?? DEFAULT_BASELINE_EXPOSURE,
-      processingBackend: appSettings?.processingBackend || 'auto',
-      linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
-      highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
-      useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
-      useWgpuRenderer:
-        appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' || osPlatform === 'android' ? false : true),
-      thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
-      imageCacheSize: appSettings?.imageCacheSize ?? 5,
-      rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
-      captureSharpening: appSettings?.captureSharpening ?? 100,
-      applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
-      useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
-      removeHotPixels: appSettings?.removeHotPixels ?? true,
-    });
-    setRestartRequired(false);
-  }, [appSettings]);
+    setProcessingSettings((current) =>
+      syncProcessingSettings(
+        {
+          editorPreviewResolution: appSettings?.editorPreviewResolution || 1920,
+          smallThumbnailResolution: appSettings?.smallThumbnailResolution || 480,
+          mediumThumbnailResolution: appSettings?.mediumThumbnailResolution || 1280,
+          rawHighlightCompression: appSettings?.rawHighlightCompression ?? 2.5,
+          baselineExposure: appSettings?.baselineExposure ?? DEFAULT_BASELINE_EXPOSURE,
+          processingBackend: appSettings?.processingBackend || 'auto',
+          linuxGpuOptimization: appSettings?.linuxGpuOptimization ?? false,
+          highResZoomMultiplier: appSettings?.highResZoomMultiplier || 1.0,
+          useFullDpiRendering: appSettings?.useFullDpiRendering ?? false,
+          useWgpuRenderer:
+            appSettings?.useWgpuRenderer ?? (osPlatform === 'linux' || osPlatform === 'android' ? false : true),
+          thumbnailWorkerThreads: appSettings?.thumbnailWorkerThreads ?? 4,
+          imageCacheSize: appSettings?.imageCacheSize ?? 5,
+          rawPreprocessingColorNr: appSettings?.rawPreprocessingColorNr ?? 0.5,
+          captureSharpening: appSettings?.captureSharpening ?? 100,
+          applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
+          useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
+          removeHotPixels: appSettings?.removeHotPixels ?? true,
+        },
+        current,
+        restartRequired,
+      ),
+    );
+  }, [appSettings, restartRequired]);
 
   useEffect(() => {
     invoke<string[]>('get_lensfun_makers').then(setLensMakers).catch(console.error);
@@ -977,8 +991,9 @@ export default function SettingsPanel({
   };
 
   const workspaceMode = useUIStore((state) => state.workspaceMode);
-  const selectWorkspacePreset = async (value: 'rapidroom' | 'lightroom') => {
-    if (value === (appSettings?.workspacePreset ?? 'rapidroom') || workspaceMode === 'video') return;
+  const selectWorkspacePreset = async (value: WorkspacePreset) => {
+    const previous = normalizeWorkspacePreset(appSettings?.workspacePreset);
+    if (value === previous || workspaceMode === 'video') return;
     const ui = useUIStore.getState();
     const current = {
       leftPanelWidth: ui.leftPanelWidth,
@@ -1008,7 +1023,7 @@ export default function SettingsPanel({
       ...appSettings,
       workspacePreset: value,
       workspace,
-      rapidroomWorkspaceBackup: value === 'lightroom' ? current : appSettings?.rapidroomWorkspaceBackup,
+      rapidroomWorkspaceBackup: isClassicPreset(value) ? current : appSettings?.rapidroomWorkspaceBackup,
     });
   };
 
@@ -1412,13 +1427,13 @@ export default function SettingsPanel({
                         <div className="relative w-fit">
                           <select
                             aria-label={t('settings.general.workspacePreset')}
-                            value={appSettings?.workspacePreset ?? 'rapidroom'}
+                            value={normalizeWorkspacePreset(appSettings?.workspacePreset)}
                             disabled={workspaceMode === 'video'}
-                            onChange={(e) => selectWorkspacePreset(e.target.value as 'rapidroom' | 'lightroom')}
+                            onChange={(e) => selectWorkspacePreset(e.target.value as WorkspacePreset)}
                             className="appearance-none rounded border border-border-color bg-surface px-3 py-2 pr-8 text-text-primary disabled:opacity-50"
                           >
                             <option value="rapidroom">RapidRoom</option>
-                            <option value="lightroom">Lightroom Classic</option>
+                            <option value="classic">{t('settings.general.workspacePresetClassic')}</option>
                           </select>
                           <ChevronDown
                             aria-hidden="true"
@@ -1513,6 +1528,17 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
+                      <SettingItem
+                        inline
+                        label={t('settings.general.checkForUpdates')}
+                        description={t('settings.general.checkForUpdatesDesc')}
+                      >
+                        <Switch
+                          checked={appSettings?.checkForUpdates ?? true}
+                          id="check-for-updates-toggle"
+                          onChange={(checked) => onSettingsChange({ ...appSettings, checkForUpdates: checked })}
+                        />
+                      </SettingItem>
                       <McpControlSettings />
 
                       <SettingItem label={t('settings.general.font')} description={t('settings.general.fontDesc')}>
@@ -1539,6 +1565,29 @@ export default function SettingsPanel({
                         />
                       </SettingItem>
 
+                      {osPlatform === 'linux' && (
+                        <SettingItem
+                          label={t('windowControls.preference')}
+                          description={t('windowControls.preferenceDescription')}
+                        >
+                          <div data-window-controls-setting>
+                            <Dropdown
+                              value={appSettings?.windowControls ?? 'auto'}
+                              triggerClassName="bg-bg-primary"
+                              options={[
+                                { value: 'auto', label: t('windowControls.auto') },
+                                { value: 'always', label: t('windowControls.always') },
+                                { value: 'hide', label: t('windowControls.hide') },
+                              ]}
+                              onChange={(value: unknown) => {
+                                if (value === 'auto' || value === 'always' || value === 'hide') {
+                                  onSettingsChange({ ...appSettings, windowControls: value });
+                                }
+                              }}
+                            />
+                          </div>
+                        </SettingItem>
+                      )}
                       {osPlatform === 'linux' && (
                         <SettingItem
                           inline
