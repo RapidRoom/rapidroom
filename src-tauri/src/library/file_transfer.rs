@@ -59,6 +59,18 @@ pub struct CopiedFile {
     source: PathBuf,
     destination: PathBuf,
     stem_sidecar: bool,
+    /// Full blake3 of the verified copy; `None` for a shared stem sidecar that was already there.
+    hash: Option<blake3::Hash>,
+}
+
+impl CopiedFile {
+    pub fn destination(&self) -> &Path {
+        &self.destination
+    }
+
+    pub fn hash(&self) -> Option<blake3::Hash> {
+        self.hash
+    }
 }
 
 const SIDECAR_EXTENSIONS: &[&str] = &["xmp", "acr", "dop", "pp3", "rrdata", "rrhistory", "rrexif"];
@@ -305,21 +317,87 @@ fn occupied(path: &Path) -> bool {
 }
 
 pub fn identical(source: &Path, destination: &Path) -> io::Result<bool> {
+    Ok(identical_hash(source, destination)?.is_some())
+}
+
+pub(crate) fn hash_file(path: &Path) -> io::Result<blake3::Hash> {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update_reader(fs::File::open(path)?)?;
+    Ok(hasher.finalize())
+}
+
+/// The shared full blake3 when both files hold the same bytes.
+pub(crate) fn identical_hash(
+    source: &Path,
+    destination: &Path,
+) -> io::Result<Option<blake3::Hash>> {
     let dest = match fs::symlink_metadata(destination) {
         Ok(m) if m.is_file() => m,
-        Ok(_) => return Ok(false),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Ok(_) => return Ok(None),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
     if fs::metadata(source)?.len() != dest.len() {
-        return Ok(false);
+        return Ok(None);
     }
-    let hash = |path: &Path| -> io::Result<blake3::Hash> {
-        let mut hasher = blake3::Hasher::new();
-        hasher.update_reader(fs::File::open(path)?)?;
-        Ok(hasher.finalize())
-    };
-    Ok(hash(source)? == hash(destination)?)
+    let hash = hash_file(source)?;
+    Ok((hash == hash_file(destination)?).then_some(hash))
+}
+
+/// What publishing `source` under `candidate` would do, by the same rules `transfer` uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BundleFit {
+    /// Every member can be published (identical shared stem sidecars may already be there).
+    Free,
+    /// The whole bundle is already there, byte for byte.
+    Identical,
+    /// Some member name holds a different file.
+    Taken,
+}
+
+fn bundle_fit(bundle: &[Member], candidate: &Path) -> BundleFit {
+    if occupied(candidate)
+        && bundle
+            .iter()
+            .all(|m| identical(&m.source, &target(m, candidate)).unwrap_or(false))
+    {
+        return BundleFit::Identical;
+    }
+    // Identical stem sidecars may be shared by a RAW/JPEG pair. A distinct
+    // sidecar, including an orphan, reserves that basename.
+    if bundle.iter().any(|m| {
+        let dest = target(m, candidate);
+        occupied(&dest) && !(m.stem_sidecar && identical(&m.source, &dest).unwrap_or(false))
+    }) {
+        return BundleFit::Taken;
+    }
+    BundleFit::Free
+}
+
+/// A photo with its sidecars, as `transfer` would publish it.
+pub(crate) struct Bundle(Vec<Member>);
+
+impl Bundle {
+    pub(crate) fn of(source: &Path) -> Result<Self, String> {
+        members(source).map(Self)
+    }
+
+    pub(crate) fn fit(&self, candidate: &Path) -> BundleFit {
+        bundle_fit(&self.0, candidate)
+    }
+
+    /// (member source, destination) for every member published under `candidate`.
+    pub(crate) fn targets(&self, candidate: &Path) -> Vec<(PathBuf, PathBuf)> {
+        self.0
+            .iter()
+            .map(|m| (m.source.clone(), target(m, candidate)))
+            .collect()
+    }
+}
+
+/// `IMG.ARW` → `IMG-<n>.ARW`, the name `transfer` gives the n-th same-name photo.
+pub(crate) fn numbered_name(destination: &Path, n: usize) -> PathBuf {
+    numbered(destination, n, false)
 }
 
 pub(crate) fn copied_sidecar_without_stack(source: &Path) -> io::Result<Vec<u8>> {
@@ -398,35 +476,27 @@ fn transfer_with_publish_hook(
     // A concurrently-created destination is handled by the same no-clobber
     // retry as a collision found before staging. Never use exists()+fs::copy.
     loop {
-        if !in_place
-            && occupied(&candidate)
-            && bundle
-                .iter()
-                .all(|m| identical(&m.source, &target(m, &candidate)).unwrap_or(false))
-        {
-            return Ok(TransferOutcome::Identical);
-        }
-        // Identical stem sidecars may be shared by a RAW/JPEG pair. A distinct
-        // sidecar, including an orphan, reserves that basename.
-        if bundle.iter().any(|m| {
-            let dest = target(m, &candidate);
-            occupied(&dest) && !(m.stem_sidecar && identical(&m.source, &dest).unwrap_or(false))
-        }) {
-            candidate = numbered(destination, index, in_place);
-            index += 1;
-            continue;
+        match bundle_fit(&bundle, &candidate) {
+            BundleFit::Identical if !in_place => return Ok(TransferOutcome::Identical),
+            BundleFit::Free => {}
+            BundleFit::Identical | BundleFit::Taken => {
+                candidate = numbered(destination, index, in_place);
+                index += 1;
+                continue;
+            }
         }
         let attempt = (|| -> io::Result<Option<TransferOutcome>> {
             let mut staged = Vec::new();
             let mut files = Vec::new();
             for member in &bundle {
                 let dest = target(member, &candidate);
-                files.push(CopiedFile {
-                    source: member.source.clone(),
-                    destination: dest.clone(),
-                    stem_sidecar: member.stem_sidecar,
-                });
                 if member.stem_sidecar && identical(&member.source, &dest)? {
+                    files.push(CopiedFile {
+                        source: member.source.clone(),
+                        destination: dest,
+                        stem_sidecar: true,
+                        hash: None,
+                    });
                     continue;
                 }
                 let mut temp = tempfile::NamedTempFile::new_in(
@@ -440,16 +510,24 @@ fn transfer_with_publish_hook(
                     copy(&member.source, temp.path())?;
                 }
                 temp.as_file_mut().sync_all()?;
-                let unchanged = if strip_stack {
-                    copied_sidecar_without_stack(&member.source)? == fs::read(temp.path())?
+                let hash = if strip_stack {
+                    let stripped = copied_sidecar_without_stack(&member.source)?;
+                    let copied = fs::read(temp.path())?;
+                    (stripped == copied).then(|| blake3::hash(&copied))
                 } else {
-                    identical(&member.source, temp.path())?
+                    identical_hash(&member.source, temp.path())?
                 };
-                if !unchanged {
+                let Some(hash) = hash else {
                     return Err(io::Error::other(
                         "Source changed while copying; source retained",
                     ));
-                }
+                };
+                files.push(CopiedFile {
+                    source: member.source.clone(),
+                    destination: dest.clone(),
+                    stem_sidecar: member.stem_sidecar,
+                    hash: Some(hash),
+                });
                 staged.push((temp, dest));
             }
             let mut published = Vec::new();
