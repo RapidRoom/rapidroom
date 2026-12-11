@@ -13,6 +13,7 @@ import { useLibraryStore } from '../store/useLibraryStore';
 import { mockCommand, invoke } from '../test/tauriMock';
 import { INITIAL_ADJUSTMENTS } from '../utils/adjustments';
 import { markBatchAdjustment } from '../utils/autoSyncBatch';
+import { applyWhiteBalancePreset } from '../utils/rapidroom/whiteBalancePresets';
 import { useImageProcessing } from './useImageProcessing';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -95,7 +96,10 @@ it('settles the preview resolution after zooming out so edits and Undo use the s
   }
 });
 
-it('does not push an active batch result into the other selected photos through Auto Sync', async () => {
+it.each([
+  ['exposure', { exposure: 1 }],
+  ['white balance', { whiteBalance: { temperature: 5500, tint: 10 }, temperature: 0, tint: 0 }],
+])('Auto Sync sends a %s edit to the selection after skipping an active batch result', async (edit, expected) => {
   vi.useFakeTimers();
   mockCommand(Invokes.ApplyAdjustments, () => new ArrayBuffer(0));
   mockCommand(Invokes.SaveMetadataAndUpdateThumbnail, () => undefined);
@@ -115,7 +119,10 @@ it('does not push an active batch result into the other selected photos through 
     appSettings: {
       theme: Theme.Dark,
       lastRootPath: null,
-      copyPasteSettings: { autoSync: true, includedAdjustments: ['rotation', 'crop', 'exposure'] },
+      copyPasteSettings: {
+        autoSync: true,
+        includedAdjustments: ['rotation', 'crop', 'exposure', 'whiteBalance', 'temperature', 'tint'],
+      },
     },
   });
   useLibraryStore.setState({ multiSelectedPaths: [selectedImage.path, '/photos/B.ARW', '/photos/C.ARW'] });
@@ -144,14 +151,14 @@ it('does not push an active batch result into the other selected photos through 
     await act(async () => vi.advanceTimersByTimeAsync(70));
     expect(invoke.mock.calls.filter(([name]) => name === Invokes.ApplyAdjustmentsToPaths)).toEqual([]);
 
-    const ordinaryEdit = { ...batch, exposure: 1 };
+    const ordinaryEdit = edit === 'exposure' ? { ...batch, exposure: 1 } : applyWhiteBalancePreset(batch, 'daylight');
     await act(async () => useEditorStore.getState().setEditor({ adjustments: ordinaryEdit }));
     await act(async () => vi.advanceTimersByTimeAsync(70));
     const sync = invoke.mock.calls.filter(([name]) => name === Invokes.ApplyAdjustmentsToPaths);
     expect(sync).toHaveLength(1);
     expect(sync[0][1]).toMatchObject({
       paths: ['/photos/B.ARW', '/photos/C.ARW'],
-      adjustments: { exposure: 1 },
+      adjustments: expected,
     });
   } finally {
     await act(async () => root.unmount());

@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emit, invoke, listen, listenerCount, mockCommand } from '../test/tauriMock';
 import { useEditorStore } from '../store/useEditorStore';
-import { INITIAL_ADJUSTMENTS, type Adjustments } from '../utils/adjustments';
+import { INITIAL_ADJUSTMENTS, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
+import { composeParametricCurves } from '../utils/presetAmount';
 import { debouncedSetHistory } from './useEditorActions';
 import { useMcpBridge } from './useMcpBridge';
 import { prepareAdjustmentsPayload } from '../utils/backendPayload';
@@ -86,6 +87,226 @@ function renderChanges() {
 }
 
 describe('MCP editor bridge review', () => {
+  it('saves a changed geometry Tool in an empty catalog folder and refuses a stale draft', async () => {
+    const defaults = normalizeLoadedAdjustments(INITIAL_ADJUSTMENTS);
+    const crop = { x: 5, y: 10, width: 90, height: 80, unit: '%' as const };
+    const adjustments = { ...defaults, contrast: 16, crop };
+    useEditorStore.setState({ selectedImage: image, adjustments });
+    mockCommand('get_default_adjustments', () => ({ adjustments: defaults, camera: null, source: 'factory' }));
+    mockCommand('load_presets', () => [{ folder: { id: 'crops', name: 'Crops', children: [] } }]);
+    mockCommand('save_presets', () => undefined);
+    const [{ id: folderId }] = (await listMcpPresets({})).folders;
+    await mount();
+    const save = (baseAdjustments: Adjustments) =>
+      act(async () => {
+        await emit('mcp-command', {
+          requestId: 'save',
+          kind: 'save-preset-from-edit',
+          path,
+          baseAdjustments,
+          options: { name: 'Frame', expectedRevision: 'current', folderId, presetType: 'tool', groups: ['geometry'] },
+        });
+      });
+
+    await save(defaults);
+    expect(responses.at(-1)?.error).toMatch(/Active image or edit changed/);
+    expect(usePresetCatalog.getState().presets[0].folder?.children).toEqual([]);
+
+    await save(adjustments);
+    await act(async () => {
+      await vi.waitFor(() => expect(responses.at(-1)?.error).toBeNull());
+    });
+    expect(responses.at(-1)?.response).toMatchObject({
+      folderId,
+      editRevision: 'current',
+      presetType: 'tool',
+      groups: ['geometry'],
+    });
+    expect(usePresetCatalog.getState().presets[0].folder?.children[0]).toMatchObject({
+      adjustments: { crop },
+      includeCropTransform: true,
+      includeMasks: false,
+    });
+    expect(usePresetCatalog.getState().presets[0].folder?.children[0].adjustments).toEqual({ crop });
+    expect(useEditorStore.getState().adjustments).toBe(adjustments);
+  });
+
+  it('preserves an imported nested-look curve during an unrelated MCP edit', async () => {
+    const lookCurve = [
+      { x: 0, y: 12 },
+      { x: 128, y: 165 },
+      { x: 255, y: 255 },
+    ];
+    const nestedLookCurves = [{ amount: 1, points: lookCurve }];
+    const imported: Adjustments = {
+      ...INITIAL_ADJUSTMENTS,
+      curveMode: 'parametric',
+      curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
+      pointCurves: INITIAL_ADJUSTMENTS.curves,
+      nestedLookCurves,
+      importedLightroomCurves: true,
+    };
+    useEditorStore.setState({ selectedImage: image, adjustments: imported });
+    useEditorStore.getState().resetHistory(imported);
+    await mount();
+    renderChanges();
+
+    const incoming: Adjustments = { ...imported, exposure: 0.5 };
+    delete incoming.nestedLookCurves;
+    await command('apply-adjustments', incoming);
+
+    expect(responses.at(-1)?.error).toBeNull();
+    expect(useEditorStore.getState().adjustments.curves.luma).toEqual(lookCurve);
+    expect(useEditorStore.getState().adjustments.exposure).toBe(0.5);
+  });
+
+  it('keeps the imported nested-look contribution when a parametric curve changes', async () => {
+    const lookCurve = [
+      { x: 0, y: 12 },
+      { x: 128, y: 165 },
+      { x: 255, y: 255 },
+    ];
+    const nestedLookCurves = [{ amount: 1, points: lookCurve }];
+    const imported: Adjustments = {
+      ...INITIAL_ADJUSTMENTS,
+      curveMode: 'parametric',
+      curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
+      pointCurves: INITIAL_ADJUSTMENTS.curves,
+      nestedLookCurves,
+      importedLightroomCurves: true,
+    };
+    useEditorStore.setState({ selectedImage: image, adjustments: imported });
+    useEditorStore.getState().resetHistory(imported);
+    await mount();
+    renderChanges();
+
+    const incoming: Adjustments = {
+      ...imported,
+      parametricCurve: {
+        ...imported.parametricCurve!,
+        luma: { ...imported.parametricCurve!.luma, shadows: 20 },
+      },
+    };
+    delete incoming.nestedLookCurves;
+    await command('apply-adjustments', incoming);
+
+    expect(responses.at(-1)?.error).toBeNull();
+    const result = useEditorStore.getState().adjustments;
+    expect(result.curves).toEqual(
+      composeParametricCurves(result.parametricCurve!, result.pointCurves!, nestedLookCurves, true),
+    );
+    expect(result.curves).not.toEqual(composeParametricCurves(result.parametricCurve!, result.pointCurves!));
+    expect(useEditorStore.getState().adjustments.nestedLookCurves).toEqual(nestedLookCurves);
+  });
+
+  it('treats an explicit MCP curves change as a raw point-curve edit with unchanged Look metadata', async () => {
+    const lookCurve = [
+      { x: 0, y: 12 },
+      { x: 128, y: 165 },
+      { x: 255, y: 255 },
+    ];
+    const nestedLookCurves = [{ amount: 1, points: lookCurve }];
+    const imported: Adjustments = {
+      ...INITIAL_ADJUSTMENTS,
+      curveMode: 'parametric',
+      curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
+      pointCurves: INITIAL_ADJUSTMENTS.curves,
+      nestedLookCurves,
+      importedLightroomCurves: true,
+    };
+    useEditorStore.setState({ selectedImage: image, adjustments: imported });
+    useEditorStore.getState().resetHistory(imported);
+    await mount();
+    renderChanges();
+
+    const editedPointCurves = {
+      ...INITIAL_ADJUSTMENTS.curves,
+      luma: [
+        { x: 0, y: 0 },
+        { x: 128, y: 110 },
+        { x: 255, y: 255 },
+      ],
+    };
+    const incoming: Adjustments = { ...imported, curves: editedPointCurves };
+    delete incoming.nestedLookCurves;
+    await command('apply-adjustments', incoming);
+
+    const result = useEditorStore.getState().adjustments;
+    expect(responses.at(-1)?.error).toBeNull();
+    expect(result.pointCurves).toEqual(editedPointCurves);
+    expect(result.curves).toEqual(
+      composeParametricCurves(result.parametricCurve!, editedPointCurves, nestedLookCurves, true),
+    );
+  });
+
+  it('applies explicit MCP curves edits in ordinary point mode with stale pointCurves metadata', async () => {
+    const initial: Adjustments = {
+      ...INITIAL_ADJUSTMENTS,
+      curveMode: 'point',
+      curves: INITIAL_ADJUSTMENTS.curves,
+      pointCurves: INITIAL_ADJUSTMENTS.pointCurves,
+    };
+    useEditorStore.setState({ selectedImage: image, adjustments: initial });
+    useEditorStore.getState().resetHistory(initial);
+    await mount();
+    renderChanges();
+
+    const editedCurves = {
+      ...INITIAL_ADJUSTMENTS.curves,
+      luma: [
+        { x: 0, y: 0 },
+        { x: 128, y: 110 },
+        { x: 255, y: 255 },
+      ],
+    };
+    await command('apply-adjustments', { ...initial, curves: editedCurves });
+
+    const result = useEditorStore.getState().adjustments;
+    expect(responses.at(-1)?.error).toBeNull();
+    expect(result.curves.luma).toEqual(editedCurves.luma);
+    expect(result.pointCurves?.luma).toEqual(editedCurves.luma);
+  });
+
+  it('applies explicit MCP curves edits in point mode over a retained nested Look', async () => {
+    const lookCurve = [
+      { x: 0, y: 12 },
+      { x: 128, y: 165 },
+      { x: 255, y: 255 },
+    ];
+    const nestedLookCurves = [{ amount: 1, points: lookCurve }];
+    const imported: Adjustments = {
+      ...INITIAL_ADJUSTMENTS,
+      curveMode: 'point',
+      curves: { ...INITIAL_ADJUSTMENTS.curves, luma: lookCurve },
+      pointCurves: INITIAL_ADJUSTMENTS.curves,
+      nestedLookCurves,
+      importedLightroomCurves: true,
+    };
+    useEditorStore.setState({ selectedImage: image, adjustments: imported });
+    useEditorStore.getState().resetHistory(imported);
+    await mount();
+    renderChanges();
+
+    const editedCurves = {
+      ...INITIAL_ADJUSTMENTS.curves,
+      luma: [
+        { x: 0, y: 0 },
+        { x: 128, y: 110 },
+        { x: 255, y: 255 },
+      ],
+    };
+    const incoming: Adjustments = { ...imported, curves: editedCurves };
+    delete incoming.nestedLookCurves;
+    await command('apply-adjustments', incoming);
+
+    const result = useEditorStore.getState().adjustments;
+    expect(responses.at(-1)?.error).toBeNull();
+    expect(result.pointCurves).toEqual(editedCurves);
+    expect(result.curves).toEqual(
+      composeParametricCurves(INITIAL_ADJUSTMENTS.parametricCurve!, editedCurves, nestedLookCurves, true),
+    );
+  });
+
   it('reads an earlier snapshot without undoing or flushing a pending GUI history edit', async () => {
     const old = { ...INITIAL_ADJUSTMENTS, exposure: 0.5 };
     const current = { ...INITIAL_ADJUSTMENTS, exposure: 1.5 };

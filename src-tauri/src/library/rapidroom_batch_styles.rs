@@ -1,0 +1,233 @@
+use crate::app::{settings::load_settings, state::AppState};
+use crate::decode::image_loader::still_dimensions;
+use crate::library::file_ops::{ensure_card_writable, is_cloud_placeholder};
+use crate::library::preset_application::{AppliedPreset, has_relative_masks, parse_record};
+use crate::library::rapidroom_history::emit_warning;
+use crate::library::sidecars::{
+    BatchSidecarFailure, BatchSidecarResult, apply_raw_defaults_and_resolve_auto_lens,
+    parse_virtual_path,
+};
+use crate::library::thumbnails::{add_to_thumbnail_queue, stream_thumbnail_regeneration};
+use crate::metadata::sidecar::{
+    ImageMetadata, StyleSidecarExpectation, read_style_sidecar, write_style_sidecar,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::Path;
+use tauri::{AppHandle, Manager};
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SidecarEdit {
+    adjustments: Value,
+    applied_preset: Value,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BatchStylePhoto {
+    saved: String,
+    adjustments: Value,
+    record: Option<AppliedPreset>,
+    size: Option<(u32, u32)>,
+    camera_model: Option<String>,
+}
+
+fn check_source(source: &Path) -> Result<(), String> {
+    if !source
+        .metadata()
+        .map_err(|error| error.to_string())?
+        .is_file()
+        || is_cloud_placeholder(source)
+    {
+        return Err("Photo is unavailable".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn read_batch_style_photo(
+    path: String,
+    needs_size: bool,
+    needs_camera: bool,
+    app_handle: AppHandle,
+) -> Result<BatchStylePhoto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (source, sidecar) = parse_virtual_path(&path);
+        ensure_card_writable(&source)?;
+        check_source(&source)?;
+        let raw = read_style_sidecar(&sidecar)?;
+        let saved = SidecarEdit {
+            adjustments: raw["adjustments"].clone(),
+            applied_preset: raw["appliedPreset"].clone(),
+        };
+        let record = parse_record(&saved.applied_preset);
+        if !saved.applied_preset.is_null() && record.is_none() {
+            return Err("Invalid saved Style record".into());
+        }
+        let settings = load_settings(app_handle).unwrap_or_default();
+        let mut metadata: ImageMetadata = serde_json::from_value(raw).map_err(|e| e.to_string())?;
+        apply_raw_defaults_and_resolve_auto_lens(
+            &mut metadata,
+            &source,
+            &sidecar,
+            &settings,
+            crate::adjustments::lens_correction::database(),
+        );
+        crate::adjustments::develop_defaults::resolve_in_place(&mut metadata.adjustments, &source);
+        let size = (needs_size || record.as_ref().is_some_and(has_relative_masks))
+            .then(|| still_dimensions(&source, &settings))
+            .flatten();
+        let camera_model = needs_camera
+            .then(|| {
+                metadata
+                    .exif
+                    .or_else(|| {
+                        crate::metadata::exif_processing::read_exif_for_query(&sidecar, &source)
+                    })
+                    .and_then(|exif| exif.get("Model").cloned())
+            })
+            .flatten();
+        Ok(BatchStylePhoto {
+            saved: serde_json::to_string(&saved).map_err(|e| e.to_string())?,
+            adjustments: metadata.adjustments,
+            record,
+            size,
+            camera_model,
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BatchStyleWrite {
+    path: String,
+    expected: String,
+    next: String,
+    baseline: Value,
+    restored_baseline: Value,
+    label: String,
+}
+
+impl BatchStyleWrite {
+    fn write(self) -> Result<Option<String>, String> {
+        let (source, sidecar) = parse_virtual_path(&self.path);
+        ensure_card_writable(&source)?;
+        check_source(&source)?;
+        // Keep the stored JSON opaque to JavaScript so expected/undo values
+        // keep their exact numeric representation.
+        let expected: SidecarEdit =
+            serde_json::from_str(&self.expected).map_err(|e| e.to_string())?;
+        let next: SidecarEdit = serde_json::from_str(&self.next).map_err(|e| e.to_string())?;
+        if !next.adjustments.is_null() && !next.adjustments.is_object() {
+            return Err("Invalid Style adjustments".into());
+        }
+        if !next.applied_preset.is_null() && parse_record(&next.applied_preset).is_none() {
+            return Err("Invalid Style record".into());
+        }
+        write_style_sidecar(
+            &sidecar,
+            next.applied_preset,
+            Some(next.adjustments),
+            &self.label,
+            Some(StyleSidecarExpectation {
+                adjustments: &expected.adjustments,
+                record: &expected.applied_preset,
+                before_defaults: &self.baseline,
+                after_defaults: &self.restored_baseline,
+            }),
+        )
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn write_batch_style_photos(
+    edits: Vec<BatchStyleWrite>,
+    app_handle: AppHandle,
+) -> Result<BatchSidecarResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = load_settings(app_handle.clone()).unwrap_or_default();
+        let thumbnails = stream_thumbnail_regeneration(&app_handle, &settings);
+        let mut result = BatchSidecarResult::default();
+        for edit in edits {
+            let path = edit.path.clone();
+            match edit.write() {
+                Ok(warning) => {
+                    emit_warning(&app_handle, &path, warning);
+                    add_to_thumbnail_queue(&app_handle.state::<AppState>(), 1, &app_handle);
+                    let _ = thumbnails.send(path.clone());
+                    result.succeeded.push(path);
+                }
+                Err(error) => result.failed.push(BatchSidecarFailure { path, error }),
+            }
+        }
+        result
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::rapidroom_history::history_path;
+    use serde_json::json;
+    use std::fs;
+
+    #[test]
+    fn preserves_metadata_and_exact_before_state_and_rejects_stale_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("photo.jpg");
+        fs::write(&source, b"photo").unwrap();
+        let path = source.to_string_lossy();
+        let (_, sidecar) = parse_virtual_path(&path);
+        let original = json!({"adjustments":{"exposure":1.0},"rating":2});
+        fs::write(&sidecar, original.to_string()).unwrap();
+        let before = json!({"adjustments":original["adjustments"],"appliedPreset":null});
+        let controls = json!({"exposure":2.0});
+        let record = json!({
+            "id": "warm", "name": "Warm", "amount": 100,
+            "adjustmentsHash": format!("sha256-v1:{}", "a".repeat(64)),
+            "stack": {
+                "version": 1, "base": original["adjustments"], "overrides": [],
+                "result": controls,
+                "entries": [{"presetId":"warm","name":"Warm","amount":100,"adjustments":{"exposure":2}}]
+            }
+        });
+        let after = json!({"adjustments":controls,"appliedPreset":record});
+        let edit = |expected: &Value, next: &Value, label: &str| BatchStyleWrite {
+            path: path.to_string(),
+            expected: expected.to_string(),
+            next: next.to_string(),
+            baseline: expected["adjustments"].clone(),
+            restored_baseline: next["adjustments"].clone(),
+            label: label.to_string(),
+        };
+        assert_eq!(edit(&before, &after, "Style: Warm").write().unwrap(), None);
+        assert!(
+            fs::read_to_string(history_path(&sidecar))
+                .unwrap()
+                .contains("Style: Warm")
+        );
+
+        let mut current = read_style_sidecar(&sidecar).unwrap();
+        current["rating"] = json!(4);
+        current["adjustments"]["exposure"] = json!(3);
+        fs::write(&sidecar, current.to_string()).unwrap();
+        assert!(edit(&after, &before, "Undo batch Style").write().is_err());
+        assert_eq!(read_style_sidecar(&sidecar).unwrap(), current);
+
+        current["adjustments"] = after["adjustments"].clone();
+        fs::write(&sidecar, current.to_string()).unwrap();
+        assert_eq!(
+            edit(&after, &before, "Undo batch Style").write().unwrap(),
+            None
+        );
+        let undone = read_style_sidecar(&sidecar).unwrap();
+        assert_eq!(undone["adjustments"], original["adjustments"]);
+        assert!(undone["appliedPreset"].is_null());
+        assert_eq!(undone["rating"], 4);
+    }
+}

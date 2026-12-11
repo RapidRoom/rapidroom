@@ -103,6 +103,23 @@ impl AppliedPreset {
     }
 }
 
+pub(crate) fn parse_record(value: &Value) -> Option<AppliedPreset> {
+    serde_json::from_value::<AppliedPreset>(value.clone())
+        .ok()
+        .filter(AppliedPreset::valid)
+}
+
+pub(crate) fn has_relative_masks(record: &AppliedPreset) -> bool {
+    record.stack.as_ref().is_some_and(|stack| {
+        stack.entries.iter().any(|entry| {
+            !entry.baked_in
+                && entry.adjustments["masks"]
+                    .as_array()
+                    .is_some_and(|masks| masks.iter().any(|mask| mask["relativeToImage"] == true))
+        })
+    })
+}
+
 fn read_record(sidecar: &Path) -> Result<Option<AppliedPreset>, String> {
     let bytes = match std::fs::read(sidecar) {
         Ok(bytes) => bytes,
@@ -110,10 +127,7 @@ fn read_record(sidecar: &Path) -> Result<Option<AppliedPreset>, String> {
         Err(error) => return Err(error.to_string()),
     };
     let metadata: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    Ok(metadata
-        .get("appliedPreset")
-        .and_then(|value| serde_json::from_value::<AppliedPreset>(value.clone()).ok())
-        .filter(AppliedPreset::valid))
+    Ok(parse_record(&metadata["appliedPreset"]))
 }
 
 #[tauri::command]

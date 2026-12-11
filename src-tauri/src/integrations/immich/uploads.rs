@@ -49,7 +49,7 @@ pub fn prepare_export(
         .path()
         .app_cache_dir()
         .map_err(|e| e.to_string())?
-        .join("immich-exports");
+        .join(super::rapidroom_exports::FOLDER);
     let mut targets = EXPORT_TARGETS.lock().unwrap();
     if let Ok(entries) = std::fs::read_dir(&root) {
         for entry in entries.flatten() {
@@ -89,6 +89,10 @@ pub fn finish_export(folder: &Path) {
     }
 }
 
+pub(super) fn export_running(folder: &Path) -> bool {
+    EXPORT_TARGETS.lock().unwrap().contains_key(folder)
+}
+
 fn file_name_of(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -121,7 +125,8 @@ pub fn on_exported(
     let Some(target) = export_target(output_path) else {
         return Ok(());
     };
-    let session = session(app_handle)?;
+    let session = session(app_handle)
+        .inspect_err(|_| super::rapidroom_exports::keep(app_handle, output_path))?;
 
     let (source, _) = crate::library::sidecars::parse_virtual_path(source_path);
     let file_name = file_name_of(output_path);
@@ -134,6 +139,7 @@ pub fn on_exported(
     ));
     announce(app_handle, &file_name, result.is_ok());
     complete_export(output_path, result)
+        .inspect_err(|_| super::rapidroom_exports::keep(app_handle, output_path))
 }
 
 fn complete_export(output_path: &Path, result: Result<(), String>) -> Result<(), String> {
@@ -255,6 +261,8 @@ impl VideoUpload {
             tauri::async_runtime::block_on(self.upload(app_handle, output, cancel, progress));
         if result.is_ok() {
             let _ = std::fs::remove_file(output);
+        } else {
+            super::rapidroom_exports::keep(app_handle, output);
         }
         announce(app_handle, &file_name_of(output), result.is_ok());
         result
@@ -422,69 +430,5 @@ fn file_time(path: &Path) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-    #[test]
-    fn failed_photo_upload_keeps_the_output_and_success_removes_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let output = dir.path().join("photo.jpg");
-        std::fs::write(&output, b"rendered").unwrap();
-        let error = complete_export(&output, Err("network unavailable".into())).unwrap_err();
-        assert!(output.exists());
-        assert!(error.contains("network unavailable"));
-        assert!(error.contains(&output.to_string_lossy().into_owned()));
-
-        complete_export(&output, Ok(())).unwrap();
-        assert!(!output.exists());
-    }
-
-    #[test]
-    fn finishing_an_empty_export_releases_its_target_and_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        let folder = dir.path().join("batch");
-        std::fs::create_dir(&folder).unwrap();
-        EXPORT_TARGETS.lock().unwrap().insert(
-            folder.clone(),
-            ExportTarget {
-                album: ExportAlbum::None,
-                with_original: false,
-            },
-        );
-        assert!(export_target(&folder.join("photo.jpg")).is_some());
-        finish_export(&folder);
-        assert!(export_target(&folder.join("photo.jpg")).is_none());
-        assert!(!folder.exists());
-    }
-
-    #[tokio::test]
-    async fn uploaded_cache_path_uses_the_server_asset_name() {
-        const ID: &str = "00000000-0000-0000-0000-000000000001";
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let mut request = [0; 2048];
-            let _ = stream.read(&mut request).await.unwrap();
-            let body =
-                format!(r#"{{"id":"{ID}","type":"IMAGE","originalFileName":"Server:Name.ARW"}}"#);
-            let response = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            stream.write_all(response.as_bytes()).await.unwrap();
-        });
-        let cache_dir = tempfile::tempdir().unwrap();
-        let session = Session {
-            settings: crate::integrations::immich::ImmichSettings::default(),
-            client: Arc::new(ImmichClient::new(&format!("http://{address}"), "test-key").unwrap()),
-            server: "test".into(),
-            cache_dir: cache_dir.path().to_path_buf(),
-        };
-
-        let target = uploaded_cache_path(&session, ID).await.unwrap();
-        assert_eq!(target, cache_dir.path().join(ID).join("Server_Name.ARW"));
-        server.await.unwrap();
-    }
-}
+#[path = "rapidroom_uploads_tests.rs"]
+mod tests;

@@ -605,14 +605,20 @@ pub fn run_birefnet_model(
     image: &DynamicImage,
     birefnet_session: &Mutex<Session>,
 ) -> Result<GrayImage> {
+    let mask = {
+        let mut session = birefnet_session.lock().unwrap();
+        run_birefnet_matte(image, &mut session)?
+    };
+    Ok(crate::ai::rapidroom_foreground_refine::refine_foreground_mask(image, &mask))
+}
+
+fn run_birefnet_matte(image: &DynamicImage, session: &mut Session) -> Result<GrayImage> {
     let (width, height) = image.dimensions();
-    let mut session = birefnet_session.lock().unwrap();
-    let coarse = run_birefnet_pass(image, &mut session)?;
+    let coarse = run_birefnet_pass(image, session)?;
     let mut mask = imageops::resize(&coarse, width, height, FilterType::Triangle);
 
     if let Some((x, y, crop_width, crop_height)) = zoom_region(&coarse, width, height) {
-        let detail =
-            run_birefnet_pass(&image.crop_imm(x, y, crop_width, crop_height), &mut session)?;
+        let detail = run_birefnet_pass(&image.crop_imm(x, y, crop_width, crop_height), session)?;
         let detail = imageops::resize(&detail, crop_width, crop_height, FilterType::Triangle);
         if mask_iou(&mask, &detail, x, y) >= BIREFNET_ZOOM_MIN_IOU {
             blend_feathered(&mut mask, &detail, x, y);

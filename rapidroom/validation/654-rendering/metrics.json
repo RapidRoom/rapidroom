@@ -1,0 +1,51 @@
+{
+ "canon-r6m2-24mp-raw": {
+  "subject_fraction": 0.06,
+  "soft_edge_percent_before": 0.13,
+  "soft_edge_percent_after": 0.13,
+  "iou_before_vs_after": 0.995,
+  "soft_edge_percent_after_eps_0_001": 0.12
+ },
+ "fuji-xh2-40mp-compressed": {
+  "subject_fraction": 0.045,
+  "soft_edge_percent_before": 2.74,
+  "soft_edge_percent_after": 2.04,
+  "iou_before_vs_after": 0.85,
+  "soft_edge_percent_after_eps_0_001": 1.92
+ },
+ "google-pixel7pro-dng": {
+  "subject_fraction": 0.312,
+  "soft_edge_percent_before": 2.23,
+  "soft_edge_percent_after": 1.16,
+  "iou_before_vs_after": 0.988,
+  "soft_edge_percent_after_eps_0_001": 1.06
+ },
+ "nikon-zf-24mp-compressed": {
+  "subject_fraction": 0.016,
+  "soft_edge_percent_before": 0.26,
+  "soft_edge_percent_after": 0.21,
+  "iou_before_vs_after": 0.966,
+  "soft_edge_percent_after_eps_0_001": 0.19
+ },
+ "nikon-zfc-21mp-lossless": {
+  "subject_fraction": 0.065,
+  "soft_edge_percent_before": 0.6,
+  "soft_edge_percent_after": 0.46,
+  "iou_before_vs_after": 0.981,
+  "soft_edge_percent_after_eps_0_001": 0.4
+ },
+ "ricoh-griiix-24mp-dng": {
+  "subject_fraction": 0.109,
+  "soft_edge_percent_before": 2.43,
+  "soft_edge_percent_after": 1.25,
+  "iou_before_vs_after": 0.986,
+  "soft_edge_percent_after_eps_0_001": 1.18
+ },
+ "sony-a7c2-15mp-compressed": {
+  "subject_fraction": 0.005,
+  "soft_edge_percent_before": 0.14,
+  "soft_edge_percent_after": 0.07,
+  "iou_before_vs_after": 0.946,
+  "soft_edge_percent_after_eps_0_001": 0.06
+ }
+}

@@ -3,6 +3,7 @@ pub mod commands;
 mod config;
 mod files;
 mod media;
+pub mod rapidroom_exports;
 mod registry;
 mod resolve;
 mod secrets;
@@ -21,6 +22,7 @@ use client::ImmichClient;
 
 pub use config::ImmichSettings;
 pub use files::{ensure_local, ensure_media, project_originals_size};
+pub use rapidroom_exports::exports_size;
 pub use thumbnails::placeholder_thumbnail;
 pub use trash::trash_remote;
 pub use uploads::{VideoUpload, add_to_album, finish_export, on_exported};
@@ -104,6 +106,7 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
 }
 
 pub fn start(app_handle: &AppHandle) {
+    rapidroom_exports::prune_on_start(app_handle);
     let app_handle = app_handle.clone();
     tauri::async_runtime::spawn(async move {
         let _ = session(&app_handle);
@@ -166,43 +169,5 @@ pub fn is_remote(path: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn test_session(server_url: &str) -> Arc<Session> {
-        let settings = ImmichSettings {
-            server_url: server_url.to_string(),
-            ..Default::default()
-        };
-        Arc::new(Session {
-            server: server_id(&settings),
-            client: Arc::new(ImmichClient::new(server_url, "test-key").unwrap()),
-            settings,
-            cache_dir: PathBuf::new(),
-        })
-    }
-
-    #[test]
-    fn settings_change_during_session_build_rejects_the_stale_session() {
-        reset_session(false);
-        let generation = SESSION_GENERATION.load(Ordering::Acquire);
-        let stale = test_session("http://old.example");
-        apply_settings(&ImmichSettings {
-            server_url: "http://new.example".into(),
-            ..Default::default()
-        });
-
-        assert!(cache_session(stale, generation).is_none());
-        assert!(current_session().is_none());
-        let generation = SESSION_GENERATION.load(Ordering::Acquire);
-        let current = test_session("http://new.example");
-        assert_eq!(
-            cache_session(current, generation).unwrap().server,
-            server_id(&ImmichSettings {
-                server_url: "http://new.example".into(),
-                ..Default::default()
-            })
-        );
-        reset_session(false);
-    }
-}
+#[path = "rapidroom_immich_tests.rs"]
+mod tests;

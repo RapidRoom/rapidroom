@@ -550,6 +550,7 @@ export default function CropPanel({ section = 'all' }: { section?: 'all' | 'tran
                   value={adjustments.aspectRatio}
                   original={originalDimensions}
                   allowFree
+                  allowOriginalOrientationSwitch
                   resetKey={selectedImage.path}
                   onChange={applyAspectRatio}
                   actions={

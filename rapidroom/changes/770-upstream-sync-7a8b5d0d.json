@@ -1,0 +1,19 @@
+{
+  "id": "770-upstream-sync-7a8b5d0d",
+  "title": "Sync RapidRAW through 7a8b5d0d",
+  "category": "feature",
+  "landed": "2026-12-05",
+  "authors": ["CyberTimon", "aloneangel45", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/85536c5b2",
+    "https://github.com/CyberTimon/RapidRAW/commit/798e846a9",
+    "https://github.com/CyberTimon/RapidRAW/commit/7a8b5d0d0",
+    "https://github.com/CyberTimon/RapidRAW/commit/477f18afc"
+  ],
+  "upstream_issues": ["CyberTimon/RapidRAW#2366"],
+  "upstream_prs": ["CyberTimon/RapidRAW#2367"],
+  "rendering_change": true,
+  "highlight": "Noise reduction keeps more detail and cleans out-of-focus areas without halos, and deep shadows no longer turn magenta.",
+  "notes": "Upstream rewrote luminance and colour noise reduction as a separate GPU pass before the main shader, keeps raw noise below black unclipped until denoise (fixing a magenta shadow tint), and tapers DA3D patch weights to remove a 16 px block grid. Immich external-library files now match hex and unpadded SHA-1 checksums. RapidRoom's AI denoise and upscale helpers follow upstream: only highlight excess above 1.0 is added back after inference; negative noise is left to the denoiser. RapidRoom's GPU profiling spans and mask-influence shader feature stay."
+}

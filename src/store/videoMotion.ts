@@ -653,10 +653,12 @@ let extendTimer: ReturnType<typeof setTimeout> | undefined;
 
 const motionBusy = ({ tracking, aiFollow }: MotionState) => tracking !== null || Object.keys(aiFollow).length > 0;
 
-const extendAiFollows = async () => {
+const extendAiFollows = async (retryKey?: string) => {
   const { project, session, media } = getVideo();
   if (!project || session?.kind !== 'project' || motionBusy(useVideoMotion.getState())) return;
-  const gap = followGaps(project, media).find((candidate) => !attemptedFollows.has(candidate.key));
+  const gap = followGaps(project, media).find((candidate) =>
+    retryKey === undefined ? !attemptedFollows.has(candidate.key) : candidate.key === retryKey,
+  );
   if (!gap) return;
   attemptedFollows.add(gap.key);
   const started = new Map(gap.subMasks.map((subMask) => [subMask.id, subMask.parameters.sequence]));
@@ -689,7 +691,7 @@ const extendAiFollows = async () => {
       ),
     }));
   } catch (err) {
-    if (!isCancelled(err)) showError('video.toasts.aiMasksFailed', err, { retry: () => void extendAiFollows() });
+    if (!isCancelled(err)) showError('video.toasts.aiMasksFailed', err, { retry: () => void extendAiFollows(gap.key) });
   }
 };
 
