@@ -253,6 +253,14 @@
       "polygon": {
         "drawHint": "Kliknutím přidáte vrcholy. Kliknutím na první vrchol tvar uzavřete. Backspace odstraní poslední vrchol.",
         "editHint": "Přetažením vrchol přesunete. Kliknutím na obrys přidáte vrchol; vrchol odstraníte tak, že ho vyberete a stisknete Delete, nebo na něj kliknete pravým tlačítkem."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
+      "settings": {
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {

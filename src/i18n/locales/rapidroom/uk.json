@@ -245,6 +245,14 @@
       "polygon": {
         "drawHint": "Клацайте, щоб додати вершини. Клацніть першу вершину, щоб замкнути фігуру. Backspace видаляє останню вершину.",
         "editHint": "Перетягніть вершину, щоб перемістити її. Клацніть контур, щоб додати вершину; щоб видалити вершину, виділіть її й натисніть Delete або клацніть її правою кнопкою миші."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
+      "settings": {
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {

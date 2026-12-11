@@ -245,6 +245,14 @@
       "polygon": {
         "drawHint": "Spustelėkite, kad pridėtumėte viršūnes. Spustelėkite pirmąją viršūnę, kad uždarytumėte figūrą. Backspace pašalina paskutinę viršūnę.",
         "editHint": "Vilkite viršūnę, kad ją perkeltumėte. Spustelėkite kontūrą, kad pridėtumėte viršūnę; norėdami pašalinti, pasirinkite viršūnę ir paspauskite Delete arba spustelėkite ją dešiniuoju pelės mygtuku."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
+      "settings": {
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {

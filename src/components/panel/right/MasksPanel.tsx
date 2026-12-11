@@ -29,6 +29,7 @@ import {
   ChartArea,
   Circle,
   ClipboardPaste,
+  Contrast,
   Copy,
   Eye,
   EyeOff,
@@ -105,6 +106,10 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
+import PinnedMaskList, { PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
+import { useMaskRowHover } from '../../../hooks/rapidroom/useMaskRowHover';
+import { toggleMaskOverlay, useMaskOverlayAutoOff } from '../../../hooks/rapidroom/useMaskOverlayAutoOff';
+import { joinGlyph, nextJoinMode } from '../../../utils/rapidroom/maskJoin';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { useAiMasking } from '../../../hooks/useAiMasking';
@@ -388,7 +393,17 @@ const FlowBrushTool = ({
   );
 };
 
-function MasksListRoot({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function MasksListRoot({
+  children,
+  onClick,
+  title,
+  editing,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  title: string;
+  editing: string | null;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: 'mask-list-root' });
 
   return (
@@ -399,10 +414,12 @@ function MasksListRoot({ children, onClick }: { children: React.ReactNode; onCli
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className={`flex-col transition-colors ${isOver ? 'bg-surface' : ''}`}
+      className={`flex-col transition-colors ${PINNED_MASK_LIST_CLASS} ${isOver ? 'bg-surface' : 'bg-bg-secondary'}`}
       onClick={onClick}
     >
-      {children}
+      <PinnedMaskList title={title} editing={editing}>
+        {children}
+      </PinnedMaskList>
     </motion.div>
   );
 }
@@ -530,6 +547,7 @@ function MasksPanelContent() {
 
   const activeContainer = adjustments.masks?.find((m) => m.id === activeMaskContainerId);
   const activeSubMaskData = activeContainer?.subMasks?.find((sm) => sm.id === activeMaskId);
+  useMaskOverlayAutoOff(activeContainer?.id, activeContainer?.adjustments, activeContainer?.opacity);
 
   useEffect(() => {
     if (activeMaskContainerId) {
@@ -1209,11 +1227,17 @@ function MasksPanelContent() {
                     </div>
                   </motion.div>
                 ) : (
-                  <MasksListRoot onClick={handleDeselect}>
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.masks.masksTitle')}
-                    </Text>
-
+                  <MasksListRoot
+                    onClick={handleDeselect}
+                    title={t('editor.masks.masksTitle')}
+                    editing={
+                      activeContainer
+                        ? [activeContainer.name, activeSubMaskData && getSubMaskName(activeSubMaskData)]
+                            .filter(Boolean)
+                            .join(' \u00b7 ')
+                        : null
+                    }
+                  >
                     <AnimatePresence
                       initial={false}
                       mode="popLayout"
@@ -1465,6 +1489,7 @@ function ContainerRow({
 }: ContainerRowProps) {
   const { t } = useTranslation();
   const canCutout = useMaskCutout();
+  const rowHover = useMaskRowHover(container.id, null, !!activeDragItem);
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({
     id: container.id,
     data: { type: 'Container', item: container },
@@ -1604,6 +1629,7 @@ function ContainerRow({
           onSelect();
         }}
         onContextMenu={onContextMenu}
+        {...rowHover}
       >
         <Text
           as="div"
@@ -1800,8 +1826,10 @@ function SubMaskRow({
 
   const isDraggingContainer = activeDragItem?.type === 'Container';
   const isAnalyzing = Boolean(activeAiTasks?.[subMask.id]);
+  const rowHover = useMaskRowHover(containerId, subMask.id, !!activeDragItem);
 
   const handleMouseEnter = () => {
+    rowHover.onMouseEnter();
     if (hoverTimeoutRef.current) {
       clearTimeout(hoverTimeoutRef.current);
       hoverTimeoutRef.current = null;
@@ -1810,6 +1838,7 @@ function SubMaskRow({
   };
 
   const handleMouseLeave = () => {
+    rowHover.onMouseLeave();
     hoverTimeoutRef.current = setTimeout(() => {
       setIsHovered(false);
     }, 1000);
@@ -1928,6 +1957,28 @@ function SubMaskRow({
           )}
         </AnimatePresence>
       </Text>
+      {index > 1 ? (
+        <button
+          className="w-4 shrink-0 text-center font-semibold text-text-secondary hover:text-text-primary"
+          data-tooltip={
+            subMask.mode === SubMaskMode.Additive
+              ? t('editor.masks.actions.switchToSubtract')
+              : subMask.mode === SubMaskMode.Subtractive
+                ? t('editor.masks.actions.switchToIntersect')
+                : t('editor.masks.actions.switchToAdd')
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            updateSubMask(subMask.id, { mode: nextJoinMode(subMask.mode) });
+          }}
+        >
+          {joinGlyph(subMask.mode)}
+        </button>
+      ) : (
+        <span className="w-4 shrink-0 text-center font-semibold text-text-secondary select-none">
+          {joinGlyph(SubMaskMode.Additive)}
+        </span>
+      )}
       {renamingId === subMask.id ? (
         <input
           autoFocus
@@ -1943,38 +1994,23 @@ function SubMaskRow({
           {getSubMaskName(subMask)}
         </Text>
       )}
-      <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
-        {index > 1 && (
-          <button
-            className="p-1 hover:text-text-primary text-text-secondary"
-            data-tooltip={
-              subMask.mode === SubMaskMode.Additive
-                ? t('editor.masks.actions.switchToSubtract')
-                : subMask.mode === SubMaskMode.Subtractive
-                  ? t('editor.masks.actions.switchToIntersect')
-                  : t('editor.masks.actions.switchToAdd')
-            }
-            onClick={(e) => {
-              e.stopPropagation();
-              updateSubMask(subMask.id, {
-                mode:
-                  subMask.mode === SubMaskMode.Additive
-                    ? SubMaskMode.Subtractive
-                    : subMask.mode === SubMaskMode.Subtractive
-                      ? SubMaskMode.Intersect
-                      : SubMaskMode.Additive,
-              });
-            }}
-          >
-            {subMask.mode === SubMaskMode.Additive ? (
-              <Plus size={16} />
-            ) : subMask.mode === SubMaskMode.Subtractive ? (
-              <Minus size={16} />
-            ) : (
-              <SquaresIntersect size={16} />
-            )}
-          </button>
+      <button
+        className={clsx(
+          'p-1 transition-opacity',
+          subMask.invert
+            ? 'text-accent'
+            : 'opacity-0 group-hover:opacity-100 hover:text-text-primary text-text-secondary',
         )}
+        aria-pressed={!!subMask.invert}
+        data-tooltip={t('editor.masks.settings.invertComponent')}
+        onClick={(e) => {
+          e.stopPropagation();
+          updateSubMask(subMask.id, { invert: !subMask.invert });
+        }}
+      >
+        <Contrast size={16} />
+      </button>
+      <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
         <button
           className="p-1 hover:text-text-primary text-text-secondary"
           data-tooltip={
@@ -2030,6 +2066,7 @@ function SettingsPanel({
   const { t } = useTranslation();
   const { showContextMenu } = useContextMenu();
   const isActive = !!container;
+  const isMaskOverlayHidden = useEditorStore((s) => s.isMaskOverlayHidden);
   const presetButtonRef = useRef<HTMLButtonElement>(null);
   const faceMaskTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [textPrompt, setTextPrompt] = useState(activeSubMask?.parameters?.prompt || '');
@@ -2352,6 +2389,14 @@ function SettingsPanel({
               </div>
             </>
           )}
+
+          <Switch
+            checked={isActive && !isMaskOverlayHidden}
+            disabled={!isActive}
+            label={t('editor.masks.settings.showOverlay')}
+            tooltip={t('editor.masks.settings.showOverlayTooltip')}
+            onChange={toggleMaskOverlay}
+          />
 
           <Switch
             checked={!!(isComponentMode ? activeSubMask.invert : displayContainer.invert)}

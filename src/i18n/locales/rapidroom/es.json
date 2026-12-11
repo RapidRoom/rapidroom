@@ -289,6 +289,14 @@
       "polygon": {
         "drawHint": "Haz clic para añadir vértices. Haz clic en el primer vértice para cerrar la forma. Retroceso elimina el último vértice.",
         "editHint": "Arrastra un vértice para moverlo. Haz clic en el contorno para añadir uno; selecciona uno y pulsa Supr, o haz clic derecho sobre él, para eliminarlo."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
+      "settings": {
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {

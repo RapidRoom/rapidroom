@@ -282,6 +282,14 @@
       "polygon": {
         "drawHint": "Klicka för att lägga till hörn. Klicka på det första hörnet för att stänga formen. Backsteg tar bort det senaste hörnet.",
         "editHint": "Dra ett hörn för att flytta det. Klicka på konturen för att lägga till ett hörn; markera ett och tryck på Delete, eller högerklicka på det, för att ta bort det."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
+      },
+      "settings": {
+        "showOverlay": "Show Overlay",
+        "showOverlayTooltip": "Paint the mask over the photo (O). Moving one of the mask's sliders hides it so you see the edit; resetting them shows it again."
       }
     },
     "metadata": {
