@@ -1,4 +1,40 @@
 {
+  "batchStyles": {
+    "all": "Všechny…",
+    "applied_few": "Styl použit na {{count}} fotografie",
+    "applied_many": "Styl použit na {{count}} fotografie",
+    "applied_one": "Styl použit na {{count}} fotografii",
+    "applied_other": "Styl použit na {{count}} fotografií",
+    "apply": "Použít styl",
+    "canceled": "Zrušeno",
+    "empty": "Žádné styly nenalezeny",
+    "failed_few": "{{count}} chyby",
+    "failed_many": "{{count}} chyby",
+    "failed_one": "{{count}} chyba",
+    "failed_other": "{{count}} chyb",
+    "full_few": "{{count}} fotografie už mají 3 styly. Přeskočit je a použít styl na ostatní?",
+    "full_many": "Počet fotografií, které už mají 3 styly: {{count}}. Přeskočit je a použít styl na ostatní?",
+    "full_one": "{{count}} fotografie už má 3 styly. Přeskočit ji a použít styl na ostatní?",
+    "full_other": "{{count}} fotografií už má 3 styly. Přeskočit je a použít styl na ostatní?",
+    "history": "Styl: {{name}}",
+    "large_few": "Použít tento styl na {{count}} fotografie?",
+    "large_many": "Použít tento styl na {{count}} fotografie?",
+    "large_one": "Použít tento styl na {{count}} fotografii?",
+    "large_other": "Použít tento styl na {{count}} fotografií?",
+    "reading": "Kontrola fotografií ({{current}} z {{total}})",
+    "restored_few": "Obnoveny {{count}} fotografie",
+    "restored_many": "Obnoveno {{count}} fotografie",
+    "restored_one": "Obnovena {{count}} fotografie",
+    "restored_other": "Obnoveno {{count}} fotografií",
+    "skip": "Přeskočit je",
+    "skipped_few": "Přeskočeny {{count}} fotografie (3 styly)",
+    "skipped_many": "Přeskočeno {{count}} fotografie (3 styly)",
+    "skipped_one": "Přeskočena {{count}} fotografie (3 styly)",
+    "skipped_other": "Přeskočeno {{count}} fotografií (3 styly)",
+    "undoHistory": "Vrátit hromadné použití stylu",
+    "undoing": "Obnovování fotografií ({{current}} z {{total}})",
+    "writing": "Používání stylu ({{current}} z {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
@@ -10,6 +46,20 @@
     "sampleFailed": "Could not sample this color. Try again on the photo."
   },
   "adjustments": {
+    "color": {
+      "whiteBalancePreset": {
+        "label": "VB",
+        "history": "Vyvážení bílé: {{preset}}",
+        "asShot": "Jako při pořízení",
+        "custom": "Vlastní",
+        "daylight": "Denní světlo",
+        "cloudy": "Zataženo",
+        "shade": "Stín",
+        "tungsten": "Wolfram",
+        "fluorescent": "Zářivka",
+        "flash": "Blesk"
+      }
+    },
     "curves": {
       "presets": {
         "delete": "Delete curve preset",
@@ -24,7 +74,15 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
@@ -186,6 +244,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -215,6 +274,7 @@
       "favorites": "Favorites",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Nedávno použité",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Add to favorites",
@@ -231,6 +291,7 @@
       "replace": "Choose another reference",
       "unavailable": "Reference image unavailable"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Reference View (Shift+R)",
@@ -254,6 +315,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
@@ -273,6 +343,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Odebrat soukromá metadata",
+      "removePrivateMetadataTooltip": "Odebere sériová čísla fotoaparátu a objektivu, jméno vlastníka, jedinečné ID snímku, MakerNote a zkopírovaný zdrojový XMP. Zachová autora, autorská práva a hodnocení i klíčová slova z RapidRoomu."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -323,6 +397,13 @@
     "system": "System",
     "title": "History",
     "user": "User"
+  },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
   },
   "jpegMetadata": {
     "failed": "Zápis metadat selhal: {{error}}",
@@ -484,6 +565,8 @@
     "develop": "Develop",
     "effects": "Effects",
     "extra": "Extra RapidRoom controls",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}",
     "fit": "Fit",
     "grading": "Color Grading",
     "healing": "Healing",
@@ -506,8 +589,16 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "geometry": "Ořez, transformace a korekce objektivu",
+      "loading": "Kontrolují se výchozí nastavení fotografie…",
+      "noChanges": "Tato úprava odpovídá výchozímu nastavení fotografie.",
+      "noFolder": "Bez složky",
+      "saveFailed": "Tuto předvolbu se nepodařilo uložit."
+    },
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "Expozice a mapování tónů",
         "tone": "Tón"
       }
@@ -743,7 +834,8 @@
       "modals": {
         "searchIndexMessage": "Opravdu chcete vymazat vyhledávací index?\n\nIndex každé složky se při dalším otevření znovu vytvoří na pozadí.",
         "confirmCacheTitle": "Potvrďte smazání mezipaměti",
-        "confirmClearCache": "Vymazat mezipaměť"
+        "confirmClearCache": "Vymazat mezipaměť",
+        "immichExportsMessage": "Opravdu chcete vymazat ponechané exporty pro Immich?\n\nJde o exporty, které se nepodařilo nahrát. Poté už je nepůjde obnovit."
       },
       "resetLayoutButton": "Obnovit rozložení",
       "statuses": {
@@ -764,7 +856,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Exporty pro Immich",
+        "immichExportsDesc": "Exporty, které se nepodařilo nahrát do Immichu, ponechané pro případ obnovy. Při spuštění RapidRoom odstraní ty, které jsou ponechané déle než 30 dní."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -790,12 +884,13 @@
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
       "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
-      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymap": "Classic shortcuts",
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. Colours and section shapes follow the Dark theme: one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetClassic": "Classic",
       "writeJpegMetadata": "Zapisovat hodnocení a štítky do souborů JPEG",
       "writeJpegMetadataDesc": "Vloží hodnocení, barevné štítky a příznaky zamítnutí do původních souborů JPEG bez překódování pixelů. Ve výchozím nastavení vypnuto; ostatní formáty nadále používají doprovodné soubory.",
       "xmpNaming": "XMP File Names",
@@ -807,6 +902,16 @@
     },
     "keybinds": {
       "actions": {
+        "apply_favorite_preset_1": "Použít oblíbenou předvolbu 1",
+        "apply_favorite_preset_2": "Použít oblíbenou předvolbu 2",
+        "apply_favorite_preset_3": "Použít oblíbenou předvolbu 3",
+        "apply_favorite_preset_4": "Použít oblíbenou předvolbu 4",
+        "apply_favorite_preset_5": "Použít oblíbenou předvolbu 5",
+        "apply_favorite_preset_6": "Použít oblíbenou předvolbu 6",
+        "apply_favorite_preset_7": "Použít oblíbenou předvolbu 7",
+        "apply_favorite_preset_8": "Použít oblíbenou předvolbu 8",
+        "apply_favorite_preset_9": "Použít oblíbenou předvolbu 9",
+        "focus_preset_search": "Přejít do hledání předvoleb",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "cycle_variant": "Switch between RAW and JPEG of a shot",
@@ -928,9 +1033,50 @@
       }
     }
   },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_few": "{{count}} files will be moved to the trash:",
+    "files_many": "{{count}} files will be moved to the trash:",
+    "files_one": "{{count}} file will be moved to the trash:",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_few": "Move {{count}} files to the trash",
+    "confirm_many": "Move {{count}} files to the trash",
+    "confirm_one": "Move {{count}} file to the trash",
+    "confirm_other": "Move {{count}} files to the trash"
+  },
   "masks": {
     "types": {
       "polygon": "Mnohoúhelník"
     }
+  },
+  "printProof": {
+    "title": "Soft proof",
+    "enabled": "Preview printer/paper colours",
+    "exportEnabled": "Convert to chosen ICC profile",
+    "chooseProfile": "Choose a local ICC profile…",
+    "intent": "Rendering intent",
+    "relative": "Relative colorimetric",
+    "perceptual": "Perceptual",
+    "bpc": "Black point compensation",
+    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
+    "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
+    "exportTitle": "Output colour profile",
+    "profilePath": "ICC profile path",
+    "useProfile": "Use profile"
   }
 }

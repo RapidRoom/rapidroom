@@ -1,4 +1,6 @@
+use crate::adjustments::rapidroom_lateral_ca::{self, LateralCa};
 use crate::ai::base_cache::{BaseCache, CachedBase, HALF_CHUNK, entry_key, source_string};
+use crate::ai::shake_reduction;
 use crate::app::state::{AppState, LoadedImage};
 use crate::render::adjustment_utils::is_effect_enabled;
 use crate::render::color_space::working_luma;
@@ -12,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 const MODEL_TAG: &str = "nind-v7";
-const BM3D_TAG: &str = "bm3d-v4";
+const BM3D_TAG: &str = "bm3d-v5";
 const BM3D_INTENSITY: f32 = 0.15;
 
 static CACHE: BaseCache = BaseCache::new(
@@ -43,7 +45,7 @@ pub fn require_result(path: &str, adjustments: &serde_json::Value) -> Result<(),
     if !is_enabled(adjustments) || adjustments["aiDenoiseAmount"].as_f64() == Some(0.0) {
         return Ok(());
     }
-    if has_cached_entry(path, DenoiseMethod::from_adjustments(adjustments)) {
+    if has_cached_entry(path, Layer::for_recipe(path, adjustments)) {
         return Ok(());
     }
     let source = source_string(path);
@@ -63,8 +65,6 @@ pub enum DenoiseMethod {
 }
 
 impl DenoiseMethod {
-    const ALL: [Self; 2] = [Self::Nind, Self::Bm3d];
-
     pub fn from_adjustments(adjustments: &serde_json::Value) -> Self {
         match adjustments["aiDenoiseMethod"].as_str() {
             Some("bm3d") => Self::Bm3d,
@@ -80,15 +80,44 @@ impl DenoiseMethod {
     }
 }
 
+/// A cached AI-denoise layer: its method, whether shake reduction ran before
+/// it, and the lateral-CA alignment (#672) of the decode it is made from.
+/// Layers made before #672 came from unaligned decodes and have no alignment in
+/// their key, so a photo whose decode is now aligned does not find them and
+/// makes a new layer.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Layer {
+    pub method: DenoiseMethod,
+    pub steady: bool,
+    pub alignment: Option<LateralCa>,
+}
+
+impl Layer {
+    /// The layer a render of `path` under `adjustments` blends.
+    pub fn for_recipe(path: &str, adjustments: &serde_json::Value) -> Self {
+        Self {
+            method: DenoiseMethod::from_adjustments(adjustments),
+            steady: shake_reduction::is_enabled(adjustments),
+            alignment: rapidroom_lateral_ca::decoded(path, adjustments),
+        }
+    }
+
+    pub(crate) fn key(self, source: &str) -> String {
+        let base = shake_reduction::tag(self.method.tag(), self.steady);
+        let tag = rapidroom_lateral_ca::cache_tag(&base, self.alignment);
+        entry_key(source, &tag)
+    }
+}
+
 type Session = Arc<Mutex<ort::session::Session>>;
 
 pub fn cache_epoch() -> u64 {
     CACHE.epoch()
 }
 
-pub fn full_strength(path: &str, method: DenoiseMethod) -> Option<Arc<CachedBase>> {
+pub fn full_strength(path: &str, layer: Layer) -> Option<Arc<CachedBase>> {
     let source = source_string(path);
-    CACHE.load(&entry_key(&source, method.tag()), &source)
+    CACHE.load(&layer.key(&source), &source)
 }
 
 pub fn blend_strength(adjustments: &serde_json::Value) -> (f32, f32) {
@@ -128,6 +157,7 @@ pub fn apply_ai_denoise<'a>(
     base: &'a DynamicImage,
     path: &str,
     adjustments: &serde_json::Value,
+    steady: bool,
 ) -> Cow<'a, DynamicImage> {
     if !is_enabled(adjustments) {
         return Cow::Borrowed(base);
@@ -138,8 +168,11 @@ pub fn apply_ai_denoise<'a>(
         return Cow::Borrowed(base);
     }
 
-    let method = DenoiseMethod::from_adjustments(adjustments);
-    let Some(entry) = full_strength(path, method) else {
+    let layer = Layer {
+        steady,
+        ..Layer::for_recipe(path, adjustments)
+    };
+    let Some(entry) = full_strength(path, layer) else {
         return Cow::Borrowed(base);
     };
 
@@ -358,52 +391,103 @@ fn remove_tile_grid(image: &mut Rgb32FImage) {
     }
 }
 
-fn restore_low_frequencies(denoised: &mut Rgb32FImage, source: &Rgb32FImage) {
-    const FACTOR: usize = 16;
-    let (w, h) = (source.width() as usize, source.height() as usize);
-    let (sw, sh) = (w.div_ceil(FACTOR), h.div_ceil(FACTOR));
-    if sw < 2 || sh < 2 {
-        return;
-    }
+pub(crate) const LOW_BLOCK: usize = 16;
 
-    let src = source.as_raw();
-    let dn = denoised.as_raw();
-    let planes: Vec<Vec<f32>> = (0..3)
+pub(crate) fn restore_low_frequencies(denoised: &mut Rgb32FImage, source: &Rgb32FImage) {
+    let (w, h) = (source.width() as usize, source.height() as usize);
+    restore_means(denoised, w, h, block_means(source, w, h), |_| 1.0);
+}
+
+pub(crate) fn block_means(image: &[f32], w: usize, h: usize) -> Vec<Vec<f32>> {
+    let (sw, sh) = (w.div_ceil(LOW_BLOCK), h.div_ceil(LOW_BLOCK));
+    (0..3)
         .map(|c| {
             let mut plane = vec![0.0f32; sw * sh];
             plane
                 .par_chunks_exact_mut(sw)
                 .enumerate()
                 .for_each(|(sy, row)| {
-                    let y_range = sy * FACTOR..((sy + 1) * FACTOR).min(h);
+                    let y_range = sy * LOW_BLOCK..((sy + 1) * LOW_BLOCK).min(h);
                     for (sx, out) in row.iter_mut().enumerate() {
-                        let x_range = sx * FACTOR..((sx + 1) * FACTOR).min(w);
+                        let x_range = sx * LOW_BLOCK..((sx + 1) * LOW_BLOCK).min(w);
                         let mut acc = 0.0f32;
                         for y in y_range.clone() {
                             for x in x_range.clone() {
-                                let i = (y * w + x) * 3 + c;
-                                acc += src[i] - dn[i];
+                                acc += image[(y * w + x) * 3 + c];
                             }
                         }
                         *out = acc / (y_range.len() * x_range.len()) as f32;
                     }
                 });
-            for _ in 0..3 {
-                box_filter(&mut plane, sw, sh, 1, 1, 1);
-            }
             plane
         })
-        .collect();
+        .collect()
+}
 
-    denoised
+pub(crate) fn restore_means(
+    image: &mut [f32],
+    w: usize,
+    h: usize,
+    before: Vec<Vec<f32>>,
+    weight: impl Fn(&[f32]) -> f32 + Sync,
+) {
+    let after = block_means(image, w, h);
+    let drift = before
+        .into_iter()
+        .zip(after)
+        .map(|(mut b, a)| {
+            b.iter_mut().zip(a).for_each(|(b, a)| *b -= a);
+            b
+        })
+        .collect();
+    add_low_frequencies(image, w, h, drift, weight);
+}
+
+pub(crate) fn add_low_frequencies(
+    image: &mut [f32],
+    w: usize,
+    h: usize,
+    mut planes: Vec<Vec<f32>>,
+    weight: impl Fn(&[f32]) -> f32 + Sync,
+) {
+    let (sw, sh) = (w.div_ceil(LOW_BLOCK), h.div_ceil(LOW_BLOCK));
+    if sw < 2 || sh < 2 {
+        return;
+    }
+    for plane in &mut planes {
+        for _ in 0..3 {
+            box_filter(plane, sw, sh, 1, 1, 1);
+        }
+    }
+    let taps = |n: usize, cells: usize| {
+        (0..n)
+            .map(|i| {
+                let f = ((i as f32 + 0.5) / n as f32 * cells as f32 - 0.5)
+                    .clamp(0.0, (cells - 1) as f32);
+                let lo = f as usize;
+                (lo, (lo + 1).min(cells - 1), f - lo as f32)
+            })
+            .collect::<Vec<_>>()
+    };
+    let (columns, rows) = (taps(w, sw), taps(h, sh));
+    image
         .par_chunks_exact_mut(w * 3)
-        .enumerate()
-        .for_each(|(y, row)| {
-            let v = (y as f32 + 0.5) / h as f32;
-            for x in 0..w {
-                let tap = BilinearTap::new((x as f32 + 0.5) / w as f32, v, sw, sh);
-                for (c, plane) in planes.iter().enumerate() {
-                    row[x * 3 + c] += tap.sample(plane);
+        .zip(rows)
+        .for_each(|(row, (y0, y1, wy))| {
+            let lines: Vec<Vec<f32>> = planes
+                .iter()
+                .map(|p| {
+                    let (a, b) = (&p[y0 * sw..(y0 + 1) * sw], &p[y1 * sw..(y1 + 1) * sw]);
+                    a.iter().zip(b).map(|(a, b)| a + (b - a) * wy).collect()
+                })
+                .collect();
+            for (px, &(x0, x1, wx)) in row.as_chunks_mut::<3>().0.iter_mut().zip(&columns) {
+                let k = weight(px);
+                if k <= 0.0 {
+                    continue;
+                }
+                for (v, line) in px.iter_mut().zip(&lines) {
+                    *v += (line[x0] + (line[x1] - line[x0]) * wx) * k;
                 }
             }
         });
@@ -423,14 +507,14 @@ fn model_input(source: &Rgb32FImage) -> Rgb32FImage {
 }
 
 /// Clamps the denoiser output to its [0, 1] domain, then adds back, once, the part of each
-/// source sample that lay outside that domain (highlights above 1.0, negative values).
+/// source sample above 1.0. Negative noise below black is left to the denoiser (upstream 798e846a9).
 fn restore_out_of_range(output: &mut Rgb32FImage, source: &Rgb32FImage) {
     output
         .par_iter_mut()
         .zip(source.as_raw().par_iter())
         .for_each(|(dn, &src)| {
             let excess = if src.is_finite() {
-                src - src.clamp(0.0, 1.0)
+                (src - 1.0).max(0.0)
             } else {
                 0.0
             };
@@ -484,13 +568,20 @@ pub fn ensure_generated(
         return;
     }
 
-    let source = source_string(&loaded_image.path);
+    let path = loaded_image.path.clone();
+    let steady = shake_reduction::is_enabled(adjustments);
+    let alignment = loaded_image.lateral_ca;
+    if shake_reduction::is_waiting(&path, steady, alignment) {
+        return;
+    }
+    let source = source_string(&path);
     let method = DenoiseMethod::from_adjustments(adjustments);
-    let Some(job) = CACHE.job(
-        entry_key(&source, method.tag()),
-        &loaded_image.image,
-        source,
-    ) else {
+    let layer = Layer {
+        method,
+        steady,
+        alignment,
+    };
+    let Some(job) = CACHE.job(layer.key(&source), &loaded_image.image, source) else {
         return;
     };
     let session = load_session(app_handle.clone(), method);
@@ -500,36 +591,42 @@ pub fn ensure_generated(
         job,
         true,
         session,
-        |session, base, progress| run_denoiser(base, session.as_ref(), progress),
+        move |session, base, progress| {
+            let input = shake_reduction::steadied(base, &path, steady, alignment)?;
+            run_denoiser(&input, session.as_ref(), progress)
+        },
     );
 }
 
-pub fn has_cached_entry(path: &str, method: DenoiseMethod) -> bool {
+pub fn has_cached_entry(path: &str, layer: Layer) -> bool {
     let source = source_string(path);
-    CACHE.has_entry(&entry_key(&source, method.tag()), &source)
+    CACHE.has_entry(&layer.key(&source), &source)
 }
 
 pub fn is_generating(path: &str) -> bool {
-    let source = source_string(path);
-    DenoiseMethod::ALL
-        .iter()
-        .any(|&method| CACHE.is_pending(&entry_key(&source, method.tag())))
+    CACHE.is_pending_source(&source_string(path))
 }
 
 pub fn generate_for_base(
     app_handle: &tauri::AppHandle,
     path: &str,
     base: &DynamicImage,
-    method: DenoiseMethod,
+    layer: Layer,
 ) -> Result<bool, String> {
-    let key = entry_key(&source_string(path), method.tag());
+    if let Some(waiting) = shake_reduction::wait(path, layer.steady, layer.alignment) {
+        return waiting;
+    }
+    let key = layer.key(&source_string(path));
     CACHE.generate_blocking(
         app_handle,
         path,
         base,
         key,
-        load_session(app_handle.clone(), method),
-        |session, base, progress| run_denoiser(base, session.as_ref(), progress),
+        load_session(app_handle.clone(), layer.method),
+        |session, base, progress| {
+            let input = shake_reduction::steadied(base, path, layer.steady, layer.alignment)?;
+            run_denoiser(&input, session.as_ref(), progress)
+        },
     )
 }
 
@@ -637,149 +734,5 @@ fn box_filter(buf: &mut [f32], w: usize, h: usize, ch: usize, before: usize, aft
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn over_range_samples_round_trip_exactly_through_the_model_domain() {
-        let samples = [3.5f32, -0.25, 0.5, 1.0, 0.0, 12.0];
-        let source = Rgb32FImage::from_raw(2, 1, samples.to_vec()).unwrap();
-        let input = model_input(&source);
-        assert!(input.as_raw().iter().all(|v| (0.0..=1.0).contains(v)));
-
-        // A model that returns its input unchanged must give back the source exactly.
-        let mut identity = input.clone();
-        restore_out_of_range(&mut identity, &source);
-        assert_eq!(identity.as_raw(), source.as_raw());
-
-        // Model overshoot is clamped before the excess is added back, never counted twice.
-        let mut overshoot = Rgb32FImage::from_raw(2, 1, vec![1.2f32; 6]).unwrap();
-        restore_out_of_range(&mut overshoot, &source);
-        assert_eq!(overshoot.as_raw()[0], 3.5);
-        assert_eq!(overshoot.as_raw()[2], 1.0);
-        assert_eq!(overshoot.as_raw()[5], 12.0);
-    }
-
-    #[test]
-    #[ignore = "Local evidence: set RAPIDROOM_NIND_MODEL, RAPIDROOM_AI_DENOISE_RAW (public corpus raw) and RAPIDROOM_AI_DENOISE_OUT; run under flock"]
-    fn real_nind_highlight_excess_is_added_back_once() {
-        use image::DynamicImage;
-        let env = |k: &str| std::env::var(k).unwrap();
-        let session = Arc::new(Mutex::new(
-            crate::ai::models::session_builder()
-                .unwrap()
-                .with_intra_threads(4)
-                .unwrap()
-                .commit_from_file(env("RAPIDROOM_NIND_MODEL"))
-                .unwrap(),
-        ));
-        let raw = env("RAPIDROOM_AI_DENOISE_RAW");
-        let bytes = std::fs::read(&raw).unwrap();
-        let base = crate::decode::rapidroom_image_loader::load_and_composite_read_only(
-            &bytes,
-            &raw,
-            &serde_json::Value::Null,
-            false,
-            &crate::app::settings::AppSettings::default(),
-            None,
-        )
-        .unwrap()
-        .0
-        .to_rgb32f();
-        // The 512 px window with the most over-range (clipped highlight) samples.
-        let (w, h) = base.dimensions();
-        let size = 512.min(w).min(h);
-        let mut best = (0usize, 0u32, 0u32);
-        for y in (0..=h - size).step_by(128) {
-            for x in (0..=w - size).step_by(128) {
-                let mut n = 0;
-                for yy in (y..y + size).step_by(4) {
-                    for xx in (x..x + size).step_by(4) {
-                        n += base
-                            .get_pixel(xx, yy)
-                            .0
-                            .iter()
-                            .filter(|v| **v > 1.0)
-                            .count();
-                    }
-                }
-                if n > best.0 {
-                    best = (n, x, y);
-                }
-            }
-        }
-        let source = image::imageops::crop_imm(&base, best.1, best.2, size, size).to_image();
-
-        // Before the fix: unclamped model input, excess added on top of an unclamped output.
-        let mut before =
-            crate::ai::tiling::run_ai_denoise_with_progress(&source, 0.5, &session, &|_| {})
-                .unwrap()
-                .into_rgb32f();
-        before
-            .iter_mut()
-            .zip(source.as_raw().iter())
-            .for_each(|(dn, &src)| *dn += src - src.clamp(0.0, 1.0));
-        restore_low_frequencies(&mut before, &source);
-        let after = run_denoiser(
-            &DynamicImage::ImageRgb32F(source.clone()),
-            Some(&session),
-            &|_| {},
-        )
-        .unwrap();
-
-        let over: Vec<usize> = (0..source.as_raw().len())
-            .filter(|&i| source.as_raw()[i] > 1.0)
-            .collect();
-        let mean = |img: &Rgb32FImage| {
-            over.iter()
-                .map(|&i| img.as_raw()[i] - source.as_raw()[i])
-                .sum::<f32>()
-                / over.len().max(1) as f32
-        };
-        let stats = serde_json::json!({
-            "raw": raw, "window": [best.1, best.2, size],
-            "over_range_samples": over.len(),
-            "mean_output_minus_source_on_over_range_before": mean(&before),
-            "mean_output_minus_source_on_over_range_after": mean(&after),
-            "max_before": before.as_raw().iter().cloned().fold(0.0f32, f32::max),
-            "max_after": after.as_raw().iter().cloned().fold(0.0f32, f32::max),
-            "max_source": source.as_raw().iter().cloned().fold(0.0f32, f32::max),
-        });
-        let out = std::path::PathBuf::from(env("RAPIDROOM_AI_DENOISE_OUT"));
-        std::fs::write(
-            out.join("stats.json"),
-            serde_json::to_string_pretty(&stats).unwrap(),
-        )
-        .unwrap();
-        // Display view: exposure -1.5 EV so highlights above 1.0 stay visible, then sRGB.
-        let view = |img: &Rgb32FImage, name: &str| {
-            let mut v = img.clone();
-            v.iter_mut()
-                .for_each(|s| *s = (*s * 0.35).clamp(0.0, 1.0).powf(1.0 / 2.2));
-            DynamicImage::ImageRgb32F(v)
-                .to_rgb8()
-                .save(out.join(name))
-                .unwrap();
-        };
-        view(&source, "source.png");
-        view(&before, "before-fix.png");
-        view(&after, "after-fix.png");
-        assert!(
-            stats["mean_output_minus_source_on_over_range_after"]
-                .as_f64()
-                .unwrap()
-                .abs()
-                < stats["mean_output_minus_source_on_over_range_before"]
-                    .as_f64()
-                    .unwrap()
-                    .abs()
-        );
-    }
-
-    #[test]
-    fn non_finite_samples_never_reach_the_model() {
-        let source = Rgb32FImage::from_raw(1, 1, vec![f32::NAN, f32::INFINITY, 0.25]).unwrap();
-        let input = model_input(&source);
-        assert_eq!(input.as_raw(), &[0.0, 0.0, 0.25]);
-    }
-}
+#[path = "rapidroom_denoise_tests.rs"]
+mod tests;

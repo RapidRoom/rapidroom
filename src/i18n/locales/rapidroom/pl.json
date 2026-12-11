@@ -1,4 +1,40 @@
 {
+  "batchStyles": {
+    "all": "Wszystkie…",
+    "applied_few": "Zastosowano styl do {{count}} zdjęć",
+    "applied_many": "Zastosowano styl do {{count}} zdjęć",
+    "applied_one": "Zastosowano styl do {{count}} zdjęcia",
+    "applied_other": "Zastosowano styl · Zdjęcia: {{count}}",
+    "apply": "Zastosuj styl",
+    "canceled": "Anulowano",
+    "empty": "Nie znaleziono stylów",
+    "failed_few": "{{count}} błędy",
+    "failed_many": "{{count}} błędów",
+    "failed_one": "{{count}} błąd",
+    "failed_other": "Błędy: {{count}}",
+    "full_few": "{{count}} zdjęcia mają już 3 style. Pominąć je i zastosować styl do pozostałych?",
+    "full_many": "{{count}} zdjęć ma już 3 style. Pominąć je i zastosować styl do pozostałych?",
+    "full_one": "{{count}} zdjęcie ma już 3 style. Pominąć je i zastosować styl do pozostałych?",
+    "full_other": "Liczba zdjęć z 3 stylami: {{count}}. Pominąć te zdjęcia i zastosować styl do pozostałych?",
+    "history": "Styl: {{name}}",
+    "large_few": "Zastosować ten styl do {{count}} zdjęć?",
+    "large_many": "Zastosować ten styl do {{count}} zdjęć?",
+    "large_one": "Zastosować ten styl do {{count}} zdjęcia?",
+    "large_other": "Zastosować ten styl do wybranych zdjęć ({{count}})?",
+    "reading": "Sprawdzanie zdjęć ({{current}} z {{total}})",
+    "restored_few": "Przywrócono {{count}} zdjęcia",
+    "restored_many": "Przywrócono {{count}} zdjęć",
+    "restored_one": "Przywrócono {{count}} zdjęcie",
+    "restored_other": "Przywrócone zdjęcia: {{count}}",
+    "skip": "Pomiń te zdjęcia",
+    "skipped_few": "Pominięto {{count}} zdjęcia (3 style)",
+    "skipped_many": "Pominięto {{count}} zdjęć (3 style)",
+    "skipped_one": "Pominięto {{count}} zdjęcie (3 style)",
+    "skipped_other": "Pominięto: {{count}} (3 style)",
+    "undoHistory": "Cofnij zastosowanie stylu do zaznaczenia",
+    "undoing": "Przywracanie zdjęć ({{current}} z {{total}})",
+    "writing": "Stosowanie stylu ({{current}} z {{total}})"
+  },
   "pointColor": {
     "title": "Point Color",
     "hsl": "HSL",
@@ -11,6 +47,18 @@
   },
   "adjustments": {
     "color": {
+      "whiteBalancePreset": {
+        "label": "BB",
+        "history": "Balans bieli: {{preset}}",
+        "asShot": "Jak zrobiono",
+        "custom": "Niestandardowy",
+        "daylight": "Światło dzienne",
+        "cloudy": "Pochmurno",
+        "shade": "Cień",
+        "tungsten": "Wolfram",
+        "fluorescent": "Świetlówka",
+        "flash": "Lampa błyskowa"
+      },
       "toggleMixerExpanded": "Rozszerzony mikser kolorów"
     },
     "curves": {
@@ -27,7 +75,15 @@
     },
     "details": {
       "aiDenoiseHint": "For high-ISO RAW photos, use AI Denoise from the photo menu. These sliders are for light touch-ups.",
-      "quickNoiseReduction": "Quick noise reduction (basic)"
+      "defringe": "Defringe",
+      "defringeGreenAmount": "Green amount",
+      "defringeGreenHueHi": "Green hue to",
+      "defringeGreenHueLo": "Green hue from",
+      "defringePurpleAmount": "Purple amount",
+      "defringePurpleHueHi": "Purple hue to",
+      "defringePurpleHueLo": "Purple hue from",
+      "quickNoiseReduction": "Quick noise reduction (basic)",
+      "removeChromaticAberration": "Remove Chromatic Aberration"
     },
     "effects": {
       "relightLimit": "Relight uses up to {{max}} lights."
@@ -126,9 +182,9 @@
       "settings": {
         "detail": "{{field}} — {{outcome}}: {{reason}}",
         "omitted": "{{count}} additional settings omitted.",
+        "omitted_one": "{{count}} additional setting omitted.",
         "omitted_few": "{{count}} additional settings omitted.",
         "omitted_many": "{{count}} additional settings omitted.",
-        "omitted_one": "{{count}} additional setting omitted.",
         "omitted_other": "{{count}} additional settings omitted.",
         "outcomes": {
           "approximated": "approximated",
@@ -140,24 +196,26 @@
           "alreadyApplied": "The photo marks development settings AlreadyApplied; existing native edits are preserved",
           "asShot": "The source requests as-shot white balance; no native override is imported",
           "asShotReset": "Reset native white balance to the source's as-shot rendering",
+          "autoCa": "Remove Chromatic Aberration measures the photo itself (RAWmakase's method); it replaces the lens data's lateral CA",
           "calibration": "Camera calibration primaries and shadow tint are not supported",
           "cameraProfile": "Adobe camera profiles are not available in the engine",
           "cropGeometry": "Converted to native crop geometry",
           "cropUnavailable": "Crop was not imported; geometry is unavailable or not included in presets",
           "curveInterpolation": "Curve points are transferred; engine interpolation differs",
-          "defringe": "Lightroom defringe controls are not supported",
+          "defringeFit": "Defringe follows RAWmakase's fit to Camera Raw on Sony A7 II frames; edge-aware chroma cuts are not reproduced",
           "disabled": "The source disables this feature; no native adjustment is applied",
+          "exposureScale": "Exposure is converted from EV to native units (1.25 EV per unit) for raw photos",
           "hueScale": "Hue is scaled by 0.75; engine colour response differs",
           "inactive": "This setting is inactive in the source conversion mode",
           "invalidValue": "Invalid or non-finite setting value",
           "lensUnavailable": "Lens correction was not enabled or is not included in presets",
-          "lensfun": "Lensfun substitutes for the Adobe lens profile when a matching lens is available",
+          "lensfun": "Automatic lens correction (Lensfun, plus the camera's own distortion table on Sony raws) substitutes for the Adobe lens profile when a matching lens is available",
           "manualLens": "Manual Adobe lens corrections are not imported",
           "monochrome": "Monochrome is approximated with desaturation and HSL luminance",
           "nativeResponse": "Transferred to native controls; Lightroom rendering and units may differ",
           "noiseCompanion": "Lightroom noise detail/contrast/smoothness has no matching operator",
           "notConverted": "No corresponding adjustment was produced by the converter",
-          "parametricCurve": "Lightroom parametric curves are not imported",
+          "parametricCurve": "Imported as an approximation baked before the point curve; Adobe response parity is not claimed",
           "perspective": "Lightroom perspective/Upright transforms are not imported",
           "pointColor": "Lightroom Point Color is not imported",
           "retouch": "Lightroom retouch/spot removal is not imported",
@@ -231,6 +289,7 @@
     },
     "focusPeaking": "Focus peaking",
     "focusPeakingNeedsWgpu": "Focus peaking needs WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
+    "highlightClipping": "Highlight clipping",
     "masks": {
       "params": {
         "intensity": "Intensity",
@@ -260,6 +319,7 @@
       "favorites": "Ulubione",
       "lightroomXmp": "Export Lightroom XMP…",
       "newXmp": "Save new XMP preset (Ctrl+Shift+N)",
+      "recentFolder": "Ostatnio używane",
       "search": "Search presets or groups",
       "tooltips": {
         "favorite": "Dodaj do ulubionych",
@@ -279,6 +339,7 @@
       "replace": "Wybierz inną referencję",
       "unavailable": "Obraz referencyjny niedostępny"
     },
+    "shadowClipping": "Shadow clipping",
     "toolbar": {
       "tooltips": {
         "referenceView": "Widok referencyjny (Shift+R)",
@@ -302,6 +363,15 @@
     }
   },
   "export": {
+    "gpuLimit": {
+      "cancel": "Cancel",
+      "continue": "Export anyway",
+      "multipleMixedSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be scaled down to fit (for example, {{width}} × {{height}}).",
+      "multipleSameSize": "{{photos}} photos are larger than your graphics card can export (max {{max}} px per side). They will be exported at {{width}} × {{height}}.",
+      "single": "This photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "singleInBatch": "1 photo is larger than your graphics card can export (max {{max}} px per side). It will be exported at {{width}} × {{height}}.",
+      "title": "Export will be scaled down"
+    },
     "instagram": {
       "adjustFrame": "Adjust frame",
       "chooseFolder": "Choose Instagram folder…",
@@ -321,6 +391,10 @@
       "strip": "Photo frames",
       "title": "Instagram framing",
       "useDatedFolder": "Use dated Pictures folder"
+    },
+    "metadata": {
+      "removePrivateMetadata": "Usuń prywatne metadane",
+      "removePrivateMetadataTooltip": "Usuwa numery seryjne aparatu i obiektywu, nazwę właściciela, unikalny identyfikator obrazu, MakerNote i skopiowany źródłowy XMP. Zachowuje autora, prawa autorskie oraz oceny i słowa kluczowe z RapidRoom."
     },
     "overwrite": {
       "confirm": "Existing files with the same export names will be replaced. Source photos are protected. Continue?",
@@ -371,6 +445,13 @@
     "system": "System",
     "title": "History",
     "user": "User"
+  },
+  "windowControls": {
+    "preference": "Window controls",
+    "preferenceDescription": "Auto hides unsupported controls on known compositors. Always show and Hide override the app titlebar controls; Close remains available.",
+    "auto": "Auto",
+    "always": "Always show",
+    "hide": "Hide"
   },
   "jpegMetadata": {
     "failed": "Metadata write failed: {{error}}",
@@ -541,6 +622,8 @@
     "develop": "Develop",
     "effects": "Effects",
     "extra": "Extra RapidRoom controls",
+    "filmstripPhotos": "Photos: {{total}}",
+    "filmstripSelected": "Selected: {{selected}}",
     "fit": "Fit",
     "grading": "Color Grading",
     "healing": "Healing",
@@ -563,8 +646,16 @@
     "treatment": "Treatment"
   },
   "modals": {
+    "createPresetFromEdit": {
+      "geometry": "Kadrowanie, przekształcanie i korekcja obiektywu",
+      "loading": "Sprawdzanie ustawień domyślnych zdjęcia…",
+      "noChanges": "Ta edycja odpowiada ustawieniom domyślnym zdjęcia.",
+      "noFolder": "Bez folderu",
+      "saveFailed": "Nie udało się zapisać tego presetu."
+    },
     "copyPaste": {
       "groups": {
+        "defringe": "Defringe",
         "exposureToneMapper": "Ekspozycja i Mapowanie tonów",
         "tone": "Tony"
       }
@@ -800,7 +891,8 @@
       "modals": {
         "searchIndexMessage": "Czy na pewno chcesz wyczyścić indeks wyszukiwania?\n\nIndeks każdego folderu zostanie odbudowany w tle przy następnym otwarciu.",
         "confirmCacheTitle": "Potwierdź wyczyszczenie pamięci",
-        "confirmClearCache": "Wyczyść pamięć podręczną"
+        "confirmClearCache": "Wyczyść pamięć podręczną",
+        "immichExportsMessage": "Czy na pewno chcesz wyczyścić zachowane eksporty Immich?\n\nSą to eksporty, których nie udało się wysłać. Później nie będzie można ich odzyskać."
       },
       "resetLayoutButton": "Zresetuj układ",
       "statuses": {
@@ -821,7 +913,9 @@
         "videoWorkspace": "Video Workspace Layout",
         "videoWorkspaceDesc": "Panel layout for video editing.",
         "workspace": "Workspace Layout",
-        "workspaceDesc": "Panel layout for photo editing."
+        "workspaceDesc": "Panel layout for photo editing.",
+        "immichExports": "Eksporty Immich",
+        "immichExportsDesc": "Eksporty, których nie udało się wysłać do Immich, zachowane, aby można je było odzyskać. Przy uruchomieniu RapidRoom usuwa te, które są zachowane dłużej niż 30 dni."
       },
       "videoPortraitWorkspace": "Portrait Video Workspace Layout",
       "videoPortraitWorkspaceDesc": "Panel layout for portrait video editing.",
@@ -847,12 +941,13 @@
       "focusPeakingAmount": "Sensitivity",
       "focusPeakingSensitivity": "Focus Peaking Sensitivity",
       "focusPeakingSensitivityDesc": "How blurred an edge may be and still count as in focus when focus peaking is on (press Z in the editor). Lower marks only the sharpest edges; higher marks softer edges. Requires WGPU Direct Rendering (Settings › Processing › WGPU Direct Rendering).",
-      "lightroomKeymap": "Lightroom shortcuts",
+      "lightroomKeymap": "Classic shortcuts",
       "lightroomKeymapDesc": "Use G/D for Library/Develop, R Crop, K Masks, Y Before/After, J clipping, and backslash Original. Custom shortcuts take precedence.",
       "mcpControl": "Let AI assistants control RapidRoom",
       "mcpControlDescription": "Control is local only, with a fresh key each time it starts.",
       "workspacePreset": "Workspace preset",
-      "workspacePresetDesc": "Lightroom Classic arranges the existing controls in a familiar layout. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetDesc": "Classic arranges the existing controls in a familiar layout. Colours and section shapes follow the Dark theme: one rounded card per section. Your current workspace is saved and restored when you switch back to RapidRoom.",
+      "workspacePresetClassic": "Classic",
       "writeJpegMetadata": "Write ratings and labels into JPEG files",
       "writeJpegMetadataDesc": "Embed ratings, color labels and reject flags in original JPEGs without re-encoding pixels. Off by default; other formats keep using sidecars.",
       "xmpNaming": "XMP File Names",
@@ -869,6 +964,16 @@
         "cycle_variant": "Switch between RAW and JPEG of a shot",
         "flag_pick": "Oznacz jako wybrane",
         "flag_reject": "Oznacz jako odrzucone",
+        "apply_favorite_preset_1": "Zastosuj ulubione ustawienie 1",
+        "apply_favorite_preset_2": "Zastosuj ulubione ustawienie 2",
+        "apply_favorite_preset_3": "Zastosuj ulubione ustawienie 3",
+        "apply_favorite_preset_4": "Zastosuj ulubione ustawienie 4",
+        "apply_favorite_preset_5": "Zastosuj ulubione ustawienie 5",
+        "apply_favorite_preset_6": "Zastosuj ulubione ustawienie 6",
+        "apply_favorite_preset_7": "Zastosuj ulubione ustawienie 7",
+        "apply_favorite_preset_8": "Zastosuj ulubione ustawienie 8",
+        "apply_favorite_preset_9": "Zastosuj ulubione ustawienie 9",
+        "focus_preset_search": "Przejdź do wyszukiwania presetów",
         "preview_next_folder": "Next folder (editor)",
         "preview_prev_folder": "Previous folder (editor)",
         "toggle_af_points": "Toggle AF points",
@@ -990,9 +1095,50 @@
       }
     }
   },
+  "deleteChoices": {
+    "title": "Delete which files?",
+    "choice": {
+      "selected": "This file only",
+      "wholeShot": "Whole shot",
+      "rawOnly": "RAW only",
+      "derivativesOnly": "Derivatives only"
+    },
+    "hint": {
+      "selected": "The selected file and its own sidecars.",
+      "wholeShot": "The RAW, the JPEG and every export or edited copy RapidRoom made from them.",
+      "rawOnly": "The RAW and its sidecars. The JPEG and the exports stay.",
+      "derivativesOnly": "Exports and edited copies RapidRoom made from this shot. The camera files stay."
+    },
+    "unavailable": "Not available: nothing to delete, or it would leave nothing of the shot.",
+    "kept": "Stays:",
+    "recordedOnly": "Exports and edited copies count only when RapidRoom recorded making them (from this version on). Files that only share the name are never included.",
+    "files_few": "{{count}} files will be moved to the trash:",
+    "files_many": "{{count}} files will be moved to the trash:",
+    "files_one": "{{count}} file will be moved to the trash:",
+    "files_other": "{{count}} files will be moved to the trash:",
+    "confirm_few": "Move {{count}} files to the trash",
+    "confirm_many": "Move {{count}} files to the trash",
+    "confirm_one": "Move {{count}} file to the trash",
+    "confirm_other": "Move {{count}} files to the trash"
+  },
   "masks": {
     "types": {
       "polygon": "Wielokąt"
     }
+  },
+  "printProof": {
+    "title": "Soft proof",
+    "enabled": "Preview printer/paper colours",
+    "exportEnabled": "Convert to chosen ICC profile",
+    "chooseProfile": "Choose a local ICC profile…",
+    "intent": "Rendering intent",
+    "relative": "Relative colorimetric",
+    "perceptual": "Perceptual",
+    "bpc": "Black point compensation",
+    "displayAssumption": "View only. Assumes an sRGB monitor; does not simulate paper white.",
+    "exportFormats": "RGB profiles only. JPEG, PNG and TIFF; the selected profile is embedded even with metadata off.",
+    "exportTitle": "Output colour profile",
+    "profilePath": "ICC profile path",
+    "useProfile": "Use profile"
   }
 }

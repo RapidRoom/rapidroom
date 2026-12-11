@@ -9,6 +9,7 @@ import {
 } from './pointColorCommands';
 import schemaData from '../../rapidroom/adjustment-schema.json';
 import { buildParametricCurves, type Adjustments } from './adjustments';
+import { composeParametricCurves } from './presetAmount';
 
 interface Range {
   minimum: number | null;
@@ -167,9 +168,22 @@ export function setParameterValue(adjustments: Adjustments, parameter: PalettePa
   }
   target[parts.at(-1)!] = next;
   if (parts[0] === 'parametricCurve' && result.parametricCurve) {
-    result.pointCurves = adjustments.curveMode === 'parametric' ? adjustments.pointCurves : adjustments.curves;
     result.curveMode = 'parametric';
-    result.curves = buildParametricCurves(result.parametricCurve);
+    if (adjustments.importedLightroomCurves) {
+      result.pointCurves =
+        (adjustments.curveMode === 'parametric' || adjustments.nestedLookCurves?.length
+          ? adjustments.pointCurves
+          : undefined) ?? adjustments.curves;
+      result.curves = composeParametricCurves(
+        result.parametricCurve,
+        result.pointCurves,
+        result.nestedLookCurves,
+        true,
+      );
+    } else {
+      result.pointCurves = adjustments.curveMode === 'parametric' ? adjustments.pointCurves : adjustments.curves;
+      result.curves = buildParametricCurves(result.parametricCurve);
+    }
   }
   return result;
 }

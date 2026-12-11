@@ -51,9 +51,9 @@ pub fn denoise(
     let original_y = y.clone();
     let channels = vec![y, cb, cr];
 
-    let patches_x = (width as usize).saturating_sub(BLOCK_SIZE) / STRIDE + 1;
-    let patches_y = (height as usize).saturating_sub(BLOCK_SIZE) / STRIDE + 1;
-    let total_work_units = (patches_x * patches_y) * 2;
+    let patches_x = reference_positions(width as usize).len();
+    let patches_y = reference_positions(height as usize).len();
+    let total_work_units = (patches_x * patches_y * 2).max(1);
     let progress_counter = Arc::new(AtomicUsize::new(0));
 
     let progress = ProgressReporter {
@@ -146,6 +146,18 @@ fn bm3d_process_joint(
     )
 }
 
+fn reference_positions(len: usize) -> Vec<usize> {
+    if len < BLOCK_SIZE {
+        return Vec::new();
+    }
+    let last = len - BLOCK_SIZE;
+    let mut positions: Vec<usize> = (0..=last).step_by(STRIDE).collect();
+    if positions.last().copied() != Some(last) {
+        positions.push(last);
+    }
+    positions
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_bm3d_step_joint(
     noisy: &[Vec<f32>],
@@ -169,9 +181,11 @@ fn run_bm3d_step_joint(
         denominators.push(Arc::new(AtomicAccumulator::new(count)));
     }
 
-    let mut ref_patches = Vec::with_capacity((w / STRIDE) * (h / STRIDE));
-    for y in (0..h.saturating_sub(BLOCK_SIZE)).step_by(STRIDE) {
-        for x in (0..w.saturating_sub(BLOCK_SIZE)).step_by(STRIDE) {
+    let xs = reference_positions(w);
+    let ys = reference_positions(h);
+    let mut ref_patches = Vec::with_capacity(xs.len() * ys.len());
+    for &y in &ys {
+        for &x in &xs {
             ref_patches.push((x, y));
         }
     }
@@ -230,13 +244,19 @@ fn run_bm3d_step_joint(
 
             for (k, &(lx, ly)) in group_locs.iter().enumerate() {
                 let patch_offset = k * BLOCK_AREA;
+                // Where no other patch can overlap, use the adjacent nonzero window weight.
+                let min_x = usize::from(lx == 0);
+                let max_x = BLOCK_SIZE - 1 - usize::from(lx == w - BLOCK_SIZE);
+                let min_y = usize::from(ly == 0);
+                let max_y = BLOCK_SIZE - 1 - usize::from(ly == h - BLOCK_SIZE);
                 for dy in 0..BLOCK_SIZE {
                     let row_global = (ly + dy) * w + lx;
                     let row_patch = dy * BLOCK_SIZE;
+                    let row_window = dy.clamp(min_y, max_y) * BLOCK_SIZE;
                     for dx in 0..BLOCK_SIZE {
                         let idx = row_global + dx;
                         let val = noisy_stack[patch_offset + row_patch + dx];
-                        let w_val = tables.kaiser[row_patch + dx] * weight;
+                        let w_val = tables.kaiser[row_window + dx.clamp(min_x, max_x)] * weight;
                         num_acc.add(idx, val * w_val);
                         den_acc.add(idx, w_val);
                     }
@@ -375,7 +395,9 @@ fn block_matching_joint(
     }
 
     let valid_slice = &mut candidates[0..cand_count];
-    valid_slice.sort_unstable_by(|a, b| a.dist.partial_cmp(&b.dist).unwrap_or(Ordering::Equal));
+    // Keep the reference patch when other candidates have the same distance.
+    valid_slice[1..]
+        .sort_unstable_by(|a, b| a.dist.partial_cmp(&b.dist).unwrap_or(Ordering::Equal));
 
     let limit = MAX_GROUP_SIZE.min(cand_count);
     let p2_limit = prev_power_of_two(limit);
@@ -702,3 +724,7 @@ fn gaussian_blur_1ch(data: &[f32], width: usize, height: usize, sigma: f32) -> V
 
     out
 }
+
+#[cfg(test)]
+#[path = "rapidroom_bm3d_tests.rs"]
+mod tests;

@@ -374,6 +374,8 @@ pub fn frame_source(
         source_time: Some(time),
         footage,
         lens_source: reference,
+        // Video and timelapse frames are decoded per sequence, without alignment.
+        lateral_ca: None,
     }
 }
 

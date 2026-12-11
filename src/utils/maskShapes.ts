@@ -108,6 +108,16 @@ export const polygonAsPen = (corners: Array<Point>): Array<PenPoint> =>
 
 export const penAsPolygon = (points: Array<PenPoint>): Array<Point> => points.map(({ x, y }) => ({ x, y }));
 
+// Removes point `index` and picks the point to keep selected: the one before it, wrapping round on a
+// closed shape (an open path's first point hands over to the new first), so repeated Delete walks
+// back along the outline. `corners` renumbers the ids the way `polygonAsPen` will on the next render.
+export const deletePenPoint = (points: Array<PenPoint>, closed: boolean, index: number, corners = false) => {
+  const remaining = points.filter((_, i) => i !== index);
+  const next = corners ? polygonAsPen(remaining) : remaining;
+  const selected = index > 0 ? index - 1 : closed ? next.length - 1 : 0;
+  return { points: next, selectedId: next[selected].id, lastId: next[next.length - 1].id };
+};
+
 // Adds a corner on the closed outline's edge `index`, at the point `nearestOnPen` found.
 export const splitPolygon = (points: Array<PenPoint>, index: number, t: number): Array<PenPoint> => {
   const corners = penAsPolygon(points);

@@ -327,7 +327,32 @@
           "radiusY": 0,
           "rotation": 0,
           "feather": 0.5,
-          "isInitialDraw": true
+          "isInitialDraw": true,
+          "anchor": {
+            "rotation": 0,
+            "flipHorizontal": false,
+            "flipVertical": false,
+            "orientationSteps": 0,
+            "transformDistortion": 0,
+            "transformVertical": 0,
+            "transformHorizontal": 0,
+            "transformRotate": 0,
+            "transformAspect": 0,
+            "transformScale": 100,
+            "transformXOffset": 0,
+            "transformYOffset": 0,
+            "lensDistortionAmount": 100,
+            "lensDistortionEnabled": true,
+            "lensCorrectionMode": "manual",
+            "cameraLensCorrectionVersion": null,
+            "lensMaker": null,
+            "lensModel": null,
+            "guidedPerspective": {
+              "enabled": false,
+              "lines": [],
+              "autoCrop": true
+            }
+          }
         }
       }
     ],

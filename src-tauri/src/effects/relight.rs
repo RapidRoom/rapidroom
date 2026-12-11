@@ -107,6 +107,7 @@ pub fn prepare(
     adjustments: &serde_json::Value,
     geometry: Option<&GeometryParams>,
     (w, h): (u32, u32),
+    follow: Option<&crate::retouch::live::LiveRetouch>,
 ) -> Option<Relight> {
     if !is_effect_enabled(adjustments, "relight", "relightEnabled") {
         return None;
@@ -136,6 +137,11 @@ pub fn prepare(
     }
 
     let normal_map = crate::effects::maps::resolve_rgba_map(normal_b64, adjustments, geometry)?;
+    let (normal_map, map_key) = crate::effects::maps::followed_rgba_map(
+        normal_map,
+        crate::effects::maps::effect_map_key(normal_b64, adjustments),
+        follow,
+    );
     if normal_map.width() < 2 || normal_map.height() < 2 {
         return None;
     }
@@ -146,7 +152,7 @@ pub fn prepare(
     Some(Relight {
         lights,
         normal_map,
-        map_key: crate::effects::maps::effect_map_key(normal_b64, adjustments),
+        map_key,
         ambient_gain: (ambient / 50.0).exp2(),
         softness: percent("relightSoftness", 25.0),
         shine: percent("relightShine", 0.0),
@@ -331,38 +337,5 @@ pub fn encode(enc: &mut ComputeEncoder, job: &Relight, src: &Slot, dst: &Slot) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use base64::{Engine as _, engine::general_purpose::STANDARD};
-    use image::{DynamicImage, ImageFormat};
-    use serde_json::json;
-    use std::io::Cursor;
-
-    #[test]
-    fn relight_caps_rendered_lights_in_visible_order() {
-        let mut map = Cursor::new(Vec::new());
-        DynamicImage::ImageRgba8(RgbaImage::new(2, 2))
-            .write_to(&mut map, ImageFormat::Png)
-            .unwrap();
-        let normal_map = format!(
-            "data:image/png;base64,{}",
-            STANDARD.encode(map.into_inner())
-        );
-        let lights: Vec<_> = (0..40)
-            .map(|index| json!({ "visible": index % 2 == 1, "x": index as f32 / 40.0 }))
-            .collect();
-        let mut adjustments = json!({
-            "relightEnabled": true,
-            "relightNormalMap": normal_map,
-            "relightLights": lights,
-        });
-        let capped = prepare(&adjustments, None, (3000, 2000)).unwrap();
-        adjustments["relightLights"]
-            .as_array_mut()
-            .unwrap()
-            .truncate(16);
-        let expected = prepare(&adjustments, None, (3000, 2000)).unwrap();
-        assert_eq!(capped.lights.len(), 8);
-        assert_eq!(capped.lights, expected.lights);
-    }
-}
+#[path = "rapidroom_relight_tests.rs"]
+mod tests;

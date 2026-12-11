@@ -3,7 +3,14 @@ import { adoptVirtualCopy } from '../utils/adoptVirtualCopy';
 import { assessEdit } from '../utils/editAssessment';
 import { getReferenceLabel } from '../utils/referenceView';
 import { afterPendingLibraryMetadataWrites } from '../utils/libraryMetadataWrites';
-import { listMcpPresets, resolveMcpPreset, presetCatalogSelector, type PresetSelector } from '../utils/mcpPresets';
+import {
+  listMcpPresets,
+  resolveMcpPreset,
+  presetCatalogSelector,
+  saveMcpPresetFromEdit,
+  type McpPresetFromEditOptions,
+  type PresetSelector,
+} from '../utils/mcpPresets';
 import { usePresetCatalog } from '../store/usePresetCatalog';
 import {
   preparePresetApplication,
@@ -30,7 +37,13 @@ import { readMcpControl, type McpControlStatus } from '../utils/mcpControl';
 import { useEditorStore } from '../store/useEditorStore';
 import type { HistogramData } from '../types/editor';
 import { debouncedSetHistory } from './useEditorActions';
-import { buildParametricCurves, normalizeLoadedAdjustments, type Adjustments } from '../utils/adjustments';
+import {
+  DEFAULT_PARAMETRIC_CURVE,
+  buildParametricCurves,
+  normalizeLoadedAdjustments,
+  type Adjustments,
+} from '../utils/adjustments';
+import { composeParametricCurves } from '../utils/presetAmount';
 
 interface McpCommand {
   requestId: string;
@@ -43,6 +56,7 @@ interface McpCommand {
     | 'open-reference-view'
     | 'request-delete-image'
     | 'list-presets'
+    | 'save-preset-from-edit'
     | 'apply-preset'
     | 'list-applied-styles'
     | 'remove-style'
@@ -61,7 +75,7 @@ interface McpCommand {
   adjustments?: Adjustments;
   baseAdjustments?: Adjustments;
   historyIndex?: number;
-  options?: PresetSelector;
+  options?: PresetSelector & Partial<McpPresetFromEditOptions>;
   imagePaths?: string[];
   changes?: Record<string, unknown>;
   referencePath?: string;
@@ -193,13 +207,58 @@ async function syncState(path: string, generation: number): Promise<McpStateResp
   return invoke<McpStateResponse>('sync_editor_state', { path, adjustments: editor.adjustments, generation });
 }
 
-function normalizeMcpAdjustments(adjustments: Adjustments): Adjustments {
-  const normalized = normalizeLoadedAdjustments(adjustments);
-  if (normalized.curveMode === 'parametric' && normalized.parametricCurve) {
+function normalizeMcpAdjustments(adjustments: Adjustments, current: Adjustments): Adjustments {
+  const normalized = normalizeLoadedAdjustments({
+    ...adjustments,
+    nestedLookCurves: adjustments.nestedLookCurves ?? current.nestedLookCurves,
+    importedLightroomCurves: adjustments.importedLightroomCurves ?? current.importedLightroomCurves,
+  });
+  if (normalized.curveMode === 'parametric' && normalized.parametricCurve && !normalized.importedLightroomCurves) {
     return { ...normalized, curves: buildParametricCurves(normalized.parametricCurve) };
   }
-  if (normalized.curveMode !== 'parametric' && normalized.pointCurves) {
+  if (normalized.curveMode === 'parametric' && normalized.parametricCurve) {
+    // Lightroom import can bake a nested profile-look curve into `curves`
+    // while keeping the editable outer curve in `pointCurves`. Recompose when
+    // an editable input or an explicit MCP `curves` value changed; unrelated
+    // MCP edits must retain that imported baked result.
+    const editableInputsUnchanged =
+      current.curveMode === normalized.curveMode &&
+      JSON.stringify(current.parametricCurve) === JSON.stringify(normalized.parametricCurve) &&
+      JSON.stringify(current.nestedLookCurves ?? []) === JSON.stringify(normalized.nestedLookCurves ?? []) &&
+      JSON.stringify(current.pointCurves ?? current.curves) ===
+        JSON.stringify(normalized.pointCurves ?? normalized.curves);
+    const explicitCurvesEdit =
+      adjustments.curves !== undefined && JSON.stringify(adjustments.curves) !== JSON.stringify(current.curves);
+    const pointCurves =
+      explicitCurvesEdit && editableInputsUnchanged ? normalized.curves : normalized.pointCurves || normalized.curves;
+    return {
+      ...normalized,
+      pointCurves,
+      curves:
+        editableInputsUnchanged && !explicitCurvesEdit
+          ? current.curves
+          : composeParametricCurves(normalized.parametricCurve, pointCurves, normalized.nestedLookCurves, true),
+    };
+  }
+  if (normalized.curveMode !== 'parametric' && normalized.pointCurves && !normalized.importedLightroomCurves) {
     return { ...normalized, curves: normalized.pointCurves };
+  }
+  if (normalized.curveMode !== 'parametric' && normalized.pointCurves) {
+    const pointInputsUnchanged =
+      current.curveMode === normalized.curveMode &&
+      JSON.stringify(current.nestedLookCurves ?? []) === JSON.stringify(normalized.nestedLookCurves ?? []) &&
+      JSON.stringify(current.pointCurves ?? current.curves) === JSON.stringify(normalized.pointCurves);
+    const explicitCurvesEdit =
+      adjustments.curves !== undefined && JSON.stringify(adjustments.curves) !== JSON.stringify(current.curves);
+    const pointCurves = explicitCurvesEdit && pointInputsUnchanged ? normalized.curves : normalized.pointCurves;
+    return {
+      ...normalized,
+      pointCurves,
+      curves:
+        pointInputsUnchanged && !explicitCurvesEdit
+          ? current.curves
+          : composeParametricCurves(DEFAULT_PARAMETRIC_CURVE, pointCurves, normalized.nestedLookCurves, true),
+    };
   }
   return normalized;
 }
@@ -404,6 +463,18 @@ export function useMcpBridge(
         }
         if (command.kind === 'list-presets') {
           const response = await listMcpPresets(command.options ?? {});
+          await invoke('ui_response', { requestId: command.requestId, response, error: null });
+          return;
+        }
+        if (command.kind === 'save-preset-from-edit') {
+          assertCurrentDraft();
+          if (!command.options?.name || !command.options.expectedRevision)
+            throw new Error('Preset options are missing');
+          const response = await saveMcpPresetFromEdit(command.path, {
+            ...command.options,
+            name: command.options.name,
+            expectedRevision: command.options.expectedRevision,
+          });
           await invoke('ui_response', { requestId: command.requestId, response, error: null });
           return;
         }
@@ -699,7 +770,7 @@ export function useMcpBridge(
               throw new Error('Active edit changed while preparing Reset');
             }
           } else if (command.adjustments) {
-            nextAdjustments = normalizeMcpAdjustments(command.adjustments);
+            nextAdjustments = normalizeMcpAdjustments(command.adjustments, useEditorStore.getState().adjustments);
           } else {
             throw new Error('MCP adjustment command did not include adjustments');
           }

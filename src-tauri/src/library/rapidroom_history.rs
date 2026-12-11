@@ -452,7 +452,30 @@ pub(crate) fn append_history_locked(
     label: &str,
     actor: Actor,
 ) -> Result<(), String> {
-    if before == after || !after.is_object() {
+    if before == after {
+        return Ok(());
+    }
+    append_step_locked(sidecar, before, after, label, actor)
+}
+
+// A Style can change the stack without changing the rendered controls.
+pub(crate) fn append_style_history_locked(
+    sidecar: &Path,
+    before: &Value,
+    after: &Value,
+    label: &str,
+) -> Result<(), String> {
+    append_step_locked(sidecar, before, after, label, Actor::User)
+}
+
+fn append_step_locked(
+    sidecar: &Path,
+    before: &Value,
+    after: &Value,
+    label: &str,
+    actor: Actor,
+) -> Result<(), String> {
+    if !after.is_object() {
         return Ok(());
     }
     let timestamp = now_ms();

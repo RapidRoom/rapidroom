@@ -68,19 +68,20 @@ it('does not render culling previews behind the editor and catches up when the l
     useEditorStore.getState().setEditor({ selectedImage: { path: 'A' } as SelectedImage });
     useUIStore.getState().setUI({ activeView: 'editor' });
   });
+  const callsBeforeEdits = vi.mocked(invoke).mock.calls.length;
   for (let edit = 2; edit <= 6; edit++) {
     await act(async () => useProcessStore.setState({ mediumThumbnails: { A: thumb(edit), B: thumb(100) } }));
     await settle();
   }
   expect(renders()).toEqual(['A', 'B']);
-  // Pausing keeps the retained decode that load_image promotes, and doesn't send a batch per edit.
+  // Pausing keeps the retained decode that load_image promotes.
   expect(
     vi
       .mocked(invoke)
       .mock.calls.filter(([command]) => command === 'set_culling_retain_path')
       .at(-1),
   ).toEqual(['set_culling_retain_path', { path: 'A' }]);
-  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'begin_culling_preview_batch')).toHaveLength(2);
+  expect(vi.mocked(invoke).mock.calls).toHaveLength(callsBeforeEdits);
 
   // Back in the library, the latest edit is rendered once.
   await act(async () => useUIStore.getState().setUI({ activeView: 'library' }));
@@ -153,3 +154,59 @@ it('sends the retained path again when the editor closes, because opening the ed
 
   await act(async () => root.unmount());
 });
+
+it.each(['load_metadata', 'generate_culling_preview_for_path', 'set_culling_retain_path'] as const)(
+  'starts no render or decode warm-up while the editor is open when %s settles late',
+  async (pendingCommand) => {
+    const hasCachedPreview = pendingCommand === 'set_culling_retain_path';
+    const thumbKey = thumb(1).replace('_medium.jpg', '');
+    if (hasCachedPreview) {
+      useProcessStore.getState().setPreview('A', 'blob:cached', thumbKey, { width: 64, height: 48 });
+    }
+    let settleCommand: () => void = () => undefined;
+    const invokeMock = vi.mocked(invoke);
+    const invokeNormally = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command, args) => {
+      if (command !== pendingCommand) return invokeNormally(command, args);
+      return new Promise((resolve, reject) => {
+        settleCommand = () => {
+          invokeMock.mockImplementation(invokeNormally);
+          if (pendingCommand === 'generate_culling_preview_for_path') reject(new Error('Render failed'));
+          else resolve(invokeNormally(command, args));
+        };
+      });
+    });
+
+    function Harness() {
+      useCullingPreviewPrefetch(['A', 'B'], ['A'], 'A');
+      return null;
+    }
+
+    const root = createRoot(document.createElement('div'));
+    try {
+      await act(async () => root.render(<Harness />));
+      await settle();
+      expect(invokeMock).toHaveBeenCalledWith(pendingCommand, expect.objectContaining({ path: 'A' }));
+      const before = pendingCommand === 'generate_culling_preview_for_path' ? ['A'] : [];
+      expect(renders()).toEqual(before);
+
+      await act(async () => {
+        useEditorStore.getState().setEditor({ selectedImage: { path: 'A' } as SelectedImage });
+        useUIStore.getState().setUI({ activeView: 'editor' });
+      });
+      await act(async () => settleCommand());
+      await settle();
+      expect(renders()).toEqual(before);
+      expect(invokeMock.mock.calls.filter(([command]) => command === 'warm_culling_decode')).toHaveLength(0);
+
+      await act(async () => useUIStore.getState().setUI({ activeView: 'library' }));
+      await settle();
+      expect(renders()).toEqual(hasCachedPreview ? ['B'] : [...before, 'A', 'B']);
+      if (hasCachedPreview)
+        expect(invokeMock).toHaveBeenCalledWith('warm_culling_decode', { path: 'A', generation: 1 });
+      expect(useProcessStore.getState().previews.A?.thumbKey).toBe(thumbKey);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  },
+);

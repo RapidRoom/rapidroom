@@ -99,6 +99,7 @@ describe('AI depth mask results', () => {
       feather: 25,
       maskDataBase64: 'depth-of-a',
       rotation: 0,
+      anchor: expect.any(Object),
     });
     await unmount();
   });
@@ -112,7 +113,7 @@ describe('AI depth mask results', () => {
       resolve({ ...echo, maskDataBase64: 'depth-of-a' });
       await pending;
     });
-    expect(subMaskParameters()).toEqual({ ...echo, maskDataBase64: 'depth-of-a' });
+    expect(subMaskParameters()).toEqual({ ...echo, maskDataBase64: 'depth-of-a', anchor: expect.any(Object) });
     await unmount();
   });
 });
@@ -143,6 +144,9 @@ describe('AI mask results', () => {
 
   it('keep what the user changed while the model ran', async () => {
     openPhoto('/a.raw', { grow: 0, feather: 0 });
+    useEditorStore.setState(({ adjustments }) => ({
+      adjustments: { ...adjustments, lensCorrectionMode: 'auto', cameraLensCorrectionVersion: 1 },
+    }));
     let answer!: (value: unknown) => void;
     mockCommand(
       Invokes.GenerateAiSkyMask,
@@ -161,7 +165,12 @@ describe('AI mask results', () => {
       answer({ maskDataBase64: 'sky-of-a' });
       await pending;
     });
-    expect(subMaskParameters()).toEqual({ grow: 7, feather: 3, maskDataBase64: 'sky-of-a' });
+    expect(subMaskParameters()).toEqual({
+      grow: 7,
+      feather: 3,
+      maskDataBase64: 'sky-of-a',
+      anchor: expect.objectContaining({ lensCorrectionMode: 'auto', cameraLensCorrectionVersion: 1 }),
+    });
     await unmount();
   });
 

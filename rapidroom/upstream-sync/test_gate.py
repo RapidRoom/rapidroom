@@ -39,8 +39,17 @@ if a[0]=='api':
         if c.get('missing_fmt') and wf=='lint.yml':
             for j in jobs:
                 if 'steps' in j:j['steps']=[st for st in j['steps'] if st['name']!='cargo fmt']
-        if c.get('skip_compare') and wf=='regression.yml':jobs[0]['steps'][1]['conclusion']='skipped'
-        if c.get('render_change') and wf=='regression.yml':jobs[0]['steps'][1]['conclusion']='failure';jobs[0]['conclusion']='failure'
+        if wf=='regression.yml':
+            steps = {step['name']: step for step in jobs[0]['steps']}
+            compare = steps['Compare with ci-reference.json']
+            if c.get('skip_compare'):compare['conclusion']='skipped'
+            if c.get('render_change'):
+                compare['conclusion']='failure'
+                jobs[0]['conclusion']='failure'
+            if c.get('render_report'):
+                compare['conclusion']='skipped'
+                steps['Report render differences']['conclusion']=c['render_report']
+                jobs[0]['conclusion']=c['render_report']
         print(json.dumps([{'jobs':jobs}]))
     else:
         sha=parse_qs(urlparse(path).query)['head_sha'][0]
@@ -49,7 +58,9 @@ if a[0]=='api':
         for index,wf in enumerate(c['workflows'],1):
             if c.get('reg_missing') and wf=='regression.yml':continue
             if c.get('mcp_missing') and wf=='rapidroom-mcp-tests.yml':continue
-            conclusion='failure' if wf==c.get('failed') or (c.get('render_change') and wf=='regression.yml') else 'success'
+            conclusion='failure' if wf==c.get('failed') else 'success'
+            if wf=='regression.yml':
+                conclusion='failure' if c.get('render_change') else c.get('render_report', conclusion)
             rows.append({'id':index,'path':'.github/workflows/'+wf,'head_sha':sha,'status':'completed','conclusion':conclusion,'pull_requests':[{'number':7,'head':{'sha':sha},'base':{'sha':'e'*40 if c.get('stale_base') else base}}]})
         print(json.dumps({'workflow_runs':rows}))
 elif a[:2]==['issue','list']:print('')
@@ -126,7 +137,11 @@ class GateTests(unittest.TestCase):
                     {"name": "Headless CLI exit codes", "conclusion": "success"},
                 ],
                 "frontend-test.yml": [{"name": "Vitest", "conclusion": "success"}],
-                "regression.yml": [{"name": "regression", "conclusion": "success", "steps": [{"name": "Determinism (run 1 vs run 2)", "conclusion": "success"}, {"name": "Compare with ci-reference.json", "conclusion": "success"}]}],
+                "regression.yml": [{"name": "regression", "conclusion": "success", "steps": [
+                    {"name": "Determinism (run 1 vs run 2)", "conclusion": "success"},
+                    {"name": "Compare with ci-reference.json", "conclusion": "success"},
+                    {"name": "Report render differences", "conclusion": "skipped"},
+                ]}],
                 "mcp-client.yml": [{"name": "client", "conclusion": "success"}],
                 "rapidroom-mcp-tests.yml": [{"name": "MCP unit tests", "conclusion": "success"}],
                 "rapidroom-status.yml": [{"name": "check", "conclusion": "success"}, {"name": "refresh", "conclusion": "skipped"}],
@@ -228,6 +243,14 @@ class GateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertFalse(merged)
         self.assertTrue(any(a[:2] == ["issue", "create"] and "needs-human" in a and "rendering-change" in a for a in calls))
+
+    def test_render_report_requires_human_even_without_hold_labels(self):
+        for conclusion in ["success", "failure"]:
+            with self.subTest(conclusion=conclusion):
+                result, calls, merged, _ = self.run_case(render_report=conclusion)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(merged)
+                self.assertTrue(any(a[:2] == ["issue", "create"] and "rendering-change" in a for a in calls))
 
     def test_reference_change_requires_human(self):
         result, calls, merged, _ = self.run_case(reference_change=True)
