@@ -88,7 +88,12 @@ export function CullingPreview({
   isSelected: boolean;
   syncViewport: SyncViewport;
   setSyncViewport: React.Dispatch<React.SetStateAction<SyncViewport>>;
-  onContextMenu: (e: React.MouseEvent, path: string, forceSingleSelection?: boolean) => void;
+  onContextMenu: (
+    e: React.MouseEvent,
+    path: string,
+    forceSingleSelection?: boolean,
+    styleActsOnSelection?: boolean,
+  ) => void;
   onImageDoubleClick: (path: string) => void;
   hoveredPath: string | null;
   setHoveredCullingPath: (path: string | null) => void;
@@ -443,7 +448,7 @@ export function CullingPreview({
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        onContextMenu(e, image.path, true);
+        onContextMenu(e, image.path, true, true);
       }}
       onClick={handleClick}
       onWheel={handleWheel}

@@ -27,6 +27,7 @@ import {
 import { DEFAULT_DOCK_HEIGHT } from '../utils/dockHeight';
 import { pickCropGeometry } from '../utils/adjustments';
 import type { LibraryPresentation } from '../utils/libraryPresentation';
+import type { DeleteChoice, DeleteChoicePlan } from '../utils/deleteChoices';
 
 export * from './rapidroomUISlices';
 export { WORKSPACE_LAYOUT_VERSION, type NormalizedWorkspace } from './rapidroomWorkspace';
@@ -49,6 +50,13 @@ interface ConfirmModalState {
   onSecondary?(): void;
   secondaryText?: string;
   title?: string;
+}
+
+export interface DeleteChoicesModalState {
+  choices: Array<DeleteChoicePlan>;
+  isOpen: boolean;
+  note?: string;
+  onConfirm?(choice: DeleteChoice, files: Array<string>): void;
 }
 
 interface CollageModalState {
@@ -594,6 +602,7 @@ export interface UIState extends RapidRoomUIState {
   albumActionTarget: string | null;
 
   confirmModalState: ConfirmModalState;
+  deleteChoicesModalState: DeleteChoicesModalState;
   mergeModalState: MergeModalState;
   cullingModalState: CullingModalState;
   duplicatesModalState: DuplicatesModalState;
@@ -693,6 +702,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   albumActionTarget: null,
 
   confirmModalState: { isOpen: false },
+  deleteChoicesModalState: { choices: [], isOpen: false },
   mergeModalState: CLOSED_MERGE_MODAL_STATE,
   cullingModalState: { isOpen: false, pathsToCull: [] },
   duplicatesModalState: { isOpen: false, paths: [] },

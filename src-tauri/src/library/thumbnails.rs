@@ -20,7 +20,7 @@ use crate::render::image_processing::{
     apply_cpu_default_raw_processing, apply_exposure, fitted_size,
 };
 use crate::render::options::resolve_render_options;
-use crate::render::preview::cached_patched_image;
+use crate::render::preview::cached_base_image;
 use crate::render::source::{Frame, RenderSource, SourceTransform};
 use crate::render::uniforms::get_all_adjustments_from_json;
 use crate::video::engine::transparency::transparent_still;
@@ -38,9 +38,13 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::library::rapidroom_thumbnails;
 
+use crate::library::rapidroom_thumbnails::{
+    ThumbnailVerdict, remember_thumbnail_source, run_isolated, thumbnail_result_verdict,
+    thumbnail_setting_overrides,
+};
 pub(crate) use rapidroom_thumbnails::generate_single_thumbnail_and_cache;
 pub(crate) use rapidroom_thumbnails::{
-    cached_thumbnail, has_ai_patches, invalidate_renamed_thumbnails, stream_thumbnail_regeneration,
+    cached_thumbnail, invalidate_renamed_thumbnails, stream_thumbnail_regeneration,
     write_thumbnail_pair,
 };
 
@@ -89,32 +93,6 @@ pub fn emit_thumbnail_cache_setup_error(app_handle: &AppHandle, path: &str, reas
         "thumbnail-generation-error",
         serde_json::json!({ "path": path, "reason": reason }),
     );
-}
-
-/// Settings that change a thumbnail's size or the decode it comes from. Only values that differ from the
-/// defaults are named, so the key (and every thumbnail already cached) stays as it is until one is changed.
-fn thumbnail_setting_overrides(settings: &AppSettings) -> String {
-    static DEFAULTS: std::sync::LazyLock<AppSettings> =
-        std::sync::LazyLock::new(AppSettings::default);
-    let defaults = &*DEFAULTS;
-    let mut overrides = String::new();
-    macro_rules! differs {
-        ($field:ident) => {
-            // A setting that was never written (`None`) behaves as the default, so it must not change the key.
-            if settings.$field.or(defaults.$field) != defaults.$field {
-                overrides.push_str(&format!("{}:{:?};", stringify!($field), settings.$field));
-            }
-        };
-    }
-    differs!(small_thumbnail_resolution);
-    differs!(medium_thumbnail_resolution);
-    differs!(raw_highlight_compression);
-    differs!(raw_preprocessing_color_nr);
-    differs!(capture_sharpening);
-    differs!(apply_preprocessing_to_non_raws);
-    differs!(use_apple_raw9);
-    differs!(remove_hot_pixels);
-    overrides
 }
 
 pub(crate) fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
@@ -182,28 +160,6 @@ fn checkered(image: DynamicImage, source_path: &Path, longest: u32) -> DynamicIm
         Some(rgba) => over_checkerboard(&DynamicImage::ImageRgba32F(rgba)),
         None => image,
     }
-}
-
-/// Keeps `base` for the next thumbnail of the same photo, within the entry and byte bounds. An entry that
-/// is larger than the byte bound on its own is not kept (the caller still holds its own `Arc`).
-fn remember_thumbnail_source(
-    cache: &mut std::collections::HashMap<String, Arc<ThumbnailSource>>,
-    path: &str,
-    base: &Arc<ThumbnailSource>,
-    max_entries: usize,
-    max_bytes: usize,
-) {
-    cache.remove(path);
-    let bytes = |entry: &ThumbnailSource| entry.image.as_bytes().len();
-    if bytes(base) > max_bytes {
-        return;
-    }
-    let mut total: usize = cache.values().map(|entry| bytes(entry)).sum();
-    while !cache.is_empty() && (cache.len() >= max_entries || total + bytes(base) > max_bytes) {
-        let key = cache.keys().next().cloned().unwrap();
-        total -= cache.remove(&key).map_or(0, |entry| bytes(&entry));
-    }
-    cache.insert(path.to_string(), Arc::clone(base));
 }
 
 const THUMBNAIL_SOURCE_CACHE_ENTRIES: usize = 8;
@@ -310,8 +266,8 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
     let adjustments = metadata.map_or(&null_adjustments, |m| &m.adjustments);
     let preloaded_image =
         rapidroom_thumbnails::checked_thumbnail_preload(preloaded_image, fingerprint);
-    let cached_patched = preloaded_image
-        .and_then(|img| cached_patched_image(&app_handle.state::<AppState>(), img, adjustments));
+    let prepared_base = preloaded_image
+        .and_then(|img| cached_base_image(&app_handle.state::<AppState>(), img, adjustments));
 
     let always_decode_raw = settings.always_decode_raw_thumbnails.unwrap_or(false);
     let thumbnail_size = settings.medium_thumbnail_resolution.unwrap_or(1280);
@@ -389,14 +345,13 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             let mut raw_scale_factor = 1.0f32;
 
             let _decode_reservation;
-            let composite_image: Cow<DynamicImage> = if let Some(patched) = &cached_patched {
+            let composite_image: Cow<DynamicImage> = if let Some(cached) = &prepared_base {
                 if let Some(img) = preloaded_image {
-                    raw_scale_factor = crate::ai::upscale::scale_between(img, patched);
+                    raw_scale_factor = crate::ai::upscale::scale_between(img, cached);
                 }
-                Cow::Borrowed(patched)
+                Cow::Borrowed(cached)
             } else if let Some(img) = preloaded_image {
-                let prepared =
-                    image_loader::prepare_base_image(img, &source_path_str, adjustments)?;
+                let prepared = image_loader::prepare_base_image(img, &source_path_str, adjustments);
                 raw_scale_factor = crate::ai::upscale::scale_between(img, &prepared);
                 prepared
             } else {
@@ -412,17 +367,21 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 _decode_reservation =
                     reserve_thumbnail_decode(&state, &source_path, file_slice, is_raw);
                 crate::decode::as_shot::as_shot_from_bytes(&source_path_str, file_slice);
-                let (img, upscale) = rapidroom_thumbnails::composite_repair_patches(
+                let (img, upscale) = image_loader::load_and_prepare(
                     file_slice,
                     &source_path_str,
                     adjustments,
+                    true,
                     settings,
+                    None,
                 )?;
                 raw_scale_factor = upscale;
                 Cow::Owned(img)
             };
 
             let full_max_dim = composite_image.width().max(composite_image.height());
+            let original_dims =
+                crate::masks::anchor::original_dims(&composite_image, raw_scale_factor);
             let texture_limit = context.limits.max_texture_dimension_2d;
 
             let mut processing_dim = thumbnail_size;
@@ -466,6 +425,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             let base = Arc::new(ThumbnailSource {
                 hash: base_cache_hash,
                 image: Arc::new(working_image),
+                original_dims,
                 full_max_dim,
                 processing_dim,
                 raw_scale_factor,
@@ -485,18 +445,21 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             base
         };
 
+        let adjustments =
+            crate::masks::anchor::anchored(&meta.adjustments, path_str, base.original_dims);
         let (transform, total_scale) = thumbnail_transform(&base);
         let source_id = {
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             std::hash::Hash::hash(&(path_str, base.hash), &mut hasher);
             std::hash::Hasher::finish(&hasher)
         };
-        let source = RenderSource::new(&base.image, source_id, &meta.adjustments, transform);
-        let (preview_w, preview_h) = source.size();
+        let source = RenderSource::new(&base.image, source_id, &adjustments, transform);
         let scaled_crop_offset = source.crop_offset();
+        let source = source.retouched(total_scale, scaled_crop_offset, is_raw);
+        let (preview_w, preview_h) = source.size();
 
         let mask_definitions: Vec<MaskDefinition> =
-            crate::masks::generation::parse_mask_definitions(&meta.adjustments);
+            crate::masks::generation::parse_mask_definitions(&adjustments);
 
         let mask_bitmaps = crate::masks::generation::get_cached_or_generate_masks(
             &state,
@@ -506,7 +469,17 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
             preview_h,
             total_scale,
             scaled_crop_offset,
-            &meta.adjustments,
+            &adjustments,
+            Some(crate::masks::source::MaskBase {
+                image: &base.image,
+                units: base.image.width() as f32 / base.original_dims.0.max(1) as f32,
+                is_raw,
+                // As the thumbnail's own warp (get_geometry_params_from_json).
+                lateral_ca: crate::adjustments::rapidroom_lateral_ca::decoded(
+                    path_str,
+                    &adjustments,
+                ),
+            }),
         )
         .bitmaps;
 
@@ -532,8 +505,7 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                    path_str,
-                    &meta.adjustments,
+                    &source,
                     (preview_w, preview_h),
                     scaled_crop_offset,
                     {
@@ -557,10 +529,10 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
     }
 
     let _decode_reservation;
-    let final_image: Cow<DynamicImage> = if let Some(patched) = &cached_patched {
-        Cow::Borrowed(patched)
+    let final_image: Cow<DynamicImage> = if let Some(cached) = &prepared_base {
+        Cow::Borrowed(cached)
     } else if let Some(img) = preloaded_image {
-        image_loader::prepare_base_image(img, &source_path_str, adjustments)?
+        image_loader::prepare_base_image(img, &source_path_str, adjustments)
     } else {
         let is_video = is_video_file(&source_path);
         let display_only = adjustments.is_null()
@@ -588,11 +560,11 @@ pub(crate) fn generate_thumbnail_data_with_metadata(
                 .map(|image| checkered(image, &source_path, thumbnail_size));
         }
         Cow::Owned(
-            image_loader::load_and_composite(
+            image_loader::load_and_prepare(
                 file_slice,
                 &source_path_str,
                 adjustments,
-                !has_ai_patches(adjustments),
+                true,
                 settings,
                 None,
             )?
@@ -857,64 +829,9 @@ pub fn start_thumbnail_workers(app_handle: tauri::AppHandle) {
     }
 }
 
-/// Run one file's thumbnail work so that a panic in it (a decoder or an allocation failing on a hostile file)
-/// fails only that file. Without this the worker thread ends, the path stays in `processing_now` and the pool
-/// is one worker short for the rest of the session.
-fn run_isolated<T>(path: &str, work: impl FnOnce() -> T) -> Option<T> {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
-        Ok(value) => Some(value),
-        Err(_) => {
-            log::error!("Thumbnail generation panicked for '{path}'; skipping this file");
-            None
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum ThumbnailVerdict {
-    Emit,
-    Requeue,
-}
-
-/// A worker's result is only current if the sidecar and source still hash the way they did when the work
-/// began. If an edit landed meanwhile the newer render may already be on screen, so the old one is dropped
-/// and the photo goes round again (once: a second stale result is kept rather than looping).
-fn thumbnail_result_verdict(
-    hash_before: Option<&str>,
-    hash_after: Option<&str>,
-    already_retried: bool,
-) -> ThumbnailVerdict {
-    if already_retried || hash_before == hash_after {
-        ThumbnailVerdict::Emit
-    } else {
-        ThumbnailVerdict::Requeue
-    }
-}
-
 #[cfg(test)]
-mod verdict_tests {
-    use super::*;
-
-    #[test]
-    fn a_result_from_before_an_edit_is_dropped_once() {
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), Some("a"), false),
-            ThumbnailVerdict::Emit
-        );
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), Some("b"), false),
-            ThumbnailVerdict::Requeue
-        );
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), None, false),
-            ThumbnailVerdict::Requeue
-        );
-        assert_eq!(
-            thumbnail_result_verdict(Some("a"), Some("b"), true),
-            ThumbnailVerdict::Emit
-        );
-    }
-}
+#[path = "rapidroom_thumbnails_verdict_tests.rs"]
+mod verdict_tests;
 
 const MAX_QUEUED_THUMBNAILS: usize = 500;
 
@@ -1184,128 +1101,13 @@ pub(crate) fn regenerate_thumbnails(
 }
 
 #[cfg(test)]
-mod render_key_tests {
-    use super::*;
-
-    #[test]
-    fn size_and_pre_processing_settings_change_the_key_and_defaults_do_not() {
-        let defaults = AppSettings::default();
-        let key = |settings: &AppSettings| thumbnail_render_key(settings, true);
-        // The default key keeps its old shape, so existing thumbnails stay valid.
-        assert!(key(&defaults).ends_with(&format!("{:?}", defaults.always_decode_raw_thumbnails)));
-        assert_eq!(key(&defaults), key(&AppSettings::default()));
-        // A settings file written before these options existed holds `null` for them.
-        let unset = AppSettings {
-            small_thumbnail_resolution: None,
-            medium_thumbnail_resolution: None,
-            raw_highlight_compression: None,
-            raw_preprocessing_color_nr: None,
-            capture_sharpening: None,
-            apply_preprocessing_to_non_raws: None,
-            use_apple_raw9: None,
-            remove_hot_pixels: None,
-            ..AppSettings::default()
-        };
-        assert_eq!(key(&defaults), key(&unset));
-        let changes: [fn(&mut AppSettings); 8] = [
-            |s| s.medium_thumbnail_resolution = Some(1920),
-            |s| s.small_thumbnail_resolution = Some(320),
-            |s| s.raw_highlight_compression = Some(1.0),
-            |s| s.raw_preprocessing_color_nr = Some(0.9),
-            |s| s.capture_sharpening = Some(50.0),
-            |s| s.apply_preprocessing_to_non_raws = Some(true),
-            |s| s.use_apple_raw9 = Some(true),
-            |s| s.remove_hot_pixels = Some(false),
-        ];
-        let mut seen = vec![key(&defaults)];
-        for change in changes {
-            let mut settings = AppSettings::default();
-            change(&mut settings);
-            let changed = key(&settings);
-            assert!(!seen.contains(&changed), "{changed}");
-            seen.push(changed);
-        }
-    }
-
-    #[test]
-    fn cache_hash_of_one_file_differs_between_thumbnail_sizes() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("photo.png");
-        image::DynamicImage::new_rgb8(4, 4).save(&path).unwrap();
-        let path = path.to_string_lossy().to_string();
-        let larger = AppSettings {
-            medium_thumbnail_resolution: Some(1920),
-            ..AppSettings::default()
-        };
-        let a = compute_thumbnail_cache_hash(&path, b"{}", &AppSettings::default()).unwrap();
-        let b = compute_thumbnail_cache_hash(&path, b"{}", &larger).unwrap();
-        assert_ne!(a, b);
-    }
-}
+#[path = "rapidroom_thumbnails_render_key_tests.rs"]
+mod render_key_tests;
 
 #[cfg(test)]
-mod source_cache_tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    fn source(side: u32) -> Arc<ThumbnailSource> {
-        Arc::new(ThumbnailSource {
-            hash: 1,
-            image: Arc::new(DynamicImage::new_rgb8(side, side)),
-            full_max_dim: side,
-            processing_dim: side,
-            raw_scale_factor: 1.0,
-        })
-    }
-
-    #[test]
-    fn an_entry_larger_than_the_byte_bound_is_not_kept() {
-        let mut cache = HashMap::new();
-        remember_thumbnail_source(&mut cache, "small", &source(4), 8, 1000);
-        // 20 x 20 x 3 bytes is above the bound on its own.
-        let big = source(20);
-        remember_thumbnail_source(&mut cache, "big", &big, 8, 1000);
-        assert!(!cache.contains_key("big"));
-        assert!(cache.len() <= 1);
-    }
-
-    #[test]
-    fn the_entry_bound_still_holds() {
-        let mut cache = HashMap::new();
-        for index in 0..9 {
-            remember_thumbnail_source(&mut cache, &format!("p{index}"), &source(2), 8, 1 << 20);
-        }
-        assert_eq!(cache.len(), 8);
-        assert!(cache.contains_key("p8"));
-    }
-}
+#[path = "rapidroom_thumbnails_source_cache_tests.rs"]
+mod source_cache_tests;
 
 #[cfg(test)]
-mod isolation_tests {
-    use super::run_isolated;
-
-    #[test]
-    fn a_panicking_file_fails_alone_and_the_next_one_runs() {
-        let first: Option<u32> = run_isolated("bad.jpg", || panic!("decoder blew up"));
-        assert_eq!(first, None);
-        assert_eq!(run_isolated("good.jpg", || 7), Some(7));
-    }
-
-    #[test]
-    fn a_worker_thread_survives_a_panicking_file() {
-        let worker = std::thread::spawn(|| {
-            let mut done = Vec::new();
-            for name in ["a.jpg", "bad.jpg", "b.jpg"] {
-                let result = run_isolated(name, || {
-                    if name == "bad.jpg" {
-                        panic!("allocation failed");
-                    }
-                    name.len()
-                });
-                done.push(result);
-            }
-            done
-        });
-        assert_eq!(worker.join().unwrap(), vec![Some(5), None, Some(5)]);
-    }
-}
+#[path = "rapidroom_thumbnails_isolation_tests.rs"]
+mod isolation_tests;

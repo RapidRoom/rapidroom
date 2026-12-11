@@ -4,6 +4,7 @@ use crate::metadata::exif_processing::{
     format_creation_datetime, read_focal_length_35mm_from_path, read_raw_metadata_from_path,
     read_rrexif_sidecar,
 };
+use crate::metadata::export_privacy::ExportMetadataPrivacy;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::xmp;
 use crate::metadata::xmp_dom;
@@ -22,11 +23,14 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::Path;
+#[path = "rapidroom_export_metadata.rs"]
+mod rapidroom_export_metadata;
+use rapidroom_export_metadata::*;
 
 fn copy_full_exif_from_source(
     metadata: &mut Metadata,
     original_path: &Path,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
 ) -> bool {
     let Ok(source_metadata) = Metadata::new_from_path(original_path) else {
         return false;
@@ -37,7 +41,7 @@ fn copy_full_exif_from_source(
         if ifd.get_generic_ifd_nr() != 0 {
             continue;
         }
-        if strip_gps && ifd.get_ifd_type() == ExifTagGroup::GPS {
+        if privacy.strip_gps && ifd.get_ifd_type() == ExifTagGroup::GPS {
             continue;
         }
         for tag in ifd.get_tags() {
@@ -45,6 +49,7 @@ fn copy_full_exif_from_source(
             if !tag.is_writable()
                 || (crate::metadata::tiff_metadata::is_structural_tag(tag.as_u16())
                     && !is_resolution)
+                || privacy.should_skip_exif_tag(tag.as_u16())
             {
                 continue;
             }
@@ -64,14 +69,6 @@ fn encode_user_comment(comment: &str) -> Vec<u8> {
         let mut bytes = b"UNICODE\0".to_vec();
         bytes.extend(comment.encode_utf16().flat_map(u16::to_le_bytes));
         bytes
-    }
-}
-
-/// `{year}` in the Copyright text becomes the photo's capture year in the exported file only.
-fn expand_copyright_year(value: String, capture_year: Option<i32>) -> String {
-    match capture_year {
-        Some(year) => value.replace("{year}", &year.to_string()),
-        None => value,
     }
 }
 
@@ -123,25 +120,6 @@ fn apply_sidecar_field_overrides(
         None => {
             metadata.remove_tag(ExifTag::UserComment(Vec::new()));
         }
-    }
-}
-
-fn set_iso(
-    metadata: &mut Metadata,
-    iso: u32,
-    sensitivity_type: Option<u16>,
-    recommended_exposure_index: Option<u32>,
-) {
-    let effective = recommended_exposure_index.unwrap_or(iso);
-    metadata.set_tag(ExifTag::ISO(vec![effective.min(u16::MAX as u32) as u16]));
-    if let Some(sensitivity_type) = sensitivity_type {
-        metadata.set_tag(ExifTag::SensitivityType(vec![sensitivity_type]));
-    }
-    if effective > u16::MAX as u32 || recommended_exposure_index.is_some() {
-        metadata.set_tag(ExifTag::RecommendedExposureIndex(vec![effective]));
-    }
-    if iso > u16::MAX as u32 {
-        metadata.set_tag(ExifTag::ISOSpeed(vec![iso]));
     }
 }
 
@@ -326,7 +304,7 @@ pub fn write_image_with_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     output_format: &str,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     xmp: &ExportXmp,
     dpi: Option<u16>,
     is_srgb: bool,
@@ -348,11 +326,11 @@ pub fn write_image_with_metadata(
         image_bytes,
         original_path_str,
         file_type,
-        strip_gps,
+        privacy,
         dpi,
         is_srgb,
     )?;
-    embed_xmp(image_bytes, original_path_str, file_type, strip_gps, xmp);
+    embed_xmp(image_bytes, original_path_str, file_type, privacy, xmp);
 
     Ok(())
 }
@@ -361,7 +339,7 @@ fn write_exif_metadata(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     file_type: FileExtension,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     dpi: Option<u16>,
     is_srgb: bool,
 ) -> Result<(), String> {
@@ -378,7 +356,7 @@ fn write_exif_metadata(
     };
 
     let Some(mut metadata) =
-        collect_metadata_from_source(original_path_str, strip_gps, dimensions, is_srgb)
+        collect_metadata_from_source(original_path_str, privacy, dimensions, is_srgb)
     else {
         return Ok(());
     };
@@ -408,7 +386,7 @@ fn write_exif_metadata(
 
 pub fn collect_metadata_from_source(
     original_path_str: &str,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     dimensions: Option<(u32, u32)>,
     is_srgb: bool,
 ) -> Option<Metadata> {
@@ -421,7 +399,7 @@ pub fn collect_metadata_from_source(
     let mut metadata = Metadata::new();
 
     let full_exif_copied = !is_raw_file(original_path_str)
-        && copy_full_exif_from_source(&mut metadata, original_path, strip_gps);
+        && copy_full_exif_from_source(&mut metadata, original_path, privacy);
     let mut source_read_success = full_exif_copied;
 
     let raw_metadata = if is_raw_file(original_path_str) {
@@ -651,7 +629,7 @@ pub fn collect_metadata_from_source(
         }
     }
 
-    if !strip_gps {
+    if !privacy.strip_gps {
         if is_raw_file(original_path_str) {
             if let Some(gps) = raw_metadata.and_then(|meta| meta.exif.gps) {
                 apply_gps_from_rawler(&mut metadata, gps);
@@ -734,10 +712,10 @@ fn embed_xmp(
     image_bytes: &mut Vec<u8>,
     original_path_str: &str,
     file_type: FileExtension,
-    strip_gps: bool,
+    privacy: ExportMetadataPrivacy,
     xmp: &ExportXmp,
 ) {
-    let source_xmp = if strip_gps || is_raw_file(original_path_str) {
+    let source_xmp = if !privacy.should_copy_source_xmp() || is_raw_file(original_path_str) {
         None
     } else {
         read_source_xmp(Path::new(original_path_str))
@@ -774,41 +752,6 @@ fn read_source_xmp(path: &Path) -> Option<String> {
 
 fn build_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String> {
     build_export_xmp_with_merge(xmp, source_xmp, true)
-}
-
-fn build_minimal_export_xmp(xmp: &ExportXmp, source_xmp: Option<&str>) -> Option<String> {
-    build_export_xmp_with_merge(xmp, source_xmp, false)
-}
-
-fn build_export_xmp_with_merge(
-    xmp: &ExportXmp,
-    source_xmp: Option<&str>,
-    merge_source: bool,
-) -> Option<String> {
-    let mut keywords = xmp.keywords.clone();
-    for tag in source_xmp.map(xmp::extract_xmp_tags).unwrap_or_default() {
-        push_keyword(&mut keywords, &tag);
-    }
-
-    let description = export_xmp_description(xmp, &keywords, &xmp.hierarchy);
-    if merge_source
-        && let Some(merged) = source_xmp.and_then(|source| merge_source_xmp(source, &keywords, xmp))
-    {
-        return Some(merged);
-    }
-    if description.is_empty() {
-        return None;
-    }
-
-    Some(format!(
-        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
-<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" x:xmptk=\"RapidRAW\">\n \
-<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n\
-{} </rdf:RDF>\n\
-</x:xmpmeta>\n\
-<?xpacket end=\"w\"?>",
-        description
-    ))
 }
 
 fn export_xmp_description(xmp: &ExportXmp, keywords: &[String], hierarchy: &[String]) -> String {
@@ -1053,7 +996,12 @@ pub fn encode_converted_image(
     source_path_str: &str,
 ) -> Result<Vec<u8>, String> {
     let dimensions = image::GenericImageView::dimensions(image);
-    let metadata = collect_metadata_from_source(source_path_str, false, Some(dimensions), false);
+    let metadata = collect_metadata_from_source(
+        source_path_str,
+        ExportMetadataPrivacy::default(),
+        Some(dimensions),
+        false,
+    );
 
     match extension.to_lowercase().as_str() {
         "tif" | "tiff" => {
@@ -1138,483 +1086,17 @@ const EXIF_COLOR_SPACE_SRGB: u16 = 1;
 const EXIF_COLOR_SPACE_UNCALIBRATED: u16 = 0xFFFF;
 
 #[cfg(test)]
-fn find_png_chunk(bytes: &[u8], wanted: &[u8; 4]) -> Option<usize> {
-    let mut pos = 8usize;
-    while pos + 8 <= bytes.len() {
-        let length = u32::from_be_bytes(bytes[pos..pos + 4].try_into().ok()?) as usize;
-        let chunk_type = &bytes[pos + 4..pos + 8];
-        if chunk_type == wanted {
-            return Some(pos);
-        }
-        pos += 8 + length + 4;
-    }
-    None
-}
+#[path = "rapidroom_export_metadata_export_exif_tests.rs"]
+mod export_exif_tests;
 
 #[cfg(test)]
-mod export_exif_tests {
-    use super::*;
-
-    #[test]
-    fn iso_export_uses_the_standard_long_value_encoding() {
-        let mut ordinary = Metadata::new();
-        set_iso(&mut ordinary, 800, None, None);
-        assert!(matches!(
-            ordinary.get_tag(&ExifTag::ISO(Vec::new())).next(),
-            Some(ExifTag::ISO(values)) if values == &[800]
-        ));
-        assert!(
-            ordinary
-                .get_tag(&ExifTag::ISOSpeed(Vec::new()))
-                .next()
-                .is_none()
-        );
-        assert!(
-            ordinary
-                .get_tag(&ExifTag::RecommendedExposureIndex(Vec::new()))
-                .next()
-                .is_none()
-        );
-
-        let mut high = Metadata::new();
-        set_iso(&mut high, 102400, None, None);
-        assert!(matches!(
-            high.get_tag(&ExifTag::ISO(Vec::new())).next(),
-            Some(ExifTag::ISO(values)) if values == &[u16::MAX]
-        ));
-        assert!(matches!(
-            high.get_tag(&ExifTag::ISOSpeed(Vec::new())).next(),
-            Some(ExifTag::ISOSpeed(values)) if values == &[102400]
-        ));
-        assert!(matches!(
-            high.get_tag(&ExifTag::RecommendedExposureIndex(Vec::new())).next(),
-            Some(ExifTag::RecommendedExposureIndex(values)) if values == &[102400]
-        ));
-
-        let mut standard = Metadata::new();
-        set_iso(&mut standard, u16::MAX as u32, Some(2), Some(102400));
-        assert!(matches!(
-            standard.get_tag(&ExifTag::SensitivityType(Vec::new())).next(),
-            Some(ExifTag::SensitivityType(values)) if values == &[2]
-        ));
-        assert!(matches!(
-            standard.get_tag(&ExifTag::RecommendedExposureIndex(Vec::new())).next(),
-            Some(ExifTag::RecommendedExposureIndex(values)) if values == &[102400]
-        ));
-    }
-}
+#[path = "rapidroom_export_metadata_export_xmp_merge_tests.rs"]
+mod export_xmp_merge_tests;
 
 #[cfg(test)]
-mod export_xmp_merge_tests {
-    use super::*;
-
-    fn source(body: &str) -> String {
-        format!(
-            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description r:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:develop="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:orient="http://ns.adobe.com/tiff/1.0/" xmlns:e="http://ns.adobe.com/exif/1.0/">{body}</r:Description></r:RDF></x:xmpmeta>"#
-        )
-    }
-
-    #[test]
-    fn oversized_source_xmp_falls_back_to_a_valid_jpeg_metadata_segment() {
-        let dir = tempfile::tempdir().unwrap();
-        let source_path = dir.path().join("source.png");
-        let oversized = source(&format!(
-            "<dc:subject><r:Bag><r:li>source</r:li></r:Bag></dc:subject><foreign:History xmlns:foreign=\"urn:foreign\">{}</foreign:History>",
-            "x".repeat(70_000)
-        ));
-        let image = image::DynamicImage::new_rgb8(1, 1);
-        let mut source_bytes = Vec::new();
-        image
-            .write_with_encoder(image::codecs::png::PngEncoder::new(&mut source_bytes))
-            .unwrap();
-        embed_png_xmp(&mut source_bytes, &oversized);
-        std::fs::write(&source_path, source_bytes).unwrap();
-
-        let xmp = ExportXmp::from_metadata(&ImageMetadata {
-            rating: 3,
-            tags: Some(vec!["user:a".into()]),
-            ..ImageMetadata::default()
-        });
-        let mut jpeg = vec![0xff, 0xd8, 0xff, 0xd9];
-        embed_xmp(
-            &mut jpeg,
-            source_path.to_str().unwrap(),
-            FileExtension::JPEG,
-            false,
-            &xmp,
-        );
-
-        assert_eq!(&jpeg[..4], &[0xff, 0xd8, 0xff, 0xe1]);
-        let segment_len = u16::from_be_bytes([jpeg[4], jpeg[5]]) as usize;
-        assert!(segment_len > 2 && segment_len + 4 <= jpeg.len());
-        let text = String::from_utf8_lossy(&jpeg);
-        assert!(text.contains("<xmp:Rating>3</xmp:Rating>"));
-        assert!(text.contains("<rdf:li>a</rdf:li>"));
-        assert!(text.contains("<rdf:li>source</rdf:li>"));
-        assert!(!text.contains("foreign:History"));
-    }
-
-    #[test]
-    fn decoded_source_keywords_round_trip_once() {
-        let input = source(
-            "<dc:subject><r:Bag><r:li>Literal &amp;amp; token</r:li><r:li>R&amp;D &lt;東京&gt;</r:li></r:Bag></dc:subject>",
-        );
-        let expected = xmp::extract_xmp_tags(&input);
-        assert_eq!(expected, vec!["Literal &amp; token", "R&D <東京>"]);
-        let output = build_export_xmp(
-            &ExportXmp::from_metadata(&ImageMetadata::default()),
-            Some(&input),
-        )
-        .unwrap();
-        assert_eq!(xmp::extract_xmp_tags(&output), expected);
-    }
-
-    #[test]
-    fn explicit_rating_and_flag_clears_replace_embedded_values() {
-        for (body, metadata) in [
-            (
-                "<xmp:Rating>5</xmp:Rating>",
-                ImageMetadata {
-                    rating_is_explicit: true,
-                    ..Default::default()
-                },
-            ),
-            (
-                "<xmp:Rating>-1</xmp:Rating>",
-                ImageMetadata {
-                    flag_is_explicit: true,
-                    ..Default::default()
-                },
-            ),
-        ] {
-            let output =
-                build_export_xmp(&ExportXmp::from_metadata(&metadata), Some(&source(body)))
-                    .unwrap();
-            assert_eq!(xmp_dom::metadata(&output).rating, Some(0));
-        }
-        let output = build_export_xmp(
-            &ExportXmp::from_metadata(&ImageMetadata::default()),
-            Some(&source("<xmp:Rating>5</xmp:Rating>")),
-        )
-        .unwrap();
-        assert_eq!(xmp_dom::metadata(&output).rating, Some(5));
-    }
-
-    #[test]
-    fn rendered_export_removes_aliased_source_edits_and_dimensions() {
-        let input = source(r#"<develop:Exposure2012>2</develop:Exposure2012><develop:Mask><r:Description develop:Exposure2012="3"/></develop:Mask><orient:Orientation>6</orient:Orientation><orient:ImageWidth>999</orient:ImageWidth><e:PixelYDimension>888</e:PixelYDimension><r:Description r:about="nested" orient:Orientation="8"/>"#).replace("r:about=\"\"", "r:about=\"\" develop:Contrast2012=\"42\" orient:ImageLength=\"777\"");
-        let output = build_export_xmp(
-            &ExportXmp::from_metadata(&ImageMetadata::default()),
-            Some(&input),
-        )
-        .unwrap();
-        for stale in [
-            "Exposure2012",
-            "Contrast2012",
-            "<orient:Orientation>",
-            "ImageWidth",
-            "ImageLength",
-            "PixelYDimension",
-        ] {
-            assert!(
-                !output.contains(stale),
-                "stale rendered-image property {stale}"
-            );
-        }
-        assert!(output.contains("r:about=\"nested\" orient:Orientation=\"8\""));
-        xmp_dom::validate(&output).unwrap();
-    }
-
-    #[test]
-    fn export_merge_preserves_unrelated_subjects_and_rebound_prefixes() {
-        let foreign = r#"<r:Description r:about="other" xmlns:orient="http://ns.adobe.com/tiff/1.0/" orient:Orientation="8"><orient:ImageWidth>42</orient:ImageWidth></r:Description>"#;
-        let input = source(r#"<crs:Exposure2012 xmlns:crs="urn:foreign">keep</crs:Exposure2012><tiff:Orientation xmlns:tiff="urn:foreign">keep too</tiff:Orientation>"#).replace("</r:RDF>", &format!("{foreign}</r:RDF>"));
-        let output = build_export_xmp(
-            &ExportXmp::from_metadata(&ImageMetadata::default()),
-            Some(&input),
-        )
-        .unwrap();
-        assert!(output.contains(foreign));
-        assert!(output.contains("urn:foreign\">keep"));
-        assert!(output.contains("urn:foreign\">keep too"));
-        xmp_dom::validate(&output).unwrap();
-    }
-}
+#[path = "rapidroom_export_metadata_xmp_keyword_tests.rs"]
+mod xmp_keyword_tests;
 
 #[cfg(test)]
-mod xmp_keyword_tests {
-    use super::*;
-    use image::{DynamicImage, ImageFormat, RgbImage};
-    use std::fs;
-
-    fn tags(values: &[&str]) -> Vec<String> {
-        values.iter().map(|s| s.to_string()).collect()
-    }
-
-    fn encode(format: &str) -> Vec<u8> {
-        let image = DynamicImage::ImageRgb8(RgbImage::from_pixel(16, 8, image::Rgb([200, 80, 40])));
-        if format == "webp" {
-            return webp::Encoder::from_image(&image)
-                .unwrap()
-                .encode(90.0)
-                .to_vec();
-        }
-        let image_format = if format == "png" {
-            ImageFormat::Png
-        } else {
-            ImageFormat::Jpeg
-        };
-        let mut cursor = Cursor::new(Vec::new());
-        image.write_to(&mut cursor, image_format).unwrap();
-        cursor.into_inner()
-    }
-
-    fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-        haystack.windows(needle.len()).position(|w| w == needle)
-    }
-
-    fn render_jxl_pixels(bytes: &[u8]) -> (u32, u32, Vec<f32>) {
-        let image = jxl_oxide::JxlImage::builder()
-            .read(Cursor::new(bytes))
-            .unwrap();
-        let render = image.render_frame(0).unwrap();
-        let mut stream = render.stream();
-        let width = stream.width();
-        let height = stream.height();
-        let mut pixels = vec![0.0; (width * height * stream.channels()) as usize];
-        assert_eq!(stream.write_to_buffer(&mut pixels), pixels.len());
-        (width, height, pixels)
-    }
-
-    fn export_with_keywords(format: &str) -> Vec<u8> {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("source.png");
-        fs::write(&source, encode("png")).unwrap();
-        let mut bytes = encode(format);
-        let keywords = tags(&["Beach", "Tom & Jerry"]);
-        write_image_with_metadata(
-            &mut bytes,
-            source.to_str().unwrap(),
-            format,
-            false,
-            &ExportXmp::from_metadata(&ImageMetadata {
-                tags: Some(keywords),
-                ..ImageMetadata::default()
-            }),
-            None,
-            true,
-        )
-        .unwrap();
-        bytes
-    }
-
-    #[test]
-    fn keywords_drop_color_labels_and_user_prefix() {
-        let keywords = ExportXmp::from_metadata(&ImageMetadata {
-            tags: Some(tags(&[
-                "color:red",
-                "user:Beach",
-                "Beach",
-                "sunset",
-                "user: ",
-            ])),
-            ..ImageMetadata::default()
-        })
-        .keywords;
-        assert_eq!(keywords, tags(&["Beach", "sunset"]));
-    }
-
-    #[test]
-    fn packet_escapes_xml() {
-        let xmp = ExportXmp::from_metadata(&ImageMetadata {
-            tags: Some(tags(&["Tom & Jerry", "<b>"])),
-            ..ImageMetadata::default()
-        });
-        let packet = build_export_xmp(&xmp, None).unwrap();
-        assert!(packet.contains("<rdf:li>Tom &amp; Jerry</rdf:li>"));
-        assert!(packet.contains("<rdf:li>&lt;b&gt;</rdf:li>"));
-    }
-
-    #[test]
-    fn jpeg_export_carries_keywords_after_jfif_and_exif() {
-        let bytes = export_with_keywords("jpg");
-        let xmp_pos = find(&bytes, b"http://ns.adobe.com/xap/1.0/\0").unwrap();
-        if let Some(exif_pos) = find(&bytes, b"Exif\0\0") {
-            assert!(exif_pos < xmp_pos);
-        }
-        assert!(find(&bytes, b"<rdf:li>Tom &amp; Jerry</rdf:li>").is_some());
-        image::load_from_memory_with_format(&bytes, ImageFormat::Jpeg).unwrap();
-    }
-
-    #[test]
-    fn jxl_export_preserves_source_exif_in_container() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("source.jpg");
-        let mut source_bytes = encode("jpg");
-        let mut source_metadata = Metadata::new();
-        source_metadata.set_tag(ExifTag::Make("Sony".to_string()));
-        source_metadata.set_tag(ExifTag::ExifImageWidth(vec![16]));
-        source_metadata.set_tag(ExifTag::ExifImageHeight(vec![8]));
-        source_metadata.set_tag(ExifTag::GPSLatitudeRef("N".to_string()));
-        source_metadata
-            .write_to_vec(&mut source_bytes, FileExtension::JPEG)
-            .unwrap();
-        fs::write(&source, source_bytes).unwrap();
-
-        let jxl_bytes = jxl_encoder::LosslessConfig::new()
-            .encode(&[200, 80, 40], 1, 1, jxl_encoder::PixelLayout::Rgb8)
-            .unwrap();
-        let xmp = ExportXmp::from_metadata(&ImageMetadata::default());
-
-        let mut output = jxl_bytes.clone();
-        write_image_with_metadata(
-            &mut output,
-            source.to_str().unwrap(),
-            "jxl",
-            false,
-            &xmp,
-            None,
-            true,
-        )
-        .unwrap();
-
-        let output_metadata = Metadata::new_from_vec(&output, FileExtension::JXL).unwrap();
-        assert!(matches!(
-            output_metadata
-                .get_tag(&ExifTag::Make(String::new()))
-                .next(),
-            Some(ExifTag::Make(make)) if make == "Sony"
-        ));
-        assert!(matches!(
-            output_metadata
-                .get_tag(&ExifTag::ExifImageWidth(Vec::new()))
-                .next(),
-            Some(ExifTag::ExifImageWidth(width)) if width == &vec![1u32]
-        ));
-        assert!(matches!(
-            output_metadata
-                .get_tag(&ExifTag::ExifImageHeight(Vec::new()))
-                .next(),
-            Some(ExifTag::ExifImageHeight(height)) if height == &vec![1u32]
-        ));
-        assert!(
-            output_metadata
-                .get_tag(&ExifTag::GPSLatitudeRef(String::new()))
-                .next()
-                .is_some()
-        );
-
-        let jxlc_type = find(&output, b"jxlc").unwrap();
-        let codestream_start = jxlc_type + b"jxlc".len();
-        assert_eq!(
-            &output[codestream_start..codestream_start + jxl_bytes.len()],
-            jxl_bytes.as_slice()
-        );
-        assert_eq!(render_jxl_pixels(&output), render_jxl_pixels(&jxl_bytes));
-
-        let mut without_gps = jxl_bytes;
-        write_image_with_metadata(
-            &mut without_gps,
-            source.to_str().unwrap(),
-            "jxl",
-            true,
-            &xmp,
-            None,
-            true,
-        )
-        .unwrap();
-        let stripped_metadata = Metadata::new_from_vec(&without_gps, FileExtension::JXL).unwrap();
-        assert!(
-            stripped_metadata
-                .get_tag(&ExifTag::GPSLatitudeRef(String::new()))
-                .next()
-                .is_none()
-        );
-        let decoded = jxl_oxide::JxlImage::builder()
-            .read(Cursor::new(output.as_slice()))
-            .unwrap();
-        assert_eq!(decoded.num_loaded_keyframes(), 1);
-        decoded.render_frame(0).unwrap();
-    }
-
-    #[test]
-    fn png_export_carries_keywords() {
-        let bytes = export_with_keywords("png");
-        let xmp_pos = find(&bytes, b"iTXtXML:com.adobe.xmp").unwrap();
-        assert!(xmp_pos < find_png_chunk(&bytes, b"IDAT").unwrap());
-        assert!(find(&bytes, b"<rdf:li>Beach</rdf:li>").is_some());
-        // The png decoder verifies chunk CRCs.
-        image::load_from_memory_with_format(&bytes, ImageFormat::Png).unwrap();
-    }
-
-    #[test]
-    fn webp_export_carries_keywords_with_vp8x_flag() {
-        let mut simple = encode("webp");
-        assert_eq!(&simple[12..16], b"VP8 ");
-        assert!(convert_webp_to_extended(&mut simple));
-        let xmp = ExportXmp::from_metadata(&ImageMetadata {
-            tags: Some(tags(&["Beach"])),
-            ..ImageMetadata::default()
-        });
-        embed_xmp(
-            &mut simple,
-            "unused-source.webp",
-            FileExtension::WEBP,
-            true,
-            &xmp,
-        );
-        assert_eq!(&simple[12..16], b"VP8X");
-        assert_eq!(&simple[24..30], &[15, 0, 0, 7, 0, 0]);
-
-        let bytes = export_with_keywords("webp");
-        assert_eq!(&bytes[12..16], b"VP8X");
-        assert_ne!(bytes[20] & 0x04, 0);
-        let riff_size = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-        assert_eq!(riff_size + 8, bytes.len());
-        assert!(find(&bytes, b"XMP ").is_some());
-        image::load_from_memory_with_format(&bytes, ImageFormat::WebP).unwrap();
-    }
-
-    #[test]
-    fn exports_write_hierarchical_keywords_as_lightroom_does() {
-        let metadata = ImageMetadata {
-            tags: Some(vec!["user:Places|Europe|Paris".into(), "user:beach".into()]),
-            ..Default::default()
-        };
-        let packet = build_export_xmp(&ExportXmp::from_metadata(&metadata), None).unwrap();
-        let parsed = crate::metadata::xmp_dom::metadata(&packet);
-        assert_eq!(parsed.tags, ["Places", "Europe", "Paris", "beach"]);
-        assert_eq!(parsed.hierarchy, ["Places|Europe|Paris"]);
-    }
-}
-
-#[cfg(test)]
-mod copyright_year_tests {
-    use super::*;
-
-    fn copyright(year: Option<i32>) -> (HashMap<String, String>, Metadata) {
-        let map = HashMap::from([("Copyright".into(), "© {year} Archive".into())]);
-        let mut metadata = Metadata::new();
-        apply_sidecar_field_overrides(&mut metadata, &map, year);
-        (map, metadata)
-    }
-
-    #[test]
-    fn copyright_year_is_expanded_only_in_the_export_value() {
-        let (map, metadata) = copyright(Some(2025));
-        assert_eq!(map["Copyright"], "© {year} Archive");
-        assert!(matches!(
-            metadata
-                .get_tag(&ExifTag::Copyright(String::new()))
-                .next(),
-            Some(ExifTag::Copyright(value)) if value == "© 2025 Archive"
-        ));
-        let (_, metadata) = copyright(None);
-        assert!(matches!(
-            metadata
-                .get_tag(&ExifTag::Copyright(String::new()))
-                .next(),
-            Some(ExifTag::Copyright(value)) if value == "© {year} Archive"
-        ));
-    }
-}
+#[path = "rapidroom_export_metadata_copyright_year_tests.rs"]
+mod copyright_year_tests;

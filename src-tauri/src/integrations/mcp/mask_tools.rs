@@ -630,6 +630,7 @@ mod tests {
             source_time: None,
             footage: false,
             lens_source: None,
+            lateral_ca: None,
         };
         let edit = json!({"orientationSteps":1,"crop":{"x":4,"y":8,"width":16,"height":32}});
         assert_eq!(
@@ -673,7 +674,7 @@ mod tests {
             rendered.height(),
             1.0,
             offset,
-            None,
+            crate::masks::generation::MaskContent::default(),
         )
         .unwrap();
         assert_eq!(matte.get_pixel(10, 30).0, [255]);
@@ -714,7 +715,7 @@ mod tests {
             rendered.height(),
             1.0,
             offset,
-            None,
+            crate::masks::generation::MaskContent::default(),
         )
         .unwrap();
         // View fractions times the 40x60 output: x 4-24, y 6-24, notch x 14-24, y 6-15.

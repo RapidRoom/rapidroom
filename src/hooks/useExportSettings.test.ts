@@ -3,12 +3,13 @@ import { createElement } from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
-import { useExportSettings } from './useExportSettings';
+import { resetExportSessionSettings, useExportSettings } from './useExportSettings';
 import { ExportPreset, SharpenAmount, SharpenTarget } from '../types/export';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 async function mountSettings() {
+  resetExportSessionSettings();
   const result: { current: ReturnType<typeof useExportSettings> | null } = { current: null };
   function Harness() {
     result.current = useExportSettings();
@@ -75,5 +76,26 @@ describe('useExportSettings print resolution', () => {
       await act(async () => settings.current.handleApplyPreset({ ...preset, dpi }));
       expect(settings.current.dpi).toBe(96);
     }
+  });
+});
+
+describe('useExportSettings private metadata', () => {
+  it('defaults to on and preserves explicit and legacy preset values', async () => {
+    const settings = await mountSettings();
+    expect(settings.current.stripPrivateMetadata).toBe(true);
+    expect(settings.current.currentSettingsObject.stripPrivateMetadata).toBe(true);
+
+    const saved = { ...settings.current.currentSettingsObject, id: 'share', name: 'Share' } as ExportPreset;
+    expect(saved.stripPrivateMetadata).toBe(true);
+
+    const { stripPrivateMetadata: _omitted, ...legacy } = saved;
+    await act(async () => settings.current.handleApplyPreset(legacy as ExportPreset));
+    expect(settings.current.stripPrivateMetadata).toBe(false);
+
+    await act(async () => settings.current.handleApplyPreset(saved));
+    expect(settings.current.stripPrivateMetadata).toBe(true);
+
+    await act(async () => settings.current.handleApplyPreset({ ...saved, stripPrivateMetadata: false }));
+    expect(settings.current.stripPrivateMetadata).toBe(false);
   });
 });

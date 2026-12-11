@@ -6,7 +6,7 @@ import { ImageFile, ImageFlag } from '../types/library';
 import { Panel } from '../types/ui';
 import { ExifOverlay, LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { ToolType } from '../types/masks';
-import { comboCandidates, comboMapFor, normalizeCombo, refreshKeyboardLayout } from '../utils/keyboardUtils';
+import { comboCandidates, comboMapFor, refreshKeyboardLayout, speedEditKeyCode } from '../utils/keyboardUtils';
 import {
   canvasToolState,
   cancelCanvasTool,
@@ -30,6 +30,8 @@ import { createResetAdjustmentsWithLensDefaults } from '../utils/rawLensDefaults
 import { rememberAppliedStyleStack } from '../utils/appliedPreset';
 import { editStack } from '../utils/photoStacks';
 import { useLibraryActions } from './useLibraryActions';
+import { favoritePresetShortcutActions, useFavoritePresetCatalog } from './rapidroom/useFavoritePresetShortcuts';
+import { isFavoritePresetAction } from '../utils/rapidroom/presetShortcuts';
 import { pointColorScope, selectedPointColorTarget, removePointColor } from '../utils/pointColorCommands';
 import { registerAppActions, executeAppAction } from '../utils/appActions';
 import { fitPercent as getFitPercent, getDpr, percentFromTransform, stepZoomIn, stepZoomOut } from '../utils/zoom';
@@ -131,6 +133,8 @@ export const useKeyboardShortcuts = ({
     if (media) media.setFlag(flag);
     else handleSetFlag(flag);
   };
+
+  useFavoritePresetCatalog();
 
   const sortedListRef = useRef(sortedImageList);
   useEffect(() => {
@@ -273,6 +277,7 @@ export const useKeyboardShortcuts = ({
     };
 
     const actions: Record<string, ShortcutAction> = {
+      ...favoritePresetShortcutActions(setAdjustments),
       point_color_picker: {
         shouldFire: (s: StoreState) =>
           s.ui.activeView === 'editor' &&
@@ -776,6 +781,14 @@ export const useKeyboardShortcuts = ({
           s.ui.setPanel(Panel.Presets);
         },
       },
+      focus_preset_search: {
+        shouldFire: (s: StoreState) =>
+          (s.ui.activeView === 'library' || s.ui.activeView === 'editor') && !s.ui.isFullScreen,
+        execute: (e: KeyboardEvent, s: StoreState) => {
+          e.preventDefault();
+          s.ui.requestPresetSearchFocus();
+        },
+      },
       toggle_metadata: {
         shouldFire: () => true,
         execute: (e: KeyboardEvent, s: StoreState) => {
@@ -1131,10 +1144,10 @@ export const useKeyboardShortcuts = ({
         match: (e: KeyboardEvent, s: StoreState) =>
           s.editor.isSpeedEditActive &&
           !!s.editor.selectedImage &&
-          (normalizeCombo(e, s.settings.osPlatform).at(-1) ?? '') in SPEED_EDIT_IMAGE_DIRECTIONS,
+          speedEditKeyCode(e, s.settings.osPlatform) in SPEED_EDIT_IMAGE_DIRECTIONS,
         execute: (e: KeyboardEvent, s: StoreState) => {
           e.preventDefault();
-          selectAdjacentImage(s, SPEED_EDIT_IMAGE_DIRECTIONS[normalizeCombo(e, s.settings.osPlatform).at(-1)!]);
+          selectAdjacentImage(s, SPEED_EDIT_IMAGE_DIRECTIONS[speedEditKeyCode(e, s.settings.osPlatform)]);
         },
       },
       {
@@ -1344,7 +1357,10 @@ export const useKeyboardShortcuts = ({
       }
 
       if (action) {
-        if (event.repeat && (action === 'toggle_fullscreen' || action === 'toggle_window_fullscreen')) {
+        if (
+          event.repeat &&
+          (action === 'toggle_fullscreen' || action === 'toggle_window_fullscreen' || isFavoritePresetAction(action))
+        ) {
           event.preventDefault();
           return;
         }

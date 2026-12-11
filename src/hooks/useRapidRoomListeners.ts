@@ -5,6 +5,7 @@ import { showHistoryWarning } from '../utils/savedHistory';
 import { refreshAlbumTree } from '../utils/albums';
 import { listen as tauriListen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Progress, StackMember, ImageFlag } from '../types/library';
+import type { ExportClampedPhoto } from '../utils/rapidroom/exportGpuLimit';
 import type { TransferSummary } from '../utils/fileTransfers';
 import type { ExternalEditSession, OpenedFiles } from '../store/useProcessStore';
 import {
@@ -29,6 +30,7 @@ export interface TauriEventPayloads {
     exported?: number;
     skipped?: number;
     instagramOutputFolder?: string | null;
+    clampedExports?: ExportClampedPhoto[];
   } | null;
   'display-changed': null;
   'edit-history-warning': { path: string; warning: string };

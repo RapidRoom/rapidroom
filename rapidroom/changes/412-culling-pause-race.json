@@ -1,0 +1,13 @@
+{
+  "id": "412-culling-pause-race",
+  "title": "Prevent pending culling work from starting a render behind the editor",
+  "category": "performance",
+  "landed": "2026-12-06",
+  "authors": ["yojen7", "elhigu"],
+  "source": "RapidRoom follow-up to elhigu/RapidRAW@1a8bd607",
+  "commits": ["https://github.com/elhigu/RapidRAW/commit/1a8bd607636fbce06964ddc10cb3b9616ac3a14a"],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "Opening the editor pauses pending renders and retries even when the selected photo's metadata or render completes after the switch. The editor can still reuse a decode that was already running."
+}

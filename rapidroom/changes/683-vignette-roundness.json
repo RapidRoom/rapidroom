@@ -1,0 +1,13 @@
+{
+  "id": "vignette-roundness-positive",
+  "title": "Vignette roundness above 0 reshapes the vignette instead of flattening it",
+  "category": "fix",
+  "landed": "2026-12-04",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": true,
+  "notes": "Positive vignette roundness used to shrink the shaping exponent toward 0, so at +100 the whole frame received one flat tint. Positive values now stretch the vignette from the circle (roundness 0) toward the frame's own aspect, keeping the same strength and the same distance at the left and right edges. Roundness 0 and negative values render exactly as before; saved edits with a positive roundness look different. Lightroom presets and XMP now map Post-Crop Vignette Roundness to this scale (Lightroom 0 follows the frame, +100 is a circle) and export maps it back."
+}
