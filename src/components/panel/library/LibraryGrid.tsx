@@ -14,6 +14,7 @@ import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useAspectRatioMap } from '../../../hooks/useAspectRatioMap';
 import { useThumbnailRequestQueue } from '../../../hooks/useThumbnailRequestQueue';
 import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
+import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 
 const ListRow = (props: React.ComponentProps<typeof Row>): React.ReactElement => <Row {...props} />;
 
@@ -580,12 +581,12 @@ export default function LibraryGrid(props: any) {
       } else if (itemBottom > scrollTop + clientHeight) {
         element.scrollTo({
           top: Math.min(targetTop, itemBottom - clientHeight + SCROLL_OFFSET),
-          behavior: 'smooth',
+          behavior: followScrollBehavior(),
         });
       } else if (targetTop < scrollTop) {
         element.scrollTo({
           top: Math.max(0, targetTop - SCROLL_OFFSET),
-          behavior: 'smooth',
+          behavior: followScrollBehavior(),
         });
       }
     }

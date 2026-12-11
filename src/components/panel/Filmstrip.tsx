@@ -18,6 +18,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { libraryName } from '../../store/videoIntegration';
 import { useDraggable } from '@dnd-kit/core';
 import { useCtrlClickMenuGuard } from '../../hooks/useCtrlClickMenuGuard';
+import { followScrollBehavior } from '../../utils/rapidroom/followScrollBehavior';
 import { useGroupingMode } from '../../utils/groupingMode';
 import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 import ClassicFilmstripFrame from '../rapidroom/classic/ClassicFilmstripFrame';
@@ -524,7 +525,7 @@ const FilmstripList = ({
       if (selectedPath && gridHandle && multiSelectedPaths.length <= 1) {
         const index = imageList.findIndex((img) => img.path === selectedPath);
         if (index !== -1) {
-          gridHandle.scrollToColumn({ index, align: 'center', behavior: 'smooth' });
+          gridHandle.scrollToColumn({ index, align: 'center', behavior: followScrollBehavior() });
         }
       }
     }, 500);
@@ -612,7 +613,7 @@ const FilmstripList = ({
       gridHandle.scrollToColumn({
         index,
         align: 'center',
-        behavior: isReadyForSmooth.current ? 'smooth' : 'instant',
+        behavior: isReadyForSmooth.current ? followScrollBehavior() : 'instant',
       });
 
       if (scrollAnimationTimeout.current) clearTimeout(scrollAnimationTimeout.current);

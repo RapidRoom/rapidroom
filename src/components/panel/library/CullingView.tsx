@@ -47,6 +47,7 @@ import { getGroupingMode } from '../../../utils/groupingMode';
 import { videoFacts } from '../../../utils/exif';
 import { photoItems, videoFactItems } from '../editor/ExifIcons';
 import { VideoBadge, VideoSkim } from './VideoOverlays';
+import { followScrollBehavior } from '../../../utils/rapidroom/followScrollBehavior';
 import { AfPointBoxes } from '../../rapidroom/AfPointsOverlay';
 import { useAfAreas } from '../../../hooks/useAfPoints';
 import { mapAfAreas } from '../../../utils/afPoints';
@@ -1044,12 +1045,12 @@ export default function CullingView(props: any) {
         } else if (itemBottom > scrollTop + clientHeight) {
           element.scrollTo({
             top: itemBottom - clientHeight + SCROLL_OFFSET,
-            behavior: 'smooth',
+            behavior: followScrollBehavior(),
           });
         } else if (targetTop < scrollTop) {
           element.scrollTo({
             top: Math.max(0, targetTop - SCROLL_OFFSET),
-            behavior: 'smooth',
+            behavior: followScrollBehavior(),
           });
         }
       }
