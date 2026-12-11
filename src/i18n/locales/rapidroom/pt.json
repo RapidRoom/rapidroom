@@ -289,6 +289,10 @@
       "polygon": {
         "drawHint": "Clique para adicionar vértices. Clique no primeiro vértice para fechar a forma. Backspace remove o último vértice.",
         "editHint": "Arraste um vértice para movê-lo. Clique no contorno para adicionar um; para remover, selecione-o e pressione Delete ou clique nele com o botão direito."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
       }
     },
     "metadata": {

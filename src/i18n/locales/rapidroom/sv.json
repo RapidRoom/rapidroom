@@ -282,6 +282,10 @@
       "polygon": {
         "drawHint": "Klicka för att lägga till hörn. Klicka på det första hörnet för att stänga formen. Backsteg tar bort det senaste hörnet.",
         "editHint": "Dra ett hörn för att flytta det. Klicka på konturen för att lägga till ett hörn; markera ett och tryck på Delete, eller högerklicka på det, för att ta bort det."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
       }
     },
     "metadata": {

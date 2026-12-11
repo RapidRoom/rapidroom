@@ -271,6 +271,10 @@
       "polygon": {
         "drawHint": "单击添加顶点。单击第一个顶点闭合形状。按 Backspace 删除最后一个顶点。",
         "editHint": "拖动顶点可移动它。单击轮廓可添加顶点；选中顶点后按 Delete 或右键单击即可删除。"
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
       }
     },
     "metadata": {

@@ -280,6 +280,10 @@
       "polygon": {
         "drawHint": "Klicken, um Eckpunkte hinzuzufügen. Auf den ersten Eckpunkt klicken, um die Form zu schließen. Rücktaste entfernt den letzten Eckpunkt.",
         "editHint": "Eckpunkt ziehen, um ihn zu verschieben. Auf die Kontur klicken, um einen Eckpunkt hinzuzufügen; zum Entfernen einen Eckpunkt auswählen und Entf drücken oder mit der rechten Maustaste anklicken."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
       }
     },
     "metadata": {

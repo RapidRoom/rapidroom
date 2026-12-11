@@ -276,6 +276,10 @@
       "polygon": {
         "drawHint": "Klik om hoekpunten toe te voegen. Klik op het eerste hoekpunt om de vorm te sluiten. Backspace verwijdert het laatste hoekpunt.",
         "editHint": "Sleep een hoekpunt om het te verplaatsen. Klik op de omtrek om een hoekpunt toe te voegen; selecteer er een en druk op Delete, of klik er met de rechtermuisknop op, om het te verwijderen."
+      },
+      "list": {
+        "fold": "Fold the list",
+        "unfold": "Unfold the list"
       }
     },
     "metadata": {

@@ -105,6 +105,7 @@ import { useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
 import { useMaskCutout, useMaskTypes } from '../../../store/videoIntegration';
 import ToolTile, { ToolTileOverlay } from '../../ui/ToolTile';
+import PinnedMaskList, { PINNED_MASK_LIST_CLASS } from '../../rapidroom/PinnedMaskList';
 import { useProcessStore } from '../../../store/useProcessStore';
 import AiModelDownloadNotice from '../../ui/AiModelDownloadNotice';
 import { useAiMasking } from '../../../hooks/useAiMasking';
@@ -388,7 +389,17 @@ const FlowBrushTool = ({
   );
 };
 
-function MasksListRoot({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+function MasksListRoot({
+  children,
+  onClick,
+  title,
+  editing,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  title: string;
+  editing: string | null;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: 'mask-list-root' });
 
   return (
@@ -399,10 +410,12 @@ function MasksListRoot({ children, onClick }: { children: React.ReactNode; onCli
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className={`flex-col transition-colors ${isOver ? 'bg-surface' : ''}`}
+      className={`flex-col transition-colors ${PINNED_MASK_LIST_CLASS} ${isOver ? 'bg-surface' : 'bg-bg-secondary'}`}
       onClick={onClick}
     >
-      {children}
+      <PinnedMaskList title={title} editing={editing}>
+        {children}
+      </PinnedMaskList>
     </motion.div>
   );
 }
@@ -1209,11 +1222,17 @@ function MasksPanelContent() {
                     </div>
                   </motion.div>
                 ) : (
-                  <MasksListRoot onClick={handleDeselect}>
-                    <Text variant={TextVariants.heading} className="mb-2">
-                      {t('editor.masks.masksTitle')}
-                    </Text>
-
+                  <MasksListRoot
+                    onClick={handleDeselect}
+                    title={t('editor.masks.masksTitle')}
+                    editing={
+                      activeContainer
+                        ? [activeContainer.name, activeSubMaskData && getSubMaskName(activeSubMaskData)]
+                            .filter(Boolean)
+                            .join(' \u00b7 ')
+                        : null
+                    }
+                  >
                     <AnimatePresence
                       initial={false}
                       mode="popLayout"
