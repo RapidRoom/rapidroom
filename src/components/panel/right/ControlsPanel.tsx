@@ -24,6 +24,8 @@ import { useContextMenu } from '../../../context/ContextMenuContext';
 import { OPTION_SEPARATOR, Orientation, type Option } from '../../../types/ui';
 import type { CollapsibleSectionsState } from '../../../types/ui';
 import { sectionMenuOptions } from '../../../utils/sectionMenu';
+import SectionResetButton from '../../rapidroom/SectionResetButton';
+import { resetAdjustmentKeys } from '../../../utils/rapidroom/sectionResetAction';
 import Text from '../../ui/Text';
 import { SliderDensityScope, getAdjustmentDensity } from '../../ui/Slider';
 import { TextVariants, TextColors, TextWeights } from '../../../types/typography';
@@ -177,6 +179,16 @@ export default function Controls() {
     });
   };
 
+  const resetSection = (sectionName: string) =>
+    resetAdjustmentKeys({
+      keys: ADJUSTMENT_SECTIONS[sectionName] ?? [],
+      toolId: sectionName,
+      setAdjustments,
+      label: t('editor.adjustments.actions.resetSectionSettings', {
+        section: t(`editor.adjustments.sections.${sectionName}` as ParseKeys),
+      }),
+    });
+
   const handleSectionContextMenu = (event: React.MouseEvent, sectionName: string) => {
     event.preventDefault();
     event.stopPropagation();
@@ -208,20 +220,7 @@ export default function Controls() {
       }));
     };
 
-    const handleReset = async () => {
-      const stillOpen = captureOpenImage();
-      const defaults = await getOpenImageDefaults();
-      if (!stillOpen()) return;
-      const resetValues: Partial<Adjustments> = {};
-      for (const key of sectionKeys) {
-        resetValues[key] = defaults[key as keyof Adjustments];
-      }
-      setAdjustments((prev: Adjustments) => ({
-        ...prev,
-        ...resetValues,
-        activeTools: setToolActive(getActiveTools(prev), sectionName, true),
-      }));
-    };
+    const handleReset = () => resetSection(sectionName);
 
     const translatedSection = t(`editor.adjustments.sections.${sectionName}` as ParseKeys);
     const options: Array<Option> = [
@@ -310,6 +309,13 @@ export default function Controls() {
               return (
                 <div className="shrink-0 group" key={sectionName}>
                   <CollapsibleSection
+                    actions={
+                      <SectionResetButton
+                        keys={ADJUSTMENT_SECTIONS[sectionName] ?? []}
+                        section={title}
+                        onReset={() => resetSection(sectionName)}
+                      />
+                    }
                     isContentVisible={isToolActive(activeTools, sectionName)}
                     isOpen={collapsibleSectionsState[sectionName as keyof typeof collapsibleSectionsState] ?? false}
                     onContextMenu={(e: React.MouseEvent) => handleSectionContextMenu(e, sectionName)}

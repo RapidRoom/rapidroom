@@ -24,6 +24,9 @@ import Waveform from '../editor/Waveform';
 import ClassicHistogram from '../../rapidroom/classic/ClassicHistogram';
 import Slider from '../../ui/Slider';
 import VisibilityToggle from '../../ui/VisibilityToggle';
+import SectionResetButton from '../../rapidroom/SectionResetButton';
+import { CLASSIC_SECTION_KEYS } from '../../../utils/rapidroom/sectionReset';
+import { resetAdjustmentKeys } from '../../../utils/rapidroom/sectionResetAction';
 
 // The tools each Lightroom section switches on and off. They are the same engine tools
 // the standard panel toggles, so both layouts show the same enable state for a photo.
@@ -132,6 +135,21 @@ export default function LightroomDevelopSections() {
       <CollapsibleSection
         key={key}
         title={title}
+        actions={
+          CLASSIC_SECTION_KEYS[id] && (
+            <SectionResetButton
+              keys={CLASSIC_SECTION_KEYS[id]}
+              section={title}
+              onReset={() =>
+                resetAdjustmentKeys({
+                  keys: CLASSIC_SECTION_KEYS[id],
+                  setAdjustments,
+                  label: t('editor.adjustments.actions.resetSectionSettings', { section: title }),
+                })
+              }
+            />
+          )
+        }
         isOpen={states[key] ?? id === 'basic'}
         isContentVisible={!toolIds || toolIds.some((toolId) => isToolActive(activeTools, toolId))}
         canToggleVisibility={!!toolIds}
