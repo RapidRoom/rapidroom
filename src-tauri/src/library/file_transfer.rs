@@ -1,6 +1,7 @@
 //! Collision-safe photo transfers. A photo is published only after its sidecars
 //! have been staged; existing destination files are never replaced.
 use serde::Serialize;
+use serde_json::Value;
 use std::{
     ffi::OsString,
     fs, io,
@@ -123,16 +124,30 @@ fn has_remaining_owner_in_dir(
     false
 }
 
-fn has_remaining_sibling(source: &Path) -> bool {
+/// A supported non-raw photo with this exact stem: the JPEG of a RAW+JPEG pair
+/// when the raw is the other half. It has its own `IMG.JPG.xmp`, so it doesn't
+/// own the raw's `IMG.xmp`. Unknown formats and case variants are not matched.
+fn is_pair_photo_of_raw(path: &Path, exact_stem: &std::ffi::OsStr) -> bool {
+    path.file_stem() == Some(exact_stem)
+        && path.file_name() != Some(exact_stem)
+        && crate::decode::formats::is_supported_image_file(path)
+        && !crate::decode::formats::is_raw_file(path)
+}
+
+fn is_xmp_path(path: &Path) -> bool {
+    crate::metadata::xmp::is_xmp_sidecar_path(path)
+}
+
+/// `raw_owns_xmp`: the source is a raw, and this is about its `IMG.xmp`.
+fn has_remaining_sibling(source: &Path, raw_owns_xmp: bool) -> bool {
     let Some(parent) = source.parent() else {
         return true;
     };
-    let stem = source
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_lowercase();
-    has_remaining_owner_in_dir(parent, &stem, &|path| path == source)
+    let exact_stem = source.file_stem().unwrap_or_default();
+    let stem = exact_stem.to_string_lossy().to_lowercase();
+    has_remaining_owner_in_dir(parent, &stem, &|path| {
+        path == source || (raw_owns_xmp && is_pair_photo_of_raw(path, exact_stem))
+    })
 }
 
 /// Returns true if any non-sidecar file remaining in `sidecar_path`'s folder outside
@@ -145,13 +160,24 @@ pub(crate) fn has_remaining_sidecar_owner(
     let Some(parent) = sidecar_path.parent() else {
         return true;
     };
-    let stem = sidecar_path
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_lowercase();
+    let exact_stem = sidecar_path.file_stem().unwrap_or_default();
+    let stem = exact_stem.to_string_lossy().to_lowercase();
+    // `IMG.xmp` belongs to the raw of a RAW+JPEG pair: the JPEG has its own
+    // `IMG.JPG.xmp`. So once that raw is affected, a remaining photo of the same
+    // exact stem no longer keeps the file. Any other remaining file does: another
+    // raw, a name that differs in case, a format this build doesn't know.
+    let raw_owns = !exact_stem.is_empty()
+        && !crate::decode::formats::is_supported_image_file(&stem)
+        && affected_files.iter().any(|file| {
+            file.parent() == Some(parent)
+                && file.file_stem() == Some(exact_stem)
+                && file.file_name() != Some(exact_stem)
+                && crate::decode::formats::is_raw_file(file)
+        });
     has_remaining_owner_in_dir(parent, &stem, &|path| {
-        path == sidecar_path || affected_files.contains(path)
+        path == sidecar_path
+            || affected_files.contains(path)
+            || (raw_owns && is_pair_photo_of_raw(path, exact_stem))
     })
 }
 
@@ -173,11 +199,22 @@ pub fn remove_import_sources(
             ));
         }
     }
-    let retain_stem_sidecars = files
-        .last()
-        .is_none_or(|image| has_remaining_sibling(&image.source));
+    // The raw owns `IMG.xmp`: a JPEG left on the card doesn't keep it. The other
+    // stem sidecars are shared by everything with the stem.
+    let image = files.last();
+    let retain_stem_sidecars =
+        image.is_none_or(|image| has_remaining_sibling(&image.source, false));
+    let image_is_raw =
+        image.is_some_and(|image| crate::decode::formats::is_raw_file(&image.source));
+    let retain_raw_xmp =
+        image.is_none_or(|image| has_remaining_sibling(&image.source, image_is_raw));
     for file in files {
-        if file.stem_sidecar && retain_stem_sidecars {
+        let retain = if image_is_raw && is_xmp_path(&file.source) {
+            retain_raw_xmp
+        } else {
+            retain_stem_sidecars
+        };
+        if file.stem_sidecar && retain {
             continue;
         }
         remove(&file.source)?;
@@ -197,6 +234,7 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
     let name = source.file_name().ok_or("Source has no filename")?;
     let mut result = Vec::new();
     let prefix = format!("{}.", name.to_string_lossy());
+    let mut raw_pair_member = false;
     for entry in
         fs::read_dir(source.parent().ok_or("Source has no parent")?).map_err(|e| e.to_string())?
     {
@@ -204,6 +242,12 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
         let path = entry.path();
         if !path.is_file() || path == source {
             continue;
+        }
+        if path.file_stem() == source.file_stem()
+            && path.file_name() != source.file_stem()
+            && crate::decode::formats::is_raw_file(&path)
+        {
+            raw_pair_member = true;
         }
         let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
         let lower = extension.to_ascii_lowercase();
@@ -236,6 +280,14 @@ fn members(source: &Path) -> Result<Vec<Member>, String> {
                 stem_sidecar: false,
             });
         }
+    }
+    // `IMG.xmp` belongs to the raw of a RAW+JPEG pair; the JPEG has its own
+    // `IMG.JPG.xmp`, so copying or importing only the JPEG leaves it behind.
+    if raw_pair_member
+        && source.file_stem() != Some(name)
+        && !crate::decode::formats::is_raw_file(source)
+    {
+        result.retain(|member| !(member.stem_sidecar && is_xmp_path(&member.source)));
     }
     result.sort_by(|a, b| a.source.cmp(&b.source));
     result.dedup_by(|a, b| a.source == b.source);
@@ -371,6 +423,29 @@ pub(crate) fn copy_mismatch(source: &Path) -> io::Error {
     ))
 }
 
+pub(crate) fn copied_sidecar_without_stack(source: &Path) -> io::Result<Vec<u8>> {
+    let bytes = fs::read(source)?;
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(mut metadata)) => {
+            if metadata.remove("stack").is_some() {
+                serde_json::to_vec_pretty(&metadata).map_err(io::Error::other)
+            } else {
+                Ok(bytes)
+            }
+        }
+        _ => Ok(bytes),
+    }
+}
+
+fn primary_rrdata(member: &Member, image: &Path) -> bool {
+    member.source.file_stem() == image.file_name()
+        && member
+            .source
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("rrdata"))
+}
+
 fn numbered(destination: &Path, index: usize, in_place: bool) -> PathBuf {
     let mut name = destination.file_stem().unwrap_or_default().to_os_string();
     name.push(if in_place {
@@ -451,10 +526,22 @@ fn transfer_with_publish_hook(
                     dest.parent()
                         .ok_or_else(|| io::Error::other("Destination has no parent"))?,
                 )?;
-                copy(&member.source, temp.path())?;
+                let strip_stack = in_place && primary_rrdata(member, source);
+                if strip_stack {
+                    fs::write(temp.path(), copied_sidecar_without_stack(&member.source)?)?;
+                } else {
+                    copy(&member.source, temp.path())?;
+                }
                 temp.as_file_mut().sync_all()?;
                 drop_cached_pages(temp.as_file());
-                let Some(hash) = identical_hash(&member.source, temp.path())? else {
+                let hash = if strip_stack {
+                    let stripped = copied_sidecar_without_stack(&member.source)?;
+                    let copied = fs::read(temp.path())?;
+                    (stripped == copied).then(|| blake3::hash(&copied))
+                } else {
+                    identical_hash(&member.source, temp.path())?
+                };
+                let Some(hash) = hash else {
                     return Err(copy_mismatch(&member.source));
                 };
                 files.push(CopiedFile {
@@ -508,6 +595,31 @@ pub fn transfer_bytes(bytes: &[u8], destination: &Path) -> Result<TransferOutcom
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_folder_copy_starts_outside_the_source_stack() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("IMG.ARW");
+        let sidecar = root.path().join("IMG.ARW.rrdata");
+        let original = serde_json::json!({
+            "rating": 4,
+            "adjustments": {"exposure": 0.5},
+            "stack": {"id": "stack-1", "position": 0}
+        });
+        fs::write(&source, b"raw").unwrap();
+        fs::write(&sidecar, serde_json::to_vec(&original).unwrap()).unwrap();
+
+        transfer(&source, &source, true).unwrap();
+
+        let copied: Value =
+            serde_json::from_slice(&fs::read(root.path().join("IMG_copy_1.ARW.rrdata")).unwrap())
+                .unwrap();
+        assert!(copied.get("stack").is_none());
+        assert_eq!(copied["rating"], original["rating"]);
+        assert_eq!(copied["adjustments"], original["adjustments"]);
+        let untouched: Value = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
+        assert_eq!(untouched, original);
+    }
 
     #[test]
     fn another_images_sidecar_is_not_a_virtual_copy() {
@@ -747,13 +859,17 @@ mod tests {
                 fs::read(card.join("photo.JPG")).unwrap(),
                 b"unselected JPEG"
             );
+            // The raw owns `photo.XMP` and takes it; acr and dop stay shared.
+            assert!(!card.join("photo.XMP").exists());
             for suffix in ["XMP", "acr", "dop"] {
                 assert_eq!(
-                    fs::read(card.join(format!("photo.{suffix}"))).unwrap(),
+                    fs::read(dest.join(format!("photo.{suffix}"))).unwrap(),
                     b"shared edits"
                 );
+            }
+            for suffix in ["acr", "dop"] {
                 assert_eq!(
-                    fs::read(dest.join(format!("photo.{suffix}"))).unwrap(),
+                    fs::read(card.join(format!("photo.{suffix}"))).unwrap(),
                     b"shared edits"
                 );
             }
@@ -774,7 +890,7 @@ mod tests {
                     fs::read(card.join("photo.JPG")).unwrap(),
                     b"unselected JPEG"
                 );
-                for suffix in ["XMP", "acr", "dop"] {
+                for suffix in ["acr", "dop"] {
                     assert_eq!(
                         fs::read(card.join(format!("photo.{suffix}"))).unwrap(),
                         b"shared edits"
@@ -817,7 +933,7 @@ mod tests {
         fs::create_dir(&dest).unwrap();
         fs::write(card.join("photo.ARW"), b"RAW image").unwrap();
         fs::write(card.join("photo.JPG"), b"JPEG image").unwrap();
-        fs::write(card.join("photo.XMP"), b"shared XMP edits").unwrap();
+        fs::write(card.join("photo.dop"), b"shared DOP edits").unwrap();
         let (published_tx, published_rx) = mpsc::channel();
         let (resume_tx, resume_rx) = mpsc::channel();
         let (b_started_tx, b_started_rx) = mpsc::channel();
@@ -833,7 +949,7 @@ mod tests {
                     false,
                     |from, to| fs::copy(from, to).map(|_| ()),
                     |path| {
-                        if !paused && path == dest.join("photo.XMP") {
+                        if !paused && path == dest.join("photo.dop") {
                             paused = true;
                             published_tx.send(()).unwrap();
                             resume_rx.recv_timeout(Duration::from_secs(10)).unwrap();
@@ -843,8 +959,8 @@ mod tests {
             });
             published_rx.recv_timeout(Duration::from_secs(5)).unwrap();
             assert_eq!(
-                fs::read(dest.join("photo.XMP")).unwrap(),
-                b"shared XMP edits"
+                fs::read(dest.join("photo.dop")).unwrap(),
+                b"shared DOP edits"
             );
             let b = scope.spawn(move || {
                 b_started_tx.send(()).unwrap();
@@ -854,7 +970,7 @@ mod tests {
             });
             b_started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
             let premature_b = b_done_rx.recv_timeout(Duration::from_millis(200)).is_ok();
-            // Force A's photo publication to fail after its XMP was published.
+            // Force A's photo publication to fail after its DOP was published.
             fs::write(dest.join("photo.ARW"), b"external collision").unwrap();
             resume_tx.send(()).unwrap();
             let a = a.join().unwrap().unwrap();
@@ -872,13 +988,177 @@ mod tests {
         );
         assert_eq!(fs::read(dest.join("photo-2.ARW")).unwrap(), b"RAW image");
         assert_eq!(
-            fs::read(dest.join("photo-2.XMP")).unwrap(),
-            b"shared XMP edits"
+            fs::read(dest.join("photo-2.dop")).unwrap(),
+            b"shared DOP edits"
         );
         assert_eq!(fs::read(dest.join("photo.JPG")).unwrap(), b"JPEG image");
         assert_eq!(
-            fs::read(dest.join("photo.XMP")).unwrap(),
-            b"shared XMP edits"
+            fs::read(dest.join("photo.dop")).unwrap(),
+            b"shared DOP edits"
         );
+    }
+
+    /// In a RAW+JPEG pair the raw owns `IMG.xmp`; the JPEG uses `IMG.JPG.xmp`.
+    mod pair_xmp {
+        use super::*;
+
+        const PAIR: [&str; 7] = [
+            "IMG.ARW",
+            "IMG.JPG",
+            "IMG.xmp",
+            "IMG.JPG.xmp",
+            "IMG.ARW.xmp",
+            "IMG.dop",
+            "IMG.JPG.rrdata",
+        ];
+
+        fn card(names: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf) {
+            let root = tempfile::tempdir().unwrap();
+            let card = root.path().join("card");
+            let dest = root.path().join("dest");
+            fs::create_dir(&card).unwrap();
+            fs::create_dir(&dest).unwrap();
+            for name in names {
+                fs::write(card.join(name), format!("body-{name}")).unwrap();
+            }
+            (root, card, dest)
+        }
+
+        fn names(dir: &Path) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        }
+
+        fn copy(card: &Path, dest: &Path, name: &str) -> Vec<CopiedFile> {
+            let TransferOutcome::Copied { files, .. } =
+                transfer(&card.join(name), &dest.join(name), false).unwrap()
+            else {
+                panic!("expected a copy of {name}");
+            };
+            files
+        }
+
+        fn import_and_remove(card: &Path, dest: &Path, name: &str) {
+            let files = copy(card, dest, name);
+            remove_import_sources(&files, |path| {
+                fs::remove_file(path).map_err(|e| e.to_string())
+            })
+            .unwrap();
+        }
+
+        #[test]
+        fn copying_only_the_jpeg_leaves_the_raws_img_xmp_behind() {
+            let (_root, card, dest) = card(&PAIR);
+            copy(&card, &dest, "IMG.JPG");
+            assert_eq!(
+                names(&dest),
+                ["IMG.JPG", "IMG.JPG.rrdata", "IMG.JPG.xmp", "IMG.dop"]
+            );
+            assert_eq!(names(&card).len(), PAIR.len());
+        }
+
+        #[test]
+        fn copying_the_raw_takes_img_xmp_and_not_the_jpegs_file() {
+            let (_root, card, dest) = card(&PAIR);
+            copy(&card, &dest, "IMG.ARW");
+            assert_eq!(
+                names(&dest),
+                ["IMG.ARW", "IMG.ARW.xmp", "IMG.dop", "IMG.xmp"]
+            );
+            assert_eq!(fs::read(dest.join("IMG.xmp")).unwrap(), b"body-IMG.xmp");
+        }
+
+        #[test]
+        fn copying_both_in_turn_gives_every_file_once() {
+            let (_root, card, dest) = card(&PAIR);
+            copy(&card, &dest, "IMG.ARW");
+            copy(&card, &dest, "IMG.JPG");
+            assert_eq!(names(&dest).len(), PAIR.len());
+        }
+
+        #[test]
+        fn upper_case_xmp_and_other_raw_formats_follow_the_same_rule() {
+            let (_root, card, dest) = card(&["IMG.dng", "IMG.png", "IMG.XMP", "IMG.png.XMP"]);
+            copy(&card, &dest, "IMG.png");
+            assert_eq!(names(&dest), ["IMG.png", "IMG.png.XMP"]);
+        }
+
+        #[test]
+        fn a_lone_jpeg_or_one_beside_a_case_differing_raw_still_brings_img_xmp() {
+            let (_root, card, dest) = card(&["A.JPG", "A.xmp", "b.JPG", "B.ARW", "b.xmp"]);
+            copy(&card, &dest, "A.JPG");
+            copy(&card, &dest, "b.JPG");
+            assert_eq!(names(&dest), ["A.JPG", "A.xmp", "b.JPG", "b.xmp"]);
+        }
+
+        #[test]
+        fn a_lone_raw_and_darktable_names_copy_as_before() {
+            let (_root, card, dest) =
+                card(&["A.ARW", "A.xmp", "B.ARW", "B.ARW.xmp", "B.JPG", "B.JPG.xmp"]);
+            copy(&card, &dest, "A.ARW");
+            copy(&card, &dest, "B.JPG");
+            assert_eq!(names(&dest), ["A.ARW", "A.xmp", "B.JPG", "B.JPG.xmp"]);
+        }
+
+        #[test]
+        fn importing_only_the_raw_removes_img_xmp_from_the_card() {
+            let (_root, card, dest) = card(&PAIR);
+            import_and_remove(&card, &dest, "IMG.ARW");
+            assert_eq!(
+                names(&card),
+                ["IMG.JPG", "IMG.JPG.rrdata", "IMG.JPG.xmp", "IMG.dop"]
+            );
+            assert_eq!(
+                names(&dest),
+                ["IMG.ARW", "IMG.ARW.xmp", "IMG.dop", "IMG.xmp"]
+            );
+        }
+
+        #[test]
+        fn importing_only_the_jpeg_never_removes_img_xmp() {
+            let (_root, card, dest) = card(&PAIR);
+            import_and_remove(&card, &dest, "IMG.JPG");
+            assert_eq!(
+                names(&card),
+                ["IMG.ARW", "IMG.ARW.xmp", "IMG.dop", "IMG.xmp"]
+            );
+            assert_eq!(
+                names(&dest),
+                ["IMG.JPG", "IMG.JPG.rrdata", "IMG.JPG.xmp", "IMG.dop"]
+            );
+        }
+
+        #[test]
+        fn importing_both_with_removal_empties_the_card_and_keeps_everything() {
+            let (_root, card, dest) = card(&PAIR);
+            import_and_remove(&card, &dest, "IMG.ARW");
+            import_and_remove(&card, &dest, "IMG.JPG");
+            assert!(names(&card).is_empty());
+            assert_eq!(names(&dest).len(), PAIR.len());
+        }
+
+        #[test]
+        fn img_xmp_stays_on_the_card_while_anything_else_may_own_it() {
+            for other in ["IMG.DNG", "img.jpg", "IMG.zzz"] {
+                let (_root, card, dest) = card(&["IMG.ARW", other, "IMG.xmp"]);
+                import_and_remove(&card, &dest, "IMG.ARW");
+                let mut expected = [other, "IMG.xmp"];
+                expected.sort();
+                assert_eq!(names(&card), expected, "with {other} left");
+                assert!(dest.join("IMG.xmp").exists());
+            }
+        }
+
+        #[test]
+        fn a_lone_raw_import_removes_its_xmp_as_before() {
+            let (_root, card, dest) = card(&["IMG.ARW", "IMG.xmp"]);
+            import_and_remove(&card, &dest, "IMG.ARW");
+            assert!(names(&card).is_empty());
+            assert_eq!(names(&dest), ["IMG.ARW", "IMG.xmp"]);
+        }
     }
 }

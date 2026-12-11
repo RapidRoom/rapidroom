@@ -1,5 +1,7 @@
 pub mod candidates;
+pub mod embeddings;
 pub mod hierarchy;
+pub mod search;
 
 use anyhow::Result;
 use futures::stream::{self, StreamExt};
@@ -26,11 +28,18 @@ use crate::library::tagging::hierarchy::TAG_HIERARCHY;
 use crate::library::thumbnails;
 use crate::metadata::sidecar::ImageMetadata;
 use crate::metadata::xmp;
+#[path = "rapidroom_mod.rs"]
+mod rapidroom_mod;
+use rapidroom_mod::*;
+pub use rapidroom_mod::{clip_image_embedding, clip_text_embedding};
+// Re-exported so `tagging::generate_tags_and_embedding_with_clip` stays. Callers are tests.
+#[allow(unused_imports)]
+pub use rapidroom_mod::generate_tags_and_embedding_with_clip;
 
 pub const COLOR_TAG_PREFIX: &str = "color:";
 pub const USER_TAG_PREFIX: &str = "user:";
 
-fn preprocess_clip_image(image: &DynamicImage) -> Array<f32, ndarray::Dim<[usize; 4]>> {
+fn preprocess_clip_image(image: &DynamicImage) -> Array<f32, ndarray::Ix4> {
     let input_size = 224;
     let resized = image.resize_to_fill(input_size, input_size, FilterType::Triangle);
     let rgb_image = resized.to_rgb8();
@@ -149,97 +158,6 @@ pub fn extract_color_tags(image: &DynamicImage) -> Vec<String> {
     }
 }
 
-pub fn generate_tags_with_clip(
-    image: &DynamicImage,
-    clip_session_mutex: &Mutex<Session>,
-    tokenizer: &Tokenizer,
-    custom_tags: Option<Vec<String>>,
-    max_tags: usize,
-) -> Result<Vec<String>> {
-    let image_input = preprocess_clip_image(image);
-
-    let is_custom = custom_tags.as_ref().map(|t| !t.is_empty()).unwrap_or(false);
-    let text_inputs: Vec<String> = if is_custom {
-        custom_tags.as_ref().unwrap().clone()
-    } else {
-        TAG_CANDIDATES.iter().map(|&s| s.to_string()).collect()
-    };
-
-    let encodings = tokenizer
-        .encode_batch(text_inputs.clone(), true)
-        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
-
-    let max_len = encodings
-        .iter()
-        .map(|e| e.get_ids().len())
-        .max()
-        .unwrap_or(0);
-
-    let mut ids_data = Vec::new();
-    let mut mask_data = Vec::new();
-    for encoding in encodings {
-        let mut ids = encoding
-            .get_ids()
-            .iter()
-            .map(|&i| i as i64)
-            .collect::<Vec<_>>();
-        let mut mask = encoding
-            .get_attention_mask()
-            .iter()
-            .map(|&m| m as i64)
-            .collect::<Vec<_>>();
-        ids.resize(max_len, 0);
-        mask.resize(max_len, 0);
-        ids_data.extend_from_slice(&ids);
-        mask_data.extend_from_slice(&mask);
-    }
-
-    let ids_array = Array::from_shape_vec((text_inputs.len(), max_len), ids_data)?;
-    let mask_array = Array::from_shape_vec((text_inputs.len(), max_len), mask_data)?;
-
-    let image_input_dyn = image_input.into_dyn();
-    let ids_array_dyn = ids_array.into_dyn();
-    let mask_array_dyn = mask_array.into_dyn();
-
-    let image_layout = image_input_dyn.as_standard_layout();
-    let ids_layout = ids_array_dyn.as_standard_layout();
-    let mask_layout = mask_array_dyn.as_standard_layout();
-
-    let image_val = Tensor::from_array(image_layout.into_owned())?;
-    let ids_val = Tensor::from_array(ids_layout.into_owned())?;
-    let mask_val = Tensor::from_array(mask_layout.into_owned())?;
-
-    let mut clip_session = clip_session_mutex.lock().unwrap();
-    let outputs = crate::ai::models::gpu_inference(
-        clip_session.run(ort::inputs![ids_val, image_val, mask_val]),
-    )?;
-
-    let logits_dyn = outputs[0].try_extract_array::<f32>()?.to_owned();
-    let logits = logits_dyn.into_dimensionality::<ndarray::Dim<[usize; 2]>>()?;
-    let probs = softmax(&logits);
-
-    let confidence_threshold = 0.005;
-    let mut scored_tags: Vec<(String, f32)> = Vec::new();
-
-    let prob_row = probs.row(0);
-    for (i, &prob) in prob_row.iter().enumerate() {
-        if prob > confidence_threshold {
-            scored_tags.push((text_inputs[i].clone(), prob));
-        }
-    }
-
-    scored_tags.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
-    let ranked_tags: Vec<String> = scored_tags.into_iter().map(|(tag, _)| tag).collect();
-
-    let color_tags = if is_custom {
-        Vec::new()
-    } else {
-        extract_color_tags(image)
-    };
-
-    Ok(limit_tags(&ranked_tags, !is_custom, color_tags, max_tags))
-}
-
 fn limit_tags(
     ranked_tags: &[String],
     add_parents: bool,
@@ -289,6 +207,10 @@ pub async fn start_background_indexing(
         println!("Cancelling previous indexing task.");
         handle.abort();
         let _ = app_handle.emit("indexing-cancelled", ());
+        let _ = app_handle.emit(
+            search::SEARCH_INDEX_CANCELLED,
+            serde_json::json!({ "user": false }),
+        );
     }
 
     let settings = load_settings(app_handle.clone())?;
@@ -309,151 +231,98 @@ pub async fn start_background_indexing(
     .map_err(|e| e.to_string())?;
 
     let app_handle_clone = app_handle.clone();
+    let cache_dir = app_handle.path().app_cache_dir().ok();
 
     let task: JoinHandle<()> = tokio::spawn(async move {
-        let image_paths: Vec<PathBuf> = match fs::read_dir(&folder_path) {
-            Ok(entries) => entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| {
-                    path.is_file()
-                        && is_supported_image_file(path.to_string_lossy().as_ref())
-                        && needs_ai_tags(path)
-                })
-                .collect(),
-            Err(e) => {
-                eprintln!("Failed to read directory '{}': {}", folder_path, e);
-                let _ = app_handle_clone
-                    .emit("indexing-error", format!("Failed to read directory: {}", e));
-                *app_handle_clone
-                    .state::<AppState>()
-                    .indexing_task_handle
-                    .lock()
-                    .unwrap() = None;
-                return;
-            }
-        };
-
-        let total_images = image_paths.len();
-        if total_images == 0 {
-            *app_handle_clone
+        let clear_handle = |app_handle: &AppHandle| {
+            *app_handle
                 .state::<AppState>()
                 .indexing_task_handle
                 .lock()
                 .unwrap() = None;
+        };
+        let folder = PathBuf::from(&folder_path);
+        let mut embedding_store = cache_dir
+            .as_deref()
+            .map(|dir| embeddings::load(dir, &folder))
+            .unwrap_or_default();
+        let pruned;
+        let jobs: Vec<IndexJob> = match fs::read_dir(&folder_path) {
+            Ok(entries) => {
+                let mut files = Vec::new();
+                let mut names = HashSet::new();
+                let mut listing_complete = true;
+                for entry in entries {
+                    match entry {
+                        Ok(entry) => {
+                            let path = entry.path();
+                            names.extend(file_name(&path));
+                            if path.is_file()
+                                && is_supported_image_file(path.to_string_lossy().as_ref())
+                            {
+                                files.push(path);
+                            }
+                        }
+                        Err(_) => listing_complete = false,
+                    }
+                }
+                pruned = prune_embeddings(&mut embedding_store, &names, listing_complete);
+                files
+                    .into_iter()
+                    .filter_map(|path| index_job(path, &embedding_store, cache_dir.is_some()))
+                    .collect()
+            }
+            Err(e) => {
+                eprintln!("Failed to read directory '{}': {}", folder_path, e);
+                let _ = app_handle_clone
+                    .emit("indexing-error", format!("Failed to read directory: {}", e));
+                clear_handle(&app_handle_clone);
+                return;
+            }
+        };
+
+        // New photos get their tags first; the search-index backfill for tagged photos follows
+        // as its own job.
+        let (tag_jobs, backfill_jobs): (Vec<IndexJob>, Vec<IndexJob>) =
+            jobs.into_iter().partition(|job| job.needs_tags);
+        if tag_jobs.is_empty() && backfill_jobs.is_empty() {
+            if pruned
+                && let Some(dir) = cache_dir.as_deref()
+                && let Err(error) = embeddings::save(dir, &folder, &embedding_store)
+            {
+                log::warn!("Could not save pruned CLIP embeddings: {error}");
+            }
+            clear_handle(&app_handle_clone);
             return;
         }
-
-        let _ = app_handle_clone.emit(
-            "indexing-started",
-            serde_json::json!({ "current": 0, "total": total_images }),
-        );
-        println!(
-            "Starting background indexing of {} images in: {}",
-            total_images, folder_path
-        );
-        println!(
-            "Using {} concurrent threads for AI tagging.",
-            max_concurrent_tasks
-        );
 
         let state_clone = app_handle_clone.state::<AppState>();
         let gpu_context =
             crate::render::gpu::context::get_or_init_gpu_context(&state_clone, &app_handle).ok();
+        let ctx = Arc::new(IndexContext {
+            app_handle: app_handle_clone.clone(),
+            clip_models,
+            gpu_context,
+            custom_ai_tags,
+            ai_tag_count,
+            cache_dir,
+            folder,
+            store: Mutex::new((embedding_store, usize::from(pruned))),
+        });
 
-        let processed_count = Arc::new(Mutex::new(0));
-        let custom_ai_tags_shared = Arc::new(custom_ai_tags);
+        if !tag_jobs.is_empty() {
+            run_tag_jobs(&ctx, tag_jobs, max_concurrent_tasks).await;
+        }
+        if !backfill_jobs.is_empty() {
+            run_search_index_backfill(Arc::clone(&ctx), backfill_jobs).await;
+        }
 
-        stream::iter(image_paths)
-            .for_each_concurrent(max_concurrent_tasks, |path| {
-                let app_handle_inner = app_handle_clone.clone();
-                let clip_models_inner = clip_models.clone();
-                let gpu_context_inner = gpu_context.clone();
-                let processed_count_inner = Arc::clone(&processed_count);
-                let tags_inner = Arc::clone(&custom_ai_tags_shared);
-
-                async move {
-                    let path_str = path.to_string_lossy().to_string();
-                    let (_, sidecar_path) = parse_virtual_path(&path_str);
-
-                    match thumbnails::get_cached_or_generate_thumbnail_image(
-                        &path_str,
-                        &app_handle_inner,
-                        gpu_context_inner.as_ref(),
-                    ) {
-                        Ok(image) => {
-                            if let Ok(ai_tags) = generate_tags_with_clip(
-                                &image,
-                                &clip_models_inner.model,
-                                &clip_models_inner.tokenizer,
-                                (*tags_inner).clone(),
-                                ai_tag_count,
-                            ) {
-                                println!("Found AI tags for {}: {:?}", path_str, ai_tags);
-
-                                if let Err(error) = crate::metadata::sidecar::update_sidecar_file(
-                                    &sidecar_path,
-                                    |current| {
-                                        let mut tags: HashSet<String> = current
-                                            .tags
-                                            .clone()
-                                            .unwrap_or_default()
-                                            .into_iter()
-                                            .collect();
-                                        tags.extend(ai_tags.iter().cloned());
-                                        let mut final_tags: Vec<String> =
-                                            tags.into_iter().collect();
-                                        final_tags.sort_unstable();
-                                        current.tags = Some(final_tags);
-                                    },
-                                ) {
-                                    log::error!("Failed to save generated tags: {error}");
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!(
-                                "Could not get or generate image for tagging {}: {}",
-                                path_str, e
-                            );
-                        }
-                    }
-
-                    let mut count = processed_count_inner.lock().unwrap();
-                    *count += 1;
-                    let _ = app_handle_inner.emit(
-                        "indexing-progress",
-                        serde_json::json!({
-                            "current": *count,
-                            "total": total_images
-                        }),
-                    );
-                }
-            })
-            .await;
-
-        println!("Background indexing finished for: {}", folder_path);
-        let _ = app_handle_clone.emit("indexing-finished", ());
-
-        *app_handle_clone
-            .state::<AppState>()
-            .indexing_task_handle
-            .lock()
-            .unwrap() = None;
+        clear_handle(&app_handle_clone);
     });
 
     *state.indexing_task_handle.lock().unwrap() = Some(task);
 
     Ok(())
-}
-
-/// `Some(create_if_missing)` when XMP sync is on.
-fn xmp_sync_setting(app_handle: &AppHandle) -> Option<bool> {
-    let settings = crate::app::settings::load_settings(app_handle.clone()).ok()?;
-    settings
-        .enable_xmp_sync
-        .unwrap_or(false)
-        .then(|| settings.create_xmp_if_missing.unwrap_or(false))
 }
 
 fn modify_tags_for_path(
@@ -503,64 +372,50 @@ fn modify_tags_for_path(
     Ok(())
 }
 
-/// Applies `modify_fn` to every path. Returns the paths whose sidecar could not be written, so
-/// the UI only shows the change on photos where it really was saved.
-fn modify_tags_for_paths(
-    paths: &[String],
-    xmp_sync: Option<bool>,
-    action: &str,
-    removed_tag: Option<&str>,
-    modify_fn: impl Fn(&mut Vec<String>) + Sync,
-) -> Vec<String> {
-    paths
-        .par_iter()
-        .filter_map(|path| {
-            modify_tags_for_path(path, xmp_sync, removed_tag, &modify_fn)
-                .err()
-                .map(|e| {
-                    eprintln!("Failed to {} for {}: {}", action, path, e);
-                    path.clone()
-                })
-        })
-        .collect()
-}
-
 /// Returns the paths that could not be written.
 #[tauri::command]
-pub fn add_tag_for_paths(
+pub async fn add_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
-    let xmp_sync = xmp_sync_setting(&app_handle);
-    Ok(modify_tags_for_paths(
-        &paths,
-        xmp_sync,
-        "add tag",
-        None,
-        |tags| {
-            if !tags.contains(&tag) {
-                tags.push(tag.clone());
-            }
-        },
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let xmp_sync = xmp_sync_setting(&app_handle);
+        Ok(modify_tags_for_paths(
+            &paths,
+            xmp_sync,
+            "add tag",
+            None,
+            |tags| {
+                if !tags.contains(&tag) {
+                    tags.push(tag.clone());
+                }
+            },
+        ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Returns the paths that could not be written.
 #[tauri::command]
-pub fn remove_tag_for_paths(
+pub async fn remove_tag_for_paths(
     paths: Vec<String>,
     tag: String,
     app_handle: AppHandle,
 ) -> Result<Vec<String>, String> {
-    let xmp_sync = xmp_sync_setting(&app_handle);
-    Ok(modify_tags_for_paths(
-        &paths,
-        xmp_sync,
-        "remove tag",
-        Some(&tag),
-        |tags| tags.retain(|t| t != &tag),
-    ))
+    tauri::async_runtime::spawn_blocking(move || {
+        let xmp_sync = xmp_sync_setting(&app_handle);
+        Ok(modify_tags_for_paths(
+            &paths,
+            xmp_sync,
+            "remove tag",
+            Some(&tag),
+            |tags| tags.retain(|t| t != &tag),
+        ))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
@@ -571,575 +426,34 @@ fn rrdata_source_path(rrdata: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
-    clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
-}
-
-fn clear_ai_tags_in_tree(root_path: &str, xmp_sync: Option<bool>) -> Result<usize, String> {
-    clear_tags_in_tree(root_path, xmp_sync, |tag| {
-        tag.starts_with(COLOR_TAG_PREFIX) || tag.starts_with(USER_TAG_PREFIX)
+pub async fn clear_ai_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        clear_ai_tags_in_tree(&root_path, xmp_sync_setting(&app_handle))
     })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub fn clear_all_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
-    // Keep only color tags, remove AI and user tags
-    clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
-        tag.starts_with(COLOR_TAG_PREFIX)
+pub async fn clear_all_tags(root_path: String, app_handle: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // Keep only color tags, remove AI and user tags
+        clear_tags_in_tree(&root_path, xmp_sync_setting(&app_handle), |tag| {
+            tag.starts_with(COLOR_TAG_PREFIX)
+        })
     })
-}
-
-fn clear_tags_in_tree(
-    root_path: &str,
-    xmp_sync: Option<bool>,
-    keep: impl Fn(&str) -> bool,
-) -> Result<usize, String> {
-    crate::library::file_ops::ensure_card_writable(Path::new(root_path))?;
-    if !Path::new(root_path).exists() {
-        return Err(format!("Root path does not exist: {}", root_path));
-    }
-
-    let mut updated_count = 0;
-    let walker = WalkDir::new(root_path).into_iter();
-
-    for entry in walker.filter_map(|e| e.ok()) {
-        let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|s| s.to_str()) != Some("rrdata") {
-            continue;
-        }
-        let Ok(_guard) = crate::metadata::sidecar::lock_sidecar(path) else {
-            continue;
-        };
-        if let Ok(content) = fs::read_to_string(path)
-            && let Ok(mut document) = serde_json::from_str::<serde_json::Value>(&content)
-            && let Ok(mut metadata) = serde_json::from_value::<ImageMetadata>(document.clone())
-        {
-            let xmp = xmp_sync.zip(rrdata_source_path(path));
-            let mut tags = metadata.tags.clone().unwrap_or_default();
-            let keep_subjects = keep(USER_TAG_PREFIX);
-            if keep_subjects && let Some((_, source)) = &xmp {
-                xmp::import_xmp_subjects(source, path, &mut tags, &mut metadata);
-                if let Some(base) = metadata.extra.get(xmp::SYNC_BASE_KEY) {
-                    document[xmp::SYNC_BASE_KEY] = base.clone();
-                }
-            }
-            tags.retain(|tag| keep(tag));
-            let changed = tags != metadata.tags.as_deref().unwrap_or_default();
-            if changed {
-                metadata.tags = (!tags.is_empty()).then_some(tags);
-                document["tags"] = serde_json::json!(metadata.tags);
-                let Ok(bytes) = serde_json::to_vec_pretty(&document) else {
-                    continue;
-                };
-                if crate::library::file_ops::write_file_atomic_unmerged(path, &bytes).is_err() {
-                    continue;
-                }
-                updated_count += 1;
-            }
-            if let Some((create_if_missing, source)) = xmp
-                && (changed || !keep_subjects)
-            {
-                xmp::sync_xmp_retaining_subjects(
-                    &source,
-                    path,
-                    &metadata,
-                    changed && create_if_missing,
-                    xmp::XmpCullingUpdate::Preserve,
-                    &keep,
-                );
-            }
-        }
-    }
-
-    Ok(updated_count)
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]
-mod card_mode_tests {
-    use super::*;
-    use crate::library::file_ops::CARD_READ_ONLY_ERROR;
-    use crate::library::file_ops::card_mode_test_support::{CardMode, folders, path_str, snapshot};
-
-    fn tags_in(sidecar: &Path) -> Vec<String> {
-        crate::metadata::sidecar::load_sidecar(sidecar)
-            .tags
-            .unwrap_or_default()
-    }
-
-    #[test]
-    fn clearing_ai_tags_preserves_keywords_from_an_unopened_xmp() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let photo = dir.path().join("photo.jpg");
-        fs::write(&photo, b"photo").unwrap();
-        let sidecar = photo.with_extension("jpg.rrdata");
-        fs::write(
-            &sidecar,
-            serde_json::to_vec(&ImageMetadata {
-                tags: Some(vec!["Paris".into(), "ai-only".into(), "user:beach".into()]),
-                ..Default::default()
-            })
-            .unwrap(),
-        )
-        .unwrap();
-        let xmp = photo.with_extension("xmp");
-        fs::write(
-            &xmp,
-            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><rdf:Description rdf:about="" xmp:Rating="4" xmp:Label="Blue"><dc:subject><rdf:Bag><rdf:li>Paris</rdf:li><rdf:li>client-x</rdf:li></rdf:Bag></dc:subject></rdf:Description></rdf:RDF>"#,
-        )
-        .unwrap();
-
-        assert_eq!(
-            clear_ai_tags_in_tree(&path_str(dir.path()), Some(false)).unwrap(),
-            1
-        );
-        assert_eq!(
-            tags_in(&sidecar),
-            ["user:Paris", "user:beach", "user:client-x"]
-        );
-        let written = fs::read_to_string(&xmp).unwrap();
-        assert_eq!(
-            xmp::extract_xmp_tags(&written),
-            ["Paris", "client-x", "beach"]
-        );
-        assert_eq!(xmp::extract_xmp_rating(&written), Some(4));
-        assert_eq!(xmp::extract_xmp_label(&written).as_deref(), Some("Blue"));
-        assert_eq!(
-            clear_ai_tags_in_tree(&path_str(dir.path()), Some(false)).unwrap(),
-            0
-        );
-    }
-
-    #[test]
-    fn new_literal_prefix_round_trips_and_removes_without_touching_culling() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let photo = dir.path().join("photo.jpg");
-        fs::write(&photo, b"photo").unwrap();
-        let rrdata = photo.with_extension("jpg.rrdata");
-        let xmp_path = photo.with_extension("xmp");
-        let packet = crate::metadata::xmp_dom::update(
-            crate::metadata::xmp_dom::SKELETON,
-            4,
-            Some("Blue"),
-            &["Paris".into(), "beach".into()],
-        )
-        .unwrap();
-        fs::write(&xmp_path, packet).unwrap();
-
-        modify_tags_for_path(&path_str(&photo), Some(false), None, |tags| {
-            tags.push("user:user:beach".into())
-        })
-        .unwrap();
-        let packet = fs::read_to_string(&xmp_path).unwrap();
-        assert_eq!(xmp::extract_xmp_rating(&packet), Some(4));
-        assert_eq!(xmp::extract_xmp_label(&packet).as_deref(), Some("Blue"));
-        assert_eq!(
-            xmp::extract_xmp_tags(&packet),
-            ["Paris", "beach", "user:beach"]
-        );
-
-        let loaded = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
-        assert!(
-            loaded
-                .tags
-                .as_ref()
-                .unwrap()
-                .contains(&"user:user:beach".into())
-        );
-        modify_tags_for_path(
-            &path_str(&photo),
-            Some(false),
-            Some("user:user:beach"),
-            |tags| {
-                tags.retain(|tag| tag != "user:user:beach");
-            },
-        )
-        .unwrap();
-        let after = xmp::load_sidecar_syncing_xmp(&photo, &rrdata);
-        assert_eq!(
-            after.tags.unwrap(),
-            ["color:blue", "user:Paris", "user:beach"]
-        );
-        assert_eq!(
-            xmp::extract_xmp_tags(&fs::read_to_string(xmp_path).unwrap()),
-            ["Paris", "beach"]
-        );
-    }
-
-    #[test]
-    fn known_legacy_double_prefix_is_migrated_once() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let photo = dir.path().join("photo.jpg");
-        fs::write(&photo, b"photo").unwrap();
-        let sidecar = photo.with_extension("jpg.rrdata");
-        let xmp_path = photo.with_extension("xmp");
-        let metadata = ImageMetadata {
-            tags: Some(vec!["user:beach".into(), "user:user:beach".into()]),
-            ..Default::default()
-        };
-        fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
-        fs::write(
-            &xmp_path,
-            crate::metadata::xmp_dom::update(
-                &crate::metadata::xmp_dom::SKELETON
-                    .replace("<x:xmpmeta ", "<x:xmpmeta x:xmptk=\"RapidRAW\" "),
-                0,
-                None,
-                metadata.tags.as_deref().unwrap(),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-
-        let loaded = xmp::load_sidecar_syncing_xmp(&photo, &sidecar);
-        assert_eq!(loaded.tags, metadata.tags);
-        xmp::sync_metadata_to_xmp(&photo, &sidecar, &loaded, false);
-        assert_eq!(
-            xmp::extract_xmp_tags(&fs::read_to_string(&xmp_path).unwrap()),
-            ["beach", "user:beach"]
-        );
-        assert_eq!(
-            xmp::load_sidecar_syncing_xmp(&photo, &sidecar).tags,
-            metadata.tags
-        );
-    }
-
-    #[test]
-    fn editor_reload_waits_for_the_xmp_keyword_removal_transaction() {
-        use std::sync::mpsc;
-        use std::time::Duration;
-
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let photo = dir.path().join("photo.jpg");
-        fs::write(&photo, b"photo").unwrap();
-        let sidecar = photo.with_extension("jpg.rrdata");
-        let xmp_path = photo.with_extension("xmp");
-        fs::write(
-            &xmp_path,
-            crate::metadata::xmp_dom::update(
-                crate::metadata::xmp_dom::SKELETON,
-                0,
-                None,
-                &["Paris".into()],
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let (entered, in_transaction) = mpsc::channel();
-        let (resume, release) = mpsc::channel();
-        std::thread::scope(|scope| {
-            let photo_ref = &photo;
-            let writer = scope.spawn(move || {
-                modify_tags_for_path(
-                    &path_str(photo_ref),
-                    Some(false),
-                    Some("user:Paris"),
-                    |tags| {
-                        entered.send(()).unwrap();
-                        release.recv().unwrap();
-                        tags.retain(|tag| tag != "user:Paris");
-                    },
-                )
-                .unwrap();
-            });
-            in_transaction.recv_timeout(Duration::from_secs(5)).unwrap();
-            let (done, loaded) = mpsc::channel();
-            let sidecar_ref = &sidecar;
-            let reader = scope.spawn(move || {
-                done.send(xmp::load_sidecar_syncing_xmp(photo_ref, sidecar_ref))
-                    .unwrap()
-            });
-            let early = loaded.recv_timeout(Duration::from_millis(100));
-            resume.send(()).unwrap();
-            writer.join().unwrap();
-            assert!(matches!(early, Err(mpsc::RecvTimeoutError::Timeout)));
-            assert!(
-                loaded
-                    .recv_timeout(Duration::from_secs(5))
-                    .unwrap()
-                    .tags
-                    .is_none()
-            );
-            reader.join().unwrap();
-        });
-        assert!(xmp::extract_xmp_tags(&fs::read_to_string(xmp_path).unwrap()).is_empty());
-        assert!(tags_in(&sidecar).is_empty());
-    }
-
-    #[test]
-    fn removing_ordinary_tag_drops_its_unmarked_user_prefixed_keyword() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let photo = dir.path().join("photo.jpg");
-        fs::write(&photo, b"photo").unwrap();
-        let sidecar = photo.with_extension("jpg.rrdata");
-        let xmp_path = photo.with_extension("xmp");
-        let metadata = ImageMetadata {
-            tags: Some(vec!["user:beach".into()]),
-            ..Default::default()
-        };
-        fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
-        fs::write(
-            &xmp_path,
-            crate::metadata::xmp_dom::update(
-                crate::metadata::xmp_dom::SKELETON,
-                4,
-                None,
-                &["user:beach".into()],
-            )
-            .unwrap(),
-        )
-        .unwrap();
-
-        modify_tags_for_path(&path_str(&photo), Some(false), Some("user:beach"), |tags| {
-            tags.retain(|tag| tag != "user:beach");
-        })
-        .unwrap();
-        let packet = fs::read_to_string(&xmp_path).unwrap();
-        assert!(xmp::extract_xmp_tags(&packet).is_empty());
-        assert!(
-            xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
-                .tags
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn removing_ordinary_tag_drops_its_keyword_from_a_lightroom_packet() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let photo = dir.path().join("photo.jpg");
-        fs::write(&photo, b"photo").unwrap();
-        let sidecar = photo.with_extension("jpg.rrdata");
-        let xmp_path = photo.with_extension("xmp");
-        let metadata = ImageMetadata {
-            tags: Some(vec!["user:beach".into()]),
-            ..Default::default()
-        };
-        fs::write(&sidecar, serde_json::to_vec(&metadata).unwrap()).unwrap();
-        fs::write(&xmp_path, crate::metadata::xmp_dom::ADOBE_USER_BEACH_PACKET).unwrap();
-
-        modify_tags_for_path(&path_str(&photo), Some(false), Some("user:beach"), |tags| {
-            tags.retain(|tag| tag != "user:beach");
-        })
-        .unwrap();
-        let packet = fs::read_to_string(&xmp_path).unwrap();
-        assert!(xmp::extract_xmp_tags(&packet).is_empty());
-        assert!(tags_in(&sidecar).is_empty());
-        assert!(
-            xmp::load_sidecar_syncing_xmp(&photo, &sidecar)
-                .tags
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn removing_a_keyword_keeps_other_xmp_keywords_after_a_stale_metadata_sync() {
-        let _card = CardMode::off();
-        let dir = tempfile::tempdir().unwrap();
-        let photo = dir.path().join("photo.jpg");
-        fs::write(&photo, b"photo").unwrap();
-        let sidecar = photo.with_extension("jpg.rrdata");
-        let xmp = photo.with_extension("xmp");
-        let stale = ImageMetadata {
-            tags: Some(vec!["user:beach".into()]),
-            ..Default::default()
-        };
-        fs::write(&sidecar, serde_json::to_vec(&stale).unwrap()).unwrap();
-        fs::write(
-            &xmp,
-            crate::metadata::xmp_dom::update(
-                &crate::metadata::xmp_dom::SKELETON
-                    .replace("<x:xmpmeta ", "<x:xmpmeta x:xmptk=\"RapidRAW\" "),
-                0,
-                None,
-                &["user:beach".into(), "Paris".into()],
-            )
-            .unwrap(),
-        )
-        .unwrap();
-
-        modify_tags_for_path(&path_str(&photo), Some(false), Some("user:beach"), |tags| {
-            tags.retain(|tag| tag != "user:beach");
-        })
-        .unwrap();
-        xmp::sync_metadata_to_xmp(&photo, &sidecar, &stale, false);
-        assert_eq!(tags_in(&sidecar), ["user:Paris"]);
-        assert_eq!(
-            xmp::extract_xmp_tags(&fs::read_to_string(&xmp).unwrap()),
-            ["Paris"]
-        );
-    }
-
-    #[test]
-    fn tag_cleanup_and_user_edits_share_one_sidecar_transaction() {
-        use std::sync::{
-            atomic::{AtomicBool, Ordering},
-            mpsc,
-        };
-        use std::time::Duration;
-        let _mode = CardMode::off();
-        let f = folders();
-        let sidecar = f.library.join("IMG_0001.jpg.rrdata");
-        let mut original: serde_json::Value =
-            serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
-        original["stack"] = serde_json::json!({"id":"burst", "position":0});
-        original["appliedPreset"] = serde_json::json!({"id":"preset"});
-        original["exportFraming"] = serde_json::json!({"version":1});
-        original["denoise"] = serde_json::json!({"version":1});
-        fs::write(&sidecar, serde_json::to_vec(&original).unwrap()).unwrap();
-        let root = path_str(&f.library);
-        let (entered_tx, entered_rx) = mpsc::channel();
-        let (allow_tx, allow_rx) = mpsc::channel();
-        let allow_rx = Mutex::new(allow_rx);
-        let cleaner = std::thread::spawn(move || {
-            let first = AtomicBool::new(true);
-            clear_tags_in_tree(&root, None, |tag| {
-                if first.swap(false, Ordering::SeqCst) {
-                    entered_tx.send(()).unwrap();
-                    allow_rx.lock().unwrap().recv().unwrap();
-                }
-                tag.starts_with(USER_TAG_PREFIX) || tag.starts_with(COLOR_TAG_PREFIX)
-            })
-            .unwrap()
-        });
-        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        let target = sidecar.clone();
-        let (ready_tx, ready_rx) = mpsc::channel();
-        let (done_tx, done_rx) = mpsc::channel();
-        let writer = std::thread::spawn(move || {
-            ready_tx.send(()).unwrap();
-            crate::metadata::sidecar::update_sidecar_file(&target, |m| {
-                m.rating = 5;
-                m.adjustments = serde_json::json!({"exposure":1.25});
-                m.tags.get_or_insert_with(Vec::new).push("user:new".into());
-            })
-            .unwrap();
-            done_tx.send(()).unwrap();
-        });
-        ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        let premature = done_rx.recv_timeout(Duration::from_millis(150));
-        allow_tx.send(()).unwrap();
-        assert_eq!(cleaner.join().unwrap(), 1);
-        writer.join().unwrap();
-        assert!(
-            premature.is_err(),
-            "rating writer entered during tag transaction"
-        );
-        let saved: serde_json::Value = serde_json::from_slice(&fs::read(sidecar).unwrap()).unwrap();
-        assert_eq!(saved["rating"], 5);
-        assert_eq!(saved["adjustments"]["exposure"], 1.25);
-        assert_eq!(
-            saved["tags"],
-            serde_json::json!(["user:keep", "color:red", "user:new"])
-        );
-        for key in crate::metadata::sidecar::SIDECAR_OWNED_FIELDS {
-            assert_eq!(saved[key], original[key]);
-        }
-    }
-
-    #[test]
-    fn ai_tag_cleanup_never_touches_the_card() {
-        let f = folders();
-        let _mode = CardMode::on(&f.card);
-        let before = snapshot(&f.card);
-        let keep_user =
-            |tag: &str| tag.starts_with(COLOR_TAG_PREFIX) || tag.starts_with(USER_TAG_PREFIX);
-
-        assert_eq!(
-            clear_tags_in_tree(&path_str(&f.dcim), Some(true), keep_user).unwrap_err(),
-            CARD_READ_ONLY_ERROR
-        );
-        let parent = f.card.parent().unwrap();
-        assert_eq!(
-            clear_tags_in_tree(&path_str(parent), Some(true), keep_user).unwrap(),
-            1
-        );
-        assert_eq!(snapshot(&f.card), before);
-        assert_eq!(
-            tags_in(&f.library.join("IMG_0001.jpg.rrdata")),
-            vec!["user:keep", "color:red"]
-        );
-    }
-
-    #[test]
-    fn clearing_all_tags_never_touches_the_card() {
-        let f = folders();
-        let _mode = CardMode::on(&f.card);
-        let before = snapshot(&f.card);
-        let keep_color = |tag: &str| tag.starts_with(COLOR_TAG_PREFIX);
-
-        assert_eq!(
-            clear_tags_in_tree(&path_str(&f.card), None, keep_color).unwrap_err(),
-            CARD_READ_ONLY_ERROR
-        );
-        let parent = f.card.parent().unwrap();
-        assert_eq!(
-            clear_tags_in_tree(&path_str(parent), None, keep_color).unwrap(),
-            1
-        );
-        assert_eq!(snapshot(&f.card), before);
-        assert_eq!(
-            tags_in(&f.library.join("IMG_0001.jpg.rrdata")),
-            vec!["color:red"]
-        );
-    }
-
-    #[test]
-    fn tag_edits_refuse_the_card() {
-        let f = folders();
-        let add = |tags: &mut Vec<String>| tags.push("user:new".to_string());
-        {
-            let _mode = CardMode::on(&f.card);
-            let before = snapshot(&f.card);
-            let photo = path_str(&f.dcim.join("IMG_0001.jpg"));
-            assert_eq!(
-                modify_tags_for_path(&photo, Some(true), None, add).unwrap_err(),
-                CARD_READ_ONLY_ERROR
-            );
-            assert_eq!(snapshot(&f.card), before);
-        }
-        let _mode = CardMode::off();
-        modify_tags_for_path(&path_str(&f.library.join("IMG_0001.jpg")), None, None, add).unwrap();
-        assert!(tags_in(&f.library.join("IMG_0001.jpg.rrdata")).contains(&"user:new".to_string()));
-    }
-}
+#[path = "rapidroom_tagging_pruning_tests.rs"]
+mod pruning_tests;
 
 #[cfg(test)]
-mod tag_write_tests {
-    use super::*;
+#[path = "rapidroom_tagging_card_mode_tests.rs"]
+mod card_mode_tests;
 
-    #[test]
-    fn paths_that_could_not_be_written_are_reported_and_the_rest_are_saved() {
-        let dir = tempfile::tempdir().unwrap();
-        let good_a = dir.path().join("a.jpg");
-        let good_b = dir.path().join("b.jpg");
-        let bad = dir.path().join("missing").join("c.jpg");
-        std::fs::write(&good_a, b"x").unwrap();
-        std::fs::write(&good_b, b"x").unwrap();
-        let paths: Vec<String> = [&good_a, &bad, &good_b]
-            .iter()
-            .map(|p| p.to_string_lossy().to_string())
-            .collect();
-
-        let tag = "user:2026".to_string();
-        let failed =
-            modify_tags_for_paths(&paths, None, "add tag", None, |tags| tags.push(tag.clone()));
-        assert_eq!(failed, vec![bad.to_string_lossy().to_string()]);
-        for photo in [&good_a, &good_b] {
-            let (_, sidecar) = parse_virtual_path(&photo.to_string_lossy());
-            assert_eq!(
-                crate::metadata::sidecar::load_sidecar(&sidecar).tags,
-                Some(vec![tag.clone()])
-            );
-        }
-
-        let failed = modify_tags_for_paths(&paths, None, "remove tag", Some(&tag), |tags| {
-            tags.retain(|t| t != &tag)
-        });
-        assert_eq!(failed, vec![bad.to_string_lossy().to_string()]);
-    }
-}
+#[cfg(test)]
+#[path = "rapidroom_tagging_tag_write_tests.rs"]
+mod tag_write_tests;

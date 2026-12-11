@@ -17,14 +17,16 @@ use crate::masks::match_brush::generate_match_brush_bitmap;
 use crate::masks::parametric::{generate_color_bitmap, generate_luminance_bitmap};
 use crate::masks::shapes::{
     generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_pen_bitmap,
-    generate_radial_bitmap, generate_rectangle_bitmap,
+    generate_polygon_bitmap, generate_radial_bitmap, generate_rectangle_bitmap,
 };
+use crate::masks::source::{MaskBase, MaskSource};
 use crate::masks::transform::{TransformParams, output_to_source};
 use crate::render::geometry::apply_geometry_warp;
 use crate::render::image_processing::{
     apply_cpu_default_raw_processing, working_display_image_to_srgb8,
 };
-use crate::render::preview::{get_cached_full_warped_image, get_cached_full_warped_image_for_path};
+use crate::render::preview::mask_source;
+use crate::retouch::live::{LiveSpace, live_key, live_retouch, patches_of};
 
 const MASK_CACHE_LIMIT_BYTES: usize = 128 * 1024 * 1024;
 
@@ -122,6 +124,44 @@ impl MaskDefinition {
             .iter()
             .any(|sm| matches!(sm.mask_type.as_str(), "color" | "luminance" | "match-brush"))
     }
+
+    pub fn analyses_warped_image(&self) -> bool {
+        self.sub_masks
+            .iter()
+            .any(|sm| sm.mask_type == "match-brush")
+    }
+
+    pub fn follows_content(&self) -> bool {
+        self.sub_masks
+            .iter()
+            .any(|sm| sm.visible && follows_content(&sm.mask_type))
+    }
+}
+
+fn follows_content(mask_type: &str) -> bool {
+    matches!(mask_type, "color" | "luminance" | "match-brush") || mask_type.starts_with("ai-")
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct MaskSpace {
+    pub size: (u32, u32),
+    pub scale: f32,
+    pub crop_offset: (f32, f32),
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct MaskContent<'a> {
+    pub image: Option<&'a MaskSource>,
+    pub patches: &'a [Value],
+}
+
+impl<'a> MaskContent<'a> {
+    pub fn of(adjustments: &'a Value, image: Option<&'a MaskSource>) -> Self {
+        Self {
+            image,
+            patches: patches_of(adjustments),
+        }
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
@@ -158,17 +198,9 @@ pub fn generate_sub_mask_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&DynamicImage>,
+    content: MaskContent,
 ) -> Option<GrayImage> {
-    generate_sub_mask_with_cache(
-        sub_mask,
-        width,
-        height,
-        scale,
-        crop_offset,
-        warped_image,
-        None,
-    )
+    generate_sub_mask_with_cache(sub_mask, width, height, scale, crop_offset, content, None)
 }
 
 fn generate_sub_mask_with_cache(
@@ -177,13 +209,44 @@ fn generate_sub_mask_with_cache(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&DynamicImage>,
+    content: MaskContent,
     ai_cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
     if !sub_mask.visible {
         return None;
     }
+    let mut bitmap = sub_mask_bitmap(
+        sub_mask,
+        width,
+        height,
+        scale,
+        crop_offset,
+        content.image,
+        ai_cache,
+    )?;
+    if follows_content(&sub_mask.mask_type) {
+        let space = LiveSpace::mask(MaskSpace {
+            size: (width, height),
+            scale,
+            crop_offset,
+        });
+        if let Some(retouch) = live_retouch(content.patches, &space) {
+            let size = bitmap.dimensions();
+            retouch.follow(&mut bitmap, 1, size);
+        }
+    }
+    Some(bitmap)
+}
 
+fn sub_mask_bitmap(
+    sub_mask: &SubMask,
+    width: u32,
+    height: u32,
+    scale: f32,
+    crop_offset: (f32, f32),
+    warped_image: Option<&MaskSource>,
+    ai_cache: Option<&Mutex<AiBitmapCache>>,
+) -> Option<GrayImage> {
     match sub_mask.mask_type.as_str() {
         "radial" => Some(generate_radial_bitmap(
             &sub_mask.parameters,
@@ -207,6 +270,13 @@ fn generate_sub_mask_with_cache(
             crop_offset,
         )),
         "pen" => Some(generate_pen_bitmap(
+            &sub_mask.parameters,
+            width,
+            height,
+            scale,
+            crop_offset,
+        )),
+        "polygon" => Some(generate_polygon_bitmap(
             &sub_mask.parameters,
             width,
             height,
@@ -302,17 +372,9 @@ pub fn generate_mask_bitmap(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&DynamicImage>,
+    content: MaskContent,
 ) -> Option<GrayImage> {
-    generate_mask_with_cache(
-        mask_def,
-        width,
-        height,
-        scale,
-        crop_offset,
-        warped_image,
-        None,
-    )
+    generate_mask_with_cache(mask_def, width, height, scale, crop_offset, content, None)
 }
 
 fn generate_mask_with_cache(
@@ -321,7 +383,7 @@ fn generate_mask_with_cache(
     height: u32,
     scale: f32,
     crop_offset: (f32, f32),
-    warped_image: Option<&DynamicImage>,
+    content: MaskContent,
     ai_cache: Option<&Mutex<AiBitmapCache>>,
 ) -> Option<GrayImage> {
     if !mask_def.visible || mask_def.sub_masks.is_empty() {
@@ -337,7 +399,7 @@ fn generate_mask_with_cache(
             height,
             scale,
             crop_offset,
-            warped_image,
+            content,
             ai_cache,
         ) {
             let invert = sub_mask.invert;
@@ -438,6 +500,16 @@ pub fn generate_mask_overlay(
         crate::render::adjustment_utils::hydrate_sub_masks(sub_masks, &mut cache);
     }
 
+    let loaded_image = state
+        .original_image
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    if let (Some(adjustments), Some(loaded_image)) = (js_adjustments.as_mut(), loaded_image) {
+        crate::masks::anchor::resolve_loaded_container(&mut mask_def, adjustments, &loaded_image);
+        crate::masks::anchor::resolve_loaded(adjustments, &loaded_image, None);
+    }
+
     if let Some(frame) = &source_frame {
         let orientation = js_adjustments.as_ref().map_or(Value::Null, |adjustments| {
             adjustments["orientationSteps"].clone()
@@ -453,6 +525,30 @@ pub fn generate_mask_overlay(
     let warped_image = js_adjustments.as_ref().and_then(|adj| {
         resolve_warped_image_for_masks(&state, adj, std::slice::from_ref(&parsed_mask_def))
     });
+    let tracked_patches =
+        source_frame
+            .as_ref()
+            .zip(js_adjustments.as_ref())
+            .and_then(|(frame, adj)| {
+                crate::video::engine::look::patches_at(adj, frame.time, (frame.width, frame.height))
+            });
+    let patches = match &js_adjustments {
+        Some(adj)
+            if !patches_of(adj)
+                .iter()
+                .any(|patch| patch["id"].as_str() == Some(parsed_mask_def.id.as_str())) =>
+        {
+            tracked_patches
+                .as_ref()
+                .and_then(Value::as_array)
+                .map_or_else(|| patches_of(adj), Vec::as_slice)
+        }
+        _ => &[],
+    };
+    let content = MaskContent {
+        image: warped_image.as_ref(),
+        patches,
+    };
 
     if let Some(gray_mask) = generate_mask_bitmap(
         &parsed_mask_def,
@@ -460,7 +556,7 @@ pub fn generate_mask_overlay(
         height,
         scale,
         scaled_crop_offset,
-        warped_image.as_deref(),
+        content,
     ) {
         let palette = [255u8, 0, 0].repeat(256);
         let transparency: Vec<u8> = (0..=255u8).map(|i| (i as f32 * 0.5) as u8).collect();
@@ -495,7 +591,7 @@ pub fn sample_mask_reference(
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<[u8; 3]>, String> {
     crate::render::adjustment_utils::hydrate_adjustments(&state, &mut js_adjustments);
-    let warped = get_cached_full_warped_image(&state, &js_adjustments)?;
+    let warped = mask_source(&state, None, &js_adjustments, false)?;
     let (width, height) = warped.dimensions();
     let frame = crate::render::source::Frame::from_adjustments(&js_adjustments);
     let transform = TransformParams {
@@ -513,22 +609,22 @@ pub fn sample_mask_reference(
         && source_y >= 0.0
         && (source_x as u32) < width
         && (source_y as u32) < height;
-    Ok(inside.then(|| {
-        let pixel = warped.get_pixel(source_x as u32, source_y as u32);
-        [pixel[0], pixel[1], pixel[2]]
-    }))
+    Ok(inside.then(|| warped.rgb8(source_x as u32, source_y as u32)))
 }
 
 pub fn resolve_warped_image_for_masks(
     state: &tauri::State<AppState>,
     adjustments: &serde_json::Value,
     masks: &[MaskDefinition],
-) -> Option<Arc<DynamicImage>> {
-    if masks.iter().any(|m| m.requires_warped_image()) {
-        get_cached_full_warped_image(state, adjustments).ok()
-    } else {
-        None
-    }
+) -> Option<MaskSource> {
+    masks
+        .iter()
+        .any(MaskDefinition::requires_warped_image)
+        .then(|| {
+            let analysis = masks.iter().any(MaskDefinition::analyses_warped_image);
+            mask_source(state, None, adjustments, analysis).ok()
+        })
+        .flatten()
 }
 
 fn build_full_source_image(base_image: &DynamicImage, is_raw: bool) -> Cow<'_, DynamicImage> {
@@ -568,42 +664,69 @@ pub fn build_full_warped_image<'a>(
     )
 }
 
+/// `decoded` is the lateral-CA alignment `base_image` carries (#672).
 pub fn build_full_warped_image_rgb8(
     base_image: &DynamicImage,
     is_raw: bool,
     path: &str,
     adjustments: &serde_json::Value,
+    decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
 ) -> DynamicImage {
-    let warped = build_full_warped_image(base_image, is_raw, path, adjustments);
+    let warped = crate::render::geometry::apply_geometry_warp_to(
+        build_full_source_image(base_image, is_raw),
+        path,
+        adjustments,
+        decoded,
+    );
     DynamicImage::ImageRgb8(working_display_image_to_srgb8(&warped))
 }
 
-pub fn build_warped_image_for_masks<'a>(
-    base_image: &'a DynamicImage,
+pub fn build_mask_source(
+    base_image: &DynamicImage,
+    base_scale: f32,
+    is_raw: bool,
+    path: &str,
+    adjustments: &serde_json::Value,
+    decoded: Option<crate::adjustments::rapidroom_lateral_ca::LateralCa>,
+) -> DynamicImage {
+    let canonical = (base_scale != 1.0).then(|| {
+        let (w, h) = base_image.dimensions();
+        crate::render::image_processing::downscale_f32_image(
+            base_image,
+            (w as f32 / base_scale).round() as u32,
+            (h as f32 / base_scale).round() as u32,
+        )
+    });
+    build_full_warped_image_rgb8(
+        canonical.as_ref().unwrap_or(base_image),
+        crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments),
+        path,
+        adjustments,
+        decoded,
+    )
+}
+
+pub fn build_warped_image_for_masks(
+    base_image: &DynamicImage,
     base_scale: f32,
     is_raw: bool,
     path: &str,
     adjustments: &serde_json::Value,
     masks: &[MaskDefinition],
-) -> Option<Cow<'a, DynamicImage>> {
-    if masks.iter().any(|m| m.requires_warped_image()) {
-        let canonical = (base_scale != 1.0).then(|| {
-            let (w, h) = base_image.dimensions();
-            crate::render::image_processing::downscale_f32_image(
+) -> Option<MaskSource> {
+    masks
+        .iter()
+        .any(MaskDefinition::requires_warped_image)
+        .then(|| {
+            MaskSource::full(Arc::new(build_mask_source(
                 base_image,
-                (w as f32 / base_scale).round() as u32,
-                (h as f32 / base_scale).round() as u32,
-            )
-        });
-        Some(Cow::Owned(build_full_warped_image_rgb8(
-            canonical.as_ref().unwrap_or(base_image),
-            crate::adjustments::negative_conversion::effective_is_raw(is_raw, adjustments),
-            path,
-            adjustments,
-        )))
-    } else {
-        None
-    }
+                base_scale,
+                is_raw,
+                path,
+                adjustments,
+                crate::adjustments::rapidroom_lateral_ca::decoded(path, adjustments),
+            )))
+        })
 }
 
 pub struct GeneratedMasks {
@@ -629,6 +752,7 @@ pub fn get_cached_or_generate_masks(
     scale: f32,
     crop_offset: (f32, f32),
     adjustments: &serde_json::Value,
+    base: Option<MaskBase>,
 ) -> GeneratedMasks {
     cached_or_generate_masks(
         state,
@@ -640,6 +764,7 @@ pub fn get_cached_or_generate_masks(
         scale,
         crop_offset,
         adjustments,
+        base,
     )
 }
 
@@ -653,6 +778,7 @@ pub(crate) fn get_cached_or_generate_masks_for_loaded(
     scale: f32,
     crop_offset: (f32, f32),
     adjustments: &serde_json::Value,
+    base: Option<MaskBase>,
 ) -> GeneratedMasks {
     cached_or_generate_masks(
         state,
@@ -664,6 +790,7 @@ pub(crate) fn get_cached_or_generate_masks_for_loaded(
         scale,
         crop_offset,
         adjustments,
+        base,
     )
 }
 
@@ -726,8 +853,10 @@ fn cached_or_generate_masks(
     scale: f32,
     crop_offset: (f32, f32),
     adjustments: &serde_json::Value,
+    base: Option<MaskBase>,
 ) -> GeneratedMasks {
     let mut combined_hasher = DefaultHasher::new();
+    let fallback = std::cell::OnceCell::new();
     let mut bitmaps = Vec::with_capacity(definitions.len());
     let mut owners = Vec::with_capacity(definitions.len());
 
@@ -738,6 +867,15 @@ fn cached_or_generate_masks(
         image.map(|image| image.generation).hash(&mut hasher);
         if def.requires_warped_image() {
             crate::render::cache_utils::calculate_geometry_hash(adjustments).hash(&mut hasher);
+            base.map(|base| base.units.to_bits()).hash(&mut hasher);
+        }
+        if def.follows_content() {
+            let space = LiveSpace::mask(MaskSpace {
+                size: (width, height),
+                scale,
+                crop_offset,
+            });
+            live_key(patches_of(adjustments), &space).hash(&mut hasher);
         }
         width.hash(&mut hasher);
         height.hash(&mut hasher);
@@ -757,16 +895,26 @@ fn cached_or_generate_masks(
             let warped_image = def
                 .requires_warped_image()
                 .then(|| {
-                    if let Some(image) = image {
-                        crate::render::preview::get_cached_full_warped_image_for_loaded(
+                    match image {
+                        Some(image) => crate::render::preview::mask_source_for_loaded(
                             state,
                             image,
                             adjustments,
-                        )
-                        .ok()
-                    } else {
-                        get_cached_full_warped_image_for_path(state, Some(path), adjustments).ok()
+                            def.analyses_warped_image(),
+                        ),
+                        None => {
+                            mask_source(state, Some(path), adjustments, def.analyses_warped_image())
+                        }
                     }
+                    .ok()
+                    .or_else(|| {
+                        let base = base?;
+                        Some(
+                            fallback
+                                .get_or_init(|| base.source(path, adjustments, scale))
+                                .clone(),
+                        )
+                    })
                 })
                 .flatten();
             let generated = generate_mask_with_cache(
@@ -775,7 +923,7 @@ fn cached_or_generate_masks(
                 height,
                 scale,
                 crop_offset,
-                warped_image.as_deref(),
+                MaskContent::of(adjustments, warped_image.as_ref()),
                 Some(&state.ai_bitmap_cache),
             )?;
 
@@ -803,259 +951,5 @@ fn cached_or_generate_masks(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn sub_mask(id: &str, mode: Value) -> Value {
-        json!({
-            "id": id,
-            "type": "radial",
-            "visible": true,
-            "invert": false,
-            "opacity": 100.0,
-            "mode": mode,
-            "parameters": { "centerX": 10.0, "centerY": 10.0 },
-        })
-    }
-
-    fn container(id: &str, sub_masks: Vec<Value>) -> Value {
-        json!({
-            "id": id,
-            "name": "Mask",
-            "visible": true,
-            "invert": false,
-            "opacity": 100.0,
-            "adjustments": {},
-            "subMasks": sub_masks,
-        })
-    }
-
-    fn depth_mask(image: GrayImage) -> MaskDefinition {
-        use base64::{Engine as _, engine::general_purpose::STANDARD};
-        let mut encoded = std::io::Cursor::new(Vec::new());
-        image
-            .write_to(&mut encoded, image::ImageFormat::Png)
-            .unwrap();
-        serde_json::from_value(container(
-            "depth",
-            vec![json!({
-                "id": "map", "type": "ai-depth", "visible": true,
-                "parameters": {
-                    "maskDataBase64": STANDARD.encode(encoded.into_inner()),
-                    "minDepth": 20.0, "maxDepth": 90.0,
-                    "minFade": 5.0, "maxFade": 5.0
-                }
-            })],
-        ))
-        .unwrap()
-    }
-
-    #[test]
-    fn depth_slider_reuses_the_decoded_mask_and_keeps_pixels_identical() {
-        let image = GrayImage::from_fn(32, 16, |x, y| Luma([((x * 7 + y * 13) % 256) as u8]));
-        let mut def = depth_mask(image);
-        let cache = Mutex::new(AiBitmapCache::default());
-        for min in [20.0, 44.0, 70.0] {
-            def.sub_masks[0].parameters["minDepth"] = json!(min);
-            let expected = generate_mask_bitmap(&def, 32, 16, 1.0, (0.0, 0.0), None);
-            assert_eq!(
-                generate_mask_with_cache(&def, 32, 16, 1.0, (0.0, 0.0), None, Some(&cache)),
-                expected
-            );
-        }
-        assert_eq!(cache.lock().unwrap().decode_count(), 1);
-
-        let mut replacement = depth_mask(GrayImage::from_pixel(32, 16, Luma([140])));
-        replacement.sub_masks[0].parameters["minDepth"] = json!(70.0);
-        let mut first = DefaultHasher::new();
-        let mut second = DefaultHasher::new();
-        hash_mask_definition(&def, &mut first);
-        hash_mask_definition(&replacement, &mut second);
-        assert_ne!(first.finish(), second.finish());
-        generate_mask_with_cache(&replacement, 32, 16, 1.0, (0.0, 0.0), None, Some(&cache))
-            .unwrap();
-        assert_eq!(cache.lock().unwrap().decode_count(), 2);
-    }
-
-    #[test]
-    #[ignore = "24 MP mask timing probe"]
-    fn measure_24mp_depth_slider() {
-        let image = GrayImage::from_fn(6000, 4000, |x, y| {
-            let value = (x + y * 6000).wrapping_mul(2_246_822_519);
-            Luma([(value ^ (value >> 13)).rotate_left(9) as u8])
-        });
-        let mut def = depth_mask(image);
-        let cache = Mutex::new(AiBitmapCache::default());
-        for before in [true, false] {
-            let start = std::time::Instant::now();
-            for min in [20.0, 30.0, 40.0, 50.0, 60.0] {
-                def.sub_masks[0].parameters["minDepth"] = json!(min);
-                let mut hasher = DefaultHasher::new();
-                if before {
-                    serde_json::to_string(&(
-                        &def.id,
-                        &def.name,
-                        def.visible,
-                        def.invert,
-                        def.opacity,
-                        &def.sub_masks,
-                    ))
-                    .unwrap()
-                    .hash(&mut hasher);
-                } else {
-                    hash_mask_definition(&def, &mut hasher);
-                }
-                std::hint::black_box(hasher.finish());
-                std::hint::black_box(
-                    generate_mask_with_cache(
-                        &def,
-                        600,
-                        400,
-                        0.1,
-                        (0.0, 0.0),
-                        None,
-                        (!before).then_some(&cache),
-                    )
-                    .unwrap(),
-                );
-            }
-            println!(
-                "24 MP depth, five updates, before={before}: {:.1} ms",
-                start.elapsed().as_secs_f64() * 1000.0
-            );
-        }
-        assert_eq!(cache.lock().unwrap().decode_count(), 1);
-    }
-
-    #[test]
-    fn reads_ordinary_masks() {
-        let adjustments = json!({
-            "masks": [container("a", vec![sub_mask("s1", json!("subtractive"))])],
-        });
-        let parsed = parse_mask_definitions(&adjustments);
-        assert_eq!(parsed.len(), 1);
-        assert_eq!(parsed[0].sub_masks[0].mode, SubMaskMode::Subtractive);
-    }
-
-    /// A drag onto an existing sub-mask used to write the drop index into the
-    /// mode field. Serde cannot read a number as a mode, and the failure took
-    /// the whole array with it, so every mask on the image stopped applying
-    /// while the panel went on listing them.
-    #[test]
-    fn a_numeric_mode_does_not_remove_every_mask_on_the_image() {
-        let adjustments = json!({
-            "masks": [
-                container("a", vec![sub_mask("s1", json!("additive"))]),
-                container("b", vec![sub_mask("s2", json!(2))]),
-            ],
-        });
-        let parsed = parse_mask_definitions(&adjustments);
-        assert_eq!(parsed.len(), 2, "an unreadable mode dropped the other mask");
-        assert_eq!(parsed[1].sub_masks[0].mode, SubMaskMode::Additive);
-    }
-
-    #[test]
-    fn an_absent_mode_is_additive() {
-        let mut sub = sub_mask("s1", json!("additive"));
-        sub.as_object_mut().unwrap().remove("mode");
-        let parsed = parse_mask_definitions(&json!({ "masks": [container("a", vec![sub])] }));
-        assert_eq!(parsed[0].sub_masks[0].mode, SubMaskMode::Additive);
-    }
-
-    #[test]
-    fn no_masks_key_and_a_null_one_both_read_as_none() {
-        assert!(parse_mask_definitions(&json!({})).is_empty());
-        assert!(parse_mask_definitions(&json!({ "masks": Value::Null })).is_empty());
-    }
-
-    /// Something this cannot read at all still has to render, but the error is
-    /// reported rather than swallowed.
-    #[test]
-    fn unreadable_masks_leave_the_render_without_them() {
-        assert!(parse_mask_definitions(&json!({ "masks": "not a list" })).is_empty());
-        assert!(parse_mask_definitions(&json!({ "masks": [{ "id": "a" }] })).is_empty());
-    }
-
-    fn disc(id: &str, mode: &str, radius: f64, invert: bool) -> Value {
-        json!({
-            "id": id,
-            "type": "radial",
-            "visible": true,
-            "invert": invert,
-            "opacity": 100.0,
-            "mode": mode,
-            "parameters": {
-                "centerX": 50.0, "centerY": 50.0, "radiusX": radius, "radiusY": radius,
-                "rotation": 0.0, "feather": 0.0
-            },
-        })
-    }
-
-    fn compose(subs: Vec<Value>) -> GrayImage {
-        let parsed = parse_mask_definitions(&json!({ "masks": [container("c", subs)] }));
-        generate_mask_bitmap(&parsed[0], 100, 100, 1.0, (0.0, 0.0), None).unwrap()
-    }
-
-    #[test]
-    fn subtract_cuts_a_hole_and_add_afterwards_fills_it_again() {
-        let ring = compose(vec![
-            disc("a", "additive", 40.0, false),
-            disc("b", "subtractive", 15.0, false),
-        ]);
-        assert_eq!(ring.get_pixel(50, 50)[0], 0, "subtracted centre");
-        assert_eq!(ring.get_pixel(50, 80)[0], 255, "ring survives");
-
-        let refilled = compose(vec![
-            disc("a", "additive", 40.0, false),
-            disc("b", "subtractive", 15.0, false),
-            disc("c", "additive", 5.0, false),
-        ]);
-        assert_eq!(refilled.get_pixel(50, 50)[0], 255, "later add refills");
-        assert_eq!(refilled.get_pixel(50, 60)[0], 0, "hole stays elsewhere");
-    }
-
-    #[test]
-    fn intersect_keeps_only_the_overlap() {
-        let lens = compose(vec![
-            disc("a", "additive", 40.0, false),
-            disc("b", "intersect", 15.0, false),
-        ]);
-        assert_eq!(lens.get_pixel(50, 50)[0], 255);
-        assert_eq!(lens.get_pixel(50, 80)[0], 0);
-    }
-
-    #[test]
-    fn an_inverted_subtract_keeps_only_what_it_covers() {
-        let kept = compose(vec![
-            disc("a", "additive", 40.0, false),
-            disc("b", "subtractive", 15.0, true),
-        ]);
-        assert_eq!(kept.get_pixel(50, 50)[0], 255);
-        assert_eq!(kept.get_pixel(50, 80)[0], 0);
-    }
-
-    /// The first component is the base of the mask, so a Subtract or Intersect in first
-    /// position (reachable by dragging a component to the top, or by deleting the first one)
-    /// selects its own area instead of leaving the whole mask empty (#653).
-    #[test]
-    fn a_leading_subtract_or_intersect_is_the_base_of_the_mask() {
-        for mode in ["subtractive", "intersect"] {
-            let base_only = compose(vec![disc("a", mode, 40.0, false)]);
-            assert_eq!(base_only.get_pixel(50, 80)[0], 255, "{mode} alone");
-
-            let with_add = compose(vec![
-                disc("a", mode, 40.0, false),
-                disc("b", "additive", 15.0, false),
-            ]);
-            assert_eq!(with_add.get_pixel(50, 80)[0], 255, "{mode} then add");
-
-            let ring = compose(vec![
-                disc("a", mode, 40.0, false),
-                disc("b", "subtractive", 15.0, false),
-            ]);
-            assert_eq!(ring.get_pixel(50, 50)[0], 0, "{mode} then subtract");
-            assert_eq!(ring.get_pixel(50, 80)[0], 255, "{mode} then subtract");
-        }
-    }
-}
+#[path = "rapidroom_generation_tests.rs"]
+mod tests;

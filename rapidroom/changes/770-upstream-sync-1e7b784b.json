@@ -1,0 +1,34 @@
+{
+  "id": "770-upstream-sync-1e7b784b",
+  "title": "Sync RapidRAW through 1e7b784b",
+  "category": "feature",
+  "landed": "2026-12-07",
+  "authors": ["CyberTimon", "Z41sArrebol", "muckelba", "RayJW", "yojen7"],
+  "source": "CyberTimon/RapidRAW main",
+  "commits": [
+    "https://github.com/CyberTimon/RapidRAW/commit/26dbfbaf9",
+    "https://github.com/CyberTimon/RapidRAW/commit/53c62783d",
+    "https://github.com/CyberTimon/RapidRAW/commit/a6518de26",
+    "https://github.com/CyberTimon/RapidRAW/commit/772a10020",
+    "https://github.com/CyberTimon/RapidRAW/commit/af8431bde",
+    "https://github.com/CyberTimon/RapidRAW/commit/1dafb8332",
+    "https://github.com/CyberTimon/RapidRAW/commit/2f4db76a8",
+    "https://github.com/CyberTimon/RapidRAW/commit/1bb94dc4e",
+    "https://github.com/CyberTimon/RapidRAW/commit/43c642976",
+    "https://github.com/CyberTimon/RapidRAW/commit/e9147df0e",
+    "https://github.com/CyberTimon/RapidRAW/commit/95498edf3",
+    "https://github.com/CyberTimon/RapidRAW/commit/1e7b784b3"
+  ],
+  "upstream_issues": ["CyberTimon/RapidRAW#2399"],
+  "upstream_prs": [
+    "CyberTimon/RapidRAW#2402",
+    "CyberTimon/RapidRAW#2415",
+    "CyberTimon/RapidRAW#2417",
+    "CyberTimon/RapidRAW#2409",
+    "CyberTimon/RapidRAW#2362",
+    "CyberTimon/RapidRAW#2349",
+    "CyberTimon/RapidRAW#2359"
+  ],
+  "rendering_change": true,
+  "notes": "Upstream makes effect maps (relight, fog, lens and motion blur) follow live retouch edits and uses the exact lens warp for on-canvas handles and mask sources (a lazily sampled mask source, a server-side warp grid, a fold-back guard in the radial inverse); RapidRes restores what the model removed at input scale (grain and faint detail); shake reduction gets a DirectML-safe fp16 model and fewer dark squares and halos; denoise no longer leaves blotches in skies at full size or colour bleed at preview size; video contrast pivots at middle grey and history jumps restore the right step; ONNX Runtime telemetry is off; Poppins is bundled locally; crops can switch orientation with Original selected; context menus ignore their own scroll; and an update-check toggle. RapidRoom keeps its decode-time lateral CA alignment in the new mask sources, the Sony distortion table in the new warp sampler, its alignment-keyed AI cache layers, its in-place upscale residual buffer and its own release check. The four yojen7 PRs are RapidRoom fixes that upstream merged; RapidRoom keeps its own implementations. Render changes require maintainer review."
+}

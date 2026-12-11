@@ -81,6 +81,21 @@ function setRecord(path: string, record: AppliedPreset | null): void {
   useAppliedPresetStore.setState((state) => ({ records: { ...state.records, [path]: record } }));
 }
 
+export function waitForAppliedPresetWrites(): Promise<void[]> {
+  return Promise.all(writes.values());
+}
+
+export function cacheAppliedPreset(
+  path: string,
+  record: AppliedPreset | null,
+  adjustments: Adjustments,
+  stack: StyleStack | null,
+): void {
+  generations.set(path, (generations.get(path) ?? 0) + 1);
+  rememberStyleSnapshot(path, adjustments, stack);
+  setRecord(path, record);
+}
+
 export function loadAppliedPreset(path: string): Promise<void> {
   const current = useEditorStore.getState();
   const records = useAppliedPresetStore.getState().records;

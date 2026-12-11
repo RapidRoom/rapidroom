@@ -1,0 +1,13 @@
+{
+  "id": "presets-create-from-edit",
+  "title": "Save only the changed adjustments when creating a preset from an edit",
+  "category": "feature",
+  "landed": "2026-12-07",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Choose an adjustment group and a destination folder when saving a Style or Tool from the active edit. Masks and crop are opt-in. The assistant uses the same capture rules."
+}

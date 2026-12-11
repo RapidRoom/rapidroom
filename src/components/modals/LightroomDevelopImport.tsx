@@ -21,6 +21,7 @@ export interface DevelopPhoto {
   found: boolean;
   existingSidecar: boolean;
   existingEdits: boolean;
+  existingRating: boolean;
   rating: number | null;
   adjustments: Record<string, unknown>;
   sources: Record<string, DevelopValueSource>;
@@ -102,7 +103,11 @@ export default function LightroomDevelopImport({
         if (cancelled) return;
         setPreview(next);
         setSelected(
-          new Set(next.photos.filter((photo) => canImport(photo) && !photo.existingSidecar).map((photo) => photo.id)),
+          new Set(
+            next.photos
+              .filter((photo) => canImport(photo) && (!photo.existingEdits || !photo.existingRating))
+              .map((photo) => photo.id),
+          ),
         );
         setError(null);
       })
@@ -247,7 +252,7 @@ export default function LightroomDevelopImport({
                   </span>
                 </label>
                 <Text color="secondary">
-                  {photo.existingSidecar
+                  {photo.existingEdits || photo.existingRating
                     ? t('modals.lightroomDevelop.existing')
                     : t('modals.lightroomDevelop.newPhoto')}
                   {photo.virtualCopy && ` · ${t('modals.lightroomDevelop.virtualCopy')}`}

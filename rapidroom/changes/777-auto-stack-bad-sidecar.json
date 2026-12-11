@@ -1,0 +1,14 @@
+{
+  "id": "777-auto-stack-bad-sidecar",
+  "title": "Auto-stack preview ignores corrupt sidecars",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "A photo whose sidecar is corrupt or unreadable is left out of the auto-stack preview instead of failing the whole folder, so every group the preview offers can be applied. Applying stacks stays strict and rejects such a sidecar."
+}

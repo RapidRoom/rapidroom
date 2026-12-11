@@ -1,0 +1,15 @@
+{
+  "id": "221-c-export-drops-uploaded-source",
+  "title": "Exports free the uploaded source frame once the source chain has replaced it, lowering peak GPU memory for warped, rotated or cropped exports",
+  "category": "performance",
+  "landed": "2026-12-05",
+  "authors": [
+    "yojen7"
+  ],
+  "source": "rapidroom (with Claude Code)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "A one-shot render (export, export size estimate, mask export, AI denoise develop, thumbnails, culling previews, LUT export, point-colour sampling) uses a cache that is dropped when the render ends, so its uploaded source can never be reused. It was still kept next to the rendered input through the whole render, a second full-size Rgba16Float frame whenever a lens warp, rotation, crop, relight, fog or lens blur stage ran. It is now released and the GPU is polled right after the source chain, so the memory is back before the guided, light and tile passes allocate. The editor and preview caches are unchanged. Output is bit-identical. Part of #221."
+}

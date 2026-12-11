@@ -1,0 +1,13 @@
+{
+  "id": "379-presets-keyboard",
+  "title": "Preview and apply presets with the keyboard",
+  "category": "feature",
+  "landed": "2026-12-08",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Use Up and Down in the Presets list to preview and Enter to apply, or Alt+1–9 (Option on macOS) to apply Favorites by catalog order. New XMP presets use the same changed-adjustment groups as presets saved with Plus."
+}

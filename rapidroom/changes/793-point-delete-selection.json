@@ -1,0 +1,14 @@
+{
+  "id": "mask-point-delete-selection",
+  "title": "Pen and polygon masks keep a point selected after you delete one, so repeated Delete walks back along the outline",
+  "category": "fix",
+  "landed": "2026-12-06",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "rapidroom_only": true,
+  "notes": "Deleting a point (Backspace/Delete or right-click, Delete Point) selects the previous point, wrapping from the first to the last on a closed shape. Polygon corners are numbered by position, so deleting the first corner used to leave nothing selected. Follow-up to #793."
+}

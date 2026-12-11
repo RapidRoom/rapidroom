@@ -3,6 +3,7 @@ pub mod commands;
 mod config;
 mod files;
 mod media;
+pub mod rapidroom_exports;
 mod registry;
 mod resolve;
 mod secrets;
@@ -13,6 +14,7 @@ mod uploads;
 
 use once_cell::sync::Lazy;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use tauri::AppHandle;
 
@@ -20,9 +22,10 @@ use client::ImmichClient;
 
 pub use config::ImmichSettings;
 pub use files::{ensure_local, ensure_media, project_originals_size};
+pub use rapidroom_exports::exports_size;
 pub use thumbnails::placeholder_thumbnail;
 pub use trash::trash_remote;
-pub use uploads::{VideoUpload, add_to_album, on_exported};
+pub use uploads::{VideoUpload, add_to_album, finish_export, on_exported};
 
 const MIN_VERSION: (u32, u32, u32) = (2, 5, 0);
 
@@ -34,33 +37,53 @@ struct Session {
 }
 
 static SESSION: Lazy<RwLock<Option<Arc<Session>>>> = Lazy::new(|| RwLock::new(None));
+static SESSION_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn cache_session(session: Arc<Session>, generation: u64) -> Option<Arc<Session>> {
+    let mut cached = SESSION.write().unwrap();
+    if generation != SESSION_GENERATION.load(Ordering::Acquire) {
+        return None;
+    }
+    if let Some(current) = cached.as_ref() {
+        return Some(current.clone());
+    }
+    *cached = Some(session.clone());
+    Some(session)
+}
 
 fn session(app_handle: &AppHandle) -> Result<Arc<Session>, String> {
-    if let Some(session) = SESSION.read().unwrap().as_ref() {
-        return Ok(session.clone());
+    loop {
+        if let Some(session) = SESSION.read().unwrap().as_ref() {
+            return Ok(session.clone());
+        }
+        let generation = SESSION_GENERATION.load(Ordering::Acquire);
+        let settings = config::load(app_handle);
+        let api_key = if settings.server_url.trim().is_empty() {
+            String::new()
+        } else {
+            config::load_api_key(app_handle).api_key
+        };
+        if api_key.is_empty() {
+            return Err(
+                "Immich is not set up yet. Add the server in Settings → Immich.".to_string(),
+            );
+        }
+        let client = Arc::new(ImmichClient::new(&settings.server_url, &api_key)?);
+        let server = server_id(&settings);
+        let cache_dir = config::default_cache_dir(app_handle)?.join(&server);
+        let session = Arc::new(Session {
+            settings,
+            client,
+            server,
+            cache_dir,
+        });
+        let Some(session) = cache_session(session, generation) else {
+            continue;
+        };
+        files::prune_cache_later(app_handle, &session);
+        sync::start(app_handle);
+        return Ok(session);
     }
-    let settings = config::load(app_handle);
-    let api_key = if settings.server_url.trim().is_empty() {
-        String::new()
-    } else {
-        config::load_api_key(app_handle).api_key
-    };
-    if api_key.is_empty() {
-        return Err("Immich is not set up yet. Add the server in Settings → Immich.".to_string());
-    }
-    let client = Arc::new(ImmichClient::new(&settings.server_url, &api_key)?);
-    let server = server_id(&settings);
-    let cache_dir = config::default_cache_dir(app_handle)?.join(&server);
-    let session = Arc::new(Session {
-        settings,
-        client,
-        server,
-        cache_dir,
-    });
-    *SESSION.write().unwrap() = Some(session.clone());
-    files::prune_cache_later(app_handle, &session);
-    sync::start(app_handle);
-    Ok(session)
 }
 
 pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
@@ -83,6 +106,7 @@ pub async fn fetch_edits(app_handle: &AppHandle, path: &Path) {
 }
 
 pub fn start(app_handle: &AppHandle) {
+    rapidroom_exports::prune_on_start(app_handle);
     let app_handle = app_handle.clone();
     tauri::async_runtime::spawn(async move {
         let _ = session(&app_handle);
@@ -94,6 +118,7 @@ fn current_session() -> Option<Arc<Session>> {
 }
 
 fn reset_session(forget_images: bool) {
+    SESSION_GENERATION.fetch_add(1, Ordering::AcqRel);
     *SESSION.write().unwrap() = None;
     if forget_images {
         registry::clear();
@@ -102,10 +127,12 @@ fn reset_session(forget_images: bool) {
 
 pub fn apply_settings(settings: &ImmichSettings) {
     let current = SESSION.read().unwrap().as_ref().map(|s| s.settings.clone());
-    if let Some(current) = current
-        && current != *settings
-    {
-        reset_session(!current.same_library(settings));
+    match current {
+        Some(current) if current != *settings => {
+            reset_session(!current.same_library(settings));
+        }
+        None => reset_session(false),
+        _ => {}
     }
 }
 
@@ -140,3 +167,7 @@ pub fn is_placeholder(path: &Path) -> bool {
 pub fn is_remote(path: &Path) -> bool {
     registry::get(path).is_some()
 }
+
+#[cfg(test)]
+#[path = "rapidroom_immich_tests.rs"]
+mod tests;

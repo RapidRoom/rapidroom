@@ -30,12 +30,13 @@ import { TextVariants, TextColors, TextWeights } from '../../../types/typography
 import { useShallow } from 'zustand/react/shallow';
 import { canvasToolState, useEditorStore } from '../../../store/useEditorStore';
 import { useSettingsStore } from '../../../store/useSettingsStore';
-import { getOpenImageDefaults } from '../../../utils/developDefaults';
+import { captureOpenImage, getOpenImageDefaults } from '../../../utils/developDefaults';
 import { useUIStore } from '../../../store/useUIStore';
 import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
 import { useShortcut } from '../../../hooks/useShortcuts';
 import type { ParseKeys } from 'i18next';
+import { useClassicVariant } from '../../../hooks/rapidroom/useClassicLook';
 
 type AdjustmentSectionName = 'basic' | 'curves' | 'color' | 'details' | 'effects';
 
@@ -50,6 +51,7 @@ function AdjustmentSectionContent(props: {
 }
 
 export default function Controls() {
+  const classic = useClassicVariant() !== null;
   const { t } = useTranslation();
   const analyticsShortcut = useShortcut('toggle_analytics');
   const { showContextMenu } = useContextMenu();
@@ -136,7 +138,9 @@ export default function Controls() {
   );
 
   const handleResetAdjustments = async () => {
+    const stillOpen = captureOpenImage();
     const defaults = await getOpenImageDefaults();
+    if (!stillOpen()) return;
     setAdjustments(
       (prev: Adjustments) => ({
         ...prev,
@@ -205,7 +209,9 @@ export default function Controls() {
     };
 
     const handleReset = async () => {
+      const stillOpen = captureOpenImage();
       const defaults = await getOpenImageDefaults();
+      if (!stillOpen()) return;
       const resetValues: Partial<Adjustments> = {};
       for (const key of sectionKeys) {
         resetValues[key] = defaults[key as keyof Adjustments];
@@ -292,14 +298,10 @@ export default function Controls() {
 
       <SliderDensityScope
         className="grow overflow-y-scroll p-3 flex flex-col gap-2"
-        density={
-          appSettings?.workspacePreset === 'lightroom'
-            ? 'compact'
-            : getAdjustmentDensity(appSettings?.adjustmentDensity)
-        }
+        density={classic ? 'compact' : getAdjustmentDensity(appSettings?.adjustmentDensity)}
       >
         {selectedImage ? (
-          appSettings?.workspacePreset === 'lightroom' ? (
+          classic ? (
             <LightroomDevelopSections />
           ) : (
             visibleSections.map((sectionName) => {

@@ -1,0 +1,13 @@
+{
+  "id": "775-clip-embedding-stale-name",
+  "title": "Text search and Find similar ignore an embedding made from another file of the same name",
+  "category": "fix",
+  "landed": "2026-12-05",
+  "authors": ["yojen7"],
+  "source": "rapidroom (original implementation)",
+  "commits": [],
+  "upstream_issues": [],
+  "upstream_prs": [],
+  "rendering_change": false,
+  "notes": "CLIP search looked up stored embeddings by file name only, so a photo that reused a deleted or renamed photo's name was ranked with the old photo's embedding until the folder was indexed again, and Find similar used the old vector as its query. The library now sends each photo's listed modified time with the search, and an embedding whose file time differs counts as not indexed. The photo Find similar starts from is checked by size and time with one stat. The listing has no size, so ranking compares time only (whole seconds); no stat per photo is added on a network share. RapidRoom-only: upstream has no CLIP search."
+}

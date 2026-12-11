@@ -54,6 +54,47 @@ Take `src/i18n/locales/<lang>.json` from the upstream merge parent byte-for-byte
 
 New RapidRoom strings, branding changes and completed plural forms belong only in the overlay. The blocking "Check translation catalogs" step of the Vitest job in `frontend-test.yml` runs `npm run i18n:check` and `src/i18n/check-duplicate-keys.mjs` on every PR, including sync PRs. If a git merge keeps both copies of a block in an overlay, the second command fails with `file:line key`; delete one copy. A repeated key in upstream's own catalogs is only a warning, so leave those files as upstream has them. `npm run i18n:extract` reads the complete merged catalogs in temporary files and writes only differences back to the overlay. After a sync, run `npm run i18n:check`, `npm run i18n:runtime-check`, and the locale-loading Vitest; if upstream adds or changes a key, retain any intentional RapidRoom override. The migration receipt and reproducible checker are in `rapidroom/validation/420-locale-overlay-migration.json` and `rapidroom/validation/check-locale-overlay.mjs`.
 
+## Forked upstream components
+
+Some upstream components have a RapidRoom copy that the app uses instead. The upstream file is then kept byte-identical to upstream and is no longer compiled or run, so nothing fails when upstream changes it. Each sync must carry those changes over by hand:
+
+| Upstream file (kept as upstream, unused) | RapidRoom copy the app runs | Since |
+| --- | --- | --- |
+| `src/components/panel/right/PresetsPanel.tsx` | the RapidRoom presets panel under `src/components/**/rapidroom/` (#826) | 2026-12-07 |
+
+Some RapidRoom functions in sibling modules copy, adapt, or extract part of an upstream function. The original module may retain a wrapper or a separate implementation. When a sync touches the upstream function, check the corresponding RapidRoom code for changes to port.
+
+| Upstream item | RapidRoom copy | Since |
+| --- | --- | --- |
+| `extract_metadata` in `src-tauri/src/metadata/exif_processing.rs` | `extract_metadata_in` in `metadata/rapidroom_exif_processing.rs` | 2026-12-08 (#838) |
+| `convert_xmp_to_preset` and `BASIC_MAPPINGS` in `src-tauri/src/library/preset_converter.rs` | `convert_xmp_to_preset_with_crop` and `BASIC_MAPPINGS` in `library/rapidroom_preset_converter.rs` | 2026-12-08 (#838) |
+| `extract_tile_mirror` in `src-tauri/src/ai/tiling.rs` | `extract_upscale_tile` and `extract_tile_reflect` in `ai/rapidroom_tiling.rs` | 2026-12-08 (#512) |
+| `run_tiled` in `src-tauri/src/ai/tiling.rs` | `normalize_upscale` in `ai/rapidroom_tiling.rs` | 2026-12-08 (#512) |
+| `develop_raw_image` in `src-tauri/src/decode/raw_processing.rs` | `develop_raw` in `decode/rapidroom_raw_processing.rs` | 2026-12-08 (#512) |
+| `raw_dimensions` in `src-tauri/src/decode/raw_processing.rs` | `get_raw_dimensions` in `decode/rapidroom_raw_processing.rs` | 2026-12-08 (#512) |
+| `read_from_prefix` in `src-tauri/src/decode/raw_processing.rs` | `read_raw_header_from` and `prefix_warnings_seen` in `decode/rapidroom_raw_processing.rs` | 2026-12-08 (#512) |
+| `sync_album_path_changes` in `src-tauri/src/library/albums.rs` | `apply_path_changes_to_tree` in `library/rapidroom_albums.rs` | 2026-12-08 (#512) |
+| `find_all_associated_files` in `src-tauri/src/library/file_ops.rs` | `associated_files` in `library/rapidroom_file_ops.rs` | 2026-12-08 (#512) |
+| `write_file_atomic` in `src-tauri/src/library/file_ops.rs` | `write_file_atomic_unmerged` in `library/rapidroom_file_ops.rs` | 2026-12-08 (#512) |
+| `write_unique_output` in `src-tauri/src/library/file_ops.rs` | `new_output_tempfile` and `persist_unique_output` in `library/rapidroom_file_ops.rs` | 2026-12-08 (#512) |
+| `list_images_in_dir` in `src-tauri/src/library/listing.rs` | `scan_dir` and `list_images_in_dir_blocking` in `library/rapidroom_listing.rs` | 2026-12-08 (#512) |
+| `list_images_recursive` in `src-tauri/src/library/listing.rs` | `scan_recursive` and `list_images_recursive_blocking` in `library/rapidroom_listing.rs` | 2026-12-08 (#512) |
+| `read_exif_for_paths` in `src-tauri/src/library/listing.rs` | `exif_for_path` in `library/rapidroom_listing.rs` | 2026-12-08 (#512) |
+| `apply_adjustments_to_paths` in `src-tauri/src/library/sidecars.rs` | `apply_adjustments_to_path` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `apply_auto_lens_correction_to_paths` in `src-tauri/src/library/sidecars.rs` | `apply_auto_lens_correction_to_path` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `clear_all_sidecars` in `src-tauri/src/library/sidecars.rs` | `clear_all_sidecars_blocking` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `create_virtual_copy` in `src-tauri/src/library/sidecars.rs` | `create_virtual_copy_on_disk` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `reset_adjustments_for_paths` in `src-tauri/src/library/sidecars.rs` | `reset_adjustments_for_path` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `save_metadata_and_update_thumbnail` in `src-tauri/src/library/sidecars.rs` | `save_metadata_and_update_thumbnail_blocking` and `queue_import_thumbnail_refresh` in `library/sidecars/rapidroom.rs` | 2026-12-08 (#512) |
+| `clear_ai_tags` in `src-tauri/src/library/tagging/mod.rs` | `clear_ai_tags_in_tree` in `library/tagging/rapidroom_mod.rs` | 2026-12-08 (#512) |
+| `generate_tags_with_clip` in `src-tauri/src/library/tagging/mod.rs` | `encode_clip_texts`, `run_clip`, and `generate_tags_and_embedding_with_clip` in `library/tagging/rapidroom_mod.rs` | 2026-12-08 (#512) |
+| `retain_tags_under` in `src-tauri/src/library/tagging/mod.rs` | `clear_tags_in_tree` in `library/tagging/rapidroom_mod.rs` | 2026-12-08 (#512) |
+| `generate_preview_for_path` in `src-tauri/src/render/commands.rs` | `render_preview_for_path` in `render/rapidroom_commands.rs` | 2026-12-08 (#512) |
+| `sample_preview_area` in `src-tauri/src/render/commands.rs` | `sample_point_color_input` in `render/rapidroom_commands.rs` | 2026-12-08 (#512) |
+| `decode_s16` in `src-tauri/src/video/audio.rs` | `open_s16` in `video/rapidroom_audio.rs` | 2026-12-08 (#512) |
+
+In every sync, run `git log --oneline <previous upstream base>..<new upstream base> -- <upstream file>` for each row. For each commit listed, port the change to the RapidRoom copy, or say in the sync PR why it doesn't apply. List the commits and what was done in the sync PR body.
+
 ## Remaining base race
 
 Main deliberately keeps the [non-strict status policy](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) to avoid forcing all parallel PRs to refresh and repeat long CI after every merge. GitHub binds the merge to the expected head, while our last base read and the merge are separate requests. A seconds-wide base race remains; the post-merge first-parent check detects it and escalates to human review plus full hosted checks on main. The workflow does not silently claim that combination was verified, roll it back, or re-bless a reference.

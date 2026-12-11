@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import Text from './Text';
 import { TextVariants } from '../../types/typography';
+import { useClassicVariant } from '../../hooks/rapidroom/useClassicLook';
 
 interface SwitchProps {
   checked: boolean;
@@ -35,6 +36,7 @@ const Switch = ({
   tooltip,
   trackClassName,
 }: SwitchProps) => {
+  const classic = useClassicVariant() !== null;
   const generatedId = useId();
   const uniqueId = id ?? generatedId;
 
@@ -47,6 +49,7 @@ const Switch = ({
   const wrapperClassName = clsx(
     'flex items-center justify-between',
     disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+    classic && disabled && 'classic-switch-disabled',
     className,
   );
 
@@ -60,12 +63,24 @@ const Switch = ({
         onChange={(e: any) => !disabled && onChange(e.target.checked)}
         type="checkbox"
       />
-      <div className={clsx('w-full h-full bg-card-active/50 rounded-full shadow-inner', trackClassName)}></div>
+      <div
+        className={clsx(
+          'w-full h-full bg-card-active/50 rounded-full shadow-inner',
+          classic && 'classic-switch-track',
+          trackClassName,
+        )}
+        data-classic-checked={classic ? checked : undefined}
+      ></div>
       <motion.div
-        className={clsx('absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-colors', {
-          'bg-accent': checked,
-          'bg-text-secondary/80': !checked,
-        })}
+        className={clsx(
+          'absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-colors',
+          {
+            'bg-accent': checked,
+            'bg-text-secondary/80': !checked,
+          },
+          classic && 'classic-switch-knob',
+        )}
+        data-classic-checked={classic ? checked : undefined}
         transition={spring}
         initial={false}
         animate={{ x: checked ? 20 : 0 }}
@@ -83,7 +98,7 @@ const Switch = ({
 
   return (
     <label className={wrapperClassName} htmlFor={uniqueId} data-tooltip={tooltip}>
-      <Text variant={TextVariants.label} className="select-none">
+      <Text variant={TextVariants.label} className={clsx('select-none', classic && 'classic-switch-label')}>
         {label}
       </Text>
       {toggle}

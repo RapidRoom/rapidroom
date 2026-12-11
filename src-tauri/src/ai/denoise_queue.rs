@@ -444,6 +444,10 @@ pub(crate) struct RenderedRecipe {
 }
 
 impl RenderedRecipe {
+    pub(crate) fn adjustments(&self) -> &Value {
+        &self.snapshot.adjustments
+    }
+
     #[cfg(test)]
     fn load(path: &str, ident: &Value) -> Result<Option<Self>, String> {
         Self::load_with_context(path, ident, None)
@@ -512,16 +516,15 @@ impl RenderedRecipe {
         }
         let state = app.state::<AppState>();
         let context = crate::render::gpu::context::get_or_init_gpu_context(&state, app)?;
-        let base = crate::decode::rapidroom_image_loader::composite_patches_on_image(
-            image,
-            path,
+        let adjustments = crate::masks::anchor::anchored(
             &self.snapshot.adjustments,
-        )
-        .map_err(|e| format!("Cannot composite source repairs: {e}"))?;
+            path,
+            image::GenericImageView::dimensions(image),
+        );
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         self.identity_hash.hash(&mut hash);
         path.hash(&mut hash);
-        base.as_bytes().hash(&mut hash);
+        image.as_bytes().hash(&mut hash);
         let options = crate::export::SourceViewOptions {
             render: crate::render::options::resolve_render_options(settings, true),
             as_shot: self.as_shot,
@@ -530,12 +533,11 @@ impl RenderedRecipe {
             output_precision: crate::render::gpu::processor::RenderOutputPrecision::SixteenBit,
             require_gpu_render: true,
         };
-        let base_scale = crate::ai::upscale::scale_between(image, &base);
         let view = crate::export::process_source_view(
             path,
-            &base,
-            base_scale,
-            &self.snapshot.adjustments,
+            image,
+            1.0,
+            &adjustments,
             &context,
             &state,
             true,
@@ -996,13 +998,31 @@ pub async fn run(
     }
 }
 
-struct SourceClaim(File);
+struct SourceClaim(File, PathBuf);
 
 impl Drop for SourceClaim {
     fn drop(&mut self) {
+        // The marker file must not stay next to the photo: remove it while the lock is still held.
+        let _ = fs::remove_file(&self.1);
         // A concurrent fork can briefly inherit the description even with CLOEXEC.
         let _ = self.0.unlock();
     }
+}
+
+/// The marker is deleted before its lock is released, so a queue that opened it just before that holds a lock
+/// on a file nobody else will see: it only owns the photo if the path still names the file it locked.
+#[cfg(unix)]
+fn claim_is_current(claim: &File, path: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (claim.metadata(), fs::metadata(path)) {
+        (Ok(held), Ok(named)) => held.dev() == named.dev() && held.ino() == named.ino(),
+        _ => false,
+    }
+}
+
+#[cfg(not(unix))]
+fn claim_is_current(_claim: &File, _path: &std::path::Path) -> bool {
+    true
 }
 
 #[cfg(test)]
@@ -1030,20 +1050,24 @@ fn run_item_with_context(
     }
     let source = fs::canonicalize(source).map_err(|e| e.to_string())?;
     // Lock the canonical source, independently of the short metadata lock.
+    let claim_path = source.with_file_name(format!(
+        ".{}.denoise-lock",
+        source.file_name().unwrap().to_string_lossy()
+    ));
     let claim = OpenOptions::new()
         .create(true)
         .truncate(false)
         .read(true)
         .write(true)
-        .open(source.with_file_name(format!(
-            ".{}.denoise-lock",
-            source.file_name().unwrap().to_string_lossy()
-        )))
+        .open(&claim_path)
         .map_err(|e| e.to_string())?;
     claim
         .try_lock()
         .map_err(|_| "Source is already being denoised by another queue".to_string())?;
-    let _claim = SourceClaim(claim);
+    if !claim_is_current(&claim, &claim_path) {
+        return Err("Source is already being denoised by another queue".to_string());
+    }
+    let _claim = SourceClaim(claim, claim_path);
     let metadata = strict_json(&sidecar)?;
     let mut item_identity = ident.clone();
     if is_raw_file(&source) && ident["method"] == "nind" {
@@ -1486,7 +1510,8 @@ mod tests {
         let file = File::create_new(&path).unwrap();
         file.lock().unwrap();
         let inherited = file.try_clone().unwrap();
-        let claim = SourceClaim(file);
+        // Not the marker's path: this test reopens `path` after the claim is gone.
+        let claim = SourceClaim(file, dir.path().join("no-marker"));
         drop(claim);
         let contender = OpenOptions::new()
             .read(true)
@@ -1533,6 +1558,33 @@ mod tests {
     }
 
     #[test]
+    fn no_lock_marker_is_left_next_to_the_photo() {
+        let (dir, path) = fixture();
+        let job = DenoiseJob::testing();
+        let leftovers = || {
+            fs::read_dir(dir.path())
+                .unwrap()
+                .filter_map(|entry| entry.ok())
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .ends_with(".denoise-lock")
+                })
+                .count()
+        };
+        run_item(&path, &ident(), &job, output).unwrap();
+        assert_eq!(leftovers(), 0, "after a processed item");
+        // Skipped (already done) and failing items leave nothing behind either.
+        run_item(&path, &ident(), &job, output).unwrap();
+        assert_eq!(leftovers(), 0, "after a skipped item");
+        let mut changed = ident();
+        changed["strength"] = 30.into();
+        run_item(&path, &changed, &job, |_| Err("boom".to_string())).unwrap_err();
+        assert_eq!(leftovers(), 0, "after a failed item");
+    }
+
+    #[test]
     fn options_source_changes_missing_outputs_and_concurrent_claims_are_not_skipped() {
         let (_dir, path) = fixture();
         let job = DenoiseJob::testing();
@@ -1551,7 +1603,12 @@ mod tests {
             ".{}.denoise-lock",
             source.file_name().unwrap().to_str().unwrap()
         );
-        let claim = File::open(source.with_file_name(name)).unwrap();
+        let claim = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(source.with_file_name(name))
+            .unwrap();
         claim.lock().unwrap();
         assert!(
             run_item(&path, &ident(), &job, |_| panic!("must not run"))
