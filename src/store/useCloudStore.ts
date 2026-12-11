@@ -12,6 +12,14 @@ export const isCloudAuthAllowed = () => {
   return appSettings?.aiProvider === 'cloud' && persistedAiProvider === 'cloud';
 };
 
+// tauri-plugin-clerk loads Clerk's sign-in UI as a script from Clerk's host into this webview, where it
+// could call every app command (#697). Its loader skips the download when the UI constructor is already
+// set, so hand it the copy that ships with the app. The CSP allows no remote script either way.
+const loadBundledClerkUI = async () => {
+  const { ui } = await import('@clerk/ui');
+  Object.assign(globalThis, { __internal_ClerkUICtor: ui.ClerkUI });
+};
+
 export const CLOUD_API_BASE_URL = 'https://www.getrapidraw.com/api';
 
 export interface CloudUsage {
@@ -64,9 +72,9 @@ export const useCloudStore = create<CloudStoreState>((set, get) => ({
 
     set({ authStatus: 'loading' });
     try {
-      // Clerk runs script from its own host inside this webview. Close the terminal first so that
-      // script can never reach it; if the backend can't, don't load Clerk at all.
+      // Close the terminal before Clerk loads (#680); if the backend can't, don't load Clerk at all.
       await invoke(Invokes.LockTerminalForCloudSession);
+      await loadBundledClerkUI();
       const clerk = await initClerk({
         telemetry: false,
         routerPush: () => {},
