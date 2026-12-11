@@ -15,6 +15,7 @@ use crate::masks::ai::{
 };
 use crate::masks::match_brush::generate_match_brush_bitmap;
 use crate::masks::parametric::{generate_color_bitmap, generate_luminance_bitmap};
+use crate::masks::rapidroom_refine_edge::{RefineFrame, refine_mask};
 use crate::masks::shapes::{
     generate_brush_bitmap, generate_flow_bitmap, generate_linear_bitmap, generate_pen_bitmap,
     generate_polygon_bitmap, generate_radial_bitmap, generate_rectangle_bitmap,
@@ -114,15 +115,23 @@ pub struct MaskDefinition {
     pub invert: bool,
     #[serde(default = "default_opacity")]
     pub opacity: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub refine_edge: f32,
     pub adjustments: Value,
     pub sub_masks: Vec<SubMask>,
 }
 
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
+}
+
 impl MaskDefinition {
     pub fn requires_warped_image(&self) -> bool {
-        self.sub_masks
-            .iter()
-            .any(|sm| matches!(sm.mask_type.as_str(), "color" | "luminance" | "match-brush"))
+        self.refine_edge > 0.0
+            || self
+                .sub_masks
+                .iter()
+                .any(|sm| matches!(sm.mask_type.as_str(), "color" | "luminance" | "match-brush"))
     }
 
     pub fn analyses_warped_image(&self) -> bool {
@@ -153,6 +162,7 @@ pub struct MaskSpace {
 pub struct MaskContent<'a> {
     pub image: Option<&'a MaskSource>,
     pub patches: &'a [Value],
+    pub frame: Option<RefineFrame>,
 }
 
 impl<'a> MaskContent<'a> {
@@ -160,6 +170,7 @@ impl<'a> MaskContent<'a> {
         Self {
             image,
             patches: patches_of(adjustments),
+            frame: Some(RefineFrame::from_adjustments(adjustments)),
         }
     }
 }
@@ -432,6 +443,17 @@ fn generate_mask_with_cache(
         }
     }
 
+    if let (Some(source), Some(frame)) = (content.image, content.frame) {
+        refine_mask(
+            &mut final_mask,
+            mask_def.refine_edge,
+            source,
+            frame,
+            scale,
+            crop_offset,
+        );
+    }
+
     let invert = mask_def.invert;
     let opacity_multiplier = (mask_def.opacity / 100.0).clamp(0.0, 1.0);
     if invert || opacity_multiplier < 1.0 {
@@ -548,6 +570,7 @@ pub fn generate_mask_overlay(
     let content = MaskContent {
         image: warped_image.as_ref(),
         patches,
+        frame: js_adjustments.as_ref().map(RefineFrame::from_adjustments),
     };
 
     if let Some(gray_mask) = generate_mask_bitmap(
@@ -803,6 +826,9 @@ fn hash_mask_definition(def: &MaskDefinition, hasher: &mut impl Hasher) {
         def.opacity.to_bits(),
     )
         .hash(hasher);
+    if def.refine_edge > 0.0 {
+        def.refine_edge.to_bits().hash(hasher);
+    }
     def.sub_masks.len().hash(hasher);
     for sub in &def.sub_masks {
         (
@@ -868,6 +894,9 @@ fn cached_or_generate_masks(
         if def.requires_warped_image() {
             crate::render::cache_utils::calculate_geometry_hash(adjustments).hash(&mut hasher);
             base.map(|base| base.units.to_bits()).hash(&mut hasher);
+        }
+        if def.refine_edge > 0.0 {
+            RefineFrame::from_adjustments(adjustments).hash_into(&mut hasher);
         }
         if def.follows_content() {
             let space = LiveSpace::mask(MaskSpace {

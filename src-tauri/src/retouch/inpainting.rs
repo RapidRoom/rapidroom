@@ -165,6 +165,7 @@ fn raw_patch_mask(
         visible: patch_definition.visible,
         invert: patch_definition.invert,
         opacity: 100.0,
+        refine_edge: 0.0,
         adjustments: Value::Null,
         sub_masks: patch_definition.sub_masks.clone(),
     };
@@ -482,6 +483,7 @@ pub async fn invoke_generative_replace_with_mask_def(
         visible: patch_definition.visible,
         invert: patch_definition.invert,
         opacity: 100.0,
+        refine_edge: 0.0,
         adjustments: serde_json::Value::Null,
         sub_masks: patch_definition.sub_masks.clone(),
     };
